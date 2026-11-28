@@ -83,6 +83,25 @@ if ($RecoverWorkingRequalification -and (Test-Path -LiteralPath $staleLockPath -
             [string]$journalValue.revisedWorkingSha256 -cne $ExpectedRevisedWorkingSha256) {
             throw 'The requalification recovery journal does not carry the reviewed pins; recovery refuses before any takeover.'
         }
+        # The planner's phase-specific path and backup checks on private evidence (live saves are read only under the
+        # reservation): exact roots and paths; the prior backup exact unless the purpose-bound recovery was prepared
+        # before writing it.
+        $transactionRoot = Join-Path $fullStateRoot 'fixture-requalifications'
+        $priorBackup = Join-Path $transactionRoot ($RequalificationRunId + '.prior.json')
+        if (-not [string]::Equals([IO.Path]::GetFullPath([string]$journalValue.saveRoot).TrimEnd('\'), [IO.Path]::GetFullPath($SaveRoot).TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) -or
+            -not [string]::Equals([IO.Path]::GetFullPath([string]$journalValue.qualificationPath), [IO.Path]::GetFullPath((Join-Path $fullStateRoot 'fixture-qualification.json')), [StringComparison]::OrdinalIgnoreCase) -or
+            -not [string]::Equals([IO.Path]::GetFullPath([string]$journalValue.priorQualificationBackupPath), [IO.Path]::GetFullPath($priorBackup), [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The requalification recovery journal names other roots or paths; recovery refuses before any takeover.'
+        }
+        if (Test-Path -LiteralPath $priorBackup) {
+            try { Assert-KmcRecoveryLeafNoLinks $priorBackup 'prior qualification backup' } catch { throw 'The requalification prior-qualification backup is not a plain file; recovery refuses before any takeover.' }
+            if ((Get-KmcSha256 $priorBackup) -cne $ExpectedExistingQualificationSha256 -or (Get-Item -LiteralPath $priorBackup -Force).Length -ne [long]$journalValue.priorQualificationLength) {
+                throw 'The requalification prior-qualification backup differs from its durable pins; recovery refuses before any takeover.'
+            }
+        }
+        elseif ([string]$journalValue.phase -cne 'purpose-bound-recovery-prepared') {
+            throw 'The requalification recovery journal lacks its exact prior qualification backup; recovery refuses before any takeover.'
+        }
     }
     $nativeReservation = Enter-KmcBoundRecoveryReservation -StateRoot $fullStateRoot -RunId $RequalificationRunId -AlternativeJournal @($requalificationJournal) -PreJournalObligation 'fixture-requalification' -ExpectedPurpose 'fixture-requalification' -Purpose 'fixture-requalification'
 }

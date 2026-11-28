@@ -3542,6 +3542,36 @@ try {
         Assert-Test ($message -like '*resolves through a reparse point*requalification-ancestor-junction*') 'regular state path beneath a junction ancestor passed containment guard'
     }
 
+    Invoke-HarnessTest 'requalification recovery applies the journal''s phase-specific backup and path checks before any takeover: a removed or changed prior backup keeps lease and lock' {
+        $fixture = New-TestPendingWorkingRequalification 'recover-backup-checks'
+        $runId = 'recover-backup-checks-test'
+        try {
+            Invoke-KmcWorkingFixtureRequalificationTransaction `
+                -SaveRoot $fixture.saveRoot -StateRoot $fixture.stateRoot -QualificationPath $fixture.qualificationPath -RunId $runId `
+                -ExpectedExistingQualificationSha256 $fixture.oldQualificationSha256 -ExpectedBaselineSha256 $fixture.baselineSha256 `
+                -ExpectedSupersededWorkingSha256 $fixture.supersededWorkingSha256 -ExpectedRevisedWorkingSha256 $fixture.revisedWorkingSha256 `
+                -PriorSaveTransactionStatePath $fixture.priorSaveTransactionStatePath -ExpectedPriorSaveTransactionRunId $fixture.priorSaveTransactionRunId `
+                -ExpectedPriorSaveTransactionStateSha256 $fixture.priorSaveTransactionStateSha256 -ExpectedPriorSaveMetadataDigest $fixture.priorSaveMetadataDigest `
+                -PostWriteProbe { throw 'retain fixture for backup checks' } -BeforeRollbackProbe { throw 'retain lock for backup checks' } | Out-Null
+        }
+        catch { }
+        $lockPath = Join-Path $fixture.stateRoot 'active-transaction.lock'
+        Set-TestRuntimeLockOwnerDead $lockPath; Set-TestReservationHolderDead
+        $prior = Join-Path $fixture.stateRoot ('fixture-requalifications\' + $runId + '.prior.json'); $priorBytes = [IO.File]::ReadAllBytes($prior)
+        Assert-Test ([string](Read-KmcJson (Join-Path $fixture.stateRoot ('fixture-requalifications\' + $runId + '.json'))).phase -cne 'purpose-bound-recovery-prepared') 'the genuine journal is not past its backup'
+        $guardPath = Join-Path $repoRoot 'scripts\runtime\Test-KmcFixtureGuard.ps1'
+        foreach ($variant in @('removed', 'changed')) {
+            if ($variant -ceq 'removed') { Remove-Item -LiteralPath $prior -Force } else { [IO.File]::WriteAllText($prior, '{"changed":"prior backup"}') }
+            $leaseBefore = Get-KmcSha256 $testReservation.RecordPath; $lockBefore = Get-KmcSha256 $lockPath
+            Assert-TestThrows { & $guardPath -SaveRoot $fixture.saveRoot -StateRoot $fixture.stateRoot -RecoverWorkingRequalification -RequalificationRunId $runId `
+                -ExpectedExistingQualificationSha256 $fixture.oldQualificationSha256 -ExpectedBaselineSha256 $fixture.baselineSha256 `
+                -ExpectedSupersededWorkingSha256 $fixture.supersededWorkingSha256 -ExpectedRevisedWorkingSha256 $fixture.revisedWorkingSha256 -WhatIf 6>$null } ('the WhatIf recovery with a ' + $variant + ' prior backup')
+            Assert-Test ((Get-KmcSha256 $testReservation.RecordPath) -ceq $leaseBefore -and (Get-KmcSha256 $lockPath) -ceq $lockBefore) ('the ' + $variant + ' prior backup refusal changed the lease or the lock')
+            if (Test-Path -LiteralPath $prior) { Remove-Item -LiteralPath $prior -Force }
+            [IO.File]::WriteAllBytes($prior, $priorBytes)
+        }
+    }
+
     Invoke-HarnessTest 'Working requalification recovery clears a state-less crash without mutation' {
         $fixture = New-TestPendingWorkingRequalification 'recover-no-state'
         $runId = 'recover-no-state-test'
@@ -4900,6 +4930,8 @@ try {
         $candidate=Find-KmcQualifiedWorkingBackup -ExpectedWorking $Fixture.pair.working -Qualification (Read-KmcJson $Fixture.qualificationPath) -StateRoot $Fixture.state -BackupRoot $Fixture.backup -SaveRoot $Fixture.saves
         $current=Read-KmcFixtureHeader -Path $Fixture.workingPath -Kind working -SaveRoot $Fixture.saves
         $lock=Open-KmcRuntimeLock -StateRoot $Fixture.state -RunId $RunId -Purpose 'fixture-recovery'
+        # The repair registers its child in the run's ledger before its first write, as the writer does.
+        Register-KmcRunObligation -Lock $lock -Name 'fixture-recovery'
         $recoveryRoot=Join-Path $Fixture.state 'fixture-recoveries';New-Item -ItemType Directory -Path $recoveryRoot -Force|Out-Null
         $quarantine=Join-Path $Fixture.backup ('fixture-recoveries\'+$RunId);New-Item -ItemType Directory -Path $quarantine -Force|Out-Null
         $quarantinePath=Join-Path $quarantine 'unexpected-KMC_AUTOMATION_WORKING.zks'
@@ -5054,22 +5086,103 @@ try {
         Assert-Test (Test-Path (Join-Path $f.state 'native-reservation-incidents\quarantine-ticks.first.json')) 'the refused rollback recorded no incident'
     }
 
-    Invoke-HarnessTest 'the qualified copy keeps its identity through its timestamp write: a Working substituted after the copy keeps its bytes and timestamp, with the quarantined original and ownership' {
+    Invoke-HarnessTest 'the qualified copy''s identity is established at its creation: a substitution with identical bytes and another timestamp at the first post-copy boundary is prevented' {
         $f=New-TestQualifiedRecoveryFixture 'copy-substituted'
         $quarantine=Join-Path $f.backup 'fixture-recoveries\copy-substituted\unexpected-KMC_AUTOMATION_WORKING.zks'
         $unexpected=Get-KmcSha256 $f.workingPath
-        # The lease stays valid; only the Working file is replaced by a distinct disposable file with its own timestamp.
-        $body="Remove-Item -LiteralPath '"+$f.workingPath+"' -Force;[IO.File]::WriteAllText('"+$f.workingPath+"','substituted after the copy');[IO.File]::SetLastWriteTimeUtc('"+$f.workingPath+"',[DateTime]::new(2003,3,3,0,0,0,[DateTimeKind]::Utc))"
-        $script:substituteMessage=$null
+        $candidate=Find-KmcQualifiedWorkingBackup -ExpectedWorking $f.pair.working -Qualification (Read-KmcJson $f.qualificationPath) -StateRoot $f.state -BackupRoot $f.backup -SaveRoot $f.saves
+        $attempt=Join-Path $testRoot 'copy-substituted-attempt.txt'
+        # Identical qualified bytes with a distinct timestamp, written as a new file over the created Working.
+        $body="try{Remove-Item -LiteralPath '"+$f.workingPath+"' -Force -ErrorAction Stop;[IO.File]::Copy('"+[string]$candidate.backup.path+"','"+$f.workingPath+"');[IO.File]::SetLastWriteTimeUtc('"+$f.workingPath+"',[DateTime]::new(2003,3,3,0,0,0,[DateTimeKind]::Utc));[IO.File]::WriteAllText('"+$attempt+"','substituted')}catch{[IO.File]::WriteAllText('"+$attempt+"','prevented')}"
         Invoke-WithTestHook 'fixture-after-qualified-copy' $body {
-            try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId copy-substituted -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false|Out-Null}catch{$script:substituteMessage=$_.Exception.Message}
+            $result=Invoke-KmcQualifiedWorkingFixtureRecovery -RunId copy-substituted -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false
+            Assert-Test ([string]$result.status-ceq'recovered') ('unexpected outcome: '+($result|ConvertTo-Json -Compress))
         }
-        Assert-Test ($script:substituteMessage -like '*without any rollback move*' -and $script:substituteMessage -like '*copied Working changed before its timestamp write*') ('unexpected outcome: '+$script:substituteMessage)
-        Assert-Test ([IO.File]::ReadAllText($f.workingPath)-ceq'substituted after the copy' -and [IO.File]::GetLastWriteTimeUtc($f.workingPath).Year-eq2003) 'the substituted Working lost its bytes or timestamp'
-        Assert-Test ((Get-KmcSha256 $quarantine)-ceq$unexpected) 'the quarantined original changed'
-        Assert-Test ((Test-Path (Join-Path $f.state 'active-transaction.lock')) -and [string](Read-KmcJson $testReservation.RecordPath).lab-ceq'KingmakerMountedCombat') 'the custody change released the lock or the lease'
-        $incident=Read-KmcJson (Join-Path $f.state 'native-reservation-incidents\copy-substituted.first.json')
-        Assert-Test ([string]$incident.context -like '*copied Working changed before its timestamp write*' -and [string]$incident.observedRecordText -like '*quarantine*') ('the incident does not record the observation: '+($incident|ConvertTo-Json -Compress))
+        Assert-Test ([IO.File]::ReadAllText($attempt)-ceq'prevented') 'the created Working could be replaced before its timestamp write'
+        Assert-Test ((Get-KmcSha256 $f.workingPath)-ceq[string]$f.pair.working.sha256 -and [IO.File]::GetLastWriteTimeUtc($f.workingPath).Ticks-eq[long]$f.pair.working.lastWriteTimeUtcTicks -and (Get-KmcSha256 $quarantine)-ceq$unexpected) 'the repair did not install exactly the qualified Working or changed the quarantine'
+    }
+
+    Invoke-HarnessTest 'a rollback carries the original''s identity through its move back: a Working substituted after the move cannot be stamped; ownership and the incident stay' {
+        $f=New-TestQualifiedRecoveryFixture 'rollback-substituted'
+        $candidate=Find-KmcQualifiedWorkingBackup -ExpectedWorking $f.pair.working -Qualification (Read-KmcJson $f.qualificationPath) -StateRoot $f.state -BackupRoot $f.backup -SaveRoot $f.saves
+        $backupPath=[string]$candidate.backup.path;$aside=$backupPath+'.aside'
+        $script:rollbackMessage=$null
+        # The copy fails (backup aside), so the repair rolls back; right after its move back the Working is substituted.
+        Invoke-WithTestHook 'fixture-after-fresh-quarantine' ("[IO.File]::Move('"+$backupPath+"','"+$aside+"')") {
+            Invoke-WithTestHook 'fixture-after-rollback-move' ("Remove-Item -LiteralPath '"+$f.workingPath+"' -Force;[IO.File]::WriteAllText('"+$f.workingPath+"','substituted after the move back');[IO.File]::SetLastWriteTimeUtc('"+$f.workingPath+"',[DateTime]::new(2004,4,4,0,0,0,[DateTimeKind]::Utc))") {
+                try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId rollback-substituted -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false|Out-Null}catch{$script:rollbackMessage=$_.Exception.Message}
+            }
+        }
+        [IO.File]::Move($aside,$backupPath)
+        Assert-Test ($script:rollbackMessage -like '*rollback could not be proven (ownership retained)*changed after it was moved back*') ('unexpected outcome: '+$script:rollbackMessage)
+        Assert-Test ([IO.File]::ReadAllText($f.workingPath)-ceq'substituted after the move back' -and [IO.File]::GetLastWriteTimeUtc($f.workingPath).Year-eq2004) 'the substituted Working was stamped or replaced'
+        Assert-Test ((Test-Path (Join-Path $f.state 'active-transaction.lock')) -and [string](Read-KmcJson $testReservation.RecordPath).lab-ceq'KingmakerMountedCombat') 'the custody loss released the lock or the lease'
+        $incidents=@(Get-ChildItem -LiteralPath (Join-Path $f.state 'native-reservation-incidents') -Filter 'rollback-substituted.*.json'|ForEach-Object{Read-KmcJson $_.FullName})
+        Assert-Test (@($incidents|Where-Object{[string]$_.context -like '*rollback refused*changed after it was moved back*'}).Count-eq1) 'the custody loss was not recorded as an incident'
+    }
+
+    # A real fixture repair (fresh, or continued from its prepared journal) interrupted right after its verified local unlink.
+    function Invoke-TestFixtureRepairInterruptedAfterUnlink($Fixture, [string]$RunId) {
+        $unlinkHook=Join-Path $testRoot ('hook-'+[Guid]::NewGuid().ToString('N')+'.ps1');[IO.File]::WriteAllText($unlinkHook,"throw 'stand-in process exit after the unlink'")
+        [Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_HOOK_CLOSE_AFTER_UNLINK',$unlinkHook,'Process')
+        try{Assert-TestThrows { Invoke-KmcQualifiedWorkingFixtureRecovery -RunId $RunId -SaveRoot $Fixture.saves -StateRoot $Fixture.state -BackupRoot $Fixture.backup -QualificationPath $Fixture.qualificationPath -HistoricalAuthority $Fixture.authority -Confirm:$false|Out-Null } 'the interrupted fixture close'}
+        finally{[Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_HOOK_CLOSE_AFTER_UNLINK',$null,'Process')}
+        Assert-Test (-not(Test-Path (Join-Path $Fixture.state 'active-transaction.lock')) -and (Test-Path -LiteralPath $testReservation.RecordPath)) 'the interruption did not leave exactly the lease'
+        Set-TestReservationHolderDead
+    }
+    # Completion refuses each invalidated terminal value with the exact lease kept, then succeeds on the genuine writer record
+    # and a contender enters only after it.
+    function Assert-TestFixtureCompletion($Fixture, [string]$RunId, [object[]]$Invalidations) {
+        $journal=Join-Path $Fixture.state ('fixture-recoveries\'+$RunId+'.json');$genuine=[IO.File]::ReadAllBytes($journal)
+        $lease=[string](Read-KmcJson $testReservation.RecordPath).token
+        foreach($change in $Invalidations){
+            $value=Read-KmcJson $journal;$value.($change[0])=$change[1];Write-KmcJsonAtomic $journal $value
+            $leaseBytes=Get-KmcSha256 $testReservation.RecordPath
+            Assert-TestThrows { Complete-KmcInterruptedReservation -StateRoot $Fixture.state -RunId $RunId -LeaseToken $lease -BackupRoot $Fixture.backup } ('completion with an invalid '+$change[0])
+            Assert-Test ((Get-KmcSha256 $testReservation.RecordPath)-ceq$leaseBytes) ('completion with an invalid '+$change[0]+' changed the lease')
+            [IO.File]::WriteAllBytes($journal,$genuine)
+        }
+        Assert-TestThrows { Open-KmcRuntimeLock -StateRoot (Join-Path $testRoot ('fixture-contender-'+$RunId)) -RunId 'contender' } 'a contender entered before completion'
+        Complete-KmcInterruptedReservation -StateRoot $Fixture.state -RunId $RunId -LeaseToken $lease -BackupRoot $Fixture.backup
+        $contender=Open-KmcRuntimeLock -StateRoot (Join-Path $testRoot ('fixture-contender-'+$RunId)) -RunId 'contender'
+        Close-KmcRuntimeLock $contender
+    }
+
+    Invoke-HarnessTest 'the fixture-repair command refuses a hard-linked journal before reading its content; lease and lock stay' {
+        $f=New-TestQualifiedRecoveryFixture 'linked-journal'
+        [void](New-TestInterruptedFixtureRepair $f 'linked-journal')
+        $journal=Join-Path $f.state 'fixture-recoveries\linked-journal.json'
+        # The link's content is not JSON: reading it would fail differently from the link refusal.
+        $source=Join-Path $testRoot 'linked-journal-source.txt';[IO.File]::WriteAllText($source,'not json at all')
+        $genuine=[IO.File]::ReadAllBytes($journal);Remove-Item -LiteralPath $journal -Force;[void](New-Item -ItemType HardLink -Path $journal -Target $source)
+        $lockPath=Join-Path $f.state 'active-transaction.lock';$leaseBefore=Get-KmcSha256 $testReservation.RecordPath;$lockBefore=Get-KmcSha256 $lockPath
+        $script:linkedMessage=$null
+        try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId linked-journal -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -WhatIf|Out-Null}catch{$script:linkedMessage=$_.Exception.Message}
+        Assert-Test ($script:linkedMessage -like '*journal is not a plain file*') ('unexpected outcome: '+$script:linkedMessage)
+        Assert-Test ((Get-KmcSha256 $testReservation.RecordPath)-ceq$leaseBefore -and (Get-KmcSha256 $lockPath)-ceq$lockBefore) 'the linked-journal refusal changed the lease or the lock'
+        Remove-Item -LiteralPath $journal -Force;[IO.File]::WriteAllBytes($journal,$genuine)
+    }
+
+    Invoke-HarnessTest 'genuine fresh and continued fixture records complete an interrupted release; an invalid terminal time or file ticks keeps the exact lease' {
+        $f=New-TestQualifiedRecoveryFixture 'terminal-fresh'
+        Invoke-TestFixtureRepairInterruptedAfterUnlink $f 'terminal-fresh'
+        Assert-TestFixtureCompletion $f 'terminal-fresh' @(@('recoveredAtUtc','yesterday'),@('recoveredAtUtc','2026-11-28T20:00:00.0000000+02:00'),@('expectedWorkingLastWriteTimeUtcTicks',1),@('unexpectedLastWriteTimeUtcTicks',([DateTime]::MaxValue.Ticks+1)))
+        $c=New-TestQualifiedRecoveryFixture 'terminal-continued'
+        [void](New-TestInterruptedFixtureRepair $c 'terminal-continued')
+        Invoke-TestFixtureRepairInterruptedAfterUnlink $c 'terminal-continued'
+        Assert-Test ([string](Read-KmcJson (Join-Path $c.state 'fixture-recoveries\terminal-continued.json')).continuedAtUtc -ne '') 'the continued repair did not record its continuation'
+        Assert-TestFixtureCompletion $c 'terminal-continued' @(@('continuedAtUtc','not a time'),@('expectedWorkingLastWriteTimeUtcTicks',0))
+    }
+
+    Invoke-HarnessTest 'a genuine timestamp-only fixture repair interrupted after its verified unlink completes on its own record; a contender enters only after' {
+        $f=New-TestQualifiedRecoveryFixture 'timestamp-only-repair'
+        $candidate=Find-KmcQualifiedWorkingBackup -ExpectedWorking $f.pair.working -Qualification (Read-KmcJson $f.qualificationPath) -StateRoot $f.state -BackupRoot $f.backup -SaveRoot $f.saves
+        # Working has exactly the qualified bytes; only its timestamp drifted.
+        [IO.File]::Copy([string]$candidate.backup.path,$f.workingPath,$true);[IO.File]::SetLastWriteTimeUtc($f.workingPath,[DateTime]::new([long]$f.pair.working.lastWriteTimeUtcTicks,[DateTimeKind]::Utc).AddDays(1))
+        Invoke-TestFixtureRepairInterruptedAfterUnlink $f 'timestamp-only-repair'
+        $record=Read-KmcJson (Join-Path $f.state 'fixture-recoveries\timestamp-only-repair.json')
+        Assert-Test ([string]$record.unexpectedSha256-ceq[string]$record.expectedWorkingSha256 -and [long]$record.unexpectedLastWriteTimeUtcTicks-ne[long]$record.expectedWorkingLastWriteTimeUtcTicks) 'the repair was not timestamp-only'
+        Assert-TestFixtureCompletion $f 'timestamp-only-repair' @()
     }
 
     Invoke-HarnessTest 'a completed qualified copy is recorded before the next ownership check: a loss before its timestamp names the written copy in the incident' {

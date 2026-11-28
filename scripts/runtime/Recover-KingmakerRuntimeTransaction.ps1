@@ -20,6 +20,7 @@ if(-not(Wait-KmcStableNoKingmakerProcess -ExpectedProcessId 0)){
 }
 $lockPath=Join-Path $stateRoot 'active-transaction.lock'
 if(-not(Test-Path -LiteralPath $lockPath -PathType Leaf)){throw 'No stale KMC runtime transaction exists.'}
+Assert-KmcRecoveryLeafNoLinks $lockPath 'stale runtime lock'
 $raw=Read-KmcJson $lockPath
 Assert-KmcExactProperties $raw @('schemaVersion','runId','token','ownerProcessId','createdAtUtc') 'stale runtime lock'
 if([int]$raw.schemaVersion-ne1-or[string]$raw.runId-cnotmatch'^[A-Za-z0-9._-]{1,120}$'-or[string]$raw.token-cnotmatch'^[0-9a-f]{64}$'){
@@ -30,6 +31,7 @@ $legacyModsStatePath=Get-KmcTransactionStatePath $stateRoot ([string]$raw.runId)
 $combined=$null
 $legacyMode=$false
 if(Test-Path -LiteralPath $combinedStatePath -PathType Leaf){
+    Assert-KmcRecoveryLeafNoLinks $combinedStatePath 'combined recovery journal'
     $combined=Read-KmcRunTransactionState -StatePath $combinedStatePath
     if(-not [string]::Equals([string]$combined.liveModsRoot,$liveMods,[StringComparison]::OrdinalIgnoreCase)-or
         -not [string]::Equals([string]$combined.saveRoot,$saveRoot,[StringComparison]::OrdinalIgnoreCase)){

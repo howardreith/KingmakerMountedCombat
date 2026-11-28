@@ -68,6 +68,7 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
     $pending=$null
     $staleLock=Join-Path $fullState 'active-transaction.lock'
     if(Test-Path -LiteralPath $statePath -PathType Leaf){
+        try{Assert-KmcRecoveryLeafNoLinks $statePath 'fixture-repair journal'}catch{throw 'The fixture-repair journal is not a plain file; it is left for the owner before any takeover.'}
         $pending=Read-KmcJson $statePath
         $ownLock=$false;if(Test-Path -LiteralPath $staleLock -PathType Leaf){try{$ownLock=[string](Read-KmcStaleLockPayload $staleLock 'fixture-recovery').runId-ceq$RunId}catch{}}
         if([string]$pending.phase-ceq'prepared'){if(-not$ownLock){throw 'The prepared fixture repair of this run has no stale lock; it is left for the owner.'}}
@@ -105,32 +106,38 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
             throw "The $Phase fixture state changed after confirmation ($observed); the repair refuses to close and keeps its lock and reservation."
         }
     }
-    # The copied qualified Working keeps its identity through its timestamp write: its file identity, length, timestamp and
-    # bytes are recorded right after the copy, and the timestamp is written through one handle that first re-verifies
-    # exactly that file and denies any replacement until the write is done. A different file is a custody change: nothing
-    # is overwritten, the replacement, the quarantined original and ownership stay, with the observation recorded.
+    # The qualified copy's identity is established when the destination is created: one handle creates Working (create-new),
+    # receives the qualified bytes and, kept open and denying any replacement, verifies its identity, length and bytes and
+    # takes the timestamp. A file that cannot be verified through that handle is a custody change: nothing is overwritten,
+    # the quarantined original and ownership stay, with the observation recorded.
     $hashStream={param($Stream) $algorithm=[Security.Cryptography.SHA256]::Create();try{$Stream.Position=0;([BitConverter]::ToString($algorithm.ComputeHash($Stream))).Replace('-','').ToLowerInvariant()}finally{$algorithm.Dispose()}}
-    $recordCopy={
+    $createQualifiedCopy={
         Initialize-KmcFileIdentity
-        $stream=[IO.File]::Open($workingPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-        try{[pscustomobject]@{identity=[KingmakerMountedCombat.Reservation.FileIdentity]::Of($stream.SafeFileHandle);length=$stream.Length;ticks=(Get-Item -LiteralPath $workingPath).LastWriteTimeUtc.Ticks;sha256=(& $hashStream $stream)}}
-        finally{$stream.Dispose()}
-    }
-    $setCopiedTimestamp={
-        param($Lock,$Copied,[long]$Ticks)
-        Initialize-KmcFileIdentity
-        $stream=$null;try{$stream=[IO.File]::Open($workingPath,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)}catch{}
+        # The source opens first (an unavailable backup creates nothing); a copy that fails after the creation removes
+        # exactly the created file through its own handle.
+        $source=[IO.File]::Open([string]$candidate.backup.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
         try{
-            $observed=if($null-eq$stream){'Working unavailable'}else{[pscustomobject]@{identity=[KingmakerMountedCombat.Reservation.FileIdentity]::Of($stream.SafeFileHandle);length=$stream.Length;ticks=(Get-Item -LiteralPath $workingPath).LastWriteTimeUtc.Ticks;sha256=(& $hashStream $stream)}}
-            if($null-eq$stream-or$observed.identity-cne$Copied.identity-or$observed.length-ne$Copied.length-or$observed.ticks-ne$Copied.ticks-or$observed.sha256-cne$Copied.sha256){
+            $destination=New-Object IO.FileStream($workingPath,[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]'Read, Write, Delete',[IO.FileShare]::Read,4096,[IO.FileOptions]::None)
+            try{$source.CopyTo($destination);$destination.Flush($true)}
+            catch{try{[KingmakerMountedCombat.Reservation.FileIdentity]::MarkForDeletion($destination.SafeFileHandle)}catch{};$destination.Dispose();throw}
+        }finally{$source.Dispose()}
+        return ,$destination
+    }
+    $finishQualifiedCopy={
+        param($Lock,$Destination,[long]$Ticks)
+        try{
+            $observed=$null
+            try{$observed=[pscustomobject]@{identity=[KingmakerMountedCombat.Reservation.FileIdentity]::Of($Destination.SafeFileHandle);length=$Destination.Length;sha256=(& $hashStream $Destination)}}catch{}
+            if($null-eq$observed-or$observed.length-ne[long]$candidate.backup.length-or$observed.sha256-cne[string]$candidate.backup.sha256){
                 $custody.lost=$true
-                $text=if($null-eq$stream){'Working unavailable'}else{'Working '+$observed.sha256+' length '+$observed.length+' ticks '+$observed.ticks+' identity '+$observed.identity}
-                Write-KmcReservationIncident -Session $Lock.Reservation -Context 'fixture repair: the copied Working changed before its timestamp write' -Observed ($text+'; quarantine '+$(if(Test-Path -LiteralPath $quarantinePath -PathType Leaf){Get-KmcSha256 $quarantinePath}else{'absent'})) -InitialDifferences ('expected the qualified copy '+$Copied.sha256+' length '+$Copied.length+' ticks '+$Copied.ticks+' identity '+$Copied.identity) -RestorationPerformed @($Lock.Reservation.Progress) -RemainingDifferences 'Working is not the qualified copy; it, the quarantined original and ownership are kept for the owner'
-                throw "The copied Working changed before its timestamp write ($text); nothing is overwritten and the replacement, the quarantined original and ownership are kept."
+                $text=if($null-eq$observed){'the created Working is unavailable through its handle'}else{'Working '+$observed.sha256+' length '+$observed.length+' identity '+$observed.identity}
+                Write-KmcReservationIncident -Session $Lock.Reservation -Context 'fixture repair: the created qualified copy could not be verified before its timestamp write' -Observed ($text+'; quarantine '+$(if(Test-Path -LiteralPath $quarantinePath -PathType Leaf){Get-KmcSha256 $quarantinePath}else{'absent'})) -InitialDifferences ('expected the qualified copy '+[string]$candidate.backup.sha256) -RestorationPerformed @($Lock.Reservation.Progress) -RemainingDifferences 'Working is not the verified qualified copy; it, the quarantined original and ownership are kept for the owner'
+                throw "The created qualified copy could not be verified before its timestamp write ($text); nothing more is written and the quarantined original and ownership are kept."
             }
             [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before the shared timestamp write
-            [KingmakerMountedCombat.Reservation.FileIdentity]::SetLastWriteTimeUtc($stream.SafeFileHandle,$Ticks)
-        }finally{if($null-ne$stream){$stream.Dispose()}}
+            [KingmakerMountedCombat.Reservation.FileIdentity]::SetLastWriteTimeUtc($Destination.SafeFileHandle,$Ticks)
+            return $observed.identity
+        }finally{$Destination.Dispose()}
     }
     try{
     $audit=Get-KmcFixtureCandidateAudit $SaveRoot
@@ -174,13 +181,10 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
                 throw 'Working reappeared or its quarantine changed after confirmation; the continued repair refuses and leaves every byte in place.'
             }
             [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
-            [IO.File]::Copy([string]$candidate.backup.path,$workingPath,$false)
-            $copied=& $recordCopy
-            Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+' (identity '+$copied.identity+'); its timestamp not yet set')
-            # The file recorded right after the copy, with exactly the qualified backup's bytes.
-            $copied=[pscustomobject]@{identity=$copied.identity;length=$copied.length;ticks=$copied.ticks;sha256=[string]$candidate.backup.sha256}
-            & $setCopiedTimestamp $lock $copied ([long]$expectedWorking.lastWriteTimeUtcTicks)
-            Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath)
+            $destination=& $createQualifiedCopy
+            Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+' (held open); its timestamp not yet set')
+            $identity=& $finishQualifiedCopy $lock $destination ([long]$expectedWorking.lastWriteTimeUtcTicks)
+            Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath+' (identity '+$identity+')')
         }
         if($action-cin@('nothing-moved','close-rolled-back')){
             if(-not(Test-Path -LiteralPath $workingPath -PathType Leaf)-or(Get-KmcSha256 $workingPath)-cne[string]$pending.unexpectedSha256){throw 'Working changed after confirmation; the continued repair refuses.'}
@@ -250,8 +254,9 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
         # files, the transaction and the first incident are kept. Any other copy failure keeps its own exception and the
         # recorded custody (Working absent, original quarantined) for the ordinary verified rollback.
         $occupied=Test-Path -LiteralPath $workingPath
+        $destination=$null
         if(-not$occupied){
-            try{[IO.File]::Copy([string]$candidate.backup.path,$workingPath,$false)}
+            try{$destination=& $createQualifiedCopy}
             catch{
                 $inner=if($null-ne$_.Exception.InnerException){$_.Exception.InnerException}else{$_.Exception}
                 $occupied=$inner-is[IO.IOException]-and(([int]$inner.HResult-band0xFFFF)-eq80)
@@ -269,13 +274,10 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
             throw 'A Working save reappeared after the quarantine move; nothing was overwritten, both files and the transaction are kept for the owner.'
         }
         $replaced=$true
-        $copied=& $recordCopy
-        Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+' (identity '+$copied.identity+'); its timestamp not yet set; original quarantined at '+$quarantinePath)
-        # The file recorded right after the copy, with exactly the qualified backup's bytes.
-        $copied=[pscustomobject]@{identity=$copied.identity;length=$copied.length;ticks=$copied.ticks;sha256=[string]$candidate.backup.sha256}
-        Invoke-KmcReservationTestHook 'fixture-after-qualified-copy'
-        & $setCopiedTimestamp $lock $copied ([long]$expectedWorking.lastWriteTimeUtcTicks)
-        Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath)
+        Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+' (held open); its timestamp not yet set; original quarantined at '+$quarantinePath)
+        try{Invoke-KmcReservationTestHook 'fixture-after-qualified-copy'}catch{$destination.Dispose();throw}
+        $identity=& $finishQualifiedCopy $lock $destination ([long]$expectedWorking.lastWriteTimeUtcTicks)
+        Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath+' (identity '+$identity+')')
         Invoke-KmcReservationTestHook 'fixture-before-fresh-verification'
         $pair=Assert-KmcFixturePair -SaveRoot $SaveRoot -QualificationPath $QualificationPath
         [void](Assert-KmcPermanentFixtureIdentity -Pair $pair -HistoricalAuthorityRecord $HistoricalAuthority)
@@ -332,9 +334,27 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
             }
             if($moved-and(Test-Path -LiteralPath $quarantinePath)){
                 if(Test-Path -LiteralPath $workingPath){& $refuseRollback 'Working is occupied'}
+                # The verified original's file identity is carried through the move; the timestamp is verified (and only written
+                # if the move did not preserve it) through one handle on exactly that file, denying any replacement meanwhile.
+                Initialize-KmcFileIdentity
+                $heldStream=[IO.File]::Open($quarantinePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                try{$originalIdentity=[KingmakerMountedCombat.Reservation.FileIdentity]::Of($heldStream.SafeFileHandle)}finally{$heldStream.Dispose()}
                 [void](Assert-KmcRuntimeLockOwner $lock);Move-Item -LiteralPath $quarantinePath -Destination $workingPath
-                Add-KmcReservationProgress $lock ('original Working moved back from '+$quarantinePath+'; its timestamp not yet restored')
-                [void](Assert-KmcRuntimeLockOwner $lock);(Get-Item -LiteralPath $workingPath).LastWriteTimeUtc=[DateTime]::new([long]$currentWorking.lastWriteTimeUtcTicks,[DateTimeKind]::Utc)}
+                Add-KmcReservationProgress $lock ('original Working moved back from '+$quarantinePath+' (identity '+$originalIdentity+'); its timestamp not yet verified')
+                Invoke-KmcReservationTestHook 'fixture-after-rollback-move'
+                $returned=$null;try{$returned=[IO.File]::Open($workingPath,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)}catch{}
+                $returnedIdentity='unavailable';$sameOriginal=$false
+                try{
+                    if($null-ne$returned){
+                        $returnedIdentity=[KingmakerMountedCombat.Reservation.FileIdentity]::Of($returned.SafeFileHandle)
+                        $sameOriginal=$returnedIdentity-ceq$originalIdentity-and$returned.Length-eq[long]$currentWorking.length-and(& $hashStream $returned)-ceq[string]$currentWorking.sha256
+                    }
+                    if($sameOriginal-and(Get-Item -LiteralPath $workingPath).LastWriteTimeUtc.Ticks-ne[long]$currentWorking.lastWriteTimeUtcTicks){
+                        [void](Assert-KmcRuntimeLockOwner $lock)
+                        [KingmakerMountedCombat.Reservation.FileIdentity]::SetLastWriteTimeUtc($returned.SafeFileHandle,[long]$currentWorking.lastWriteTimeUtcTicks)
+                    }
+                }finally{if($null-ne$returned){$returned.Dispose()}}
+                if(-not$sameOriginal){& $refuseRollback ('the original Working changed after it was moved back (identity '+$returnedIdentity+', expected '+$originalIdentity+')')}}
             $restoredWorking=Read-KmcFixtureHeader -Path $workingPath -Kind working -SaveRoot $SaveRoot
             if([string]$restoredWorking.sha256-cne[string]$currentWorking.sha256-or[long]$restoredWorking.lastWriteTimeUtcTicks-ne[long]$currentWorking.lastWriteTimeUtcTicks){throw 'Working is not back to its exact pre-repair bytes.'}
             if((Get-KmcUnaffectedSaveDigest (Get-KmcQualificationTreeInventory -Root $SaveRoot -Scope save-root) $workingPath)-cne(Get-KmcUnaffectedSaveDigest $before $workingPath)){throw 'A save other than Working differs after rollback.'}

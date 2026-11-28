@@ -155,6 +155,12 @@ function Get-KmcSha256 {
     return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
 }
 
+# The configured installation's Mono, as both the F11 launcher and its request validator select it (the lab intake).
+function Get-KmcF11MonoPath {
+    param([Parameter(Mandatory = $true)]$Intake)
+    return Join-Path ([string]$Intake.requestedLayout.kingmakerInstallDir) 'MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'
+}
+
 function Get-KmcBytesSha256 {
     param([Parameter(Mandatory = $true)][AllowEmptyCollection()][byte[]]$Bytes)
     $algorithm = [Security.Cryptography.SHA256]::Create()
@@ -3934,6 +3940,9 @@ function Get-KmcRunObligationGap {
     $str = { param($v, [string]$f) $p = $v.PSObject.Properties[$f]; return ($null -ne $p -and $p.Value -is [string] -and $p.Value.Length -gt 0) }
     $hex = { param($v, [string]$f) $p = $v.PSObject.Properties[$f]; return ($null -ne $p -and $p.Value -is [string] -and $p.Value -cmatch '^[0-9a-f]{64}$') }
     $int = { param($v, [string]$f) $p = $v.PSObject.Properties[$f]; if ($null -eq $p -or ($p.Value -isnot [int] -and $p.Value -isnot [long])) { return -1 }; return [long]$p.Value }
+    # A writer's UTC round-trip timestamp, and file ticks a file system can represent.
+    $utc = { param($v, [string]$f) $p = $v.PSObject.Properties[$f]; $t = [DateTimeOffset]::MinValue; return ($null -ne $p -and $p.Value -is [string] -and [DateTimeOffset]::TryParseExact([string]$p.Value, 'o', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$t) -and $t.Offset -eq [TimeSpan]::Zero) }
+    $fileTicks = { param($v, [string]$f) $n = & $int $v $f; return ($n -ge [DateTime]::new(1601, 1, 1, 0, 0, 0, [DateTimeKind]::Utc).Ticks -and $n -le [DateTime]::MaxValue.Ticks) }
     switch ($Name) {
         'profile' {
             $snapshot = & $readJournal (Join-Path $BackupRoot ('profile-' + $RunId + '\snapshot.json'))
@@ -4020,9 +4029,15 @@ function Get-KmcRunObligationGap {
             if (-not $shaped -or (& $int $v 'schemaVersion') -ne 1) { return 'its record lacks its schema fields' }
             foreach ($h in @('unexpectedSha256','qualifiedBackupSha256','qualifiedBackupAuthoritySha256','expectedWorkingSha256','unaffectedSaveDigest')) { if (-not (& $hex $v $h)) { return "its record's $h is invalid" } }
             if ($fields -ccontains 'restoredSaveInventoryDigest' -and -not (& $hex $v 'restoredSaveInventoryDigest')) { return "its record's restoredSaveInventoryDigest is invalid" }
-            foreach ($n in @('unexpectedLength','unexpectedLastWriteTimeUtcTicks','expectedWorkingLength','expectedWorkingLastWriteTimeUtcTicks')) { if ((& $int $v $n) -le 0) { return "its record's $n is invalid" } }
-            foreach ($s in @('saveRoot','workingPath','quarantinePath','qualifiedBackupPath','qualifiedBackupAuthorityPath','preparedAtUtc')) { if (-not (& $str $v $s)) { return "its record's $s is invalid" } }
-            if ([string]$v.unexpectedSha256 -ceq [string]$v.expectedWorkingSha256) { return 'its record names the qualified Working as the unexpected one' }
+            foreach ($n in @('unexpectedLength','expectedWorkingLength')) { if ((& $int $v $n) -le 0) { return "its record's $n is invalid" } }
+            foreach ($n in @('unexpectedLastWriteTimeUtcTicks','expectedWorkingLastWriteTimeUtcTicks')) { if (-not (& $fileTicks $v $n)) { return "its record's $n is invalid" } }
+            foreach ($s in @('saveRoot','workingPath','quarantinePath','qualifiedBackupPath','qualifiedBackupAuthorityPath')) { if (-not (& $str $v $s)) { return "its record's $s is invalid" } }
+            # The phase-specific terminal values: writer timestamps in UTC, and a rollback's recorded failure.
+            $terminalTimes = @('preparedAtUtc') + @(@('recoveredAtUtc','rollbackAtUtc','continuedAtUtc') | Where-Object { $fields -ccontains $_ })
+            foreach ($t in $terminalTimes) { if (-not (& $utc $v $t)) { return "its record's $t is not a UTC timestamp" } }
+            if ($fields -ccontains 'failure' -and -not (& $str $v 'failure')) { return "its record's failure is invalid" }
+            # The writer's own identity of the original Working (hash, length and timestamp): it differed from the qualified one.
+            if ([string]$v.unexpectedSha256 -ceq [string]$v.expectedWorkingSha256 -and [long]$v.unexpectedLength -eq [long]$v.expectedWorkingLength -and [long]$v.unexpectedLastWriteTimeUtcTicks -eq [long]$v.expectedWorkingLastWriteTimeUtcTicks) { return 'its record names the qualified Working as the unexpected one' }
             if ([string]$v.phase -ceq 'recovered' -and [string]$v.qualifiedBackupSha256 -cne [string]$v.expectedWorkingSha256) { return 'its recovered Working is not the qualified identity' }
             return $null
         }

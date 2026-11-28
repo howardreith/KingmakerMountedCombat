@@ -199,6 +199,8 @@ Excluded entrypoints (no reservation), each tied to its inputs and handles:
 | other `scripts/Test-*.ps1` self-tests | disposable stand-ins under temp or `obj`; some read the installed game's managed assemblies (`Kingmaker_Data\Managed\*.dll`) read-only | the stand-in suites run under a private reservation that refuses this lab's runtime-state and every non-disposable surface (PlayerPrefs use a disposable registry key); the assembly-contract readers open only immutable game binaries that no lab's transaction writes (no Mods, loader settings, saves or profile), and are not native preparation |
 | `runtime/*Evidence.ps1`, `runtime/*Fixtures.ps1`, `runtime/*Source.ps1` | dot-sourced libraries | not entrypoints; they run inside a participating entrypoint's reservation |
 
+Gate prerequisites read from this lab (read-only): the public post-release F11 validation case in `scripts/Test-NativeReservation.ps1` copies, without modifying them, one genuine completed F11 run's evidence directory, `<lab>\runtime-evidence\20261028-c7e-final-B15-r41\` (its request, result, isolation receipt and the evidence they reference), and the reviewed F11 helper, `<lab>\analysis-cache\chunk7-continuation\f11-native-shim-20261021\KmcF11AllocationProbe.dll` (SHA-256 `fd745420…`), into a disposable lab under the case's temporary root, where `<lab>` is this lab's root (`Get-KmcLabRoot`). The case fails, rather than skipping, when either is absent; nothing in the lab is written.
+
 An exit before a lock is held releases a fresh reservation and leaves a taken-over one
 resumable (exact token verified) so its own recovery can continue from any process; an
 abandoned lock leaves its lease resumable the same way. A lost lease stops the path before its

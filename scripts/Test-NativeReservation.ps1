@@ -1263,9 +1263,15 @@ try {
         $runEvidence = Get-State $case 'runtime-evidence\f11-run'
         $request = { param([string]$EvidenceRoot, [string]$Token) [pscustomobject]@{ schemaVersion = 2; scenario = 'chunk7-owned-two-pair-campaign'; runId = 'f11-run'; transactionToken = $Token; evidenceRoot = $EvidenceRoot
             f11AllocationProbe = [pscustomobject]@{ contract = 'f11-native-allocation-v1'; baseGameOnly = $true; path = $helper; sha256 = (Get-KmcSha256 $helper); loadedMonoPath = $mono; loadedMonoSha256 = (Get-KmcSha256 $mono) } } }
-        $f11 = { param($Request, $Owner, [switch]$Final, [string]$Token) Assert-KmcF11AllocationEvidence -request $Request -OwnerLock $Owner -UseRunBoundObservation:$Final -ObservationToken $Token -StagingRoot $staging -MonoPath $mono -EvidenceParent $evidenceParent -HelperSha256 (Get-KmcSha256 $helper) -MonoSha256 (Get-KmcSha256 $mono) }
+        $labState = Get-State $case 'lab-state'
+        $f11 = { param($Request, $Owner, [switch]$Final, [string]$Token, [switch]$Producer) Assert-KmcF11AllocationEvidence -request $Request -OwnerLock $Owner -UseRunBoundObservation:$Final -ObservationToken $Token -StagingRoot $staging -MonoPath $mono -EvidenceParent $evidenceParent -HelperSha256 (Get-KmcSha256 $helper) -MonoSha256 (Get-KmcSha256 $mono) -StateRoot $labState -AllowPublication:$Producer }
         $isolationPath = Join-Path $runEvidence 'base-game-isolation-admission.json'
-        $isolation = { param([string]$Token) [ordered]@{ schemaVersion = 1; runId = 'f11-run'; transactionToken = $Token; stagingMode = 'base-game-only-kmc'; dependencies = @(); transactionStatePath = 'C:\stand-in\transactions\f11-run.json'; stagedStateSha256 = ('7' * 64); nativeInventoryObserved = $false; nativeCompatibilityQualified = $false } }
+        # A recorded dependency receipt with its writer's data contract (paths, the six identities and the digest).
+        $game = Join-Path $case 'game'
+        $dependencies = [ordered]@{ schemaVersion = 1; mode = 'base-game-only-kmc'; gameRoot = $game; modsRoot = (Join-Path $game 'Mods'); loaderRoot = (Join-Path $game 'Kingmaker_Data/Managed/UnityModManager'); configSha256 = ('8' * 64)
+            files = @('Kingmaker_Data/Managed/Assembly-CSharp.dll','Kingmaker_Data/Managed/UnityModManager/UnityModManager.dll','Kingmaker_Data/Managed/UnityModManager/0Harmony12.dll','Kingmaker_Data/Managed/UnityModManager/0Harmony-1.2.dll','Kingmaker_Data/Managed/UnityModManager/0Harmony.dll','Kingmaker_Data/Managed/UnityModManager/dnlib.dll' | ForEach-Object { [ordered]@{ relativePath = $_; length = 10; sha256 = ('9' * 64) } }) }
+        $dependencies['dependencyDigest'] = Get-KmcBaseGameDependencyDigest ([pscustomobject]@{ gameRoot = $dependencies.gameRoot; configSha256 = $dependencies.configSha256; files = @($dependencies.files | ForEach-Object { [pscustomobject]$_ }) })
+        $isolation = { param([string]$Token) [ordered]@{ schemaVersion = 1; runId = 'f11-run'; transactionToken = $Token; stagingMode = 'base-game-only-kmc'; dependencies = $dependencies; transactionStatePath = (Get-KmcTransactionStatePath $labState 'f11-run'); stagedStateSha256 = ('7' * 64); nativeInventoryObserved = $false; nativeCompatibilityQualified = $false } }
         $listing = { (@(Get-ChildItem -LiteralPath $runEvidence -Force | Sort-Object Name | ForEach-Object { $_.Name + ':' + (Get-KmcSha256 $_.FullName) }) -join '|') }
         # A genuine lock for another run.
         $otherLock = Open-KmcRuntimeLock -StateRoot (Get-State $case 'other-state') -RunId 'other-run'
@@ -1291,12 +1297,20 @@ try {
             $before = & $listing
             Assert-Throws { & $f11 (& $request $runEvidence $token) $lock } 'no readable plain base-only transaction admission' 'a hard-linked isolation receipt'
             Assert-That ((& $listing) -ceq $before -and -not (Test-Path -LiteralPath (Join-Path $runEvidence 'f11-owned-observation.json'))) 'a refused isolation receipt changed the evidence directory'
-            Remove-Item -LiteralPath $isolationPath -Force; Write-KmcJsonAtomic $isolationPath (& $isolation $token)
+            Remove-Item -LiteralPath $isolationPath -Force
+            # An empty dependency receipt, a receipt naming another run's transaction path, and set admission flags.
+            foreach ($bad in @(@('an empty dependency receipt', { param($v) $v.dependencies = [ordered]@{} }, 'recorded dependency receipt is invalid'), @('another transaction path', { param($v) $v.transactionStatePath = (Get-KmcTransactionStatePath $labState 'other-run') }, 'does not match the base-only transaction'), @('a set admission flag', { param($v) $v.nativeCompatibilityQualified = $true }, 'does not match the base-only transaction'))) {
+                $value = & $isolation $token; & $bad[1] $value; Write-KmcJsonAtomic $isolationPath $value
+                Assert-Throws { & $f11 (& $request $runEvidence $token) $lock -Producer } $bad[2] ('an isolation receipt with ' + $bad[0])
+            }
+            Write-KmcJsonAtomic $isolationPath (& $isolation $token)
             # A same-run request naming another transaction token.
             Assert-Throws { & $f11 (& $request $runEvidence ('e' * 64)) $lock } 'not the request''s run and transaction' 'a same-run request with another transaction token'
-            # The genuine validation publishes nothing itself; the caller publishes create-new afterwards.
+            # A validator without the manifest-validated producer's authority (the result validator) cannot create one.
             $before = & $listing
-            $pending = & $f11 (& $request $runEvidence $token) $lock
+            Assert-That ($null -eq (& $f11 (& $request $runEvidence $token) $lock) -and (& $listing) -ceq $before) 'a manifest-less validator under a valid lock obtained an observation to publish'
+            # The producer's validation publishes nothing itself; the caller publishes create-new afterwards.
+            $pending = & $f11 (& $request $runEvidence $token) $lock -Producer
             Assert-That ($null -ne $pending -and (& $listing) -ceq $before) 'the validator published or changed evidence itself'
             Publish-KmcF11Observation $pending
             $observation = Read-KmcJson (Join-Path $runEvidence 'f11-owned-observation.json')
@@ -1317,7 +1331,7 @@ try {
         $second = Open-KmcRuntimeLock -StateRoot (Get-State $case 'second') -RunId 'f11-run'
         try {
             Write-KmcJsonAtomic $isolationPath (& $isolation ([string]$second.Token))
-            Assert-Throws { & $f11 (& $request $runEvidence ([string]$second.Token)) $second } 'does not belong to this run and transaction token' 'a producer over another transaction''s observation'
+            Assert-Throws { & $f11 (& $request $runEvidence ([string]$second.Token)) $second -Producer } 'does not belong to this run and transaction token' 'a producer over another transaction''s observation'
         }
         finally { Close-KmcRuntimeLock $second }
         Assert-That ((Get-KmcSha256 $observationPath) -ceq $observationBefore) 'the existing observation was replaced'
@@ -1546,10 +1560,10 @@ try {
         $lease = [string](Read-Lease).token
         $fixture = Join-Path $state 'fixture-recoveries\r9-terminal.json'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $fixture))
         $save = Get-KmcSaveTransactionStatePath $state 'r9-terminal'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $save))
-        $genuineFixture = { [ordered]@{ schemaVersion = 1; runId = 'r9-terminal'; token = $token; phase = 'recovered'; preparedAtUtc = 'x'; saveRoot = 'C:\s'; workingPath = 'C:\s\Manual_2_KMC_AUTOMATION_WORKING.zks'
-            unexpectedSha256 = ('1' * 64); unexpectedLength = 10; unexpectedLastWriteTimeUtcTicks = 5; quarantinePath = 'C:\q\unexpected.zks'; qualifiedBackupPath = 'C:\b\w.zks'; qualifiedBackupSha256 = ('2' * 64)
-            qualifiedBackupAuthorityPath = 'C:\b\a.json'; qualifiedBackupAuthoritySha256 = ('3' * 64); expectedWorkingSha256 = ('2' * 64); expectedWorkingLength = 11; expectedWorkingLastWriteTimeUtcTicks = 6
-            unaffectedSaveDigest = ('4' * 64); recoveredAtUtc = 'x'; restoredSaveInventoryDigest = ('5' * 64) } }
+        $genuineFixture = { [ordered]@{ schemaVersion = 1; runId = 'r9-terminal'; token = $token; phase = 'recovered'; preparedAtUtc = '2026-11-28T20:00:00.0000000+00:00'; saveRoot = 'C:\s'; workingPath = 'C:\s\Manual_2_KMC_AUTOMATION_WORKING.zks'
+            unexpectedSha256 = ('1' * 64); unexpectedLength = 10; unexpectedLastWriteTimeUtcTicks = 638680000000000000; quarantinePath = 'C:\q\unexpected.zks'; qualifiedBackupPath = 'C:\b\w.zks'; qualifiedBackupSha256 = ('2' * 64)
+            qualifiedBackupAuthorityPath = 'C:\b\a.json'; qualifiedBackupAuthoritySha256 = ('3' * 64); expectedWorkingSha256 = ('2' * 64); expectedWorkingLength = 11; expectedWorkingLastWriteTimeUtcTicks = 638680000000000001
+            unaffectedSaveDigest = ('4' * 64); recoveredAtUtc = '2026-11-28T20:01:00.0000000+00:00'; restoredSaveInventoryDigest = ('5' * 64) } }
         $genuineSave = { [ordered]@{ schemaVersion = 2; runId = 'r9-terminal'; token = $token; phase = 'restored'; preparedAtUtc = 'x'; scenario = 'fixture-intake'; maxRuntimeArchiveWrites = 0; saveRoot = 'C:\s'; baselinePath = 'b'; baselineSha256 = ('1' * 64); baselineLength = 1; baselineLastWriteTimeUtcTicks = 1
             expectedGameName = 'g'; expectedGameId = 'i'; expectedArea = 'a'; workingPath = 'w'; workingSha256 = ('2' * 64); workingLength = 1; workingLastWriteTimeUtcTicks = 1; backupPath = 'k'; backupSha256 = ('2' * 64); backupLength = 1; artifactQuarantineRoot = 'q'
             beforeInventory = [ordered]@{ digest = ('4' * 64) }; restoreStartedAtUtc = 'x'; saveWriteAllowlistPassed = $true; runtimeInventoryDigest = ('5' * 64); workingDisposition = 'd'; artifactPlan = @(); artifactPlanDigest = ('6' * 64); recoveryPlannedAtUtc = 'x'
@@ -1685,6 +1699,8 @@ try {
         $installed = Join-Path $lab 'install'
         $rewritten = $original.Replace(($realLab.TrimEnd('\').Replace('\', '\\')), $lab.Replace('\', '\\')).Replace('C:\\Program Files (x86)\\Steam\\steamapps\\common\\Pathfinder Kingmaker', $installed.Replace('\', '\\'))
         [IO.File]::WriteAllText($requestPath, $rewritten)
+        $isolationPath = Join-Path $evidence 'base-game-isolation-admission.json'
+        [IO.File]::WriteAllText($isolationPath, [IO.File]::ReadAllText($isolationPath).Replace(($realLab.TrimEnd('\').Replace('\', '\\')), $lab.Replace('\', '\\')))
         $request = Read-KmcJson $requestPath
         Write-KmcJsonAtomic (Join-Path $release.repositoryRoot 'version.json') ([ordered]@{ productVersion = [string]$request.productVersion })
         $mono = [string]$request.f11AllocationProbe.loadedMonoPath
@@ -1700,6 +1716,14 @@ try {
             & $resultValidator -ResultPath $resultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken $token 6>$null | Out-Null
             Assert-That (-not (Test-Path -LiteralPath $mono) -and (Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (& $listing) -ceq $before) 'the public final validation read an installed file, touched the peer lease or changed the evidence'
             Assert-Throws { & $resultValidator -ResultPath $resultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken ('e' * 64) 6>$null | Out-Null } 'final caller''s transaction token is not the request''s' 'the public final validation with another token'
+            # An otherwise valid observation with conflicting duplicate tokens is refused before its parsed values are trusted.
+            $observationPath = Join-Path $evidence 'f11-owned-observation.json'; $genuineObservation = [IO.File]::ReadAllBytes($observationPath)
+            $duplicated = ([Text.Encoding]::UTF8.GetString($genuineObservation)).Replace('"lockToken":', ('"lockToken":  "' + ('e' * 64) + '",' + "`n" + '    "lockToken":'))
+            [IO.File]::WriteAllText($observationPath, $duplicated)
+            $duplicatedListing = & $listing
+            Assert-Throws { & $resultValidator -ResultPath $resultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken $token 6>$null | Out-Null } 'duplicate' 'an observation with conflicting duplicate tokens'
+            Assert-That ((& $listing) -ceq $duplicatedListing -and (Get-Sha $convention.RecordPath) -ceq $leaseBefore) 'the duplicate-token refusal changed the evidence or the peer lease'
+            [IO.File]::WriteAllBytes($observationPath, $genuineObservation)
             # Request checks that fail after the F11 checks (an invalid commit, a mismatched manifest) leave the directory
             # and the existing observation unchanged.
             $manifest = Join-Path $case 'mismatched-manifest.json'; Write-KmcJsonAtomic $manifest ([ordered]@{ schemaVersion = 2; commit = ('0' * 40); branch = [string]$request.branch; version = [string]$request.productVersion; dllSha256 = [string]$request.dllSha256; dllMvid = [string]$request.dllMvid; worktreeClean = $true; qualificationEligible = $true })
@@ -1713,6 +1737,20 @@ try {
         finally { Close-KmcRuntimeLock $peer }
         $requestText = Get-Text 'runtime\Test-RuntimeRequest.ps1'
         Assert-That ($requestText.IndexOf('Publish-KmcF11Observation $f11Pending') -gt $requestText.IndexOf("throw 'Runtime request does not match the clean package manifest.'")) 'the observation is published before the request and manifest checks'
+    }
+
+    Invoke-Case 'the F11 launcher and its validator select the configured installation''s Mono the same way, and the launcher checks the reservation surface before its first Mono access' {
+        param($case)
+        $intake = [pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = (Join-Path $case 'install') } }
+        Assert-That ((Get-KmcF11MonoPath $intake) -ceq (Join-Path $case 'install\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll')) 'the Mono selection does not follow the intake'
+        $launcher = Get-Text 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
+        Assert-That ($launcher.Contains('$f11MonoPath=Get-KmcF11MonoPath $intake') -and -not $launcher.Contains("`$f11MonoPath='C:\")) 'the launcher does not select its Mono through the intake'
+        $surface = $launcher.IndexOf('Assert-KmcReservationCoversSurface -Path @($f11MonoPath)'); $first = $launcher.IndexOf('Test-Path -LiteralPath $f11MonoPath')
+        Assert-That ($surface -gt 0 -and $surface -lt $first -and $launcher.IndexOf('$f11MonoPath') -lt $surface) 'the launcher touches Mono before its reservation surface check'
+        Assert-That ($launcher.Contains("`$f11MonoSha='9dde653c0eda16e02441437e64faa058cda6c5c8c82a193b17895249b2099534'")) 'the reviewed Mono digest changed'
+        Assert-That ((Get-Text 'runtime\Test-RuntimeRequest.ps1').Contains('[string]$MonoPath = (Get-KmcF11MonoPath (Read-KmcJson (Join-Path (Get-KmcLabRoot) ''environment-intake.json'')))')) 'the validator does not select Mono the way the launcher does'
+        # Under a private reservation the surface check refuses the desktop installation before any access.
+        Assert-Throws { Assert-KmcReservationCoversSurface -Path @((Get-KmcF11MonoPath ([pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = 'C:\Program Files (x86)\Steam\steamapps\common\Pathfinder Kingmaker' } }))) } 'cannot cover the shared surface' 'the desktop installation''s Mono under a private reservation'
     }
 
     Invoke-Case 'entrypoints keep the reservation boundaries: launcher admission, cleanup and verified close; ownership before shared moves' {

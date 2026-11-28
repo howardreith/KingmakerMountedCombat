@@ -25,7 +25,10 @@ function Assert-KmcF11AllocationEvidence {
     param([Parameter(Mandatory = $true)]$request, $OwnerLock, [switch]$UseRunBoundObservation, [string]$ObservationToken,
         [string]$StagingRoot = (Join-Path (Get-KmcLabRoot) 'runtime-staging'),
         # The configured installation's Mono (under the lab intake's install directory).
-        [string]$MonoPath = (Join-Path ([string](Read-KmcJson (Join-Path (Get-KmcLabRoot) 'environment-intake.json')).requestedLayout.kingmakerInstallDir) 'MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'),
+        [string]$MonoPath = (Get-KmcF11MonoPath (Read-KmcJson (Join-Path (Get-KmcLabRoot) 'environment-intake.json'))),
+        # Only the producer whose package manifest is validated by this request validation may publish an observation.
+        [switch]$AllowPublication,
+        [string]$StateRoot = (Join-Path (Get-KmcLabRoot) 'runtime-state'),
         [string]$EvidenceParent = (Join-Path (Get-KmcLabRoot) 'runtime-evidence'),
         [string]$HelperSha256 = 'fd7454205bc1b9be2e777f470b40559ed86c7c903dc9a338bd9cda41fab3c13d', [string]$MonoSha256 = '9dde653c0eda16e02441437e64faa058cda6c5c8c82a193b17895249b2099534')
     if($request.schemaVersion-ne2-or$request.scenario-cne'chunk7-owned-two-pair-campaign'-or
@@ -64,17 +67,30 @@ function Assert-KmcF11AllocationEvidence {
     $fields=if($isolation-is[pscustomobject]){@($isolation.PSObject.Properties.Name)}else{@()}
     if(@($required|Where-Object{$fields-cnotcontains$_}).Count-ne0-or@($fields|Where-Object{($required+@('runtimeLoaderProfile','retainedDependencies'))-cnotcontains$_}).Count-ne0-or
         ($isolation.schemaVersion-isnot[int]-and$isolation.schemaVersion-isnot[long])){throw 'F11 native selection''s base-only transaction admission lacks its writer''s fields.'}
+    # The run's own transaction path, the writer's admission flag values and its recorded dependency receipt.
+    $expectedTransactionPath=[IO.Path]::GetFullPath((Get-KmcTransactionStatePath $StateRoot $runId))
     if([long]$isolation.schemaVersion-ne1-or[string]$isolation.runId-cne$runId-or[string]$isolation.transactionToken-cne$token-or[string]$isolation.stagingMode-cne'base-game-only-kmc'-or
-        [string]$isolation.stagedStateSha256-cnotmatch'^[0-9a-f]{64}$'-or$isolation.transactionStatePath-isnot[string]-or$isolation.nativeInventoryObserved-isnot[bool]-or$isolation.nativeCompatibilityQualified-isnot[bool]){
+        [string]$isolation.stagedStateSha256-cnotmatch'^[0-9a-f]{64}$'-or$isolation.transactionStatePath-isnot[string]-or
+        -not[string]::Equals([string]$isolation.transactionStatePath,$expectedTransactionPath,[StringComparison]::OrdinalIgnoreCase)-or
+        $isolation.nativeInventoryObserved-isnot[bool]-or$isolation.nativeInventoryObserved-or$isolation.nativeCompatibilityQualified-isnot[bool]-or$isolation.nativeCompatibilityQualified){
         throw 'F11 native selection does not match the base-only transaction.'
     }
+    try{Assert-KmcBaseGameDependencyReceipt $isolation.dependencies}catch{throw ('F11 native selection''s recorded dependency receipt is invalid: '+$_.Exception.Message)}
     # The observation names this run and transaction token; an existing file is trusted only with exactly that identity,
     # never replaced.
     $observationPath=Join-Path $f11EvidenceRoot 'f11-owned-observation.json'
     $readObservation={
+        # One captured byte sequence: plain file, unique members and exact member types before any parsed value is trusted.
         Assert-KmcRecoveryLeafNoLinks $observationPath 'F11 owned observation'
-        $observation=Read-KmcJson $observationPath
+        $captured=[IO.File]::ReadAllBytes($observationPath)
+        $text=$null;try{$text=[Text.UTF8Encoding]::new($false,$true).GetString($captured)}catch{throw 'The run-bound F11 observation is not strict UTF-8.'}
+        Assert-KmcJsonObjectMembersUnique -Json $text -Description 'F11 owned observation'
+        $observation=$text|ConvertFrom-Json
         Assert-KmcExactProperties $observation @('schemaVersion','runId','lockToken','helperSha256','monoPath','monoSha256','observedAtUtc') 'F11 owned observation'
+        if(($observation.schemaVersion-isnot[int]-and$observation.schemaVersion-isnot[long])-or$observation.runId-isnot[string]-or$observation.lockToken-isnot[string]-or
+            $observation.helperSha256-isnot[string]-or$observation.monoPath-isnot[string]-or$observation.monoSha256-isnot[string]-or$observation.observedAtUtc-isnot[string]){
+            throw 'The run-bound F11 observation has invalid member types.'
+        }
         if([long]$observation.schemaVersion-ne1-or[string]$observation.runId-cne$runId-or[string]$observation.lockToken-cne$token-or
             [string]$observation.helperSha256-cne$f11.sha256-or[string]$observation.monoPath-cne$expectedMonoPath-or[string]$observation.monoSha256-cne$f11.loadedMonoSha256){
             throw 'The run-bound F11 observation does not belong to this run and transaction token.'
@@ -92,6 +108,7 @@ function Assert-KmcF11AllocationEvidence {
     }
     if($null-eq$OwnerLock){return $null}
     if(Test-Path -LiteralPath $observationPath){& $readObservation;return $null}
+    if(-not$AllowPublication){return $null}
     # Under the launcher's lock the verified observation is bound to this run and token for its final validation after
     # release, published by the caller once the whole request has passed.
     return [pscustomobject]@{path=$observationPath;lock=$OwnerLock;value=([ordered]@{schemaVersion=1;runId=$runId;lockToken=$token;helperSha256=[string]$f11.sha256;monoPath=$expectedMonoPath;monoSha256=[string]$f11.loadedMonoSha256;observedAtUtc=[DateTime]::UtcNow.ToString('o')})}
@@ -215,7 +232,8 @@ if($hasWorkingObservation -and ($request.observeWorkingDeserialization -isnot [b
     throw 'Working observation requires one exact true Boolean in its schema-2 export request.'
 }
 $f11Pending=$null
-if($hasF11AllocationProbe){$f11Pending=Assert-KmcF11AllocationEvidence -request $request -OwnerLock $OwnerLock -UseRunBoundObservation:$UseRunBoundObservation -ObservationToken $ObservationToken}
+# Only the producer that names its package manifest (validated below, before publication) may publish an observation.
+if($hasF11AllocationProbe){$f11Pending=Assert-KmcF11AllocationEvidence -request $request -OwnerLock $OwnerLock -UseRunBoundObservation:$UseRunBoundObservation -ObservationToken $ObservationToken -AllowPublication:(-not[string]::IsNullOrWhiteSpace($PackageManifestPath))}
 Assert-KmcChunk7OrdinarySelection $request
 Assert-KmcChunk7NativeBootstrapSelection $request
 Assert-KmcChunk7AssistedColdInventorySelection $request

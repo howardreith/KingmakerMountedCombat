@@ -29,7 +29,9 @@ if($AfterTransactionRecovery){
     $state=Assert-KmcCompletedTransactionRecovery -StateRoot $stateRoot -EvidenceRoot (Join-Path $lab 'runtime-evidence') -RunId $RunId -Snapshot $snapshot -ProfileRecoveryLock:$staleProfileLock
     $runToken=[string]$state.token
 }else{
+    Assert-KmcRecoveryLeafNoLinks (Join-Path $stateRoot 'active-transaction.lock') 'stale runtime lock'
     $raw=Read-KmcJson (Join-Path $stateRoot 'active-transaction.lock')
+    Assert-KmcRecoveryLeafNoLinks (Get-KmcRunTransactionStatePath $stateRoot $RunId) 'combined recovery journal'
     $state=Read-KmcRunTransactionState -StatePath (Get-KmcRunTransactionStatePath $stateRoot $RunId)
     if($raw.runId-cne$RunId-or$snapshot.runId-cne$RunId-or$raw.token-cne$snapshot.token-or
         $state.token-cne$raw.token-or$state.phase-cne'restored'){throw 'Profile recovery has no exact otherwise-restored transaction.'}

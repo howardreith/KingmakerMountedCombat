@@ -463,9 +463,11 @@ $actualRunId=if([string]::IsNullOrWhiteSpace($RunId)){[DateTime]::UtcNow.ToStrin
 $nativeReservation=Enter-KmcEntrypointReservation -StateRoot $runtimeState -RunId $actualRunId -Purpose $(if($requestedWhatIf){'runtime-preview'}else{'runtime-scenario'})
 $f11SourcePath='C:\Dev\KingmakerMountedCombatLab\analysis-cache\chunk7-continuation\f11-native-shim-20261021\KmcF11AllocationProbe.dll'
 $f11HelperSha='fd7454205bc1b9be2e777f470b40559ed86c7c903dc9a338bd9cda41fab3c13d'
-$f11MonoPath='C:\Program Files (x86)\Steam\steamapps\common\Pathfinder Kingmaker\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'
+# The configured installation's Mono, selected exactly as the request validator selects it.
+$f11MonoPath=Get-KmcF11MonoPath $intake
 $f11MonoSha='9dde653c0eda16e02441437e64faa058cda6c5c8c82a193b17895249b2099534'
 if($F11NativeAllocationProbe){
+    Assert-KmcReservationCoversSurface -Path @($f11MonoPath)
     if(-not(Test-Path -LiteralPath $f11SourcePath -PathType Leaf)-or-not(Test-Path -LiteralPath $f11MonoPath -PathType Leaf)){
         throw 'The reviewed F11 helper or exact installed Mono is absent.'
     }
