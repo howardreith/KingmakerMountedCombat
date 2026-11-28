@@ -2844,6 +2844,29 @@ function Write-KmcJsonDurable {
     Write-KmcBytesDurableAtomic -Path $Path -Bytes ([Text.Encoding]::UTF8.GetBytes($json))
 }
 
+# Publishes exactly these bytes at a path that must not exist: written and flushed beside it, then moved into place with
+# create-new semantics (the move fails on any file that appeared meanwhile, which is left as it is).
+function Write-KmcBytesCreateNewDurable {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][byte[]]$Bytes)
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $parent = Split-Path -Parent $fullPath
+    if (-not (Test-Path -LiteralPath $parent -PathType Container)) { throw "Create-new durable parent is missing: $parent" }
+    Assert-KmcNotReparsePoint $parent 'create-new durable parent'
+    $temporary = Join-Path $parent ('.' + [IO.Path]::GetFileName($fullPath) + '.' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        $stream = New-Object IO.FileStream($temporary, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read)
+        try { $stream.Write($Bytes, 0, $Bytes.Length); $stream.Flush($true) }
+        finally { $stream.Dispose() }
+        try { [IO.File]::Move($temporary, $fullPath) } catch { throw "Create-new durable target already exists or could not be published (left as it is): $fullPath" }
+        $target = New-Object IO.FileStream($fullPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read)
+        try { $target.Flush($true) }
+        finally { $target.Dispose() }
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) { Remove-Item -LiteralPath $temporary -Force }
+    }
+}
+
 function Write-KmcJsonCreateNewDurable {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -3630,6 +3653,12 @@ namespace KingmakerMountedCombat.Reservation {
             if (!GetFileInformationByHandle(handle, out information)) { throw new System.ComponentModel.Win32Exception(); }
             return information.VolumeSerialNumber.ToString("x8") + ":" + information.FileIndexHigh.ToString("x8") + information.FileIndexLow.ToString("x8");
         }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileTime(SafeFileHandle handle, IntPtr creationTime, IntPtr lastAccessTime, ref long lastWriteTime);
+        public static void SetLastWriteTimeUtc(SafeFileHandle handle, long ticksUtc) {
+            long fileTime = new DateTime(ticksUtc, DateTimeKind.Utc).ToFileTimeUtc();
+            if (!SetFileTime(handle, IntPtr.Zero, IntPtr.Zero, ref fileTime)) { throw new System.ComponentModel.Win32Exception(); }
+        }
         public static void MarkForDeletion(SafeFileHandle handle) {
             FileDispositionInfo disposition = new FileDispositionInfo(); disposition.DeleteFile = true;
             if (!SetFileInformationByHandle(handle, 4, ref disposition, (uint)Marshal.SizeOf(typeof(FileDispositionInfo)))) { throw new System.ComponentModel.Win32Exception(); }
@@ -3861,7 +3890,10 @@ function Register-KmcRunObligation {
         $evidencePath = Join-Path (Split-Path -Parent $path) ([string]$Lock.RunId + '.' + $Name + '.json')
         if (Test-Path -LiteralPath $evidencePath) { throw "The run-bound evidence already exists and is not trusted: $evidencePath" }
         $evidenceBytes = [Text.UTF8Encoding]::new($false).GetBytes((([ordered]@{ schemaVersion = 1; runId = [string]$Lock.RunId; token = [string]$Lock.Token; name = $Name; receipt = $Evidence }) | ConvertTo-Json -Depth 30))
-        Write-KmcBytesDurableAtomic -Path $evidencePath -Bytes $evidenceBytes
+        Invoke-KmcReservationTestHook 'registration-before-evidence-publish'
+        # Create-new publication of exactly the serialized bytes; a file that appeared meanwhile is left alone and the
+        # ledger is not touched.
+        try { Write-KmcBytesCreateNewDurable -Path $evidencePath -Bytes $evidenceBytes } catch { throw "The run-bound evidence could not be published create-new; the child is not registered: $($_.Exception.Message)" }
         $entry | Add-Member -NotePropertyName evidenceSha256 -NotePropertyValue (Get-KmcBytesSha256 $evidenceBytes)
     }
     $ledger.obligations = @(@($ledger.obligations) + @($entry))
@@ -3938,7 +3970,10 @@ function Get-KmcRunObligationGap {
             if ($v -is [string]) { return & $text $v }
             # The writer's own restored-record contract (exact fields, terminal phase, restoration flags).
             try { Assert-KmcRestoredSaveTransactionRecord $v } catch { return ('its restored record is invalid: ' + $_.Exception.Message) }
-            if (-not (& $hex $v 'backupSha256') -or $v.backupSha256 -cne [string]$v.workingSha256 -or [long]$v.backupLength -ne [long]$v.workingLength) { return 'its Working backup is not the intake Working' }
+            foreach ($h in @('baselineSha256','workingSha256','backupSha256','runtimeInventoryDigest','artifactPlanDigest','restoredInventoryDigest')) { if (-not (& $hex $v $h)) { return "its restored record's $h is invalid" } }
+            foreach ($n in @('baselineLength','baselineLastWriteTimeUtcTicks','workingLength','workingLastWriteTimeUtcTicks','backupLength')) { if ((& $int $v $n) -le 0) { return "its restored record's $n is invalid" } }
+            foreach ($s in @('saveRoot','baselinePath','workingPath','backupPath','restoredAtUtc','workingRestoredAtUtc')) { if (-not (& $str $v $s)) { return "its restored record's $s is invalid" } }
+            if ($v.backupSha256 -cne [string]$v.workingSha256 -or [long]$v.backupLength -ne [long]$v.workingLength) { return 'its Working backup is not the intake Working' }
             if (-not (& $hex $v.beforeInventory 'digest') -or $v.restoredInventoryDigest -cne $v.beforeInventory.digest) { return 'it is not restored exactly to its recorded intake' }
             return $null
         }
@@ -3977,12 +4012,17 @@ function Get-KmcRunObligationGap {
             $base = @('schemaVersion','runId','token','phase','preparedAtUtc','saveRoot','workingPath','unexpectedSha256','unexpectedLength','unexpectedLastWriteTimeUtcTicks','quarantinePath',
                 'qualifiedBackupPath','qualifiedBackupSha256','qualifiedBackupAuthorityPath','qualifiedBackupAuthoritySha256','expectedWorkingSha256','expectedWorkingLength','expectedWorkingLastWriteTimeUtcTicks','unaffectedSaveDigest')
             $forms = @{ 'recovered' = @(@('recoveredAtUtc','restoredSaveInventoryDigest'), @('continuedAtUtc')); 'rolled-back' = @(@('rollbackAtUtc','failure'), @('continuedAtUtc')) }
-            if ($v.phase -isnot [string] -or -not $forms.ContainsKey([string]$v.phase)) { return 'it is not terminal' }
+            # Case-sensitive phase admission (the hashtable lookup itself is not).
+            if ($v.phase -isnot [string] -or [string]$v.phase -cnotin @('recovered','rolled-back')) { return 'it is not terminal' }
             $fields = @($v.PSObject.Properties.Name)
             $shaped = $false
             foreach ($extra in $forms[[string]$v.phase]) { $want = @($base + $extra); if (@($want | Where-Object { $fields -cnotcontains $_ }).Count -eq 0 -and @($fields | Where-Object { $want -cnotcontains $_ }).Count -eq 0) { $shaped = $true } }
             if (-not $shaped -or (& $int $v 'schemaVersion') -ne 1) { return 'its record lacks its schema fields' }
-            foreach ($h in @('unexpectedSha256','qualifiedBackupSha256','expectedWorkingSha256','unaffectedSaveDigest')) { if (-not (& $hex $v $h)) { return "its record's $h is invalid" } }
+            foreach ($h in @('unexpectedSha256','qualifiedBackupSha256','qualifiedBackupAuthoritySha256','expectedWorkingSha256','unaffectedSaveDigest')) { if (-not (& $hex $v $h)) { return "its record's $h is invalid" } }
+            if ($fields -ccontains 'restoredSaveInventoryDigest' -and -not (& $hex $v 'restoredSaveInventoryDigest')) { return "its record's restoredSaveInventoryDigest is invalid" }
+            foreach ($n in @('unexpectedLength','unexpectedLastWriteTimeUtcTicks','expectedWorkingLength','expectedWorkingLastWriteTimeUtcTicks')) { if ((& $int $v $n) -le 0) { return "its record's $n is invalid" } }
+            foreach ($s in @('saveRoot','workingPath','quarantinePath','qualifiedBackupPath','qualifiedBackupAuthorityPath','preparedAtUtc')) { if (-not (& $str $v $s)) { return "its record's $s is invalid" } }
+            if ([string]$v.unexpectedSha256 -ceq [string]$v.expectedWorkingSha256) { return 'its record names the qualified Working as the unexpected one' }
             if ([string]$v.phase -ceq 'recovered' -and [string]$v.qualifiedBackupSha256 -cne [string]$v.expectedWorkingSha256) { return 'its recovered Working is not the qualified identity' }
             return $null
         }
@@ -4059,6 +4099,8 @@ function Enter-KmcBoundRecoveryReservation {
         [ValidateSet('fixture-requalification')][string]$PreJournalObligation,
         [ValidatePattern('^([0-9a-f]{64})?$')][string]$JournalToken,
         [hashtable]$Pins = @{},
+        # Reviewed text pins (the SHA-256 of the file's decoded text, as the tool's own check computes it).
+        [hashtable]$TextPins = @{},
         [ValidatePattern('^([0-9a-f]{64})?$')][string]$ExpectedLockToken,
         [ValidatePattern('^([0-9a-f]{64})?$')][string]$ExpectedRunToken,
         [string]$ExpectedPurpose,
@@ -4072,6 +4114,7 @@ function Enter-KmcBoundRecoveryReservation {
     $bind = {
         param([string]$Path)
         $journal = $null
+        try { Assert-KmcRecoveryLeafNoLinks $Path 'recovery journal' } catch { throw "The recovery journal is not a plain file; recovery refuses before any takeover: $Path" }
         try { $journal = Read-KmcJson $Path } catch { throw "The recovery journal is unreadable: $Path" }
         $fields = if ($journal -is [pscustomobject]) { @($journal.PSObject.Properties.Name) } else { @() }
         if ($fields -cnotcontains 'runId' -or $fields -cnotcontains 'token' -or $journal.runId -isnot [string] -or $journal.token -isnot [string] -or $journal.runId -cne $RunId -or $journal.token -cne $bindToken) {
@@ -4100,6 +4143,10 @@ function Enter-KmcBoundRecoveryReservation {
     foreach ($pin in $Pins.GetEnumerator()) {
         try { Assert-KmcRecoveryLeafNoLinks ([string]$pin.Key) 'reviewed recovery pin' } catch { throw "A reviewed recovery pin is missing or linked; recovery refuses before any takeover: $($pin.Key)" }
         if ((Get-KmcSha256 ([string]$pin.Key)) -cne [string]$pin.Value) { throw "A reviewed recovery pin differs; recovery refuses before any takeover: $($pin.Key)" }
+    }
+    foreach ($pin in $TextPins.GetEnumerator()) {
+        try { Assert-KmcRecoveryLeafNoLinks ([string]$pin.Key) 'reviewed recovery text pin' } catch { throw "A reviewed recovery pin is missing or linked; recovery refuses before any takeover: $($pin.Key)" }
+        if ((Get-KmcTextSha256 ([IO.File]::ReadAllText([string]$pin.Key))) -cne [string]$pin.Value) { throw "A reviewed recovery pin differs; recovery refuses before any takeover: $($pin.Key)" }
     }
     return Enter-KmcStaleTransactionReservation -StateRoot $fullState -ExpectedRunId $RunId -ExpectedLockToken ([string]$payload.token) -ExpectedRunToken $ExpectedRunToken -ExpectedPurpose $ExpectedPurpose -Purpose $Purpose
 }
@@ -4134,18 +4181,18 @@ function Invoke-KmcOwnedSharedRead {
             throw 'The owner lock and its reservation are not one transaction; the shared read is refused.'
         }
         Assert-KmcReservationCoversSurface -Lock $OwnerLock -Path $Path
-        Assert-KmcOwnedReadInputs $Path
         [void](Assert-KmcRuntimeLockOwner $OwnerLock)
+        # Filesystem inspection of the shared inputs only under the currently verified ownership.
+        Assert-KmcOwnedReadInputs $Path
         $result = & $Read
         [void](Assert-KmcRuntimeLockOwner $OwnerLock)
         return $result
     }
     if ([string]::IsNullOrEmpty($StateRoot)) { $StateRoot = Join-Path (Get-KmcLabRoot) 'runtime-state' }
     Assert-KmcReservationCoversSurface -Path $Path
-    Assert-KmcOwnedReadInputs $Path
     $session = Enter-KmcNativeReservation -StateRoot $StateRoot -RunId ([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '-' + $Purpose) -Purpose ('preparation-' + $Purpose)
     $failed = $false
-    try { & $Read }
+    try { Assert-KmcOwnedReadInputs $Path; & $Read }
     catch { $failed = $true; throw }
     finally { Exit-KmcUnlockedNativeReservation $session -PreserveError:$failed }
 }

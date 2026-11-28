@@ -73,6 +73,17 @@ if ($RecoverWorkingRequalification -and (Test-Path -LiteralPath $staleLockPath -
             throw 'The pre-journal requalification recovery finds a prior-qualification backup that is not the pinned qualification; recovery refuses before any takeover.'
         }
     }
+    else {
+        # The journal's own private schema and reviewed pins, link-checked first, before any takeover.
+        try { Assert-KmcRecoveryLeafNoLinks $requalificationJournal 'requalification recovery journal' } catch { throw 'The requalification recovery journal is not a plain file; recovery refuses before any takeover.' }
+        $journalValue = Read-KmcJson $requalificationJournal
+        try { [void](Assert-KmcWorkingFixtureRequalificationStateSchema $journalValue) } catch { throw ('The requalification recovery journal does not have its writer''s schema; recovery refuses before any takeover: ' + $_.Exception.Message) }
+        if ([string]$journalValue.runId -cne $RequalificationRunId -or [string]$journalValue.priorQualificationSha256 -cne $ExpectedExistingQualificationSha256 -or
+            [string]$journalValue.baselineSha256 -cne $ExpectedBaselineSha256 -or [string]$journalValue.supersededWorkingSha256 -cne $ExpectedSupersededWorkingSha256 -or
+            [string]$journalValue.revisedWorkingSha256 -cne $ExpectedRevisedWorkingSha256) {
+            throw 'The requalification recovery journal does not carry the reviewed pins; recovery refuses before any takeover.'
+        }
+    }
     $nativeReservation = Enter-KmcBoundRecoveryReservation -StateRoot $fullStateRoot -RunId $RequalificationRunId -AlternativeJournal @($requalificationJournal) -PreJournalObligation 'fixture-requalification' -ExpectedPurpose 'fixture-requalification' -Purpose 'fixture-requalification'
 }
 elseif ($RequalifyWorking) {

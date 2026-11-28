@@ -38,7 +38,7 @@ if($ContractOnly){return}
 $lab=Get-KmcLabRoot;$run='20261105-finalize-f1c-owner-creator-01';$stateRoot=Join-Path $lab 'runtime-state'
 # Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md) for exactly this tool's run, before its first shared
 # read and for -WhatIf too; an exit before the lock is held leaves it resumable for a retry.
-$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $run -ExpectedLockToken '02cdfbe10c95284bf1463bbf4d296dd381db2202758c285c864dbe2747d413c5' -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$run+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $run)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$run+'/snapshot.json'))='90588536e15c3116194a4b82272cc706c12f7c23e97d47dba38f0bd0b50b27c5';(Join-Path $lab ('runtime-backups/profile-'+$run+'/Params.xml'))='ca5d402248723c3578c4a35a21d69b749d7459a4a74c6f406e16f0d2fa9386c4'} -Purpose 'recovery-one-run'
+$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $run -ExpectedLockToken '02cdfbe10c95284bf1463bbf4d296dd381db2202758c285c864dbe2747d413c5' -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$run+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $run),(Get-KmcTransactionStatePath $stateRoot $run)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$run+'/snapshot.json'))='90588536e15c3116194a4b82272cc706c12f7c23e97d47dba38f0bd0b50b27c5';(Join-Path $lab ('runtime-backups/profile-'+$run+'/Params.xml'))='ca5d402248723c3578c4a35a21d69b749d7459a4a74c6f406e16f0d2fa9386c4';(Join-Path $lab ('runtime-evidence/'+$run+'/runtime-result.json'))='e765aa6339fe0c8ed4a2a4fc407281b25bf7c48c984330a536244e1fd5df17c0'} -TextPins @{(Join-Path $lab ('runtime-evidence/'+$run+'/preferences-after-exit.json'))='d5806e80fa830427804ea0ef33a52cbb4fc76c360565b392d7ab8e5ce76ad0e0'} -Purpose 'recovery-one-run'
 trap{$trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue;if($null-ne$trapReservation-and-not$trapReservation.LockHeld){Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError};break}
 $evidence=Join-Path $lab ('runtime-evidence/'+$run);$backup=Join-Path $lab ('runtime-backups/profile-'+$run)
 $snapshotPath=Join-Path $backup 'snapshot.json';$saved=Join-Path $backup 'Params.xml'
@@ -84,7 +84,7 @@ try {
  [void](Assert-KmcRuntimeLockOwner $lock)
  if((Get-KmcPersistencePlayerPrefs -Lock $nativeReservation)-cne$prefs){throw 'Preference race before restoration.'}
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
- $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
+ $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $lock),$true)
  try{foreach($change in $changes){[void](Assert-KmcRuntimeLockOwner $lock);$key.SetValue($change.name,[Convert]::FromBase64String($change.value),[Microsoft.Win32.RegistryValueKind]::Binary);Add-KmcReservationProgress $lock ('preference restored: '+$change.name)};$key.Flush()}finally{$key.Dispose()}
  Add-KmcReservationProgress $lock 'PlayerPrefs values restored'
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write

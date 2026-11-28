@@ -121,7 +121,7 @@ try{
  [IO.File]::SetLastWriteTimeUtc($paramsPath,[IO.File]::GetLastWriteTimeUtc($saved))
  Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
- $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
+ $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $lock),$true)
  try{
   if($null-eq$key){throw 'Exact Kingmaker PlayerPrefs key disappeared.'}
   foreach($change in $changes){

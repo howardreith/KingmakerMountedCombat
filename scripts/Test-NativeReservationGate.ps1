@@ -10,9 +10,9 @@ param()
 # Every suite inherits an occupied stand-in reservation (a private record this gate owns); the isolation verdict is that
 # this stand-in stays byte-identical, so no caller fell back to an inherited convention. The gate owns a fresh,
 # uniquely named log root and analysis-cache root per invocation, removes only those and only when everything passed.
-# Test-Harness.ps1 cannot finish in an unbuilt checkout: it packages bin\Release\KingmakerMountedCombat.dll at line
-# ~5440. Every lock and reservation case precedes that statement; the gate requires zero FAIL lines and reports the stop
-# as an unmet build prerequisite, not as a pass of the remaining cases.
+# Test-Harness.ps1 packages a KMC assembly in its package fixtures. In an unbuilt checkout the gate builds an isolated
+# stand-in (scripts\New-KmcStandInPackageAssembly.ps1) in its own log root and passes it as -PackageAssemblyPath, so
+# every harness case runs and must pass; bin\Release\KingmakerMountedCombat.dll is never written and is verified unchanged.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

@@ -5054,6 +5054,24 @@ try {
         Assert-Test (Test-Path (Join-Path $f.state 'native-reservation-incidents\quarantine-ticks.first.json')) 'the refused rollback recorded no incident'
     }
 
+    Invoke-HarnessTest 'the qualified copy keeps its identity through its timestamp write: a Working substituted after the copy keeps its bytes and timestamp, with the quarantined original and ownership' {
+        $f=New-TestQualifiedRecoveryFixture 'copy-substituted'
+        $quarantine=Join-Path $f.backup 'fixture-recoveries\copy-substituted\unexpected-KMC_AUTOMATION_WORKING.zks'
+        $unexpected=Get-KmcSha256 $f.workingPath
+        # The lease stays valid; only the Working file is replaced by a distinct disposable file with its own timestamp.
+        $body="Remove-Item -LiteralPath '"+$f.workingPath+"' -Force;[IO.File]::WriteAllText('"+$f.workingPath+"','substituted after the copy');[IO.File]::SetLastWriteTimeUtc('"+$f.workingPath+"',[DateTime]::new(2003,3,3,0,0,0,[DateTimeKind]::Utc))"
+        $script:substituteMessage=$null
+        Invoke-WithTestHook 'fixture-after-qualified-copy' $body {
+            try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId copy-substituted -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false|Out-Null}catch{$script:substituteMessage=$_.Exception.Message}
+        }
+        Assert-Test ($script:substituteMessage -like '*without any rollback move*' -and $script:substituteMessage -like '*copied Working changed before its timestamp write*') ('unexpected outcome: '+$script:substituteMessage)
+        Assert-Test ([IO.File]::ReadAllText($f.workingPath)-ceq'substituted after the copy' -and [IO.File]::GetLastWriteTimeUtc($f.workingPath).Year-eq2003) 'the substituted Working lost its bytes or timestamp'
+        Assert-Test ((Get-KmcSha256 $quarantine)-ceq$unexpected) 'the quarantined original changed'
+        Assert-Test ((Test-Path (Join-Path $f.state 'active-transaction.lock')) -and [string](Read-KmcJson $testReservation.RecordPath).lab-ceq'KingmakerMountedCombat') 'the custody change released the lock or the lease'
+        $incident=Read-KmcJson (Join-Path $f.state 'native-reservation-incidents\copy-substituted.first.json')
+        Assert-Test ([string]$incident.context -like '*copied Working changed before its timestamp write*' -and [string]$incident.observedRecordText -like '*quarantine*') ('the incident does not record the observation: '+($incident|ConvertTo-Json -Compress))
+    }
+
     Invoke-HarnessTest 'a completed qualified copy is recorded before the next ownership check: a loss before its timestamp names the written copy in the incident' {
         $f=New-TestQualifiedRecoveryFixture 'copy-recorded'
         $peer=([ordered]@{protocol='kingmaker-native-test-reservation/1';lab='KingmakerFlight';runId='peer-run';purpose='stand-in';token=('f'*32);holderProcessId=4;holderStartUtc='2020-01-01T00:00:00.0000000Z';host='stand-in';createdUtc='2020-01-01T00:00:00.0000000Z'}|ConvertTo-Json -Compress)

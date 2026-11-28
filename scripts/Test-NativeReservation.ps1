@@ -863,9 +863,18 @@ try {
         $leaseBefore = Get-Sha $convention.RecordPath; $lockBefore = Get-Sha $lock.Path
         foreach ($bad in @(('{"runId":"requal","token":"' + ('e' * 64) + '","phase":"prepared"}'), ('{"runId":"other","token":"' + [string]$lock.Token + '","phase":"prepared"}'))) {
             [IO.File]::WriteAllText($journal, $bad)
-            Assert-Throws $recover 'does not name run requal' "the guard recovery over journal $bad"
+            Assert-Throws $recover 'refuses before any takeover' "the guard recovery over journal $bad"
             Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (Get-Sha $lock.Path) -ceq $lockBefore) 'a refused guard recovery changed the lease or the lock'
         }
+        # A hard-linked journal naming the right run and token is refused before it is read.
+        $journalSource = Join-Path $case 'journal-source.json'; [IO.File]::WriteAllText($journalSource, ('{"runId":"requal","token":"' + [string]$lock.Token + '","phase":"prepared"}'))
+        Remove-Item -LiteralPath $journal -Force; [void](New-Item -ItemType HardLink -Path $journal -Target $journalSource)
+        Assert-Throws $recover 'not a plain file' 'the guard recovery over a hard-linked journal'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (Get-Sha $lock.Path) -ceq $lockBefore) 'the linked-journal refusal changed the lease or the lock'
+        # A plain journal without its writer's schema is refused before any takeover.
+        Remove-Item -LiteralPath $journal -Force; [IO.File]::WriteAllText($journal, ('{"runId":"requal","token":"' + [string]$lock.Token + '","phase":"prepared"}'))
+        Assert-Throws $recover 'does not have its writer''s schema' 'the guard recovery over a schema-less journal'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (Get-Sha $lock.Path) -ceq $lockBefore) 'the schema refusal changed the lease or the lock'
         # A missing journal with a conflicting run artifact is not a proven pre-journal interruption.
         Remove-Item -LiteralPath $journal -Force
         $conflict = Join-Path $state 'fixture-recoveries\requal.json'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $conflict))
@@ -1242,47 +1251,74 @@ try {
         }
     }
 
-    Invoke-Case 'F11 evidence: destination and isolation authority first, observations bound to run and token, final validation without a new reservation' {
+    Invoke-Case 'F11 evidence: one identity (request run and transaction token) for lock, isolation receipt, observation and final caller; nothing published by the validator' {
         param($case)
         $tokens = $null; $errors = $null
         $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime\Test-RuntimeRequest.ps1'), [ref]$tokens, [ref]$errors)
-        . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Assert-KmcF11AllocationEvidence' }, $true))[0].Extent.Text))
+        foreach ($name in @('Assert-KmcF11AllocationEvidence', 'Publish-KmcF11Observation')) { . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name }, $true))[0].Extent.Text)) }
         function Get-KmcChunk7SelectedScenario { param($Request) 'chunk7-two-pair-exploration' }
         $staging = Get-State $case 'staging'; $evidenceParent = Get-State $case 'runtime-evidence'; $monoRoot = Get-State $case 'install'
         $mono = Join-Path $monoRoot 'mono-2.0-bdwgc.dll'; [IO.File]::WriteAllText($mono, 'stand-in mono')
         $helperDir = Join-Path $staging 'f11-run\f11-native-probe'; [void][IO.Directory]::CreateDirectory($helperDir); $helper = Join-Path $helperDir 'KmcF11AllocationProbe.dll'; [IO.File]::WriteAllText($helper, 'stand-in helper')
         $runEvidence = Get-State $case 'runtime-evidence\f11-run'
-        $request = { param([string]$EvidenceRoot) [pscustomobject]@{ schemaVersion = 2; scenario = 'chunk7-owned-two-pair-campaign'; runId = 'f11-run'; evidenceRoot = $EvidenceRoot
+        $request = { param([string]$EvidenceRoot, [string]$Token) [pscustomobject]@{ schemaVersion = 2; scenario = 'chunk7-owned-two-pair-campaign'; runId = 'f11-run'; transactionToken = $Token; evidenceRoot = $EvidenceRoot
             f11AllocationProbe = [pscustomobject]@{ contract = 'f11-native-allocation-v1'; baseGameOnly = $true; path = $helper; sha256 = (Get-KmcSha256 $helper); loadedMonoPath = $mono; loadedMonoSha256 = (Get-KmcSha256 $mono) } } }
         $f11 = { param($Request, $Owner, [switch]$Final, [string]$Token) Assert-KmcF11AllocationEvidence -request $Request -OwnerLock $Owner -UseRunBoundObservation:$Final -ObservationToken $Token -StagingRoot $staging -MonoPath $mono -EvidenceParent $evidenceParent -HelperSha256 (Get-KmcSha256 $helper) -MonoSha256 (Get-KmcSha256 $mono) }
+        $isolationPath = Join-Path $runEvidence 'base-game-isolation-admission.json'
+        $isolation = { param([string]$Token) [ordered]@{ schemaVersion = 1; runId = 'f11-run'; transactionToken = $Token; stagingMode = 'base-game-only-kmc'; dependencies = @(); transactionStatePath = 'C:\stand-in\transactions\f11-run.json'; stagedStateSha256 = ('7' * 64); nativeInventoryObserved = $false; nativeCompatibilityQualified = $false } }
+        $listing = { (@(Get-ChildItem -LiteralPath $runEvidence -Force | Sort-Object Name | ForEach-Object { $_.Name + ':' + (Get-KmcSha256 $_.FullName) }) -join '|') }
+        # A genuine lock for another run.
+        $otherLock = Open-KmcRuntimeLock -StateRoot (Get-State $case 'other-state') -RunId 'other-run'
+        try { Assert-Throws { & $f11 (& $request $runEvidence ([string]$otherLock.Token)) $otherLock } 'not the request''s run and transaction' 'a genuine lock of another run' }
+        finally { Close-KmcRuntimeLock $otherLock }
         $state = Get-State $case
         $lock = Open-KmcRuntimeLock -StateRoot $state -RunId 'f11-run'
+        $token = [string]$lock.Token
         try {
             $otherRun = Get-State $case 'runtime-evidence\other-run'; $outside = Get-State $case 'outside'
             foreach ($bad in @(@('another run''s evidence directory', $otherRun), @('an out-of-root directory', $outside))) {
-                Assert-Throws { & $f11 (& $request $bad[1]) $lock } 'canonical evidence directory' ('F11 evidence in ' + $bad[0])
+                Assert-Throws { & $f11 (& $request $bad[1] $token) $lock } 'canonical evidence directory' ('F11 evidence in ' + $bad[0])
                 Assert-That (@(Get-ChildItem -LiteralPath $bad[1] -Force).Count -eq 0) ('F11 evidence was written into ' + $bad[0])
             }
-            Assert-Throws { & $f11 (& $request $runEvidence) $lock } 'lacks base-only transaction admission' 'F11 evidence without the isolation admission'
-            Assert-That (@(Get-ChildItem -LiteralPath $runEvidence -Force).Count -eq 0) 'F11 evidence was created before the isolation authority'
-            Write-KmcJsonAtomic (Join-Path $runEvidence 'base-game-isolation-admission.json') ([ordered]@{ runId = 'f11-run'; stagingMode = 'base-game-only-kmc' })
-            & $f11 (& $request $runEvidence) $lock
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock } 'lacks base-only transaction admission' 'F11 evidence without the isolation admission'
+            # Isolation receipts: another transaction's, truncated, hard-linked.
+            Write-KmcJsonAtomic $isolationPath (& $isolation ('e' * 64))
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock } 'does not match the base-only transaction' 'an isolation receipt of another transaction'
+            $truncated = & $isolation $token; $truncated.Remove('stagedStateSha256'); Write-KmcJsonAtomic $isolationPath $truncated
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock } 'lacks its writer''s fields' 'a truncated isolation receipt'
+            Remove-Item -LiteralPath $isolationPath -Force
+            $linkSource = Join-Path $case 'isolation-source.json'; Write-KmcJsonAtomic $linkSource (& $isolation $token); [void](New-Item -ItemType HardLink -Path $isolationPath -Target $linkSource)
+            $before = & $listing
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock } 'no readable plain base-only transaction admission' 'a hard-linked isolation receipt'
+            Assert-That ((& $listing) -ceq $before -and -not (Test-Path -LiteralPath (Join-Path $runEvidence 'f11-owned-observation.json'))) 'a refused isolation receipt changed the evidence directory'
+            Remove-Item -LiteralPath $isolationPath -Force; Write-KmcJsonAtomic $isolationPath (& $isolation $token)
+            # A same-run request naming another transaction token.
+            Assert-Throws { & $f11 (& $request $runEvidence ('e' * 64)) $lock } 'not the request''s run and transaction' 'a same-run request with another transaction token'
+            # The genuine validation publishes nothing itself; the caller publishes create-new afterwards.
+            $before = & $listing
+            $pending = & $f11 (& $request $runEvidence $token) $lock
+            Assert-That ($null -ne $pending -and (& $listing) -ceq $before) 'the validator published or changed evidence itself'
+            Publish-KmcF11Observation $pending
             $observation = Read-KmcJson (Join-Path $runEvidence 'f11-owned-observation.json')
-            Assert-That ([string]$observation.lockToken -ceq [string]$lock.Token -and [string]$observation.runId -ceq 'f11-run') 'the owned observation is not bound to the run and its token'
-            $token = [string]$lock.Token
+            Assert-That ([string]$observation.lockToken -ceq $token -and [string]$observation.runId -ceq 'f11-run') 'the published observation is not bound to the request''s run and token'
         }
         finally { Close-KmcRuntimeLock $lock }
-        # After release a peer owns the reservation: the final validation reads only the run-bound observation.
+        # After release a peer owns the reservation: the final validation reads only the run-bound observation, and only
+        # for the request's own token.
         $peer = Open-KmcRuntimeLock -StateRoot (Get-State $case 'peer') -RunId 'peer'
         try {
-            & $f11 (& $request $runEvidence) $null -Final -Token $token
-            Assert-Throws { & $f11 (& $request $runEvidence) $null -Final -Token ('e' * 64) } 'does not belong to this run and transaction token' 'the final validation of an observation from another transaction'
+            [void](& $f11 (& $request $runEvidence $token) $null -Final -Token $token)
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $null -Final -Token ('e' * 64) } 'final caller''s transaction token is not the request''s' 'a final caller with another token'
         }
         finally { Close-KmcRuntimeLock $peer }
-        # A producer under another transaction's lock for the same run never trusts or replaces the existing observation.
+        # A producer for the same run under another transaction (its request and lock agree) never trusts or replaces the
+        # existing observation.
         $observationPath = Join-Path $runEvidence 'f11-owned-observation.json'; $observationBefore = Get-KmcSha256 $observationPath
         $second = Open-KmcRuntimeLock -StateRoot (Get-State $case 'second') -RunId 'f11-run'
-        try { Assert-Throws { & $f11 (& $request $runEvidence) $second } 'does not belong to this run and transaction token' 'a producer over another transaction''s observation' }
+        try {
+            Write-KmcJsonAtomic $isolationPath (& $isolation ([string]$second.Token))
+            Assert-Throws { & $f11 (& $request $runEvidence ([string]$second.Token)) $second } 'does not belong to this run and transaction token' 'a producer over another transaction''s observation'
+        }
         finally { Close-KmcRuntimeLock $second }
         Assert-That ((Get-KmcSha256 $observationPath) -ceq $observationBefore) 'the existing observation was replaced'
     }
@@ -1464,6 +1500,221 @@ try {
         }
     }
 
+    Invoke-Case 'the F1 preference recovery requires its Mods journal and its private result and preference pins before any takeover; journals are link-checked before they are read' {
+        param($case)
+        $tool = Get-Text 'runtime\Recover-FinalizeF1CreatorPreferences.ps1'
+        $admission = @(($tool -split "`r?`n") | Where-Object { $_.StartsWith('$nativeReservation=Enter-KmcBoundRecoveryReservation') })
+        Assert-That ($admission.Count -eq 1 -and $admission[0].Contains('(Get-KmcTransactionStatePath $stateRoot $run)') -and $admission[0].Contains("('runtime-evidence/'+`$run+'/runtime-result.json'))='e765aa6339fe0c8ed4a2a4fc407281b25bf7c48c984330a536244e1fd5df17c0'") -and $admission[0].Contains("-TextPins @{(Join-Path `$lab ('runtime-evidence/'+`$run+'/preferences-after-exit.json'))='d5806e80fa830427804ea0ef33a52cbb4fc76c360565b392d7ab8e5ce76ad0e0'}")) 'the F1 admission does not require its Mods journal and its result and preference pins'
+        # The actual tool, against a disposable lab: an otherwise valid stale transaction without its Mods journal.
+        $lab = Get-State $case 'lab'; $state = Get-State $case 'lab\runtime-state'; $run = '20261105-finalize-f1c-owner-creator-01'; $pinnedToken = '02cdfbe10c95284bf1463bbf4d296dd381db2202758c285c864dbe2747d413c5'
+        $lock = New-AbandonedTransaction $state $run
+        $payload = Read-KmcJson $lock.Path; $payload.token = $pinnedToken; Write-KmcJsonAtomic -Path $lock.Path -Value $payload
+        $snapshot = Join-Path $lab ('runtime-backups\profile-' + $run + '\snapshot.json'); [void][IO.Directory]::CreateDirectory((Split-Path -Parent $snapshot))
+        $bound = ([ordered]@{ runId = $run; token = $pinnedToken } | ConvertTo-Json)
+        [IO.File]::WriteAllText($snapshot, $bound)
+        $combined = Get-KmcRunTransactionStatePath $state $run; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $combined)); [IO.File]::WriteAllText($combined, $bound)
+        $import = ". (Join-Path '" + (Join-Path $PSScriptRoot 'runtime') + "' 'RuntimeHarness.Common.ps1')"
+        $source = $tool.Replace('$PSScriptRoot', ("'" + (Join-Path $PSScriptRoot 'runtime') + "'"))
+        Assert-That ($source.Contains($import)) 'the F1 tool changed its import'
+        $copy = Join-Path $case 'Recover-FinalizeF1CreatorPreferences.ps1'; [IO.File]::WriteAllText($copy, $source.Replace($import, $import + "`nfunction Get-KmcLabRoot { '" + $lab + "' }"))
+        $leaseBefore = Get-Sha $convention.RecordPath; $lockBefore = Get-Sha $lock.Path
+        Assert-Throws { & $copy -WhatIf 6>$null | Out-Null } 'lacks a required recovery journal' 'the F1 recovery without its Mods journal'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (Get-Sha $lock.Path) -ceq $lockBefore) 'the refused F1 recovery changed the lease or the lock'
+        # With the journal present, a changed frozen result or preference pin refuses before any takeover.
+        $mods = Get-KmcTransactionStatePath $state $run; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $mods)); [IO.File]::WriteAllText($mods, $bound)
+        $result = Join-Path $lab ('runtime-evidence\' + $run + '\runtime-result.json'); [void][IO.Directory]::CreateDirectory((Split-Path -Parent $result)); [IO.File]::WriteAllText($result, '{"changed":"frozen result"}')
+        $prefs = Join-Path (Split-Path -Parent $result) 'preferences-after-exit.json'; [IO.File]::WriteAllText($prefs, '[]')
+        foreach ($variant in @(@('result', @{ $result = ('0' * 64) }, @{}), @('preferences', @{}, @{ $prefs = ('0' * 64) }))) {
+            Assert-Throws { [void](Enter-KmcBoundRecoveryReservation -StateRoot $state -RunId $run -ExpectedLockToken $pinnedToken -RequiredJournal @($snapshot, $combined, $mods) -Pins $variant[1] -TextPins $variant[2] -Purpose 'recovery-one-run') } 'reviewed recovery pin differs' ('a changed F1 ' + $variant[0] + ' pin')
+            Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (Get-Sha $lock.Path) -ceq $lockBefore) ('the refused ' + $variant[0] + ' pin changed the lease or the lock')
+        }
+        # A hard-linked journal naming the right run and token is refused before it is read.
+        Remove-Item -LiteralPath $mods -Force; $linkSource = Join-Path $case 'mods-journal-source.json'; [IO.File]::WriteAllText($linkSource, $bound); [void](New-Item -ItemType HardLink -Path $mods -Target $linkSource)
+        Assert-Throws { [void](Enter-KmcBoundRecoveryReservation -StateRoot $state -RunId $run -ExpectedLockToken $pinnedToken -RequiredJournal @($snapshot, $combined, $mods) -Purpose 'recovery-one-run') } 'not a plain file' 'a hard-linked recovery journal'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (Get-Sha $lock.Path) -ceq $lockBefore) 'the linked-journal refusal changed the lease or the lock'
+    }
+
+    Invoke-Case 'completion admits a fixture terminal record only with its exact case-sensitive phase and valid identities, and a Working record only with valid restoration values' {
+        param($case)
+        $state = Get-State $case
+        $backups = Join-Path $case 'runtime-backups'
+        $lock = Open-KmcRuntimeLock -StateRoot $state -RunId 'r9-terminal'
+        $token = [string]$lock.Token
+        Register-KmcRunObligation -Lock $lock -Name 'fixture-recovery'; Register-KmcRunObligation -Lock $lock -Name 'working'
+        $lock.Stream.Dispose(); Remove-Item -LiteralPath $lock.Path -Force
+        Set-LeaseField 'holderProcessId' (Get-DeadProcessId)
+        $lease = [string](Read-Lease).token
+        $fixture = Join-Path $state 'fixture-recoveries\r9-terminal.json'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $fixture))
+        $save = Get-KmcSaveTransactionStatePath $state 'r9-terminal'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $save))
+        $genuineFixture = { [ordered]@{ schemaVersion = 1; runId = 'r9-terminal'; token = $token; phase = 'recovered'; preparedAtUtc = 'x'; saveRoot = 'C:\s'; workingPath = 'C:\s\Manual_2_KMC_AUTOMATION_WORKING.zks'
+            unexpectedSha256 = ('1' * 64); unexpectedLength = 10; unexpectedLastWriteTimeUtcTicks = 5; quarantinePath = 'C:\q\unexpected.zks'; qualifiedBackupPath = 'C:\b\w.zks'; qualifiedBackupSha256 = ('2' * 64)
+            qualifiedBackupAuthorityPath = 'C:\b\a.json'; qualifiedBackupAuthoritySha256 = ('3' * 64); expectedWorkingSha256 = ('2' * 64); expectedWorkingLength = 11; expectedWorkingLastWriteTimeUtcTicks = 6
+            unaffectedSaveDigest = ('4' * 64); recoveredAtUtc = 'x'; restoredSaveInventoryDigest = ('5' * 64) } }
+        $genuineSave = { [ordered]@{ schemaVersion = 2; runId = 'r9-terminal'; token = $token; phase = 'restored'; preparedAtUtc = 'x'; scenario = 'fixture-intake'; maxRuntimeArchiveWrites = 0; saveRoot = 'C:\s'; baselinePath = 'b'; baselineSha256 = ('1' * 64); baselineLength = 1; baselineLastWriteTimeUtcTicks = 1
+            expectedGameName = 'g'; expectedGameId = 'i'; expectedArea = 'a'; workingPath = 'w'; workingSha256 = ('2' * 64); workingLength = 1; workingLastWriteTimeUtcTicks = 1; backupPath = 'k'; backupSha256 = ('2' * 64); backupLength = 1; artifactQuarantineRoot = 'q'
+            beforeInventory = [ordered]@{ digest = ('4' * 64) }; restoreStartedAtUtc = 'x'; saveWriteAllowlistPassed = $true; runtimeInventoryDigest = ('5' * 64); workingDisposition = 'd'; artifactPlan = @(); artifactPlanDigest = ('6' * 64); recoveryPlannedAtUtc = 'x'
+            baselineImmutable = $true; artifactsQuarantinedAtUtc = 'x'; workingRestoredAtUtc = 'x'; restoredInventoryDigest = ('4' * 64); restoredAtUtc = 'x' } }
+        Write-KmcJsonAtomic $fixture (& $genuineFixture); Write-KmcJsonAtomic $save (& $genuineSave)
+        Assert-That (@((Get-KmcRunObligationState -StateRoot $state -RunId 'r9-terminal' -BackupRoot $backups).Open).Count -eq 0) ('the genuine terminal records are not accepted: ' + (@((Get-KmcRunObligationState -StateRoot $state -RunId 'r9-terminal' -BackupRoot $backups).Open) -join '|'))
+        $before = Get-Sha $convention.RecordPath
+        $variants = @(
+            @('a fixture phase that differs only in case', 'fixture-recovery: it is not terminal', { $v = & $genuineFixture; $v.phase = 'Recovered'; Write-KmcJsonAtomic $fixture $v }),
+            @('unequal recovered Working hashes', 'its recovered Working is not the qualified identity', { $v = & $genuineFixture; $v.expectedWorkingSha256 = ('9' * 64); Write-KmcJsonAtomic $fixture $v }),
+            @('an invalid fixture length', 'unexpectedLength is invalid', { $v = & $genuineFixture; $v.unexpectedLength = 'ten'; Write-KmcJsonAtomic $fixture $v }),
+            @('an invalid restoration digest', 'restoredInventoryDigest is invalid', { $v = & $genuineSave; $v.restoredInventoryDigest = 'not-a-digest'; Write-KmcJsonAtomic $save $v }),
+            @('an invalid restoration length', 'workingLength is invalid', { $v = & $genuineSave; $v.workingLength = -1; $v.backupLength = -1; Write-KmcJsonAtomic $save $v })
+        )
+        foreach ($variant in $variants) {
+            Write-KmcJsonAtomic $fixture (& $genuineFixture); Write-KmcJsonAtomic $save (& $genuineSave)
+            & $variant[2]
+            $open = @((Get-KmcRunObligationState -StateRoot $state -RunId 'r9-terminal' -BackupRoot $backups).Open) -join '|'
+            Assert-That ($open -like ('*' + $variant[1] + '*')) ($variant[0] + ' was not refused as expected: ' + $open)
+            Assert-Throws { Complete-KmcInterruptedReservation -StateRoot $state -RunId 'r9-terminal' -LeaseToken $lease -BackupRoot $backups } 'open obligations' ('completion over ' + $variant[0])
+            Assert-That ((Get-Sha $convention.RecordPath) -ceq $before) ('completion over ' + $variant[0] + ' changed the lease')
+        }
+        $fixtureText = Get-Text 'runtime\FixtureRecovery.ps1'
+        Assert-That ([regex]::IsMatch($fixtureText, [regex]::Escape("& `$assertTerminalFiles 'recovered' `$lock `$expectedWorking ([pscustomobject]`$state)") + '\r?\n\s*' + [regex]::Escape('[void](Assert-KmcRuntimeLockOwner $lock)') + '\r?\n\s*' + [regex]::Escape("`$state.phase='recovered'"))) 'the fresh repair records its terminal phase before its custody check'
+    }
+
+    Invoke-Case 'owned reads inspect shared paths only under current ownership: an occupied standalone read and a held read over a replaced lease make no path inspection' {
+        param($case)
+        $real = ${function:Assert-KmcOwnedReadInputs}
+        $script:inspections = 0
+        function Assert-KmcOwnedReadInputs { param([string[]]$Path) $script:inspections++; & $real $Path }
+        $inputFile = Join-Path (Get-State $case 'inputs') 'mono.dll'; [IO.File]::WriteAllText($inputFile, 'stand-in')
+        $state = Get-State $case
+        Set-RecordValue (New-RecordValue 'KingmakerFlight' 4 '2020-01-01T00:00:00Z' 'peer-run')
+        Assert-Throws { Invoke-KmcOwnedSharedRead -StateRoot $state -Purpose 'request-validation' -Path @($inputFile) -Read { 'read' } } 'reserved by KingmakerFlight run peer-run' 'an occupied standalone read'
+        Assert-That ($script:inspections -eq 0) 'the occupied standalone read inspected the shared path'
+        Remove-Item -LiteralPath $convention.RecordPath -Force
+        $lock = Open-KmcRuntimeLock -StateRoot $state -RunId 'held-read'
+        try {
+            $peer = ((New-RecordValue 'KingmakerFlight' 4 '2020-01-01T00:00:00Z' 'peer-run') | ConvertTo-Json -Compress)
+            [IO.File]::WriteAllText($convention.RecordPath, $peer)
+            Assert-Throws { Invoke-KmcOwnedSharedRead -OwnerLock $lock -Purpose 'request-validation' -Path @($inputFile) -Read { 'read' } } 'lost' 'a held read over a replaced lease'
+            Assert-That ($script:inspections -eq 0 -and [IO.File]::ReadAllText($convention.RecordPath) -ceq $peer) 'the held read over a replaced lease inspected the shared path or changed the replacement'
+        }
+        finally { $lock.Stream.Dispose(); Remove-Item -LiteralPath $lock.Path -Force; Remove-Item -LiteralPath $convention.RecordPath -Force }
+        $lock = Open-KmcRuntimeLock -StateRoot (Get-State $case 'owned') -RunId 'owned-read'
+        try {
+            $link = Join-Path $case 'redirect'; [void](New-Item -ItemType Junction -Path $link -Target (Split-Path -Parent $inputFile))
+            try { Assert-Throws { Invoke-KmcOwnedSharedRead -OwnerLock $lock -Purpose 'request-validation' -Path @((Join-Path $link 'mono.dll')) -Read { 'read' } } 'reparse' 'an owned read through a junction' }
+            finally { [IO.Directory]::Delete($link) }
+            Assert-That ($script:inspections -eq 1) 'the owned read did not inspect its path'
+        }
+        finally { Close-KmcRuntimeLock $lock }
+    }
+
+    Invoke-Case 'loader receipt registration publishes create-new: a receipt that appears before publication is preserved and the child stays unregistered' {
+        param($case)
+        $state = Get-State $case
+        $lock = Open-KmcRuntimeLock -StateRoot $state -RunId 'receipt-race'
+        try {
+            $receipt = Join-Path $state 'run-obligations\receipt-race.installed-dependencies.json'
+            $hook = Join-Path $case 'appear.ps1'; [IO.File]::WriteAllText($hook, ("[IO.File]::WriteAllText('" + $receipt + "','{""distinct"":""receipt""}')"))
+            $ledgerBefore = Get-Sha (Get-KmcRunObligationLedgerPath $state 'receipt-race')
+            [Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_HOOK_REGISTRATION_BEFORE_EVIDENCE_PUBLISH', $hook, 'Process')
+            try { Assert-Throws { Register-KmcRunObligation -Lock $lock -Name 'installed-dependencies' -Evidence ([pscustomobject]@{ schemaVersion = 1 }) } 'could not be published create-new' 'registration over a receipt that appeared' }
+            finally { [Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_HOOK_REGISTRATION_BEFORE_EVIDENCE_PUBLISH', $null, 'Process') }
+            Assert-That ([IO.File]::ReadAllText($receipt) -ceq '{"distinct":"receipt"}') 'the receipt that appeared was replaced'
+            Assert-That ((Get-Sha (Get-KmcRunObligationLedgerPath $state 'receipt-race')) -ceq $ledgerBefore) 'the ledger changed on the collision'
+            Assert-That (@(Get-ChildItem -LiteralPath (Join-Path $state 'run-obligations') -Filter '*.tmp' -Force).Count -eq 0) 'publication left a temporary file'
+        }
+        finally { $lock.Stream.Dispose() }
+    }
+
+    Invoke-Case 'pinned restores resolve the writable preference key through the held lock: reads and writes use one disposable key, a changed convention refuses before opening it' {
+        param($case)
+        . (Join-Path $PSScriptRoot 'runtime\PersistenceProfileProtection.ps1')
+        $tools = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'runtime') -Filter 'Recover-*.ps1' | Where-Object { (Get-Text ('runtime\' + $_.Name)).Contains('OpenSubKey(') })
+        Assert-That ($tools.Count -ge 5) 'the pinned restores were not found'
+        $realKeyPath = ${function:Get-KmcPlayerPrefsKeyPath}
+        foreach ($tool in $tools) {
+            $lines = @((Get-Text ('runtime\' + $tool.Name)) -split "`r?`n")
+            $at = @(0..($lines.Count - 1) | Where-Object { $lines[$_].Contains('OpenSubKey(') })
+            Assert-That ($at.Count -eq 1 -and $lines[$at[0]].Contains('OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $lock),$true)')) ($tool.Name + ' does not resolve its writable key through the held lock')
+            $end = @(($at[0])..($lines.Count - 1) | Where-Object { $lines[$_].Contains('finally{') -and $lines[$_].Contains('Dispose()') })[0]
+            $segment = [string]::Join("`n", $lines[$at[0]..$end])
+            $state = Get-State $case $tool.BaseName
+            $lock = Open-KmcRuntimeLock -StateRoot $state -RunId ('prefs-' + $tool.BaseName)
+            $keyPath = Get-KmcPlayerPrefsKeyPath -Lock $lock
+            $created = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($keyPath); $created.Dispose()
+            try {
+                $script:selected = [Collections.Generic.List[string]]::new()
+                function Get-KmcPlayerPrefsKeyPath { param($Lock) $path = & $realKeyPath -Lock $Lock; $script:selected.Add($path); $path }
+                $changes = @([pscustomobject]@{ name = 'KmcSelfTestValue_h1'; value = [Convert]::ToBase64String([byte[]](1, 2, 3)); before = [Convert]::ToBase64String([byte[]](1, 2, 3)) })
+                $startup = [pscustomobject]@{ changes = $changes }
+                . ([scriptblock]::Create($segment))
+                $read = Get-KmcPersistencePlayerPrefs -Lock $lock
+                Assert-That ($read -like '*KmcSelfTestValue_h1*' -and @($script:selected | Select-Object -Unique).Count -eq 1 -and $script:selected[0] -ceq $keyPath -and $keyPath -like 'Software\KmcNativeReservationSelfTest\*') ($tool.Name + ': reads and writes did not use the one disposable key: ' + ($script:selected -join ', '))
+                $selection = [Environment]::GetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_ROOT', 'Process')
+                $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($keyPath, $true); $key.DeleteValue('KmcSelfTestValue_h1'); $key.Dispose()
+                try {
+                    [Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_ROOT', (Join-Path $case 'another-root'), 'Process')
+                    Assert-Throws { . ([scriptblock]::Create($segment)) } 'convention changed under its held lock' ($tool.Name + ' under a changed convention')
+                }
+                finally { [Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_ROOT', $selection, 'Process') }
+                $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($keyPath, $false)
+                try { Assert-That (@($key.GetValueNames()).Count -eq 0) ($tool.Name + ' wrote a preference under a changed convention') } finally { $key.Dispose() }
+            }
+            finally {
+                Remove-Item -LiteralPath function:Get-KmcPlayerPrefsKeyPath -ErrorAction SilentlyContinue
+                [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($keyPath, $false)
+                Close-KmcRuntimeLock $lock
+            }
+        }
+    }
+
+    Invoke-Case 'the public final validation (Test-RuntimeResult.ps1 through Test-RuntimeRequest.ps1) of a valid F11 request and result succeeds under a peer lease from the run-bound observation alone' {
+        param($case)
+        # A disposable lab (scripts\New-KmcDisposableFrozenRelease.ps1) holds a read-only copy of one genuine completed F11
+        # run's evidence (request paths rewritten into the disposable lab and its disposable installation) and the reviewed
+        # staged helper; the observation is the fixture pin precomputed before release. The installed-Mono stand-in does
+        # not exist at all, so any read of it during the final validation would fail.
+        . (Join-Path $PSScriptRoot 'New-KmcDisposableFrozenRelease.ps1')
+        $realLab = Get-KmcLabRoot; $run = '20261028-c7e-final-B15-r41'
+        $source = Join-Path $realLab ('runtime-evidence\' + $run); $helperSource = Join-Path $realLab 'analysis-cache\chunk7-continuation\f11-native-shim-20261021\KmcF11AllocationProbe.dll'
+        Assert-That ((Test-Path -LiteralPath (Join-Path $source 'runtime-request.json')) -and (Test-Path -LiteralPath $helperSource)) 'the genuine F11 evidence or the reviewed helper is not available to copy'
+        $release = New-KmcDisposableFrozenRelease -CandidateRoot (Split-Path -Parent $PSScriptRoot) -Root (Join-Path $case 'lab')
+        $lab = $release.lab
+        $evidence = Join-Path $lab ('runtime-evidence\' + $run)
+        $null = & robocopy.exe $source $evidence /E /NFL /NDL /NJH /NJS /NP
+        $staging = Join-Path $lab ('runtime-staging\' + $run + '\f11-native-probe'); [void][IO.Directory]::CreateDirectory($staging); Copy-Item -LiteralPath $helperSource -Destination $staging
+        $requestPath = Join-Path $evidence 'runtime-request.json'; $resultPath = Join-Path $evidence 'runtime-result.json'
+        $original = [IO.File]::ReadAllText($requestPath)
+        $installed = Join-Path $lab 'install'
+        $rewritten = $original.Replace(($realLab.TrimEnd('\').Replace('\', '\\')), $lab.Replace('\', '\\')).Replace('C:\\Program Files (x86)\\Steam\\steamapps\\common\\Pathfinder Kingmaker', $installed.Replace('\', '\\'))
+        [IO.File]::WriteAllText($requestPath, $rewritten)
+        $request = Read-KmcJson $requestPath
+        Write-KmcJsonAtomic (Join-Path $release.repositoryRoot 'version.json') ([ordered]@{ productVersion = [string]$request.productVersion })
+        $mono = [string]$request.f11AllocationProbe.loadedMonoPath
+        Assert-That ($mono.StartsWith($installed) -and -not (Test-Path -LiteralPath $mono)) 'the installed-Mono stand-in is not the unavailable disposable path'
+        $token = [string]$request.transactionToken
+        Write-KmcJsonCreateNewDurable -Path (Join-Path $evidence 'f11-owned-observation.json') -Value ([ordered]@{ schemaVersion = 1; runId = $run; lockToken = $token; helperSha256 = [string]$request.f11AllocationProbe.sha256; monoPath = $mono; monoSha256 = [string]$request.f11AllocationProbe.loadedMonoSha256; observedAtUtc = [DateTime]::UtcNow.ToString('o') })
+        $listing = { (@(Get-ChildItem -LiteralPath $evidence -Force | Sort-Object Name | ForEach-Object { $_.Name + ':' + $(if ($_.PSIsContainer) { 'dir' } else { Get-KmcSha256 $_.FullName }) }) -join '|') }
+        $resultValidator = Join-Path $release.repositoryRoot 'scripts\runtime\Test-RuntimeResult.ps1'
+        $requestValidator = Join-Path $release.repositoryRoot 'scripts\runtime\Test-RuntimeRequest.ps1'
+        $peer = Open-KmcRuntimeLock -StateRoot (Get-State $case 'peer') -RunId 'peer'
+        try {
+            $leaseBefore = Get-Sha $convention.RecordPath; $before = & $listing
+            & $resultValidator -ResultPath $resultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken $token 6>$null | Out-Null
+            Assert-That (-not (Test-Path -LiteralPath $mono) -and (Get-Sha $convention.RecordPath) -ceq $leaseBefore -and (& $listing) -ceq $before) 'the public final validation read an installed file, touched the peer lease or changed the evidence'
+            Assert-Throws { & $resultValidator -ResultPath $resultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken ('e' * 64) 6>$null | Out-Null } 'final caller''s transaction token is not the request''s' 'the public final validation with another token'
+            # Request checks that fail after the F11 checks (an invalid commit, a mismatched manifest) leave the directory
+            # and the existing observation unchanged.
+            $manifest = Join-Path $case 'mismatched-manifest.json'; Write-KmcJsonAtomic $manifest ([ordered]@{ schemaVersion = 2; commit = ('0' * 40); branch = [string]$request.branch; version = [string]$request.productVersion; dllSha256 = [string]$request.dllSha256; dllMvid = [string]$request.dllMvid; worktreeClean = $true; qualificationEligible = $true })
+            Assert-Throws { & $requestValidator -RequestPath $requestPath -PackageManifestPath $manifest -UseRunBoundObservation -ObservationToken $token 6>$null | Out-Null } 'does not match the clean package manifest' 'a mismatched manifest'
+            [IO.File]::WriteAllText($requestPath, $rewritten.Replace(('"commit":  "' + [string]$request.commit + '"'), '"commit":  "not-a-commit"'))
+            Assert-That ([IO.File]::ReadAllText($requestPath) -cne $rewritten) 'the invalid-commit request was not written'
+            Assert-Throws { & $requestValidator -RequestPath $requestPath -UseRunBoundObservation -ObservationToken $token 6>$null | Out-Null } 'commit must be a full lowercase Git SHA' 'an invalid request commit'
+            [IO.File]::WriteAllText($requestPath, $rewritten)
+            Assert-That ((& $listing) -ceq $before -and (Get-Sha $convention.RecordPath) -ceq $leaseBefore) 'a refused request changed the evidence directory, the observation or the peer lease'
+        }
+        finally { Close-KmcRuntimeLock $peer }
+        $requestText = Get-Text 'runtime\Test-RuntimeRequest.ps1'
+        Assert-That ($requestText.IndexOf('Publish-KmcF11Observation $f11Pending') -gt $requestText.IndexOf("throw 'Runtime request does not match the clean package manifest.'")) 'the observation is published before the request and manifest checks'
+    }
+
     Invoke-Case 'entrypoints keep the reservation boundaries: launcher admission, cleanup and verified close; ownership before shared moves' {
         param($case)
         $launcher = Get-Text 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
@@ -1502,7 +1753,7 @@ try {
         }
         foreach ($tool in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'runtime') -Filter 'Recover-KmcProfileAfterCombinedTimeout*.ps1')) {
             $text = Get-Text "runtime\$($tool.Name)"
-            foreach ($write in @(' [IO.File]::WriteAllBytes($paramsPath,$capturedParams)', " `$key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',`$true)")) {
+            foreach ($write in @(' [IO.File]::WriteAllBytes($paramsPath,$capturedParams)', " `$key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock `$lock),`$true)")) {
                 $at = $text.IndexOf($write, [StringComparison]::Ordinal)
                 Assert-That ($at -gt 0 -and $text.LastIndexOf('[void](Assert-KmcRuntimeLockOwner $lock)', $at, [StringComparison]::Ordinal) -gt ($at - 100)) "$($tool.Name) has no ownership check immediately before: $write"
             }
