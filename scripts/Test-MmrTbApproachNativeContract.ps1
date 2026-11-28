@@ -368,7 +368,7 @@ $hookNames = @('CarrierPathRequestPrefix','CarrierPathRequestPostfix','CarrierPa
 $hooks = @($hookNames | ForEach-Object { $patchMethodsType.GetMethod($_, $any) })
 $hookParams = @($hooks | ForEach-Object { if ($null -eq $_) { '' } else { (@($_.GetParameters() | ForEach-Object { $_.ParameterType.Name + ' ' + $_.Name }) -join ',') } })
 Check ($hookParams[0] -ceq 'UnitMovementAgent __instance,Path& __state' -and $hookParams[1] -ceq 'UnitMovementAgent __instance,UnitCommand command,Path __state' -and
-    $hookParams[2] -ceq 'UnitMovementAgent __instance,Path p,Int32& __state' -and $hookParams[3] -ceq 'UnitMovementAgent __instance,Path p,Int32 __state' -and
+    $hookParams[2] -ceq 'UnitMovementAgent __instance,Path p,Object& __state' -and $hookParams[3] -ceq 'UnitMovementAgent __instance,Path p,Object __state' -and
     (IlText $hooks[0]).Contains(';call BeforeRequest;') -and (IlText $hooks[1]).Contains(';call AfterRequest;') -and (IlText $hooks[2]).Contains(';call BeforeCompletion;') -and (IlText $hooks[3]).Contains(';call AfterCompletion;') -and
     (IlText ($observerType.GetMethod('AfterRequest', $any))).Contains(';call RecordRequest;') -and (IlText ($observerType.GetMethod('AfterCompletion', $any))).Contains(';call RecordCompletion;') -and
     -not (IlText ($observerType.GetMethod('AfterCompletion', $any))).Contains('set_')) 'PR-2 round 19 (R17-F1, R18-F2): the hooks bind PathTo''s exact command and OnPathComplete''s p by their installed parameter names and delegate to MountedCarrierPathObserver, which records the request and its delivery in MountedCarrierApproachLedger and changes no native state'

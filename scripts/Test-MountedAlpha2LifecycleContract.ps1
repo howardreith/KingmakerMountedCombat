@@ -512,7 +512,7 @@ Check ((Calls $restoreMovement $holdsUnowned) -eq 1 -and (Calls $restoreMovement
 # ---- PR-2 round 19 (R17-F1, R18-F2): one issuance/delivery record per exact carrier, written at the native boundaries; no Move-slot marker ----
 $commandType19 = KmcType 'KingmakerMountedCombat.Integration.MountedPairAttackCommand'
 $observerType19 = KmcType 'KingmakerMountedCombat.Integration.MountedCarrierPathObserver'
-$ledgerWriters = @('Admit','RecordRequest','RecordCompletion') | ForEach-Object { $ledgerType.GetMethod($_) }
+$ledgerWriters = @('Admit','RecordRequest','CaptureCompletion','RecordCompletion') | ForEach-Object { $ledgerType.GetMethod($_) }
 Check ($null -eq $kmc.GetType('KingmakerMountedCombat.Domain.MountedCarrierMovementLedger', $false) -and
     (Calls $tickDelegatedMethod ($ledgerType.GetMethod('RecordMovement'))) -eq 1 -and @($ledgerWriters | Where-Object { (Calls $tickDelegatedMethod $_) -ne 0 }).Count -eq 0 -and
     (Calls $acquiredGetter ($ledgerType.GetMethod('HasDelivery'))) -eq 1 -and (Calls $acquiredGetter ($ledgerType.GetMethod('MovedAlongDelivery'))) -eq 0 -and (Calls $acquiredGetter ($ledgerType.GetMethod('PhaseOf'))) -eq 0 -and
@@ -542,4 +542,10 @@ $forcedBefore22 = $observerType19.GetMethod('RecordForcedRequestAtAssignment', $
 Check ($null -ne $issuerField22 -and ($writers22 -join ',') -ceq 'FollowPrecomputedPathFrom,ReleaseForcedIssuer' -and
     (Calls $forcedBefore22 $issuerField22) -eq 1 -and (Calls $forcedBefore22 ($ledgerType.GetMethod('IsAdmittedOn'))) -eq 1 -and (Calls $forcedBefore22 ($ledgerType.GetMethod('RecordRequest'))) -eq 1 -and
     @(@('EnterApproach','ExitApproach','ForcedPathIssuer','SameRoute','DiscardStaleScopes','ReleaseScopes') | Where-Object { $null -ne $observerType19.GetMethod($_, $any) }).Count -eq 0) 'PR-2 round 22 (R19-F5): the forced-path issuer is written only by the transpiled call site''s helper FollowPrecomputedPathFrom (set and restored in its own try/finally) and the teardown release; the forced request is recorded at native''s assignment (RecordForcedRequestAtAssignment, round 23) for that exact issuer only when it is admitted on the agent; the scope stack, the route comparison and the frame-stale logic are gone'
+# ---- PR-2 round 24 (R23-F2): a completion settles the exact occurrence captured in its prefix ----
+$beforeCompletion24 = $observerType19.GetMethod('BeforeCompletion', $any); $afterCompletion24 = $observerType19.GetMethod('AfterCompletion', $any)
+$recordCompletion24 = $ledgerType.GetMethod('RecordCompletion'); $captureCompletion24 = $ledgerType.GetMethod('CaptureCompletion')
+Check ($beforeCompletion24.ReturnType -eq [object] -and (Calls $beforeCompletion24 $captureCompletion24) -eq 1 -and (Calls $afterCompletion24 $recordCompletion24) -eq 1 -and (Calls $afterCompletion24 $captureCompletion24) -eq 0 -and
+    @($recordCompletion24.GetParameters()).Count -eq 3 -and $recordCompletion24.GetParameters()[1].Name -ceq 'capture' -and
+    $null -ne $ledgerType.GetNestedType('Completion', $any) -and $null -ne $ledgerType.GetNestedType('Completion', $any).GetField('Sequence', $any) -and $null -ne $ledgerType.GetNestedType('Completion', $any).GetField('DeliveryVersion', $any)) 'PR-2 round 24 (R23-F2): the OnPathComplete prefix captures the exact completing occurrence (owner, request sequence, delivery version) and hands it to its own postfix, which settles only that occurrence (a newer pending request or newer delivery is preserved)'
 Write-Host ('Mounted alpha 2 lifecycle contract PASS=' + $script:passed + ' FAIL=0 nativeProof=false')

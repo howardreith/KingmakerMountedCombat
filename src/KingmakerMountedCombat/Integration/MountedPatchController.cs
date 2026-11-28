@@ -2112,12 +2112,12 @@ namespace KingmakerMountedCombat.Integration
                 MountedCarrierPathObserver.AfterRequest(__instance, command, __state);
             }
 
-            internal static void CarrierPathCompletePrefix(UnitMovementAgent __instance, Pathfinding.Path p, out int __state)
+            internal static void CarrierPathCompletePrefix(UnitMovementAgent __instance, Pathfinding.Path p, out object __state)
             {
                 __state = MountedCarrierPathObserver.BeforeCompletion(__instance, p);
             }
 
-            internal static void CarrierPathCompletePostfix(UnitMovementAgent __instance, Pathfinding.Path p, int __state)
+            internal static void CarrierPathCompletePostfix(UnitMovementAgent __instance, Pathfinding.Path p, object __state)
             {
                 MountedCarrierPathObserver.AfterCompletion(__instance, p, __state);
             }

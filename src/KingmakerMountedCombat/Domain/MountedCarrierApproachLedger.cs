@@ -41,7 +41,21 @@ namespace KingmakerMountedCombat.Domain
             internal object RequestedPath, DeliveredPath;
             internal bool RequestOutstanding, EverDelivered, MovedAlongDelivery;
             internal int Requests, Deliveries;
+            // R23-F2 (round 24): the per-agent occurrence identity of this carrier's latest request (distinguishes successive issuances).
+            internal long RequestSequence;
             internal Record(object agent) { Agent = agent; }
+        }
+
+        // PR #70 R23-F2 (round 24): one native completion in progress, captured in the OnPathComplete prefix and settled in its postfix: the exact
+        // completing request object, the occurrence that owned it (owner and its request sequence at capture), the agent's delivery version at
+        // capture, and whether a nested completion on the same agent observed this path installed as the agent's Path.
+        private sealed class Completion
+        {
+            internal object Path;
+            internal Record Owner;
+            internal long Sequence, DeliveryVersion;
+            internal bool HeldBefore, InstalledObserved;
+            internal Completion Outer;
         }
 
         // Per agent: the admitted carrier whose request is the agent's outstanding request, and the admitted carrier whose delivered path the
@@ -49,6 +63,10 @@ namespace KingmakerMountedCombat.Domain
         private sealed class AgentSlot
         {
             internal Record Pending, Holder;
+            // R23-F2 (round 24): the next request occurrence, the version of the Holder (advanced at every holder change) and the completions in
+            // progress on this agent, innermost first.
+            internal long NextRequestSequence, DeliveryVersion;
+            internal Completion Completing;
         }
 
         private static readonly ConditionalWeakTable<object, Record> carriers = new ConditionalWeakTable<object, Record>();
@@ -84,29 +102,77 @@ namespace KingmakerMountedCombat.Domain
             record.RequestedPath = requestedPath;
             record.RequestOutstanding = true;
             record.Requests++;
+            record.RequestSequence = ++slot.NextRequestSequence;
             slot.Pending = record;
         }
 
-        // Installed OnPathComplete accepted this path as the agent's outstanding request (the only completion native acts on); delivered is
-        // whether native made it the agent's Path.
-        public static void RecordCompletion(object agent, object path, bool delivered)
+        // PR #70 R23-F2 (round 24): installed OnPathComplete is about to act on this path (it is the agent's outstanding request). Captures the
+        // exact completing occurrence: the admitted carrier whose outstanding request this path is (with its request sequence), or none. A
+        // pending record whose request is not this path was already replaced by native before this completion and is released. A nested
+        // completion that sees an outer completion's path installed as the agent's Path records that the outer path was delivered.
+        public static object CaptureCompletion(object agent, object path, object agentPathBefore)
         {
             AgentSlot slot;
-            if (agent == null || path == null || !agents.TryGetValue(agent, out slot)) return;
+            if (agent == null || path == null || !agents.TryGetValue(agent, out slot)) return null;
+            for (var outer = slot.Completing; outer != null; outer = outer.Outer)
+                if (!outer.HeldBefore && agentPathBefore != null && ReferenceEquals(outer.Path, agentPathBefore)) outer.InstalledObserved = true;
             var pending = slot.Pending;
-            slot.Pending = null;
-            if (pending != null) pending.RequestOutstanding = false;
-            if (pending != null && ReferenceEquals(pending.RequestedPath, path))
+            if (pending != null && !ReferenceEquals(pending.RequestedPath, path))
             {
+                pending.RequestOutstanding = false;
+                slot.Pending = null;
+                pending = null;
+            }
+            var completion = new Completion
+            {
+                Path = path, Owner = pending != null && pending.RequestOutstanding ? pending : null, HeldBefore = ReferenceEquals(agentPathBefore, path),
+                DeliveryVersion = slot.DeliveryVersion, Outer = slot.Completing
+            };
+            if (completion.Owner != null) completion.Sequence = completion.Owner.RequestSequence;
+            slot.Completing = completion;
+            return completion;
+        }
+
+        // PR #70 R23-F2 (round 24): installed OnPathComplete finished acting on the captured completion. It settles exactly that occurrence: the
+        // owner's outstanding flag and the pending slot are released only while they still describe the captured occurrence (a newer request
+        // stays pending); the path was delivered when native made it the agent's Path (still held now, or observed installed by a nested
+        // completion); the owner becomes the holder only when no newer delivery happened since the capture (a newer holder is never
+        // overwritten, and the older request is never restored). A completion no admitted carrier owned clears the holder under the same rule.
+        public static void RecordCompletion(object agent, object capture, object agentPathAfter)
+        {
+            var completion = capture as Completion;
+            AgentSlot slot;
+            if (completion == null || agent == null || !agents.TryGetValue(agent, out slot)) return;
+            for (var entry = slot.Completing; entry != null; entry = entry.Outer)
+                if (ReferenceEquals(entry, completion)) { slot.Completing = completion.Outer; break; }
+            var delivered = !completion.HeldBefore && (ReferenceEquals(agentPathAfter, completion.Path) || completion.InstalledObserved);
+            var owner = completion.Owner;
+            var noNewerDelivery = slot.DeliveryVersion == completion.DeliveryVersion;
+            if (owner != null)
+            {
+                if (owner.RequestSequence == completion.Sequence)
+                {
+                    owner.RequestOutstanding = false;
+                    if (ReferenceEquals(slot.Pending, owner)) slot.Pending = null;
+                }
                 if (!delivered) return;
-                pending.DeliveredPath = path;
-                pending.EverDelivered = true;
-                pending.Deliveries++;
-                slot.Holder = pending;
+                owner.EverDelivered = true;
+                owner.Deliveries++;
+                if (noNewerDelivery)
+                {
+                    owner.DeliveredPath = completion.Path;
+                    slot.Holder = owner;
+                    slot.DeliveryVersion++;
+                }
+                else if (owner.DeliveredPath == null) owner.DeliveredPath = completion.Path;
                 return;
             }
             // A path no admitted carrier requested now steers (a forced path, or another command's request).
-            if (delivered) slot.Holder = null;
+            if (delivered && noNewerDelivery)
+            {
+                slot.Holder = null;
+                slot.DeliveryVersion++;
+            }
         }
 
         // The delegated movement hook returned a positive tick while the agent steered this path: credited to the carrier whose own delivered

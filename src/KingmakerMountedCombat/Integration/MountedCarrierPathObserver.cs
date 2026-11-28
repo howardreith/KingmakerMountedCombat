@@ -23,8 +23,6 @@ namespace KingmakerMountedCombat.Integration
     // Both hooks are filtered to agents an admitted carrier was issued to (one weak-table lookup) and never change native state.
     internal static class MountedCarrierPathObserver
     {
-        internal const int CompletionIgnored = 0, CompletionOfRequest = 1, CompletionOfHeldPath = 2;
-
         private static readonly System.Reflection.FieldInfo RequestedPathField = typeof(Kingmaker.View.UnitMovementAgent).GetField("m_RequestedPath",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
 
@@ -94,21 +92,21 @@ namespace KingmakerMountedCombat.Integration
                 KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordRequest(agent, command, requested);
         }
 
-        // OnPathComplete prefix: whether native will act on this completion (p is the outstanding request). A completion of a path the agent
-        // already holds is not natively reachable (the held path is claimed) and is never counted as a delivery (it is indistinguishable from
-        // not-found, which leaves Path unchanged).
-        internal static int BeforeCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p)
+        // OnPathComplete prefix: null when native will not act on this completion (p is not the outstanding request); otherwise the exact completing
+        // occurrence captured by the ledger (R23-F2, round 24), handed to this completion's own postfix through Harmony's __state. A completion of
+        // a path the agent already holds is not natively reachable (the held path is claimed) and is never counted as a delivery.
+        internal static object BeforeCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p)
         {
-            if (p == null || !Tracks(agent) || !ReferenceEquals(RequestedPathOf(agent), p)) return CompletionIgnored;
+            if (p == null || !Tracks(agent) || !ReferenceEquals(RequestedPathOf(agent), p)) return null;
             RecordForcedRequestAtAssignment(agent, p);
-            return ReferenceEquals(agent.Path, p) ? CompletionOfHeldPath : CompletionOfRequest;
+            return KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.CaptureCompletion(agent, p, agent.Path);
         }
 
-        // OnPathComplete postfix: a delivery is native having made p the agent's Path.
-        internal static void AfterCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p, int before)
+        // OnPathComplete postfix: settles exactly the captured occurrence (a delivery is native having made p the agent's Path).
+        internal static void AfterCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p, object captured)
         {
-            if (before == CompletionIgnored) return;
-            KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordCompletion(agent, p, before == CompletionOfRequest && ReferenceEquals(agent.Path, p));
+            if (captured == null) return;
+            KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordCompletion(agent, captured, agent.Path);
         }
 
         internal static KingmakerMountedCombat.Domain.MountedCarrierApproachPhase PhaseOf(Kingmaker.UnitLogic.Commands.Base.UnitCommand carrier,

@@ -5850,15 +5850,19 @@ namespace Harness
         // completion that is not m_RequestedPath is ignored; otherwise m_RequestedPath is cleared and, unless the path failed (error: OnPathNotFound,
         // Path unchanged), p becomes the agent's Path with its cursor at the first waypoint ahead (SetWaypoint(1)). PathOwner records, for
         // observation only, whose request the delivered path answered.
+        // Round 24 (R23-F2): CompletionBodyHook (one-shot) is native work inside OnPathComplete after it cleared the request and installed the path and
+        // before the postfix (installed OnMovementStarted runs there): e.g. another command's PathTo or completion.
+        private static Action CompletionBodyHook;
         private static void NativeOnPathComplete(UnitEntityData unit, Pathfinding.Path p, object requestedBy)
         {
             var agent = unit.View.AgentASP;
-            int state;
+            object state;
             PatchMethods.CarrierPathCompletePrefix(agent, p, out state);
             if (ReferenceEquals(p, agent.RequestedPath))
             {
                 agent.RequestedPath = null;
                 if (!p.error) { agent.Path = p; agent.PathOwner = requestedBy; agent.NextPointIndex = 0; AdvanceCursor(agent, unit.Position); }
+                var hook = CompletionBodyHook; CompletionBodyHook = null; hook?.Invoke();
             }
             PatchMethods.CarrierPathCompletePostfix(agent, p, state);
         }
@@ -10570,6 +10574,48 @@ namespace Harness
                     (order == null ? 0 : order.StruckTargets.Count) + ", carriers " + (order == null ? -1 : order.DelegatedMoveStarts));
             }
 
+            // Round 24 (R23-F2): A and B admitted on one agent. A's asynchronous request completes through the production hooks; inside A's completion,
+            // after native cleared A's request and installed A's path and before A's postfix, B's asynchronous PathTo passes its production observer
+            // (and, in the control, B's completion too). A's postfix settles exactly A's captured occurrence: A is delivered; B's exact pending request
+            // stays RequestPending (or, in the control, B's newer delivered holder is not overwritten). B then completes through the production hooks
+            // and the ACTUAL TickDelegated credits B's movement.
+            foreach (var kase in new[] { "B's PathTo before A's postfix", "B's PathTo and completion before A's postfix (control)" })
+            {
+                var completesInside = kase.Contains("completion");
+                var c = FirstTickPair(0.12f, 1f / 60f, false, false, false, false, true);
+                var w = c.World; var horse = w.Horse; var agent = horse.View.AgentASP;
+                var start = horse.Position;
+                var destA = start + new Vector3(1.0f, 0f, 0f); var destB = start + new Vector3(0f, 0f, 1.0f);
+                var carrierA = new UnitMoveTo(destA, 0.1f) { CreatedByPlayer = true }; var carrierB = new UnitMoveTo(destB, 0.1f) { CreatedByPlayer = true };
+                MountedCarrierApproachLedger.Admit(carrierA, agent); MountedCarrierApproachLedger.Admit(carrierB, agent);
+                var requestA = NativePathTo(w, horse, carrierA, destA, new List<Vector3> { start, destA });
+                Pathfinding.Path requestB = null;
+                CompletionBodyHook = () =>
+                {
+                    requestB = NativePathTo(w, horse, carrierB, destB, new List<Vector3> { start, destB });
+                    if (completesInside) NativeOnPathComplete(horse, requestB, carrierB);
+                };
+                NativeOnPathComplete(horse, requestA, carrierA);
+                var aDelivered = MountedCarrierApproachLedger.HasDelivery(carrierA); var aPhase = MountedCarrierPathObserver.PhaseOf(carrierA, agent);
+                var bPhase = MountedCarrierPathObserver.PhaseOf(carrierB, agent); var bRequested = agent.RequestedPath; var bDeliveredEarly = MountedCarrierApproachLedger.HasDelivery(carrierB);
+                if (!completesInside) NativeOnPathComplete(horse, requestB, carrierB);
+                var bDelivered = MountedCarrierApproachLedger.HasDelivery(carrierB); var bPhaseFinal = MountedCarrierPathObserver.PhaseOf(carrierB, agent); var aPhaseFinal = MountedCarrierPathObserver.PhaseOf(carrierA, agent);
+                var dt = 1f / 60f;
+                var tickLine = c.Pair.movementState.TickDelegated(c.Pair.PairedMovementContext(c.Context), horse, ref dt);
+                var bCredited = MountedCarrierApproachLedger.MovedAlongDelivery(carrierB); var aCredited = MountedCarrierApproachLedger.MovedAlongDelivery(carrierA);
+                var ok = requestA != null && requestB != null && !ReferenceEquals(requestA, requestB) && aDelivered && MountedCarrierApproachLedger.RequestCount(carrierA) == 1 &&
+                    MountedCarrierApproachLedger.RequestCount(carrierB) == 1 && dt > 0f && bCredited && !aCredited && bDelivered && bPhaseFinal == MountedCarrierApproachPhase.Delivered &&
+                    aPhaseFinal == MountedCarrierApproachPhase.EndedByNative && ReferenceEquals(agent.Path, requestB) &&
+                    (completesInside
+                        ? aPhase == MountedCarrierApproachPhase.EndedByNative && bPhase == MountedCarrierApproachPhase.Delivered && bDeliveredEarly
+                        : aPhase == MountedCarrierApproachPhase.Delivered && bPhase == MountedCarrierApproachPhase.RequestPending && ReferenceEquals(bRequested, requestB) && !bDeliveredEarly);
+                Check(ok, "Round 24 (R23-F2) " + kase + ": after A's postfix A delivered " + aDelivered + ", A phase " + aPhase + ", B phase " + bPhase + " (agent's requested object is B's " +
+                    ReferenceEquals(bRequested, requestB) + ", B delivered " + bDeliveredEarly + "); after B's completion B delivered " + bDelivered + ", B phase " + bPhaseFinal + ", A phase " + aPhaseFinal +
+                    "; requests A/B " + MountedCarrierApproachLedger.RequestCount(carrierA) + "/" + MountedCarrierApproachLedger.RequestCount(carrierB) + "; ACTUAL TickDelegated returned " + dt.ToString("R") +
+                    " s: movement credited to B " + bCredited + ", to A " + aCredited);
+                GC.KeepAlive(carrierA); GC.KeepAlive(carrierB);
+            }
+
             // (4) An unregistered actual issuer U whose route is identical to a stale admitted command S (whose own approach threw earlier this frame):
             // U's transpiled forced call is delivered natively, and S receives no credit (nor does U, which is not admitted).
             {
@@ -10601,6 +10647,13 @@ namespace Harness
                 var horse = new UnitEntityData("horse-r22-controls");
                 var agent = new Kingmaker.View.UnitMovementAgent { Unit = horse };
                 horse.View.AgentASP = agent;
+                // Round 24 (R22-F1): an admitted carrier's asynchronous PathTo has passed the production request observer and is still pending.
+                var pendingWorld = new World();
+                var pendingCarrier = new UnitMoveTo(new Vector3(0f, 0f, 2f), 0.1f);
+                MountedCarrierApproachLedger.Admit(pendingCarrier, agent);
+                var pendingRequest = NativePathTo(pendingWorld, horse, pendingCarrier, new Vector3(0f, 0f, 2f), new List<Vector3> { horse.Position, new Vector3(0f, 0f, 2f) });
+                var pendingPhaseBefore = MountedCarrierPathObserver.PhaseOf(pendingCarrier, agent); var requestedBefore = agent.RequestedPath;
+                var pendingRequestsBefore = MountedCarrierApproachLedger.RequestCount(pendingCarrier);
                 var thrown = new InvalidOperationException("simulated native failure");
                 var failing = new UnitMoveTo(new Vector3(1f, 0f, 0f), 0.1f) { ForcedPath = new Pathfinding.ForcedPath(new List<Vector3> { Vector3.zero, new Vector3(1f, 0f, 0f) }) };
                 MountedCarrierApproachLedger.Admit(failing, agent);
@@ -10610,6 +10663,13 @@ namespace Harness
                 var propagatedUnchanged = ReferenceEquals(caught, thrown);
                 var issuerAfterThrow = MountedCarrierPathObserver.CurrentForcedIssuer;
                 var failingRequests = MountedCarrierApproachLedger.RequestCount(failing); var failingDelivered = MountedCarrierApproachLedger.HasDelivery(failing);
+                var pendingPhaseAfter = MountedCarrierPathObserver.PhaseOf(pendingCarrier, agent); var requestedAfter = agent.RequestedPath;
+                NativeOnPathComplete(horse, pendingRequest, pendingCarrier);   // the original request completes through the production hooks
+                var pendingDelivered = MountedCarrierApproachLedger.HasDelivery(pendingCarrier); var pendingPhaseDelivered = MountedCarrierPathObserver.PhaseOf(pendingCarrier, agent);
+                var pendingOk = pendingRequest != null && pendingRequestsBefore == 1 && pendingPhaseBefore == MountedCarrierApproachPhase.RequestPending && ReferenceEquals(requestedBefore, pendingRequest) &&
+                    pendingPhaseAfter == MountedCarrierApproachPhase.RequestPending && ReferenceEquals(requestedAfter, pendingRequest) &&
+                    pendingDelivered && pendingPhaseDelivered == MountedCarrierApproachPhase.Delivered && ReferenceEquals(agent.Path, pendingRequest) &&
+                    MountedCarrierApproachLedger.RequestCount(pendingCarrier) == 1 && MountedCarrierApproachLedger.RequestCount(failing) == 0 && !MountedCarrierApproachLedger.HasDelivery(failing);
                 var weak = ThrowingForcedCall(horse);
                 GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 var collected = !weak.IsAlive;
@@ -10630,9 +10690,12 @@ namespace Harness
                     MountedCarrierApproachLedger.HasDelivery(inner) && MountedCarrierApproachLedger.HasDelivery(outer) &&
                     MountedCarrierPathObserver.PhaseOf(outer, agent) == MountedCarrierApproachPhase.Delivered && MountedCarrierPathObserver.PhaseOf(inner, agent) == MountedCarrierApproachPhase.EndedByNative;
                 var teardownReady = MountedServiceTeardownSequence.ModDisable(new ReadyModDisableSteps());
-                var ok = propagatedUnchanged && issuerAfterThrow == null && failingRequests == 0 && !failingDelivered   /* round 23: native threw before assigning m_RequestedPath, so no request was installed */ && collected && nestedOk && teardownReady &&
+                var ok = pendingOk && propagatedUnchanged && issuerAfterThrow == null && failingRequests == 0 && !failingDelivered   /* round 23: native threw before assigning m_RequestedPath, so no request was installed */ && collected && nestedOk && teardownReady &&
                     MountedCarrierPathObserver.CurrentForcedIssuer == null;
-                Check(ok, "Round 22 (R19-F5) binding controls: native exception propagated unchanged " + propagatedUnchanged + ", issuer after it " + Id(issuerAfterThrow) +
+                Check(ok, "Round 22 (R19-F5) / round 24 (R22-F1) binding controls: pending PathTo of an admitted carrier " + Id(pendingRequest) + " before the forced-call exception " + pendingPhaseBefore +
+                    " (requested object kept " + ReferenceEquals(requestedBefore, pendingRequest) + "), after it " + pendingPhaseAfter + " (requested object kept " + ReferenceEquals(requestedAfter, pendingRequest) +
+                    "), then completed through the production hooks: delivered " + pendingDelivered + ", phase " + pendingPhaseDelivered + ", requests " + MountedCarrierApproachLedger.RequestCount(pendingCarrier) +
+                    "; native exception propagated unchanged " + propagatedUnchanged + ", issuer after it " + Id(issuerAfterThrow) +
                     " (the throwing call's own request " + failingRequests + ", delivered " + failingDelivered + "); failed command collected " + collected +
                     "; nested: issuer inside outer " + ReferenceEquals(issuerInsideOuter, outer) + ", inside inner " + ReferenceEquals(issuerInsideInner, inner) + ", restored to outer " +
                     ReferenceEquals(issuerAfterInner, outer) + ", none after " + (MountedCarrierPathObserver.CurrentForcedIssuer == null) + ", requests outer/inner " + MountedCarrierApproachLedger.RequestCount(outer) +
