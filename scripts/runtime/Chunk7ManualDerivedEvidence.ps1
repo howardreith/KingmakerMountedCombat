@@ -392,6 +392,11 @@ function Assert-KmcChunk7ManualDerivedEvidence($Request,$Artifact,$SourceArtifac
 function Assert-KmcNativeAcquisitionProof($Request,$Artifact,$SourceArtifact,$Selection,[switch]$Cumulative,$AssistedProjection=$null,$CandidateArtifact=$null){
  $o=$Artifact.observations;$s=$Selection;$source=$SourceArtifact;$paid=Test-KmcManualDerivedPaidCase $s.case
  $sourceValues=$source.observations;$sourceWrite=$null;$sourceWorld=$null;$ownerSeed=$s.nativeWriteLeaf-ceq'Manual_304_KMC_C7_MANUAL_DERIVED_FIELD.zks'
+ # Round 24 (R23-F3): the outer Manual output is validated against the exact artifact that produced it, independently of the source family
+ # (Manual seed, owner-seed/assisted, F09, sixth hire): its save and restoration rows' shapes, then its writer and product bindings.
+ # Source-family comparisons stay in their branches; historical sources keep their own identities.
+ if(-not$Cumulative){Assert-KmcChunk7ManualSaveHookRows $o.nativeSave.hooks $Request.dllMvid;Assert-KmcChunk7RestorationHookRows $o.noPreparation.hooks $Request.dllMvid
+  Assert-KmcChunk7SameModuleHookTokens $Request (@(,$o.noPreparation.hooks)+@(,$o.nativeSave.hooks)) (Assert-KmcChunk7WriterSchema $o.nativeWrite.schema 'Manual-derived output writer') $CandidateArtifact}
  $f09=$s.nativeWriteLeaf-ceq'Manual_307_KMC_C7_MANUAL_DERIVED_FIELD.zks'
  $sixth=Test-KmcManualDerivedSixthHire $s
  if($ownerSeed){
@@ -776,7 +781,7 @@ function Assert-KmcManualDerivedOutcome($Request,$O,$Choice,$Labels,[string]$Roo
   foreach($c in $b.classes){if($c.classGuid-isnot[string]-or-not$seen.Add($c.classGuid)-or-not$old.ContainsKey($c.classGuid)){throw 'Unexpected existing class mutation.'};Assert-KmcOrdinaryInteger $c.level $old[$c.classGuid] $old[$c.classGuid]}
  }
 }
-function Assert-KmcChunk7ManualDerivedArtifact($Request,$Manifest,[string]$Status='PASS'){
+function Assert-KmcChunk7ManualDerivedArtifact($Request,$Manifest,[string]$Status='PASS',$CandidateArtifact=$null){
  $records=@($Manifest.artifacts|Where-Object{$_.kind-ceq'chunk7-manual-derived-evidence'-or$_.relativePath-ceq'chunk7-manual-derived-evidence.json'})
  if(-not(Test-KmcChunk7ManualDerivedScenario $Request.scenario)){if($records.Count){throw 'Foreign request supplied Manual-derived evidence.'};return}
  if($Status-ceq'FAIL'-and$records.Count-eq0){return}
@@ -792,5 +797,5 @@ function Assert-KmcChunk7ManualDerivedArtifact($Request,$Manifest,[string]$Statu
   Assert-KmcManifestJsonMembersUnique $path 'qualified Manual lineage';$source=Read-KmcJson $path
   if((Get-KmcSha256 $path)-cne$Request.manualDerived.sourceArtifactSha256){throw 'Manual lineage changed while reading.'}
  }
- Assert-KmcChunk7ManualDerivedEvidence $Request $artifact $source $Status
+ Assert-KmcChunk7ManualDerivedEvidence $Request $artifact $source $Status -CandidateArtifact $CandidateArtifact
 }

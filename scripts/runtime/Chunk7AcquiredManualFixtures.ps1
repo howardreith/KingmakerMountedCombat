@@ -7,7 +7,7 @@ function Read-KmcChunk7AcquiredManualSelectionFile([string]$Path,[string]$RunId)
  if((Get-KmcSha256 $path)-cne$sha-or(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks-ne$file.LastWriteTimeUtc.Ticks){throw 'Manual-derived selection changed during intake.'}
  [pscustomobject]@{path=$path;sha256=$sha;selection=$selection}
 }
-function Get-KmcChunk7AcquiredManualSource($Selection,$Fixture,$Candidate){
+function Get-KmcChunk7AcquiredManualSource($Selection,$Fixture,$Candidate,$CandidateArtifact=$null){
  Assert-KmcChunk7AcquiredManualSelection ([pscustomobject]@{scenario='chunk7-acquired-manual-derivative';runId='unassigned-manual-derived';acquiredManual=$Selection})
  $two=$Selection.case-ceq'preserve-two-acquired-field';$sourceLeaf=if($two){'chunk7-cumulative-acquisition-evidence.json'}else{'chunk7-manual-derived-evidence.json'}
  $lab=Get-KmcLabRoot;$profile=Assert-KmcChildPath (Join-Path $lab ('runtime-staging/persistence-'+$Selection.sourceRunId)) (Join-Path $lab 'runtime-staging') 'qualified Manual profile'
@@ -24,7 +24,7 @@ function Get-KmcChunk7AcquiredManualSource($Selection,$Fixture,$Candidate){
  foreach($key in @('commit','dllSha256','dllMvid')){Assert-KmcBootstrapInventoryString $request.$key $Candidate.$key}
  # Complete bootstrap and cold source qualification is repeated unchanged. Decoded
  # metadata gives no load/write/restore authority; the separate runtime owns that.
- $lineage=if($two){Get-KmcChunk7CumulativeSource $acquisition $Fixture $Candidate}else{Get-KmcChunk7ManualDerivedSource $acquisition $Fixture $Candidate}
+ $lineage=if($two){Get-KmcChunk7CumulativeSource $acquisition $Fixture $Candidate $CandidateArtifact}else{Get-KmcChunk7ManualDerivedSource $acquisition $Fixture $Candidate $CandidateArtifact}
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $lineage.descriptor)){throw 'Acquisition source did not load the exact qualified Manual descriptor.'}
  foreach($key in @('runId','scenario','transactionToken')){Assert-KmcBootstrapInventoryString $owner.$key $request.$key}
  Assert-KmcBootstrapInventoryString $owner.sourceSha256 $acquisition.sourceArchiveSha256;Assert-KmcBootstrapInventoryString $owner.saveRoot (Join-Path $profile 'Saved Games')
@@ -43,7 +43,7 @@ function Get-KmcChunk7AcquiredManualSource($Selection,$Fixture,$Candidate){
  Assert-KmcBootstrapInventoryString $isolation.runId $request.runId;Assert-KmcBootstrapInventoryString $isolation.stagingMode 'base-game-only-kmc'
  foreach($key in @('stageVerified','dependenciesUnchanged','processExited','modsRestored','saveProtectionPassed','gameReportedPass','nativeInventoryObserved','nativeCompatibilityQualified')){Assert-KmcChunk7Boolean $isolation.$key $true}
  Assert-KmcReadOnlyArtifactManifest $request $files[(Join-Path $root 'runtime-artifacts.json')] -GameResult
- $manifest=Read-KmcJson (Join-Path $root 'runtime-artifacts.json');if($two){Assert-KmcChunk7CumulativeArtifact $request $manifest 'PASS'}else{Assert-KmcChunk7ManualDerivedArtifact $request $manifest 'PASS'}
+ $manifest=Read-KmcJson (Join-Path $root 'runtime-artifacts.json');if($two){Assert-KmcChunk7CumulativeArtifact $request $manifest 'PASS'}else{Assert-KmcChunk7ManualDerivedArtifact $request $manifest 'PASS' -CandidateArtifact $CandidateArtifact}
  $artifact=Read-KmcChunk7ManifestArtifact $request $manifest $sourceLeaf $(if($two){'chunk7-cumulative-acquisition-evidence'}else{'chunk7-manual-derived-evidence'})
  $artifactPath=Join-Path $root $sourceLeaf;$file=Get-Item -LiteralPath $artifactPath
  if($file.Length-le0-or$file.Length-gt16MB-or$files[$artifactPath]-cne$Selection.sourceArtifactSha256){throw 'Caller-pinned successful Manual-derived acquisition differs.'}

@@ -82,9 +82,10 @@ function ConvertTo-KmcChunk7HookBindingRows([object[]]$RowSets){
 # Round 22/23 (R21-F1, R22-F4..F6): trusted product metadata from the actual candidate artifact, never from the observation being validated.
 # A candidate artifact is the product DLL's BYTES with their provenance: Read-KmcChunk7PackageCandidateArtifact takes them from the exact
 # KingmakerMountedCombat/KingmakerMountedCombat.dll member of a selected package (the runtime scenario passes its validated package),
-# Read-KmcChunk7CandidateArtifactFile from an explicitly pinned DLL. A caller that supplies none gets the repository's built
-# bin\Release\KingmakerMountedCombat.dll read the same way. The bytes are hashed on EVERY acquisition; only a SHA-256 equal to the request's
-# dllSha256 admits them, and then their module MVID must equal the request's dllMvid. Reflected metadata is reused only by that content digest.
+# Read-KmcChunk7CandidateArtifactFile from an explicitly pinned DLL. Round 24 (R22-F5): there is no other source; no build output of the
+# checking worktree is ever consulted. A supplied artifact must be available and its bytes (hashed on EVERY acquisition) must have the
+# request's dllSha256 and then its module MVID, or the reader refuses: a mismatched supplied product never falls back to a historical
+# interpretation. Without a supplied artifact there is no trusted metadata. Reflected metadata is reused only by the verified content digest.
 # Reflected from those bytes as the probes reflect them: NativeCombatActorPersistence.RestoreActor/RestoreDebt by name,
 # MountedPersistenceService.RecordCompletedSave(scope), and the writer schema the artifact declares (MountedArchiveData.Schema).
 # A record of another build (historical or synthetic) has no artifact; it keeps the module-consistency checks only (no historical registry).
@@ -105,11 +106,12 @@ function Read-KmcChunk7PackageCandidateArtifact([string]$PackagePath){
 }
 function Get-KmcChunk7CandidateArtifactDigest($Artifact){-join([Security.Cryptography.SHA256CryptoServiceProvider]::new().ComputeHash([byte[]]$Artifact.bytes)|ForEach-Object{$_.ToString('x2')})}
 function Get-KmcChunk7CandidateProductHooks($Request,$CandidateArtifact=$null){
- $artifact=if($null-ne$CandidateArtifact){$CandidateArtifact}else{Read-KmcChunk7CandidateArtifactFile (Join-Path ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))) 'bin\Release\KingmakerMountedCombat.dll')}
+ if($null-eq$CandidateArtifact){return $null}
+ $artifact=$CandidateArtifact
  if($artifact-isnot[Management.Automation.PSCustomObject]-or$artifact.kind-cne'kmc-candidate-product-artifact'){throw 'A candidate artifact must come from the candidate artifact readers.'}
- if($null-eq$artifact.bytes-or[string]$Request.dllSha256-cnotmatch'^[a-f0-9]{64}$'){return $null}
+ if($null-eq$artifact.bytes){throw ('The supplied candidate artifact is unavailable: '+$artifact.source)}
  $sha=Get-KmcChunk7CandidateArtifactDigest $artifact
- if($sha-cne[string]$Request.dllSha256){return $null}
+ if([string]$Request.dllSha256-cnotmatch'^[a-f0-9]{64}$'-or$sha-cne[string]$Request.dllSha256){throw 'The supplied candidate artifact is not the record''s product (SHA-256 differs).'}
  if(-not(Test-Path variable:script:KmcChunk7CandidateProductHooks)){$script:KmcChunk7CandidateProductHooks=@{}}
  if(-not$script:KmcChunk7CandidateProductHooks.ContainsKey($sha)){
   $managed=Join-Path (Read-KmcJson (Join-Path (Get-KmcLabRoot) 'environment-intake.json')).requestedLayout.kingmakerInstallDir 'Kingmaker_Data\Managed'
@@ -127,6 +129,14 @@ function Get-KmcChunk7CandidateProductHooks($Request,$CandidateArtifact=$null){
  $trusted=$script:KmcChunk7CandidateProductHooks[$sha]
  if($trusted.mvid-cne[string]$Request.dllMvid){throw 'The candidate artifact with the record''s SHA-256 has a different module MVID.'}
  $trusted
+}
+# Round 24 (R22-F5): the selected product for a validator or qualifier: the validated package's exact product member or an explicitly pinned
+# DLL (never both), verified at acquisition against the record identity (SHA-256, then the reflected MVID). Neither selected: no artifact.
+function Get-KmcChunk7SelectedCandidateArtifact([string]$PackagePath,[string]$ProductDllPath,$Identity){
+ if($PackagePath-and$ProductDllPath){throw 'Select either the package or a pinned product DLL, not both.'}
+ if(-not$PackagePath-and-not$ProductDllPath){return $null}
+ $artifact=if($PackagePath){Read-KmcChunk7PackageCandidateArtifact $PackagePath}else{Read-KmcChunk7CandidateArtifactFile $ProductDllPath}
+ [void](Get-KmcChunk7CandidateProductHooks $Identity $artifact);$artifact
 }
 # Round 23 (R22-F3): the bounded exact three-row Manual save observer validation, for an outer record and for every supplied source copy.
 function Assert-KmcChunk7ManualSaveHookRows($Hooks,[string]$ProductMvid){
@@ -322,7 +332,7 @@ function Assert-KmcManualSeedNativeSave($Request,$O,$Labels,[string]$Root){
  foreach($row in @($O.beforeSaveArrangement,$O.afterSaveArrangement)){Assert-KmcManualSeedArrangement $row $w $O.nativeProfileInventory;Assert-KmcOrdinaryInteger $row.experienceRatePercent $O.fixtureReadiness.experienceRatePercent $O.fixtureReadiness.experienceRatePercent}
  if((ConvertTo-KmcChunk7Canonical $O.beforeSaveArrangement)-cne(ConvertTo-KmcChunk7Canonical $O.afterSaveArrangement)){throw 'Save-only derivative changed native money, XP, class ranks or actor identity.'}
 }
-function Assert-KmcChunk7ManualSeedArtifact($Request,$Manifest,[string]$Status='PASS'){
+function Assert-KmcChunk7ManualSeedArtifact($Request,$Manifest,[string]$Status='PASS',$CandidateArtifact=$null){
  $records=@($Manifest.artifacts|Where-Object{$_.kind-ceq'chunk7-manual-seed-evidence'-or$_.relativePath-ceq'chunk7-manual-seed-evidence.json'})
  if(-not(Test-KmcChunk7ManualSeedScenario $Request.scenario)){if($records.Count){throw 'Foreign request supplied Manual seed evidence.'};return}
  if($Status-ceq'FAIL'-and$records.Count-eq0){return}
@@ -337,5 +347,5 @@ function Assert-KmcChunk7ManualSeedArtifact($Request,$Manifest,[string]$Status='
    if($spec[1]-ceq'chunk7-native-bootstrap-evidence.json'){$source=$value}else{$cold=$value}
   }
  }
- Assert-KmcChunk7ManualSeedEvidence $Request $artifact $source $cold $Status
+ Assert-KmcChunk7ManualSeedEvidence $Request $artifact $source $cold $Status -CandidateArtifact $CandidateArtifact
 }

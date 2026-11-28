@@ -579,9 +579,13 @@ if(Test-KmcChunk7OwnedPairsScenario $Scenario){$ownedPairsSource=Get-KmcChunk7Ow
 if(Test-KmcChunk7SmallFixtureScenario $Scenario){$smallFixtureSource=Get-KmcChunk7SmallFixtureSource $smallFixtureInput.selection $fixturePayload $manifest}
 if(Test-KmcChunk7StockMammothFixtureScenario $Scenario){$stockMammothFixtureSource=Get-KmcChunk7StockMammothFixtureSource $stockMammothFixtureInput.selection $fixturePayload $manifest}
 $ownerStockRemovalSource=if($OwnerStockRemoval-and$Scenario-ceq'persistence-p07-save'){Get-KmcOwnerStockRemovalSource $fixturePayload}else{$null}
-if(Test-KmcChunk7AcquiredManualScenario $Scenario){$acquiredManualSource=Get-KmcChunk7AcquiredManualSource $acquiredManualInput.selection $fixturePayload $manifest}
-if(Test-KmcChunk7ManualDerivedScenario $Scenario){$manualDerivedSource=Get-KmcChunk7ManualDerivedSource $manualDerivedInput.selection $fixturePayload $manifest}
-if(Test-KmcChunk7CumulativeScenario $Scenario){$cumulativeAcquisitionSource=Get-KmcChunk7CumulativeSource $cumulativeAcquisitionInput.selection $fixturePayload $manifest}
+# Round 24 (R22-F5): the selected package's exact product DLL, acquired once after package validation and before its first use in source
+# qualification, verified against the manifest identity (SHA-256, then the reflected MVID), and carried through every Manual reader path.
+$candidateArtifact=$null
+if((Test-KmcChunk7AcquiredManualScenario $Scenario)-or(Test-KmcChunk7ManualDerivedScenario $Scenario)-or(Test-KmcChunk7CumulativeScenario $Scenario)-or(Test-KmcChunk7ManualSeedScenario $Scenario)){$candidateArtifact=Get-KmcChunk7SelectedCandidateArtifact -PackagePath $PackagePath -Identity $manifest}
+if(Test-KmcChunk7AcquiredManualScenario $Scenario){$acquiredManualSource=Get-KmcChunk7AcquiredManualSource $acquiredManualInput.selection $fixturePayload $manifest $candidateArtifact}
+if(Test-KmcChunk7ManualDerivedScenario $Scenario){$manualDerivedSource=Get-KmcChunk7ManualDerivedSource $manualDerivedInput.selection $fixturePayload $manifest $candidateArtifact}
+if(Test-KmcChunk7CumulativeScenario $Scenario){$cumulativeAcquisitionSource=Get-KmcChunk7CumulativeSource $cumulativeAcquisitionInput.selection $fixturePayload $manifest $candidateArtifact}
 if(Test-KmcChunk7ManualSeedScenario $Scenario){$manualSeedSource=Get-KmcChunk7ManualSeedSource $manualSeedInput.selection $fixturePayload $manifest}
 if(Test-KmcChunk7BootstrapInventoryScenario $Scenario){$bootstrapInventorySource=Get-KmcChunk7BootstrapInventorySource $bootstrapInventoryInput.selection $fixturePayload $manifest}
 if(Test-KmcChunk7AssistedColdInventoryScenario $Scenario){$assistedColdSource=Get-KmcChunk7AssistedColdInventorySource $assistedColdInput.selection $fixturePayload $manifest}
@@ -833,21 +837,21 @@ try{
     if(Test-KmcChunk7AcquiredManualScenario $Scenario){
         $currentAcquiredInput=Read-KmcChunk7AcquiredManualSelectionFile $acquiredManualInput.path $actualRunId
         if($currentAcquiredInput.sha256-cne$acquiredManualInput.sha256){throw 'Acquired Manual selection changed before locked admission.'}
-        $currentAcquiredSource=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $fixturePayload $manifest
+        $currentAcquiredSource=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $fixturePayload $manifest $candidateArtifact
         if((ConvertTo-KmcChunk7Canonical $currentAcquiredSource)-cne(ConvertTo-KmcChunk7Canonical $acquiredManualSource)){throw 'Acquired Manual source changed before locked admission.'}
         $acquiredManualSource=$currentAcquiredSource
     }
     if(Test-KmcChunk7ManualDerivedScenario $Scenario){
         $currentDerivedInput=Read-KmcChunk7ManualDerivedSelectionFile $manualDerivedInput.path $actualRunId
         if($currentDerivedInput.sha256-cne$manualDerivedInput.sha256){throw 'Manual-derived selection changed before locked admission.'}
-        $currentDerivedSource=Get-KmcChunk7ManualDerivedSource $request.manualDerived $fixturePayload $manifest
+        $currentDerivedSource=Get-KmcChunk7ManualDerivedSource $request.manualDerived $fixturePayload $manifest $candidateArtifact
         if((ConvertTo-KmcChunk7Canonical $currentDerivedSource)-cne(ConvertTo-KmcChunk7Canonical $manualDerivedSource)){throw 'Manual-derived source changed before locked admission.'}
         $manualDerivedSource=$currentDerivedSource
     }
     if(Test-KmcChunk7CumulativeScenario $Scenario){
         $currentCumulativeInput=Read-KmcChunk7CumulativeSelectionFile $cumulativeAcquisitionInput.path $actualRunId
         if($currentCumulativeInput.sha256-cne$cumulativeAcquisitionInput.sha256){throw 'Manual-derived selection changed before locked admission.'}
-        $currentCumulativeSource=Get-KmcChunk7CumulativeSource $request.cumulativeAcquisition $fixturePayload $manifest
+        $currentCumulativeSource=Get-KmcChunk7CumulativeSource $request.cumulativeAcquisition $fixturePayload $manifest $candidateArtifact
         if((ConvertTo-KmcChunk7Canonical $currentCumulativeSource)-cne(ConvertTo-KmcChunk7Canonical $cumulativeAcquisitionSource)){throw 'Manual-derived source changed before locked admission.'}
         $cumulativeAcquisitionSource=$currentCumulativeSource
     }
@@ -1357,7 +1361,7 @@ try{
         }else{
             $candidateHash=Get-KmcSha256 $gameResultPath
             $gameResultHash=$candidateHash
-            & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $process.Id -NotBeforeUtc $startedAt -VerifyLiveWorkingIdentity -ExpectedLiveWorkingPath $lockedWorkingPath
+            & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $process.Id -NotBeforeUtc $startedAt -VerifyLiveWorkingIdentity -PackagePath $PackagePath -ExpectedLiveWorkingPath $lockedWorkingPath
         }
         $validatedGameResult=Read-KmcJson $gameResultPath
         $gamePassed=[string]$validatedGameResult.status -ceq 'PASS'
@@ -1498,7 +1502,7 @@ try{
             Assert-KmcChunk7StockMammothFixtureOutput $request $stockArtifact
         }
         if($gamePassed-and(Test-KmcChunk7AcquiredManualScenario $Scenario)){
-            $verifiedAcquiredSource=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $fixturePayload $manifest
+            $verifiedAcquiredSource=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $fixturePayload $manifest $candidateArtifact
             if((ConvertTo-KmcChunk7Canonical $verifiedAcquiredSource)-cne(ConvertTo-KmcChunk7Canonical $acquiredManualSource)){throw 'Acquired Manual source lineage changed during the native process.'}
             $sourceArtifact=Read-KmcJson $verifiedAcquiredSource.artifactPath
             $acquiredArtifact=Read-KmcJson (Join-Path $evidenceRoot 'chunk7-acquired-manual-evidence.json')
@@ -1506,17 +1510,15 @@ try{
             Assert-KmcChunk7AcquiredManualOutput $request $acquiredArtifact
         }
         if($gamePassed-and(Test-KmcChunk7ManualDerivedScenario $Scenario)){
-            $verifiedDerivedSource=Get-KmcChunk7ManualDerivedSource $request.manualDerived $fixturePayload $manifest
+            $verifiedDerivedSource=Get-KmcChunk7ManualDerivedSource $request.manualDerived $fixturePayload $manifest $candidateArtifact
             if((ConvertTo-KmcChunk7Canonical $verifiedDerivedSource)-cne(ConvertTo-KmcChunk7Canonical $manualDerivedSource)){throw 'Manual-derived source lineage changed during the native process.'}
             $sourceArtifact=Read-KmcJson $verifiedDerivedSource.artifactPath
             $derivedArtifact=Read-KmcJson (Join-Path $evidenceRoot 'chunk7-manual-derived-evidence.json')
-            # Round 23 (R22-F5): trusted hook metadata comes from the validated package's own product bytes (its SHA-256 is the manifest's).
-            $candidateArtifact=Read-KmcChunk7PackageCandidateArtifact $PackagePath;if((Get-KmcChunk7CandidateArtifactDigest $candidateArtifact)-cne[string]$manifest.dllSha256){throw 'The selected package product differs from its validated manifest.'}
             Assert-KmcChunk7ManualDerivedEvidence $request $derivedArtifact $sourceArtifact 'PASS' -CandidateArtifact $candidateArtifact
             Assert-KmcChunk7ManualDerivedOutput $request $derivedArtifact
         }
         if($gamePassed-and(Test-KmcChunk7CumulativeScenario $Scenario)){
-            $verifiedCumulativeSource=Get-KmcChunk7CumulativeSource $request.cumulativeAcquisition $fixturePayload $manifest
+            $verifiedCumulativeSource=Get-KmcChunk7CumulativeSource $request.cumulativeAcquisition $fixturePayload $manifest $candidateArtifact
             if((ConvertTo-KmcChunk7Canonical $verifiedCumulativeSource)-cne(ConvertTo-KmcChunk7Canonical $cumulativeAcquisitionSource)){throw 'Manual-derived source lineage changed during the native process.'}
             $sourceArtifact=Read-KmcJson $verifiedCumulativeSource.artifactPath
             $cumulativeArtifact=Read-KmcJson (Join-Path $evidenceRoot 'chunk7-cumulative-acquisition-evidence.json')
@@ -1529,8 +1531,6 @@ try{
             if((ConvertTo-KmcChunk7Canonical $verifiedManualSource)-cne(ConvertTo-KmcChunk7Canonical $manualSeedSource)){throw 'Manual seed bootstrap/cold source changed during the native process.'}
             $sourceArtifact=Read-KmcJson $manualSeedSource.artifactPath;$coldArtifact=Read-KmcJson $manualSeedSource.inventoryPath
             $seedArtifact=Read-KmcJson (Join-Path $evidenceRoot 'chunk7-manual-seed-evidence.json')
-            # Round 23 (R22-F5): trusted hook metadata comes from the validated package's own product bytes (its SHA-256 is the manifest's).
-            $candidateArtifact=Read-KmcChunk7PackageCandidateArtifact $PackagePath;if((Get-KmcChunk7CandidateArtifactDigest $candidateArtifact)-cne[string]$manifest.dllSha256){throw 'The selected package product differs from its validated manifest.'}
             Assert-KmcChunk7ManualSeedEvidence $request $seedArtifact $sourceArtifact $coldArtifact 'PASS' -CandidateArtifact $candidateArtifact
             Assert-KmcChunk7ManualSeedOutput $request $seedArtifact
         }
@@ -1797,7 +1797,7 @@ if($isManualReview){
     Write-Host "Manual review session safely restored; visual acceptance remains PENDING: $finalResultPath"
 }
 else{
-    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath
+    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath -PackagePath $PackagePath
     if((Read-KmcJson $finalResultPath).status-cne'PASS'){throw "Runtime scenario failed. Evidence: $finalResultPath"}
     Write-Host "Runtime scenario PASS: $finalResultPath"
 }
