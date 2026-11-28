@@ -1692,7 +1692,7 @@ finally{
                 }
             }
             if($Scenario-ceq'finalize-f1-finish'){Restore-KmcF1FinishCreationPreferences -Lock $lock -Snapshot $profileSnapshot -EvidenceRoot $evidenceRoot}
-            Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups -ExpectedCurrentParamsSha256 (Get-KmcSha256 $profileSnapshot.paramsPath) -ExpectedCurrentPrefsSha256 (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs)) -RemovalObserver:$isObserver -BaseGameOnly:$baseGameStaged -Confirm:$false
+            Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups -ExpectedCurrentParamsSha256 (Get-KmcSha256 $profileSnapshot.paramsPath) -ExpectedCurrentPrefsSha256 (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs -Lock $lock)) -RemovalObserver:$isObserver -BaseGameOnly:$baseGameStaged -Confirm:$false
             # Admitted native achievement-cache churn is an expected external
             # change, not restored bytes, so it is recorded rather than implied
             # away by a bare "profile unchanged" result.
@@ -1823,7 +1823,7 @@ if($isManualReview){
     Write-Host "Manual review session safely restored; visual acceptance remains PENDING: $finalResultPath"
 }
 else{
-    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath -UseRunBoundObservation
+    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken $(if($null-ne$lock){[string]$lock.Token}else{''})
     if((Read-KmcJson $finalResultPath).status-cne'PASS'){throw "Runtime scenario failed. Evidence: $finalResultPath"}
     Write-Host "Runtime scenario PASS: $finalResultPath"
 }

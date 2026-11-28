@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param()
+# -PackageAssemblyPath: a disposable package assembly for the package fixtures (the native-reservation gate passes its stand-in
+# from disposable storage in an unbuilt checkout); by default the real build output bin\Release\KingmakerMountedCombat.dll.
+param([string]$PackageAssemblyPath)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -4918,6 +4920,47 @@ try {
         try{& $Call}finally{[Environment]::SetEnvironmentVariable($name,$null,'Process')}
     }
 
+    Invoke-HarnessTest 'a requalification recovery whose registration fails inside the adopted lock''s protected scope disposes of it, keeps the original error and writes nothing' {
+        $fixture = New-TestPendingWorkingRequalification 'recover-registration-fails'
+        $runId = 'recover-registration-fails-test'
+        try {
+            Invoke-KmcWorkingFixtureRequalificationTransaction `
+                -SaveRoot $fixture.saveRoot -StateRoot $fixture.stateRoot -QualificationPath $fixture.qualificationPath -RunId $runId `
+                -ExpectedExistingQualificationSha256 $fixture.oldQualificationSha256 -ExpectedBaselineSha256 $fixture.baselineSha256 `
+                -ExpectedSupersededWorkingSha256 $fixture.supersededWorkingSha256 -ExpectedRevisedWorkingSha256 $fixture.revisedWorkingSha256 `
+                -PriorSaveTransactionStatePath $fixture.priorSaveTransactionStatePath -ExpectedPriorSaveTransactionRunId $fixture.priorSaveTransactionRunId `
+                -ExpectedPriorSaveTransactionStateSha256 $fixture.priorSaveTransactionStateSha256 -ExpectedPriorSaveMetadataDigest $fixture.priorSaveMetadataDigest `
+                -PostWriteProbe { throw 'retain fixture for registration failure' } -BeforeRollbackProbe { throw 'retain lock for registration failure' } | Out-Null
+        }
+        catch { }
+        $statePath = Join-Path $fixture.stateRoot ('fixture-requalifications\' + $runId + '.json')
+        $lockPath = Join-Path $fixture.stateRoot 'active-transaction.lock'
+        Set-TestRuntimeLockOwnerDead $lockPath
+        $stateBefore = Get-KmcSha256 $statePath
+        $ledgerPath = Get-KmcRunObligationLedgerPath $fixture.stateRoot $runId
+        $ledgerBefore = if (Test-Path -LiteralPath $ledgerPath) { Get-KmcSha256 $ledgerPath } else { 'absent' }
+        $script:registrationMessage = $null
+        Invoke-WithTestHook 'requalification-before-registration' "throw 'stand-in registration failure'" {
+            try {
+                Invoke-KmcWorkingFixtureRequalificationRecovery `
+                    -SaveRoot $fixture.saveRoot -StateRoot $fixture.stateRoot -QualificationPath $fixture.qualificationPath -RunId $runId `
+                    -ExpectedPriorQualificationSha256 $fixture.oldQualificationSha256 -ExpectedBaselineSha256 $fixture.baselineSha256 `
+                    -ExpectedSupersededWorkingSha256 $fixture.supersededWorkingSha256 -ExpectedRevisedWorkingSha256 $fixture.revisedWorkingSha256 | Out-Null
+            }
+            catch { $script:registrationMessage = $_.Exception.Message }
+        }
+        Assert-Test ($script:registrationMessage -like '*retained the runtime lock*stand-in registration failure*') ('the original error or the retained ownership is not reported: ' + $script:registrationMessage)
+        Assert-Test ((Test-Path -LiteralPath $lockPath -PathType Leaf) -and (Get-KmcSha256 $statePath) -ceq $stateBefore) 'the failed registration released the lock or wrote a recovery record'
+        Assert-Test ($ledgerBefore -ceq $(if (Test-Path -LiteralPath $ledgerPath) { Get-KmcSha256 $ledgerPath } else { 'absent' })) 'the failed registration changed the run ledger'
+        # The adopted lock was disposed of: a later recovery can adopt it again.
+        Set-TestRuntimeLockOwnerDead $lockPath
+        $again = Invoke-KmcWorkingFixtureRequalificationRecovery `
+            -SaveRoot $fixture.saveRoot -StateRoot $fixture.stateRoot -QualificationPath $fixture.qualificationPath -RunId $runId `
+            -ExpectedPriorQualificationSha256 $fixture.oldQualificationSha256 -ExpectedBaselineSha256 $fixture.baselineSha256 `
+            -ExpectedSupersededWorkingSha256 $fixture.supersededWorkingSha256 -ExpectedRevisedWorkingSha256 $fixture.revisedWorkingSha256
+        Assert-Test ([string]$again.disposition -ceq 'prior-restored') 'the retained lock could not be recovered afterwards'
+    }
+
     foreach($interruption in @('after-quarantine','after-replacement')){
         Invoke-HarnessTest ('an interrupted qualified Working repair ('+$interruption+') is continued through the public command, peers excluded until its verified close') {
             $f=New-TestQualifiedRecoveryFixture ('continue-'+$interruption)
@@ -4965,7 +5008,7 @@ try {
         Assert-Test (Test-Path (Join-Path $f.state 'native-reservation-incidents\reappeared.first.json')) 'the refused continuation recorded no incident'
     }
 
-    foreach($drift in @('rolled-back-timestamp','recovered-quarantine-removed','recovered-quarantine-changed')){
+    foreach($drift in @('rolled-back-timestamp','recovered-quarantine-removed','recovered-quarantine-changed','recovered-quarantine-timestamp')){
         Invoke-HarnessTest ('a terminal fixture retry refuses to close when its files drift after confirmation ('+$drift+'); lock, lease and observations stay') {
             $phase=if($drift-like'rolled-back*'){'rolled-back'}else{'recovered'}
             $f=New-TestQualifiedRecoveryFixture ('drift-'+$drift);$run=('drift-'+$drift)
@@ -4975,6 +5018,7 @@ try {
                 'rolled-back-timestamp'{"(Get-Item -LiteralPath '"+$f.workingPath+"').LastWriteTimeUtc=[DateTime]::new(2001,1,1,0,0,0,[DateTimeKind]::Utc)"}
                 'recovered-quarantine-removed'{"Remove-Item -LiteralPath '"+$quarantine+"' -Force"}
                 'recovered-quarantine-changed'{"[IO.File]::WriteAllText('"+$quarantine+"','changed quarantine')"}
+                'recovered-quarantine-timestamp'{"(Get-Item -LiteralPath '"+$quarantine+"').LastWriteTimeUtc=[DateTime]::new(2001,1,1,0,0,0,[DateTimeKind]::Utc)"}
             }
             $script:driftMessage=$null
             Invoke-WithTestHook 'fixture-before-continued-write' $body {
@@ -4987,8 +5031,41 @@ try {
                 'rolled-back-timestamp'{Assert-Test ((Get-Item -LiteralPath $f.workingPath).LastWriteTimeUtc.Year-eq2001) 'the drifted Working timestamp was overwritten'}
                 'recovered-quarantine-removed'{Assert-Test (-not(Test-Path -LiteralPath $quarantine)) 'the removed quarantine reappeared'}
                 'recovered-quarantine-changed'{Assert-Test ([IO.File]::ReadAllText($quarantine)-ceq'changed quarantine') 'the changed quarantine was rewritten'}
+                'recovered-quarantine-timestamp'{Assert-Test ((Get-Item -LiteralPath $quarantine).LastWriteTimeUtc.Year-eq2001 -and (Get-KmcSha256 $f.workingPath)-ceq[string]$f.pair.working.sha256) 'the quarantined original or the recovered Working changed'}
             }
         }
+    }
+
+    Invoke-HarnessTest 'a fixture rollback refuses when the quarantined original keeps its bytes but not its recorded timestamp; both files, ownership and the incident stay' {
+        $f=New-TestQualifiedRecoveryFixture 'quarantine-ticks'
+        $unexpected=Get-KmcSha256 $f.workingPath
+        $candidate=Find-KmcQualifiedWorkingBackup -ExpectedWorking $f.pair.working -Qualification (Read-KmcJson $f.qualificationPath) -StateRoot $f.state -BackupRoot $f.backup -SaveRoot $f.saves
+        $backupPath=[string]$candidate.backup.path;$aside=$backupPath+'.aside'
+        $quarantine=Join-Path $f.backup 'fixture-recoveries\quarantine-ticks\unexpected-KMC_AUTOMATION_WORKING.zks'
+        $script:ticksMessage=$null
+        # The copy fails (backup aside) and the quarantined original's timestamp drifts with identical bytes.
+        Invoke-WithTestHook 'fixture-after-fresh-quarantine' ("[IO.File]::Move('"+$backupPath+"','"+$aside+"');(Get-Item -LiteralPath '"+$quarantine+"').LastWriteTimeUtc=[DateTime]::new(2001,1,1,0,0,0,[DateTimeKind]::Utc)") {
+            try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId quarantine-ticks -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false|Out-Null}catch{$script:ticksMessage=$_.Exception.Message}
+        }
+        [IO.File]::Move($aside,$backupPath)
+        Assert-Test ($script:ticksMessage -like '*bytes, length or timestamp*') ('unexpected outcome: '+$script:ticksMessage)
+        Assert-Test ((Get-KmcSha256 $quarantine)-ceq$unexpected -and (Get-Item -LiteralPath $quarantine).LastWriteTimeUtc.Year-eq2001 -and -not(Test-Path -LiteralPath $f.workingPath)) 'the quarantined original was moved back or Working was written'
+        Assert-Test ((Test-Path (Join-Path $f.state 'active-transaction.lock')) -and [string](Read-KmcJson $testReservation.RecordPath).lab-ceq'KingmakerMountedCombat') 'the refused rollback released the lock or the lease'
+        Assert-Test (Test-Path (Join-Path $f.state 'native-reservation-incidents\quarantine-ticks.first.json')) 'the refused rollback recorded no incident'
+    }
+
+    Invoke-HarnessTest 'a completed qualified copy is recorded before the next ownership check: a loss before its timestamp names the written copy in the incident' {
+        $f=New-TestQualifiedRecoveryFixture 'copy-recorded'
+        $peer=([ordered]@{protocol='kingmaker-native-test-reservation/1';lab='KingmakerFlight';runId='peer-run';purpose='stand-in';token=('f'*32);holderProcessId=4;holderStartUtc='2020-01-01T00:00:00.0000000Z';host='stand-in';createdUtc='2020-01-01T00:00:00.0000000Z'}|ConvertTo-Json -Compress)
+        $script:copyMessage=$null
+        Invoke-WithTestHook 'fixture-after-qualified-copy' ("[IO.File]::WriteAllText('"+$testReservation.RecordPath+"','"+$peer+"')") {
+            try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId copy-recorded -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false|Out-Null}catch{$script:copyMessage=$_.Exception.Message}
+        }
+        Assert-Test ($script:copyMessage -like '*lost*' -or $script:copyMessage -like '*without rollback*') ('unexpected outcome: '+$script:copyMessage)
+        Assert-Test ([IO.File]::ReadAllText($testReservation.RecordPath)-ceq$peer -and (Get-KmcSha256 $f.workingPath)-ceq[string]$f.pair.working.sha256) 'the copy or the replacement changed'
+        $incident=Read-KmcJson (Join-Path $f.state 'native-reservation-incidents\copy-recorded.first.json')
+        $performed=(@($incident.restorationPerformed)-join'|')
+        Assert-Test ($performed -like '*qualified copy written to*timestamp not yet set*' -and $performed -notlike '*timestamp set:*') ('the first incident does not name the written copy: '+$performed)
     }
 
     Invoke-HarnessTest 'a fresh fixture repair never overwrites a Working save that reappears after its quarantine move; both files, the transaction and the incident stay' {
@@ -5760,7 +5837,7 @@ try {
     $validPackageSource = Join-Path $testRoot 'valid-package\KingmakerMountedCombat'
     New-Item -ItemType Directory -Path $validPackageSource -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $validPackageSource 'Info.json')
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $validPackageSource 'KingmakerMountedCombat.dll')
+    Copy-Item -LiteralPath $(if ($PackageAssemblyPath) { $PackageAssemblyPath } else { Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll' }) -Destination (Join-Path $validPackageSource 'KingmakerMountedCombat.dll')
     $validPackage = Join-Path $testRoot 'valid-package.zip'
     Compress-Archive -LiteralPath $validPackageSource -DestinationPath $validPackage
     Invoke-HarnessTest 'package validator accepts exact owned payload' {
@@ -5806,7 +5883,7 @@ try {
         $extraSource = Join-Path $testRoot 'extra-package\KingmakerMountedCombat'
         New-Item -ItemType Directory -Path $extraSource -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $extraSource 'Info.json')
-        Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $extraSource 'KingmakerMountedCombat.dll')
+        Copy-Item -LiteralPath $(if ($PackageAssemblyPath) { $PackageAssemblyPath } else { Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll' }) -Destination (Join-Path $extraSource 'KingmakerMountedCombat.dll')
         [IO.File]::WriteAllText((Join-Path $extraSource 'foreign.dll'), 'not allowed')
         $extraPackage = Join-Path $testRoot 'extra-package.zip'
         Compress-Archive -LiteralPath $extraSource -DestinationPath $extraPackage

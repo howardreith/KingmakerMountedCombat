@@ -57,7 +57,7 @@ function Get-ExactStartupState($Snapshot,[string]$Saved,[string]$Params,[bool]$A
     Assert-KmcRecoveryLeafNoLinks $Params 'current UMM parameters'
     $paramsHash=Get-KmcSha256 $Params
     if($paramsHash-cnotin@($paramsBefore,$paramsNow)){throw 'UMM parameters are neither observed nor restored bytes.'}
-    $prefs=Get-KmcPersistencePlayerPrefs
+    $prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
     $prefsHash=Get-KmcTextSha256 $prefs
     $changes=@(Get-KmcPersistencePreferenceChanges -BeforeJson $Snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $runId)
     $names=@($changes|ForEach-Object{$_.name}|Sort-Object)
@@ -120,7 +120,7 @@ if($sid-cne'S-1-5-21-1108991106-2476425705-1721024090-1001'){throw 'Recovery req
 $lab=Get-KmcLabRoot;$stateRoot=Join-Path $lab 'runtime-state';$backupRoot=Join-Path $lab 'runtime-backups'
 # Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md) for exactly this tool's run, before its first shared
 # read and for -WhatIf too; an exit before the lock is held leaves it resumable for a retry.
-$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $runId -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $runId),(Get-KmcTransactionStatePath $stateRoot $runId)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json'))=$snapshotSha} -Purpose 'recovery-one-run'
+$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $runId -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $runId),(Get-KmcTransactionStatePath $stateRoot $runId)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json'))=$snapshotSha;(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/Params.xml'))=$paramsBefore} -Purpose 'recovery-one-run'
 trap{$trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue;if($null-ne$trapReservation-and-not$trapReservation.LockHeld){Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError};break}
 $evidenceRoot=Join-Path $lab ('runtime-evidence/'+$runId)
 $snapshotPath=Assert-KmcChildPath (Join-Path $backupRoot ('profile-'+$runId+'/snapshot.json')) $backupRoot 'exact run profile snapshot'
@@ -210,6 +210,7 @@ try{
         Add-KmcReservationProgress $lock 'loader settings (Params.xml) rewritten from the captured pre-run bytes'
         [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
         [IO.File]::SetLastWriteTimeUtc($params,[IO.File]::GetLastWriteTimeUtc($saved))
+        Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
     }
     if($startup.changes.Count-ne0){
         [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
@@ -223,7 +224,7 @@ try{
             Add-KmcReservationProgress $lock 'PlayerPrefs values restored'
         }finally{if($null-ne$key){$key.Dispose()}}
     }
-    [void](Assert-KmcPersistenceProfileUnchanged $snapshot)
+    [void](Assert-KmcPersistenceProfileUnchanged $snapshot -Lock $nativeReservation)
     if((Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
        (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$modsBefore-or
        (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$savesBefore){throw 'Profile, Mods or saves changed during exact recovery.'}

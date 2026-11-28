@@ -92,10 +92,10 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
         $item=if(Test-Path -LiteralPath $workingPath -PathType Leaf){Get-Item -LiteralPath $workingPath}else{$null}
         $held=Test-Path -LiteralPath $quarantinePath -PathType Leaf
         $observed=if($null-eq$item){'Working absent'}else{'Working '+(Get-KmcSha256 $workingPath)+' length '+$item.Length+' ticks '+$item.LastWriteTimeUtc.Ticks}
-        $observed+='; quarantine '+$(if($held){Get-KmcSha256 $quarantinePath}else{'absent'})
+        $observed+='; quarantine '+$(if($held){(Get-KmcSha256 $quarantinePath)+' length '+(Get-Item -LiteralPath $quarantinePath).Length+' ticks '+(Get-Item -LiteralPath $quarantinePath).LastWriteTimeUtc.Ticks}else{'absent'})
         $ok=if($Phase-ceq'recovered'){
             $null-ne$item-and$item.Length-eq[long]$Expected.length-and$item.LastWriteTimeUtc.Ticks-eq[long]$Expected.lastWriteTimeUtcTicks-and(Get-KmcSha256 $workingPath)-ceq[string]$Expected.sha256-and
-            $held-and(Get-KmcSha256 $quarantinePath)-ceq[string]$Journal.unexpectedSha256
+            $held-and(Get-KmcSha256 $quarantinePath)-ceq[string]$Journal.unexpectedSha256-and(Get-Item -LiteralPath $quarantinePath).Length-eq[long]$Journal.unexpectedLength-and(Get-Item -LiteralPath $quarantinePath).LastWriteTimeUtc.Ticks-eq[long]$Journal.unexpectedLastWriteTimeUtcTicks
         }else{
             $null-ne$item-and$item.Length-eq[long]$Journal.unexpectedLength-and$item.LastWriteTimeUtc.Ticks-eq[long]$Journal.unexpectedLastWriteTimeUtcTicks-and(Get-KmcSha256 $workingPath)-ceq[string]$Journal.unexpectedSha256-and-not$held
         }
@@ -141,15 +141,17 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
         if($action-ceq'copy-qualified-backup'){
             # The plan is rechecked under the adopted lock after confirmation: Working must still be absent and the
             # quarantined original unchanged; the copy refuses an existing destination.
-            if((Test-Path -LiteralPath $workingPath)-or(Get-KmcSha256 $quarantinePath)-cne[string]$pending.unexpectedSha256){
+            $heldOriginal=if(Test-Path -LiteralPath $quarantinePath -PathType Leaf){Get-Item -LiteralPath $quarantinePath}else{$null}
+            if((Test-Path -LiteralPath $workingPath)-or$null-eq$heldOriginal-or(Get-KmcSha256 $quarantinePath)-cne[string]$pending.unexpectedSha256-or$heldOriginal.Length-ne[long]$pending.unexpectedLength-or$heldOriginal.LastWriteTimeUtc.Ticks-ne[long]$pending.unexpectedLastWriteTimeUtcTicks){
                 Write-KmcReservationIncident -Session $lock.Reservation -Context 'fixture continuation refused: Working or its quarantine changed after confirmation' -Observed $(if(Test-Path -LiteralPath $workingPath){Get-KmcSha256 $workingPath}else{'Working absent'}) -RestorationPerformed 'none' -RemainingDifferences 'Working and the quarantined original left in place' -ResourcesReleased 'none: KMC lock and reservation kept'
                 throw 'Working reappeared or its quarantine changed after confirmation; the continued repair refuses and leaves every byte in place.'
             }
             [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
             [IO.File]::Copy([string]$candidate.backup.path,$workingPath,$false)
+            Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+'; its timestamp not yet set')
             [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared timestamp write
             (Get-Item -LiteralPath $workingPath).LastWriteTimeUtc=[DateTime]::new([long]$expectedWorking.lastWriteTimeUtcTicks,[DateTimeKind]::Utc)
-            Add-KmcReservationProgress $lock 'Working replaced by the qualified backup'
+            Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath)
         }
         if($action-cin@('nothing-moved','close-rolled-back')){
             if(-not(Test-Path -LiteralPath $workingPath -PathType Leaf)-or(Get-KmcSha256 $workingPath)-cne[string]$pending.unexpectedSha256){throw 'Working changed after confirmation; the continued repair refuses.'}
@@ -236,9 +238,11 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
             throw 'A Working save reappeared after the quarantine move; nothing was overwritten, both files and the transaction are kept for the owner.'
         }
         $replaced=$true
+        Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+'; its timestamp not yet set; original quarantined at '+$quarantinePath)
+        Invoke-KmcReservationTestHook 'fixture-after-qualified-copy'
         [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared timestamp write
         (Get-Item -LiteralPath $workingPath).LastWriteTimeUtc=[DateTime]::new([long]$expectedWorking.lastWriteTimeUtcTicks,[DateTimeKind]::Utc)
-        Add-KmcReservationProgress $lock ('qualified Working installed at '+$workingPath)
+        Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath)
         Invoke-KmcReservationTestHook 'fixture-before-fresh-verification'
         $pair=Assert-KmcFixturePair -SaveRoot $SaveRoot -QualificationPath $QualificationPath
         [void](Assert-KmcPermanentFixtureIdentity -Pair $pair -HistoricalAuthorityRecord $HistoricalAuthority)
@@ -281,7 +285,8 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
             # exact installed qualified copy (bytes, length and timestamp) with a free replacement quarantine, or absent
             # when the copy never landed.
             if($moved){
-                if(-not(Test-Path -LiteralPath $quarantinePath -PathType Leaf)-or(Get-KmcSha256 $quarantinePath)-cne[string]$currentWorking.sha256){& $refuseRollback 'the quarantined original is missing or changed'}
+                $heldOriginal=if(Test-Path -LiteralPath $quarantinePath -PathType Leaf){Get-Item -LiteralPath $quarantinePath}else{$null}
+                if($null-eq$heldOriginal-or(Get-KmcSha256 $quarantinePath)-cne[string]$currentWorking.sha256-or$heldOriginal.Length-ne[long]$currentWorking.length-or$heldOriginal.LastWriteTimeUtc.Ticks-ne[long]$currentWorking.lastWriteTimeUtcTicks){& $refuseRollback 'the quarantined original is missing or changed (bytes, length or timestamp)'}
                 if($replaced){
                     $installed=if(Test-Path -LiteralPath $workingPath -PathType Leaf){Get-Item -LiteralPath $workingPath}else{$null}
                     if($null-eq$installed-or$installed.Length-ne[long]$expectedWorking.length-or$installed.LastWriteTimeUtc.Ticks-ne[long]$expectedWorking.lastWriteTimeUtcTicks-or(Get-KmcSha256 $workingPath)-cne[string]$candidate.backup.sha256-or(Test-Path -LiteralPath $replacementQuarantine)){& $refuseRollback 'Working is no longer the exact installed qualified copy, or its quarantine destination is occupied'}

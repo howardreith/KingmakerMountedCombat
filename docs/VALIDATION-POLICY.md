@@ -186,7 +186,7 @@ included, and releases only after its last shared read or verified close):
 | `Test-KmcWorkingActorGraph.ps1` (Working diagnostic) | it holds a write-denying handle on the live qualified Working save: reserved before its first read, released after its last (no lock) |
 | `Invoke-KingmakerManualReview.ps1`, `Invoke-FinalizeF1Finish.ps1` | wrappers: they only call the runtime launcher, which reserves |
 | one-run `Recover-*` tools | before their first shared read through admit-then-bind (their journals and reviewed pins, and where pinned the lock token, verified before any takeover); ownership rechecked immediately before every direct loader-settings, timestamp, Areas and PlayerPrefs write, each custody change recorded; PASS reported only after cleanup |
-| `Test-RuntimeRequest.ps1`, `Test-RuntimeGameResult.ps1`, `Test-RuntimeResult.ps1` | an F11 request hashes the configured installation's Mono; `-VerifyLiveWorkingIdentity` reads the live Working save | each such read runs under the caller's held lock passed as `-OwnerLock` (only a lock paired with its own verified reservation, every read input inside that reservation's convention; the release stays with the owner), or standalone under a preparation reservation for that read; under the launcher's lock the verified F11 observation is bound to the run (`f11-owned-observation.json`) and the launcher's final validation after its release uses it (`-UseRunBoundObservation`) instead of competing for a new reservation; every other check reads recorded evidence only |
+| `Test-RuntimeRequest.ps1`, `Test-RuntimeGameResult.ps1`, `Test-RuntimeResult.ps1` | an F11 request hashes the configured installation's Mono; `-VerifyLiveWorkingIdentity` reads the live Working save | each such read runs under the caller's held lock passed as `-OwnerLock` (only a lock and reservation that are one transaction: held lease, same run, the lock's token and state root; every read input inside that reservation's convention, with no redirected ancestor and no linked file; the release stays with the owner), or standalone under a preparation reservation for that read; F11 evidence is read or created only in the run's existing canonical `runtime-evidence\<run>` directory (no redirected ancestor) after its base-only isolation admission is verified; under the launcher's lock the verified F11 observation is bound to the run and the lock's transaction token (`f11-owned-observation.json`, created once; an existing one must already carry that run and token) and the launcher's final validation after its release uses it with that token (`-UseRunBoundObservation -ObservationToken`) instead of competing for a new reservation; every other check reads recorded evidence only |
 | `scripts/Test-Chunk2StartingInstallation.ps1` | the installed KMC folder in the configured live Mods tree, read at the start (and cloned) and again by the final check | each of those reads runs under a preparation reservation for that read; the clone in between is exercised without one |
 
 Excluded entrypoints (no reservation), each tied to its inputs and handles:
@@ -194,7 +194,7 @@ Excluded entrypoints (no reservation), each tied to its inputs and handles:
 | Entrypoint | Inputs and handles | Why excluded |
 | --- | --- | --- |
 | `Test-KmcManualReviewReady.ps1`, `Test-KmcManualReviewResult.ps1`, `Test-KmcNormalPlayerResult.ps1`, `Test-KmcObserverResult.ps1`, and the runtime validators' evidence-only checks | request, result, observer and evidence JSON under the lab's evidence roots; package manifests | validators of recorded evidence: no handle on the configured installation, live Mods, saves, profile, loader settings or PlayerPrefs |
-| `scripts/Build-Local.ps1`, `Package*.ps1`, `Validate-*.ps1`, icon exports, `Get-PinnedLoaderReferences.ps1`, `Reconcile-WorkflowBudget.ps1`, `New-KmcStandInPackageAssembly.ps1` (gate-only stand-in DLL) | repository sources, `bin`/`obj`, pinned reference copies | build, packaging and bookkeeping: never open a shared Kingmaker surface and are not native preparation |
+| `scripts/Build-Local.ps1`, `Package*.ps1`, `Validate-*.ps1`, icon exports, `Get-PinnedLoaderReferences.ps1`, `Reconcile-WorkflowBudget.ps1`, `New-KmcStandInPackageAssembly.ps1` (gate-only stand-in DLL, built in the gate's own log storage and passed to `Test-Harness.ps1 -PackageAssemblyPath`; `bin\Release` is never written), `New-KmcDisposableFrozenRelease.ps1` (test-only disposable frozen release under a temporary root) | repository sources, `bin`/`obj`, pinned reference copies, disposable temporary roots | build, packaging and bookkeeping: never open a shared Kingmaker surface and are not native preparation |
 | other `scripts/Test-*.ps1` self-tests | disposable stand-ins under temp or `obj`; some read the installed game's managed assemblies (`Kingmaker_Data\Managed\*.dll`) read-only | the stand-in suites run under a private reservation that refuses this lab's runtime-state and every non-disposable surface (PlayerPrefs use a disposable registry key); the assembly-contract readers open only immutable game binaries that no lab's transaction writes (no Mods, loader settings, saves or profile), and are not native preparation |
 | `runtime/*Evidence.ps1`, `runtime/*Fixtures.ps1`, `runtime/*Source.ps1` | dot-sourced libraries | not entrypoints; they run inside a participating entrypoint's reservation |
 
@@ -245,30 +245,32 @@ with no owed follow-up, a writer that is gone (or a resumable lease), no KMC loc
 unchanged record at removal. Everything else (a foreign, malformed or mismatched lease, an owed
 follow-up, an open obligation, an ambiguous fixture repair) is left for the owner.
 
-The closed scoped preflight's nested admission has program-level evidence only (a private-mode
-stop boundary after the borrowed admission, `entrypoint-after-borrowed-admission`, is in place for
-it). The guard program receives the closed case's frozen-source root, freeze record and pin, package
-and qualification-suite snapshot, and the launcher's unchanged prefix validates every one of them
-(frozen product source against its git freeze, suite snapshot against its state root, bootstrap
-selection files, workflow budget and installed-loader resolution against the fingerprint) before it
-reaches admission, so a disposable fixture would have to reproduce a complete frozen product
-release. A private run of
-the actual entry is not possible without weakening it: the entry refuses private mode and the
-machine-wide reservation is the only one it uses (its bootstrap writes the neutral record itself);
-it admits only the reviewed full-audit proof selected by path and SHA-256 and the pinned platform,
-compiler and Git dispatcher, so disposable inputs fail its source pins before the guard is
-reached; and the guard program it builds runs the launcher's unchanged preflight prefix, whose
-workflow admission writes the repository's budget ledger and whose next statements after
-admission read the configured installation's loader files (`Get-KmcBaseGameDependencies`), the
-live Mods tree and the saves named by the lab intake. A private build would therefore have to
-replace the proof, the pins, the intake or the launcher source, which is exactly what the entry
-exists to prevent. The self-test
-builds the guard program with the entry's own builder from the candidate launcher (it admits only
-through `Enter-KmcEntrypointReservation`), checks that the entry sets the borrow token exactly
-around that guard, and exercises the borrowed admission in-process under an outer lease with a
-waiting contender process (refused during, admitted after the outer release), an independent
-process carrying the token and another runtime-state root (both refused). Evidence:
-`scripts/Test-NativeReservationGate.ps1`.
+The closed scoped preflight's nested admission is driven behaviorally. The entry itself cannot run
+privately (it refuses private mode, admits only the reviewed full-audit proof selected by path and
+SHA-256 and the pinned platform, compiler and Git dispatcher, and its bootstrap writes the neutral
+machine-wide record itself), so the self-test calls the entry's actual nested guard,
+`Invoke-KmcScopedFreshGuards`, with disposable proof, code, input and handle arguments. Its guard
+program is the candidate launcher's unchanged prefix, which checks, in order: the parameter and
+scenario shape and the closed cold-inventory selection file; the frozen product source against its
+Git freeze record (clean archived worktree, harness descending from it, unchanged production inputs,
+package, manifest and suite bound to the same candidate); the lab intake and the environment
+fingerprint with the installed-loader profile; the workflow-budget admission (which writes that
+lab's budget ledger); and only then the reservation admission (`Enter-KmcEntrypointReservation`).
+The next statements after admission read the configured installation's loader files, the live Mods
+tree and the saves named by the intake. The test-only scaffolding
+`scripts/New-KmcDisposableFrozenRelease.ps1` therefore builds a minimal disposable frozen release
+under the case's temporary root (a Git copy of the candidate's `scripts` and `planning` trees, its
+clean frozen worktree, a freeze record, stand-in package, manifest and suite, a closed selection and
+an intake naming disposable roots), so every pre-admission check passes on disposable inputs and
+the budget write lands in the disposable lab. Under a private outer reservation the guard is
+refused at admission without the borrow token, and with the token set exactly around it (as the
+entry sets it) it borrows the admission and reaches the private stop boundary
+`entrypoint-after-borrowed-admission`; the FAIL row is recorded, the outer lease stays byte-identical
+and held, no transaction lock appears and nothing past admission is read. Borrowing is also bound
+to the outer owner's process and runtime-state root (an independent process carrying the token and
+another root are refused), and the self-test checks that the entry sets the token exactly around
+that guard. Evidence: `scripts/Test-NativeReservation.ps1` (run by
+`scripts/Test-NativeReservationGate.ps1`).
 
 An unexpected write that reaches the staged tree during a run is preserved
 byte-exact in that run's quarantine, the live tree is returned to its pre-run

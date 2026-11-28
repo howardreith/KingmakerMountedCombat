@@ -155,6 +155,13 @@ function Get-KmcSha256 {
     return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
 }
 
+function Get-KmcBytesSha256 {
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][byte[]]$Bytes)
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($algorithm.ComputeHash($Bytes))).Replace('-', '').ToLowerInvariant() }
+    finally { $algorithm.Dispose() }
+}
+
 function Get-KmcTextSha256 {
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text)
     $algorithm = [Security.Cryptography.SHA256]::Create()
@@ -2550,9 +2557,11 @@ function Invoke-KmcWorkingFixtureRequalificationRecovery {
         }
     }
     $lock = Adopt-KmcStaleRuntimeLock -StateRoot $StateRoot -ExpectedPurpose 'fixture-requalification' -ExpectedRunId $RunId -Reservation $Reservation
-    # A run stopped before it registered its child (an empty bound ledger) records it now, before the first recovery write.
-    Register-KmcRunObligation -Lock $lock -Name 'fixture-requalification'
     try {
+        # A run stopped before it registered its child (an empty bound ledger) records it now, inside the adopted lock's
+        # protected scope and before the first recovery write.
+        Invoke-KmcReservationTestHook 'requalification-before-registration'
+        Register-KmcRunObligation -Lock $lock -Name 'fixture-requalification'
         [void](Assert-KmcRuntimeLockOwner $lock)
         Assert-KmcNoGameProcesses
         if ($null -ne $AfterAdoptBeforeOwnedPlanProbe) { & $AfterAdoptBeforeOwnedPlanProbe $lock }
@@ -3576,8 +3585,11 @@ function Get-KmcPlayerPrefsKeyPath {
     param($Lock)
     $private = [Environment]::GetEnvironmentVariable($script:KmcReservationTestRootVariable, 'Process')
     $selfTestKey = { param([string]$Root) 'Software\KmcNativeReservationSelfTest\' + (Get-KmcTextSha256 ([IO.Path]::GetFullPath($Root).TrimEnd('\').ToLowerInvariant())).Substring(0, 32) }
-    if ($null -ne $Lock -and $null -ne $Lock.PSObject.Properties['Reservation'] -and $null -ne $Lock.Reservation) {
-        $convention = $Lock.Reservation.Convention
+    # A held reservation session (before its lock exists) binds the key as its lock later does.
+    $heldSession = if ($null -ne $Lock -and $null -ne $Lock.PSObject.Properties['Reservation'] -and $null -ne $Lock.Reservation) { $Lock.Reservation }
+        elseif ($null -ne $Lock -and $null -ne $Lock.PSObject.Properties['Convention'] -and $null -ne $Lock.Convention) { $Lock } else { $null }
+    if ($null -ne $heldSession) {
+        $convention = $heldSession.Convention
         if ($null -ne $convention.PSObject.Properties['Private']) {
             if ([string]::IsNullOrEmpty($private) -or -not [IO.Path]::GetFullPath($private).TrimEnd('\').Equals([string]$convention.Root, [StringComparison]::OrdinalIgnoreCase)) {
                 throw 'The private reservation convention changed under its held lock; the preference key is refused.'
@@ -3847,8 +3859,10 @@ function Register-KmcRunObligation {
         # The evidence (the run-bound loader receipt) names this run and transaction token, and its exact bytes are
         # bound to the ledger entry by digest: a substituted or partly written file is never trusted.
         $evidencePath = Join-Path (Split-Path -Parent $path) ([string]$Lock.RunId + '.' + $Name + '.json')
-        Write-KmcJsonCreateNewDurable -Path $evidencePath -Value ([ordered]@{ schemaVersion = 1; runId = [string]$Lock.RunId; token = [string]$Lock.Token; name = $Name; receipt = $Evidence })
-        $entry | Add-Member -NotePropertyName evidenceSha256 -NotePropertyValue (Get-KmcSha256 $evidencePath)
+        if (Test-Path -LiteralPath $evidencePath) { throw "The run-bound evidence already exists and is not trusted: $evidencePath" }
+        $evidenceBytes = [Text.UTF8Encoding]::new($false).GetBytes((([ordered]@{ schemaVersion = 1; runId = [string]$Lock.RunId; token = [string]$Lock.Token; name = $Name; receipt = $Evidence }) | ConvertTo-Json -Depth 30))
+        Write-KmcBytesDurableAtomic -Path $evidencePath -Bytes $evidenceBytes
+        $entry | Add-Member -NotePropertyName evidenceSha256 -NotePropertyValue (Get-KmcBytesSha256 $evidenceBytes)
     }
     $ledger.obligations = @(@($ledger.obligations) + @($entry))
     Write-KmcJsonDurable $path $ledger
@@ -3924,6 +3938,7 @@ function Get-KmcRunObligationGap {
             if ($v -is [string]) { return & $text $v }
             # The writer's own restored-record contract (exact fields, terminal phase, restoration flags).
             try { Assert-KmcRestoredSaveTransactionRecord $v } catch { return ('its restored record is invalid: ' + $_.Exception.Message) }
+            if (-not (& $hex $v 'backupSha256') -or $v.backupSha256 -cne [string]$v.workingSha256 -or [long]$v.backupLength -ne [long]$v.workingLength) { return 'its Working backup is not the intake Working' }
             if (-not (& $hex $v.beforeInventory 'digest') -or $v.restoredInventoryDigest -cne $v.beforeInventory.digest) { return 'it is not restored exactly to its recorded intake' }
             return $null
         }
@@ -3939,11 +3954,14 @@ function Get-KmcRunObligationGap {
             # The run-bound loader selection recorded with the obligation, before any shared preparation.
             $path = Join-Path (Join-Path $StateRoot 'run-obligations') ($RunId + '.installed-dependencies.json')
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return 'its recorded loader selection is missing' }
+            # One captured byte sequence is both hashed and parsed: nothing can be swapped between the check and the use.
             $digest = $Entry.PSObject.Properties['evidenceSha256']
-            if ($null -eq $digest -or (Get-KmcSha256 $path) -cne [string]$digest.Value) { return 'its recorded loader selection is not the one bound to this run at registration (substituted or incomplete)' }
+            $captured = $null
+            try { Assert-KmcRecoveryLeafNoLinks $path 'run-bound loader selection'; $captured = [IO.File]::ReadAllBytes($path) } catch { return 'its recorded loader selection is unreadable' }
+            if ($null -eq $digest -or (Get-KmcBytesSha256 $captured) -cne [string]$digest.Value) { return 'its recorded loader selection is not the one bound to this run at registration (substituted or incomplete)' }
             $receipt = $null
             try {
-                $wrapper = Read-KmcJson $path
+                $wrapper = [Text.Encoding]::UTF8.GetString($captured) | ConvertFrom-Json
                 Assert-KmcExactProperties $wrapper @('schemaVersion','runId','token','name','receipt') 'run-bound loader selection'
                 if ([long]$wrapper.schemaVersion -ne 1 -or [string]$wrapper.runId -cne $RunId -or [string]$wrapper.token -cne $Token -or [string]$wrapper.name -cne 'installed-dependencies') { throw 'unbound' }
                 $receipt = $wrapper.receipt; Assert-KmcBaseGameDependencyReceipt $receipt
@@ -3955,10 +3973,18 @@ function Get-KmcRunObligationGap {
         'fixture-recovery' {
             $v = & $readJournal (Join-Path $StateRoot ('fixture-recoveries\' + $RunId + '.json'))
             if ($v -is [string]) { return & $text $v }
-            if ((& $int $v 'schemaVersion') -ne 1 -or -not (& $hex $v 'unexpectedSha256') -or -not (& $str $v 'workingPath')) { return 'its record lacks its schema fields' }
-            if ($v.phase -ceq 'recovered' -and ((& $str $v 'recoveredAtUtc') -or (& $str $v 'continuedAtUtc'))) { return $null }
-            if ($v.phase -ceq 'rolled-back' -and ((& $str $v 'rollbackAtUtc') -or (& $str $v 'continuedAtUtc'))) { return $null }
-            return 'it is not terminal'
+            # The fixture-repair writer's exact record per terminal form (fresh or continued) and its phase identities.
+            $base = @('schemaVersion','runId','token','phase','preparedAtUtc','saveRoot','workingPath','unexpectedSha256','unexpectedLength','unexpectedLastWriteTimeUtcTicks','quarantinePath',
+                'qualifiedBackupPath','qualifiedBackupSha256','qualifiedBackupAuthorityPath','qualifiedBackupAuthoritySha256','expectedWorkingSha256','expectedWorkingLength','expectedWorkingLastWriteTimeUtcTicks','unaffectedSaveDigest')
+            $forms = @{ 'recovered' = @(@('recoveredAtUtc','restoredSaveInventoryDigest'), @('continuedAtUtc')); 'rolled-back' = @(@('rollbackAtUtc','failure'), @('continuedAtUtc')) }
+            if ($v.phase -isnot [string] -or -not $forms.ContainsKey([string]$v.phase)) { return 'it is not terminal' }
+            $fields = @($v.PSObject.Properties.Name)
+            $shaped = $false
+            foreach ($extra in $forms[[string]$v.phase]) { $want = @($base + $extra); if (@($want | Where-Object { $fields -cnotcontains $_ }).Count -eq 0 -and @($fields | Where-Object { $want -cnotcontains $_ }).Count -eq 0) { $shaped = $true } }
+            if (-not $shaped -or (& $int $v 'schemaVersion') -ne 1) { return 'its record lacks its schema fields' }
+            foreach ($h in @('unexpectedSha256','qualifiedBackupSha256','expectedWorkingSha256','unaffectedSaveDigest')) { if (-not (& $hex $v $h)) { return "its record's $h is invalid" } }
+            if ([string]$v.phase -ceq 'recovered' -and [string]$v.qualifiedBackupSha256 -cne [string]$v.expectedWorkingSha256) { return 'its recovered Working is not the qualified identity' }
+            return $null
         }
         'fixture-requalification' {
             $v = & $readJournal (Join-Path $StateRoot ('fixture-requalifications\' + $RunId + '.json'))
@@ -3982,7 +4008,8 @@ function Get-KmcRunArtifacts {
         @('profile', (Join-Path $BackupRoot ('profile-' + $RunId))), @('areas', (Join-Path $BackupRoot ('profile-' + $RunId + '\Areas-isolation.json'))),
         @('areas', (Join-Path $BackupRoot ('profile-' + $RunId + '\Areas-original'))), @('mods', (Join-Path $BackupRoot $RunId)),
         @('working', (Join-Path $BackupRoot ('save-transactions\' + $RunId))), @('fixture-recovery', (Join-Path $BackupRoot ('fixture-recoveries\' + $RunId))),
-        @('fixture-requalification', (Join-Path $StateRoot ('fixture-requalifications\' + $RunId + '.prior.json')))
+        @('fixture-requalification', (Join-Path $StateRoot ('fixture-requalifications\' + $RunId + '.prior.json'))),
+        @('installed-dependencies', (Join-Path $StateRoot ('run-obligations\' + $RunId + '.installed-dependencies.json')))
     ) | Where-Object { Test-Path -LiteralPath $_[1] }
 }
 
@@ -4071,9 +4098,25 @@ function Enter-KmcBoundRecoveryReservation {
         }
     }
     foreach ($pin in $Pins.GetEnumerator()) {
-        if (-not (Test-Path -LiteralPath ([string]$pin.Key) -PathType Leaf) -or (Get-KmcSha256 ([string]$pin.Key)) -cne [string]$pin.Value) { throw "A reviewed recovery pin differs; recovery refuses before any takeover: $($pin.Key)" }
+        try { Assert-KmcRecoveryLeafNoLinks ([string]$pin.Key) 'reviewed recovery pin' } catch { throw "A reviewed recovery pin is missing or linked; recovery refuses before any takeover: $($pin.Key)" }
+        if ((Get-KmcSha256 ([string]$pin.Key)) -cne [string]$pin.Value) { throw "A reviewed recovery pin differs; recovery refuses before any takeover: $($pin.Key)" }
     }
     return Enter-KmcStaleTransactionReservation -StateRoot $fullState -ExpectedRunId $RunId -ExpectedLockToken ([string]$payload.token) -ExpectedRunToken $ExpectedRunToken -ExpectedPurpose $ExpectedPurpose -Purpose $Purpose
+}
+
+# Every existing ancestor of an owned-read input must be a plain directory (no junction or symbolic link redirecting it),
+# and an existing file input must be a plain, singly linked file.
+function Assert-KmcOwnedReadInputs {
+    param([string[]]$Path)
+    foreach ($inputPath in @($Path)) {
+        $full = [IO.Path]::GetFullPath($inputPath).TrimEnd('\')
+        if (Test-Path -LiteralPath $full -PathType Leaf) { Assert-KmcRecoveryLeafNoLinks $full 'owned shared-read input' }
+        $ancestor = if (Test-Path -LiteralPath $full -PathType Leaf) { Split-Path -Parent $full } else { $full }
+        while (-not [string]::IsNullOrEmpty($ancestor)) {
+            if (Test-Path -LiteralPath $ancestor) { Assert-KmcNotReparsePoint $ancestor 'owned shared-read input ancestor' }
+            $parent = Split-Path -Parent $ancestor; if ($parent -ceq $ancestor) { break }; $ancestor = $parent
+        }
+    }
 }
 
 # A shared read under verified ownership: the caller's held lock (-OwnerLock, its handle and its reservation rechecked
@@ -4085,7 +4128,13 @@ function Invoke-KmcOwnedSharedRead {
         # Only a lock paired with its own (not borrowed) reservation authorizes the read, and every input it reads must be
         # covered by that reservation's convention.
         if ($null -eq $OwnerLock.PSObject.Properties['Reservation'] -or $null -eq $OwnerLock.Reservation -or $OwnerLock.Reservation.Borrowed) { throw 'The owner lock holds no verified reservation of its own; the shared read is refused.' }
+        $pair = $OwnerLock.Reservation
+        if (-not $pair.LockHeld -or [string]$pair.RunId -cne [string]$OwnerLock.RunId -or [string]$pair.LockToken -cne [string]$OwnerLock.Token -or
+            -not [IO.Path]::GetFullPath((Split-Path -Parent ([string]$OwnerLock.Path))).TrimEnd('\').Equals([string]$pair.StateRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The owner lock and its reservation are not one transaction; the shared read is refused.'
+        }
         Assert-KmcReservationCoversSurface -Lock $OwnerLock -Path $Path
+        Assert-KmcOwnedReadInputs $Path
         [void](Assert-KmcRuntimeLockOwner $OwnerLock)
         $result = & $Read
         [void](Assert-KmcRuntimeLockOwner $OwnerLock)
@@ -4093,6 +4142,7 @@ function Invoke-KmcOwnedSharedRead {
     }
     if ([string]::IsNullOrEmpty($StateRoot)) { $StateRoot = Join-Path (Get-KmcLabRoot) 'runtime-state' }
     Assert-KmcReservationCoversSurface -Path $Path
+    Assert-KmcOwnedReadInputs $Path
     $session = Enter-KmcNativeReservation -StateRoot $StateRoot -RunId ([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ') + '-' + $Purpose) -Purpose ('preparation-' + $Purpose)
     $failed = $false
     try { & $Read }

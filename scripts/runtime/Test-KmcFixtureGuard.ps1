@@ -63,11 +63,13 @@ if ($RecoverWorkingRequalification -and (Test-Path -LiteralPath $staleLockPath -
         # A pre-journal interruption replaced nothing yet: the qualification must still be exactly the pinned existing one,
         # and a prior-qualification backup, when it was already written, its exact copy. Checked before any takeover.
         $pinnedQualification = Join-Path $fullStateRoot 'fixture-qualification.json'
-        if (-not (Test-Path -LiteralPath $pinnedQualification -PathType Leaf) -or (Get-KmcSha256 $pinnedQualification) -cne $ExpectedExistingQualificationSha256) {
+        try { Assert-KmcRecoveryLeafNoLinks $pinnedQualification 'pre-journal pinned qualification' } catch { throw 'The pre-journal requalification recovery finds no plain pinned qualification; recovery refuses before any takeover.' }
+        if ((Get-KmcSha256 $pinnedQualification) -cne $ExpectedExistingQualificationSha256) {
             throw 'The pre-journal requalification recovery finds no exact pinned qualification; recovery refuses before any takeover.'
         }
         $priorBackup = Join-Path $fullStateRoot ('fixture-requalifications\' + $RequalificationRunId + '.prior.json')
-        if ((Test-Path -LiteralPath $priorBackup) -and ((Test-Path -LiteralPath $priorBackup -PathType Container) -or (Get-KmcSha256 $priorBackup) -cne $ExpectedExistingQualificationSha256)) {
+        if (Test-Path -LiteralPath $priorBackup) { try { Assert-KmcRecoveryLeafNoLinks $priorBackup 'pre-journal prior-qualification backup' } catch { throw 'The pre-journal requalification recovery finds a prior-qualification backup that is not a plain file; recovery refuses before any takeover.' } }
+        if ((Test-Path -LiteralPath $priorBackup) -and (Get-KmcSha256 $priorBackup) -cne $ExpectedExistingQualificationSha256) {
             throw 'The pre-journal requalification recovery finds a prior-qualification backup that is not the pinned qualification; recovery refuses before any takeover.'
         }
     }

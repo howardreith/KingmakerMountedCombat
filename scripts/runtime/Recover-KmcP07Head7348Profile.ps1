@@ -21,7 +21,7 @@ $lab=Get-KmcLabRoot
 $stateRoot=Join-Path $lab 'runtime-state'
 # Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md) for exactly this tool's run, before its first shared
 # read and for -WhatIf too; an exit before the lock is held leaves it resumable for a retry.
-$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $runId -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $runId)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json'))=$snapshotHash} -Purpose 'recovery-one-run'
+$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $runId -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $runId)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json'))=$snapshotHash;(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/Params.xml'))=$beforeParamsHash} -Purpose 'recovery-one-run'
 trap{$trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue;if($null-ne$trapReservation-and-not$trapReservation.LockHeld){Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError};break}
 $backupRoot=Join-Path $lab 'runtime-backups'
 $evidenceRoot=Join-Path $lab ('runtime-evidence/'+$runId)
@@ -81,7 +81,7 @@ if(@(Get-KmcPersistenceProfileRecoveryDelta $snapshot $profile).Count-ne0-or
    (Get-KmcPersistenceProfileDigest $profile)-cne$snapshot.profileDigest){
     throw 'P07 profile/cache differs from its exact snapshot.'
 }
-$prefs=Get-KmcPersistencePlayerPrefs
+$prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
 if((Get-KmcTextSha256 $snapshot.playerPrefsJson)-cne$beforePrefsHash-or
    (Get-KmcTextSha256 $prefs)-cne$currentPrefsHash){throw 'P07 PlayerPrefs pins differ.'}
 $changes=@(Get-KmcPersistencePreferenceChanges -BeforeJson $snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $runId)
@@ -117,7 +117,7 @@ try{
     finally{$hasher.Dispose()}
     if($capturedHash-cne$beforeParamsHash){throw 'Captured P07 UMM parameters changed after review.'}
     if((Get-KmcSha256 $paramsPath)-cne$currentParamsHash-or
-       (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs))-cne$currentPrefsHash-or
+       (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs -Lock $nativeReservation))-cne$currentPrefsHash-or
        (Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
        (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$state.restoredModsDigest-or
        (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$state.restoredSaveInventoryDigest){
@@ -128,6 +128,7 @@ try{
     Add-KmcReservationProgress $lock 'loader settings (Params.xml) rewritten from the captured pre-run bytes'
     [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
     [IO.File]::SetLastWriteTimeUtc($paramsPath,[IO.File]::GetLastWriteTimeUtc($saved))
+    Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
     [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
     $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
     try{
@@ -138,7 +139,7 @@ try{
         $key.Flush()
         Add-KmcReservationProgress $lock 'PlayerPrefs values restored'
     }finally{if($null-ne$key){$key.Dispose()}}
-    [void](Assert-KmcPersistenceProfileUnchanged $snapshot)
+    [void](Assert-KmcPersistenceProfileUnchanged $snapshot -Lock $nativeReservation)
     if((Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
        (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$state.restoredModsDigest-or
        (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$state.restoredSaveInventoryDigest){

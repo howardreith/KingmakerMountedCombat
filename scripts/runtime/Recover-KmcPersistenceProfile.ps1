@@ -52,7 +52,7 @@ if((Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$state.restoredModsD
     (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$state.restoredSaveInventoryDigest){
     throw 'Current Mods or saves differ from the completed transaction; refusing stale recovery.'
 }
-$prefs=Get-KmcPersistencePlayerPrefs
+$prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
 if((Get-KmcSha256 $snapshot.paramsPath)-cne$CurrentParamsSha256-or(Get-KmcTextSha256 $prefs)-cne$CurrentPrefsSha256){
     throw 'Current settings differ from the exact reviewed recovery pins.'
 }

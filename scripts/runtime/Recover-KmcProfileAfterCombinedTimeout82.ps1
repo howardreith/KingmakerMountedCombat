@@ -57,7 +57,7 @@ Assert-KmcRecoveryLeafNoLinks $saved 'captured UMM parameters'
 Assert-KmcRecoveryLeafNoLinks $paramsPath 'current UMM parameters'
 if((Get-KmcSha256 $saved)-cne$snapshot.paramsSha256-or
    (Get-KmcSha256 $paramsPath)-cne$expectedParamsNow){throw 'Captured/current UMM parameter bytes differ from reviewed pins.'}
-$prefs=Get-KmcPersistencePlayerPrefs
+$prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
 if((Get-KmcTextSha256 $prefs)-cne$expectedPrefsNow){throw 'Current PlayerPrefs differ from reviewed pin.'}
 $profile=Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')
 $profileDelta=@(Get-KmcPersistenceProfileRecoveryDelta $snapshot $profile)
@@ -108,7 +108,7 @@ try{
   throw 'Captured UMM parameter bytes changed after review.'
  }
  if((Get-KmcSha256 $paramsPath)-cne$expectedParamsNow-or
-    (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs))-cne$expectedPrefsNow-or
+    (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs -Lock $nativeReservation))-cne$expectedPrefsNow-or
     (Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
     (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$expectedMods-or
     (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$expectedSaves){
@@ -119,6 +119,7 @@ try{
  Add-KmcReservationProgress $lock 'loader settings (Params.xml) rewritten from the captured pre-run bytes'
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
  [IO.File]::SetLastWriteTimeUtc($paramsPath,[IO.File]::GetLastWriteTimeUtc($saved))
+ Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
  $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
  try{
@@ -129,7 +130,7 @@ try{
   $key.Flush()
   Add-KmcReservationProgress $lock 'PlayerPrefs values restored'
  }finally{if($null-ne$key){$key.Dispose()}}
- [void](Assert-KmcPersistenceProfileUnchanged $snapshot)
+ [void](Assert-KmcPersistenceProfileUnchanged $snapshot -Lock $nativeReservation)
  if((Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
     (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$expectedMods-or
     (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$expectedSaves){

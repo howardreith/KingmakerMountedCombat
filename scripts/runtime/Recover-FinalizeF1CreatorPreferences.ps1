@@ -66,7 +66,7 @@ function Assert-F1Recovery($HeldLock=$null) {
  [void](Assert-KmcQualificationSuiteExternalState -Snapshot $suite -SaveRoot $state.saveRoot -ModsRoot $state.liveModsRoot)
  [void]@(Get-KmcPersistenceProfileRecoveryDelta $snapshot (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')) -EmptyNewLeaf Admit)
  $script:observed=[IO.File]::ReadAllText((Join-Path $evidence 'preferences-after-exit.json'))
- $script:prefs=Get-KmcPersistencePlayerPrefs
+ $script:prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
  $script:changes=@(Get-F1CreatorPreferenceRestoration $snapshot.playerPrefsJson $observed $prefs)
  $params=Get-KmcSha256 $snapshot.paramsPath
  if($params-cnotin@($snapshot.paramsSha256,'0907de11cf267751128889e4c8e0fc110c467e5ec9b83ea64fe141e629e14324')){throw 'UMM parameters changed.'}
@@ -82,7 +82,7 @@ try {
  $lock=Adopt-KmcStaleRuntimeLock $stateRoot -ExpectedRunId $run -Reservation $nativeReservation
  Assert-F1Recovery -HeldLock $lock
  [void](Assert-KmcRuntimeLockOwner $lock)
- if((Get-KmcPersistencePlayerPrefs)-cne$prefs){throw 'Preference race before restoration.'}
+ if((Get-KmcPersistencePlayerPrefs -Lock $nativeReservation)-cne$prefs){throw 'Preference race before restoration.'}
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
  $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
  try{foreach($change in $changes){[void](Assert-KmcRuntimeLockOwner $lock);$key.SetValue($change.name,[Convert]::FromBase64String($change.value),[Microsoft.Win32.RegistryValueKind]::Binary);Add-KmcReservationProgress $lock ('preference restored: '+$change.name)};$key.Flush()}finally{$key.Dispose()}
@@ -92,8 +92,9 @@ try {
  Add-KmcReservationProgress $lock 'loader settings (Params.xml) rewritten from the captured pre-run bytes'
  [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
  [IO.File]::SetLastWriteTimeUtc($snapshot.paramsPath,[IO.File]::GetLastWriteTimeUtc($saved))
- $accepted=@(Assert-KmcPersistenceProfileUnchanged $snapshot -EmptyNewLeaf Admit)
- if((Get-KmcPersistencePlayerPrefs)-cne$snapshot.playerPrefsJson-or(Get-KmcSha256 $snapshot.paramsPath)-cne$snapshot.paramsSha256){throw 'Restored settings differ.'}
+ Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
+ $accepted=@(Assert-KmcPersistenceProfileUnchanged $snapshot -EmptyNewLeaf Admit -Lock $nativeReservation)
+ if((Get-KmcPersistencePlayerPrefs -Lock $nativeReservation)-cne$snapshot.playerPrefsJson-or(Get-KmcSha256 $snapshot.paramsPath)-cne$snapshot.paramsSha256){throw 'Restored settings differ.'}
  Write-KmcJsonCreateNewDurable -Path $receipt -Value ([ordered]@{runId=$run;nativeVerdict='FAIL';recoveredAtUtc=[DateTimeOffset]::UtcNow.ToString('o');restoredPreferenceCount=$changes.Count;paramsRestoredExactly=$true;preferencesRestoredExactly=$true;acceptedNativeCacheChanges=$accepted;profileBytesRestoredExactly=($accepted.Count-eq0);modsRestored=$true;protectedSavesRestored=$true;originalRuntimeResultSha256='e765aa6339fe0c8ed4a2a4fc407281b25bf7c48c984330a536244e1fd5df17c0'})
  Close-KmcRuntimeLock $lock;$lock=$null
  Write-Host 'PASS exact F1 settings restored; original FAIL retained; lock closed.'
