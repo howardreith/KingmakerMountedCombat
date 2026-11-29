@@ -546,6 +546,13 @@ Check ($null -ne $issuerField22 -and ($writers22 -join ',') -ceq 'FollowPrecompu
 $beforeCompletion24 = $observerType19.GetMethod('BeforeCompletion', $any); $afterCompletion24 = $observerType19.GetMethod('AfterCompletion', $any)
 $recordCompletion24 = $ledgerType.GetMethod('RecordCompletion'); $captureCompletion24 = $ledgerType.GetMethod('CaptureCompletion')
 Check ($beforeCompletion24.ReturnType -eq [object] -and (Calls $beforeCompletion24 $captureCompletion24) -eq 1 -and (Calls $afterCompletion24 $recordCompletion24) -eq 1 -and (Calls $afterCompletion24 $captureCompletion24) -eq 0 -and
-    @($recordCompletion24.GetParameters()).Count -eq 3 -and $recordCompletion24.GetParameters()[1].Name -ceq 'capture' -and
+    @($recordCompletion24.GetParameters()).Count -eq 2 -and $recordCompletion24.GetParameters()[1].Name -ceq 'capture' -and
     $null -ne $ledgerType.GetNestedType('Completion', $any) -and $null -ne $ledgerType.GetNestedType('Completion', $any).GetField('Sequence', $any) -and $null -ne $ledgerType.GetNestedType('Completion', $any).GetField('DeliveryVersion', $any)) 'PR-2 round 24 (R23-F2): the OnPathComplete prefix captures the exact completing occurrence (owner, request sequence, delivery version) and hands it to its own postfix, which settles only that occurrence (a newer pending request or newer delivery is preserved)'
+# ---- PR-2 round 25 (R24-F2, R24-F3): delivery is the observed native installation; the capture lives only in __state ----
+$slotType25 = $ledgerType.GetNestedType('AgentSlot', $any); $completionType25 = $ledgerType.GetNestedType('Completion', $any)
+$teardown25 = (KmcType 'KingmakerMountedCombat.Integration.MountedServiceTeardownSequence').GetMethod('ModDisable', $any)
+Check ($null -eq $slotType25.GetField('Completing', $any) -and $null -eq $completionType25.GetField('Outer', $any) -and $null -eq $completionType25.GetField('InstalledObserved', $any) -and
+    @($slotType25.GetFields($any) | Where-Object { $_.FieldType -eq $completionType25 }).Count -eq 0 -and $null -ne $completionType25.GetField('InstallCounter', $any) -and
+    (Calls ($observerType19.GetMethod('AfterPathInstalled', $any)) ($ledgerType.GetMethod('ObservePathInstalled'))) -eq 1 -and
+    (Calls $teardown25 ($ledgerType.GetMethod('ReleaseCompletionObservations'))) -eq 1) 'PR-2 round 25 (R24-F2, R24-F3): no agent slot links a completion capture (it lives only in Harmony''s __state); the delivery is the native installation observed at set_Path after the capture; ModDisable releases the installation observations'
 Write-Host ('Mounted alpha 2 lifecycle contract PASS=' + $script:passed + ' FAIL=0 nativeProof=false')

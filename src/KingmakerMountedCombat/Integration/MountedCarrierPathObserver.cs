@@ -106,7 +106,15 @@ namespace KingmakerMountedCombat.Integration
         internal static void AfterCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p, object captured)
         {
             if (captured == null) return;
-            KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordCompletion(agent, captured, agent.Path);
+            KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordCompletion(agent, captured);
+        }
+
+        // PR #70 R24-F2 (round 25): UnitMovementAgent.set_Path (06001894) postfix: native installed `value` as the agent's Path (inside
+        // OnPathComplete this precedes SetWaypoint and OnMovementStarted, whose callbacks may stop the agent again). Observation only.
+        internal static void AfterPathInstalled(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path value)
+        {
+            if (value == null || !Tracks(agent)) return;
+            KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.ObservePathInstalled(agent, value);
         }
 
         internal static KingmakerMountedCombat.Domain.MountedCarrierApproachPhase PhaseOf(Kingmaker.UnitLogic.Commands.Base.UnitCommand carrier,

@@ -314,6 +314,9 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.CarrierPathRequestPrefix), nameof(PatchMethods.CarrierPathRequestPostfix));
                 PatchExact(typeof(UnitMovementAgent), "OnPathComplete", 0x060018B9, new[] { typeof(Pathfinding.Path) },
                     nameof(PatchMethods.CarrierPathCompletePrefix), nameof(PatchMethods.CarrierPathCompletePostfix));
+                // PR #70 R24-F2 (round 25): the successful installation of a path (UnitMovementAgent.set_Path 06001894; OnPathComplete's delivery).
+                PatchExact(typeof(UnitMovementAgent), "set_Path", 0x06001894, new[] { typeof(Pathfinding.Path) },
+                    null, nameof(PatchMethods.CarrierPathInstalledPostfix));
                 PatchExact(typeof(UnitMoveController), "Tick", 0x06009183, Type.EmptyTypes, nameof(PatchMethods.NativeMovementUpdatePrefix));
                 PatchExact(typeof(UnitMovementAgent), "CompleteMovement", 0x060018B0, Type.EmptyTypes, nameof(PatchMethods.CompleteMovementPrefix));
                 PatchExact(typeof(UnitCommand), "get_IsUnitEnoughClose", 0x06002784, Type.EmptyTypes, null, nameof(PatchMethods.IsUnitEnoughClosePostfix));
@@ -2120,6 +2123,12 @@ namespace KingmakerMountedCombat.Integration
             internal static void CarrierPathCompletePostfix(UnitMovementAgent __instance, Pathfinding.Path p, object __state)
             {
                 MountedCarrierPathObserver.AfterCompletion(__instance, p, __state);
+            }
+
+            // PR #70 R24-F2 (round 25): native installed a path as the agent's Path (observation only).
+            internal static void CarrierPathInstalledPostfix(UnitMovementAgent __instance, Pathfinding.Path value)
+            {
+                MountedCarrierPathObserver.AfterPathInstalled(__instance, value);
             }
 
             internal static bool CompleteMovementPrefix(UnitMovementAgent __instance)

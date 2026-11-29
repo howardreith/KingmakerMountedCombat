@@ -5879,7 +5879,7 @@ namespace Harness
             {
                 agent.RequestedPath = null;
                 // round 24: installed OnPathComplete sets m_FirstTick and stores false into m_FollowPrecomputedPath (and m_IsInForceMode)
-                if (!p.error) { agent.Path = p; agent.PathOwner = requestedBy; agent.NextPointIndex = 0; AdvanceCursor(agent, unit.Position); agent.FirstTickForHarness = true; agent.FollowsPrecomputedPath = false; }
+                if (!p.error) { agent.Path = p; PatchMethods.CarrierPathInstalledPostfix(agent, p); /* round 25: set_Path and its ACTUAL postfix */ agent.PathOwner = requestedBy; agent.NextPointIndex = 0; AdvanceCursor(agent, unit.Position); agent.FirstTickForHarness = true; agent.FollowsPrecomputedPath = false; }
                 var hook = CompletionBodyHook; CompletionBodyHook = null; hook?.Invoke();
             }
             PatchMethods.CarrierPathCompletePostfix(agent, p, state);
@@ -5977,6 +5977,30 @@ namespace Harness
             return new WeakReference(command);
         }
 
+        // Round 25 (R24-F3): a completion whose native body throws after the ACTUAL prefix captured it (native had cleared the request; Harmony runs
+        // no postfix). Only weak references leave this method.
+        private sealed class AbandonedCompletionResult { public WeakReference Capture, Path, Carrier; public Exception Caught; public bool Captured; }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static AbandonedCompletionResult AbandonedCompletion(UnitEntityData horse, Exception thrown)
+        {
+            var result = new AbandonedCompletionResult();
+            var agent = horse.View.AgentASP;
+            var carrier = new UnitMoveTo(new Vector3(0f, 0f, 1.5f), 0.1f);
+            MountedCarrierApproachLedger.Admit(carrier, agent);
+            var request = NativePathTo(new World(), horse, carrier, new Vector3(0f, 0f, 1.5f), new List<Vector3> { horse.Position, new Vector3(0f, 0f, 1.5f) });
+            try
+            {
+                object state;
+                PatchMethods.CarrierPathCompletePrefix(agent, request, out state);
+                result.Captured = state != null; result.Capture = new WeakReference(state);
+                agent.RequestedPath = null;   // native's body cleared the request
+                throw thrown;                 // and threw before set_Path
+            }
+            catch (Exception caught) { result.Caught = caught; }
+            result.Path = new WeakReference(request); result.Carrier = new WeakReference(carrier);
+            return result;
+        }
+
         // The production ModDisable sequence with every step settled (R19-F5 teardown evidence).
         private sealed class ReadyModDisableSteps : MountedServiceTeardownSequence.IModDisableSteps
         {
@@ -5997,6 +6021,7 @@ namespace Harness
             Kingmaker.View.UnitMovementAgent.FollowModel = NativeFollowPrecomputedPath;
             MountedCarrierPathObserver.FollowPrecomputedPathFrom(agent, forced, move.ApproachRadius, move);
             agent.PathOwner = move; agent.NextPointIndex = 0;
+            if (agent.Path == null) return;   // round 25: a callback inside the completion stopped the agent
             AdvanceCursor(agent, unit.Position);
             // Fixture assumption (round 9): the agent faces its first waypoint when it takes the path (cases turn it explicitly to test R8-F6).
             if (agent.NextPointIndex < agent.Path.vectorPath.Count)
@@ -10719,6 +10744,96 @@ namespace Harness
                     MountedCarrierApproachLedger.RequestCount(nestedB) + ", delivered " + MountedCarrierApproachLedger.HasDelivery(nestedB) + ", credited movement " + MountedCarrierApproachLedger.MovedAlongDelivery(nestedB) +
                     "; first-tick deferrals " + deferrals + ", decision " + decision.Substring(0, Math.Min(70, decision.Length)) + "; mount moved " + moved.ToString("0.###") + " m; strikes " +
                     (order == null ? 0 : order.StruckTargets.Count) + ", carriers " + (order == null ? -1 : order.DelegatedMoveStarts));
+            }
+
+            // Round 25 (R24-F2): the carrier's own path is installed and a re-entrant callback inside the same completion (installed OnMovementStarted
+            // runs after set_Path) stops the agent before the completion postfix. The installation observed at set_Path is the delivery: the carrier
+            // ends EndedByNative and its order settles: a provisional replacement through its refusal path (prior input kept), an accepted route-bound
+            // order through the installed force-finish disposition; one carrier, nothing spent, no strike.
+            foreach (var kase in new[] { "provisional replacement", "accepted route-bound order" })
+            {
+                var provisional = kase.StartsWith("provisional");
+                var c = provisional ? FirstTickPair(0.12f, 1f / 60f) : FirstTickPair(0.6f, 1f / 60f, false, false);
+                var w = c.World;
+                w.NativeDenialCompletesMovement = true;
+                if (provisional) PriorSelectionAndHold(c);
+                var agent = w.Horse.View.AgentASP;
+                var genBefore = c.Combat.Generation; var targetBefore = w.Rider.CombatState.ManualTarget; var holdBefore = w.Horse.HoldState;
+                var standardBefore = w.Rider.CombatState.Cooldown.StandardAction;
+                UnitMoveTo carrierA = null; object installedPath = null; var stoppedInside = false;
+                w.InsideApproachBeforeForcedCall = move =>
+                {
+                    carrierA = move;
+                    CompletionBodyHook = () => { installedPath = agent.Path; agent.Path = null; agent.RequestedPath = null; stoppedInside = true; };   // native Stop in the callback
+                };
+                var click = ClickTick(c, w.Target);
+                var p = c.Combat.FirstTickProposalForDiagnostics;
+                var order = w.Rider.Commands.Standard as MountedPairAttackCommand;
+                Frame(c);
+                var deliveredA = MountedCarrierApproachLedger.HasDelivery(carrierA); var phaseA = carrierA == null ? MountedCarrierApproachPhase.NotAdmitted : MountedCarrierPathObserver.PhaseOf(carrierA, agent);
+                Frame(c); Frame(c);
+                var carriers = order == null ? -1 : order.DelegatedMoveStarts;
+                var settled = provisional
+                    ? p != null && p.State == MountedFirstTickProposalState.Refused && p.Detail != null && p.Detail.StartsWith("native-ended-first-approach") && order.ProvisionalApproachEndedCount == 1 &&
+                      c.Combat.Generation == genBefore && ReferenceEquals(w.Rider.CombatState.ManualTarget, targetBefore) && w.Horse.HoldState == holdBefore
+                    : order != null && order.NativeApproachEndedCount == 1 && order.EndCause == MountedAttackEndCause.Cancelled;
+                var ok = click.Admitted && carrierA != null && stoppedInside && installedPath is Pathfinding.ForcedPath && agent.Path == null && deliveredA && phaseA == MountedCarrierApproachPhase.EndedByNative &&
+                    MountedCarrierApproachLedger.RequestCount(carrierA) == 1 && order != null && order.IsFinished && settled && carriers == 1 && order.StruckTargets.Count == 0 &&
+                    w.Horse.CombatState.Cooldown.MoveAction == 0f && w.Rider.CombatState.Cooldown.StandardAction == standardBefore && order.RouteBound;
+                Check(ok, "Round 25 (R24-F2) " + kase + ": carrier's own forced path installed and stopped inside its completion " + stoppedInside + " (installed " + Id(installedPath) + ", agent path now " + Id(agent.Path) +
+                    "); delivery recorded " + deliveredA + ", phase " + phaseA + ", requests " + MountedCarrierApproachLedger.RequestCount(carrierA) + "; settlement " +
+                    (provisional ? "proposal " + (p == null ? "-" : p.State + "(" + p.Detail + ")") + ", ended-approach refusals " + (order == null ? -1 : order.ProvisionalApproachEndedCount) + ", generation " + genBefore + " -> " + c.Combat.Generation +
+                        ", target kept " + ReferenceEquals(w.Rider.CombatState.ManualTarget, targetBefore) + ", Hold " + holdBefore + " -> " + w.Horse.HoldState
+                    : "native force-finish disposition " + (order == null ? -1 : order.NativeApproachEndedCount) + " (" + (order == null ? "-" : order.EndCauseDetail) + ")") +
+                    "; order ended " + (order != null && order.IsFinished) + ", carriers " + carriers + ", strikes " + (order == null ? 0 : order.StruckTargets.Count) + ", mount Move " + w.Horse.CombatState.Cooldown.MoveAction.ToString("0.####") +
+                    " s, rider Standard " + standardBefore + " -> " + w.Rider.CombatState.Cooldown.StandardAction);
+            }
+
+            // Round 25 (R24-F2) not-found control: a failed request (error) completes without installation: no delivery, RequestUndelivered.
+            {
+                var horse = new UnitEntityData("horse-r25-notfound");
+                var agent = new Kingmaker.View.UnitMovementAgent { Unit = horse };
+                horse.View.AgentASP = agent;
+                var carrierN = new UnitMoveTo(new Vector3(1f, 0f, 0f), 0.1f);
+                MountedCarrierApproachLedger.Admit(carrierN, agent);
+                var requestN = NativePathTo(new World(), horse, carrierN, new Vector3(1f, 0f, 0f), new List<Vector3> { horse.Position, new Vector3(1f, 0f, 0f) });
+                requestN.error = true;
+                NativeOnPathComplete(horse, requestN, carrierN);
+                var ok = !MountedCarrierApproachLedger.HasDelivery(carrierN) && MountedCarrierPathObserver.PhaseOf(carrierN, agent) == MountedCarrierApproachPhase.RequestUndelivered &&
+                    !MountedCarrierApproachLedger.HasInstallObservation(requestN) && agent.Path == null && MountedCarrierApproachLedger.RequestCount(carrierN) == 1;
+                Check(ok, "Round 25 (R24-F2) not-found control: failed request completed without installation: delivered " + MountedCarrierApproachLedger.HasDelivery(carrierN) + ", phase " +
+                    MountedCarrierPathObserver.PhaseOf(carrierN, agent) + ", installation observed " + MountedCarrierApproachLedger.HasInstallObservation(requestN));
+                GC.KeepAlive(carrierN);
+            }
+
+            // Round 25 (R24-F3): a completion whose native body throws after the ACTUAL prefix captured it, on a live agent that is kept: the exception
+            // propagates as is; the abandoned capture is reachable from nothing (collected); once another request replaces the stale pending one, the
+            // abandoned path and carrier are collected too; the later request completes with exact ownership; ModDisable leaves no observation.
+            {
+                var horse = new UnitEntityData("horse-r25-abandoned");
+                var agent = new Kingmaker.View.UnitMovementAgent { Unit = horse };
+                horse.View.AgentASP = agent;
+                var thrown = new InvalidOperationException("simulated OnPathComplete failure");
+                var abandoned = AbandonedCompletion(horse, thrown);
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                var captureCollected = !abandoned.Capture.IsAlive;
+                var carrierC = new UnitMoveTo(new Vector3(2f, 0f, 0f), 0.1f);
+                MountedCarrierApproachLedger.Admit(carrierC, agent);
+                var requestC = NativePathTo(new World(), horse, carrierC, new Vector3(2f, 0f, 0f), new List<Vector3> { horse.Position, new Vector3(2f, 0f, 0f) });
+                NativeOnPathComplete(horse, requestC, carrierC);
+                var cDelivered = MountedCarrierApproachLedger.HasDelivery(carrierC); var cPhase = MountedCarrierPathObserver.PhaseOf(carrierC, agent);
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                var pathCollected = !abandoned.Path.IsAlive; var carrierCollected = !abandoned.Carrier.IsAlive;
+                var observedBeforeTeardown = MountedCarrierApproachLedger.HasInstallObservation(requestC);
+                var teardownReady = MountedServiceTeardownSequence.ModDisable(new ReadyModDisableSteps());
+                var observedAfterTeardown = MountedCarrierApproachLedger.HasInstallObservation(requestC);
+                var ok = abandoned.Captured && ReferenceEquals(abandoned.Caught, thrown) && captureCollected && cDelivered && cPhase == MountedCarrierApproachPhase.Delivered &&
+                    MountedCarrierApproachLedger.RequestCount(carrierC) == 1 && pathCollected && carrierCollected && observedBeforeTeardown && teardownReady && !observedAfterTeardown;
+                Check(ok, "Round 25 (R24-F3) abandoned completion on a live agent: captured " + abandoned.Captured + ", exception propagated as is " + ReferenceEquals(abandoned.Caught, thrown) +
+                    ", abandoned capture collected " + captureCollected + "; the later request: delivered " + cDelivered + ", phase " + cPhase + ", requests " + MountedCarrierApproachLedger.RequestCount(carrierC) +
+                    "; abandoned path collected " + pathCollected + ", abandoned carrier collected " + carrierCollected + "; installation observation before/after ModDisable " + observedBeforeTeardown + "/" + observedAfterTeardown +
+                    " (ready " + teardownReady + ")");
+                GC.KeepAlive(carrierC); GC.KeepAlive(agent);
             }
 
             // Round 24 (R23-F2): A and B admitted on one agent. A's asynchronous request completes through the production hooks; inside A's completion,
