@@ -127,7 +127,7 @@ function Read-KmcChunk7SmallSelectionFile([string]$Path,[string]$RunId){
     [pscustomobject]@{path=$path;sha256=$hash;selection=$selection}
 }
 
-function Get-KmcChunk7SmallManualSource($Selection,$Fixture,$Candidate,[switch]$Assisted){
+function Get-KmcChunk7SmallManualSource($Selection,$Fixture,$Candidate,[switch]$Assisted,$CandidateArtifact=$null){
  Assert-KmcChunk7SmallManualSourceSelection $Selection 'unassigned-small-manual'
  $lab=Get-KmcLabRoot;$profile=Assert-KmcChildPath (Join-Path $lab ('runtime-staging/persistence-'+$Selection.sourceRunId)) (Join-Path $lab 'runtime-staging') 'qualified Manual profile'
  Assert-KmcDirectoryTreeCloneable $profile 'qualified Manual profile'
@@ -144,7 +144,7 @@ function Get-KmcChunk7SmallManualSource($Selection,$Fixture,$Candidate,[switch]$
  foreach($key in @('commit','dllSha256','dllMvid')){Assert-KmcBootstrapInventoryString $request.$key $Candidate.$key}
  # Complete bootstrap and cold source qualification is repeated unchanged. Decoded
  # metadata gives no load/write/restore authority; the separate runtime owns that.
- $lineage=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate
+ $lineage=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $lineage.descriptor)){throw 'Manual source did not load the exact qualified bootstrap descriptor.'}
  foreach($key in @('runId','scenario','transactionToken')){Assert-KmcBootstrapInventoryString $owner.$key $request.$key}
  Assert-KmcBootstrapInventoryString $owner.sourceSha256 $request.acquiredManual.sourceArchiveSha256;Assert-KmcBootstrapInventoryString $owner.saveRoot (Join-Path $profile 'Saved Games')

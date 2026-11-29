@@ -560,7 +560,11 @@ if($isSaveBacked){
 if(Test-KmcChunk7OrdinaryScenario $Scenario){
     $ordinaryInventorySource=Get-KmcChunk7OrdinaryInventorySource $ordinarySelectionInput.selection $fixturePayload $manifest
 }
-if(Test-KmcChunk7SmallScenario $Scenario){$smallSource=if(Test-KmcChunk7SmallF09Case $smallSelectionInput.selection){Get-KmcChunk7SmallF09CalibrationSource $smallSelectionInput.selection.fixtureSource $fixturePayload $manifest}elseif(Test-KmcChunk7SmallManualCase $smallSelectionInput.selection){Get-KmcChunk7SmallManualSource $smallSelectionInput.selection.manualSource $fixturePayload $manifest -Assisted:(Test-KmcChunk7SmallAssistedCase $smallSelectionInput.selection)}else{Get-KmcChunk7FieldSource $smallSelectionInput.selection.source $fixturePayload $manifest}}
+# Round 24 (R22-F5): the selected package's exact product DLL, acquired once after package validation and before its first use in source
+# qualification, verified against the manifest identity (SHA-256, then the reflected MVID), and carried through every Manual reader path.
+$candidateArtifact=$null
+if((Test-KmcChunk7SmallScenario $Scenario)-or(Test-KmcChunk7OwnedPairsScenario $Scenario)-or(Test-KmcChunk7AcquiredManualScenario $Scenario)-or(Test-KmcChunk7ManualDerivedScenario $Scenario)-or(Test-KmcChunk7CumulativeScenario $Scenario)-or(Test-KmcChunk7ManualSeedScenario $Scenario)){$candidateArtifact=Get-KmcChunk7SelectedCandidateArtifact -PackagePath $PackagePath -Identity $manifest}
+if(Test-KmcChunk7SmallScenario $Scenario){$smallSource=if(Test-KmcChunk7SmallF09Case $smallSelectionInput.selection){Get-KmcChunk7SmallF09CalibrationSource $smallSelectionInput.selection.fixtureSource $fixturePayload $manifest}elseif(Test-KmcChunk7SmallManualCase $smallSelectionInput.selection){Get-KmcChunk7SmallManualSource $smallSelectionInput.selection.manualSource $fixturePayload $manifest -Assisted:(Test-KmcChunk7SmallAssistedCase $smallSelectionInput.selection) -CandidateArtifact $candidateArtifact}else{Get-KmcChunk7FieldSource $smallSelectionInput.selection.source $fixturePayload $manifest}}
 if(Test-KmcChunk7ProgressionScenario $Scenario){$progressionSource=Get-KmcChunk7ProgressionSource $progressionSelectionInput.selection $fixturePayload $manifest}
 if(Test-KmcChunk7FieldScenario $Scenario){$fieldSource=Get-KmcChunk7FieldSource $fieldSelectionInput.selection $fixturePayload $manifest}
 $ownedAreaTarget=if((Test-KmcChunk7OwnedPairsScenario $Scenario)-and$PersistenceCase-ceq'multi-area-autosave'){[pscustomobject]@{enterPoint=$PersistenceAreaEnterPoint;area=$PersistenceAreaTargetArea;autoSaveMode='AfterEntry'}}elseif((Test-KmcChunk7OwnedPairsScenario $Scenario)-and(Test-KmcChunk7CapitalArrivalCase $PersistenceCase)){[pscustomobject]@{enterPoint=$PersistenceAreaEnterPoint;area=$PersistenceAreaTargetArea;autoSaveMode='None'}}else{$null}
@@ -575,14 +579,10 @@ if(-not[string]::IsNullOrEmpty($UpgradeRehearsalStep)){
 $upgradeLoad=$null-ne$upgradeSection-and(Test-KmcChunk7UpgradePreviousStep $UpgradeRehearsalStep)
 function Get-KmcRunNormalPlayerSource{if($Scenario-ceq'finalize-f1-finish'){Get-KmcF1FinishSource}elseif($upgradeLoad){Get-KmcChunk7UpgradeSeedSource $fixturePayload}else{Get-KmcChunk7SixPairCheckpointSource $fixturePayload}}
 $normalPlayerSource=if($isNormalPlayer){Get-KmcRunNormalPlayerSource}else{$null}
-if(Test-KmcChunk7OwnedPairsScenario $Scenario){$ownedPairsSource=Get-KmcChunk7OwnedPairsSource $ownedPairsInput.selection $PersistenceCase $fixturePayload $manifest $ownedAreaTarget}
+if(Test-KmcChunk7OwnedPairsScenario $Scenario){$ownedPairsSource=Get-KmcChunk7OwnedPairsSource $ownedPairsInput.selection $PersistenceCase $fixturePayload $manifest $ownedAreaTarget -CandidateArtifact $candidateArtifact}
 if(Test-KmcChunk7SmallFixtureScenario $Scenario){$smallFixtureSource=Get-KmcChunk7SmallFixtureSource $smallFixtureInput.selection $fixturePayload $manifest}
 if(Test-KmcChunk7StockMammothFixtureScenario $Scenario){$stockMammothFixtureSource=Get-KmcChunk7StockMammothFixtureSource $stockMammothFixtureInput.selection $fixturePayload $manifest}
 $ownerStockRemovalSource=if($OwnerStockRemoval-and$Scenario-ceq'persistence-p07-save'){Get-KmcOwnerStockRemovalSource $fixturePayload}else{$null}
-# Round 24 (R22-F5): the selected package's exact product DLL, acquired once after package validation and before its first use in source
-# qualification, verified against the manifest identity (SHA-256, then the reflected MVID), and carried through every Manual reader path.
-$candidateArtifact=$null
-if((Test-KmcChunk7AcquiredManualScenario $Scenario)-or(Test-KmcChunk7ManualDerivedScenario $Scenario)-or(Test-KmcChunk7CumulativeScenario $Scenario)-or(Test-KmcChunk7ManualSeedScenario $Scenario)){$candidateArtifact=Get-KmcChunk7SelectedCandidateArtifact -PackagePath $PackagePath -Identity $manifest}
 if(Test-KmcChunk7AcquiredManualScenario $Scenario){$acquiredManualSource=Get-KmcChunk7AcquiredManualSource $acquiredManualInput.selection $fixturePayload $manifest $candidateArtifact}
 if(Test-KmcChunk7ManualDerivedScenario $Scenario){$manualDerivedSource=Get-KmcChunk7ManualDerivedSource $manualDerivedInput.selection $fixturePayload $manifest $candidateArtifact}
 if(Test-KmcChunk7CumulativeScenario $Scenario){$cumulativeAcquisitionSource=Get-KmcChunk7CumulativeSource $cumulativeAcquisitionInput.selection $fixturePayload $manifest $candidateArtifact}
@@ -804,7 +804,7 @@ try{
     if(Test-KmcChunk7SmallScenario $Scenario){
         $currentSmallSelection=Read-KmcChunk7SmallSelectionFile $smallSelectionInput.path $actualRunId
         if($currentSmallSelection.sha256-cne$smallSelectionInput.sha256){throw 'Small calibration selection changed before locked admission.'}
-        $currentSmallSource=if(Test-KmcChunk7SmallF09Case $request.smallCalibration){Get-KmcChunk7SmallF09CalibrationSource $request.smallCalibration.fixtureSource $fixturePayload $manifest}elseif(Test-KmcChunk7SmallManualCase $request.smallCalibration){Get-KmcChunk7SmallManualSource $request.smallCalibration.manualSource $fixturePayload $manifest -Assisted:(Test-KmcChunk7SmallAssistedCase $request.smallCalibration)}else{Get-KmcChunk7FieldSource $request.smallCalibration.source $fixturePayload $manifest}
+        $currentSmallSource=if(Test-KmcChunk7SmallF09Case $request.smallCalibration){Get-KmcChunk7SmallF09CalibrationSource $request.smallCalibration.fixtureSource $fixturePayload $manifest}elseif(Test-KmcChunk7SmallManualCase $request.smallCalibration){Get-KmcChunk7SmallManualSource $request.smallCalibration.manualSource $fixturePayload $manifest -Assisted:(Test-KmcChunk7SmallAssistedCase $request.smallCalibration) -CandidateArtifact $candidateArtifact}else{Get-KmcChunk7FieldSource $request.smallCalibration.source $fixturePayload $manifest}
         if((ConvertTo-KmcChunk7Canonical $currentSmallSource)-cne(ConvertTo-KmcChunk7Canonical $smallSource)){throw 'Small calibration source changed before locked admission.'}
         $smallSource=$currentSmallSource
     }
@@ -816,7 +816,7 @@ try{
     if(Test-KmcChunk7OwnedPairsScenario $Scenario){
         $currentOwnedInput=Read-KmcChunk7OwnedPairsSelectionFile $ownedPairsInput.path $actualRunId $PersistenceCase
         if($currentOwnedInput.sha256-cne$ownedPairsInput.sha256){throw 'Inherited two-owner selection changed before locked admission.'}
-        $currentOwnedSource=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $PersistenceCase $fixturePayload $manifest $(if($PersistenceCase-ceq'multi-area-autosave'-or(Test-KmcChunk7CapitalArrivalCase $PersistenceCase)){$request.persistenceAreaTarget}else{$null})
+        $currentOwnedSource=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $PersistenceCase $fixturePayload $manifest $(if($PersistenceCase-ceq'multi-area-autosave'-or(Test-KmcChunk7CapitalArrivalCase $PersistenceCase)){$request.persistenceAreaTarget}else{$null}) -CandidateArtifact $candidateArtifact
         if((ConvertTo-KmcChunk7Canonical $currentOwnedSource)-cne(ConvertTo-KmcChunk7Canonical $ownedPairsSource)){throw 'Inherited source lineage changed before locked admission.'}
         $ownedPairsSource=$currentOwnedSource
     }
@@ -1387,7 +1387,7 @@ try{
                 if((ConvertTo-KmcChunk7Canonical $verifiedSmallSource)-cne(ConvertTo-KmcChunk7Canonical $smallSource)-or
                    (Get-KmcSha256 (Join-Path $isolatedSaves $request.persistenceLoad.fileName))-cne$request.smallCalibration.fixtureSource.sourceArchiveSha256){throw 'Read-only F09 Small fixture source changed during the native process.'}
             }elseif(Test-KmcChunk7SmallManualCase $request.smallCalibration){
-                $verifiedSmallSource=Get-KmcChunk7SmallManualSource $request.smallCalibration.manualSource $fixturePayload $manifest -Assisted:(Test-KmcChunk7SmallAssistedCase $request.smallCalibration)
+                $verifiedSmallSource=Get-KmcChunk7SmallManualSource $request.smallCalibration.manualSource $fixturePayload $manifest -Assisted:(Test-KmcChunk7SmallAssistedCase $request.smallCalibration) -CandidateArtifact $candidateArtifact
                 if((ConvertTo-KmcChunk7Canonical $verifiedSmallSource)-cne(ConvertTo-KmcChunk7Canonical $smallSource)-or
                    (Get-KmcSha256 (Join-Path $isolatedSaves $request.persistenceLoad.fileName))-cne$request.smallCalibration.manualSource.sourceArchiveSha256){throw 'Read-only Small Manual source changed during the native process.'}
             }else{
@@ -1423,7 +1423,7 @@ try{
             Assert-KmcChunk7ProgressionNativeArchive $request $progressionArtifact
         }
         if($gamePassed-and(Test-KmcChunk7OwnedPairsScenario $Scenario)){
-            $verifiedOwnedSource=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $PersistenceCase $fixturePayload $manifest $(if($PersistenceCase-ceq'multi-area-autosave'-or(Test-KmcChunk7CapitalArrivalCase $PersistenceCase)){$request.persistenceAreaTarget}else{$null})
+            $verifiedOwnedSource=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $PersistenceCase $fixturePayload $manifest $(if($PersistenceCase-ceq'multi-area-autosave'-or(Test-KmcChunk7CapitalArrivalCase $PersistenceCase)){$request.persistenceAreaTarget}else{$null}) -CandidateArtifact $candidateArtifact
             if((ConvertTo-KmcChunk7Canonical $verifiedOwnedSource)-cne(ConvertTo-KmcChunk7Canonical $ownedPairsSource)){throw 'Inherited two-owner source lineage changed during native execution.'}
             $seedManualRun=Test-KmcChunk7OwnedPairsSeedManual ([pscustomobject]$request)
             if((Test-KmcChunk7OwnedPairsOwnerSeed ([pscustomobject]$request))-or(Test-KmcChunk7OwnedPairsOwnerSurfaceSpeed ([pscustomobject]$request))-or$seedManualRun){
@@ -1523,7 +1523,7 @@ try{
             $sourceArtifact=Read-KmcJson $verifiedCumulativeSource.artifactPath
             $cumulativeArtifact=Read-KmcJson (Join-Path $evidenceRoot 'chunk7-cumulative-acquisition-evidence.json')
             $assistedColdArtifact=$null;if(Test-KmcAssistedCumulativeMode $request.cumulativeAcquisition){$assistedColdArtifact=(Read-KmcAssistedConnectionJson $verifiedCumulativeSource.coldArtifactPath $verifiedCumulativeSource.coldArtifactSha256).value}
-            Assert-KmcChunk7CumulativeEvidence $request $cumulativeArtifact $sourceArtifact 'PASS' $assistedColdArtifact
+            Assert-KmcChunk7CumulativeEvidence $request $cumulativeArtifact $sourceArtifact 'PASS' $assistedColdArtifact -CandidateArtifact $candidateArtifact
             Assert-KmcChunk7CumulativeOutput $request $cumulativeArtifact
         }
         if($gamePassed-and(Test-KmcChunk7ManualSeedScenario $Scenario)){

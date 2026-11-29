@@ -64,6 +64,9 @@ function Import-SuiteFunctions([string]$Leaf,[string[]]$Names=@()){
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7OwnedPairsEvidence.ps1')){. ([scriptblock]::Create($text))}
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7ManualSeedEvidence.ps1' @('Copy-SeedJson','New-ManualSeedFixture'))){. ([scriptblock]::Create($text))}
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7ManualDerivedEvidence.ps1' @('New-ManualDerivedFixture','New-OwnerSeedDerivedFixture'))){. ([scriptblock]::Create($text))}
+# Round 24: the cumulative suite's fixture builder (its converter, then its function unchanged).
+. (Join-Path $PSScriptRoot 'Convert-Chunk7CumulativeManualFixture.ps1')
+foreach($text in @(Import-SuiteFunctions 'Test-Chunk7CumulativeEvidence.ps1' @('New-CumulativeFixture'))){. ([scriptblock]::Create($text))}
 # Round 24: the wiring suites' on-disk artifact-wrapper fixture builders, unchanged except that the record builder is a parameter.
 foreach($pair in @(@('Test-Chunk7ManualSeedWiring.ps1','New-SeedWrapperCase',' $f=New-ManualSeedFixture;'),@('Test-Chunk7ManualDerivedWiring.ps1','New-DerivedWrapperCase',' $f=New-ManualDerivedFixture;'))){
  $text=@(Import-SuiteFunctions $pair[0] @('ManifestFixture'))[0];$head='function ManifestFixture([bool]$Pending=$false){'
@@ -305,6 +308,14 @@ Check 'Manual-derived reader (owner seed 303 -> 304): missing mounted input and 
 Reject 'Manual-derived reader (owner seed 303 -> 304): only the outer output writer changed from 4 to 3' {New-CurrentOwnerSeedDerived} {param($f)$f.artifact.observations.nativeWrite.schema=3;Invoke-ManualDerived $f}
 Reject 'Manual-derived reader (owner seed 303 -> 304): only the outer RecordCompletedSave token changed to another valid token' {New-CurrentOwnerSeedDerived} {param($f)$f.artifact.observations.nativeSave.hooks[2].token=$(if($f.artifact.observations.nativeSave.hooks[2].token-ceq'06FFFFFD'){'06FFFFFC'}else{'06FFFFFD'});Invoke-ManualDerived $f}
 Reject 'Manual-derived reader (owner seed 303 -> 304): current output with no supplied artifact' {New-CurrentOwnerSeedDerived} {param($f)Invoke-ManualDerived $f $null}
+# --- Round 24: the cumulative output against its producing artifact (the same outer check, cumulative mode). ---
+$FixtureDirectory=Join-Path $repo 'tests/Chunk7Diagnostics'
+function New-CurrentCumulative{$f=New-CumulativeFixture $true;Set-ProducerIdentity $f $fixtureMvid $f.request.dllSha256;Set-CurrentArchiveRows $f;$f.artifact.observations.nativeWrite.schema=Get-CurrentWrittenSchema (Read-HistoricalInput $f.request.persistenceLoad.gameId $f.request.persistenceLoad.area).data;$f}
+function Invoke-Cumulative($f,$Candidate){Assert-KmcChunk7CumulativeEvidence $f.request $f.artifact $f.source 'PASS' $null -CandidateArtifact $Candidate}
+Check 'cumulative reader: current-writer output (writer 4, reflected product hooks) accepted with the matching artifact' {$f=New-CurrentCumulative;[void](Assert-NoFixtureIdentity $f $fixtureMvid);Invoke-Cumulative $f $packageArtifact}
+Reject 'cumulative reader: current-writer output with no supplied artifact' {New-CurrentCumulative} {param($f)Invoke-Cumulative $f $null}
+Reject 'cumulative reader: only the outer output writer changed from 4 to 3 (artifact supplied)' {New-CurrentCumulative} {param($f)$f.artifact.observations.nativeWrite.schema=3;Invoke-Cumulative $f $packageArtifact}
+Check 'cumulative reader: earlier-build synthetic 3/3 cumulative record accepted with no artifact' {$f=New-CumulativeFixture $true;Invoke-Cumulative $f $null}
 
 # --- Round 24 (R22-F5): caller boundaries. Reader trees whose build output (the readers' former ..\..\bin\Release) is absent or stale. ---
 $wrapperRoot=Join-Path $lab ('analysis-cache/producer-observations-wrappers-'+[Guid]::NewGuid().ToString('N'));$bridgeOutput=$wrapperRoot;[void][IO.Directory]::CreateDirectory($bridgeOutput)

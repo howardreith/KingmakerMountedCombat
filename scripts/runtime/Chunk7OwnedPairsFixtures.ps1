@@ -44,7 +44,7 @@ function Assert-KmcChunk7OwnedSourceCompletion($Set,[string]$RunId,[string]$Scen
  Assert-KmcReadOnlyArtifactManifest $r $Set.pins[(Join-Path $Set.root 'runtime-artifacts.json')] -GameResult
 }
 function Assert-KmcChunk7OwnedReceiptPins($Set){foreach($path in $Set.pins.Keys){if((Get-KmcSha256 $path)-cne$Set.pins[$path]){throw 'Inherited qualification receipt changed during intake.'}}}
-function Get-KmcChunk7OwnedPairsManualSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate){
+function Get-KmcChunk7OwnedPairsManualSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$CandidateArtifact=$null){
  $r=[pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-owned-pairs';ownedPairs=$Selection;persistenceCase=$(if([string]::IsNullOrEmpty($PersistenceCase)){$null}else{$PersistenceCase})}
  Assert-KmcChunk7OwnedPairsSelection $r
  $set=Get-KmcChunk7OwnedReceiptSet $Selection.sourceRunId 'chunk7-acquired-manual-evidence.json';$request=$set.request
@@ -52,7 +52,7 @@ function Get-KmcChunk7OwnedPairsManualSource($Selection,[AllowNull()][string]$Pe
  Assert-KmcChunk7AcquiredManualDescriptor $request
  # Reuse the complete cumulative -> first-owner Manual -> acquisition -> seed ->
  # cold -> bootstrap lineage. Receipt decoding grants no native restoration.
- $ancestry=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate
+ $ancestry=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $ancestry.descriptor)){throw 'Two-owner Manual did not load its exact qualified cumulative Auto.'}
  Assert-KmcChunk7OwnedSourceCompletion $set $Selection.sourceRunId 'chunk7-acquired-manual-derivative' $Fixture $Candidate $request.acquiredManual.sourceArchiveSha256
  # The runner serializes an unselected string parameter as "" in owner.json.
@@ -580,7 +580,7 @@ function Get-KmcChunk7OwnedPairsMediumSource($Selection,[string]$PersistenceCase
   checkpointArtifactLength=[long]$checkpointFile.Length;checkpointCandidate=[pscustomobject]@{commit=$request.commit;dllSha256=$request.dllSha256;dllMvid=$request.dllMvid};
   fixtureSetupOnly=$true;nativeAuthorityGranted=$false}
 }
-function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){
+function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null,$CandidateArtifact=$null){
  if($null-ne$Selection-and$Selection.case-ceq'six-horse-cold-fixture-lifecycle-stress'){
   # The runner's unselected string parameter binds as "". Normalize only at
   # this typed source boundary; wire selection still requires JSON null.
@@ -658,7 +658,7 @@ function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$Persiste
  elseif($null-ne$AreaTarget){throw 'Only owned area autosave or the scoped capital arrival may carry its exact destination.'}
  # Row 59's checkpoint parent is row 58, itself a cold consumer; it has its own exact source route.
  if(Test-KmcChunk7CapitalColdCase $PersistenceCase){return Get-KmcChunk7CapitalColdSource $Selection $PersistenceCase $Fixture $Candidate $AreaTarget}
- $manual=Get-KmcChunk7OwnedPairsManualSource $Selection $PersistenceCase $Fixture $Candidate
+ $manual=Get-KmcChunk7OwnedPairsManualSource $Selection $PersistenceCase $Fixture $Candidate $CandidateArtifact
  if($Selection.case-cne'persistence-load'){return $manual}
  $sourceCase=Get-KmcChunk7PersistenceSourceCase $PersistenceCase
  $set=Get-KmcChunk7OwnedReceiptSet $Selection.checkpointSourceRunId 'chunk7-persistence-evidence.json';$request=$set.request

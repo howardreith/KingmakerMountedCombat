@@ -393,10 +393,11 @@ function Assert-KmcNativeAcquisitionProof($Request,$Artifact,$SourceArtifact,$Se
  $o=$Artifact.observations;$s=$Selection;$source=$SourceArtifact;$paid=Test-KmcManualDerivedPaidCase $s.case
  $sourceValues=$source.observations;$sourceWrite=$null;$sourceWorld=$null;$ownerSeed=$s.nativeWriteLeaf-ceq'Manual_304_KMC_C7_MANUAL_DERIVED_FIELD.zks'
  # Round 24 (R23-F3): the outer Manual output is validated against the exact artifact that produced it, independently of the source family
- # (Manual seed, owner-seed/assisted, F09, sixth hire): its save and restoration rows' shapes, then its writer and product bindings.
+ # (Manual seed, owner-seed/assisted, F09, sixth hire, and the cumulative modes): its save and restoration rows' shapes, then its writer and
+ # product bindings. A current-writer output needs the supplied artifact; a previous-writer output keeps the module-consistency checks.
  # Source-family comparisons stay in their branches; historical sources keep their own identities.
- if(-not$Cumulative){Assert-KmcChunk7ManualSaveHookRows $o.nativeSave.hooks $Request.dllMvid;Assert-KmcChunk7RestorationHookRows $o.noPreparation.hooks $Request.dllMvid
-  Assert-KmcChunk7SameModuleHookTokens $Request (@(,$o.noPreparation.hooks)+@(,$o.nativeSave.hooks)) (Assert-KmcChunk7WriterSchema $o.nativeWrite.schema 'Manual-derived output writer') $CandidateArtifact}
+ Assert-KmcChunk7ManualSaveHookRows $o.nativeSave.hooks $Request.dllMvid;Assert-KmcChunk7RestorationHookRows $o.noPreparation.hooks $Request.dllMvid
+  Assert-KmcChunk7SameModuleHookTokens $Request (@(,$o.noPreparation.hooks)+@(,$o.nativeSave.hooks)) (Assert-KmcChunk7WriterSchema $o.nativeWrite.schema 'Manual-derived output writer') $CandidateArtifact
  $f09=$s.nativeWriteLeaf-ceq'Manual_307_KMC_C7_MANUAL_DERIVED_FIELD.zks'
  $sixth=Test-KmcManualDerivedSixthHire $s
  if($ownerSeed){

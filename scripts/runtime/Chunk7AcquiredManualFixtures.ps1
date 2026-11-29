@@ -43,7 +43,7 @@ function Get-KmcChunk7AcquiredManualSource($Selection,$Fixture,$Candidate,$Candi
  Assert-KmcBootstrapInventoryString $isolation.runId $request.runId;Assert-KmcBootstrapInventoryString $isolation.stagingMode 'base-game-only-kmc'
  foreach($key in @('stageVerified','dependenciesUnchanged','processExited','modsRestored','saveProtectionPassed','gameReportedPass','nativeInventoryObserved','nativeCompatibilityQualified')){Assert-KmcChunk7Boolean $isolation.$key $true}
  Assert-KmcReadOnlyArtifactManifest $request $files[(Join-Path $root 'runtime-artifacts.json')] -GameResult
- $manifest=Read-KmcJson (Join-Path $root 'runtime-artifacts.json');if($two){Assert-KmcChunk7CumulativeArtifact $request $manifest 'PASS'}else{Assert-KmcChunk7ManualDerivedArtifact $request $manifest 'PASS' -CandidateArtifact $CandidateArtifact}
+ $manifest=Read-KmcJson (Join-Path $root 'runtime-artifacts.json');if($two){Assert-KmcChunk7CumulativeArtifact $request $manifest 'PASS' -CandidateArtifact $CandidateArtifact}else{Assert-KmcChunk7ManualDerivedArtifact $request $manifest 'PASS' -CandidateArtifact $CandidateArtifact}
  $artifact=Read-KmcChunk7ManifestArtifact $request $manifest $sourceLeaf $(if($two){'chunk7-cumulative-acquisition-evidence'}else{'chunk7-manual-derived-evidence'})
  $artifactPath=Join-Path $root $sourceLeaf;$file=Get-Item -LiteralPath $artifactPath
  if($file.Length-le0-or$file.Length-gt16MB-or$files[$artifactPath]-cne$Selection.sourceArtifactSha256){throw 'Caller-pinned successful Manual-derived acquisition differs.'}
