@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$ResultPath,
-    [Parameter(Mandatory = $true)][string]$RequestPath
+    [Parameter(Mandatory = $true)][string]$RequestPath,
+    # Round 24 (R22-F5): the selected product for the Manual readers: the validated package, or an explicitly pinned DLL.
+    [string]$PackagePath,
+    [string]$ProductDllPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -127,6 +130,8 @@ function Assert-SubscenarioResults {
 Assert-KmcManifestJsonMembersUnique $ResultPath 'runtime result'
 $result = Read-KmcJson $ResultPath
 $request = Read-KmcJson $RequestPath
+# Round 24 (R22-F5): acquired once and verified against the request identity; no local build output is consulted.
+$candidateArtifact = if ((Test-KmcChunk7ManualDerivedScenario $request.scenario) -or (Test-KmcChunk7ManualSeedScenario $request.scenario) -or (Test-KmcChunk7CumulativeScenario $request.scenario)) { Get-KmcChunk7SelectedCandidateArtifact -PackagePath $PackagePath -ProductDllPath $ProductDllPath -Identity $request } else { $null }
 $schemaVersion = [int]$request.schemaVersion
 $commonRequired = @('schemaVersion','runId','scenario','status','branch','commit','productVersion','dllSha256','dllMvid','transactionToken','startedAtUtc','completedAtUtc','modsRestored','saveProtectionPassed','gameResultSha256','errors')
 if ($schemaVersion -eq 1) {
@@ -205,9 +210,9 @@ Assert-KmcChunk7AssistedFixtureArtifact -Request $request -Manifest $validatedAr
 Assert-KmcChunk7SmallFixtureArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
 Assert-KmcChunk7StockMammothFixtureArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
 Assert-KmcChunk7AcquiredManualArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
-Assert-KmcChunk7ManualDerivedArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
-Assert-KmcChunk7CumulativeArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
-Assert-KmcChunk7ManualSeedArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
+Assert-KmcChunk7ManualDerivedArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status) -CandidateArtifact $candidateArtifact
+Assert-KmcChunk7CumulativeArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status) -CandidateArtifact $candidateArtifact
+Assert-KmcChunk7ManualSeedArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status) -CandidateArtifact $candidateArtifact
 Assert-KmcChunk7SmallArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
 Assert-KmcChunk7ProgressionArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)
 Assert-KmcChunk7FieldArtifact -Request $request -Manifest $validatedArtifactManifest -Status ([string]$result.status)

@@ -32,6 +32,11 @@ param()
 # runtime scenario makes with its validated package); absent, stale and wrong-package artifacts are refused for current records. A record
 # naming the candidate whose whole chain reports 3 is refused against the artifact's reflected MountedArchiveData.Schema. Source save rows
 # (and their copy) pass the exact three-row validation. Same path, length and timestamp with different bytes use the new digest.
+# Round 24 (R22-F5, R23-F3): no reader consults a local build output; a supplied artifact must be the record's product or the reader
+# refuses (no historical fallback). Caller boundaries (both artifact wrappers over on-disk wiring fixtures, the Manual-derived source
+# qualifier through the real Manual seed wrapper and reader over a virtual filesystem, and both result validators' own statements) accept
+# the matching package with the readers loaded from a tree whose build output is absent or stale, and refuse a mismatched product. The
+# owner-seed Manual 303 -> 304 output is checked against its producing artifact (writer and product hooks) independently of its source.
 # Round 21: every archive row in a current Manual-derived same-build chain (outer, Manual seed source, its cold inventory, and their copies)
 # is the candidate codec's normalized 4 of a historical schema-3 input; agreeing source copies downgraded to 3 beside the current writer,
 # and agreeing copies that rebind a product method's MethodDef token, are refused. The earlier-writer 3/3 control keeps the retained
@@ -46,6 +51,8 @@ $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'));$kmcRepo=$repo;$
 . (Join-Path $ReaderDirectory 'Chunk7AssistedFixtureFixtures.ps1')
 . (Join-Path $ReaderDirectory 'Chunk7AssistedColdInventoryEvidence.ps1')
 . (Join-Path $ReaderDirectory 'Chunk7AssistedColdInventoryFixtures.ps1')
+. (Join-Path $ReaderDirectory 'Chunk7ManualSeedFixtures.ps1')
+. (Join-Path $ReaderDirectory 'Chunk7ManualDerivedFixtures.ps1')
 . (Join-Path $repo 'tests/Chunk7Diagnostics/OwnerSeedCheckpointPreparationFixtures.ps1')
 . (Join-Path $repo 'tests/Chunk7Diagnostics/OwnerSeedMigrationFixtures.ps1')
 $fixtures=(Read-KmcJson (Join-Path $repo 'tests/Chunk7Diagnostics/OwnedPairsEvidenceFixtures.json')).fixtures
@@ -56,7 +63,15 @@ function Import-SuiteFunctions([string]$Leaf,[string[]]$Names=@()){
  if($Names.Count-and$found.Count-ne$Names.Count){throw ('Missing suite functions in '+$Leaf)};$found|ForEach-Object{$_.Extent.Text}}
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7OwnedPairsEvidence.ps1')){. ([scriptblock]::Create($text))}
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7ManualSeedEvidence.ps1' @('Copy-SeedJson','New-ManualSeedFixture'))){. ([scriptblock]::Create($text))}
-foreach($text in @(Import-SuiteFunctions 'Test-Chunk7ManualDerivedEvidence.ps1' @('New-ManualDerivedFixture'))){. ([scriptblock]::Create($text))}
+foreach($text in @(Import-SuiteFunctions 'Test-Chunk7ManualDerivedEvidence.ps1' @('New-ManualDerivedFixture','New-OwnerSeedDerivedFixture'))){. ([scriptblock]::Create($text))}
+# Round 24: the cumulative suite's fixture builder (its converter, then its function unchanged).
+. (Join-Path $PSScriptRoot 'Convert-Chunk7CumulativeManualFixture.ps1')
+foreach($text in @(Import-SuiteFunctions 'Test-Chunk7CumulativeEvidence.ps1' @('New-CumulativeFixture'))){. ([scriptblock]::Create($text))}
+# Round 24: the wiring suites' on-disk artifact-wrapper fixture builders, unchanged except that the record builder is a parameter.
+foreach($pair in @(@('Test-Chunk7ManualSeedWiring.ps1','New-SeedWrapperCase',' $f=New-ManualSeedFixture;'),@('Test-Chunk7ManualDerivedWiring.ps1','New-DerivedWrapperCase',' $f=New-ManualDerivedFixture;'))){
+ $text=@(Import-SuiteFunctions $pair[0] @('ManifestFixture'))[0];$head='function ManifestFixture([bool]$Pending=$false){'
+ if($text.IndexOf($head,[StringComparison]::Ordinal)-ne0-or$text.IndexOf($pair[2],[StringComparison]::Ordinal)-lt0){throw ('The wiring fixture builder changed: '+$pair[0])}
+ . ([scriptblock]::Create($text.Replace($head,'function '+$pair[1]+'([scriptblock]$Builder,[bool]$Pending=$false){').Replace($pair[2],' $f=& $Builder;')))}
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7CurrentWriterReaders.ps1' @('Read-Archive','Copy-Graph','ConvertTo-KmcNumericCanonical','ConvertTo-CurrentWriterArchive'))){. ([scriptblock]::Create($text))}
 foreach($text in @(Import-SuiteFunctions 'Test-Chunk7AssistedColdInventoryEvidence.ps1' @('Clone','Put','Json','Need','New-Fixture','Verify'))){. ([scriptblock]::Create($text))}
 $clock=[Diagnostics.Stopwatch]::StartNew();$results=[Collections.Generic.List[object]]::new()
@@ -192,7 +207,7 @@ Check 'reader trusted metadata: the candidate artifact matched by SHA-256 and MV
  if($null-eq$t-or$t.mvid-cne$productMvid-or$t.sha256-cne$productSha-or$t.tokens.Count-ne3){throw 'No trusted candidate metadata.'}
  foreach($h in $productHooks){if($t.tokens[$h.declaringType+'.'+$h.method]-cne$h.token){throw ('Trusted binding differs for '+$h.method)}}
  if($t.tokens[$saveHooks[2].type+'.'+$saveHooks[2].method]-cne$saveHooks[2].token){throw 'Trusted completion binding differs.'}
- if($null-ne(Get-KmcChunk7CandidateProductHooks ([pscustomobject]@{dllSha256=('e'*64);dllMvid=$productMvid}) $packageArtifact)){throw 'Another build identity received the candidate metadata.'}}
+ $refused=$false;try{[void](Get-KmcChunk7CandidateProductHooks ([pscustomobject]@{dllSha256=('e'*64);dllMvid=$productMvid}) $packageArtifact)}catch{$refused=$true};if(-not$refused){throw 'Another build identity received the candidate metadata.'}}
 Reject 'reader trusted metadata: the candidate artifact''s SHA-256 under another module MVID' {[pscustomobject]@{dllSha256=$productSha;dllMvid='11111111-1111-4111-8111-111111111111'}} {param($r)[void](Get-KmcChunk7CandidateProductHooks $r $packageArtifact)}
 foreach($h in @($nativeHooks)+@($productHooks)){Write-Output ('HOOK restoration '+$h.declaringType+'.'+$h.method+' token '+$h.token+' module '+$h.moduleMvid+' ('+$h.prefix+'/'+$h.postfix+')')}
 foreach($h in $saveHooks){Write-Output ('HOOK manual-save '+$h.type+'.'+$h.method+' token '+$h.token+' module '+$h.moduleMvid)}
@@ -231,14 +246,14 @@ try{
  $currentSeedFixture=$seedFixture;$earlierSeedFixture=Join-Path $repo 'tests/Chunk7Diagnostics/BootstrapInventoryEvidenceFixture.json'
  # Earlier-build synthetic fixture: module 33333333-..., its own product tokens and completion token 06001234, normalized 3 throughout.
  function New-EarlierManualSeed{$script:seedFixture=$earlierSeedFixture;try{New-ManualSeedFixture}finally{$script:seedFixture=$currentSeedFixture}}
- Check 'Manual seed reader: earlier-build synthetic fixture (module 33333333-..., not the current DLL) seed 3 with cold inventory 3 accepted' {$f=New-EarlierManualSeed;if($f.request.dllMvid-cne$fixtureMvid-or$f.artifact.observations.archive.schemaVersion-ne3-or$f.artifact.observations.sourceColdInventory.archive.schemaVersion-ne3-or$f.inventory.observations.archive.schemaVersion-ne3){throw 'not the earlier 3/3 fixture'};Invoke-ManualSeed $f}
+ Check 'Manual seed reader: earlier-build synthetic fixture (module 33333333-..., not the current DLL) seed 3 with cold inventory 3 accepted' {$f=New-EarlierManualSeed;if($f.request.dllMvid-cne$fixtureMvid-or$f.artifact.observations.archive.schemaVersion-ne3-or$f.artifact.observations.sourceColdInventory.archive.schemaVersion-ne3-or$f.inventory.observations.archive.schemaVersion-ne3){throw 'not the earlier 3/3 fixture'};Invoke-ManualSeed $f $null}
  Reject 'Manual seed reader: seed normalized 3 beside its same-build cold inventory 4 (both cold copies agree)' {New-CurrentManualSeed} {param($f)$f.artifact.observations.archive.schemaVersion=3;Invoke-ManualSeed $f}
- Reject 'Manual seed reader: seed normalized 4 beside its same-build cold inventory 3 (both cold copies agree)' {New-EarlierManualSeed} {param($f)$f.artifact.observations.archive.schemaVersion=4;Invoke-ManualSeed $f}
+ Reject 'Manual seed reader: seed normalized 4 beside its same-build cold inventory 3 (both cold copies agree)' {New-EarlierManualSeed} {param($f)$f.artifact.observations.archive.schemaVersion=4;Invoke-ManualSeed $f $null}
  Reject 'Manual seed reader: a uniform RestoreActor/RestoreDebt swap across all agreeing copies' {New-CurrentManualSeed} {param($f)foreach($rows in @($f.artifact.observations.noPreparation.hooks,$f.artifact.observations.sourceColdInventory.noPreparation.hooks,$f.inventory.observations.noPreparation.hooks)){$t=$rows[2].token;$rows[2].token=$rows[3].token;$rows[3].token=$t};Invoke-ManualSeed $f}
  Reject 'Manual seed reader: current 4/4 record with the pinned candidate artifact absent' {New-CurrentManualSeed} {param($f)Invoke-ManualSeed $f $absentArtifact}
  Reject 'Manual seed reader: current 4/4 record with a stale pinned candidate artifact (another SHA-256)' {New-CurrentManualSeed} {param($f)Invoke-ManualSeed $f $staleArtifact}
  Reject 'Manual seed reader: current 4/4 record with a package whose product member is another assembly' {New-CurrentManualSeed} {param($f)Invoke-ManualSeed $f $otherPackageArtifact}
- Check 'Manual seed reader: earlier-build synthetic 3/3 control accepted with no candidate artifact' {$f=New-EarlierManualSeed;Invoke-ManualSeed $f $absentArtifact}
+ Reject 'Manual seed reader: earlier-build synthetic 3/3 record given the current package (a supplied mismatched product never falls back to the historical path)' {New-EarlierManualSeed} {param($f)Invoke-ManualSeed $f $packageArtifact}
  # Round 23 (R22-F4): the candidate's real SHA-256, MVID and tokens, with every normalized graph in the chain at 3.
  Reject 'Manual seed reader: record naming the candidate DLL whose seed and both cold-inventory copies report normalized 3' {New-CurrentManualSeed} {param($f)Set-ArchiveRowVersions $f 3;Invoke-ManualSeed $f}
  # Round 23 (R22-F6): one temporary path, the same length and timestamp, different bytes (a changed alignment-padding byte).
@@ -251,7 +266,7 @@ try{
  Reject 'artifact boundary: after the replacement, the record naming the first digest is refused' {New-CurrentManualSeed} {param($f)Invoke-ManualSeed $f (Read-KmcChunk7CandidateArtifactFile $replacedPath)}
  Check 'artifact boundary: after the replacement, the record naming the new digest is evaluated against the new bytes and accepted' {$f=New-CurrentManualSeed;Set-RecordDigest $f $productSha $secondSha;Invoke-ManualSeed $f (Read-KmcChunk7CandidateArtifactFile $replacedPath)}
  foreach($m in $versionMutations.GetEnumerator()){$script:value=$m.Value;Reject ('Manual seed reader: '+$m.Key) {New-CurrentManualSeed} {param($f)$f.artifact.observations.archive.schemaVersion=$script:value;Invoke-ManualSeed $f}}
-}finally{if(Test-Path -LiteralPath $seedDirectory){Remove-Item -LiteralPath $seedDirectory -Recurse -Force}}
+}finally{} # the producer-shaped seed fixture is reused by the round-24 boundary cases; removed at the end
 
 # --- (3) Manual-derived, non-missing archive (R13-F2, R18-F5). ---
 $derivedFixtures=Join-Path $repo 'tests/Chunk7Diagnostics'
@@ -266,12 +281,12 @@ function New-EarlierManualDerived{$f=New-ManualDerivedFixture $true;Copy-Json $f
 function Get-CompletionTokens($f){@(@($f.artifact.observations.nativeSave.hooks[2],$f.artifact.observations.sourceManualObservations.nativeSave.hooks[2],$f.source.observations.nativeSave.hooks[2])|ForEach-Object{$_.token}|Select-Object -Unique)}
 foreach($paid in @($true,$false)){$script:paid=$paid;$label=if($paid){'paid'}else{'existing-Horse'}
  Check ('Manual-derived reader ('+$label+'): schema-3 input decoded by the current writer, graph 4 with its own Manual write 4, producer hooks accepted') {$f=New-CurrentManualDerived $script:paid;if($f.artifact.observations.archive.schemaVersion-ne4-or$f.artifact.observations.nativeWrite.schema-ne4){throw 'not 4/4'};[void](Assert-NoFixtureIdentity $f $fixtureMvid);[void](Assert-ArchiveRowVersions $f 4);Invoke-ManualDerived $f}}
-Check 'Manual-derived reader: earlier-build synthetic fixture (module 33333333-..., its own product tokens, not the current DLL) 3/3 throughout its chain accepted' {$f=New-EarlierManualDerived;if($f.artifact.observations.nativeWrite.schema-ne3-or$f.request.dllMvid-cne$fixtureMvid-or$f.request.dllMvid-ceq$productMvid){throw 'not the earlier-build fixture'};if(@(Get-CompletionTokens $f).Count-ne1){throw 'The synthetic fixture carries more than one completion token.'};[void](Assert-ArchiveRowVersions $f 3);Invoke-ManualDerived $f}
+Check 'Manual-derived reader: earlier-build synthetic fixture (module 33333333-..., its own product tokens, not the current DLL) 3/3 throughout its chain accepted' {$f=New-EarlierManualDerived;if($f.artifact.observations.nativeWrite.schema-ne3-or$f.request.dllMvid-cne$fixtureMvid-or$f.request.dllMvid-ceq$productMvid){throw 'not the earlier-build fixture'};if(@(Get-CompletionTokens $f).Count-ne1){throw 'The synthetic fixture carries more than one completion token.'};[void](Assert-ArchiveRowVersions $f 3);Invoke-ManualDerived $f $null}
 Reject 'Manual-derived reader: same-process crossing, normalized graph 3 beside its own Manual write 4' {New-CurrentManualDerived} {param($f)$f.artifact.observations.archive.schemaVersion=3;Invoke-ManualDerived $f}
-Reject 'Manual-derived reader: same-process crossing, normalized graph 4 beside its own Manual write 3' {New-EarlierManualDerived} {param($f)$f.artifact.observations.archive.schemaVersion=4;Invoke-ManualDerived $f}
+Reject 'Manual-derived reader: same-process crossing, normalized graph 4 beside its own Manual write 3' {New-EarlierManualDerived} {param($f)$f.artifact.observations.archive.schemaVersion=4;Invoke-ManualDerived $f $null}
 foreach($m in $hookMutations.GetEnumerator()){$script:mutation=$m.Value;Reject ('Manual-derived reader: '+$m.Key) {New-CurrentManualDerived} {param($f)& $script:mutation $f.artifact.observations.noPreparation.hooks;Invoke-ManualDerived $f}}
 # Round 22 (R21-F1): completion-token disagreement and a uniform swap of the reflected current restoration bindings.
-Reject 'Manual-derived reader: synthetic fixture whose outer completion token 0600A777 differs from its source and copy 06001234 (same module)' {New-EarlierManualDerived} {param($f)$f.artifact.observations.nativeSave.hooks[2].token='0600A777';Invoke-ManualDerived $f}
+Reject 'Manual-derived reader: synthetic fixture whose outer completion token 0600A777 differs from its source and copy 06001234 (same module)' {New-EarlierManualDerived} {param($f)$f.artifact.observations.nativeSave.hooks[2].token='0600A777';Invoke-ManualDerived $f $null}
 foreach($paid in @($true,$false)){$script:paid=$paid;$label=if($paid){'paid'}else{'existing-Horse'}
  Reject ('Manual-derived reader ('+$label+'): outer RecordCompletedSave token differs from its same-candidate source and copy') {New-CurrentManualDerived $script:paid} {param($f)$f.artifact.observations.nativeSave.hooks[2].token=$(if($f.artifact.observations.nativeSave.hooks[2].token-ceq'06FFFFFD'){'06FFFFFC'}else{'06FFFFFD'});Invoke-ManualDerived $f}
  Reject ('Manual-derived reader ('+$label+'): a uniform RestoreActor/RestoreDebt swap across all otherwise agreeing copies') {New-CurrentManualDerived $script:paid} {param($f)foreach($rows in @($f.artifact.observations.noPreparation.hooks,$f.artifact.observations.sourceManualObservations.noPreparation.hooks,$f.artifact.observations.sourceManualObservations.sourceColdInventory.noPreparation.hooks,$f.source.observations.noPreparation.hooks,$f.source.observations.sourceColdInventory.noPreparation.hooks)){$t=$rows[2].token;$rows[2].token=$rows[3].token;$rows[3].token=$t};Invoke-ManualDerived $f}
@@ -285,7 +300,105 @@ foreach($paid in @($true,$false)){$script:paid=$paid;$label=if($paid){'paid'}els
  Reject ('Manual-derived reader ('+$label+'): source and copy with the completion save row removed') {New-CurrentManualDerived $script:paid} {param($f)foreach($save in @($f.source.observations.nativeSave,$f.artifact.observations.sourceManualObservations.nativeSave)){$save.hooks=@($save.hooks[0],$save.hooks[1])};Invoke-ManualDerived $f}
  Reject ('Manual-derived reader ('+$label+'): source and copy with the completion save row in a foreign module') {New-CurrentManualDerived $script:paid} {param($f)foreach($save in @($f.source.observations.nativeSave,$f.artifact.observations.sourceManualObservations.nativeSave)){$save.hooks[2].moduleMvid='11111111-1111-4111-8111-111111111111'};Invoke-ManualDerived $f}
  Reject ('Manual-derived reader ('+$label+'): current 4/4 record with a stale candidate artifact (another SHA-256)') {New-CurrentManualDerived $script:paid} {param($f)Invoke-ManualDerived $f $staleArtifact}}
-Check 'Manual-derived reader: earlier-build synthetic 3/3 control accepted with no candidate artifact' {$f=New-EarlierManualDerived;Invoke-ManualDerived $f $absentArtifact}
+Reject 'Manual-derived reader: earlier-build synthetic 3/3 record given the current package (no historical fallback)' {New-EarlierManualDerived} {param($f)Invoke-ManualDerived $f $packageArtifact}
+# --- Round 24 (R23-F3): the owner-seed Manual 303 -> 304 output against its own producing artifact, independent of its assisted source. ---
+function New-CurrentOwnerSeedDerived{$f=New-OwnerSeedDerivedFixture;Set-ProducerIdentity $f $fixtureMvid $f.request.dllSha256;$in=Read-HistoricalInput $f.request.persistenceLoad.gameId $f.request.persistenceLoad.area
+ $f.artifact.observations.nativeWrite.schema=Get-CurrentWrittenSchema $in.data;Copy-Json $f}
+Check 'Manual-derived reader (owner seed 303 -> 304): missing mounted input and current output (writer 4, reflected product hooks) accepted' {$f=New-CurrentOwnerSeedDerived;if($f.artifact.observations.archive.kind-cne'Missing'-or$f.artifact.observations.nativeWrite.schema-ne4){throw 'not the current owner-seed output'};[void](Assert-NoFixtureIdentity $f $fixtureMvid);Invoke-ManualDerived $f}
+Reject 'Manual-derived reader (owner seed 303 -> 304): only the outer output writer changed from 4 to 3' {New-CurrentOwnerSeedDerived} {param($f)$f.artifact.observations.nativeWrite.schema=3;Invoke-ManualDerived $f}
+Reject 'Manual-derived reader (owner seed 303 -> 304): only the outer RecordCompletedSave token changed to another valid token' {New-CurrentOwnerSeedDerived} {param($f)$f.artifact.observations.nativeSave.hooks[2].token=$(if($f.artifact.observations.nativeSave.hooks[2].token-ceq'06FFFFFD'){'06FFFFFC'}else{'06FFFFFD'});Invoke-ManualDerived $f}
+Reject 'Manual-derived reader (owner seed 303 -> 304): current output with no supplied artifact' {New-CurrentOwnerSeedDerived} {param($f)Invoke-ManualDerived $f $null}
+# --- Round 24: the cumulative output against its producing artifact (the same outer check, cumulative mode). ---
+$FixtureDirectory=Join-Path $repo 'tests/Chunk7Diagnostics'
+function New-CurrentCumulative{$f=New-CumulativeFixture $true;Set-ProducerIdentity $f $fixtureMvid $f.request.dllSha256;Set-CurrentArchiveRows $f;$f.artifact.observations.nativeWrite.schema=Get-CurrentWrittenSchema (Read-HistoricalInput $f.request.persistenceLoad.gameId $f.request.persistenceLoad.area).data;$f}
+function Invoke-Cumulative($f,$Candidate){Assert-KmcChunk7CumulativeEvidence $f.request $f.artifact $f.source 'PASS' $null -CandidateArtifact $Candidate}
+Check 'cumulative reader: current-writer output (writer 4, reflected product hooks) accepted with the matching artifact' {$f=New-CurrentCumulative;[void](Assert-NoFixtureIdentity $f $fixtureMvid);Invoke-Cumulative $f $packageArtifact}
+Reject 'cumulative reader: current-writer output with no supplied artifact' {New-CurrentCumulative} {param($f)Invoke-Cumulative $f $null}
+Reject 'cumulative reader: only the outer output writer changed from 4 to 3 (artifact supplied)' {New-CurrentCumulative} {param($f)$f.artifact.observations.nativeWrite.schema=3;Invoke-Cumulative $f $packageArtifact}
+Check 'cumulative reader: earlier-build synthetic 3/3 cumulative record accepted with no artifact' {$f=New-CumulativeFixture $true;Invoke-Cumulative $f $null}
+
+# --- Round 24 (R22-F5): caller boundaries. Reader trees whose build output (the readers' former ..\..\bin\Release) is absent or stale. ---
+$wrapperRoot=Join-Path $lab ('analysis-cache/producer-observations-wrappers-'+[Guid]::NewGuid().ToString('N'));$bridgeOutput=$wrapperRoot;[void][IO.Directory]::CreateDirectory($bridgeOutput)
+$readerTrees=[ordered]@{'absent local build output'=(Join-Path $artifactDirectory 'tree-absent');'stale local build output'=(Join-Path $artifactDirectory 'tree-stale')}
+foreach($tree in $readerTrees.Values){$runtime=Join-Path $tree 'scripts\runtime';[void][IO.Directory]::CreateDirectory($runtime);foreach($leaf in @('Chunk7ManualSeedEvidence.ps1','Chunk7ManualDerivedEvidence.ps1','Chunk7ManualDerivedFixtures.ps1')){Copy-Item -LiteralPath (Join-Path $ReaderDirectory $leaf) -Destination (Join-Path $runtime $leaf)}}
+[void][IO.Directory]::CreateDirectory((Join-Path $readerTrees['stale local build output'] 'bin\Release'));Copy-Item -LiteralPath $staleCandidate -Destination (Join-Path $readerTrees['stale local build output'] 'bin\Release\KingmakerMountedCombat.dll')
+Check 'reader trees: absent tree has no build output; stale tree''s build output is another assembly; no reader or validator names a build output' {
+ if(Test-Path -LiteralPath (Join-Path $readerTrees['absent local build output'] 'bin')){throw 'The absent tree has a build output.'}
+ if((Get-KmcSha256 (Join-Path $readerTrees['stale local build output'] 'bin\Release\KingmakerMountedCombat.dll'))-ceq$productSha){throw 'The stale tree holds the candidate.'}
+ foreach($leaf in @('Chunk7ManualSeedEvidence.ps1','Chunk7ManualDerivedEvidence.ps1','Chunk7ManualDerivedFixtures.ps1','Chunk7AcquiredManualFixtures.ps1','Chunk7CumulativeAcquisitionFixtures.ps1','Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){if([IO.File]::ReadAllText((Join-Path $ReaderDirectory $leaf))-match'bin[\\/]Release'){throw ('A reader names a build output: '+$leaf)}}}
+# The readers are loaded from the tree inside the call scope (dynamic scoping); their $PSScriptRoot is the tree's scripts\runtime.
+function Invoke-WithReaderTree([string]$Tree,[scriptblock]$Action){foreach($leaf in @('Chunk7ManualSeedEvidence.ps1','Chunk7ManualDerivedEvidence.ps1','Chunk7ManualDerivedFixtures.ps1')){. (Join-Path $Tree ('scripts\runtime\'+$leaf))};& $Action}
+function Add-BoundaryCases([string]$Boundary,[scriptblock]$NewCase,[scriptblock]$Invoke){
+ $script:boundaryNew=$NewCase;$script:boundaryInvoke=$Invoke
+ foreach($t in $readerTrees.GetEnumerator()){$script:boundaryTree=$t.Value
+  Check ($Boundary+': matching package accepted with '+$t.Key) {$c=& $script:boundaryNew;Invoke-WithReaderTree $script:boundaryTree {& $script:boundaryInvoke $c $packageArtifact (Join-Path $artifactDirectory 'candidate.zip')}}}
+ Reject ($Boundary+': mismatched supplied product refused') {& $script:boundaryNew} {param($c)& $script:boundaryInvoke $c $otherPackageArtifact (Join-Path $artifactDirectory 'other.zip')}
+ Reject ($Boundary+': current record with the matching DLL present in bin\Release but no supplied product (no substitution)') {& $script:boundaryNew} {param($c)& $script:boundaryInvoke $c $null ''}}
+# (a) the Manual seed artifact wrapper and (b) the Manual-derived artifact wrapper, over on-disk manifests, artifacts and lineage files.
+Add-BoundaryCases 'Manual seed artifact wrapper' {New-SeedWrapperCase {New-CurrentManualSeed}} {param($c,$a,$p)Assert-KmcChunk7ManualSeedArtifact $c.request $c.manifest 'PASS' -CandidateArtifact $a}
+Add-BoundaryCases 'Manual-derived artifact wrapper (paid)' {New-DerivedWrapperCase {New-CurrentManualDerived $true}} {param($c,$a,$p)Assert-KmcChunk7ManualDerivedArtifact $c.request $c.manifest 'PASS' -CandidateArtifact $a}
+# (c) source qualification: the real qualifier, Manual seed wrapper, manifest reader, output check and Manual seed reader. Only the file system
+# (documents, digests, metadata), the earlier bootstrap/cold lineage qualifier and the strict manifest-file check are substituted.
+# The seed run (request, Manual seed artifact, bootstrap evidence and cold inventory) is the Manual seed suite's coherent world with the
+# candidate identity; the selection is the Manual-derived fixture's, pointed at that run and archive.
+function New-QualificationCase{$seed=New-CurrentManualSeed;$derived=New-CurrentManualDerived $true
+ $sel=Copy-Json $derived.request.manualDerived;$sel.sourceRunId=$seed.request.runId;$sel.sourceArchiveSha256=$seed.artifact.observations.nativeWrite.sha256
+ [pscustomobject]@{seed=$seed;selection=$sel;fixture=$seed.request.fixture;candidate=[pscustomobject]@{commit=$seed.request.commit;dllSha256=$seed.request.dllSha256;dllMvid=$seed.request.dllMvid}}}
+function Invoke-ConnectedQualification($c,$a,$p){
+ $seed=$c.seed;$q=$seed.request;if($null-eq$q.PSObject.Properties['transactionToken']){$q|Add-Member -NotePropertyName transactionToken -NotePropertyValue ('a'*64)}
+ $vlab=[IO.Path]::GetFullPath((Split-Path (Split-Path $q.evidenceRoot -Parent) -Parent));$run=$q.runId
+ $root=[IO.Path]::GetFullPath((Join-Path $vlab ('runtime-evidence\'+$run)));$profile=[IO.Path]::GetFullPath((Join-Path $vlab ('runtime-staging\persistence-'+$run)))
+ if($root-cne[IO.Path]::GetFullPath($q.evidenceRoot)){throw 'The seed evidence root is not its lab run root.'}
+ $docs=@{};$hashes=@{};$meta=@{};$manifestHash='b'*64;$gameHash='c'*64;$artifactHash=$c.selection.sourceArtifactSha256
+ $receipt=[ordered]@{status='PASS';errors=@();evidenceManifestSha256=$manifestHash;gameResultSha256=$gameHash;restoredSaveInventoryDigest=('d'*64);modsRestored=$true;workingRestored=$true;baselineImmutable=$true;saveProtectionPassed=$true;saveWriteAllowlistPassed=$true;assertionFailCount=0;subscenarioFailCount=0;baselineLoadRequestCount=0;unauthorizedLoadRequestCount=0;unauthorizedSaveRequestCount=0;loadRequestCount=1;workingLoadRequestCount=1;saveRequestCount=1;workingSaveRequestCount=1;fixtureIdentityVerified=$true}
+ foreach($key in @('runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken')){$receipt[$key]=$q.$key}
+ $result=[pscustomobject]$receipt;$game=Copy-Json $result
+ $isolation=[pscustomobject]@{runId=$run;stagingMode='base-game-only-kmc';stageVerified=$true;dependenciesUnchanged=$true;processExited=$true;modsRestored=$true;saveProtectionPassed=$true;gameReportedPass=$true;nativeInventoryObserved=$true;nativeCompatibilityQualified=$true}
+ $owner=[pscustomobject]@{runId=$run;scenario=$q.scenario;transactionToken=$q.transactionToken;sourceSha256=$q.manualSeed.sourceArchiveSha256;saveRoot=(Join-Path $profile 'Saved Games');persistenceCase=$null}
+ $manifest=[pscustomobject]@{artifacts=@([pscustomobject]@{relativePath='chunk7-manual-seed-evidence.json';kind='chunk7-manual-seed-evidence';length=[long]100;sha256=$artifactHash})}
+ foreach($row in @(@('runtime-request.json',$q),@('runtime-result.json',$result),@('runtime-game-result.json',$game),@('base-game-isolation-result.json',$isolation),@('runtime-artifacts.json',$manifest),@('chunk7-manual-seed-evidence.json',$seed.artifact))){$path=Join-Path $root $row[0];$docs[$path]=$row[1];$hashes[$path]='e'*64;$meta[$path]=100}
+ $hashes[(Join-Path $root 'runtime-artifacts.json')]=$manifestHash;$hashes[(Join-Path $root 'runtime-game-result.json')]=$gameHash;$hashes[(Join-Path $root 'chunk7-manual-seed-evidence.json')]=$artifactHash
+ $docs[(Join-Path $profile 'owner.json')]=$owner;$hashes[(Join-Path $profile 'owner.json')]='e'*64;$meta[(Join-Path $profile 'owner.json')]=100
+ foreach($row in @(@($q.manualSeed.sourceRunId,'chunk7-native-bootstrap-evidence.json',$seed.source,$q.manualSeed.sourceArtifactSha256),@($q.manualSeed.inventoryRunId,'chunk7-bootstrap-inventory-evidence.json',$seed.inventory,$q.manualSeed.inventoryArtifactSha256))){$path=[IO.Path]::GetFullPath((Join-Path (Join-Path $vlab ('runtime-evidence\'+$row[0])) $row[1]));$docs[$path]=$row[2];$hashes[$path]=$row[3];$meta[$path]=100}
+ $w=$seed.artifact.observations.nativeWrite;$hashes[[IO.Path]::GetFullPath($w.path)]=$w.sha256;$meta[[IO.Path]::GetFullPath($w.path)]=@([long]$w.length,[long]$w.lastWriteTimeUtcTicks)
+ $input=$q.persistenceLoad;$inputPath=[IO.Path]::GetFullPath((Join-Path (Join-Path $profile 'Saved Games') $input.fileName));$hashes[$inputPath]=$input.sha256;$meta[$inputPath]=@([long]$input.length,[long]$input.lastWriteTimeUtcTicks)
+ function Get-KmcLabRoot {$vlab}
+ function Assert-KmcDirectoryTreeCloneable($Path,$Description){}
+ function Assert-KmcNotReparsePoint($Path,$Description){}
+ function Assert-KmcNotHardLink($Path,$Description){}
+ function Assert-KmcManifestJsonMembersUnique($Path,$Description){}
+ function Assert-KmcChildPath($Path,$Parent,$Description){$x=[IO.Path]::GetFullPath($Path);$y=[IO.Path]::GetFullPath($Parent).TrimEnd('\')+'\';if(-not$x.StartsWith($y,[StringComparison]::OrdinalIgnoreCase)){throw 'foreign path'};$x}
+ function Read-KmcJson($Path){$k=[IO.Path]::GetFullPath($Path);if(-not$docs.ContainsKey($k)){throw ('unadmitted document '+$k)};ConvertTo-KmcChunk7Canonical $docs[$k]|ConvertFrom-Json}
+ function Get-KmcSha256($Path){$k=[IO.Path]::GetFullPath($Path);if(-not$hashes.ContainsKey($k)){throw ('unadmitted digest '+$k)};$hashes[$k]}
+ function Get-Item{param([string]$LiteralPath,[switch]$Force)$k=[IO.Path]::GetFullPath($LiteralPath);if(-not$meta.ContainsKey($k)){throw ('unadmitted metadata '+$k)};$m=@($meta[$k]);$ticks=if($m.Count-gt1){$m[1]}else{638960000000000000};[pscustomobject]@{Length=[long]$m[0];LastWriteTimeUtc=[DateTime]::new([long]$ticks,[DateTimeKind]::Utc)}}
+ function Get-KmcChunk7ManualSeedSource($Selection,$Fixture,$Candidate){[pscustomobject]@{descriptor=$q.persistenceLoad}}
+ function Assert-KmcReadOnlyArtifactManifest($Request,$Hash,[switch]$GameResult){if($Hash-cne$manifestHash-or-not$GameResult){throw 'manifest bound incorrectly'}}
+ # The synthetic seed world carries no acquisition body/race pins for any Manual-derived case, so the selection readiness-pin predicate (not a
+ # product-identity check) is substituted; it is exercised by the Manual-derived source suite.
+ function Assert-KmcManualDerivedSourcePins($Selection,$Observations){}
+ $r=Get-KmcChunk7ManualDerivedSource $c.selection $c.fixture $c.candidate $a
+ if($r.descriptor.sha256-cne$c.selection.sourceArchiveSha256-or$r.manualRunId-cne$run){throw 'The qualified source descriptor was lost.'}}
+Add-BoundaryCases 'Manual-derived source qualification (connected through the real Manual seed wrapper and reader)' {New-QualificationCase} {param($c,$a,$p)Invoke-ConnectedQualification $c $a $p}
+# (d) both result validators: their own parameter, acquisition and Manual wrapper statements, executed from their source text.
+$launcherAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $ReaderDirectory 'Invoke-KingmakerRuntimeScenario.ps1'),[ref]$null,[ref]$null)
+Check 'launcher: one package acquisition before the first source qualification; both validators receive -PackagePath $PackagePath' {
+ $commands=@($launcherAst.FindAll({param($n)$n-is[Management.Automation.Language.CommandAst]},$true))
+ $acquire=@($commands|Where-Object{$_.GetCommandName()-ceq'Get-KmcChunk7SelectedCandidateArtifact'});$sources=@($commands|Where-Object{$_.GetCommandName()-cin@('Get-KmcChunk7ManualDerivedSource','Get-KmcChunk7AcquiredManualSource','Get-KmcChunk7CumulativeSource')})
+ if($acquire.Count-ne1-or$acquire[0].Extent.Text-cnotmatch'-PackagePath \$PackagePath'-or@($sources|Where-Object{$_.Extent.StartOffset-lt$acquire[0].Extent.StartOffset}).Count-or@($sources|Where-Object{$_.Extent.Text-cnotlike'* $candidateArtifact'}).Count-or$sources.Count-ne9){throw 'Launcher acquisition or source forwarding differs.'}
+ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){$v=@($commands|Where-Object{$_.InvocationOperator-eq[Management.Automation.Language.TokenKind]::Ampersand-and$_.Extent.Text-clike('*'+$leaf+'*')});if($v.Count-ne1-or$v[0].Extent.Text-cnotlike'*-PackagePath $PackagePath*'){throw ('Validator invocation lacks the package: '+$leaf)}}}
+$validatorStatements=@{}
+foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
+ $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $ReaderDirectory $leaf),[ref]$null,[ref]$null)
+ $acq=@($ast.FindAll({param($n)$n-is[Management.Automation.Language.AssignmentStatementAst]-and$n.Left.Extent.Text-ceq'$candidateArtifact'},$true))
+ $calls=@($ast.FindAll({param($n)$n-is[Management.Automation.Language.CommandAst]-and$n.GetCommandName()-cin@('Assert-KmcChunk7ManualDerivedArtifact','Assert-KmcChunk7ManualSeedArtifact')},$true))
+ $params=@($ast.ParamBlock.Parameters|ForEach-Object{$_.Name.VariablePath.UserPath})
+ Check ($leaf+': PackagePath and ProductDllPath parameters, one verified acquisition, both Manual wrappers given -CandidateArtifact $candidateArtifact') {if('PackagePath'-cnotin$params-or'ProductDllPath'-cnotin$params-or$acq.Count-ne1-or$acq[0].Extent.Text-cnotmatch'Get-KmcChunk7SelectedCandidateArtifact -PackagePath \$PackagePath -ProductDllPath \$ProductDllPath -Identity \$request'-or$calls.Count-ne2-or@($calls|Where-Object{$_.Extent.Text-cnotlike'*-CandidateArtifact $candidateArtifact'}).Count){throw 'Validator forwarding differs.'}}
+ $validatorStatements[$leaf]=@(@($acq[0].Extent.Text)+@($calls|ForEach-Object{$_.Extent.Text}))}
+function Invoke-ValidatorStatements([string]$Leaf,$Case,[string]$Package){$request=$Case.request;$validatedArtifactManifest=$Case.manifest;$PackagePath=$Package;$ProductDllPath='';$game=[pscustomobject]@{status='PASS'};$result=$game
+ foreach($statement in $validatorStatements[$Leaf]){. ([scriptblock]::Create($statement))}}
+foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){$script:validatorLeaf=$leaf
+ Add-BoundaryCases ($leaf+' (Manual seed record)') {New-SeedWrapperCase {New-CurrentManualSeed}} {param($c,$a,$p)Invoke-ValidatorStatements $script:validatorLeaf $c $p}
+ Add-BoundaryCases ($leaf+' (Manual-derived record)') {New-DerivedWrapperCase {New-CurrentManualDerived $true}} {param($c,$a,$p)Invoke-ValidatorStatements $script:validatorLeaf $c $p}}
 # Round 20: both source copies agree (the source record and the outer record's copy), yet each carries the impossible round hook.
 foreach($paid in @($true,$false)){$script:paid=$paid;$label=if($paid){'paid'}else{'existing-Horse'}
  Reject ('Manual-derived reader ('+$label+'): impossible round hook in both agreeing Manual seed source copies') {New-CurrentManualDerived $script:paid} {param($f)foreach($h in @($f.source.observations.noPreparation.hooks[1],$f.artifact.observations.sourceManualObservations.noPreparation.hooks[1])){$h.declaringType='Kingmaker.UnitLogic.UnitCombatState';$h.method='NewRound'};Invoke-ManualDerived $f}
@@ -328,7 +441,7 @@ if($scenarioExit-eq0){
  foreach($m in $versionMutations.GetEnumerator()){$script:value=$m.Value;Reject ('assisted cold reader: '+$m.Key) {New-CurrentAssisted} {param($f)$f.artifact.observations.archive.schemaVersion=$script:value;Verify $f}}
 }
 
-if(Test-Path -LiteralPath $artifactDirectory){Remove-Item -LiteralPath $artifactDirectory -Recurse -Force}
+foreach($temporary in @($artifactDirectory,$seedDirectory)){if(Test-Path -LiteralPath $temporary){Remove-Item -LiteralPath $temporary -Recurse -Force}}
 $clock.Stop();$passed=@($results|Where-Object pass -EQ $true).Count;$failed=@($results|Where-Object pass -EQ $false).Count;$refusals=@($results|Where-Object{$_.pass-and$_.expectedRefusal}).Count
 Write-Output ('PRODUCER OBSERVATIONS RESULT '+$passed+' PASS / '+$failed+' FAIL ('+$refusals+' expected refusals; '+[Math]::Round($clock.Elapsed.TotalSeconds,1)+' s; offline generated observations, nativeInvoked=false, no native save/load claim)')
 if($failed){exit 1}
