@@ -2130,13 +2130,15 @@ namespace KingmakerMountedCombat.Integration
             // after its setter and settle non-deliveries at normal returns. A throwing invocation retains no capture.
             internal static IEnumerable<CodeInstruction> CarrierPathCompletionTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
             {
-                var setPath = typeof(UnitMovementAgent).GetMethod("set_Path", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                // The callvirt operand is the base accessor. The existing virtual dispatch installs the path on this agent.
+                var setPath = typeof(UnitMovementAgentBase).GetMethod("set_Path", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
                     null, new[] { typeof(Pathfinding.Path) }, null);
-                if (setPath == null || setPath.MetadataToken != 0x06001894)
-                    throw new MissingMethodException(typeof(UnitMovementAgent).FullName, "set_Path exact token 06001894");
+                if (setPath == null || setPath.MetadataToken != 0x060018E8)
+                    throw new MissingMethodException(typeof(UnitMovementAgentBase).FullName, "set_Path exact token 060018E8");
                 var code = instructions.ToList();
                 var sites = code.Select((instruction, index) => new { Instruction = instruction, Index = index })
-                    .Where(site => Equals(site.Instruction.operand, setPath)).ToList();
+                    .Where(site => site.Instruction.operand is MethodInfo method && method.Module == setPath.Module &&
+                        method.MetadataToken == setPath.MetadataToken).ToList();
                 if (sites.Count != 1 || sites[0].Index < 2)
                     throw new InvalidOperationException("OnPathComplete must call the exact set_Path once.");
                 var setter = sites[0].Index;

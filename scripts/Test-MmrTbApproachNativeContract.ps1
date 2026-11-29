@@ -498,14 +498,16 @@ Write-Host ('INFO real-transpile: Harmony12 ' + $h12Assembly.GetName().Version +
 Check ($null -eq $patchError22 -and $null -ne $current22 -and $originalSites22 -eq 1 -and $sites22.Count -eq 1 -and $current22[$sites22[0] - 1].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_0 -and
     $remaining22 -eq 0 -and $current22.Count -eq $original22.Count + 1 -and $sameRest22 -and $ownersAfter22 -eq 0) ('PR-2 round 22 (R19-F5), real transpile: the product''s TickApproaching transpiler alone, applied through the installed Harmony12 to the REAL installed UnitCommand.TickApproaching (060027A6), yields exactly one `ldarg.0; call MountedCarrierPathObserver.FollowPrecomputedPathFrom`, no remaining FollowPrecomputedPath call, one more instruction than the original and the same opcode sequence elsewhere (short and long branch forms equated); UnpatchAll leaves no patch (' + $(if ($null -eq $directError22) { 'detour into the live original performed' } else { 'detour into the live original skipped for this method only, as in Test-GunslingerClickComposition.ps1' }) + ')')
 # Compile the production completion transpiler against the installed method through Harmony12.
-$setPath = MemberAt 0x06001894
+$setPath = MemberAt 0x060018E8
+$setPathOverride = MemberAt 0x06001894
 $pathComplete = MemberAt 0x060018B9
 $completionTranspiler = $patchMethodsType.GetMethod('CarrierPathCompletionTranspiler', $any)
 Write-Host ('INFO native completion: setter '+$setPath.DeclaringType.FullName+'.'+$setPath.Name+
     ', exception regions '+$pathComplete.GetMethodBody().ExceptionHandlingClauses.Count+
     ', setter/callback offsets '+$pathCompleteText.IndexOf(';callvirt set_Path;')+'/'+$pathCompleteText.IndexOf(';call OnMovementStarted;')+
     ', product transpiler '+($null -ne $completionTranspiler)+', independent setter patch '+$installText.Contains(';ldc.i4 100669588;'))
-Check ($setPath.Name -ceq 'set_Path' -and $setPath.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgent' -and
+Check ($setPath.Name -ceq 'set_Path' -and $setPath.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgentBase' -and
+    $setPathOverride.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgent' -and $setPathOverride.GetBaseDefinition().MetadataToken -eq $setPath.MetadataToken -and
     @([regex]::Matches($pathCompleteText, ';callvirt set_Path;')).Count -eq 1 -and
     $pathCompleteText.IndexOf(';callvirt set_Path;') -lt $pathCompleteText.IndexOf(';call OnMovementStarted;') -and
     $null -ne $completionTranspiler -and -not $installText.Contains(';ldc.i4 100669588;')) 'OnPathComplete has one native Path assignment before movement-start callbacks. The installation observer is scoped to its call site.'
@@ -516,12 +518,20 @@ $completionHarmony = $hiType22.GetMethod('Create').Invoke($null, @($completionId
 $completionBoundary = $hiType22.GetMethod('Create').Invoke($null, @($completionBoundaryId))
 $completionHarmonyMethod = [Activator]::CreateInstance($hmType22, @([Reflection.MethodInfo]$completionTranspiler))
 $originalCompletion = @($getOriginal22.Invoke($null, @($pathComplete, $null)))
+$originalSetters = @($originalCompletion | Where-Object { $_.operand -is [Reflection.MethodBase] -and $_.operand.Name -ceq 'set_Path' })
+foreach ($instruction in $originalSetters) {
+    Write-Host ('INFO native completion setter operand: ' + $instruction.operand.DeclaringType.FullName + ' ' +
+        $instruction.operand.MetadataToken.ToString('X8') + ' via ' + $instruction.opcode.Name)
+}
 $skippedCompletionDetour = $false
 try
 {
     try { [void]$patchMethod22.Invoke($completionHarmony, @($pathComplete, $null, $null, $completionHarmonyMethod)) }
     catch
     {
+        $direct = $_.Exception
+        while ($direct.InnerException) { $direct = $direct.InnerException }
+        Write-Host ('INFO completion direct patch refused detached: ' + $direct.GetType().FullName + ': ' + $direct.Message)
         if (-not ('KmcForcedPathBoundary' -as [type])) { Add-Type -TypeDefinition 'public static class KmcForcedPathBoundary { public static System.Reflection.MethodBase Target; public static int Skipped; public static bool SkipDetour(System.Reflection.MethodBase method) { if (Target == null || method != Target) return true; Skipped++; return false; } }' }
         [KmcForcedPathBoundary]::Target = $pathComplete
         [KmcForcedPathBoundary]::Skipped = 0
@@ -535,11 +545,16 @@ try
 }
 finally
 {
-    $hiType22.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($completionHarmony, @($completionId))
-    $owners = $hiType22.GetMethod('GetPatchInfo').Invoke($completionHarmony, @($pathComplete))
-    $hiType22.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($completionBoundary, @($completionBoundaryId))
-    if ('KmcForcedPathBoundary' -as [type]) { [KmcForcedPathBoundary]::Target = $null }
+    try { $hiType22.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($completionHarmony, @($completionId)) }
+    finally
+    {
+        $hiType22.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($completionBoundary, @($completionBoundaryId))
+        if ('KmcForcedPathBoundary' -as [type]) { [KmcForcedPathBoundary]::Target = $null }
+    }
 }
+# The Harmony12 converter throws when the underlying Harmony patch table has no entry.
+$getPatchInfo = $harmonyLib22.GetType('HarmonyLib.Harmony', $true).GetMethod('GetPatchInfo', [Reflection.BindingFlags]'Static,Public')
+$owners = $getPatchInfo.Invoke($null, @($pathComplete))
 $before = $patchMethodsType.GetMethod('CaptureCarrierPathCompletion', $any)
 $installed = $patchMethodsType.GetMethod('ObserveCarrierPathInstallation', $any)
 $finish = $patchMethodsType.GetMethod('FinishCarrierPathCompletion', $any)
@@ -562,7 +577,8 @@ foreach ($original in $originalCompletion)
         $original.blocks.Count -eq $patchedCompletion[$at].blocks.Count
     if ($original.operand -is [Reflection.MemberInfo]) { $shape = $shape -and $patchedCompletion[$at].operand -eq $original.operand }
     $at++
-    if ($original.operand -eq $setPath)
+    if ($original.operand -is [Reflection.MethodInfo] -and $original.operand.Module -eq $setPath.Module -and
+        $original.operand.MetadataToken -eq $setPath.MetadataToken)
     {
         $shape = $shape -and $patchedCompletion[$at].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_0 -and
             $patchedCompletion[$at+1].opcode -eq [Reflection.Emit.OpCodes]::Ldloc -and
