@@ -2,7 +2,7 @@
 
 Scoped, read-only excerpt of `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/TRANSITION-LEDGER.jsonl`, the
 append-only, hash-chained operator ledger the owner asked for (each entry carries the SHA-256 of the previous line in
-`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-28T17:46:29+00:00.
+`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-29T01:00:37+00:00.
 
 ```json
 {"authority": "owner instruction 2026-11-26e", "budget": "210 minutes unchanged, no new minutes", "caps": {"PR-1": 15, "PR-2": 3, "PR-3": 5, "PR-4": 8, "PR-5": "9 after round-7 settlement", "PR-6": 2}, "exceptions": "one owner resume of PR-4's R4-F3 no-progress stop within cap 8; one ordinary resume to settle Bite round 7; one owner resume of an R4-F2 no-progress stop after settlement, cap 9", "file": "owner-continuations/owner-continuation-2026-11-26e-continuation.md", "kind": "owner_instruction", "prev_sha256": "6bc4aaa433798efb37014d888d7ae61d4e99be42aee3f96a80b2e03c7e6d122d", "program_ceilings": "42 child / 49 lifetime (including 7 on PR #64)", "seq": 100, "sha256": "e16e9b72bfe4588e59c6b0f3f628b0528a3d1c48e744b4dced67da5252b0354b", "utc": "2026-11-27T01:47:39+00:00"}
@@ -448,6 +448,41 @@ SHA-256 `6558a032fdaa0dae3c0331735b414351a9a47fec1eaecf3dc8a9c3de40b4b84d`
 {"authority": "owner instruction 2026-11-28c (cap 23, the last authorized PR-2 review)", "candidate": "the records commit regenerating PR-2-ledger-excerpt.md with this entry (source: carrier 91e03a2f; step 38c4109d; readers 96a6c3dd; merges ff511830, 5cc83bf8, a38c54c5; R22-F7 37be3f8b; note section 21)", "checks": "carrier harness 598/0, native 87/0, lifecycle 113/0, build OK; step harness 600/0, native 87/0, build OK; readers producer child 102/0, Manual seed 70/0, Manual-derived 118/0, ordinary save descriptor 87/0, Medium acquisition 55/0, Manual-derived source 30/0; lead combined harness on 5cc83bf8 587/0", "executions": "product child 66 -> 67 of 71; lifetime 73 -> 74 of 78; combined 81 -> 82 of 86", "kind": "pre_review_check", "note": "readers developer exceeded its metered target (about 7.5 min)", "pr": "PR-2", "prev_sha256": "6558a032fdaa0dae3c0331735b414351a9a47fec1eaecf3dc8a9c3de40b4b84d", "seq": 266, "utc": "2026-11-28T17:46:29+00:00"}
 ```
 SHA-256 `dfc060dd7881df8e0f5ea4666b17e6351355927acb91e8fcc13e3b877f76f6ea`
+
+```json
+{"budget": "budget mounted-alpha2-melee-pose-20261124: spent 509.02 of 540 min; remaining 30.98 min; entries 995 (running 0, interrupted 0, unreconciled 0)", "candidate": "ebd4913d249e7eb035614a06a751fe6bd5739668", "dll_mvid": "d02ec0c3-8831-48e6-92d2-1f0b3555dd05", "dll_sha256": "9a2c846697819543840e8cb0c93bbdad43f885505ca3dce259963ba3c72f7902", "kind": "gate", "log_sha256": "0695acc4f75975be80c47db6706dd2c965847fd8dc65b5b0437744aa3e48e74d", "pr": "PR-2", "prev_sha256": "dfc060dd7881df8e0f5ea4666b17e6351355927acb91e8fcc13e3b877f76f6ea", "receipt": "gate-focused-ebd4913d249e-d43d449b6c4-a2f4999e993-20261128T174907063687Z.log", "result": "pass, 155.9 s, worktree unchanged, 21 of 21 children", "seq": 267, "utc": "2026-11-28T17:49:18+00:00"}
+```
+SHA-256 `f8c608c961e994a54691a35cf483e48f6aae6cd82eeddd7821fe8706c283186c`
+
+```json
+{"candidate": "ebd4913d249e7eb035614a06a751fe6bd5739668", "comment": "issuecomment-7243503452", "controller_status": "BLOCKED: review-round cap reached for final (23/23); findings preserved for an owner-authorized extension", "decision": "changes_required", "disposition": "genuine new controller stop preserved (owner instruction 2026-11-28c section 10: no extension of an exhausted allowance); no resume; counters untouched; PR-2 not finalized; PR-6 not enrolled", "envelope_sha256": "9ca719ef915d17a851cfbfa4828907dbe196b8c3ba99aeca188ea7827a9af863", "executions": "PR-2 23 of 23; product child 67 of 71; lifetime 74 of 78; infrastructure 8 of 8; combined 82 of 86", "kind": "child_stop", "new": ["R23-F1 P2 component equality rejects an exactly collinear diagonal step", "R23-F2 P2 an older completion clears a newer pending request", "R23-F3 P2 Manual-derived outputs from an assisted source skip their own DLL check"], "pr": "PR-2", "prev_sha256": "f8c608c961e994a54691a35cf483e48f6aae6cd82eeddd7821fe8706c283186c", "rejected": ["R22-F1 (evidence gap: the exception control lacks a prior pending PathTo)", "R22-F2 (downward scan uses settlement alone; an aligned middle waypoint is discarded)", "R22-F5 (result validators and source qualification still call the readers without the package artifact)"], "round": 23, "seq": 268, "utc": "2026-11-28T18:04:56+00:00", "verified": ["R22-F3", "R22-F4", "R22-F6", "R22-F7"]}
+```
+SHA-256 `ccba64dd99491e4f9eb191018a9e746d17c118797ea713e9df9972dcc9634139`
+
+```json
+{"authority": "owner instruction 2026-11-28d (follows FINAL-HANDOFF-2026-11-28c)", "budget": "540 -> 585 (shared, same budget id)", "ceilings": "73 child / 80 lifetime / 8 infrastructure / 88 combined", "file": "owner-continuations/owner-continuation-2026-11-28d-continuation.md", "file_sha256": "f0f72b6f98cb9426fa6e1d5f86ed50fa5334e56de091a4b5dd0fe1e29cd2f894", "kind": "owner_instruction", "pr2": "supported resume of the round-23 cap stop on kmc-codex-mmr-tb-approach-20261126213805-50cc (candidate ebd4913d); total cap 25; six findings R22-F1, R22-F2, R22-F5, R23-F1, R23-F2, R23-F3 in one coordinated correction; one narrow resume of a round-24 no-progress stop caused solely by R22-F1/F2/F5, within cap 25", "prev_sha256": "8350f366d03146ea4e2b5bd097a81ed75165e6305fa94d432e1d0e5681cf230b", "seq": 270, "utc": "2026-11-28T20:32:10+00:00"}
+```
+SHA-256 `b295d3f3b7057c63c48bbb1e906d49c5cb313566000f066dadb582360aed1c26`
+
+```json
+{"after": "ACTIVE, develop, 23 of 25; findings preserved", "authority": "owner instruction 2026-11-28d section 2", "before": "BLOCKED review-round cap 23 of 23 on ebd4913d", "enrollment": "kmc-codex-mmr-tb-approach-20261126213805-50cc", "kind": "resume", "operation": "agent_review.py resume --max-rounds 25 --reason ... (foreground)", "pr": "PR-2", "prev_sha256": "b295d3f3b7057c63c48bbb1e906d49c5cb313566000f066dadb582360aed1c26", "records": "owner-continuations/pre-resume-pr2-28d-status.json, resume-pr2-28d-output.txt, post-resume-pr2-28d-status.json", "seq": 271, "utc": "2026-11-28T20:32:32+00:00"}
+```
+SHA-256 `5d85e856dd78ec7bec8bdc843986a980d3e216137f7e6edd4260578d1c8ad062`
+
+```json
+{"after": "spent 509.08 of 585; remaining 75.92", "authority": "owner instruction 2026-11-28d section 2", "budget": "mounted-alpha2-melee-pose-20261124", "entries": 996, "from_minutes": 540, "kind": "budget_adjustment", "mechanism": "Update-KmcWorkflowBudgetRecord (locked) with allowanceAdjustments entry", "prev_sha256": "5d85e856dd78ec7bec8bdc843986a980d3e216137f7e6edd4260578d1c8ad062", "seq": 272, "spent_before": 509.08, "to_minutes": 585, "utc": "2026-11-28T20:32:33+00:00"}
+```
+SHA-256 `28698410289c30cdba9cfd2976dfbb16c62b2ce8ecf542ef63e541f29dc3f339`
+
+```json
+{"authority": "owner instruction 2026-11-28d section 1", "kind": "checkpoint_verification", "prev_sha256": "28698410289c30cdba9cfd2976dfbb16c62b2ce8ecf542ef63e541f29dc3f339", "result": " ok:aa15e1f2 ok:8bfe701d ok:d615d1d5 ok:1253836a (each A descends from its full H with an empty src diff and is its branch head on origin after fetch); transport repair and Bite-only activation unchanged", "seq": 273, "utc": "2026-11-28T20:32:33+00:00"}
+```
+SHA-256 `0e234da9c94b96341e4876731561e817982c55ba8842c062def23266555f6b84`
+
+```json
+{"authority": "owner instruction 2026-11-28d (cap 25)", "candidate": "the records commit regenerating PR-2-ledger-excerpt.md with this entry (source: carrier 7c13738f; readers 52e88b97, c0d4465f; step 64032095; merges e3b7706a, 462b41a4, 934534ab (harness conflict resolved); note section 22)", "checks": "carrier harness 604/0, native 87/0, lifecycle 114/0, build OK; step harness 608/0, native 91/0, build OK; readers producer child 142/0, Manual seed 70/0, Manual-derived 118/0, ordinary save descriptor 87/0, Medium acquisition 55/0, Manual-derived source 30/0, acquired-Manual source 30/0, cumulative source 41/0, Cumulative evidence 87/0, Medium continuation 14/0; lead combined harness on 934534ab 595/0", "executions": "product child 67 -> 68 of 73; lifetime 74 -> 75 of 80; combined 82 -> 83 of 88", "failing_disclosed": "three Manual wiring suites ($f2Upgrade, reproduced on base ebd4913d readers); Test-Chunk7OwnedPairsSource 4 failures (reproduced on base; from PR-2 round-16 3f8290eb; open); sixth-hire and owner-seed source suites unavailable", "kind": "pre_review_check", "owner_decision": "R22-F2: owner chose to match the installed engine (AskUserQuestion during round 24): model corrected to the installed TickMovement rule; required case 1 shown unreachable in both installed configurations", "pr": "PR-2", "prev_sha256": "0e234da9c94b96341e4876731561e817982c55ba8842c062def23266555f6b84", "seq": 274, "utc": "2026-11-29T01:00:37+00:00"}
+```
+SHA-256 `22f30cb0b47e0d0af07bff4a2ab297240947aa9ad33da712f0985ba15525655b`
 
 Reconciliation (PR #70 review R1-F11): the original round-1 pre-review record exists. Seq 110 (2026-11-27T02:40:02Z) was
 written before the review request, and its budget figure was corrected by seq 111. It was not committed into the round-1
