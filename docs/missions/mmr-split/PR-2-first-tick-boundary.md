@@ -1838,3 +1838,24 @@ receipt and exact DLL identity are recorded after the candidate is built. Earlie
 
 The connected harness substitutes the native engine body and spending model. The standalone evidence checks use generated artifacts.
 N02, N03, native startup, gameplay, save/load and rollback still require the owner's integrated playtest. No game was launched.
+
+### 24.1 Final local checkpoint
+
+The first aggregate Fast run on `c4d46382` passed 22 of 23 focused children. Its installed-contract child exposed the native
+`callvirt` operand `UnitMovementAgentBase.set_Path` (060018E8), which dispatches to `UnitMovementAgent.set_Path` (06001894).
+Source commit `86f4b8b0` pins the base operand by module and token while preserving that call and the native exception region.
+The detached test checks Harmony12 emission and patch cleanup. Unity's ECall prevents a live detour in the detached host, so
+the test substitutes only the detour for this method and verifies the actual transpiler's output and native instructions.
+
+The rebuilt Release DLL passed the installed contract **94/0**, connected carrier harness **606/0** (**621/0** with linked
+controls), lifecycle **114/0**, and producer observations **173/0**. The earlier aggregate log retains Small Manual wiring
+**23/0**, owned-pair source **337/0**, and the original failed contract verdict. The amended installed-contract check passed
+separately on the rebuilt DLL. Exact commands, durations, log digests, the owned-pair receipt, and the rebuilt DLL identity are
+in the lab's `decomposition/pr2/round26-local-self-review.json`. The named baseline failures and unavailable suites in the
+previous handoff remain outside these results.
+
+The controller returned `verify refused: the caller is not the enrolled foreground Claude session` before issuing a receipt.
+That session owns the guarded push, focused gate and formal round-26 submission. It should cite the selected owner amendment
+and this self-review when attaching the controller receipt, then assess the structured verdict for substantive progress
+before another iteration. The local correction has used zero formal review rounds. Gameplay and save/load observations
+remain pending for the owner's integrated playtest.
