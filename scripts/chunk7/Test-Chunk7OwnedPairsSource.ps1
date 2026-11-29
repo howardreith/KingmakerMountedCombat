@@ -506,7 +506,7 @@ function New-CurrentSource([string]$Case){
  else{$pr.persistenceLoad.sha256='1'*64;$pr|Add-Member schema2DerivationSha256 ('a'*64)}
  $name=if($historical-ceq'owned-schema1-resave-manual'){'KMC_C7_SCHEMA1'}else{'KMC_C7_SCHEMA2'};$leaf='Manual_305_'+$name+'.zks'
  $graph=[pscustomobject]@{SchemaVersion=3;AreaId=$original.descriptor.area;syntheticSourceOnly=$true}
- $artifact=[pscustomobject]@{runId=$pr.runId;status='PASS';observations=[pscustomobject]@{checkpoint=$historical;cold=$true;processId=700;ownedOutputAdmission=[pscustomobject]@{number=305;leaf=$leaf};nativeWrite=[pscustomobject]@{path='';nativeName=$name;nativeType='Manual';sourceSchema=3;sha256='';length=0;archive=$graph}}}
+ $artifact=[pscustomobject]@{runId=$pr.runId;status='PASS';observations=[pscustomobject]@{checkpoint=$historical;cold=$true;processId=700;nativeSchema=[int]$graph.SchemaVersion;ownedOutputAdmission=[pscustomobject]@{number=305;leaf=$leaf};nativeWrite=[pscustomobject]@{path='';nativeName=$name;nativeType='Manual';sourceSchema=3;sha256='';length=0;archive=$graph}}}
  $set=Add-Set $pr $artifact 'chunk7-persistence-evidence.json' ('4'*64) $pr.persistenceLoad.sha256 $historical
  $saveDir=Join-Path $set.profile 'Saved Games';[void][IO.Directory]::CreateDirectory($saveDir);$path=Join-Path $saveDir $leaf
  Add-Type -AssemblyName System.IO.Compression

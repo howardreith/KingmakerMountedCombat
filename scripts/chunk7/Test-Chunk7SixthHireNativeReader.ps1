@@ -11,7 +11,7 @@ $request=Read-KmcJson $paths[0];$artifact=Read-KmcJson $paths[1];$original=Read-
 Assert-KmcBootstrapInventoryString $original.status 'FAIL'
 Assert-KmcAssistedArray $original.errors 1 1 'preserved batch184 original outer failure'
 Assert-KmcBootstrapInventoryString $original.errors[0] 'Ordinary native counter is missing, mistyped or out of range.'
-Assert-KmcChunk7ManualDerivedEvidence $request $artifact $source
+Assert-KmcChunk7ManualDerivedEvidence $request $artifact $source 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @('93a12a80-8ea4-43c3-bb38-3983c609d1a2') 'pinned sixth-hire producer')
 $pass=1
 function Clone($value){ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $value -Depth 100)}
 foreach($mutation in @('native price replaced','source price replaced','captured price replaced','capture removed','paid money changed','extra native spend','lost remote','sixth Horse replaced')){
@@ -26,7 +26,7 @@ foreach($mutation in @('native price replaced','source price replaced','captured
   'lost remote'{$o.savedSixthRoster.remoteCompanionIds=@()}
   'sixth Horse replaced'{$o.field.petId=$o.field.actorId}
  }
- $refused=$false;try{Assert-KmcChunk7ManualDerivedEvidence $q $wrong $source}catch{$refused=$true}
+ $refused=$false;try{Assert-KmcChunk7ManualDerivedEvidence $q $wrong $source 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @('93a12a80-8ea4-43c3-bb38-3983c609d1a2') 'pinned sixth-hire producer')}catch{$refused=$true}
  if(-not$refused){throw ('Sixth native reader admitted '+$mutation)};$pass++
 }
 foreach($path in $pins.Keys){if((Get-KmcSha256 $path)-cne$pins[$path]){throw 'Read-only sixth-hire regression changed original evidence.'}}
