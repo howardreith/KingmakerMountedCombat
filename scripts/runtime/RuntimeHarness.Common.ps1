@@ -161,6 +161,19 @@ function Get-KmcF11MonoPath {
     return Join-Path ([string]$Intake.requestedLayout.kingmakerInstallDir) 'MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'
 }
 
+# The F11 launcher's selection and first read of the reviewed helper and the installed Mono, under its acquired
+# reservation: the Mono is selected from the intake, its surface checked, then every existing ancestor and the leaf of
+# both files link-checked before either is hashed. Returns the selected Mono path the request records.
+function Assert-KmcF11InstalledInputs {
+    param([Parameter(Mandatory = $true)]$Intake, [Parameter(Mandatory = $true)][string]$HelperSourcePath, [Parameter(Mandatory = $true)][string]$HelperSha256, [Parameter(Mandatory = $true)][string]$MonoSha256)
+    $monoPath = Get-KmcF11MonoPath $Intake
+    Assert-KmcReservationCoversSurface -Path @($monoPath)
+    if (-not (Test-Path -LiteralPath $HelperSourcePath -PathType Leaf) -or -not (Test-Path -LiteralPath $monoPath -PathType Leaf)) { throw 'The reviewed F11 helper or exact installed Mono is absent.' }
+    Assert-KmcOwnedReadInputs @($HelperSourcePath, $monoPath)
+    if ((Get-KmcSha256 $HelperSourcePath) -cne $HelperSha256 -or (Get-KmcSha256 $monoPath) -cne $MonoSha256) { throw 'The reviewed F11 helper or installed Mono bytes differ.' }
+    return $monoPath
+}
+
 function Get-KmcBytesSha256 {
     param([Parameter(Mandatory = $true)][AllowEmptyCollection()][byte[]]$Bytes)
     $algorithm = [Security.Cryptography.SHA256]::Create()
@@ -3929,7 +3942,15 @@ function Get-KmcRunObligationGap {
     $readJournal = {
         param([string]$Path)
         if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return 'missing' }
-        try { $value = Read-KmcJson $Path } catch { return 'unreadable' }
+        # Each terminal record is captured once (a plain file): duplicate or case-ambiguous members refuse before any
+        # parsed value is interpreted.
+        $value = $null
+        try {
+            Assert-KmcRecoveryLeafNoLinks $Path 'terminal record'
+            $text = [Text.UTF8Encoding]::new($false, $true).GetString([IO.File]::ReadAllBytes($Path))
+        } catch { return 'unreadable' }
+        try { Assert-KmcJsonObjectMembersUnique -Json $text -Description 'terminal record' } catch { return 'ambiguous (duplicate or case-ambiguous members)' }
+        try { $value = $text | ConvertFrom-Json } catch { return 'unreadable' }
         if ($value -isnot [pscustomobject]) { return 'unreadable' }
         $fields = @($value.PSObject.Properties.Name)
         foreach ($field in @('runId','token')) { if ($fields -cnotcontains $field -or $value.$field -isnot [string]) { return 'unbound' } }

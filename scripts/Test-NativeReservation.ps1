@@ -1576,7 +1576,8 @@ try {
             @('unequal recovered Working hashes', 'its recovered Working is not the qualified identity', { $v = & $genuineFixture; $v.expectedWorkingSha256 = ('9' * 64); Write-KmcJsonAtomic $fixture $v }),
             @('an invalid fixture length', 'unexpectedLength is invalid', { $v = & $genuineFixture; $v.unexpectedLength = 'ten'; Write-KmcJsonAtomic $fixture $v }),
             @('an invalid restoration digest', 'restoredInventoryDigest is invalid', { $v = & $genuineSave; $v.restoredInventoryDigest = 'not-a-digest'; Write-KmcJsonAtomic $save $v }),
-            @('an invalid restoration length', 'workingLength is invalid', { $v = & $genuineSave; $v.workingLength = -1; $v.backupLength = -1; Write-KmcJsonAtomic $save $v })
+            @('an invalid restoration length', 'workingLength is invalid', { $v = & $genuineSave; $v.workingLength = -1; $v.backupLength = -1; Write-KmcJsonAtomic $save $v }),
+            @('conflicting phase members', 'fixture-recovery: its terminal record is ambiguous', { $text = ((& $genuineFixture) | ConvertTo-Json -Depth 5); [IO.File]::WriteAllText($fixture, $text.Replace('"phase":', '"Phase":  "prepared",' + "`n" + '    "phase":')) })
         )
         foreach ($variant in $variants) {
             Write-KmcJsonAtomic $fixture (& $genuineFixture); Write-KmcJsonAtomic $save (& $genuineSave)
@@ -1734,7 +1735,9 @@ try {
             [IO.File]::WriteAllText($requestPath, $rewritten)
             Assert-That ((& $listing) -ceq $before -and (Get-Sha $convention.RecordPath) -ceq $leaseBefore) 'a refused request changed the evidence directory, the observation or the peer lease'
         }
-        finally { Close-KmcRuntimeLock $peer }
+        finally { Close-KmcRuntimeLock $peer; $release.lease.Dispose() }
+        Remove-Item -LiteralPath $release.lease.Path -Force
+        Assert-That (-not (Test-Path -LiteralPath $release.lease.Path)) 'the disposable input stayed open after the case'
         $requestText = Get-Text 'runtime\Test-RuntimeRequest.ps1'
         Assert-That ($requestText.IndexOf('Publish-KmcF11Observation $f11Pending') -gt $requestText.IndexOf("throw 'Runtime request does not match the clean package manifest.'")) 'the observation is published before the request and manifest checks'
     }
@@ -1745,12 +1748,43 @@ try {
         Assert-That ((Get-KmcF11MonoPath $intake) -ceq (Join-Path $case 'install\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll')) 'the Mono selection does not follow the intake'
         $launcher = Get-Text 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
         Assert-That ($launcher.Contains('$f11MonoPath=Get-KmcF11MonoPath $intake') -and -not $launcher.Contains("`$f11MonoPath='C:\")) 'the launcher does not select its Mono through the intake'
-        $surface = $launcher.IndexOf('Assert-KmcReservationCoversSurface -Path @($f11MonoPath)'); $first = $launcher.IndexOf('Test-Path -LiteralPath $f11MonoPath')
-        Assert-That ($surface -gt 0 -and $surface -lt $first -and $launcher.IndexOf('$f11MonoPath') -lt $surface) 'the launcher touches Mono before its reservation surface check'
+        # The launcher's first Mono access is the shared routine, which checks the surface, then links, then hashes.
+        $common = Get-Text 'runtime\RuntimeHarness.Common.ps1'
+        $routine = $common.Substring($common.IndexOf('function Assert-KmcF11InstalledInputs {'))
+        $surface = $routine.IndexOf('Assert-KmcReservationCoversSurface -Path @($monoPath)'); $exists = $routine.IndexOf('Test-Path -LiteralPath $monoPath'); $links = $routine.IndexOf('Assert-KmcOwnedReadInputs @($HelperSourcePath, $monoPath)'); $hash = $routine.IndexOf('Get-KmcSha256 $monoPath')
+        Assert-That ($surface -gt 0 -and $surface -lt $exists -and $exists -lt $links -and $links -lt $hash -and $launcher.IndexOf('Test-Path -LiteralPath $f11MonoPath') -lt 0) 'the launcher touches Mono before its reservation surface and link checks'
         Assert-That ($launcher.Contains("`$f11MonoSha='9dde653c0eda16e02441437e64faa058cda6c5c8c82a193b17895249b2099534'")) 'the reviewed Mono digest changed'
         Assert-That ((Get-Text 'runtime\Test-RuntimeRequest.ps1').Contains('[string]$MonoPath = (Get-KmcF11MonoPath (Read-KmcJson (Join-Path (Get-KmcLabRoot) ''environment-intake.json'')))')) 'the validator does not select Mono the way the launcher does'
         # Under a private reservation the surface check refuses the desktop installation before any access.
         Assert-Throws { Assert-KmcReservationCoversSurface -Path @((Get-KmcF11MonoPath ([pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = 'C:\Program Files (x86)\Steam\steamapps\common\Pathfinder Kingmaker' } }))) } 'cannot cover the shared surface' 'the desktop installation''s Mono under a private reservation'
+    }
+
+    Invoke-Case 'the launcher''s shared F11 input routine selects the intake''s Mono, link-checks ancestors and leaves before the first content read, and returns the path the request records' {
+        param($case)
+        $install = Get-State $case 'install'; $monoDir = Join-Path $install 'MonoBleedingEdge\EmbedRuntime'; [void][IO.Directory]::CreateDirectory($monoDir)
+        $mono = Join-Path $monoDir 'mono-2.0-bdwgc.dll'; [IO.File]::WriteAllText($mono, 'stand-in mono')
+        $helper = Join-Path (Get-State $case 'analysis') 'KmcF11AllocationProbe.dll'; [IO.File]::WriteAllText($helper, 'stand-in helper')
+        $helperSha = Get-KmcSha256 $helper; $monoSha = Get-KmcSha256 $mono
+        $realHash = ${function:Get-KmcSha256}
+        $script:opened = [Collections.Generic.List[string]]::new()
+        function Get-KmcSha256 { param([string]$Path) $script:opened.Add([IO.Path]::GetFullPath($Path)); & $realHash $Path }
+        $intake = [pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = $install } }
+        $selected = Assert-KmcF11InstalledInputs -Intake $intake -HelperSourcePath $helper -HelperSha256 $helperSha -MonoSha256 $monoSha
+        Assert-That ($selected -ceq $mono -and $script:opened.Count -eq 2 -and $script:opened[1] -ceq $mono) ('the routine did not select and read the intake''s Mono: ' + ($script:opened -join ', '))
+        Assert-That (@($script:opened | Where-Object { $_ -like 'C:\Program Files*' }).Count -eq 0) 'the desktop installation was read'
+        # The request records exactly the routine's selection; the validator selects the same path from the same intake.
+        $launcher = Get-Text 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
+        Assert-That ($launcher.Contains('$f11MonoPath=Assert-KmcF11InstalledInputs -Intake $intake -HelperSourcePath $f11SourcePath -HelperSha256 $f11HelperSha -MonoSha256 $f11MonoSha') -and $launcher.Contains('loadedMonoPath=$f11MonoPath')) 'the launcher does not record the shared routine''s selection'
+        Assert-That ((Get-KmcF11MonoPath $intake) -ceq $selected) 'the validator''s selection differs from the launcher''s'
+        # A redirected ancestor and a linked leaf are refused before either target is hashed.
+        $script:opened.Clear()
+        $redirect = Join-Path $case 'redirected-install'; [void](New-Item -ItemType Junction -Path $redirect -Target $install)
+        try { Assert-Throws { [void](Assert-KmcF11InstalledInputs -Intake ([pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = $redirect } }) -HelperSourcePath $helper -HelperSha256 $helperSha -MonoSha256 $monoSha) } 'reparse' 'a Mono reached through a redirected ancestor' }
+        finally { [IO.Directory]::Delete($redirect) }
+        $linkedInstall = Get-State $case 'linked-install'; $linkedDir = Join-Path $linkedInstall 'MonoBleedingEdge\EmbedRuntime'; [void][IO.Directory]::CreateDirectory($linkedDir)
+        [void](New-Item -ItemType HardLink -Path (Join-Path $linkedDir 'mono-2.0-bdwgc.dll') -Target $mono)
+        Assert-Throws { [void](Assert-KmcF11InstalledInputs -Intake ([pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = $linkedInstall } }) -HelperSourcePath $helper -HelperSha256 $helperSha -MonoSha256 $monoSha) } 'hard' 'a hard-linked Mono leaf'
+        Assert-That ($script:opened.Count -eq 0) ('a linked target was hashed: ' + ($script:opened -join ', '))
     }
 
     Invoke-Case 'entrypoints keep the reservation boundaries: launcher admission, cleanup and verified close; ownership before shared moves' {

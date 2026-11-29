@@ -466,16 +466,8 @@ $f11HelperSha='fd7454205bc1b9be2e777f470b40559ed86c7c903dc9a338bd9cda41fab3c13d'
 # The configured installation's Mono, selected exactly as the request validator selects it.
 $f11MonoPath=Get-KmcF11MonoPath $intake
 $f11MonoSha='9dde653c0eda16e02441437e64faa058cda6c5c8c82a193b17895249b2099534'
-if($F11NativeAllocationProbe){
-    Assert-KmcReservationCoversSurface -Path @($f11MonoPath)
-    if(-not(Test-Path -LiteralPath $f11SourcePath -PathType Leaf)-or-not(Test-Path -LiteralPath $f11MonoPath -PathType Leaf)){
-        throw 'The reviewed F11 helper or exact installed Mono is absent.'
-    }
-    Assert-KmcNotReparsePoint $f11SourcePath 'F11 helper source'; Assert-KmcNotHardLink $f11SourcePath 'F11 helper source'
-    if((Get-KmcSha256 $f11SourcePath)-cne$f11HelperSha-or(Get-KmcSha256 $f11MonoPath)-cne$f11MonoSha){
-        throw 'The reviewed F11 helper or installed Mono bytes differ.'
-    }
-}
+# Under the acquired reservation: surface, ancestor and leaf link checks before the first content read (shared routine).
+if($F11NativeAllocationProbe){$f11MonoPath=Assert-KmcF11InstalledInputs -Intake $intake -HelperSourcePath $f11SourcePath -HelperSha256 $f11HelperSha -MonoSha256 $f11MonoSha}
 $liveMods=[string]$intake.requestedLayout.kingmakerModsRoot
 $saveRoot=[string]$intake.requestedLayout.kingmakerSaveRoot
 $gameExecutable=Join-Path ([string]$intake.requestedLayout.kingmakerInstallDir) 'Kingmaker.exe'
