@@ -19,8 +19,13 @@ namespace KingmakerMountedCombat.Domain
         public bool Readable;
         public float HeadingX, HeadingZ, CombatAngularSpeed, AgentSpeed;
         public bool FollowPrecomputedPath, ForceMode, InCombat;
+        // PR-2 round 24 (R22-F2, R23-F1): the installed direction-rule facts of the same tick (UnitMovementAgent.TickMovement): m_FirstTick (set by
+        // OnPathComplete, cleared by the first tick that passes the early returns), m_Velocity.sqrMagnitude and ObstacleAnalyzer.HasNavmeshObstacles.
+        public bool FirstTick, NavmeshObstacles;
+        public float VelocitySqr;
         public override string ToString() => !Readable ? "steering=unreadable" : "steering(heading=(" + HeadingX.ToString("R") + "," + HeadingZ.ToString("R") + ");combatAngular=" +
-            CombatAngularSpeed.ToString("R") + ";agentSpeed=" + AgentSpeed.ToString("R") + ";follow=" + FollowPrecomputedPath + ";force=" + ForceMode + ";combat=" + InCombat + ")";
+            CombatAngularSpeed.ToString("R") + ";agentSpeed=" + AgentSpeed.ToString("R") + ";follow=" + FollowPrecomputedPath + ";force=" + ForceMode + ";combat=" + InCombat +
+            ";firstTick=" + FirstTick + ";velocitySqr=" + VelocitySqr.ToString("R") + ";navmeshObstacles=" + NavmeshObstacles + ")";
     }
 
     public interface IMountedFirstTickGate

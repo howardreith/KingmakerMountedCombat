@@ -457,7 +457,11 @@ namespace KingmakerMountedCombat.Integration
             var toEnd = Kingmaker.Utility.GeometryUtils.MechanicsDistance(position, end);
             var affordableEnd = toEnd <= physicalLeft;
             var angular = steering.CombatAngularSpeed;
-            if (!steering.Readable || !steering.InCombat || float.IsNaN(angular) || float.IsInfinity(angular) || angular < 0f)
+            // Round 24 (R22-F2, R23-F1): the installed direction rule of this tick (PairedAttackClickProbe.RuleOf). A direct tick moves straight
+            // toward the waypoint native selects (no steering, any angular speed); a steering tick needs combat steering with a modelled
+            // angular speed (a readable zero only for an exactly forward-collinear target: TurnEstablished).
+            var rule = PairedAttackClickProbe.RuleOf(steering);
+            if (!steering.Readable || !rule.DirectDirection && (!steering.InCombat || float.IsNaN(angular) || float.IsInfinity(angular) || angular < 0f))
             {
                 detail = ";stepExecutable(toEnd=" + toEnd.ToString("R") + ";physicalLeft=" + physicalLeft.ToString("R") + ";steering-unsupported(readable=" + steering.Readable +
                     ";inCombat=" + steering.InCombat + ";combatAngular=" + angular.ToString("R") + ");tick=0" + (affordableEnd ? ";affordableEnd" : "") + ";result=Unestablished)";
@@ -467,8 +471,8 @@ namespace KingmakerMountedCombat.Integration
             int evaluated;
             var heading = new Vector2(steering.HeadingX, steering.HeadingZ);
             var found = PairedAttackClickProbe.StepExecutableDuration(path, cursor, position, heading, speed, steering.AgentSpeed,
-                angular, steering.FollowPrecomputedPath, physicalLeft, permitted, out selected, out evaluated);
-            var zeroTurn = !(angular > 0f);
+                angular, rule, physicalLeft, permitted, out selected, out evaluated);
+            var zeroTurn = !rule.DirectDirection && !(angular > 0f);
             // Round 23 (R22-F2): the search itself applies the exact-alignment requirement to every zero-angular-speed candidate (ClassifyStep:
             // a non-aligned candidate is TooLong, so a shorter aligned executable duration is kept); the returned tick is re-checked here.
             var aligned = PairedAttackClickProbe.TurnEstablished(selected, heading, angular);
@@ -477,7 +481,7 @@ namespace KingmakerMountedCombat.Integration
             detail = ";stepExecutable(toEnd=" + toEnd.ToString("R") + ";physicalLeft=" + physicalLeft.ToString("R") + ";cursor=" + cursor + ";permitted=" + permitted.ToString("R") +
                 ";tick=" + executable.ToString("R") + ";selected=" + selected + ";settledTravel=" +
                 Kingmaker.Utility.GeometryUtils.MechanicsDistance(position, selected.Stop).ToString("R") + ";evaluated=" + evaluated + (affordableEnd ? ";affordableEnd" : "") +
-                (zeroTurn ? ";zeroCombatAngular(searched=" + found.ToString("R") + ";exactlyAligned=" + aligned + ")" : "") + ";result=" + (established ? "Bounded" : "Unestablished") + ")";
+                ";rule=" + rule + (zeroTurn ? ";zeroCombatAngular(searched=" + found.ToString("R") + ";forwardCollinear=" + aligned + ")" : "") + ";result=" + (established ? "Bounded" : "Unestablished") + ")";
             return established ? StepBound.Bounded : StepBound.Unestablished;
         }
 
@@ -488,11 +492,13 @@ namespace KingmakerMountedCombat.Integration
         // false when any is unreadable (no assumed value).
         internal static MountedSteeringFacts ReadSteeringFacts(Kingmaker.View.UnitMovementAgent agent)
         {
-            Vector2 heading; float combatAngular, agentSpeed; bool follow, forceMode, inCombat;
-            if (agent == null || !MountedAgentSteering.TryReadSteering(agent, out heading, out combatAngular, out agentSpeed, out follow, out forceMode, out inCombat))
+            Vector2 heading; float combatAngular, agentSpeed, velocitySqr; bool follow, forceMode, inCombat, firstTick, obstacles;
+            // Round 24: the direction-rule facts are part of the same single read; unreadable facts leave the tick unreadable.
+            if (agent == null || !MountedAgentSteering.TryReadSteering(agent, out heading, out combatAngular, out agentSpeed, out follow, out forceMode, out inCombat) ||
+                !MountedAgentSteering.TryReadDirectionFacts(agent, out firstTick, out velocitySqr, out obstacles))
                 return new MountedSteeringFacts { Readable = false, HeadingX = float.NaN, HeadingZ = float.NaN, CombatAngularSpeed = float.NaN, AgentSpeed = float.NaN };
             return new MountedSteeringFacts { Readable = true, HeadingX = heading.x, HeadingZ = heading.y, CombatAngularSpeed = combatAngular, AgentSpeed = agentSpeed,
-                FollowPrecomputedPath = follow, ForceMode = forceMode, InCombat = inCombat };
+                FollowPrecomputedPath = follow, ForceMode = forceMode, InCombat = inCombat, FirstTick = firstTick, VelocitySqr = velocitySqr, NavmeshObstacles = obstacles };
         }
 
         // The agent's own speed (MaxSpeed), contained; NaN when unreadable.
