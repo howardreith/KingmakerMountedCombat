@@ -452,20 +452,22 @@ $workflowHeartbeatAt=[DateTime]::UtcNow
 # Lifetime: a terminating error anywhere outside the transaction's own try/finally (an early
 # refusal, a WhatIf failure, the final verdict) still completes this entry and restores the
 # caller's context; the error itself propagates unchanged.
-trap { try{Complete-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission -Status failed}catch{}; break }
+$nativeReservation=$null
+trap { $trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue; Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError; try{Complete-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission -Status failed}catch{}; break }
+# Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md), taken here before the first shared read (installed
+# loader dependencies, protected saves and fixture continuity, live Mods), by native runs and -WhatIf previews alike, so
+# every observation is made under ownership. A native run takes the KMC lock with it and releases it only when the
+# transaction closes restored; a preview or declined run releases it after its last shared read; a refusal before the
+# lock exists releases it through the trap above.
+$actualRunId=if([string]::IsNullOrWhiteSpace($RunId)){[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')+'-'+$Scenario}else{$RunId}
+$nativeReservation=Enter-KmcEntrypointReservation -StateRoot $runtimeState -RunId $actualRunId -Purpose $(if($requestedWhatIf){'runtime-preview'}else{'runtime-scenario'})
 $f11SourcePath='C:\Dev\KingmakerMountedCombatLab\analysis-cache\chunk7-continuation\f11-native-shim-20261021\KmcF11AllocationProbe.dll'
 $f11HelperSha='fd7454205bc1b9be2e777f470b40559ed86c7c903dc9a338bd9cda41fab3c13d'
-$f11MonoPath='C:\Program Files (x86)\Steam\steamapps\common\Pathfinder Kingmaker\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'
+# The configured installation's Mono, selected exactly as the request validator selects it.
+$f11MonoPath=Get-KmcF11MonoPath $intake
 $f11MonoSha='9dde653c0eda16e02441437e64faa058cda6c5c8c82a193b17895249b2099534'
-if($F11NativeAllocationProbe){
-    if(-not(Test-Path -LiteralPath $f11SourcePath -PathType Leaf)-or-not(Test-Path -LiteralPath $f11MonoPath -PathType Leaf)){
-        throw 'The reviewed F11 helper or exact installed Mono is absent.'
-    }
-    Assert-KmcNotReparsePoint $f11SourcePath 'F11 helper source'; Assert-KmcNotHardLink $f11SourcePath 'F11 helper source'
-    if((Get-KmcSha256 $f11SourcePath)-cne$f11HelperSha-or(Get-KmcSha256 $f11MonoPath)-cne$f11MonoSha){
-        throw 'The reviewed F11 helper or installed Mono bytes differ.'
-    }
-}
+# Under the acquired reservation: surface, ancestor and leaf link checks before the first content read (shared routine).
+if($F11NativeAllocationProbe){$f11MonoPath=Assert-KmcF11InstalledInputs -Intake $intake -HelperSourcePath $f11SourcePath -HelperSha256 $f11HelperSha -MonoSha256 $f11MonoSha}
 $liveMods=[string]$intake.requestedLayout.kingmakerModsRoot
 $saveRoot=[string]$intake.requestedLayout.kingmakerSaveRoot
 $gameExecutable=Join-Path ([string]$intake.requestedLayout.kingmakerInstallDir) 'Kingmaker.exe'
@@ -652,10 +654,12 @@ if(-not $PSCmdlet.ShouldProcess('Steam App 640820, exact live Kingmaker Mods, an
     if($BaseGameOnly){Assert-KmcBaseGameDependencyReceipt $baseGameDependencies -VerifyFiles;Write-Host ('Base-game-only KMC staging selected; unchanged installed loader dependency digest: '+$baseGameDependencies.dependencyDigest)}
     if($DevelopmentScopedAudit){
         # Deliberately not the full-proof sentence: no reader may accept it as whole-lab equality.
+        Exit-KmcUnlockedNativeReservation $nativeReservation  # after the last shared read of the preview
         Write-Host ('Runtime WhatIf development-scoped check PASS (scope: development-run-scoped, run '+$RunId+'; NOT a full whole-lab purity proof): runtime-state and the live Mods tree were compared by whole-tree content identity and save metadata was compared; historical archives under runtime-backups, runtime-staging and runtime-evidence were checked only for run-owned paths and new top-level entries, not rehashed.')
         Complete-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission -Status completed
         return
     }
+    Exit-KmcUnlockedNativeReservation $nativeReservation  # after the last shared read of the preview or declined run
     Write-Host 'Runtime WhatIf purity PASS; exact fixture descriptors were validated when required, and no evidence, lock, transaction, Mods, process, game, or save mutation occurred.'
     Complete-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission -Status completed
     return
@@ -663,7 +667,6 @@ if(-not $PSCmdlet.ShouldProcess('Steam App 640820, exact live Kingmaker Mods, an
 $WhatIfPreference=$false
 $ConfirmPreference='None'
 $steamSafety=Assert-KmcSteamSafety $SteamPath -AllowMissingCurrentSessionCloudState:$BootstrapOfflineCloudEvidence
-$actualRunId=if([string]::IsNullOrWhiteSpace($RunId)){[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')+'-'+$Scenario}else{$RunId}
 $evidenceRoot=Assert-KmcChildPath (Join-Path $runtimeEvidence $actualRunId) $runtimeEvidence 'runtime evidence directory'
 if(Test-Path -LiteralPath $evidenceRoot){throw "Runtime evidence ID already exists: $actualRunId"}
 $startedAt=[DateTimeOffset]::UtcNow
@@ -713,7 +716,10 @@ $errors=New-Object 'System.Collections.Generic.List[string]'
 Assert-KmcWorkflowStepAdmission -RepoRoot $repoRoot -Admission $workflowAdmission -StepName ('transaction lock '+$workflowBatchKey)
 New-Item -ItemType Directory -Path $evidenceRoot|Out-Null
 try{
-    $lock=Open-KmcRuntimeLock $runtimeState $actualRunId
+    $lock=Open-KmcRuntimeLock $runtimeState $actualRunId -Reservation $nativeReservation
+    # The run-bound installed loader selection (its intake receipt) is an obligation from here, before the profile snapshot
+    # or any other shared preparation; every recovery verifies it against the installed files independently of Mods.
+    if($BaseGameOnly){Register-KmcRunObligation -Lock $lock -Name 'installed-dependencies' -Evidence $baseGameDependencies}
     try{Update-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission}catch{}
     $request=[ordered]@{
         schemaVersion=$(if($isSaveBacked){2}else{1})
@@ -1191,7 +1197,7 @@ try{
         Write-KmcJsonAtomic (Join-Path $evidenceRoot 'base-game-isolation-admission.json') $admissionReceipt
     }
     Write-KmcJsonAtomic $requestPath $request
-    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeRequest.ps1') -RequestPath $requestPath -PackageManifestPath $packageManifestPath
+    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeRequest.ps1') -RequestPath $requestPath -PackageManifestPath $packageManifestPath -OwnerLock $lock
     # The serialized file is the validated request shape; re-read it so every later reader receives the
     # same object tree the validators checked instead of the ordered dictionary used to build it.
     $request=Read-KmcJson $requestPath
@@ -1237,6 +1243,8 @@ try{
     # restores the staged installation normally; a game or save worker is never interrupted.
     Assert-KmcWorkflowStepAdmission -RepoRoot $repoRoot -Admission $workflowAdmission -StepName ('game launch '+$workflowBatchKey) -EstimatedSeconds $TimeoutSeconds
     $workflowLaunchStarted=[DateTime]::UtcNow
+    # The ownership pair (KMC lock and neutral reservation) immediately before the game starts.
+    [void](Assert-KmcRuntimeLockOwner $lock)
     Invoke-KmcFinalizeF1GameStart -RepoRoot $repoRoot -Admission $workflowAdmission -StartGame {
         [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru)
     }
@@ -1364,7 +1372,7 @@ try{
         }else{
             $candidateHash=Get-KmcSha256 $gameResultPath
             $gameResultHash=$candidateHash
-            & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -RuntimeLoaderProfileId $runtimeLoaderProfile.Id -ExpectedProcessId $process.Id -NotBeforeUtc $startedAt -VerifyLiveWorkingIdentity -ExpectedLiveWorkingPath $lockedWorkingPath
+            & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1') -OwnerLock $lock -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -RuntimeLoaderProfileId $runtimeLoaderProfile.Id -ExpectedProcessId $process.Id -NotBeforeUtc $startedAt -VerifyLiveWorkingIdentity -ExpectedLiveWorkingPath $lockedWorkingPath
         }
         $validatedGameResult=Read-KmcJson $gameResultPath
         $gamePassed=[string]$validatedGameResult.status -ceq 'PASS'
@@ -1678,11 +1686,12 @@ finally{
                 }
             }
             if($Scenario-ceq'finalize-f1-finish'){Restore-KmcF1FinishCreationPreferences -Lock $lock -Snapshot $profileSnapshot -EvidenceRoot $evidenceRoot}
-            Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups -ExpectedCurrentParamsSha256 (Get-KmcSha256 $profileSnapshot.paramsPath) -ExpectedCurrentPrefsSha256 (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs)) -RemovalObserver:$isObserver -BaseGameOnly:$baseGameStaged -Confirm:$false
+            Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups -ExpectedCurrentParamsSha256 (Get-KmcSha256 $profileSnapshot.paramsPath) -ExpectedCurrentPrefsSha256 (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs -Lock $lock)) -RemovalObserver:$isObserver -BaseGameOnly:$baseGameStaged -Confirm:$false
             # Admitted native achievement-cache churn is an expected external
             # change, not restored bytes, so it is recorded rather than implied
             # away by a bare "profile unchanged" result.
-            $profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)
+            $profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot -Lock $lock)
+            Complete-KmcRunObligation -Lock $lock -RunToken ([string]$lock.Token) -Name 'profile' -Evidence 'launcher: startup settings restored and the profile verified unchanged'
         }
         catch{$errors.Add($_.Exception.Message);$saveProtection=$false}
         try{
@@ -1717,9 +1726,17 @@ finally{
     }
     if($null-ne$lock){
         try{
-            if($modsRestored-and$saveProtection-and$processExited){Close-KmcRuntimeLock $lock}else{Abandon-KmcRuntimeLock $lock}
+            # Release follows verification of every shared surface of the transaction, independent of the gameplay
+            # verdict: Mods, saves, profile (inside $saveProtection), the game's exit and, for base-game staging, the
+            # installed loader dependencies. Anything unverified keeps the lock and the reservation for recovery.
+            # The run's obligation state (Get-KmcRunObligationState) must agree: every child it started is closed by durable evidence.
+            $runObligations=$null
+            if($modsRestored-and$saveProtection-and$processExited-and(-not$BaseGameOnly-or$baseGameDependenciesUnchanged)){$runObligations=Get-KmcRunObligationState -StateRoot $runtimeState -RunId $actualRunId -RunToken ([string]$lock.Token) -BackupRoot $runtimeBackups}
+            if($null-ne$runObligations-and$runObligations.Closed){Close-KmcRuntimeLock $lock}
+            else{if($null-ne$runObligations){$errors.Add('Open run obligations keep the lock and the reservation: '+($runObligations.Open -join '; '))};Abandon-KmcRuntimeLock $lock}
         }catch{$errors.Add('Runtime lock finalization failed: '+$_.Exception.Message)}
     }
+    elseif($null-ne$nativeReservation){try{Exit-KmcUnlockedNativeReservation $nativeReservation}catch{$errors.Add('Reservation release after the final shared reads failed: '+$_.Exception.Message)}}
     if($BaseGameOnly){
         try{$isolationResult=[ordered]@{
             schemaVersion=1;runId=$actualRunId;stagingMode=$(if($isNormalPlayer){'base-game-only-kmc-observer'}else{'base-game-only-kmc'});dependencyDigest=[string]$baseGameDependencies.dependencyDigest;
@@ -1800,7 +1817,7 @@ if($isManualReview){
     Write-Host "Manual review session safely restored; visual acceptance remains PENDING: $finalResultPath"
 }
 else{
-    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath
+    & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath -UseRunBoundObservation -ObservationToken $(if($null-ne$lock){[string]$lock.Token}else{''})
     if((Read-KmcJson $finalResultPath).status-cne'PASS'){throw "Runtime scenario failed. Evidence: $finalResultPath"}
     Write-Host "Runtime scenario PASS: $finalResultPath"
 }

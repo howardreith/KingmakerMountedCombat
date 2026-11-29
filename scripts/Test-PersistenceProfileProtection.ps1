@@ -5,6 +5,9 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'runtime/PersistenceProfileProtection.ps1')
 $root=Assert-KmcChildPath (Join-Path (Get-KmcRepositoryRoot) ('obj/profile-protection-tests/'+[Guid]::NewGuid().ToString('N'))) (Join-Path (Get-KmcRepositoryRoot) 'obj') 'profile test'
+# Locks opened by these tests take a private Kingmaker native-test reservation, never the machine-wide one.
+$reservationPrevious=Use-KmcTestReservationConvention $root
+trap{Restore-KmcTestReservationConvention $reservationPrevious;break}
 $profile=Join-Path $root 'profile'
 $game=Join-Path $root 'game'
 $state=Join-Path $root 'state'
@@ -332,22 +335,86 @@ try{
     }
     # b210 c3: post-transaction profile recovery admits only a completed transaction recovery for the run's own token, with
     # no lock held and no prior receipt; the restore then binds the snapshot to that token under a fresh profile-recovery lock.
+    # These post-transaction cases open their own transactions while the outer test lock stays held: they model an
+    # independent run, so they use a separate private reservation (the outer lock releases to its own).
+    [void](Use-KmcTestReservationConvention (Join-Path $root 'pt-reservation'))
     $ptRun='post-transaction-test';$ptToken=('ab'*32);$ptState=Join-Path $root 'pt-state';$ptEvidence=Join-Path $root 'pt-evidence'
     foreach($dir in @((Join-Path $ptState 'run-transactions'),(Join-Path $ptState 'transactions'),(Join-Path $ptState 'save-transactions'),(Join-Path $ptEvidence $ptRun))){[void][IO.Directory]::CreateDirectory($dir)}
     $ptSnapshot=[pscustomobject]@{runId=$ptRun;token=$ptToken}
+    # The child records follow their writers' full contracts (Assert-KmcModsTransactionStateShape and
+    # Assert-KmcRestoredSaveTransactionRecord); a case varies only their run, token and phase.
     $writeState={param($combined,$mods,$save)
         $utf8=[Text.UTF8Encoding]::new($false)
+        $modsRecord=[ordered]@{schemaVersion=2;runId=$mods.runId;token=$mods.token;phase=$mods.phase;preparedAtUtc='2026-10-25T21:51:00Z';liveModsRoot='C:\Mods';originalBackup='C:\b';stagedReady='C:\r';stagedAfter='C:\a';frozenPackage='C:\p.zip';packageSha256=('9'*64)
+            beforeDigest=('0'*64);beforeFileCount=1;beforeDirectoryCount=1;beforeTotalBytes=1;stagedDigest=('8'*64);stagedFileCount=1;stagedDirectoryCount=1;stagedTotalBytes=1;restoredAtUtc='2026-10-25T21:59:57Z';restoredDigest=('0'*64)}
+        $saveRecord=[ordered]@{schemaVersion=2;runId=$save.runId;token=$save.token;phase=$save.phase;preparedAtUtc='x';scenario='fixture-intake';maxRuntimeArchiveWrites=0;saveRoot='C:\Saves';baselinePath='b';baselineSha256=('1'*64);baselineLength=1;baselineLastWriteTimeUtcTicks=1
+            expectedGameName='g';expectedGameId='i';expectedArea='a';workingPath='C:\Saves\Manual_2_KMC_AUTOMATION_WORKING.zks';workingSha256=('5'*64);workingLength=1;workingLastWriteTimeUtcTicks=1;backupPath='k';backupSha256=('5'*64);backupLength=1;artifactQuarantineRoot='q'
+            beforeInventory=[ordered]@{digest=('1'*64)};restoreStartedAtUtc='x';saveWriteAllowlistPassed=$true;runtimeInventoryDigest=('6'*64);workingDisposition='d';artifactPlan=@();artifactPlanDigest=('7'*64);recoveryPlannedAtUtc='x'
+            baselineImmutable=$true;artifactsQuarantinedAtUtc='x';workingRestoredAtUtc='x';restoredInventoryDigest=('1'*64);restoredAtUtc='x'}
         [IO.File]::WriteAllText((Join-Path $ptState ('run-transactions/'+$ptRun+'.json')),($combined|ConvertTo-Json -Depth 4),$utf8)
-        [IO.File]::WriteAllText((Join-Path $ptState ('transactions/'+$ptRun+'.json')),($mods|ConvertTo-Json -Depth 4),$utf8)
-        [IO.File]::WriteAllText((Join-Path $ptState ('save-transactions/'+$ptRun+'.json')),($save|ConvertTo-Json -Depth 4),$utf8)}
+        [IO.File]::WriteAllText((Join-Path $ptState ('transactions/'+$ptRun+'.json')),($modsRecord|ConvertTo-Json -Depth 4),$utf8)
+        [IO.File]::WriteAllText((Join-Path $ptState ('save-transactions/'+$ptRun+'.json')),($saveRecord|ConvertTo-Json -Depth 4),$utf8)}
     $newCombined={[ordered]@{schemaVersion=2;runId=$ptRun;token=$ptToken;mode='save-backed-v3-suite';phase='restored';preparedAtUtc='2026-10-25T21:51:00Z'
         liveModsRoot='C:\Mods';saveRoot='C:\Saves';modsDigestBefore=('0'*64);saveInventoryDigestBefore=('1'*64);qualificationSuiteSnapshotPath='C:\suite.json'
         qualificationSuiteId='suite-1';qualificationSuiteSnapshotSha256=('2'*64);restoreAttemptedAtUtc='2026-10-25T21:59:57Z';modsRestored=$true;saveProtectionPassed=$true
         baselineImmutable=$true;workingRestored=$true;saveWriteAllowlistPassed=$true;restoredModsDigest=('0'*64);restoredSaveInventoryDigest=('1'*64);restorationErrors=@();restoredAtUtc='2026-10-25T21:59:57Z'}}
-    $newPart={[ordered]@{schemaVersion=4;runId=$ptRun;token=$ptToken;phase='restored'}}
+    # A restored child record (fields of both the Mods and the Working-save terminal records).
+    $newPart={[ordered]@{schemaVersion=2;runId=$ptRun;token=$ptToken;phase='restored';liveModsRoot='C:\Mods';beforeDigest=('0'*64);restoredAtUtc='2026-10-25T21:59:57Z';restoredDigest=('0'*64);workingPath='C:\Saves\Manual_2_KMC_AUTOMATION_WORKING.zks';workingSha256=('5'*64);workingRestoredAtUtc='2026-10-25T21:59:57Z';restoredInventoryDigest=('1'*64);beforeInventory=[ordered]@{digest=('1'*64)}}}
+    # Independently mismatched restored digests (each stand-in record claiming restoration) refuse in every mode.
+    $mismatchCases=@(@('restoredModsDigest',('7'*64)),@('restoredSaveInventoryDigest',('8'*64)))
+    # The run's obligation ledger: which children started (recorded before each child's first change).
+    $writeLedger={param([string[]]$Started)
+        [void][IO.Directory]::CreateDirectory((Join-Path $ptState 'run-obligations'))
+        $entries=@($Started|ForEach-Object{[ordered]@{name=$_;startedAtUtc='2026-10-25T21:51:00Z';closedAtUtc=$null;closedBy=$null}})
+        [IO.File]::WriteAllText((Join-Path $ptState ('run-obligations/'+$ptRun+'.json')),([ordered]@{schemaVersion=1;runId=$ptRun;token=$ptToken;createdAtUtc='2026-10-25T21:51:00Z';obligations=$entries}|ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))}
+    & $writeLedger @('profile','combined','working','mods')
+    foreach($mismatch in $mismatchCases){
+        foreach($mode in @('save-backed-v3-suite','no-save-v1')){
+            $c=& $newCombined;$c[$mismatch[0]]=$mismatch[1]
+            if($mode-ceq'no-save-v1'){$c.schemaVersion=1;$c.mode='no-save-v1';foreach($name in @('qualificationSuiteSnapshotPath','qualificationSuiteId','qualificationSuiteSnapshotSha256')){$c.Remove($name)}}
+            & $writeState $c (& $newPart) (& $newPart)
+            $rejected=$false;try{[void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot)}catch{$rejected=$true}
+            if(!$rejected){throw ('A mismatched '+$mismatch[0]+' was admitted in mode '+$mode+'.')};$passes++
+        }
+    }
     & $writeState (& $newCombined) (& $newPart) (& $newPart)
     $admitted=Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot
     if([string]$admitted.token-cne$ptToken){throw 'The completed transaction recovery was not admitted for its own token.'};$passes++
+    # A no-save (base-game mod-load-smoke) transaction has no Working-save child: its combined receipt's exact save
+    # inventory proof admits the profile follow-up; a save-backed transaction without its child receipt still refuses.
+    $noSave=& $newCombined;$noSave.schemaVersion=1;$noSave.mode='no-save-v1'
+    foreach($name in @('qualificationSuiteSnapshotPath','qualificationSuiteId','qualificationSuiteSnapshotSha256')){$noSave.Remove($name)}
+    $savePart=Join-Path $ptState ('save-transactions/'+$ptRun+'.json')
+    & $writeLedger @('profile','combined','mods')
+    & $writeState $noSave (& $newPart) (& $newPart);[IO.File]::Delete($savePart)
+    $noSaveAdmitted=Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot
+    if([string]$noSaveAdmitted.mode-cne'no-save-v1'){throw 'A no-save transaction was not admitted from its exact inventory proof.'};$passes++
+    $noSave.restoredSaveInventoryDigest=('9'*64);& $writeState $noSave (& $newPart) (& $newPart);[IO.File]::Delete($savePart)
+    $rejected=$false;try{[void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot)}catch{$rejected=$true}
+    if(!$rejected){throw 'A no-save transaction without an exact save-inventory proof was admitted.'};$passes++
+    & $writeLedger @('profile','combined','working','mods')
+    & $writeState (& $newCombined) (& $newPart) (& $newPart);[IO.File]::Delete($savePart)
+    $rejected=$false;try{[void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot)}catch{$rejected=$true}
+    if(!$rejected){throw 'A save-backed transaction without its save receipt was admitted.'};$passes++
+    # Which children started is the ledger, not a missing receipt: a run stopped before its Mods transaction started (no
+    # Mods entry in its ledger) needs no Mods receipt; a started Mods child whose receipt is gone after its bytes were
+    # restored still refuses, as does a run whose ledger is missing.
+    $modsPart=Join-Path $ptState ('transactions/'+$ptRun+'.json')
+    & $writeLedger @('profile','combined','working')
+    & $writeState (& $newCombined) (& $newPart) (& $newPart);[IO.File]::Delete($modsPart)
+    [void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot);$passes++
+    & $writeLedger @('profile','combined','working','mods')
+    $rejected=$false;try{[void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot)}catch{$rejected=$true}
+    if(!$rejected){throw 'A started Mods child whose receipt was removed was admitted.'};$passes++
+    & $writeState (& $newCombined) (& $newPart) (& $newPart)
+    $ledgerPath=Join-Path $ptState ('run-obligations/'+$ptRun+'.json');$ledgerBytes=[IO.File]::ReadAllBytes($ledgerPath);[IO.File]::Delete($ledgerPath)
+    $rejected=$false;try{[void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot)}catch{$rejected=$true}
+    if(!$rejected){throw 'A run without its obligation ledger was admitted.'};$passes++
+    [IO.File]::WriteAllBytes($ledgerPath,$ledgerBytes)
+    & $writeLedger @('combined','working','mods')
+    $rejected=$false;try{[void](Assert-KmcCompletedTransactionRecovery -StateRoot $ptState -EvidenceRoot $ptEvidence -RunId $ptRun -Snapshot $ptSnapshot)}catch{$rejected=$true}
+    if(!$rejected){throw 'A run that owes no profile restoration was admitted.'};$passes++
+    & $writeLedger @('profile','combined','working','mods')
     $ptLockPath=Join-Path $ptState 'active-transaction.lock';$ptReceipt=Join-Path $ptEvidence ($ptRun+'/profile-recovery.json')
     $ptCases=@(
         @{name='lock held';setup={[IO.File]::WriteAllText($ptLockPath,'{}')};undo={[IO.File]::Delete($ptLockPath)}},
@@ -404,6 +471,8 @@ try{
     $staleLock=Open-KmcRuntimeLock -StateRoot $ptState -RunId $ptRun -Purpose 'profile-recovery';$staleLock.Stream.Dispose()
     try{
         $payload=Get-Content -Raw $ptLockPath|ConvertFrom-Json;$payload.ownerProcessId=999999;[IO.File]::WriteAllText($ptLockPath,($payload|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+        # The crashed holder's reservation names a process that is gone, as its lock does.
+        $reservationRecord=Get-Content -Raw $staleLock.Reservation.Convention.RecordPath|ConvertFrom-Json;$reservationRecord.holderProcessId=999999;[IO.File]::WriteAllText($staleLock.Reservation.Convention.RecordPath,($reservationRecord|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
         $adopted=Adopt-KmcStaleRuntimeLock $ptState -ExpectedPurpose 'profile-recovery'
         try{
             if($adopted.RunId-cne$ptRun-or$adopted.Purpose-cne'profile-recovery'){throw 'The stale profile-recovery lock was not adopted exactly.'};$passes++
@@ -445,9 +514,12 @@ try{
         $rejected=$false;try{Restore-KmcPersistenceStartupSettings -Lock $fixtureLock -Snapshot ([pscustomobject]@{runId=$ptRun;token=$fixtureLock.Token}) -WhatIf}catch{$rejected=$true}
         if(!$rejected){throw 'A fixture-recovery lock restored startup settings.'};$passes++
     }finally{Close-KmcRuntimeLock $fixtureLock}
-    if(-not$recoverText.Contains("else{`$lock=Open-KmcRuntimeLock -StateRoot `$stateRoot -RunId `$RunId -Purpose 'profile-recovery'}")-or
-        -not$recoverText.Contains("if(`$staleProfileLock){`$lock=Adopt-KmcStaleRuntimeLock `$stateRoot -ExpectedPurpose 'profile-recovery'}")-or
+    # Line-ending agnostic: the checkout may use CRLF.
+    $recoverText=$recoverText.Replace("`r`n","`n")
+    if(-not$recoverText.Contains("else{`$lock=Open-KmcRuntimeLock -StateRoot `$stateRoot -RunId `$RunId -Purpose 'profile-recovery' -Reservation `$nativeReservation}")-or
+        -not$recoverText.Contains("if(`$staleProfileLock){`$lock=Adopt-KmcStaleRuntimeLock `$stateRoot -ExpectedPurpose 'profile-recovery' -Reservation `$nativeReservation}")-or
         -not$recoverText.Contains("-RunId `$RunId -Snapshot `$snapshot -HeldLock `$lock`n")-or
         -not$recoverText.Contains('Assert-KmcCompletedTransactionRecovery -StateRoot $stateRoot')){throw 'The profile recovery tool lost its post-transaction admission or lock.'};$passes++
-    Write-Host "PROFILE PROTECTION PASS=$passes FAIL=0; actual human profile and registry were read only."
+    Write-Host "PROFILE PROTECTION PASS=$passes FAIL=0; PlayerPrefs used the disposable self-test registry key, never the owner's."
 }finally{Close-KmcRuntimeLock $lock}
+Restore-KmcTestReservationConvention $reservationPrevious

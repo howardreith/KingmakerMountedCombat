@@ -65,7 +65,7 @@ function Assert-ExactProfileDelta($Snapshot) {
 
 function Get-ExactStartupDelta($Snapshot) {
     $params=Get-KmcSha256 $Snapshot.paramsPath
-    $prefs=Get-KmcPersistencePlayerPrefs
+    $prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
     $prefsHash=Get-KmcTextSha256 $prefs
     if($params-cnotin@($paramsBefore,$paramsAfter)){
         throw 'UMM parameters differ from the exact observed or restored state.'
@@ -96,6 +96,10 @@ if($sid-cne'S-1-5-21-1108991106-2476425705-1721024090-1001'){
     throw 'Exact profile recovery requires the original Howie identity.'
 }
 $lab=Get-KmcLabRoot;$stateRoot=Join-Path $lab 'runtime-state';$backups=Join-Path $lab 'runtime-backups'
+# Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md) for exactly this tool's run, before its first shared
+# read and for -WhatIf too; an exit before the lock is held leaves it resumable for a retry.
+$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $runId -RequiredJournal @((Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json')),(Get-KmcRunTransactionStatePath $stateRoot $runId),(Get-KmcTransactionStatePath $stateRoot $runId)) -Pins @{(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/snapshot.json'))=$snapshotSha;(Join-Path (Join-Path $lab 'runtime-backups') ('profile-'+$runId+'/Params.xml'))=$paramsBefore;(Join-Path $lab ('runtime-evidence/'+$runId+'/runtime-result.json'))=$resultSha;(Join-Path $lab ('runtime-evidence/'+$runId+'/runtime-game-result.json'))=$gameSha} -Purpose 'recovery-one-run'
+trap{$trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue;if($null-ne$trapReservation-and-not$trapReservation.LockHeld){Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError};break}
 $evidence=Join-Path $lab ('runtime-evidence/'+$runId)
 $snapshotPath=Assert-KmcChildPath (Join-Path $backups ('profile-'+$runId+'/snapshot.json')) $backups 'exact batch75 snapshot'
 $saved=Assert-KmcChildPath (Join-Path $backups ('profile-'+$runId+'/Params.xml')) $backups 'exact batch75 UMM parameters'
@@ -139,12 +143,12 @@ Assert-KmcBaseGameSettingsAuthority -State $modsState -RunId $runId -Token $snap
 [void](Assert-ExactProfileDelta $snapshot)
 $startup=Get-ExactStartupDelta $snapshot
 if(-not$PSCmdlet.ShouldProcess($runId,'restore exact startup settings; retain one pinned native cache addition; release the otherwise-restored run lock')){
-    Write-Host 'B75S1 PROFILE RECOVERY WHATIF PASS; no mutation.'
-    return
+    Exit-KmcUnlockedNativeReservation $nativeReservation
+    Write-Host 'B75S1 PROFILE RECOVERY WHATIF PASS; no mutation.';return
 }
 $lock=$null
 try{
-    $lock=Adopt-KmcStaleRuntimeLock $stateRoot
+    $lock=Adopt-KmcStaleRuntimeLock $stateRoot -ExpectedRunId $runId -Reservation $nativeReservation
     if($lock.RunId-cne$runId-or$lock.Token-cne$snapshot.token){throw 'Adopted lock differs from exact batch75 run.'}
     [void](Assert-KmcRuntimeLockOwner $lock)
     $state=Read-KmcRunTransactionState -StatePath (Get-KmcRunTransactionStatePath $stateRoot $runId) -Lock $lock
@@ -174,17 +178,23 @@ try{
         throw 'Mods or saves changed before batch75 recovery.'
     }
     if($startup.params-cne$paramsBefore){
+        [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
         [IO.File]::WriteAllBytes($snapshot.paramsPath,$capturedParams)
+        Add-KmcReservationProgress $lock 'loader settings (Params.xml) rewritten from the captured pre-run bytes'
+        [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
         [IO.File]::SetLastWriteTimeUtc($snapshot.paramsPath,[IO.File]::GetLastWriteTimeUtc($saved))
+        Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
     }
     if($startup.changes.Count-ne0){
-        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
+        [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $lock),$true)
         try{
             if($null-eq$key){throw 'Kingmaker PlayerPrefs key disappeared.'}
             foreach($change in $startup.changes){
-                $key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)
+                [void](Assert-KmcRuntimeLockOwner $lock);$key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary);Add-KmcReservationProgress $lock ('preference restored: '+$change.name)
             }
             $key.Flush()
+            Add-KmcReservationProgress $lock 'PlayerPrefs values restored'
         }finally{if($null-ne$key){$key.Dispose()}}
     }
     [void](Assert-ExactProfileDelta $snapshot)

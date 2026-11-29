@@ -9,6 +9,10 @@ $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $requestedWhatIf=[bool]$WhatIfPreference;$WhatIfPreference=$false
 $lab=Get-KmcLabRoot;$stateRoot=Join-Path $lab 'runtime-state';$backupRoot=Join-Path $lab 'runtime-backups'
 $runId='20261020-c7b-world104-b91s3-small-native-retrain'
+# Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md) before this tool's first shared read, -WhatIf too;
+# its lock takes it over and releases it on a verified close; an exit before the lock releases it.
+$nativeReservation=Enter-KmcNativeReservation -StateRoot $stateRoot -RunId ($runId+'-profile-recovery') -Purpose 'recovery-one-run'
+trap{$trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue;Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError;break}
 $expectedSnapshot='63ab19003411805be9c8ce2e3ab5a764a64e2ca72b078fd06801a6f139cd6e3c'
 $expectedParamsNow='3ef54abd54572382ccc716e3577788fc08f57ff12cad540cbf583e91a5d3c84c'
 $expectedPrefsNow='acbe6a3ec978495fd8166311208b07f48c303ae0158377b5c7f8d3bddbe6d38b'
@@ -53,7 +57,7 @@ Assert-KmcRecoveryLeafNoLinks $saved 'captured UMM parameters'
 Assert-KmcRecoveryLeafNoLinks $paramsPath 'current UMM parameters'
 if((Get-KmcSha256 $saved)-cne$snapshot.paramsSha256-or
    (Get-KmcSha256 $paramsPath)-cne$expectedParamsNow){throw 'Captured/current UMM parameter bytes differ from reviewed pins.'}
-$prefs=Get-KmcPersistencePlayerPrefs
+$prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
 if((Get-KmcTextSha256 $prefs)-cne$expectedPrefsNow){throw 'Current PlayerPrefs differ from reviewed pin.'}
 $profile=Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')
 $profileDelta=@(Get-KmcPersistenceProfileRecoveryDelta $snapshot $profile)
@@ -69,13 +73,13 @@ if($changes.Count-ne2-or(@($changes.name|Sort-Object)-join'|')-cne'unity.player_
 }
 $WhatIfPreference=$requestedWhatIf
 if(-not$PSCmdlet.ShouldProcess($runId,'restore pinned native startup parameters/preferences after combined timeout recovery')){
- Write-Host 'POST-COMBINED PROFILE RECOVERY WHATIF PASS; no file, registry or lock mutation.'
- return
+ Exit-KmcUnlockedNativeReservation $nativeReservation
+ Write-Host 'POST-COMBINED PROFILE RECOVERY WHATIF PASS; no file, registry or lock mutation.';return
 }
 $WhatIfPreference=$false
 $lock=$null
 try{
- $lock=Open-KmcRuntimeLock -StateRoot $stateRoot -RunId ($runId+'-profile-recovery')
+ $lock=Open-KmcRuntimeLock -StateRoot $stateRoot -RunId ($runId+'-profile-recovery') -Reservation $nativeReservation
  [void](Assert-KmcRuntimeLockOwner $lock);Assert-KmcNoGameProcesses
  Assert-KmcRecoveryLeafNoLinks $snapshotPath 'exact timed-out profile snapshot under recovery lock'
  Assert-KmcRecoveryLeafNoLinks $resultPath 'exact timed-out result under recovery lock'
@@ -104,23 +108,29 @@ try{
   throw 'Captured UMM parameter bytes changed after review.'
  }
  if((Get-KmcSha256 $paramsPath)-cne$expectedParamsNow-or
-    (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs))-cne$expectedPrefsNow-or
+    (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs -Lock $nativeReservation))-cne$expectedPrefsNow-or
     (Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
     (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$expectedMods-or
     (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$expectedSaves){
   throw 'External state changed after exact profile recovery review.'
  }
+ [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
  [IO.File]::WriteAllBytes($paramsPath,$capturedParams)
+ Add-KmcReservationProgress $lock 'loader settings (Params.xml) rewritten from the captured pre-run bytes'
+ [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
  [IO.File]::SetLastWriteTimeUtc($paramsPath,[IO.File]::GetLastWriteTimeUtc($saved))
- $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
+ Add-KmcReservationProgress $lock 'loader settings (Params.xml) timestamp restored'
+ [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared write
+ $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $lock),$true)
  try{
   if($null-eq$key){throw 'Exact Kingmaker PlayerPrefs key disappeared.'}
   foreach($change in $changes){
-   $key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)
+   [void](Assert-KmcRuntimeLockOwner $lock);$key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary);Add-KmcReservationProgress $lock ('preference restored: '+$change.name)
   }
   $key.Flush()
+  Add-KmcReservationProgress $lock 'PlayerPrefs values restored'
  }finally{if($null-ne$key){$key.Dispose()}}
- [void](Assert-KmcPersistenceProfileUnchanged $snapshot)
+ [void](Assert-KmcPersistenceProfileUnchanged $snapshot -Lock $nativeReservation)
  if((Get-KmcPersistenceProfileDigest (Get-KmcQualificationTreeInventory -Root $snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')))-cne$snapshot.profileDigest-or
     (Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$expectedMods-or
     (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$expectedSaves){

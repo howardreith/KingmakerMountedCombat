@@ -31,6 +31,53 @@ $oldAutoload=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingP
 $hadAutoload=$null-ne$oldAutoload;$oldAutoloadValue=if($hadAutoload){$oldAutoload.Value}else{$null}
 $originalDirectory=[Environment]::CurrentDirectory;$originalLocation=$null
 $receipt=$null;$outputOwner=$null;$verified=$false;$released=$false;$actualExecutor=$null
+# Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md). This closed preflight loads no harness, so it carries
+# its own minimal participation: before its first write-denying handle on the shared save, Mods and loader trees it
+# writes a KMC lease under the Global mutex (refusing any present record, which it never removes), and after every
+# handle is settled it removes exactly its own lease. If settlement retained a handle, the lease stays for the owner.
+# It runs only under the machine-wide reservation (never a self-test selection).
+$scopedReservationToken=$null;$scopedReservationRunId=$null;$scopedReservationBytes=$null;$scopedReservationStateRoot=$null;$scopedReservationRecord=Join-Path $env:ProgramData 'KingmakerNativeTest\reservation.v1.json'
+function Invoke-KmcScopedReservationMutex([scriptblock]$Body){
+ $mutex=New-Object Threading.Mutex($false,'Global\KingmakerNativeTest.Reservation.v1');$owned=$false
+ try{try{$owned=$mutex.WaitOne([TimeSpan]::FromSeconds(10))}catch [Threading.AbandonedMutexException]{$owned=$true};if(-not$owned){throw 'The Kingmaker native-test reservation mutex stayed busy.'};& $Body}
+ finally{if($owned){$mutex.ReleaseMutex()};$mutex.Dispose()}
+}
+function Enter-KmcScopedReservation([string]$StateRoot){
+ if(-not[string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('KMC_NATIVE_RESERVATION_TEST_ROOT','Process'))){throw 'The closed scoped preflight runs only under the machine-wide Kingmaker native-test reservation.'}
+ Invoke-KmcScopedReservationMutex {
+  if(Test-Path -LiteralPath $scopedReservationRecord){
+   # Occupied: name the readable holder (or say it is unreadable); the record is left alone.
+   $holder='an unreadable record';try{$r=[IO.File]::ReadAllText($scopedReservationRecord)|ConvertFrom-Json;if($r-is[pscustomobject]){$holder=[string]$r.lab+' run '+[string]$r.runId+' ('+[string]$r.purpose+'; process '+[string]$r.holderProcessId+'; protocol '+[string]$r.protocol+')'}}catch{}
+   throw ('Kingmaker native-test resources are reserved by '+$holder+' (record left alone): '+$scopedReservationRecord)
+  }
+  [void][IO.Directory]::CreateDirectory((Split-Path -Parent $scopedReservationRecord))
+  $token=[Guid]::NewGuid().ToString('N');$runToken=-join(1..4|ForEach-Object{[Guid]::NewGuid().ToString('N')});$runToken=$runToken.Substring(0,64)
+  $value=[ordered]@{protocol='kingmaker-native-test-reservation/1';lab='KingmakerMountedCombat';runId=([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ')+'-scoped-preflight');purpose='preparation-scoped-preflight';token=$token;holderProcessId=$PID
+   holderStartUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o');host=$env:COMPUTERNAME;createdUtc=[DateTime]::UtcNow.ToString('o');stateRoot=[IO.Path]::GetFullPath($StateRoot).TrimEnd('\');kmcRunToken=$runToken;kmcLockToken=$null;kmcPendingFollowUp=$null;kmcResumable=$false;adopted=$null}
+  $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($value|ConvertTo-Json))
+  $temporary=$scopedReservationRecord+'.'+$token+'.tmp';[IO.File]::WriteAllBytes($temporary,$bytes);[IO.File]::Move($temporary,$scopedReservationRecord)
+  $script:scopedReservationToken=$token;$script:scopedReservationRunId=$value.runId;$script:scopedReservationBytes=[Convert]::ToBase64String($bytes);$script:scopedReservationStateRoot=$value.stateRoot
+ }
+}
+function Exit-KmcScopedReservation([bool]$HandlesSettled=$true){
+ if($null-eq$script:scopedReservationToken){return}
+ Invoke-KmcScopedReservationMutex {
+  # Only exactly its own record is removed: byte-identical to the one it wrote (every protocol, identity, timestamp
+  # and diagnostic field). Anything else is left alone and its first observation is recorded once as an incident.
+  $observed=$null;try{if(Test-Path -LiteralPath $scopedReservationRecord){$observed=[Convert]::ToBase64String([IO.File]::ReadAllBytes($scopedReservationRecord))}}catch{$observed='unreadable'}
+  if($observed-cne$script:scopedReservationBytes){
+   try{
+    $root=Join-Path $script:scopedReservationStateRoot 'native-reservation-incidents';[void][IO.Directory]::CreateDirectory($root)
+    $first=Join-Path $root ($script:scopedReservationRunId+'.first.json');$path=if(Test-Path -LiteralPath $first){Join-Path $root ($script:scopedReservationRunId+'.'+[Guid]::NewGuid().ToString('N')+'.json')}else{$first}
+    $text=if($null-eq$observed){'nobody'}elseif($observed-ceq'unreadable'){$observed}else{[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($observed))}
+    $incident=[ordered]@{schemaVersion=1;runId=$script:scopedReservationRunId;expectedLeaseToken=$script:scopedReservationToken;context='closed scoped preflight release';expectedRecordText=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($script:scopedReservationBytes));observedRecordText=$text;resourcesReleased=$(if($HandlesSettled){'every shared input handle settled; the reservation record left alone'}else{'a shared input handle retained; the reservation record left alone'});observedAtUtc=[DateTime]::UtcNow.ToString('o')}
+    $stream=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);try{$b=[Text.UTF8Encoding]::new($false).GetBytes(($incident|ConvertTo-Json));$stream.Write($b,0,$b.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+   }catch{}
+   throw 'The scoped preflight''s reservation is no longer exactly its own; it is left alone.'
+  }
+  [IO.File]::Delete($scopedReservationRecord);$script:scopedReservationToken=$null
+ }
+}
 function BootstrapPath([string]$Path,[string]$Parent){
  if($Path-cnotmatch'^[A-Za-z]:[\\/]' ){throw 'Bootstrap requires an absolute local path.'}
  $p=[IO.Path]::GetFullPath($Path).TrimEnd('\');$r=[IO.Path]::GetFullPath($Parent).TrimEnd('\')
@@ -122,6 +169,7 @@ try{
  # No imported source body or compiler runs until all of its selected platform
  # files have read-sharing byte leases. Native file/ancestor IDs are then checked
  # by the owned observer before original guard imports or source qualification.
+ Enter-KmcScopedReservation (Join-Path $LabRoot 'runtime-state')  # before the first shared handle
  $preliminaryPlatform=$platformText|ConvertFrom-Json
  if($preliminaryPlatform.files-isnot[Array]-or$preliminaryPlatform.files.Count-lt4-or$preliminaryPlatform.files.Count-gt2048){throw 'Bootstrap platform closure is not bounded.'}
  $platformBytes=0L
@@ -202,7 +250,9 @@ try{
  $beforeAssemblies=Assert-KmcScopedLoadedAssemblies $platform $generated
  [Environment]::CurrentDirectory=$repo;Set-Location -LiteralPath $repo
  Assert-KmcScopedEnvironment $environment
- $result=Invoke-KmcScopedFreshGuards $proof $code $inputs $owned $rows
+ # The embedded launcher guard prefix borrows this preflight's own reservation (exact token) instead of competing for it.
+ [Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_BORROW_TOKEN',$scopedReservationToken,'Process')
+ try{$result=Invoke-KmcScopedFreshGuards $proof $code $inputs $owned $rows}finally{[Environment]::SetEnvironmentVariable('KMC_NATIVE_RESERVATION_BORROW_TOKEN',$null,'Process')}
  Assert-KmcScopedEnvironment $environment
  [void](Assert-KmcScopedPlatformPlan $platformPlan)
  $afterAssemblies=Assert-KmcScopedLoadedAssemblies $platform $generated
@@ -215,26 +265,35 @@ try{
 finally{
  # Each owner is attempted independently. A failed run can still report complete
  # resource release; prior guard failures are never erased by successful cleanup.
- $compilerSettled=$true
- foreach($compiler in $compilerOwners){try{Close-KmcScopedCompiler $compiler}catch{$compilerSettled=$false;$cleanupErrors.Add($_.Exception.ToString())}}
+ # Shared-resource settlement (compilers and every owned input handle) is tracked apart from process-context restoration
+ # (environment, module autoload, working location): only the former decides whether shared handles were released.
+ $compilerSettled=$true;$handleErrors=[Collections.Generic.List[string]]::new()
+ foreach($compiler in $compilerOwners){try{Close-KmcScopedCompiler $compiler}catch{$compilerSettled=$false;$handleErrors.Add($_.Exception.ToString())}}
  for($i=$environments.Count-1;$i-ge0;$i--){try{Exit-KmcScopedEnvironment $environments[$i]}catch{$cleanupErrors.Add($_.Exception.ToString())}}
  if($compilerSettled){
-  foreach($lease in $owned){try{$lease.Dispose()}catch{$cleanupErrors.Add($_.Exception.ToString())}}
-  foreach($lease in $rawOwners){try{$lease.Dispose()}catch{$cleanupErrors.Add($_.Exception.ToString())}}
- }else{$cleanupErrors.Add('Unsettled compiler retains its dependency handles; no qualification is eligible.')}
+  foreach($lease in $owned){try{$lease.Dispose()}catch{$handleErrors.Add($_.Exception.ToString())}}
+  foreach($lease in $rawOwners){try{$lease.Dispose()}catch{$handleErrors.Add($_.Exception.ToString())}}
+ }else{$handleErrors.Add('Unsettled compiler retains its dependency handles; no qualification is eligible.')}
  foreach($name in $bootstrapSaved.Keys){try{[Environment]::SetEnvironmentVariable($name,$bootstrapSaved[$name],'Process')}catch{$cleanupErrors.Add($_.Exception.ToString())}}
  try{if($hadAutoload){$global:PSModuleAutoLoadingPreference=$oldAutoloadValue}else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}}catch{$cleanupErrors.Add($_.Exception.ToString())}
  try{[Environment]::CurrentDirectory=$originalDirectory;if($null-ne$originalLocation){Set-Location -LiteralPath $originalLocation}}catch{$cleanupErrors.Add($_.Exception.ToString())}
- $released=$cleanupErrors.Count-eq0
- foreach($error in $cleanupErrors){$errors.Add($error)}
+ $released=$handleErrors.Count-eq0
+ foreach($error in @($handleErrors)+@($cleanupErrors)){$errors.Add($error)}
 }
+# The reservation is released (or kept) after every shared handle settled and before the lab-local receipt is written,
+# so the receipt reports the actual release result.
+$reservationReleased=$false
+# Handle settlement ($released) and the neutral release ($reservationReleased) are independent observations, each
+# reported as observed in the receipt.
+if($released){try{Exit-KmcScopedReservation $true;$reservationReleased=$true}catch{$errors.Add($_.Exception.ToString())}}
+elseif($null-ne$scopedReservationToken){$errors.Add('A shared handle was retained; the Kingmaker native-test reservation stays for the owner.')}
 try{
  if($null-ne$outputOwner-and$null-ne$outputOwner.receiptHandle){
   if($null-eq$receipt){$receipt=[ordered]@{schemaVersion=1;kind='closed-chunk7-scoped-preflight';status='FAIL';startedUtc=$started.ToString('o');nativeExecution=$false;freshWholeRootPurity=$false;historicalRootsStatus='NOT RE-EVALUATED';guards=@($rows);errors=@()}}
-  $receipt.status=if($verified-and$released-and$errors.Count-eq0){'PASS'}else{'FAIL'}
+  $receipt.status=if($verified-and$released-and$reservationReleased-and$errors.Count-eq0){'PASS'}else{'FAIL'}
   $receipt['actualExecutor']=$actualExecutor
   $receipt['compilerProcesses']=@($compilerOwners|ForEach-Object{[pscustomobject]@{source=$_.source;output=$_.output;processStarted=$_.processStarted;processId=$_.processId;arguments=$_.arguments;exitCode=$_.exitCode;outputSha256=$_.outputSha256;outputProvenance=$_.outputProvenance}})
-  $receipt.errors=@($errors);$receipt['finishedUtc']=[DateTimeOffset]::UtcNow.ToString('o');$receipt['ownedInputHandlesReleased']=$released
+  $receipt.errors=@($errors);$receipt['finishedUtc']=[DateTimeOffset]::UtcNow.ToString('o');$receipt['ownedInputHandlesReleased']=$released;$receipt['nativeReservationReleased']=$reservationReleased
   Publish-KmcScopedOutput $outputOwner $receipt
  }
 }finally{

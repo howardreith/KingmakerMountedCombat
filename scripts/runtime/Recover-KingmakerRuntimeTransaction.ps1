@@ -20,6 +20,7 @@ if(-not(Wait-KmcStableNoKingmakerProcess -ExpectedProcessId 0)){
 }
 $lockPath=Join-Path $stateRoot 'active-transaction.lock'
 if(-not(Test-Path -LiteralPath $lockPath -PathType Leaf)){throw 'No stale KMC runtime transaction exists.'}
+Assert-KmcRecoveryLeafNoLinks $lockPath 'stale runtime lock'
 $raw=Read-KmcJson $lockPath
 Assert-KmcExactProperties $raw @('schemaVersion','runId','token','ownerProcessId','createdAtUtc') 'stale runtime lock'
 if([int]$raw.schemaVersion-ne1-or[string]$raw.runId-cnotmatch'^[A-Za-z0-9._-]{1,120}$'-or[string]$raw.token-cnotmatch'^[0-9a-f]{64}$'){
@@ -30,6 +31,7 @@ $legacyModsStatePath=Get-KmcTransactionStatePath $stateRoot ([string]$raw.runId)
 $combined=$null
 $legacyMode=$false
 if(Test-Path -LiteralPath $combinedStatePath -PathType Leaf){
+    Assert-KmcRecoveryLeafNoLinks $combinedStatePath 'combined recovery journal'
     $combined=Read-KmcRunTransactionState -StatePath $combinedStatePath
     if(-not [string]::Equals([string]$combined.liveModsRoot,$liveMods,[StringComparison]::OrdinalIgnoreCase)-or
         -not [string]::Equals([string]$combined.saveRoot,$saveRoot,[StringComparison]::OrdinalIgnoreCase)){
@@ -40,6 +42,13 @@ elseif(Test-Path -LiteralPath $legacyModsStatePath -PathType Leaf){
     $legacyMode=$true
 }
 else{throw 'Stale lock has no matching combined or legacy durable transaction state; automatic recovery is unsafe.'}
+# Admit-then-bind (Enter-KmcBoundRecoveryReservation): the recovery's own journals must name the stale lock's run and
+# token before the Kingmaker native-test reservation naming exactly that lock is taken over, before the shared reads
+# below (live Mods, saves), for a -WhatIf preview too; without it (missing, foreign, mismatched or live) recovery refuses
+# and leaves the state for the owner. Any exit before the lock is held leaves the lease resumable for a retry.
+$lock=$null
+$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId ([string]$raw.runId) -AlternativeJournal @($combinedStatePath,$legacyModsStatePath) -Purpose $(if($requestedWhatIf){'transaction-recovery-preview'}else{'transaction-recovery'})
+trap { $trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue; if($null-eq(Get-Variable -Name lock -ValueOnly -ErrorAction SilentlyContinue)){Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError}; break }
 $liveModsExistedBefore=Test-Path -LiteralPath $liveMods -PathType Container
 $beforeMods=$null
 if($liveModsExistedBefore){
@@ -94,13 +103,22 @@ if(-not$PSCmdlet.ShouldProcess($target,"recover exact KMC transaction $($raw.run
     if($modsChanged-or(Get-KmcSaveMetadataInventory $saveRoot).digest-cne$beforeSaves.digest){
         throw 'Recovery WhatIf purity failed.'
     }
+    Exit-KmcUnlockedNativeReservation $nativeReservation  # after the last shared read; the lease stays resumable
     Write-Host 'Recovery WhatIf purity PASS; durable state was validated and no external state changed.'
     return
 }
 $WhatIfPreference=$false
-$lock=$null
+# Returns whether only the owed profile follow-up remains; throws (keeping the lock and the lease) for anything else open.
+function Assert-KmcRecoveredRunObligations {
+    [void](Assert-KmcRuntimeLockOwner $lock)
+    $obligations=Get-KmcRunObligationState -StateRoot $stateRoot -RunId ([string]$raw.runId) -RunToken ([string]$raw.token) -BackupRoot $backupRoot
+    if($obligations.Closed){return $false}
+    $blocking=@($obligations.Open|Where-Object{-not($_.StartsWith('profile: ')-or$_.StartsWith('areas: '))})
+    if($blocking.Count-eq0-and$obligations.Started-ccontains'profile'){return $true}
+    throw ('Run '+[string]$raw.runId+' has open obligations; the lock and the reservation stay for the owner: '+($obligations.Open -join '; '))
+}
 try{
-    $lock=Adopt-KmcStaleRuntimeLock $stateRoot
+    $lock=Adopt-KmcStaleRuntimeLock $stateRoot -Reservation $nativeReservation
     if($legacyMode){
         $restored=Restore-KmcModsTransaction -Lock $lock -StatePath $legacyModsStatePath -LiveModsRoot $liveMods -BackupRoot $backupRoot -StagingRoot $stagingRoot
         if((Get-KmcSaveMetadataInventory $saveRoot).digest-cne$beforeSaves.digest){
@@ -109,6 +127,7 @@ try{
         # Recorded unexpected runtime writes keep the recovery unclean (the lock is
         # abandoned for review); the quarantine retains them byte-exact.
         $unexpected=@();if($null-ne$restored.PSObject.Properties['unexpectedRuntimeWrites']){$unexpected=@($restored.unexpectedRuntimeWrites|Where-Object{$null-ne$_})}
+        if(Assert-KmcRecoveredRunObligations){throw 'A legacy no-save transaction cannot owe a profile recovery.'}
         if($unexpected.Count-ne0){throw "Recovery restored the pre-run Mods snapshot but recorded $($unexpected.Count) unexpected runtime write(s), preserved in '$($restored.runtimeQuarantine)'; re-apply any newer external deployment."}
         Close-KmcRuntimeLock $lock
         $lock=$null
@@ -120,8 +139,13 @@ try{
     if(-not$restoration.modsRestored-or-not$restoration.saveProtectionPassed-or@($restoration.errors).Count-ne0){
         throw "Combined recovery remains incomplete: $(@($restoration.errors) -join '; ')"
     }
-    Close-KmcRuntimeLock $lock
+    # The run's complete obligation state decides the release (installed loader dependencies verified against their
+    # files): everything closed releases; only the profile (and its Areas) restoration still owed keeps the lease for
+    # Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery; anything else keeps the lock and the lease.
+    $profilePending=Assert-KmcRecoveredRunObligations
+    if($profilePending){Close-KmcRuntimeLock $lock -KeepFor 'profile-recovery'}else{Close-KmcRuntimeLock $lock}
     $lock=$null
+    if($profilePending){Write-Host "Reservation kept for Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery -RunId $($raw.runId)."}
     Write-Host "PASS recovered transaction $($raw.runId); Mods=$($restoration.restoredModsDigest); saves=$($restoration.restoredSaveInventoryDigest); baseline immutable; Working restored; allowlist passed."
 }
 finally{

@@ -29,17 +29,32 @@ if($AfterTransactionRecovery){
     $state=Assert-KmcCompletedTransactionRecovery -StateRoot $stateRoot -EvidenceRoot (Join-Path $lab 'runtime-evidence') -RunId $RunId -Snapshot $snapshot -ProfileRecoveryLock:$staleProfileLock
     $runToken=[string]$state.token
 }else{
+    Assert-KmcRecoveryLeafNoLinks (Join-Path $stateRoot 'active-transaction.lock') 'stale runtime lock'
     $raw=Read-KmcJson (Join-Path $stateRoot 'active-transaction.lock')
+    Assert-KmcRecoveryLeafNoLinks (Get-KmcRunTransactionStatePath $stateRoot $RunId) 'combined recovery journal'
     $state=Read-KmcRunTransactionState -StatePath (Get-KmcRunTransactionStatePath $stateRoot $RunId)
     if($raw.runId-cne$RunId-or$snapshot.runId-cne$RunId-or$raw.token-cne$snapshot.token-or
         $state.token-cne$raw.token-or$state.phase-cne'restored'){throw 'Profile recovery has no exact otherwise-restored transaction.'}
     $runToken=[string]$raw.token
 }
+# Kingmaker native-test reservation (docs/NATIVE-RESERVATION.md), before the shared reads below (Mods, saves, settings,
+# profile), for -WhatIf too: the reservation the transaction recovery kept for this run and token, or the one naming
+# this run's stale lock. Without it recovery refuses; any exit before the lock is held leaves it resumable.
+$lock=$null
+if($AfterTransactionRecovery-and-not$staleProfileLock){$nativeReservation=Enter-KmcFollowUpReservation -StateRoot $stateRoot -RunId $RunId -RunToken $runToken -FollowUp 'profile-recovery'}
+elseif($AfterTransactionRecovery){$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $RunId -RequiredJournal @($snapshotPath,(Get-KmcRunTransactionStatePath $stateRoot $RunId)) -JournalToken $runToken -ExpectedRunToken $runToken -ExpectedPurpose 'profile-recovery' -Purpose 'profile-recovery'}
+else{$nativeReservation=Enter-KmcBoundRecoveryReservation -StateRoot $stateRoot -RunId $RunId -RequiredJournal @($snapshotPath,(Get-KmcRunTransactionStatePath $stateRoot $RunId)) -ExpectedLockToken $runToken -Purpose 'profile-recovery'}
+trap { $trapReservation=Get-Variable -Name nativeReservation -ValueOnly -ErrorAction SilentlyContinue; if($null-eq(Get-Variable -Name lock -ValueOnly -ErrorAction SilentlyContinue)){Exit-KmcUnlockedNativeReservation $trapReservation -PreserveError}; break }
+# Under the acquired reservation: the run's obligations other than the owed profile (and Areas) restoration, installed
+# loader files included, must be closed before any other shared read.
+$admittedObligations=Get-KmcRunObligationState -StateRoot $stateRoot -RunId $RunId -RunToken $runToken -BackupRoot $backups
+$admittedBlocking=@($admittedObligations.Open|Where-Object{-not($_.StartsWith('profile: ')-or$_.StartsWith('areas: '))})
+if($admittedBlocking.Count-ne0){throw ('Profile recovery of run '+$RunId+' finds open obligations; the reservation stays: '+($admittedBlocking -join '; '))}
 if((Get-KmcDirectoryManifest $state.liveModsRoot).digest-cne$state.restoredModsDigest-or
     (Get-KmcSaveMetadataInventory $state.saveRoot).digest-cne$state.restoredSaveInventoryDigest){
     throw 'Current Mods or saves differ from the completed transaction; refusing stale recovery.'
 }
-$prefs=Get-KmcPersistencePlayerPrefs
+$prefs=Get-KmcPersistencePlayerPrefs -Lock $nativeReservation
 if((Get-KmcSha256 $snapshot.paramsPath)-cne$CurrentParamsSha256-or(Get-KmcTextSha256 $prefs)-cne$CurrentPrefsSha256){
     throw 'Current settings differ from the exact reviewed recovery pins.'
 }
@@ -73,14 +88,14 @@ if($removalObserver){Assert-KmcNativeUmmStartupDelta -Before ([IO.File]::ReadAll
 # ids come from the run's own durable Mods transaction state (Get-KmcRunRetainedDependencyIds), exactly as the restore step reads them.
 else{Assert-KmcNativeUmmStartupDelta -Before ([IO.File]::ReadAllText($original)) -After ([IO.File]::ReadAllText($snapshot.paramsPath)) -BaseGameOnly:$baseGameOnly -WithObserver:$withObserver -StagedModIds $(if($baseGameOnly){Get-KmcRunRetainedDependencyIds $RunId}else{$null})}
 if($dryRun-or-not$PSCmdlet.ShouldProcess($RunId,'restore exact observed startup settings drift and release otherwise-restored runtime lock')){
+    Exit-KmcUnlockedNativeReservation $nativeReservation  # after the last shared read; the lease stays resumable
     Write-Host 'PROFILE RECOVERY WHATIF PASS; no file, registry or lock mutation.'
     return
 }
-$lock=$null
 try{
     if($AfterTransactionRecovery){
-        if($staleProfileLock){$lock=Adopt-KmcStaleRuntimeLock $stateRoot -ExpectedPurpose 'profile-recovery'}
-        else{$lock=Open-KmcRuntimeLock -StateRoot $stateRoot -RunId $RunId -Purpose 'profile-recovery'}
+        if($staleProfileLock){$lock=Adopt-KmcStaleRuntimeLock $stateRoot -ExpectedPurpose 'profile-recovery' -Reservation $nativeReservation}
+        else{$lock=Open-KmcRuntimeLock -StateRoot $stateRoot -RunId $RunId -Purpose 'profile-recovery' -Reservation $nativeReservation}
         if($lock.RunId-cne$RunId){throw 'The adopted profile-recovery lock belongs to another run.'}
         # Every admission check again, now under the held lock.
         $held=Assert-KmcCompletedTransactionRecovery -StateRoot $stateRoot -EvidenceRoot (Join-Path $lab 'runtime-evidence') -RunId $RunId -Snapshot $snapshot -HeldLock $lock
@@ -89,7 +104,7 @@ try{
             throw 'The completed transaction or its Mods/saves changed before profile restoration.'
         }
     }
-    else{$lock=Adopt-KmcStaleRuntimeLock $stateRoot}
+    else{$lock=Adopt-KmcStaleRuntimeLock $stateRoot -Reservation $nativeReservation}
     if($areasPending){
         $areas=Restore-KmcPersistenceAreasIsolation -Lock $lock -Snapshot $snapshot -BackupRoot $backups -RecoveredTransactionToken $runToken
         Write-KmcJsonAtomic (Join-Path $lab ('runtime-evidence/'+$RunId+'/profile-areas-isolation.json')) ([ordered]@{
@@ -99,9 +114,14 @@ try{
     Restore-KmcPersistenceStartupSettings -Lock $lock -RecoveredTransactionToken $(if($AfterTransactionRecovery){$runToken}else{''}) -Snapshot $snapshot -BackupRoot $backups -ExpectedCurrentParamsSha256 $CurrentParamsSha256 -ExpectedCurrentPrefsSha256 $CurrentPrefsSha256 -RemovalObserver:$removalObserver -BaseGameOnly:$baseGameOnly -Confirm:$false
     # Restore defers a zero-length native cache leaf; the settled-empty rule is the authority again after the mutation, and
     # the admitted leaf is recorded, so the PASS below never rests on a deferred check.
-    $accepted=@(Assert-KmcPersistenceProfileUnchanged $snapshot -EmptyNewLeaf Admit)
+    $accepted=@(Assert-KmcPersistenceProfileUnchanged $snapshot -EmptyNewLeaf Admit -Lock $lock)
     $acceptedEmpty=@($accepted|Where-Object change -CEQ 'created-empty')
     if((ConvertTo-Json -InputObject @($acceptedEmpty|ForEach-Object path) -Compress)-cne(ConvertTo-Json -InputObject @($admittedBefore|ForEach-Object path) -Compress)){throw 'The admitted empty native cache leaf changed during recovery.'}
+    # The verified profile restoration closes the run's profile obligation; the release then needs the run's complete
+    # obligation state closed (installed loader dependencies verified against their files, Areas restored).
+    Complete-KmcRunObligation -Lock $lock -RunToken $runToken -Name 'profile' -Evidence ('Recover-KmcPersistenceProfile: '+$(if($AfterTransactionRecovery){'after-transaction-recovery'}else{'stale-lock'}))
+    $obligations=Get-KmcRunObligationState -StateRoot $stateRoot -RunId $RunId -RunToken $runToken -BackupRoot $backups
+    if(-not$obligations.Closed){throw ('Run '+$RunId+' still has open obligations; the lock and the reservation stay: '+($obligations.Open -join '; '))}
     Close-KmcRuntimeLock $lock;$lock=$null
     Write-KmcJsonCreateNewDurable -Path (Join-Path $lab ('runtime-evidence/'+$RunId+'/profile-recovery.json')) -Value ([ordered]@{
         runId=$RunId;status='PASS';mode=$(if($AfterTransactionRecovery){'after-transaction-recovery'}else{'stale-lock'});recoveredAtUtc=[DateTimeOffset]::UtcNow.ToString('o')

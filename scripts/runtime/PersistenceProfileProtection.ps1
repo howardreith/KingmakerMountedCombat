@@ -3,7 +3,9 @@ Set-StrictMode -Version Latest
 # Read-only protection for native caches/settings outside the already guarded
 # Saves/Mods trees. Never restores stale data over a possibly newer human profile.
 function Get-KmcPersistencePlayerPrefs {
-    $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$false)
+    # -Lock binds the key to the convention the held reservation was taken under (Get-KmcPlayerPrefsKeyPath).
+    param($Lock)
+    $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $Lock),$false)
     try {
         if($null-eq$key){return 'null'}
         $items=@(foreach($name in @($key.GetValueNames()|Sort-Object)){
@@ -31,14 +33,25 @@ function New-KmcPersistenceProfileSnapshot {
     [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcNoGameProcesses
     $profile=[IO.Path]::GetFullPath((Split-Path $SaveRoot)).TrimEnd('\')
     $params=Join-Path $GameRoot 'Kingmaker_Data/Managed/UnityModManager/Params.xml'
+    # A private self-test reservation covers only disposable stand-ins: refused before the profile, the game's loader
+    # settings or the backup location is opened.
+    Assert-KmcReservationCoversSurface -Lock $Lock -Path @($profile,$SaveRoot,$GameRoot,$params,$BackupRoot)
     Assert-KmcNotReparsePoint $params 'UMM parameters';Assert-KmcNotHardLink $params 'UMM parameters'
     # The ordinary game log is expected output, retained separately as evidence.
     # Human saves have their own exact suite inventory and Working transaction.
     $before=Get-KmcQualificationTreeInventory -Root $profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')
-    $prefs=Get-KmcPersistencePlayerPrefs
+    $prefs=Get-KmcPersistencePlayerPrefs -Lock $Lock
     $paramsHash=Get-KmcSha256 $params
     $target=Assert-KmcChildPath (Join-Path $BackupRoot ('profile-'+$Lock.RunId)) $BackupRoot 'persistence profile backup'
     if(Test-Path -LiteralPath $target){throw 'Persistence profile backup already exists.'}
+    # No existing ancestor of the backup target may redirect it elsewhere (junction or symbolic link), checked before
+    # the target is created.
+    $ancestor=[IO.Path]::GetFullPath($BackupRoot).TrimEnd('\')
+    while(-not[string]::IsNullOrEmpty($ancestor)){
+        if(Test-Path -LiteralPath $ancestor){Assert-KmcNotReparsePoint $ancestor 'persistence profile backup ancestor'}
+        $parent=Split-Path -Parent $ancestor;if($parent-ceq$ancestor){break};$ancestor=$parent
+    }
+    Register-KmcRunObligation -Lock $Lock -Name 'profile'
     [void][IO.Directory]::CreateDirectory($target)
     $copy=Join-Path $target 'profile'
     [void][IO.Directory]::CreateDirectory($copy)
@@ -60,7 +73,7 @@ function New-KmcPersistenceProfileSnapshot {
         inventory=$before;profileDigest=Get-KmcPersistenceProfileDigest $before;paramsPath=$params;paramsSha256=$paramsHash;playerPrefsJson=$prefs
     }
     Write-KmcJsonCreateNewDurable -Path (Join-Path $target 'snapshot.json') -Value $record
-    [void](Assert-KmcPersistenceProfileUnchanged $record)
+    [void](Assert-KmcPersistenceProfileUnchanged $record -Lock $Lock)
     return $record
 }
 
@@ -229,7 +242,8 @@ function Get-KmcNativeEmptyCacheAdmission {
 }
 
 function Assert-KmcPersistenceProfileUnchanged {
-    param($Snapshot,[ValidateSet('Refuse','Admit','Defer')][string]$EmptyNewLeaf='Refuse')
+    # -Lock: the held lock whose reservation convention selects the preference key (Get-KmcPlayerPrefsKeyPath).
+    param($Snapshot,[ValidateSet('Refuse','Admit','Defer')][string]$EmptyNewLeaf='Refuse',$Lock)
     Assert-KmcNoGameProcesses
     $after=Get-KmcQualificationTreeInventory -Root $Snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')
     if((Get-KmcPersistenceProfileIdentityDigest $after $Snapshot.inventory)-cne
@@ -237,7 +251,7 @@ function Assert-KmcPersistenceProfileUnchanged {
         throw 'Native profile/cache bytes changed during the owned persistence process; exact intake backup retained, no automatic stale overwrite performed.'
     }
     if((Get-KmcSha256 $Snapshot.paramsPath)-cne$Snapshot.paramsSha256){throw 'UMM parameters changed during the owned persistence process.'}
-    if((Get-KmcPersistencePlayerPrefs)-cne$Snapshot.playerPrefsJson){throw 'Native PlayerPrefs changed during the owned persistence process.'}
+    if((Get-KmcPersistencePlayerPrefs -Lock $Lock)-cne$Snapshot.playerPrefsJson){throw 'Native PlayerPrefs changed during the owned persistence process.'}
     $analyticsChanges=Get-KmcPersistenceProfileAnalyticsDelta $Snapshot.inventory $after
     $cacheChanges=Get-KmcPersistenceProfileCacheDelta $Snapshot.inventory $after -EmptyNewLeaf $EmptyNewLeaf
     # Admitted native cache churn and appended analytics batches, for the caller
@@ -248,10 +262,10 @@ function Assert-KmcPersistenceProfileUnchanged {
 
 function Wait-KmcPersistenceProfileUnchanged {
     param($Snapshot,[ValidateRange(0,60000)][int]$MaximumWaitMilliseconds=60000,
-        [ValidateRange(25,1000)][int]$PollMilliseconds=250)
+        [ValidateRange(25,1000)][int]$PollMilliseconds=250,$Lock)
     $elapsed=[Diagnostics.Stopwatch]::StartNew()
     while($true){
-        try{return @(Assert-KmcPersistenceProfileUnchanged $Snapshot)}
+        try{return @(Assert-KmcPersistenceProfileUnchanged $Snapshot -Lock $Lock)}
         catch{
             # Only a newly created, not-yet-populated native achievement cache
             # receives a short read-only settlement window. Every other profile,
@@ -261,7 +275,7 @@ function Wait-KmcPersistenceProfileUnchanged {
                     -not$_.Exception.Message.EndsWith(' 0',[StringComparison]::Ordinal)){throw}
             # A zero-length leaf that never populated within the window: only the settled-empty admission may take it
             # (exact empty bytes, untouched for the whole settlement window); otherwise the original refusal stands.
-            if($elapsed.ElapsedMilliseconds-ge$MaximumWaitMilliseconds){return @(Assert-KmcPersistenceProfileUnchanged $Snapshot -EmptyNewLeaf Admit)}
+            if($elapsed.ElapsedMilliseconds-ge$MaximumWaitMilliseconds){return @(Assert-KmcPersistenceProfileUnchanged $Snapshot -EmptyNewLeaf Admit -Lock $Lock)}
             Start-Sleep -Milliseconds $PollMilliseconds
         }
     }
@@ -424,6 +438,7 @@ function Assert-KmcCompletedTransactionRecovery {
     elseif(Test-Path -LiteralPath $lockPath){throw 'Post-transaction profile recovery requires that no runtime lock is held.'}
     $combinedPath=Get-KmcRunTransactionStatePath $StateRoot $RunId
     if(-not(Test-Path -LiteralPath $combinedPath -PathType Leaf)){throw 'Post-transaction profile recovery has no combined transaction receipt.'}
+    Assert-KmcRecoveryLeafNoLinks $combinedPath 'combined transaction receipt'
     $combined=Read-KmcRunTransactionState -StatePath $combinedPath
     $errors=@();if($null-ne$combined.PSObject.Properties['restorationErrors']){$errors=@($combined.restorationErrors|Where-Object{$null-ne$_})}
     foreach($name in @('modsRestored','saveProtectionPassed','baselineImmutable','workingRestored','saveWriteAllowlistPassed','restoredModsDigest','restoredSaveInventoryDigest','restoredAtUtc')){
@@ -435,13 +450,16 @@ function Assert-KmcCompletedTransactionRecovery {
         $combined.saveWriteAllowlistPassed-isnot[bool]-or-not$combined.saveWriteAllowlistPassed-or$errors.Count-ne0){
         throw 'Post-transaction profile recovery has no completed transaction recovery for this run and token.'
     }
-    foreach($part in @(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))){
-        if(-not(Test-Path -LiteralPath $part[1] -PathType Leaf)){throw ('Post-transaction profile recovery has no '+$part[0]+' transaction receipt.')}
-        $value=Read-KmcJson $part[1]
-        if([string]$value.runId-cne$RunId-or[string]$value.token-cne[string]$Snapshot.token-or[string]$value.phase-cne'restored'){
-            throw ('Post-transaction profile recovery '+$part[0]+' transaction is not restored under this run and token.')
-        }
-    }
+    # In every mode both restored digests must equal the recorded intake digests.
+    if([string]$combined.restoredModsDigest-cne[string]$combined.modsDigestBefore-or[string]$combined.restoredSaveInventoryDigest-cne[string]$combined.saveInventoryDigestBefore){throw 'Post-transaction profile recovery: the restored Mods or save digest differs from its recorded intake.'}
+    # Which children started is the run's obligation ledger (recorded before each child's first change), never inferred
+    # from a missing receipt: every started child other than the owed profile and Areas restoration must be closed by
+    # its own terminal record, and the profile restoration must be owed.
+    # Private evidence only: installed loader files are verified by the recovery after it acquires the reservation.
+    $obligations=Get-KmcRunObligationState -StateRoot $StateRoot -RunId $RunId -RunToken ([string]$Snapshot.token) -PrivateOnly
+    $blocking=@($obligations.Open|Where-Object{-not($_.StartsWith('profile: ')-or$_.StartsWith('areas: '))})
+    if($blocking.Count-ne0){throw ('Post-transaction profile recovery has unresolved obligations: '+($blocking -join '; '))}
+    if($obligations.Started-cnotcontains'profile'){throw 'Post-transaction profile recovery: this run owes no profile restoration.'}
     $receipt=Join-Path ([IO.Path]::GetFullPath($EvidenceRoot)) ($RunId+'/profile-recovery.json')
     if(Test-Path -LiteralPath $receipt){throw 'Profile recovery already has a receipt for this run.'}
     return $combined
@@ -452,6 +470,7 @@ function Restore-KmcPersistenceStartupSettings {
     param($Lock,$Snapshot,[string]$BackupRoot,[string]$ExpectedCurrentParamsSha256,[string]$ExpectedCurrentPrefsSha256,[switch]$RemovalObserver,[switch]$BaseGameOnly,
         [string]$RecoveredTransactionToken)
     [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcNoGameProcesses
+    Assert-KmcReservationCoversSurface -Lock $Lock -Path @([string]$Snapshot.profile,[string]$Snapshot.paramsPath)
     # A post-transaction profile recovery holds its own fresh 'profile-recovery' lock for the run; the snapshot then binds to the
     # completed transaction's token (Assert-KmcCompletedTransactionRecovery) instead of the lock's.
     $purpose=$Lock.PSObject.Properties['Purpose']
@@ -482,7 +501,7 @@ function Restore-KmcPersistenceStartupSettings {
     Assert-KmcRecoveryLeafNoLinks $expectedParams 'current UMM parameters'
     if((Get-KmcSha256 $saved)-cne$Snapshot.paramsSha256){throw 'Captured UMM parameters changed.'}
     $paramsHash=Get-KmcSha256 $expectedParams
-    $prefs=Get-KmcPersistencePlayerPrefs
+    $prefs=Get-KmcPersistencePlayerPrefs -Lock $Lock
     if($paramsHash-cne$ExpectedCurrentParamsSha256-or(Get-KmcTextSha256 $prefs)-cne$ExpectedCurrentPrefsSha256){
         throw 'Current settings changed after the restoration review; refusing a stale overwrite.'
     }
@@ -500,7 +519,7 @@ function Restore-KmcPersistenceStartupSettings {
     if(-not$PSCmdlet.ShouldProcess('exact Kingmaker UMM parameters and attributed native preference deltas',
         'restore verified actual intake after the attributed process exit')){return}
     [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcNoGameProcesses
-    if((Get-KmcSha256 $expectedParams)-cne$paramsHash-or(Get-KmcPersistencePlayerPrefs)-cne$prefs){
+    if((Get-KmcSha256 $expectedParams)-cne$paramsHash-or(Get-KmcPersistencePlayerPrefs -Lock $Lock)-cne$prefs){
         throw 'Settings changed immediately before restoration.'
     }
     if($createdAnalytics.Count-ne0){
@@ -514,23 +533,35 @@ function Restore-KmcPersistenceStartupSettings {
         [void]@(Get-KmcPersistenceProfileRecoveryDelta $Snapshot $now -EmptyNewLeaf Defer)
         # Both resolved absolute roots and the exact four contents were checked.
         # Same-volume rename keeps evidence intact; no recursive delete is used.
+        [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before the shared move
         [IO.Directory]::Move($source,$destination)
         $verified=Get-KmcQualificationTreeInventory -Root $Snapshot.profile -Scope save-root -ExcludeRelativeRoots @('Saved Games','output_log.txt')
         if((Get-KmcPersistenceProfileDigest $verified)-cne$Snapshot.profileDigest){throw 'Profile differs after exact cache quarantine.'}
     }
     if($restoreParams){
+        [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before the shared write
         [IO.File]::WriteAllBytes($expectedParams,[IO.File]::ReadAllBytes($saved))
+        Add-KmcReservationProgress $Lock ('loader settings bytes rewritten from the captured pre-run Params.xml; its timestamp not yet restored: '+$expectedParams)
+        Invoke-KmcReservationTestHook 'settings-after-params-bytes'
+        [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before the shared timestamp write
         [IO.File]::SetLastWriteTimeUtc($expectedParams,[IO.File]::GetLastWriteTimeUtc($saved))
+        Add-KmcReservationProgress $Lock ('loader settings timestamp restored: '+$expectedParams)
     }
     if($changes.Count-ne0){
-        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
+        [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before the shared write
+        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey((Get-KmcPlayerPrefsKeyPath -Lock $Lock),$true)
         try{
             if($null-eq$key){throw 'Exact PlayerPrefs key disappeared.'}
-            foreach($change in $changes){$key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)}
-            $key.Flush()
+            foreach($change in $changes){
+                [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before each preference write
+                $key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)
+                $key.Flush()
+                Add-KmcReservationProgress $Lock ('preference restored: '+$change.name)
+                Invoke-KmcReservationTestHook 'settings-after-preference'
+            }
         }finally{if($null-ne$key){$key.Dispose()}}
     }
-    [void](Assert-KmcPersistenceProfileUnchanged $Snapshot -EmptyNewLeaf Defer)
+    [void](Assert-KmcPersistenceProfileUnchanged $Snapshot -EmptyNewLeaf Defer -Lock $Lock)
 }
 
 # Exact one-run cache delta: native Unity analytics archived four new files on
