@@ -4073,6 +4073,12 @@ function Get-KmcRunObligationGap {
             # The writer's own identity of the original Working (hash, length and timestamp): it differed from the qualified one.
             if ([string]$v.unexpectedSha256 -ceq [string]$v.expectedWorkingSha256 -and [long]$v.unexpectedLength -eq [long]$v.expectedWorkingLength -and [long]$v.unexpectedLastWriteTimeUtcTicks -eq [long]$v.expectedWorkingLastWriteTimeUtcTicks) { return 'its record names the qualified Working as the unexpected one' }
             if ([string]$v.phase -ceq 'recovered' -and [string]$v.qualifiedBackupSha256 -cne [string]$v.expectedWorkingSha256) { return 'its recovered Working is not the qualified identity' }
+            if ($fields -ccontains 'createdCopy') {
+                $c = $v.createdCopy
+                if ($c -isnot [pscustomobject] -or @($c.PSObject.Properties.Name).Count -ne 4 -or -not (& $str $c 'path') -or -not (& $str $c 'identity') -or -not (& $hex $c 'sha256') -or (& $int $c 'length') -le 0 -or
+                    -not [string]::Equals([IO.Path]::GetFullPath([string]$c.path), [IO.Path]::GetFullPath([string]$v.workingPath), [StringComparison]::OrdinalIgnoreCase) -or
+                    [string]$c.sha256 -cne [string]$v.qualifiedBackupSha256 -or [long]$c.length -ne [long]$v.expectedWorkingLength) { return 'its created-copy evidence contradicts the record' }
+            }
             return $null
         }
         'fixture-requalification' {

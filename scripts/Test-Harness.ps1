@@ -4936,7 +4936,7 @@ try {
         Assert-Test ([string](Read-KmcJson $testReservation.RecordPath).lab-ceq'KingmakerFlight' -and (Test-Path (Join-Path $f.state 'native-reservation-incidents\replaced-move.first.json'))) 'the replacement reservation or the incident was not preserved'
     }
 
-    Invoke-HarnessTest 'qualified Working recovery whose journal write fails before the first move restores nothing it did not move and releases only after verifying Working' {
+    Invoke-HarnessTest 'a fixture repair over a run that already has a journal is refused before registering a child and moving anything; the foreign journal keeps the run''s obligation decision open, so ownership stays' {
         $f=New-TestQualifiedRecoveryFixture 'journal-fails'
         $workingBefore=Get-TestFileState $f.workingPath;$foreignBefore=Get-TestFileState $f.foreignPath
         # A pre-existing terminal journal of the same run makes the create-new write fail; it must stay as it was.
@@ -4945,10 +4945,11 @@ try {
         $journalBefore=Get-KmcSha256 $journal
         $message=$null
         try{Invoke-KmcQualifiedWorkingFixtureRecovery -RunId journal-fails -SaveRoot $f.saves -StateRoot $f.state -BackupRoot $f.backup -QualificationPath $f.qualificationPath -HistoricalAuthority $f.authority -Confirm:$false|Out-Null}catch{$message=$_.Exception.Message}
-        Assert-Test ($message -like '*unexpected Working was restored*') ('unexpected failure: '+$message)
+        Assert-Test ($message -like '*journal of this run already exists*' -and $message -like '*ownership retained*open obligations*') ('unexpected failure: '+$message)
         Assert-Test ((Get-TestFileState $f.workingPath)-ceq$workingBefore -and (Get-TestFileState $f.foreignPath)-ceq$foreignBefore) 'Working or a foreign save changed'
+        $ledger=Read-KmcJson (Get-KmcRunObligationLedgerPath $f.state 'journal-fails');Assert-Test (@($ledger.obligations).Count-eq0) 'a child was registered for the colliding run'
         Assert-Test (-not(Test-Path (Join-Path $f.backup 'fixture-recoveries\journal-fails\failed-qualified-replacement.zks')) -and (Get-KmcSha256 $journal)-ceq$journalBefore) 'an untouched Working was quarantined or the existing journal changed'
-        Assert-Test (-not(Test-Path (Join-Path $f.state 'active-transaction.lock')) -and -not(Test-Path -LiteralPath $testReservation.RecordPath)) 'the verified rollback did not release'
+        Assert-Test ((Test-Path (Join-Path $f.state 'active-transaction.lock')) -and (Test-Path -LiteralPath $testReservation.RecordPath)) 'the colliding run released ownership on a foreign journal'
     }
 
     # A fixture repair stopped by a process exit at a given point: the actual lock and reservation, the prepared journal

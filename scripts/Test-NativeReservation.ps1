@@ -1713,6 +1713,8 @@ try {
         $source = Join-Path $realLab ('runtime-evidence\' + $run); $helperSource = Join-Path $realLab 'analysis-cache\chunk7-continuation\f11-native-shim-20261021\KmcF11AllocationProbe.dll'
         Assert-That ((Test-Path -LiteralPath (Join-Path $source 'runtime-request.json')) -and (Test-Path -LiteralPath $helperSource)) 'the genuine F11 evidence or the reviewed helper is not available to copy'
         $release = New-KmcDisposableFrozenRelease -CandidateRoot (Split-Path -Parent $PSScriptRoot) -Root (Join-Path $case 'lab')
+        # The returned input lease is released whatever happens in the case (outer finally).
+        try {
         $lab = $release.lab
         $evidence = Join-Path $lab ('runtime-evidence\' + $run)
         $null = & robocopy.exe $source $evidence /E /NFL /NDL /NJH /NJS /NP
@@ -1757,7 +1759,9 @@ try {
             [IO.File]::WriteAllText($requestPath, $rewritten)
             Assert-That ((& $listing) -ceq $before -and (Get-Sha $convention.RecordPath) -ceq $leaseBefore) 'a refused request changed the evidence directory, the observation or the peer lease'
         }
-        finally { Close-KmcRuntimeLock $peer; $release.lease.Dispose() }
+        finally { Close-KmcRuntimeLock $peer }
+        }
+        finally { $release.lease.Dispose() }
         Remove-Item -LiteralPath $release.lease.Path -Force
         Assert-That (-not (Test-Path -LiteralPath $release.lease.Path)) 'the disposable input stayed open after the case'
         $requestText = Get-Text 'runtime\Test-RuntimeRequest.ps1'
@@ -1798,6 +1802,15 @@ try {
         $launcher = Get-Text 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
         Assert-That ($launcher.Contains('$f11MonoPath=Assert-KmcF11InstalledInputs -Intake $intake -HelperSourcePath $f11SourcePath -HelperSha256 $f11HelperSha -MonoSha256 $f11MonoSha') -and $launcher.Contains('loadedMonoPath=$f11MonoPath')) 'the launcher does not record the shared routine''s selection'
         Assert-That ((Get-KmcF11MonoPath $intake) -ceq $selected) 'the validator''s selection differs from the launcher''s'
+
+        $tokens = $null; $errors = $null
+        $launcherAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'), [ref]$tokens, [ref]$errors)
+        $section = @($launcherAst.FindAll({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Extent.Text.StartsWith('if($F11NativeAllocationProbe){$request[''f11AllocationProbe'']=', [StringComparison]::Ordinal) }, $true))
+        Assert-That ($section.Count -eq 1) 'the launcher''s F11 request section was not found'
+        $F11NativeAllocationProbe = $true; $request = [ordered]@{}; $runtimeStaging = Join-Path $case 'staging'; $actualRunId = 'f11-section'; $f11HelperSha = $helperSha; $f11MonoPath = $selected; $f11MonoSha = $monoSha
+        . ([scriptblock]::Create($section[0].Extent.Text))
+        $serialized = ($request | ConvertTo-Json -Depth 5) | ConvertFrom-Json
+        Assert-That ([string]$serialized.f11AllocationProbe.loadedMonoPath -ceq $selected -and [string]$serialized.f11AllocationProbe.loadedMonoSha256 -ceq $monoSha) ('the launcher''s request section did not serialize the tested selection: ' + [string]$serialized.f11AllocationProbe.loadedMonoPath)
         # A redirected ancestor and a linked leaf are refused before either target is hashed.
         $script:opened.Clear()
         $redirect = Join-Path $case 'redirected-install'; [void](New-Item -ItemType Junction -Path $redirect -Target $install)
