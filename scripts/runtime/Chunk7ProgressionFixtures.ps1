@@ -8,11 +8,11 @@ function Read-KmcChunk7ProgressionSelectionFile([string]$Path,[string]$RunId){
     if((Get-KmcSha256 $path)-cne$hash-or(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks-ne$file.LastWriteTimeUtc.Ticks){throw 'Progression selection changed during intake.'}
     [pscustomobject]@{path=$path;sha256=$hash;selection=$selection}
 }
-function Get-KmcChunk7ProgressionSource($Selection,$Fixture,$Candidate){
+function Get-KmcChunk7ProgressionSource($Selection,$Fixture,$Candidate,$CandidateArtifact=$null){
     Assert-KmcChunk7ProgressionSelection ([pscustomobject]@{scenario='chunk7-native-progression';runId='unassigned-progression-run';progression=$Selection})
     if(Test-KmcChunk7ProgressionColdSelection $Selection){return Get-KmcChunk7ProgressionColdSource $Selection $Fixture $Candidate}
-    if(Test-KmcChunk7PaidProgressionCase $Selection.case){return Get-KmcChunk7PaidProgressionSource $Selection $Fixture $Candidate}
-    if(Test-KmcChunk7OwnedProgressionCase $Selection.case){return Get-KmcChunk7OwnedProgressionSource $Selection $Fixture $Candidate}
+    if(Test-KmcChunk7PaidProgressionCase $Selection.case){return Get-KmcChunk7PaidProgressionSource $Selection $Fixture $Candidate $CandidateArtifact}
+    if(Test-KmcChunk7OwnedProgressionCase $Selection.case){return Get-KmcChunk7OwnedProgressionSource $Selection $Fixture $Candidate $CandidateArtifact}
     $sourceRoot=Assert-KmcChildPath (Join-Path (Get-KmcLabRoot) ('runtime-evidence/'+$Selection.sourceRunId)) (Join-Path (Get-KmcLabRoot) 'runtime-evidence') 'progression source receipts'
     $hashes=@{}
     foreach($leaf in @('runtime-request.json','runtime-result.json','runtime-game-result.json','runtime-artifacts.json','base-game-isolation-result.json','chunk7-persistence-evidence.json')){
@@ -192,11 +192,11 @@ function Assert-KmcChunk7ProgressionNativeArchive($Request,$Artifact){
     if((Get-KmcSha256 $path)-cne$w.sha256-or(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks-ne$file.LastWriteTimeUtc.Ticks){throw 'Native progression autosave changed during verification.'}
 }
 
-function Get-KmcChunk7OwnedProgressionSource($Selection,$Fixture,$Candidate){
+function Get-KmcChunk7OwnedProgressionSource($Selection,$Fixture,$Candidate,$CandidateArtifact=$null){
     # The existing qualifier owns complete same-candidate acquired Manual and
     # mounted checkpoint ancestry, restoration and native-output validation.
     # This caller selects no native action, writer target, actor, grant or restore.
-    $source=Get-KmcChunk7OwnedPairsSource $Selection.ownedSource 'multi-exploration-manual' $Fixture $Candidate
+    $source=Get-KmcChunk7OwnedPairsSource $Selection.ownedSource 'multi-exploration-manual' $Fixture $Candidate -CandidateArtifact $CandidateArtifact
     $request=[pscustomobject]@{scenario='chunk7-native-progression';runId='unassigned-owned-progression';progression=$Selection;persistenceLoad=$source.descriptor;fixture=$Fixture}
     Assert-KmcChunk7ProgressionLoadDescriptor $request
     $files=@([pscustomobject]@{path=$source.checkpointArtifactPath;hash=$Selection.sourceArtifactSha256;length=$source.checkpointArtifactLength;maximum=16MB},[pscustomobject]@{path=$source.artifactPath;hash=$Selection.inventoryArtifactSha256;length=$source.artifactLength;maximum=8MB})
@@ -239,8 +239,8 @@ function Get-KmcChunk7OwnedProgressionSource($Selection,$Fixture,$Candidate){
     [pscustomobject]@{path=$source.path;descriptor=$source.descriptor;artifactPath=$source.checkpointArtifactPath;artifactSha256=$Selection.sourceArtifactSha256;artifactLength=[long]$source.checkpointArtifactLength;
         inventory=[pscustomobject]@{path=$source.artifactPath;sha256=$Selection.inventoryArtifactSha256;length=[long]$source.artifactLength};sourceProcessId=$artifact.observations.processId}
 }
-function Get-KmcChunk7PaidProgressionSource($Selection,$Fixture,$Candidate){
-    $source=Get-KmcChunk7OwnedPairsSource $Selection.ownedSource 'multi-exploration-manual' $Fixture $Candidate
+function Get-KmcChunk7PaidProgressionSource($Selection,$Fixture,$Candidate,$CandidateArtifact=$null){
+    $source=Get-KmcChunk7OwnedPairsSource $Selection.ownedSource 'multi-exploration-manual' $Fixture $Candidate -CandidateArtifact $CandidateArtifact
     $request=[pscustomobject]@{scenario='chunk7-native-progression';runId='unassigned-small-progression';progression=$Selection;persistenceLoad=$source.descriptor;fixture=$Fixture}
     Assert-KmcChunk7ProgressionLoadDescriptor $request
     $set=Get-KmcChunk7OwnedReceiptSet $Selection.inventoryRunId 'chunk7-persistence-evidence.json'

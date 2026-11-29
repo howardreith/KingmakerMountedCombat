@@ -38,12 +38,12 @@ function Get-KmcChunk7LoadRefusalMutation($Metadata,[string]$Checkpoint){
  [pscustomobject]@{mutation='future-schema-99';text=($copy|ConvertTo-Json -Depth 32 -Compress)}
 }
 
-function New-KmcChunk7LoadRefusalInput($Source,$Selection,[string]$Checkpoint,$Fixture,$Candidate,$Lock){
+function New-KmcChunk7LoadRefusalInput($Source,$Selection,[string]$Checkpoint,$Fixture,$Candidate,$Lock,$CandidateArtifact=$null){
  [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcNoGameProcesses
  $probe=[pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId=$Lock.RunId;ownedPairs=$Selection;persistenceCase=$Checkpoint}
  Assert-KmcChunk7OwnedPairsSelection $probe
  if(-not(Test-KmcChunk7LoadRefusal $probe)){throw 'Only the exact closed refusal selection may derive an alternate.'}
- $fresh=Get-KmcChunk7OwnedPairsSource $Selection $Checkpoint $Fixture $Candidate
+ $fresh=Get-KmcChunk7OwnedPairsSource $Selection $Checkpoint $Fixture $Candidate -CandidateArtifact $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $fresh)-cne(ConvertTo-KmcChunk7Canonical $Source)){throw 'Refusal source changed after full qualification.'}
  $path=Assert-KmcChildPath $fresh.path (Join-Path (Get-KmcLabRoot) ('runtime-staging/persistence-'+$Selection.sourceRunId+'/Saved Games')) 'qualified refusal source'
  Assert-KmcNotReparsePoint $path 'qualified refusal source';Assert-KmcNotHardLink $path 'qualified refusal source'

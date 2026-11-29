@@ -657,7 +657,7 @@ function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$Persiste
  elseif(Test-KmcChunk7CapitalArrivalCase $PersistenceCase){Assert-KmcChunk7CapitalArrivalTarget ([pscustomobject]@{persistenceCase=$PersistenceCase;persistenceAreaTarget=$AreaTarget})}
  elseif($null-ne$AreaTarget){throw 'Only owned area autosave or the scoped capital arrival may carry its exact destination.'}
  # Row 59's checkpoint parent is row 58, itself a cold consumer; it has its own exact source route.
- if(Test-KmcChunk7CapitalColdCase $PersistenceCase){return Get-KmcChunk7CapitalColdSource $Selection $PersistenceCase $Fixture $Candidate $AreaTarget}
+ if(Test-KmcChunk7CapitalColdCase $PersistenceCase){return Get-KmcChunk7CapitalColdSource $Selection $PersistenceCase $Fixture $Candidate $AreaTarget $CandidateArtifact}
  $manual=Get-KmcChunk7OwnedPairsManualSource $Selection $PersistenceCase $Fixture $Candidate $CandidateArtifact
  if($Selection.case-cne'persistence-load'){return $manual}
  $sourceCase=Get-KmcChunk7PersistenceSourceCase $PersistenceCase
@@ -686,7 +686,7 @@ function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$Persiste
 # Row 59: the cold consumer of row 58's capital Manual. Row 58 is itself an owned cold consumer, so its
 # own exact source route (acquired two-owner Manual, x4s-shaped mounted Manual, capital pin) is re-derived
 # first; the input is row 58's fresh native Manual in the capital, described from its own read-back.
-function Get-KmcChunk7CapitalColdSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){
+function Get-KmcChunk7CapitalColdSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null,$CandidateArtifact=$null){
  if(-not(Test-KmcChunk7CapitalColdCase $PersistenceCase)){throw 'The capital cold source belongs only to row 59.'}
  if($null-ne$AreaTarget){throw 'The capital cold consumer declares no area transfer.'}
  Assert-KmcChunk7OwnedPairsSelection ([pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-capital-cold';ownedPairs=$Selection;persistenceCase=$PersistenceCase})
@@ -695,7 +695,7 @@ function Get-KmcChunk7CapitalColdSource($Selection,[AllowNull()][string]$Persist
  Assert-KmcBootstrapInventoryString $request.persistenceCase (Get-KmcChunk7PersistenceSourceCase $PersistenceCase)
  foreach($key in @('sourceRunId','sourceArtifactSha256','sourceArchiveSha256','riderAId','mountAId','riderBId','mountBId')){Assert-KmcBootstrapInventoryString $request.ownedPairs.$key $Selection.$key}
  if((ConvertTo-KmcChunk7Canonical $request.ownedPairs.partyIds)-cne(ConvertTo-KmcChunk7Canonical $Selection.partyIds)){throw 'Capital producer substituted the inherited field roster.'}
- $parent=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $request.persistenceCase $Fixture $Candidate $request.persistenceAreaTarget
+ $parent=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $request.persistenceCase $Fixture $Candidate $request.persistenceAreaTarget $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $parent.descriptor)){throw 'Capital producer did not load its exact qualified mounted Manual.'}
  Assert-KmcChunk7OwnedSourceCompletion $set $Selection.checkpointSourceRunId 'chunk7-owned-two-pair-campaign' $Fixture $Candidate $request.persistenceLoad.sha256 1
  Assert-KmcBootstrapInventoryString $set.owner.persistenceCase $request.persistenceCase

@@ -26,7 +26,8 @@ function Get-KmcChunk7FifthHorseColdSource($Selection,$Fixture,$Candidate){
  Assert-KmcBootstrapInventoryString $set.pins[(Join-Path $set.root 'runtime-result.json')] $outerHash
  Assert-KmcBootstrapInventoryString $set.pins[(Join-Path $set.root 'runtime-game-result.json')] $gameHash
  Assert-KmcBootstrapInventoryString $set.pins[(Join-Path $set.root 'chunk7-manual-derived-evidence.json')] $artifactHash
- Assert-KmcChunk7ManualDerivedArtifact $r $set.manifest 'PASS'
+ # Round 25: the retained batch181 producer is a separately pinned historical producer; its identity is the request bound by the receipt pins above.
+ Assert-KmcChunk7ManualDerivedArtifact $r $set.manifest 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @([string]$r.dllMvid) 'retained batch181 fifth-Horse producer, pinned by its receipt hashes')
  $artifactPath=Join-Path $set.root 'chunk7-manual-derived-evidence.json';$artifact=Read-KmcJson $artifactPath
  $w=$artifact.observations.nativeWrite
  Assert-KmcBootstrapInventoryString $w.sha256 $archiveHash

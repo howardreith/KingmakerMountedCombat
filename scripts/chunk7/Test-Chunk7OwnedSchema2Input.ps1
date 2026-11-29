@@ -41,7 +41,7 @@ foreach($fault in @('absent','array','uppercase','source-direction','current-chi
 if(Test-Path -LiteralPath $OutputDirectory){throw 'Fresh private output is required.'};[IO.Directory]::CreateDirectory($OutputDirectory)|Out-Null
 $script:virtualLab=Join-Path $OutputDirectory 'lab';[IO.Directory]::CreateDirectory($script:virtualLab)|Out-Null
 function Get-KmcLabRoot{return $script:virtualLab}
-function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){if($PersistenceCase-cne'legacy-mounted-pending-tb-manual'){throw 'Facade qualifier cannot select another case.'};$script:qualifiedSource}
+function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null,$CandidateArtifact=$null){if($PersistenceCase-cne'legacy-mounted-pending-tb-manual'){throw 'Facade qualifier cannot select another case.'};$script:qualifiedSource}
 function Assert-KmcRuntimeLockOwner($Lock){if($null-eq$Lock-or$Lock.Token-cne('1'*64)){throw 'Facade lock is not owned.'};$true}
 function Assert-KmcNoGameProcesses{}
 function Require([bool]$Condition,[string]$Message){if(-not$Condition){throw $Message}}

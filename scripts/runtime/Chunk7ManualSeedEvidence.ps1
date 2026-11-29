@@ -147,20 +147,24 @@ function Assert-KmcChunk7ManualSaveHookRows($Hooks,[string]$ProductMvid){
   else{Assert-KmcBootstrapInventoryString $h.type 'KingmakerMountedCombat.Integration.MountedPersistenceService';Assert-KmcBootstrapInventoryString $h.moduleMvid $ProductMvid;if($h.token-isnot[string]-or$h.token-cnotmatch'^06[0-9A-F]{6}$'){throw 'Manual completion hook token invalid.'}}
  }
 }
-# Round 22/23 (fail closed; R22-F4): a record identified with the candidate artifact (its SHA-256 and MVID) must report that artifact's own
-# writer schema (MountedArchiveData.Schema reflected from the same bytes) throughout its same-build chain, and its product rows must equal the
-# reflected bindings. A chain at the current writer without that artifact is refused. A chain at the previous writer naming no available
-# artifact is an earlier-build record and keeps the module-consistency checks only.
+# Round 25 (R24-F4): historical validation is selected only by trusted caller provenance, never by the output's schema claim. The caller
+# supplies either the candidate artifact (the record must be its product: SHA-256, MVID, its MountedArchiveData.Schema throughout the
+# same-build chain and its reflected product bindings) or an explicit historical-producer identity naming the record's own producer MVID
+# (module-consistency checks only, e.g. a test's synthetic fixture or a separately pinned historical producer). With neither, the reader
+# refuses, whatever writer the record reports.
+function New-KmcChunk7HistoricalProducer([string[]]$Mvid,[string]$Reason){if($Mvid.Count-lt1-or[string]::IsNullOrWhiteSpace($Reason)){throw 'A historical producer needs its MVID and the caller''s reason.'};foreach($m in $Mvid){Assert-KmcOrdinaryGuid $m};[pscustomobject]@{kind='kmc-historical-producer';mvids=[string[]]$Mvid;reason=$Reason}}
 function Assert-KmcChunk7SameModuleHookTokens($Request,[object[]]$RowSets,[int]$ChainWriter,$CandidateArtifact=$null){
  $byMethod=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal);$byToken=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
  $rows=@(ConvertTo-KmcChunk7HookBindingRows $RowSets)
  foreach($r in $rows){$method=$r.module+'|'+$r.method;$token=$r.module+'|'+$r.token
   if($byMethod.ContainsKey($method)-and$byMethod[$method]-cne$r.token){throw 'Same-module hook observations bind one method to different tokens.'};$byMethod[$method]=$r.token
   if($byToken.ContainsKey($token)-and$byToken[$token]-cne$method){throw 'Same-module hook observations bind one token to different methods.'};$byToken[$token]=$method}
- $writer=Assert-KmcChunk7WriterSchema $ChainWriter 'Hook-binding chain writer';$trusted=Get-KmcChunk7CandidateProductHooks $Request $CandidateArtifact
- if($null-ne$trusted-and$writer-ne$trusted.writerSchema){throw ('The record''s same-build writer '+$writer+' differs from the candidate artifact''s MountedArchiveData.Schema '+$trusted.writerSchema+'.')}
- if($writer-eq(Get-KmcChunk7CurrentWriterSchema)-and$null-eq$trusted){throw 'Current-build hook bindings require the candidate artifact.'}
- if($null-ne$trusted){foreach($r in $rows){if($r.module-ceq$trusted.mvid-and(-not$trusted.tokens.ContainsKey($r.method)-or$trusted.tokens[$r.method]-cne$r.token)){throw ('A current-build product hook differs from the candidate artifact''s reflected binding: '+$r.method)}}}
+ $writer=Assert-KmcChunk7WriterSchema $ChainWriter 'Hook-binding chain writer'
+ if($null-eq$CandidateArtifact){throw 'Hook bindings require the candidate artifact or a caller-declared historical producer.'}
+ if($CandidateArtifact-is[Management.Automation.PSCustomObject]-and$CandidateArtifact.kind-ceq'kmc-historical-producer'){if([string]$Request.dllMvid-cnotin$CandidateArtifact.mvids){throw 'The record''s producer is not the caller-declared historical producer.'};return}
+ $trusted=Get-KmcChunk7CandidateProductHooks $Request $CandidateArtifact
+ if($writer-ne$trusted.writerSchema){throw ('The record''s same-build writer '+$writer+' differs from the candidate artifact''s MountedArchiveData.Schema '+$trusted.writerSchema+'.')}
+foreach($r in $rows){if($r.module-ceq$trusted.mvid-and(-not$trusted.tokens.ContainsKey($r.method)-or$trusted.tokens[$r.method]-cne$r.token)){throw ('A current-build product hook differs from the candidate artifact''s reflected binding: '+$r.method)}}
 }
 function Assert-KmcChunk7ManualSeedEvidence($Request,$Artifact,$SourceArtifact,$InventoryArtifact,[string]$Status='PASS',$CandidateArtifact=$null){
  Assert-KmcChunk7ManualSeedDescriptor $Request;Assert-KmcChunk7ArtifactEnvelope $Request $Artifact 'chunk7-manual-seed-evidence'

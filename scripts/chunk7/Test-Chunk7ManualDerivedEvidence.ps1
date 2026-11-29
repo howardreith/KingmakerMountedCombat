@@ -14,7 +14,7 @@ function New-ManualDerivedFixture([bool]$Paid=$true){
  $fixture.artifact.observations.noPreparation.hooks[1].declaringType='Kingmaker.Controllers.Combat.UnitCombatState'
  return $fixture
 }
-function Check-ManualDerived($F){Assert-KmcChunk7ManualDerivedEvidence $F.request $F.artifact $F.source}
+function Check-ManualDerived($F){Assert-KmcChunk7ManualDerivedEvidence $F.request $F.artifact $F.source -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture')}
 function New-OwnerSeedDerivedFixture {
  $raw=[IO.File]::ReadAllText((Join-Path $derivedFixtures 'ManualDerivedExistingFixture.json'))
  $raw=$raw.Replace('Manual_1_KMC_C7_NATIVE_SEED.zks','Manual_303_KMC_C7_NO_MODS_OWNER_SEED.zks').Replace('KMC_C7_NATIVE_SEED','KMC C7 NO MODS OWNER SEED').Replace('Manual_2_KMC_C7_MANUAL_DERIVED_FIELD.zks','Manual_304_KMC_C7_MANUAL_DERIVED_FIELD.zks')
