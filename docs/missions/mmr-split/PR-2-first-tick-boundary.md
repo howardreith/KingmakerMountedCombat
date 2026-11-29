@@ -1813,3 +1813,28 @@ unavailable.
 
 Lead: combined harness on `65357ef2` 601 connected/0. See the developer report and the ledger excerpt for the candidate's focused gate. Not run:
 Test-Tiers Full, any game.
+
+## 24. Round 26 correction and developer self-review (2026-11-29)
+
+The owner authorized the existing enrollment to continue at 25 completed reviews of 40. The activated workflow preserved the original
+Claude foreground binding and all six findings. The owner asked for developer self-review before submitting a candidate and a check-in
+if substantive review progress stalls. See `owner-authorization-2026-11-29.md` and operator ledger sequences 282–284. OWNER AMENDMENT 1
+remains selected (revision 1, SHA-256 `aa3ab2f52199b92d03230c72d2fc9f43f813b176ae5c1ee7003e4f7926de1825`).
+
+| Finding | Production or evidence boundary | Developer check |
+| --- | --- | --- |
+| R25-F1 | The installed `OnPathComplete` retains its captured request occurrence in an invocation-local variable. Its one native `set_Path` runs unchanged. Immediately after it returns with the captured path held, the observer records delivery before native movement-start callbacks. A normal return can settle a request that delivered no path. Release of a pending slot still requires its original request sequence. | The connected offline harness throws the same exception from the native callback model after assignment. With the path held, the first-tick proposal commits and one native-facade strike spends the Standard. With native Stop modeled before the throw, the proposal refuses and retains the prior target, generation and Hold with zero Move or Standard spend. The nested cases cover a successor still pending and already delivered, with either a normal or throwing predecessor. Movement credit goes to the successor. |
+| R25-F2 | The ledger no longer indexes completions or installations globally by path. The remaining weak tables are keyed by carrier and agent. | The harness holds a released path strongly, observes collection of the retired agent before disable, reuses that exact path on a second agent through the request/completion hooks, and observes the second carrier's delivery. The abandoned pre-installation capture collection control also runs. |
+| R25-F3 | `New-KmcChunk7HistoricalProducer` binds independently declared MVIDs and a writer schema. The batch181 and batch184 frozen source commits declare writer 3. Product artifacts still validate their digest, MVID, reflected writer schema and hooks. | The complete Manual 303 → 304 owner-seed record with missing input qualifies under its declared schema-3 historical identity. Changing only the outer writer to 4 triggers the specific schema refusal. The current writer 4 and disjoint historical controls remain selected. |
+| R25-F4 | The standalone owner-field verifier requires a selected package or a pinned DLL and forwards its verified artifact to every source qualification it runs. | The producer suite runs the verifier's argument binding and body with synthetic receipts, the real acquired-source qualifier, Manual artifact wrapper and Manual 304 reader. The filesystem metadata, strict outer manifest check and already qualified owner-seed ancestor are substituted. The matching package path reaches the archive-hash and candidate-MVID controls. A different product is refused at SHA-256 admission. The focused suite also selects the pinned-DLL variant. |
+| R25-F5 | The Small Manual wiring suite checks the candidate artifact at initial, locked and post-run proof boundaries. It evaluates the installed result-validator script's own upgrade selector before the quota assignments. | The standalone run passed 23/0. Missing artifact arguments are refused. The suite independently discriminates a lock moved ahead of source admission and retains its family, case, copy, ordering and original malformed or retired-case controls. |
+| R24-F5 | The focused gate runs the existing owned-pair source suite and records both current-format intake and copy case names. | The standalone run passed 337/0. Its generated receipt records `owned-schema1-current-manual` and `owned-schema2-pending-current-manual`, successful guarded copies and refusal cases. The previous failed evidence remains in the operator records. |
+
+The first local Fast run compiled and stopped in the installed-contract check when it exposed an existing exception region in native
+`OnPathComplete`. The correction preserves that region and constrains injection to the verified setter and return sites. A separate
+offline Harmony12 test checks the patched instruction order, local identity and preserved exception boundaries. The controller's focused
+receipt and exact DLL identity are recorded after the candidate is built. Earlier local harness and fixture failures remain in
+`decomposition/pr2/round26-*.log` under the lab analysis cache. Neither initial local failure is reported as passing.
+
+The connected harness substitutes the native engine body and spending model. The standalone evidence checks use generated artifacts.
+N02, N03, native startup, gameplay, save/load and rollback still require the owner's integrated playtest. No game was launched.

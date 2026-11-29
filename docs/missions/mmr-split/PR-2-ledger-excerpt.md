@@ -2,7 +2,7 @@
 
 Scoped, read-only excerpt of `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/TRANSITION-LEDGER.jsonl`, the
 append-only, hash-chained operator ledger the owner asked for (each entry carries the SHA-256 of the previous line in
-`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-29T02:19:43+00:00.
+`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-29T17:12:29+00:00.
 
 ```json
 {"authority": "owner instruction 2026-11-26e", "budget": "210 minutes unchanged, no new minutes", "caps": {"PR-1": 15, "PR-2": 3, "PR-3": 5, "PR-4": 8, "PR-5": "9 after round-7 settlement", "PR-6": 2}, "exceptions": "one owner resume of PR-4's R4-F3 no-progress stop within cap 8; one ordinary resume to settle Bite round 7; one owner resume of an R4-F2 no-progress stop after settlement, cap 9", "file": "owner-continuations/owner-continuation-2026-11-26e-continuation.md", "kind": "owner_instruction", "prev_sha256": "6bc4aaa433798efb37014d888d7ae61d4e99be42aee3f96a80b2e03c7e6d122d", "program_ceilings": "42 child / 49 lifetime (including 7 on PR #64)", "seq": 100, "sha256": "e16e9b72bfe4588e59c6b0f3f628b0528a3d1c48e744b4dced67da5252b0354b", "utc": "2026-11-27T01:47:39+00:00"}
@@ -526,3 +526,35 @@ gap without rewriting the chronology:
 - seq 150: the supported resume to a completed-round cap of 5; seq 152-154: owner instruction 2026-11-27b (docs/missions/mmr-split/owner-authorization-2026-11-27b.md), the budget increase to 360 minutes and the correction of the 27a explanation (the resume reset the consecutive-open counters);
 - seq 155: the round-4 pre-review check; seq 160: the round-4 result;
 - the last entry: the round-5 pre-review check.
+
+## Round-25 stop and round-26 preparation
+
+```json
+{"candidate": "d0aaae5a4cb469c4fa3308596fe8d3f2f7707cfd", "comment": "issuecomment-7249604754", "controller_status": "BLOCKED: review-round cap reached for final (25/25); findings preserved for an owner-authorized extension", "decision": "changes_required", "disposition": "genuine new controller stop preserved (owner instruction 2026-11-28d section 11: no extension beyond 25; the narrow no-progress resume was already used); counters untouched; PR-2 not finalized; PR-6 not enrolled", "envelope_sha256": "fe6bd4206237949045d7240e8723b7437c3c95243c5904e2c74a3e4164e201b9", "executions": "PR-2 25 of 25; product child 69 of 73; lifetime 76 of 80; infrastructure 8 of 8; combined 84 of 88", "kind": "child_stop", "new": ["R25-F1 P2 an exception after path installation loses the carrier delivery", "R25-F2 P2 a pooled path keeps its former movement agent alive (strong agent reference in the installation table)", "R25-F3 P2 historical producer validation accepts a writer inconsistent with that producer", "R25-F4 P2 the owner-field Manual verifier cannot supply the provenance its reader requires", "R25-F5 P2 the Small Manual wiring check rejects the corrected launcher"], "pr": "PR-2", "prev_sha256": "54efeff06e08c26553f2dd418fb2319d1e845cc7a203c7de83b391862e62b623", "rejected": ["R24-F5 (evidence gap: no reviewable run receipt for Test-Chunk7OwnedPairsSource)"], "round": 25, "seq": 280, "utc": "2026-11-29T02:43:48+00:00", "verified": ["R22-F5", "R24-F1", "R24-F2", "R24-F3", "R24-F4"]}
+```
+
+SHA-256 `20b22dfe73b2663f610bb2d2d49cf50bf074f45402ded3511147103361882f7e`
+
+```json
+{"authority": "owner instruction 2026-11-28d", "budget": "544.56 of 585 min", "executions": "product child 69 of 73; lifetime 76 of 80; infrastructure 8 of 8; combined 84 of 88", "file": "FINAL-HANDOFF-2026-11-28d.md", "file_sha256": "0a96337f7cc4a48b6fb7f28008cb1a495868afa1ecc63b438501b786f33cc8e2", "kind": "final_report", "milestone": "integrated private alpha NOT produced (incomplete)", "open": ["R24-F5", "R25-F1", "R25-F2", "R25-F3", "R25-F4", "R25-F5"], "pr6": "local groundwork codex/mmr-integration-5-r25 (not pushed, not enrolled; integrated harness 607/0)", "prev_sha256": "20b22dfe73b2663f610bb2d2d49cf50bf074f45402ded3511147103361882f7e", "seq": 281, "stop": "PR-2 BLOCKED: review-round cap reached for final (25/25)", "utc": "2026-11-29T02:44:34+00:00"}
+```
+
+SHA-256 `6f5f2034dab67ef42350137dfdc64f8dcfc3bdf819f3fbce427595755cb18d64`
+
+```json
+{"authority": "Owner instruction 2026-11-29 and review-route selection", "budget": "585 minutes, existing shared budget", "file": "owner-continuations/owner-continuation-2026-11-29-continuation.md", "file_sha256": "88009312cb9aa81f125f898634f6c3eb5301bb116957fc5560b844e5b83e531c", "kind": "owner_instruction", "pr2": "Extend the existing PR-2 cap to 40 at the round-25 stop, self-review each correction before submission, stop and consult the owner if substantive review progress stalls, and use the original Claude session for formal review.", "prev_sha256": "6f5f2034dab67ef42350137dfdc64f8dcfc3bdf819f3fbce427595755cb18d64", "seq": 282, "tracked_commit": "ec80dd3f", "utc": "2026-11-29T16:48:14+00:00"}
+```
+
+SHA-256 `7e86241baad8681d9b283ccea5b5ddaa17ef0c3ad818fa22219ad4ab5f72f237`
+
+```json
+{"authority": "owner instruction 2026-11-29, operator ledger seq 282", "enrollment": "kmc-codex-mmr-tb-approach-20261126213805-50cc", "from": "BLOCKED at 25/25", "kind": "resume", "pr": "PR-2", "prev_sha256": "7e86241baad8681d9b283ccea5b5ddaa17ef0c3ad818fa22219ad4ab5f72f237", "seq": 283, "sha256_after": "5b996546624274a565c3e2bd32c5293d6dc9f9b86d004cd636fd6b75e071e550", "sha256_before": "5a26bf5ce8e5b64f6e629ec756a8d66295219617981e15293e76ef6242cf736a", "to": "ACTIVE at 25/40", "utc": "2026-11-29T16:52:40+00:00", "workflow": "Newly installed workflow activated; no results invalidated, original foreground Claude binding preserved"}
+```
+
+SHA-256 `6927bc8e0dbd3a6e220b36a24e9e6f6b3d09d5161ddebad95c2eb7df94e6b6b6`
+
+```json
+{"authority": "Owner 2026-11-29, PR-2 25 of 40; review from original Claude session only, self-review before review and check in if substantive progress stalls.", "budget": "35.70 minutes of 585 remaining before controller gate", "candidate": "records commit following source", "checks": "Carrier connected harness 606/0 (621 total including linked controls), Small Manual wiring 23/0, owned source 337/0 and receipt, historical writer controls passed, generated standalone matching and wrong package precheck passed, and git diff checks passed. Native contract update and combined focused receipt still to run.", "kind": "pre_review_check", "pr": "PR-2", "prev_sha256": "6927bc8e0dbd3a6e220b36a24e9e6f6b3d09d5161ddebad95c2eb7df94e6b6b6", "round": 26, "seq": 284, "source": "f0b86e8e291d79b4aa18ba0df704eee90124473d", "utc": "2026-11-29T17:12:29+00:00"}
+```
+
+SHA-256 `ceed4d551e921a611733f4acc6349871f8ed572392859a57b6c36190fe01d80f`
