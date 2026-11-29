@@ -300,15 +300,17 @@ namespace KingmakerMountedCombat.Integration
         internal static Vector2 NativeTickShift(NativeTickRule rule, Vector2 moveDirection, Vector2 waypointOffset, float distance, bool onLastSegment, float speed,
             float combatAngularDegrees, float delta, out Vector2 newDirection, out float effectiveAngularDegrees)
         {
+            // Round 25 (R24-F1): installed toWaypoint (IL_01a4-01c2) is (m_NextWaypoint - position) / max(distance, 0.0001) for BOTH branches: the
+            // direct direction itself, and the steering target's toWaypoint (a waypoint nearer than 0.1 mm gives a direction shorter than 1).
+            var divisor = Math.Max(distance, 0.0001f);
+            var toWaypoint = new Vector2(waypointOffset.x / divisor, waypointOffset.y / divisor);
             if (rule.DirectDirection)
             {
-                var divisor = Math.Max(distance, 0.0001f);
-                newDirection = new Vector2(waypointOffset.x / divisor, waypointOffset.y / divisor);
+                newDirection = toWaypoint;
                 effectiveAngularDegrees = float.NaN;
                 return new Vector2(newDirection.x * speed * delta, newDirection.y * speed * delta);
             }
-            var unit = new Vector2(waypointOffset.x / distance, waypointOffset.y / distance);
-            return NativeCombatShift(moveDirection, unit, distance, onLastSegment, speed, combatAngularDegrees, delta, out newDirection, out effectiveAngularDegrees);
+            return NativeCombatShift(moveDirection, toWaypoint, distance, onLastSegment, speed, combatAngularDegrees, delta, out newDirection, out effectiveAngularDegrees);
         }
 
         // Installed TickMovement: on the last segment a position this close to the path's end completes the movement (0.05 m).
@@ -387,8 +389,10 @@ namespace KingmakerMountedCombat.Integration
             tick.Selected = index;
             tick.OnLast = index >= path.Count - 1;
             tick.Distance = distance;
-            if (!(distance > 1e-6f)) return tick;
-            tick.Unit = new Vector2((waypoint.x - origin.x) / distance, (waypoint.z - origin.z) / distance);
+            // Round 25 (R24-F1): installed TickMovement has no early return for a near or coincident waypoint: it divides by max(distance, 0.0001)
+            // (a coincident waypoint gives toWaypoint 0: no direct movement, a steering target of half MoveDirection), moves, and counts the
+            // waypoint as passed (distance <= 0.0001). Unit is that installed toWaypoint (also the target TurnEstablished/ForwardCollinear judge).
+            tick.Unit = new Vector2((waypoint.x - origin.x) / Math.Max(distance, 0.0001f), (waypoint.z - origin.z) / Math.Max(distance, 0.0001f));
             tick.Direct = rule.DirectDirection;
             tick.Target = rule.DirectDirection ? tick.Unit : NativeSteeringTarget(moveDirection, tick.Unit);
             tick.Shift = NativeTickShift(rule, moveDirection, new Vector2(waypoint.x - origin.x, waypoint.z - origin.z), distance, tick.OnLast, speed, combatAngular, delta,
@@ -612,13 +616,10 @@ namespace KingmakerMountedCombat.Integration
                     onLast = index >= agentPath.Count - 1;
                     var toWaypoint = new Vector2(waypoint.x - origin.x, waypoint.z - origin.z);
                     distance = Length(toWaypoint);
-                    if (!(distance > 1e-6f))
-                    {
-                        if (rule.SkipsWaypoints && !onLast && currentAgentSpeed > 0f) { index++; continue; }
-                        moving = false;
-                        break;
-                    }
-                    unit = new Vector2(toWaypoint.x / distance, toWaypoint.y / distance);
+                    // Round 25 (R24-F1): a near or coincident waypoint is skipped only under the installed skip rule; otherwise native steers to it
+                    // with the installed toWaypoint (divided by max(distance, 0.0001)); no candidate is withheld as non-moving here.
+                    if (!(distance > 1e-6f) && rule.SkipsWaypoints && !onLast && currentAgentSpeed > 0f) { index++; continue; }
+                    unit = new Vector2(toWaypoint.x / Math.Max(distance, 0.0001f), toWaypoint.y / Math.Max(distance, 0.0001f));
                     delta = fullDelta;
                     stopsAtWaypoint = false;
                     float ignoredAngular;

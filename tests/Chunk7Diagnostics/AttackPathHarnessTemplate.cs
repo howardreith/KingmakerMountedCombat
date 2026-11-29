@@ -5811,7 +5811,8 @@ namespace Harness
             if (agent.Path == null || !own && agent.NextPointIndex <= 0) { c.NotSteeringFrames++; return; }
             if (own && carrier.IsUnitEnoughClose) { carrier.FinishSuccess(); return; }
             var points = agent.Path.vectorPath;
-            AdvanceCursor(agent, horse.Position);
+            // Round 25 (R24-F1): no proximity advance before the tick: installed TickMovement advances the cursor only after a moving tick (the
+            // waypoint passed: distance <= 0.0001 or its plane crossed) or by its force/follow skip, so a live waypoint 0.05 mm ahead stays selected.
             if (agent.NextPointIndex >= points.Count) { if (own) carrier.FinishSuccess(); else { agent.Path = null; agent.PathOwner = null; } return; }
             // Round 18 (R17-F1): ZeroMountTicks makes the next carrier ticks zero-duration frames (the hook then returns zero: native's denial).
             var requested = w.ZeroMountTicks > 0 ? 0f : w.TickSeconds > 0f ? w.TickSeconds : 0.1f;
@@ -9972,6 +9973,46 @@ namespace Harness
                     ": decision " + r.Decision.Substring(0, Math.Min(open ? 330 : 160, r.Decision.Length)) + "...; approved duration " + (float.IsNaN(approved) ? "none" : approved.ToString("R")) + " s; executed stop " +
                     executedStop + " (stopX " + executedStop.x.ToString("R") + ", displacement " + r.Displacement.ToString("0.######") + " m, cursor after the tick " + cursorAfter + "); debit " + debit.ToString("R") +
                     " s; generation " + r.GenBefore + " -> " + c.Combat.Generation + ", target " + Name(w.Rider.CombatState.ManualTarget) + "; strikes " + r.Order.StruckTargets.Count);
+            }
+
+            // R24-F1 (round 25): the restricted first tick (0.010 s, MaxSpeed 9, follow false, 720 deg/s, a steering tick: the mount is moving when the
+            // path arrives) with heading +X and a live INTERIOR waypoint 0.00005 m ahead, then (0.25, 0). Installed toWaypoint is (waypoint - position) /
+            // max(distance, 0.0001) = (0.5, 0); the steering target Lerp((1, 0), (0.5, 0), 0.5) = (0.75, 0); the tick moves 0.75 x 9 x delta (at most
+            // 67.5 mm), never 90 mm. Strike first legal at 80 mm: no executable stop reaches it: refused before any effect or debit (prior order kept).
+            // Reachable control, strike legal from 60 mm: the first stop reaching it is committed with exactly its duration and executed there.
+            foreach (var reachable in new[] { false, true })
+            {
+                var c = FirstTickPair(reachable ? 0.06f : 0.08f, 0.010f);
+                PriorSelectionAndHold(c);
+                var w = c.World;
+                var agent = w.Horse.View.AgentASP;
+                var near = new Vector3(0.00005f, 0f, 0f); var further = new Vector3(0.25f, 0f, 0f);
+                var mutated = false;
+                var r = RunProvisional(c, w.Target, null, () =>
+                {
+                    var carrier = LiveMountCarrier(c) as UnitMoveTo;
+                    if (agent.Path == null || carrier == null || carrier.ForcedPath == null) return;
+                    var origin = w.Horse.Position;
+                    foreach (var list in new[] { agent.Path.vectorPath, carrier.ForcedPath.vectorPath }) { list.Clear(); list.Add(origin); list.Add(near); list.Add(further); }
+                    agent.NextPointIndex = 1; agent.NextWaypoint = new UnityEngine.Vector2(near.x, near.z); agent.MoveDirection = new UnityEngine.Vector2(1f, 0f);
+                    agent.CurrentSpeedField = 9f; agent.FollowsPrecomputedPath = false;
+                    mutated = origin.x == 0f && origin.z == 0f;
+                });
+                var delta = ParseFloat(Field(r.Decision, "delta"));
+                var predictedX = ParseFloat(Field(r.Decision, "stopX"));
+                var debit = r.AfterDecision.MountMove - r.Before.MountMove;
+                var executedStop = c.HorseAtDecision;
+                bool ok;
+                if (reachable)
+                    ok = mutated && r.PendingOk && r.Decision.StartsWith("committed:replacement:first-tick") && r.Decision.Contains("waypoint#1=") && delta > 0f && Math.Abs(debit - delta) < 1e-6f &&
+                        Math.Abs(executedStop.x - predictedX) < 1e-6f && executedStop.x >= 0.06f && executedStop.x <= 0.0675f + 1e-6f && Math.Abs(executedStop.x - 0.75f * 9f * delta) < 1e-5f &&
+                        r.Order.StruckTargets.Count == 1;
+                else
+                    ok = mutated && RefusedKeptPrior(c, r, "no-affordable-strike-position") && debit == 0f && r.Displacement == 0f && r.Order.StruckTargets.Count == 0;
+                Check(ok, "R24-F1 (round 25) restricted tick 0.010 s, heading +X, interior waypoint 0.05 mm ahead, strike legal from " + (reachable ? "60 mm (reachable control)" : "80 mm") +
+                    ": decision " + r.Decision.Substring(0, Math.Min(260, r.Decision.Length)) + "...; predicted stopX " + (float.IsNaN(predictedX) ? "none" : predictedX.ToString("R")) + ", executed stop " + executedStop +
+                    " (stopX " + executedStop.x.ToString("R") + ", displacement " + r.Displacement.ToString("0.######") + " m); debit " + debit.ToString("R") + " s (delta " + (float.IsNaN(delta) ? "none" : delta.ToString("R")) +
+                    "); generation " + r.GenBefore + " -> " + c.Combat.Generation + ", target " + Name(r.TargetBefore) + " -> " + Name(w.Rider.CombatState.ManualTarget) + "; strikes " + r.Order.StruckTargets.Count);
             }
 
             // Round 16 (counter-final step, the R15-F3 rule for steps): the same post-binding blind arrival stripe under a step whose native counter
