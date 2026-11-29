@@ -1571,3 +1571,151 @@ the first debit (`agent-steering-unsupported`) and returns 0 on the later debit.
 
 Lead: combined harness on `5cc83bf8` 587 connected/0. `Test-Chunk7SixthHireNativeReader.ps1` still cannot run here (frozen runtime evidence
 absent). See the developer report and the ledger excerpt for the candidate's focused gate. Not run: Test-Tiers Full, any game.
+
+## 22. Round 24 (owner authorization 2026-11-28d; owner amendment revision 1 unchanged)
+
+Prepared under owner amendments revision 1 sha256 aa3ab2f52199b92d03230c72d2fc9f43f813b176ae5c1ee7003e4f7926de1825 and owner authorization
+2026-11-28d (`docs/missions/mmr-split/owner-authorization-2026-11-28d.md`, sha256 f0f72b6f98cb9426fa6e1d5f86ed50fa5334e56de091a4b5dd0fe1e29cd2f894).
+Round 23 (candidate `ebd4913d`) verified R22-F3, R22-F4, R22-F6 and R22-F7. This round proposes closure of R22-F1, R22-F2, R22-F5, R23-F1, R23-F2
+and R23-F3 in three coordinated corrections. All evidence is offline (nativeProof=false).
+
+**Owner decision recorded (2026-11-28, during round 24).** The step developer read the installed IL before changing code and found that the
+situation behind R22-F2 and the owner's required case 1 cannot arise in the installed game (22.2). The lead verified the key fact and put the
+choice to the owner, who chose to match the installed engine. R22-F2 is therefore submitted as a correction of the product's model to the
+installed rule plus IL-pinned evidence that the requested state is unreachable, with case 1 shown in both installed configurations. It is not
+submitted as the requested shorter-duration demonstration.
+
+### 22.1 Exact completing-request occurrence (R23-F2) and pending-request exception evidence (R22-F1)
+
+`MountedCarrierApproachLedger.RecordRequest` gives each request a per-agent sequence number. The `OnPathComplete` prefix captures the completing
+occurrence (`CaptureCompletion`: path, registered owner, sequence, the agent's delivery version, already-held flag) and passes it to its own
+postfix through `__state` (now `object`). The postfix (`RecordCompletion(agent, capture, agent.Path)`) settles only that occurrence: the
+owner's outstanding flag and the pending slot are released only if they still hold that sequence; the path counts as delivered if it is still
+the agent's Path or a nested completion saw it installed; the owner becomes holder only if no newer delivery happened since the capture. A
+newer pending request or holder is never cleared or overwritten, and the older request is never restored. The classification-only state is
+removed.
+
+- R23-F2 case: A and B admitted on one agent; inside A's completion (after native cleared A's request and installed A's path, before A's
+  postfix) B's asynchronous PathTo passes its production observer. After A's postfix: A Delivered; B RequestPending with the agent's requested
+  object exactly B's. After B's completion through the production hooks: B Delivered, A EndedByNative; `TickDelegated` returns 0.0166666675 s
+  and credits movement to B only. Control: B's PathTo and completion both before A's postfix: B's newer holder kept; A delivered (seen
+  installed), EndedByNative. Discrimination: round-23 code leaves A and B undelivered.
+- R22-F1 evidence (no production change needed): an admitted carrier's asynchronous PathTo passes the production request observer (phase
+  RequestPending, the agent's requested object exactly that request); a forced call then throws before assigning its path. After the throw:
+  same requested object and phase; the exception propagated as the same object; the throwing issuer has 0 requests and no delivery; no
+  forced-call context remains. The original request then completes through the production hooks and is delivered to the original carrier.
+- Native contract 87/0; lifecycle 114/0.
+
+### 22.2 Installed TickMovement direction rule and exact forward collinearity (R22-F2, R23-F1)
+
+**Installed facts (read-only IL, Assembly-CSharp 2.1.7b, MVID 07fa1e4d; pinned in the native contract).**
+- `UnitMovementAgent.TickMovement` skips waypoints only while `(m_IsInForceMode || m_FollowPrecomputedPath) && !OnLastSegment && distance <
+  m_Speed * delta`.
+- It uses the direct direction `(m_NextWaypoint - position) / max(distance, 0.0001)`, with no Lerp and no RotateTowards, when
+  `m_FirstTick && ObstacleAnalyzer.HasNavmeshObstacles`, or `m_FirstTick && m_Velocity.sqrMagnitude < 0.1 && CombatMode`, or
+  `m_IsInForceMode`, or `m_FollowPrecomputedPath`. Otherwise it steers: `Vector2.Lerp(MoveDirection, toWaypoint, 0.5)` (Unity's
+  `a + (b - a) * Clamp01(t)`), the last-segment raise, then `RotateTowards`.
+- `m_FollowPrecomputedPath` has exactly two stores in the agent and its nested types, both `false`: `FollowPrecomputedPath` IL_003b and
+  `OnPathComplete` IL_00a3. `OnPathComplete` sets `m_FirstTick` true; the first tick past the early returns clears it.
+
+**Consequence for R22-F2.** For a non-forced agent native never skips, so the selected waypoint cannot change with duration. Where it can skip
+(force, or the never-set follow flag) it does not steer, so an off-axis waypoint is not an unsupported turn. The off-axis / aligned / off-axis
+sequence across durations that R22-F2 and the owner's case 1 require arises only in the harness's former model (follow true while steering),
+which the installed game never produces.
+
+**Correction.**
+- `MountedAgentSteering.TryReadDirectionFacts` reads `m_FirstTick` (0x040011AD), `m_Velocity.sqrMagnitude` (0x040011D1) and
+  `HasNavmeshObstacles` once per tick; an unreadable fact makes the tick Unestablished (0).
+- `PairedAttackClickProbe.RuleOf` chooses skipping (force or follow only) and direct versus steering exactly as above.
+- `NativeTickShift` moves a direct tick along the normalized waypoint direction; steering is always established there.
+- A steering tick uses Unity's exact Lerp formula (`NativeSteeringTarget`). At a readable zero angular speed it is accepted only when
+  `ForwardCollinear`: the cross products are equal and dot > 0, with each float×float product computed exactly in double. Opposite
+  directions and genuine turns are refused.
+- `SimulateTick`, `StepExecutableDuration` and `EvaluateFirstTickNative` take the rule; the adapter and controller skip the in-combat and
+  angular-speed requirements only on a direct tick. Force is unchanged (NoBoundApplies for steps; refused at first debit). No tolerance,
+  iteration, epsilon or simulator was added.
+- The harness stand-in follows the installed rule: follow defaults to false, `OnPathComplete` sets FirstTick and stores follow false, skipping
+  requires follow or force, direct direction under the installed conditions, and Unity Lerp otherwise.
+
+Cases (production `TickDelegated` and first-tick decision; pose (0.075, 0.075), 9 m/s, 0.010 s, 100 mm physical left, native 0.762 m, zero
+angular speed):
+
+| Case | Selected | Duration | Displacement | Native / physical | Disposition |
+|---|---|---|---|---|---|
+| (a) R23-F1 diagonal, steering tick, heading from (1,1), waypoint (0.15,0.15) | #1 | 0.01 s | 90 mm along the diagonal | 0.762 -> 0.852 / 1.424 -> 1.514 m | ended natively, no strike |
+| (b) genuine off-axis turn, steering tick | #1 | 0 | 0 | unchanged | ended natively |
+| (c) first tick of a new path at rest, waypoint (0.15, 0.05) | #1 | 0.01 s | 90 mm straight to the waypoint | 0.762 -> 0.852 / 1.424 -> 1.514 m | ended natively |
+| (d1) owner case-1 route, follow false | #1 | 0 | 0 | unchanged | ended natively (no skip; off-axis steering refused) |
+| (d2) owner case-1 route, follow true | #3 | 0.01 s | 90 mm straight to it | 0.762 -> 0.852 / 1.424 -> 1.514 m | ended natively (skip plus direct, no turn) |
+
+- First debit at rest: the final-counter step with a perpendicular heading at zero angular speed commits (0.01511115 s, 0.136 m, strike).
+- The aligned final-counter, steering perpendicular refusal, zero-speed aligned and perpendicular, unreadable-steering, R19-F1/R20-F1
+  representability, A2/B2 and 50.x controls are unchanged.
+
+**Changed expectations.** Four fixtures relied on follow true while steering:
+- R10-F1 control: no skip, predicted and executed stops agree on #1, stop (0.06325, 0.07745) unchanged, one strike.
+- R11-F4: commits at (0.095, 0) with its own duration, one strike.
+- R13-F5 multi-skip: sets follow true, so direct plus skip; #3 selected, 0.245 m straight, 0.055 m short, full duration.
+- A5: aligned #1 stays selected and is passed along +X, 99.91 mm in 0.0111 s.
+
+**Fixture default (disclosed).** The harness now starts a mount already moving when a path arrives (velocity² 81), so existing first-tick
+cases keep their steering intent; the at-rest snap is tested explicitly (c). In play a mount standing still when clicked will usually snap on
+that first tick.
+
+Discrimination: round-23 code refuses (a), (c) and (d2) and the at-rest first debit, and steers the multi-skip case to #2. Native contract 91/0
+(the branch conditions, the false-only stores, `m_FirstTick`, the Lerp formula and the product's use of them).
+
+Limits: `RotateTowards` is native C++ (collinear acceptance relies on the existing model's MoveTowards path for parallel vectors); where native
+updates `m_Velocity` was not found (the harness sets it after each move).
+
+### 22.3 Verified package artifact through every mandatory reader (R22-F5) and outer outputs against their own producer (R23-F3)
+
+- `Get-KmcChunk7CandidateProductHooks` no longer falls back to `bin\Release`. A supplied artifact must have bytes whose SHA-256 equals the
+  request's (MVID checked after reflection), or the reader throws; with no artifact current-writer records are refused. Reuse is keyed by
+  digest.
+- `Get-KmcChunk7SelectedCandidateArtifact -PackagePath | -ProductDllPath -Identity` acquires the package's exact product member or a pinned DLL
+  and verifies it at acquisition. `Invoke-KingmakerRuntimeScenario.ps1` acquires it once, after package validation and before the first source
+  qualification, and passes it to:
+  - the initial, locked and post-run source qualification calls (Manual-derived, acquired-Manual, cumulative, Small and owned-pair
+    ancestries);
+  - both direct reader calls and the direct cumulative check;
+  - both validator scripts (`-PackagePath`).
+- `Test-RuntimeGameResult.ps1` and `Test-RuntimeResult.ps1` acquire and verify once and pass `-CandidateArtifact` to the Manual seed, Manual-derived and
+  cumulative wrappers. The source qualifiers (`Get-KmcChunk7ManualDerivedSource`, `Get-KmcChunk7AcquiredManualSource`,
+  `Get-KmcChunk7CumulativeSource`, `Get-KmcChunk7OwnedPairsSource`/`ManualSource`, `Get-KmcChunk7SmallManualSource`) forward it.
+- R23-F3: `Assert-KmcNativeAcquisitionProof` checks every Manual output's own save rows, restoration rows, writer and product bindings against
+  the supplied artifact before source-family dispatch, including the owner-seed and cumulative paths; cross-source comparisons stay in their
+  branches. A current-writer output without an artifact is refused; previous-writer outputs keep their historical checks.
+
+Evidence (producer child 142/0, 39 positives and 103 refusals; offline):
+- Each boundary (Manual seed wrapper, Manual-derived wrapper, Manual-derived source qualification through the real qualifier and Manual seed
+  reader over a virtual filesystem, and both validators' own acquisition and wrapper statements executed from their source text):
+  - accepted with the matching package and an absent build output, and with a stale build output (reader files loaded from temporary trees
+    whose old `bin\Release` location is absent or holds another assembly);
+  - refused with a mismatched supplied product, and with no product supplied while a matching `bin\Release` exists (never substituted).
+- Owner-seed Manual303 -> Manual304 with current identity: missing input with a current output accepted; outer writer 4 -> 3 refused; outer
+  RecordCompletedSave token changed refused; no artifact refused.
+- Cumulative current-writer output: accepted with the artifact, refused without it or with writer 3.
+- Paid and existing-Horse positives and synthetic 3/3 controls kept.
+- The qualification substitutions are the filesystem, the earlier lineage qualifier, the strict manifest-file check and a readiness-pin
+  predicate (not identity checks). The launcher and validators were not run end to end (they need a game run).
+
+Suites: Manual seed 70/0, Manual-derived 118/0, ordinary save descriptor 87/0, Medium acquisition 55/0, Manual-derived source 30/0,
+acquired-Manual source 30/0, cumulative source 41/0, Cumulative evidence 87/0, Medium continuation 14/0.
+
+### 22.4 Failing and unavailable suites (disclosed; not counted as passing)
+
+- `Test-Chunk7ManualDerivedWiring.ps1`, `Test-Chunk7ManualSeedWiring.ps1`, `Test-Chunk7AcquiredManualWiring.ps1` exit 1 with "The variable
+  '$f2Upgrade' cannot be retrieved"; the lead reproduced the same error with the reader scripts unchanged from `ebd4913d`, so it predates this
+  round.
+- `Test-Chunk7OwnedPairsSource.ps1` fails 4 `owned-schema1/2-current-manual` intake cases ("The property 'nativeSchema' cannot be found",
+  `Chunk7OwnedPairsFixtures.ps1:435`). The lead reproduced the same 4 failures with the reader scripts unchanged from `ebd4913d`. The line
+  dates from PR-2's round-16 commit `3f8290eb`, so this is an earlier PR-2 evidence-suite regression outside the focused gate, not caused by
+  round 24. It is open.
+- `Test-Chunk7SixthHireNativeReader.ps1` and `Test-Chunk7ManualDerivedOwnerSeedSource.ps1` cannot run here (frozen evidence absent; a lab
+  `-SourceRunId` is required).
+
+### 22.5 Validation
+
+Lead: combined harness on `934534ab` 595 connected/0 (one harness merge conflict resolved: `CompletionBodyHook` kept beside the installed
+FirstTick/follow stores). See the developer report and the ledger excerpt for the candidate's focused gate. Not run: Test-Tiers Full, any game.
