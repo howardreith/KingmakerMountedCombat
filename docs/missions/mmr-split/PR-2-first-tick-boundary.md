@@ -1719,3 +1719,97 @@ acquired-Manual source 30/0, cumulative source 41/0, Cumulative evidence 87/0, M
 
 Lead: combined harness on `934534ab` 595 connected/0 (one harness merge conflict resolved: `CompletionBodyHook` kept beside the installed
 FirstTick/follow stores). See the developer report and the ledger excerpt for the candidate's focused gate. Not run: Test-Tiers Full, any game.
+
+## 23. Round 25 (owner authorization 2026-11-28d; owner amendment revision 1 unchanged; the last authorized PR-2 review)
+
+Prepared under owner amendments revision 1 sha256 aa3ab2f52199b92d03230c72d2fc9f43f813b176ae5c1ee7003e4f7926de1825 and owner authorization
+2026-11-28d. Round 24 (candidate `c3c68e1d`) verified R22-F1, R23-F1, R23-F2 and R23-F3 and accepted the R22-F2 rebuttal. It stopped on
+"no progress: R22-F5 open for 3 consecutive reviews"; the one narrow resume authorized in section 2 was used (seq 277), with the cap unchanged at
+25. This round corrects R22-F5, R24-F1, R24-F2, R24-F3, R24-F4 and R24-F5. All evidence is offline (nativeProof=false).
+
+### 23.1 Installed toWaypoint divisor on both branches (R24-F1)
+
+The installed `TickMovement` computes `toWaypoint = (waypoint - position) / max(distance, 0.0001)` (IL_01a4–01c2) for both the direct and the
+steering branch, has no early return for a near or coincident waypoint, and counts a waypoint as passed at distance <= 0.0001 (IL_042e).
+
+Correction:
+- `NativeTickShift` feeds the one floored toWaypoint to both the direct direction and the steering target.
+- `SimulateTick` drops its `distance <= 1e-6` early return; a coincident waypoint gives toWaypoint 0 (no direct movement; steering target half
+  MoveDirection).
+- `tick.Unit`, which `TurnEstablished`/`ForwardCollinear` judge, is the floored toWaypoint.
+- `EvaluateFirstTickNative` uses the same unit and skips only under the installed rule.
+- The harness's pre-tick cursor advance past waypoints within 1 mm, which native lacks, is removed.
+
+Cases (restricted first tick, 0.010 s, MaxSpeed 9, +X heading, 720 deg/s steering, follow false, interior waypoint 0.05 mm ahead then
+(0.25, 0), prior order selected):
+- strike legal from 80 mm: refused before any debit (`no-affordable-strike-position`; every stop <= 67.5 mm), prior order kept, 0 debit;
+- reachable control from 60 mm: commits (`first-tick-interior`, direction (0.75, 0)); predicted and executed stops both x = 0.0600000024;
+  debit 0.008888889 s; one strike.
+
+Discrimination: round-24 code commits the 80 mm case at a predicted 0.08 with an executed 0.06 and no strike. The round-24 cases and every
+earlier control are unchanged. Native contract 92/0.
+
+### 23.2 Delivery at native installation (R24-F2) and state-only completion captures (R24-F3)
+
+**R24-F2.**
+- The installed `OnPathComplete` calls `set_Path` exactly once, before `SetWaypoint` and `OnMovementStarted` (pinned). A `PatchExact`
+  postfix on `UnitMovementAgent.set_Path` (06001894) records each installed path for tracked agents, weakly keyed by the path, with the
+  agent's installation counter.
+- A completion counts as a delivery when its captured path was installed on that agent after the capture (unless already held). The
+  sequence and no-newer-delivery rules are unchanged.
+- Case: a callback after `set_Path` stops the agent before the postfix.
+  - Provisional replacement: delivered, EndedByNative, refused (`native-ended-first-approach`), prior input kept.
+  - Accepted route-bound order: delivered, EndedByNative, installed force-finish disposition.
+  - Both: 1 carrier, 0 strikes, zero costs.
+- Not-found control: no delivery.
+
+**R24-F3.**
+- The persistent in-progress chain (`AgentSlot.Completing`, `Completion.Outer`, `InstalledObserved`) is removed; a capture exists only in
+  Harmony's `__state` between its prefix and postfix. `ModDisable` also releases the installation table.
+- Case: a completion's native body throws after the prefix on a live agent. The exception propagates as the same object; the abandoned
+  capture is collected while the agent lives; a later request on that agent is delivered to its exact owner; the abandoned path and carrier
+  are collected; teardown leaves no observation.
+
+Discrimination: round-24 code leaves the stopped carriers undelivered with their orders unsettled, and retains the abandoned capture and path.
+Lifecycle contract 115/0.
+
+### 23.3 Remaining Manual callers (R22-F5), provenance-based historical validation (R24-F4), owned-pair fixture (R24-F5)
+
+**R22-F5.** The selected artifact is now forwarded through:
+- `Get-KmcChunk7OwnedPairsSource` -> `Get-KmcChunk7CapitalColdSource` -> its re-entry;
+- `Get-KmcChunk7ProgressionSource` -> paid and owned progression;
+- `New-KmcOwnedSchema1Input`, `New-KmcOwnedSchema2Input` and `New-KmcChunk7LoadRefusalInput`, with the launcher passing it at the
+  progression initial, locked and post-run calls and at those inputs.
+
+A child check parses every `scripts/runtime/*.ps1` and confirms that no call of a Manual source function, reader or wrapper lacks either
+the artifact or a declared historical producer (the only exemption is two pinned-source leaves that never reach a reader). For each of the five
+callers:
+- the matching package is accepted with an absent and with a stale build output;
+- a mismatched product is refused, and no product with a matching `bin\Release` is refused;
+- the real caller runs through the real qualifier, Manual seed wrapper and reader, with unrelated guards stubbed.
+
+**R24-F4.** `Assert-KmcChunk7SameModuleHookTokens` requires either the candidate artifact (the record must be its product, report its
+`MountedArchiveData.Schema` and carry its reflected bindings) or an explicit historical producer (`New-KmcChunk7HistoricalProducer -Mvid
+-Reason`) naming the record's own MVID; with neither it refuses whatever writer the record reports. Tests declare the synthetic fixture
+identity; pinned producers declare their own.
+- Refused: Manual303 -> Manual304 with the candidate identity, the product withheld and only the outer writer changed to 3; the same record
+  under the synthetic historical identity; the cumulative and Manual seed equivalents.
+- Accepted: the declared synthetic 3/3 records.
+
+**R24-F5.** `Test-Chunk7OwnedPairsSource.ps1` `New-CurrentSource` now records `observations.nativeSchema` from its archive graph, as the
+production observer does; the strict qualifier is unchanged. The suite passes 337/0: both current-Manual intake cases and the guarded-copy
+positives and negatives. This replaces the 4 failures recorded in section 22.4.
+
+Counts:
+- producer child 168/0 (51 positives, 117 refusals);
+- Manual seed 70/0, Manual-derived 118/0, owned-progression source 31/0, owned schema-1 input 14/0;
+- owned schema-2 input 40/1: the documented pre-existing `$f2Consumer` failure, the same as at base;
+- Cumulative evidence 87/0, Medium continuation 14/0, Medium acquisition 55/0, ordinary save descriptor 87/0.
+
+The three Manual wiring suites keep the pre-existing `$f2Upgrade` failure (section 22.4); `Test-Chunk7SixthHireNativeReader.ps1` remains
+unavailable.
+
+### 23.4 Validation
+
+Lead: combined harness on `65357ef2` 601 connected/0. See the developer report and the ledger excerpt for the candidate's focused gate. Not run:
+Test-Tiers Full, any game.
