@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Integration
             var settledAfter = steps.DrainOutstandingPairCleanup();
             var ready = cleaned && settledAfter && steps.TeardownOwnersReady;
             // PR #70 R19-F5 (rounds 20, 22): no forced-path issuer survives a completed disable or unload.
-            if (ready) MountedCarrierPathObserver.ReleaseForcedIssuer();
+            if (ready) { MountedCarrierPathObserver.ReleaseForcedIssuer(); KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.ReleaseCompletionObservations(); }
             return ready;
         }
     }

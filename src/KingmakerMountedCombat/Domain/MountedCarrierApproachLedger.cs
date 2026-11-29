@@ -46,16 +46,25 @@ namespace KingmakerMountedCombat.Domain
             internal Record(object agent) { Agent = agent; }
         }
 
-        // PR #70 R23-F2 (round 24): one native completion in progress, captured in the OnPathComplete prefix and settled in its postfix: the exact
-        // completing request object, the occurrence that owned it (owner and its request sequence at capture), the agent's delivery version at
-        // capture, and whether a nested completion on the same agent observed this path installed as the agent's Path.
+        // PR #70 R23-F2 (round 24), R24-F3 (round 25): one native completion, captured in the OnPathComplete prefix and settled in its postfix: the
+        // exact completing request object, the occurrence that owned it (owner and its request sequence at capture), the agent's delivery version
+        // and installation counter at capture. It is carried ONLY by Harmony's __state from that prefix to that postfix: nothing on the agent links
+        // to it, so a completion whose native body throws (no postfix) leaves nothing reachable from the agent.
         private sealed class Completion
         {
             internal object Path;
             internal Record Owner;
-            internal long Sequence, DeliveryVersion;
-            internal bool HeldBefore, InstalledObserved;
-            internal Completion Outer;
+            internal long Sequence, DeliveryVersion, InstallCounter;
+            internal bool HeldBefore;
+        }
+
+        // PR #70 R24-F2 (round 25): the successful native installation of a path as an agent's Path (UnitMovementAgent.set_Path inside
+        // OnPathComplete, before OnMovementStarted's re-entrant callbacks can stop or replace it), keyed weakly by the path object: the agent and
+        // that agent's installation counter at the time.
+        private sealed class Installation
+        {
+            internal object Agent;
+            internal long Counter;
         }
 
         // Per agent: the admitted carrier whose request is the agent's outstanding request, and the admitted carrier whose delivered path the
@@ -63,13 +72,14 @@ namespace KingmakerMountedCombat.Domain
         private sealed class AgentSlot
         {
             internal Record Pending, Holder;
-            // R23-F2 (round 24): the next request occurrence, the version of the Holder (advanced at every holder change) and the completions in
-            // progress on this agent, innermost first.
-            internal long NextRequestSequence, DeliveryVersion;
-            internal Completion Completing;
+            // R23-F2 (round 24): the next request occurrence and the version of the Holder (advanced at every holder change); R24-F2 (round 25): the
+            // count of observed native installations on this agent.
+            internal long NextRequestSequence, DeliveryVersion, InstallCounter;
         }
 
         private static readonly ConditionalWeakTable<object, Record> carriers = new ConditionalWeakTable<object, Record>();
+        // R24-F2/R24-F3 (round 25): weak per-path installation observations; replaced at teardown (ReleaseCompletionObservations).
+        private static ConditionalWeakTable<object, Installation> installations = new ConditionalWeakTable<object, Installation>();
         private static readonly ConditionalWeakTable<object, AgentSlot> agents = new ConditionalWeakTable<object, AgentSlot>();
 
         // The pair issued this carrier to the mount whose movement agent is given. Idempotent for one carrier.
@@ -106,16 +116,31 @@ namespace KingmakerMountedCombat.Domain
             slot.Pending = record;
         }
 
+        // PR #70 R24-F2 (round 25): native installed this path as the agent's Path (the set_Path postfix).
+        public static void ObservePathInstalled(object agent, object path)
+        {
+            AgentSlot slot;
+            if (agent == null || path == null || !agents.TryGetValue(agent, out slot)) return;
+            installations.Remove(path);
+            installations.Add(path, new Installation { Agent = agent, Counter = ++slot.InstallCounter });
+        }
+
+        public static bool HasInstallObservation(object path)
+        {
+            Installation installation;
+            return path != null && installations.TryGetValue(path, out installation);
+        }
+
+        // Teardown (MountedServiceTeardownSequence.ModDisable on success): no installation observation survives disable or unload.
+        public static void ReleaseCompletionObservations() => installations = new ConditionalWeakTable<object, Installation>();
+
         // PR #70 R23-F2 (round 24): installed OnPathComplete is about to act on this path (it is the agent's outstanding request). Captures the
         // exact completing occurrence: the admitted carrier whose outstanding request this path is (with its request sequence), or none. A
-        // pending record whose request is not this path was already replaced by native before this completion and is released. A nested
-        // completion that sees an outer completion's path installed as the agent's Path records that the outer path was delivered.
+        // pending record whose request is not this path was already replaced by native before this completion and is released.
         public static object CaptureCompletion(object agent, object path, object agentPathBefore)
         {
             AgentSlot slot;
             if (agent == null || path == null || !agents.TryGetValue(agent, out slot)) return null;
-            for (var outer = slot.Completing; outer != null; outer = outer.Outer)
-                if (!outer.HeldBefore && agentPathBefore != null && ReferenceEquals(outer.Path, agentPathBefore)) outer.InstalledObserved = true;
             var pending = slot.Pending;
             if (pending != null && !ReferenceEquals(pending.RequestedPath, path))
             {
@@ -126,26 +151,26 @@ namespace KingmakerMountedCombat.Domain
             var completion = new Completion
             {
                 Path = path, Owner = pending != null && pending.RequestOutstanding ? pending : null, HeldBefore = ReferenceEquals(agentPathBefore, path),
-                DeliveryVersion = slot.DeliveryVersion, Outer = slot.Completing
+                DeliveryVersion = slot.DeliveryVersion, InstallCounter = slot.InstallCounter
             };
             if (completion.Owner != null) completion.Sequence = completion.Owner.RequestSequence;
-            slot.Completing = completion;
             return completion;
         }
 
         // PR #70 R23-F2 (round 24): installed OnPathComplete finished acting on the captured completion. It settles exactly that occurrence: the
         // owner's outstanding flag and the pending slot are released only while they still describe the captured occurrence (a newer request
-        // stays pending); the path was delivered when native made it the agent's Path (still held now, or observed installed by a nested
-        // completion); the owner becomes the holder only when no newer delivery happened since the capture (a newer holder is never
-        // overwritten, and the older request is never restored). A completion no admitted carrier owned clears the holder under the same rule.
-        public static void RecordCompletion(object agent, object capture, object agentPathAfter)
+        // stays pending); R24-F2 (round 25): the path was delivered when native installed it as this agent's Path after the capture (observed at
+        // set_Path, whatever a re-entrant callback did to it afterwards); the owner becomes the holder only when no newer delivery happened since
+        // the capture (a newer holder is never overwritten, and the older request is never restored). A completion no admitted carrier owned
+        // clears the holder under the same rule.
+        public static void RecordCompletion(object agent, object capture)
         {
             var completion = capture as Completion;
             AgentSlot slot;
             if (completion == null || agent == null || !agents.TryGetValue(agent, out slot)) return;
-            for (var entry = slot.Completing; entry != null; entry = entry.Outer)
-                if (ReferenceEquals(entry, completion)) { slot.Completing = completion.Outer; break; }
-            var delivered = !completion.HeldBefore && (ReferenceEquals(agentPathAfter, completion.Path) || completion.InstalledObserved);
+            Installation installation;
+            var delivered = !completion.HeldBefore && installations.TryGetValue(completion.Path, out installation) && ReferenceEquals(installation.Agent, agent) &&
+                installation.Counter > completion.InstallCounter;
             var owner = completion.Owner;
             var noNewerDelivery = slot.DeliveryVersion == completion.DeliveryVersion;
             if (owner != null)
