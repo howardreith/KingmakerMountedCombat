@@ -25,6 +25,7 @@ param()
 #      from the installed tokens and the built bin\Release DLL the probes patch, in every copied observation; archive rows from the candidate codec decoding a schema-3 input) through
 #      the bootstrap, Manual seed, non-missing Manual-derived, pre-owned owner-seed and assisted cold readers (the last over the actual
 #      assisted scenario's emitted capture); wrong hook/version refusals and same-process 3/3, 4/4 and crossed records.
+#   9. Small Manual launcher wiring and owned-pair source intake/copy evidence for both current-format cases.
 #   Regression neighbors (preserved behavior): Test-MountedShieldNativeContract.ps1 and Test-MountedShieldSelectionRollback.ps1
 #   (Mounted Shield registration, amounts, AC/check writes, publication, embedded icon identity); Test-MountedArcheryFeatContract.ps1;
 #   chunk7\Test-Chunk7RangerSelectionContract.ps1 (Horse/Riding Dog selection); chunk7\Test-Chunk7ReplaySubscriberContract.ps1
@@ -43,6 +44,7 @@ $reference=Join-Path $repoRoot 'obj\references\umm-0.31.1\UnityModManager.dll'
 $children=@(
     @('Test-MmrTbApproachNativeContract.ps1'),@('Test-MmrAttackOrdersNativeContract.ps1'),@('Test-MountedAlpha2LifecycleContract.ps1'),@('Test-MountedAlpha2AttackPathHarness.ps1'),@('Test-MountedPresentationContracts.ps1'),@('chunk7\Test-Chunk7CurrentWriterReaders.ps1'),@('chunk7\Test-Chunk7ProducerObservations.ps1'),@('chunk7\Test-Chunk7OrdinaryArchive.ps1'),@('Test-Finalize2UpgradeReaders.ps1','-SkipRetainedBridge'),
     @('chunk7\Test-Chunk7UpgradeResaveMember.ps1'),
+    @('chunk7\Test-Chunk7SmallManualWiring.ps1'),@('chunk7\Test-Chunk7OwnedPairsSource.ps1'),
     @('Test-MountedShieldNativeContract.ps1'),@('Test-MountedShieldSelectionRollback.ps1'),@('Test-MountedArcheryFeatContract.ps1'),
     @('chunk7\Test-Chunk7RangerSelectionContract.ps1'),@('chunk7\Test-Chunk7ReplaySubscriberContract.ps1'),
     @('Test-FinalizeF1LocalizationKeys.ps1'),

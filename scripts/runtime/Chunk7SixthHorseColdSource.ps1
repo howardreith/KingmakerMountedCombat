@@ -62,7 +62,7 @@ function Get-KmcChunk7SixthHorseColdSource($Selection,$Fixture,$Candidate){
  Assert-KmcAssistedSame $ancestry.descriptor $r.persistenceLoad 'sixth-Horse unchanged source Manual307'
  Assert-KmcSixthHireReceiptPins $ancestry
  $artifact=Read-KmcChunk7ManifestArtifact $r $set.manifest 'chunk7-manual-derived-evidence.json' 'chunk7-manual-derived-evidence'
- Assert-KmcChunk7ManualDerivedEvidence $r $artifact (Read-KmcJson $ancestry.artifactPath) 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @('93a12a80-8ea4-43c3-bb38-3983c609d1a2') 'pinned sixth-hire producer')
+ Assert-KmcChunk7ManualDerivedEvidence $r $artifact (Read-KmcJson $ancestry.artifactPath) 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @('93a12a80-8ea4-43c3-bb38-3983c609d1a2') 'pinned sixth-hire producer' -WriterSchema 3)
  $w=$artifact.observations.nativeWrite
  Assert-KmcBootstrapInventoryString $w.sha256 $Selection.sourceArchiveSha256
  Assert-KmcBootstrapInventoryString (Get-KmcSha256 (Join-Path $set.root 'chunk7-manual-derived-evidence.json')) $Selection.sourceArtifactSha256

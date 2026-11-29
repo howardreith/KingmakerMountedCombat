@@ -313,10 +313,7 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(UnitCommand), typeof(UnityEngine.Vector3), typeof(float), typeof(float), typeof(UnitMovementAgentBase) },
                     nameof(PatchMethods.CarrierPathRequestPrefix), nameof(PatchMethods.CarrierPathRequestPostfix));
                 PatchExact(typeof(UnitMovementAgent), "OnPathComplete", 0x060018B9, new[] { typeof(Pathfinding.Path) },
-                    nameof(PatchMethods.CarrierPathCompletePrefix), nameof(PatchMethods.CarrierPathCompletePostfix));
-                // PR #70 R24-F2 (round 25): the successful installation of a path (UnitMovementAgent.set_Path 06001894; OnPathComplete's delivery).
-                PatchExact(typeof(UnitMovementAgent), "set_Path", 0x06001894, new[] { typeof(Pathfinding.Path) },
-                    null, nameof(PatchMethods.CarrierPathInstalledPostfix));
+                    null, null, nameof(PatchMethods.CarrierPathCompletionTranspiler));
                 PatchExact(typeof(UnitMoveController), "Tick", 0x06009183, Type.EmptyTypes, nameof(PatchMethods.NativeMovementUpdatePrefix));
                 PatchExact(typeof(UnitMovementAgent), "CompleteMovement", 0x060018B0, Type.EmptyTypes, nameof(PatchMethods.CompleteMovementPrefix));
                 PatchExact(typeof(UnitCommand), "get_IsUnitEnoughClose", 0x06002784, Type.EmptyTypes, null, nameof(PatchMethods.IsUnitEnoughClosePostfix));
@@ -2104,7 +2101,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             // PR #70 R17-F1/R18-F2 (round 19): an exact carrier's request and its delivery, recorded where native issues and delivers them
-            // (MountedCarrierPathObserver, MountedCarrierApproachLedger). Each prefix hands its own observation to its own postfix (__state).
+            // (MountedCarrierPathObserver, MountedCarrierApproachLedger). PathTo passes its pre-request path through Harmony state.
             internal static void CarrierPathRequestPrefix(UnitMovementAgent __instance, out Pathfinding.Path __state)
             {
                 __state = MountedCarrierPathObserver.BeforeRequest(__instance);
@@ -2115,25 +2112,73 @@ namespace KingmakerMountedCombat.Integration
                 MountedCarrierPathObserver.AfterRequest(__instance, command, __state);
             }
 
-            internal static void CarrierPathCompletePrefix(UnitMovementAgent __instance, Pathfinding.Path p, out object __state)
-            {
-                __state = MountedCarrierPathObserver.BeforeCompletion(__instance, p);
-            }
+            internal static object CaptureCarrierPathCompletion(UnitMovementAgent agent, Pathfinding.Path path) =>
+                MountedCarrierPathObserver.BeforeCompletion(agent, path);
 
-            internal static void CarrierPathCompletePostfix(UnitMovementAgent __instance, Pathfinding.Path p, object __state)
-            {
-                MountedCarrierPathObserver.AfterCompletion(__instance, p, __state);
-            }
+            internal static void FinishCarrierPathCompletion(UnitMovementAgent agent, object capture) =>
+                MountedCarrierPathObserver.AfterCompletion(agent, capture);
 
-            // PR #70 R24-F2 (round 25): native installed a path as the agent's Path (observation only).
-            internal static void CarrierPathInstalledPostfix(UnitMovementAgent __instance, Pathfinding.Path value)
-            {
-                MountedCarrierPathObserver.AfterPathInstalled(__instance, value);
-            }
+            internal static void ObserveCarrierPathInstallation(UnitMovementAgent agent, object capture) =>
+                MountedCarrierPathObserver.AfterPathInstalled(agent, capture);
 
             internal static bool CompleteMovementPrefix(UnitMovementAgent __instance)
             {
                 return PatchBridge.CombatFor(__instance?.Unit?.EntityData)?.TryCompleteNativeMountTurnMoveAtReachedPathEnd(__instance) != true;
+            }
+
+            // Keep the exact request in an invocation-local slot. Observe the native assignment immediately
+            // after its setter and settle non-deliveries at normal returns. A throwing invocation retains no capture.
+            internal static IEnumerable<CodeInstruction> CarrierPathCompletionTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+            {
+                var setPath = typeof(UnitMovementAgent).GetMethod("set_Path", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null, new[] { typeof(Pathfinding.Path) }, null);
+                if (setPath == null || setPath.MetadataToken != 0x06001894)
+                    throw new MissingMethodException(typeof(UnitMovementAgent).FullName, "set_Path exact token 06001894");
+                var code = instructions.ToList();
+                var sites = code.Select((instruction, index) => new { Instruction = instruction, Index = index })
+                    .Where(site => Equals(site.Instruction.operand, setPath)).ToList();
+                if (sites.Count != 1 || sites[0].Index < 2)
+                    throw new InvalidOperationException("OnPathComplete must call the exact set_Path once.");
+                var setter = sites[0].Index;
+                if (code[setter].opcode != OpCodes.Callvirt || code[setter - 2].opcode != OpCodes.Ldarg_0 ||
+                    code[setter - 1].opcode != OpCodes.Ldarg_1 || code[setter].blocks.Count != 0 ||
+                    !code.Any(instruction => instruction.opcode == OpCodes.Ret) ||
+                    code.Any(instruction => instruction.opcode == OpCodes.Ret && instruction.blocks.Count != 0))
+                    throw new InvalidOperationException("OnPathComplete's Path assignment or return shape differs.");
+
+                var capture = generator.DeclareLocal(typeof(object));
+                const BindingFlags helpers = BindingFlags.Static | BindingFlags.NonPublic;
+                var before = typeof(PatchMethods).GetMethod(nameof(CaptureCarrierPathCompletion), helpers);
+                var installed = typeof(PatchMethods).GetMethod(nameof(ObserveCarrierPathInstallation), helpers);
+                var finish = typeof(PatchMethods).GetMethod(nameof(FinishCarrierPathCompletion), helpers);
+                var result = new List<CodeInstruction>
+                {
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Ldarg_1),
+                    new CodeInstruction(OpCodes.Call, before),
+                    new CodeInstruction(OpCodes.Stloc, capture)
+                };
+                for (var i = 0; i < code.Count; i++)
+                {
+                    var instruction = code[i];
+                    if (instruction.opcode == OpCodes.Ret)
+                    {
+                        var loadAgent = new CodeInstruction(OpCodes.Ldarg_0);
+                        loadAgent.labels.AddRange(instruction.labels);
+                        instruction.labels.Clear();
+                        result.Add(loadAgent);
+                        result.Add(new CodeInstruction(OpCodes.Ldloc, capture));
+                        result.Add(new CodeInstruction(OpCodes.Call, finish));
+                    }
+                    result.Add(instruction);
+                    if (i == setter)
+                    {
+                        result.Add(new CodeInstruction(OpCodes.Ldarg_0));
+                        result.Add(new CodeInstruction(OpCodes.Ldloc, capture));
+                        result.Add(new CodeInstruction(OpCodes.Call, installed));
+                    }
+                }
+                return result;
             }
 
             // PR #70 R19-F5 (round 22): installed UnitCommand.TickApproaching (060027A6) makes exactly one FollowPrecomputedPath (060018B6) call, with

@@ -18,7 +18,7 @@ namespace KingmakerMountedCombat.Integration
     //     radius, this), which carries the exact (agent, path, issuer) of every active forced call. Round 23 (R22-F1): the forced request is
     //     recorded where native actually installs it: the OnPathComplete prefix of that call (p is then m_RequestedPath and matches the active
     //     forced call's own agent and path), so an outstanding request stays outstanding until native replaces it, and the OnPathComplete
-    //     postfix records the delivery under the same rule as a PathTo request.
+    //     installation records the delivery under the same rule as a PathTo request.
     // ForcePath (UnitMoveAlongPath and ability movement) is not called through the transpiled site and is never attributed to a carrier.
     // Both hooks are filtered to agents an admitted carrier was issued to (one weak-table lookup) and never change native state.
     internal static class MountedCarrierPathObserver
@@ -92,9 +92,8 @@ namespace KingmakerMountedCombat.Integration
                 KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordRequest(agent, command, requested);
         }
 
-        // OnPathComplete prefix: null when native will not act on this completion (p is not the outstanding request); otherwise the exact completing
-        // occurrence captured by the ledger (R23-F2, round 24), handed to this completion's own postfix through Harmony's __state. A completion of
-        // a path the agent already holds is not natively reachable (the held path is claimed) and is never counted as a delivery.
+        // Capture the exact outstanding request once in the native completion's invocation-local slot.
+        // A path the agent already holds remains claimed and cannot be delivered again.
         internal static object BeforeCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p)
         {
             if (p == null || !Tracks(agent) || !ReferenceEquals(RequestedPathOf(agent), p)) return null;
@@ -102,19 +101,15 @@ namespace KingmakerMountedCombat.Integration
             return KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.CaptureCompletion(agent, p, agent.Path);
         }
 
-        // OnPathComplete postfix: settles exactly the captured occurrence (a delivery is native having made p the agent's Path).
-        internal static void AfterCompletion(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path p, object captured)
-        {
-            if (captured == null) return;
+        // A normal completion without an installation can release its own pending request.
+        internal static void AfterCompletion(Kingmaker.View.UnitMovementAgent agent, object captured) =>
             KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.RecordCompletion(agent, captured);
-        }
 
-        // PR #70 R24-F2 (round 25): UnitMovementAgent.set_Path (06001894) postfix: native installed `value` as the agent's Path (inside
-        // OnPathComplete this precedes SetWaypoint and OnMovementStarted, whose callbacks may stop the agent again). Observation only.
-        internal static void AfterPathInstalled(Kingmaker.View.UnitMovementAgent agent, Pathfinding.Path value)
+        // This runs after the exact setter in OnPathComplete, before native calls OnMovementStarted.
+        internal static void AfterPathInstalled(Kingmaker.View.UnitMovementAgent agent, object captured)
         {
-            if (value == null || !Tracks(agent)) return;
-            KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.ObservePathInstalled(agent, value);
+            if (captured != null)
+                KingmakerMountedCombat.Domain.MountedCarrierApproachLedger.ObservePathInstalled(agent, agent.Path, captured);
         }
 
         internal static KingmakerMountedCombat.Domain.MountedCarrierApproachPhase PhaseOf(Kingmaker.UnitLogic.Commands.Base.UnitCommand carrier,

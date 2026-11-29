@@ -8,7 +8,7 @@ if(-not$OutputDirectory){$OutputDirectory=Join-Path ([IO.Path]::GetDirectoryName
 . (Join-Path $ReaderDirectory 'RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'Convert-Chunk7CumulativeManualFixture.ps1')
 function New-CumulativeFixture([bool]$Paid=$true,[bool]$OwnerSeed=$false){$name=if($Paid){'Paid'}else{'Existing'};$historical=[IO.File]::ReadAllText((Join-Path $FixtureDirectory ('Cumulative'+$name+'Fixture.json')))|ConvertFrom-Json;Convert-KmcSyntheticCumulativeManualFixture $historical $FixtureDirectory $name $OwnerSeed}
-function Check-Cumulative($F){Assert-KmcChunk7CumulativeEvidence $F.request $F.artifact $F.source -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture')}
+function Check-Cumulative($F){Assert-KmcChunk7CumulativeEvidence $F.request $F.artifact $F.source -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture' -WriterSchema 3)}
 if($FixturesOnly){return}
 [void][IO.Directory]::CreateDirectory($OutputDirectory);$script:passes=0;$script:failures=0
 function Good([string]$Name,[scriptblock]$Body){try{&$Body;$script:passes++;Write-Host ('PASS '+$Name)}catch{$script:failures++;Write-Host ('FAIL '+$Name+': '+$_+' '+$_.ScriptStackTrace)}}

@@ -49,7 +49,7 @@ function Set-ManualSeedLabels($F,[scriptblock]$Map){
  foreach($e in $o.nativeSave.events){foreach($key in @('game','saveManager','player','requested','descriptor','scope','iterator','worker')){if($null-ne$e.PSObject.Properties[$key]){$e.$key=&$Map $e.$key}}}
  foreach($d in $o.settledDescriptors){$d.descriptor=&$Map $d.descriptor}
 }
-function Check-ManualSeed($f){Assert-KmcChunk7ManualSeedEvidence $f.request $f.artifact $f.source $f.inventory -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture')}
+function Check-ManualSeed($f){Assert-KmcChunk7ManualSeedEvidence $f.request $f.artifact $f.source $f.inventory -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture' -WriterSchema 3)}
 if($FixturesOnly){return}
 [void][IO.Directory]::CreateDirectory($seedOutput);$script:passes=0;$script:failures=0
 function Good([string]$Name,[scriptblock]$Action){try{&$Action;$script:passes++;Write-Host ('PASS '+$Name)}catch{$script:failures++;Write-Host ('FAIL '+$Name+': '+$_)}}

@@ -386,14 +386,12 @@ Check ($installers.Count -eq 1 -and $installText.Contains(';ldc.i4 100669625;') 
 $patchMethodsType = KmcType 'KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods'
 $observerType = KmcType 'KingmakerMountedCombat.Integration.MountedCarrierPathObserver'
 $ledgerType19 = KmcType 'KingmakerMountedCombat.Domain.MountedCarrierApproachLedger'
-$hookNames = @('CarrierPathRequestPrefix','CarrierPathRequestPostfix','CarrierPathCompletePrefix','CarrierPathCompletePostfix')
+$hookNames = @('CarrierPathRequestPrefix','CarrierPathRequestPostfix')
 $hooks = @($hookNames | ForEach-Object { $patchMethodsType.GetMethod($_, $any) })
 $hookParams = @($hooks | ForEach-Object { if ($null -eq $_) { '' } else { (@($_.GetParameters() | ForEach-Object { $_.ParameterType.Name + ' ' + $_.Name }) -join ',') } })
 Check ($hookParams[0] -ceq 'UnitMovementAgent __instance,Path& __state' -and $hookParams[1] -ceq 'UnitMovementAgent __instance,UnitCommand command,Path __state' -and
-    $hookParams[2] -ceq 'UnitMovementAgent __instance,Path p,Object& __state' -and $hookParams[3] -ceq 'UnitMovementAgent __instance,Path p,Object __state' -and
-    (IlText $hooks[0]).Contains(';call BeforeRequest;') -and (IlText $hooks[1]).Contains(';call AfterRequest;') -and (IlText $hooks[2]).Contains(';call BeforeCompletion;') -and (IlText $hooks[3]).Contains(';call AfterCompletion;') -and
-    (IlText ($observerType.GetMethod('AfterRequest', $any))).Contains(';call RecordRequest;') -and (IlText ($observerType.GetMethod('AfterCompletion', $any))).Contains(';call RecordCompletion;') -and
-    -not (IlText ($observerType.GetMethod('AfterCompletion', $any))).Contains('set_')) 'PR-2 round 19 (R17-F1, R18-F2): the hooks bind PathTo''s exact command and OnPathComplete''s p by their installed parameter names and delegate to MountedCarrierPathObserver, which records the request and its delivery in MountedCarrierApproachLedger and changes no native state'
+    (IlText $hooks[0]).Contains(';call BeforeRequest;') -and (IlText $hooks[1]).Contains(';call AfterRequest;') -and
+    (IlText ($observerType.GetMethod('AfterRequest', $any))).Contains(';call RecordRequest;')) 'PathTo observes the installed command argument and records a new native request through the carrier ledger.'
 # ---- PR-2 round 19 follow-up: the forced request (FollowPrecomputedPath) attributed to the exact command whose TickApproaching issues it ----
 $follow = MemberAt 0x060018B6; $followText = IlText $follow
 Check ($follow.Name -ceq 'FollowPrecomputedPath' -and $follow.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgent' -and @($follow.GetParameters()).Count -eq 2 -and
@@ -499,10 +497,79 @@ Write-Host ('INFO real-transpile: Harmony12 ' + $h12Assembly.GetName().Version +
     '); patched ' + $(if ($null -eq $current22) { 'none' } else { $current22.Count }) + '; direct patch ' + $(if ($null -eq $directError22) { 'succeeded' } else { 'refused, detour skipped ' + $detourSkipped22 }) + '; owners after UnpatchAll ' + $ownersAfter22)
 Check ($null -eq $patchError22 -and $null -ne $current22 -and $originalSites22 -eq 1 -and $sites22.Count -eq 1 -and $current22[$sites22[0] - 1].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_0 -and
     $remaining22 -eq 0 -and $current22.Count -eq $original22.Count + 1 -and $sameRest22 -and $ownersAfter22 -eq 0) ('PR-2 round 22 (R19-F5), real transpile: the product''s TickApproaching transpiler alone, applied through the installed Harmony12 to the REAL installed UnitCommand.TickApproaching (060027A6), yields exactly one `ldarg.0; call MountedCarrierPathObserver.FollowPrecomputedPathFrom`, no remaining FollowPrecomputedPath call, one more instruction than the original and the same opcode sequence elsewhere (short and long branch forms equated); UnpatchAll leaves no patch (' + $(if ($null -eq $directError22) { 'detour into the live original performed' } else { 'detour into the live original skipped for this method only, as in Test-GunslingerClickComposition.ps1' }) + ')')
-# ---- PR-2 round 25 (R24-F2): the installation boundary, UnitMovementAgent.set_Path (06001894), inside OnPathComplete before OnMovementStarted ----
-$setPath25 = MemberAt 0x06001894; $installed25 = $patchMethodsType.GetMethod('CarrierPathInstalledPostfix', $any)
-Check ($setPath25.Name -ceq 'set_Path' -and $setPath25.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgent' -and @($setPath25.GetParameters()).Count -eq 1 -and $setPath25.GetParameters()[0].Name -ceq 'value' -and
-    @([regex]::Matches($pathCompleteText, ';callvirt set_Path;')).Count -eq 1 -and $pathCompleteText.IndexOf(';callvirt set_Path;') -lt $pathCompleteText.IndexOf(';call OnMovementStarted;') -and
-    $null -ne $installed25 -and (@($installed25.GetParameters() | ForEach-Object { $_.ParameterType.Name + ' ' + $_.Name }) -join ',') -ceq 'UnitMovementAgent __instance,Path value' -and
-    (IlText $installed25).Contains(';call AfterPathInstalled;') -and $installText.Contains(';ldc.i4 100669588;')) 'PR-2 round 25 (R24-F2): installed OnPathComplete installs the delivered path through one set_Path call before OnMovementStarted (whose callbacks may stop the agent); the product observes that installation with a PatchExact postfix on UnitMovementAgent.set_Path (06001894, binding value by name)'
+# Compile the production completion transpiler against the installed method through Harmony12.
+$setPath = MemberAt 0x06001894
+$pathComplete = MemberAt 0x060018B9
+$completionTranspiler = $patchMethodsType.GetMethod('CarrierPathCompletionTranspiler', $any)
+Write-Host ('INFO native completion: setter '+$setPath.DeclaringType.FullName+'.'+$setPath.Name+
+    ', exception regions '+$pathComplete.GetMethodBody().ExceptionHandlingClauses.Count+
+    ', setter/callback offsets '+$pathCompleteText.IndexOf(';callvirt set_Path;')+'/'+$pathCompleteText.IndexOf(';call OnMovementStarted;')+
+    ', product transpiler '+($null -ne $completionTranspiler)+', independent setter patch '+$installText.Contains(';ldc.i4 100669588;'))
+Check ($setPath.Name -ceq 'set_Path' -and $setPath.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgent' -and
+    @([regex]::Matches($pathCompleteText, ';callvirt set_Path;')).Count -eq 1 -and
+    $pathCompleteText.IndexOf(';callvirt set_Path;') -lt $pathCompleteText.IndexOf(';call OnMovementStarted;') -and
+    $null -ne $completionTranspiler -and -not $installText.Contains(';ldc.i4 100669588;')) 'OnPathComplete has one native Path assignment before movement-start callbacks. The installation observer is scoped to its call site.'
+
+$completionId = 'kmc.contract.carrier-path-completion'
+$completionBoundaryId = 'kmc.contract.carrier-path-completion.boundary'
+$completionHarmony = $hiType22.GetMethod('Create').Invoke($null, @($completionId))
+$completionBoundary = $hiType22.GetMethod('Create').Invoke($null, @($completionBoundaryId))
+$completionHarmonyMethod = [Activator]::CreateInstance($hmType22, @([Reflection.MethodInfo]$completionTranspiler))
+$originalCompletion = @($getOriginal22.Invoke($null, @($pathComplete, $null)))
+$skippedCompletionDetour = $false
+try
+{
+    try { [void]$patchMethod22.Invoke($completionHarmony, @($pathComplete, $null, $null, $completionHarmonyMethod)) }
+    catch
+    {
+        if (-not ('KmcForcedPathBoundary' -as [type])) { Add-Type -TypeDefinition 'public static class KmcForcedPathBoundary { public static System.Reflection.MethodBase Target; public static int Skipped; public static bool SkipDetour(System.Reflection.MethodBase method) { if (Target == null || method != Target) return true; Skipped++; return false; } }' }
+        [KmcForcedPathBoundary]::Target = $pathComplete
+        [KmcForcedPathBoundary]::Skipped = 0
+        $detour = $harmonyLib22.GetType('HarmonyLib.PatchTools', $true).GetMethod('DetourMethod', [Reflection.BindingFlags]'Static,Public,NonPublic')
+        $skip = [Activator]::CreateInstance($hmType22, @([Reflection.MethodInfo][KmcForcedPathBoundary].GetMethod('SkipDetour')))
+        [void]$patchMethod22.Invoke($completionBoundary, @($detour, $skip, $null, $null))
+        [void]$patchMethod22.Invoke($completionHarmony, @($pathComplete, $null, $null, $completionHarmonyMethod))
+        $skippedCompletionDetour = [KmcForcedPathBoundary]::Skipped -ge 1
+    }
+    $patchedCompletion = @($getCurrent22.Invoke($null, @($pathComplete, [int]::MaxValue, $null)))
+}
+finally
+{
+    $hiType22.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($completionHarmony, @($completionId))
+    $owners = $hiType22.GetMethod('GetPatchInfo').Invoke($completionHarmony, @($pathComplete))
+    $hiType22.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($completionBoundary, @($completionBoundaryId))
+    if ('KmcForcedPathBoundary' -as [type]) { [KmcForcedPathBoundary]::Target = $null }
+}
+$before = $patchMethodsType.GetMethod('CaptureCarrierPathCompletion', $any)
+$installed = $patchMethodsType.GetMethod('ObserveCarrierPathInstallation', $any)
+$finish = $patchMethodsType.GetMethod('FinishCarrierPathCompletion', $any)
+$local = $patchedCompletion[3].operand
+$shape = $patchedCompletion[0].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_0 -and
+    $patchedCompletion[1].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_1 -and
+    $patchedCompletion[2].operand -eq $before -and $patchedCompletion[3].opcode -eq [Reflection.Emit.OpCodes]::Stloc
+$at = 4
+foreach ($original in $originalCompletion)
+{
+    if ($original.opcode -eq [Reflection.Emit.OpCodes]::Ret)
+    {
+        $shape = $shape -and $patchedCompletion[$at].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_0 -and
+            $patchedCompletion[$at].labels.Count -eq $original.labels.Count -and
+            $patchedCompletion[$at+1].opcode -eq [Reflection.Emit.OpCodes]::Ldloc -and
+            $patchedCompletion[$at+1].operand -eq $local -and $patchedCompletion[$at+2].operand -eq $finish
+        $at += 3
+    }
+    $shape = $shape -and (Norm22 $original.opcode) -ceq (Norm22 $patchedCompletion[$at].opcode) -and
+        $original.blocks.Count -eq $patchedCompletion[$at].blocks.Count
+    if ($original.operand -is [Reflection.MemberInfo]) { $shape = $shape -and $patchedCompletion[$at].operand -eq $original.operand }
+    $at++
+    if ($original.operand -eq $setPath)
+    {
+        $shape = $shape -and $patchedCompletion[$at].opcode -eq [Reflection.Emit.OpCodes]::Ldarg_0 -and
+            $patchedCompletion[$at+1].opcode -eq [Reflection.Emit.OpCodes]::Ldloc -and
+            $patchedCompletion[$at+1].operand -eq $local -and $patchedCompletion[$at+2].operand -eq $installed
+        $at += 3
+    }
+}
+Check ($shape -and $at -eq $patchedCompletion.Count -and ($null -eq $owners -or @($owners.Owners).Count -eq 0)) (
+    'Harmony12 compiles the installed OnPathComplete with one invocation-local capture, immediate settlement after set_Path, and a cleanup call at each return. Original movement instructions and exception boundaries preserved. Detached detour skipped: ' + $skippedCompletionDetour)
 Write-Host ('Mounted alpha 2 native contract (approach) PASS=' + $script:passed + ' FAIL=0')

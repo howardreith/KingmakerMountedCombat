@@ -162,7 +162,7 @@ function Assert-NoFixtureIdentity($Value,[string]$FixtureMvid){$text=ConvertTo-J
  foreach($bad in @('"NewRound"','Kingmaker.UnitLogic.UnitCombatState',('"'+$FixtureMvid+'"'),'"06001230"','"06001231"','"06001234"')){if($text.Contains($bad)){throw ('A retained fixture identity survives: '+$bad)}}
  $rows=[regex]::Matches($text,'"moduleMvid":"([0-9a-f-]+)"');if($rows.Count-lt4){throw 'No hook rows found.'};foreach($row in $rows){if($row.Groups[1].Value-cnotin@('07fa1e4d-8618-41b3-9b8d-faa17d3b26f7',$productMvid)){throw ('Foreign hook module '+$row.Groups[1].Value)}};$rows.Count}
 $fixtureMvid='33333333-3333-4333-8333-333333333333'
-$historicalFixture=New-KmcChunk7HistoricalProducer @($fixtureMvid) 'synthetic earlier-build fixture (declared historical by this test)'
+$historicalFixture=New-KmcChunk7HistoricalProducer @($fixtureMvid) 'synthetic earlier-build fixture (declared historical by this test)' -WriterSchema 3
 # The readers' candidate artifact override: an absent path, and an existing but stale file (the codec DLL compiled above: another SHA-256).
 $absentCandidate=Join-Path $probeDirectory 'absent-candidate-KingmakerMountedCombat.dll';$staleCandidate=$dll
 if(Test-Path -LiteralPath $absentCandidate){throw 'The absent candidate path exists.'};if((Get-KmcSha256 $staleCandidate)-ceq$productSha){throw 'The stale candidate is the built DLL.'}
@@ -318,6 +318,20 @@ Reject 'Manual-derived reader (owner seed 303 -> 304): current output with no su
 # Round 25 (R24-F4): the request names the candidate's SHA-256 and MVID with its reflected hooks; the product is withheld; only the writer says 3.
 Reject 'Manual-derived reader (owner seed 303 -> 304): candidate identity, product withheld, only the outer writer changed to 3' {New-CurrentOwnerSeedDerived} {param($f)$f.artifact.observations.nativeWrite.schema=3;Invoke-ManualDerived $f $null}
 Reject 'Manual-derived reader (owner seed 303 -> 304): candidate identity offered as the synthetic historical producer, outer writer 3' {New-CurrentOwnerSeedDerived} {param($f)$f.artifact.observations.nativeWrite.schema=3;Invoke-ManualDerived $f $historicalFixture}
+Check 'Manual-derived reader (owner seed 303 -> 304): declared historical producer with missing input and qualified writer 3 accepted' {
+ $f=New-OwnerSeedDerivedFixture
+ if($f.artifact.observations.archive.kind-cne'Missing'-or$f.artifact.observations.nativeWrite.schema-ne3){throw 'not the historical owner-seed output'}
+ Invoke-ManualDerived $f $historicalFixture
+}
+Check 'Manual-derived reader (owner seed 303 -> 304): matching historical producer refuses changing only the outer writer from 3 to 4' {
+ $f=New-OwnerSeedDerivedFixture
+ $f.artifact.observations.nativeWrite.schema=4
+ try{Invoke-ManualDerived $f $historicalFixture}catch{
+  if($_.Exception.Message-cmatch'differs from the historical producer'){return}
+  throw
+ }
+ throw 'The historical reader accepted an outer writer its producer could not emit.'
+}
 # --- Round 24: the cumulative output against its producing artifact (the same outer check, cumulative mode). ---
 $FixtureDirectory=Join-Path $repo 'tests/Chunk7Diagnostics'
 function New-CurrentCumulative{$f=New-CumulativeFixture $true;Set-ProducerIdentity $f $fixtureMvid $f.request.dllSha256;Set-CurrentArchiveRows $f;$f.artifact.observations.nativeWrite.schema=Get-CurrentWrittenSchema (Read-HistoricalInput $f.request.persistenceLoad.gameId $f.request.persistenceLoad.area).data;$f}
@@ -458,6 +472,101 @@ foreach($paid in @($true,$false)){$script:paid=$paid;$label=if($paid){'paid'}els
  Reject ('Manual-derived reader ('+$label+'): agreeing Manual seed source copies give RestoreActor the RestoreDebt token') {New-CurrentManualDerived $script:paid} {param($f)foreach($rows in @($f.source.observations.noPreparation.hooks,$f.artifact.observations.sourceManualObservations.noPreparation.hooks)){$rows[2].token=$rows[3].token};Invoke-ManualDerived $f}
  Reject ('Manual-derived reader ('+$label+'): agreeing Manual seed source copies bind RestoreActor to another token of the same module than this record') {New-CurrentManualDerived $script:paid} {param($f)foreach($rows in @($f.source.observations.noPreparation.hooks,$f.artifact.observations.sourceManualObservations.noPreparation.hooks)){$rows[2].token='06FFFFFE'};Invoke-ManualDerived $f}}
 foreach($m in $versionMutations.GetEnumerator()){$script:value=$m.Value;Reject ('Manual-derived reader: '+$m.Key) {New-CurrentManualDerived} {param($f)$f.artifact.observations.archive.schemaVersion=$script:value;Invoke-ManualDerived $f}}
+
+# Execute the standalone verifier's parameter binding and body. Load its imports here so
+# this generated case can supply a private lab and the already qualified owner-seed ancestor.
+. (Join-Path $ReaderDirectory 'Chunk7AcquiredManualFixtures.ps1')
+$verifierFile=Join-Path $PSScriptRoot 'Test-Chunk7AcquiredManualOwnerFieldSource.ps1'
+$verifierText=[IO.File]::ReadAllText($verifierFile)
+foreach($import in @('RuntimeHarness.Common.ps1','Chunk7ManualDerivedFixtures.ps1','Chunk7AcquiredManualFixtures.ps1')){
+ $statement='. (Join-Path $reader '+ "'"+$import+"')"
+ if(([regex]::Matches($verifierText,[regex]::Escape($statement))).Count-ne1){throw 'The standalone verifier import boundary changed.'}
+ $verifierText=$verifierText.Replace($statement,'')
+}
+$ownerFieldVerifier=[scriptblock]::Create($verifierText)
+function Invoke-OwnerFieldVerifier([string]$SelectedPackage,[string]$PinnedDll) {
+ $generated=New-CurrentOwnerSeedDerived
+ $runId=$generated.request.runId
+ $virtualLab=Join-Path $wrapperRoot 'owner-field-verifier'
+ $root=Join-Path $virtualLab ('runtime-evidence/'+$runId)
+ $profile=Join-Path $virtualLab ('runtime-staging/persistence-'+$runId)
+ $saveRoot=Join-Path $profile 'Saved Games'
+ $oldRoot=$generated.artifact.observations.beforeLoad.authority.root
+ $oldRootJson=(ConvertTo-Json -InputObject $oldRoot -Compress).Trim('"')
+ $saveRootJson=(ConvertTo-Json -InputObject $saveRoot -Compress).Trim('"')
+ $generated=(ConvertTo-KmcChunk7Canonical $generated).Replace($oldRootJson,$saveRootJson)|ConvertFrom-Json
+ $q=$generated.request;$out=$generated.artifact.observations.nativeWrite
+ $q.evidenceRoot=$root
+ $q|Add-Member -NotePropertyName transactionToken -NotePropertyValue ('a'*64) -Force
+ $out.path=Join-Path $saveRoot $out.fileName
+ $leaf='chunk7-manual-derived-evidence.json'
+ $artifactHash='b'*64;$manifestHash='c'*64;$gameHash='d'*64
+ $selection=[pscustomobject]@{case='preserve-acquired-field';sourceRunId=$q.runId;sourceArtifactSha256=$artifactHash;sourceArchiveSha256=$out.sha256;
+  actorId=$generated.artifact.observations.field.actorId;petId=$generated.artifact.observations.field.petId;
+  baseGameOnly=$true;expectedNativeLoadCount=1;expectedNativeWriteCount=1}
+ $manifest=[pscustomobject]@{artifacts=@([pscustomobject]@{relativePath=$leaf;kind='chunk7-manual-derived-evidence';length=100L;sha256=$artifactHash})}
+ $gameValues=[ordered]@{status='PASS';errors=@();evidenceManifestSha256=$manifestHash;assertionFailCount=0;subscenarioFailCount=0;
+  baselineLoadRequestCount=0;unauthorizedLoadRequestCount=0;unauthorizedSaveRequestCount=0;loadRequestCount=1;workingLoadRequestCount=1;
+  saveRequestCount=1;workingSaveRequestCount=1;fixtureIdentityVerified=$true}
+ foreach($key in @('runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken')){$gameValues[$key]=$q.$key}
+ $game=[pscustomobject]$gameValues;$result=Copy-Json $game
+ $result|Add-Member -NotePropertyName gameResultSha256 -NotePropertyValue $gameHash
+ $result|Add-Member -NotePropertyName restoredSaveInventoryDigest -NotePropertyValue ('e'*64)
+ foreach($key in @('modsRestored','workingRestored','baselineImmutable','saveProtectionPassed','saveWriteAllowlistPassed')){
+  $result|Add-Member -NotePropertyName $key -NotePropertyValue $true
+ }
+ $isolation=[pscustomobject]@{runId=$q.runId;stagingMode='base-game-only-kmc';stageVerified=$true;dependenciesUnchanged=$true;processExited=$true;
+  modsRestored=$true;saveProtectionPassed=$true;gameReportedPass=$true;nativeInventoryObserved=$true;nativeCompatibilityQualified=$true}
+ $owner=[pscustomobject]@{runId=$q.runId;scenario=$q.scenario;transactionToken=$q.transactionToken;
+  sourceSha256=$q.manualDerived.sourceArchiveSha256;saveRoot=$saveRoot;persistenceCase=$null}
+ $documents=@{};$hashes=@{};$metadata=@{}
+ $selectionPath=Join-Path $virtualLab 'owner-field-selection.json'
+ $ancestorPath=Join-Path $virtualLab ('runtime-evidence/'+$q.manualDerived.sourceRunId+'/chunk7-assisted-cold-inventory-evidence.json')
+ $environment=Read-KmcJson (Join-Path $lab 'environment-intake.json')
+ foreach($pair in @(@($selectionPath,$selection),@($ancestorPath,$generated.source),@((Join-Path $profile 'owner.json'),$owner),
+   @((Join-Path $root 'runtime-request.json'),$q),@((Join-Path $root 'runtime-result.json'),$result),
+   @((Join-Path $root 'runtime-game-result.json'),$game),@((Join-Path $root 'runtime-artifacts.json'),$manifest),
+   @((Join-Path $root 'base-game-isolation-result.json'),$isolation),@((Join-Path $root $leaf),$generated.artifact),
+   @((Join-Path $virtualLab 'environment-intake.json'),$environment))){
+  $key=[IO.Path]::GetFullPath($pair[0]);$documents[$key]=$pair[1];$hashes[$key]='f'*64;$metadata[$key]=@(100L,638960000000000000L)
+ }
+ $hashes[[IO.Path]::GetFullPath($ancestorPath)]=$q.manualDerived.sourceArtifactSha256
+ $hashes[(Join-Path $root $leaf)]=$artifactHash
+ $hashes[(Join-Path $root 'runtime-artifacts.json')]=$manifestHash
+ $hashes[(Join-Path $root 'runtime-game-result.json')]=$gameHash
+ $input=Join-Path $saveRoot $q.persistenceLoad.fileName
+ $hashes[$input]=$q.persistenceLoad.sha256;$metadata[$input]=@([long]$q.persistenceLoad.length,[long]$q.persistenceLoad.lastWriteTimeUtcTicks)
+ $hashes[$out.path]=$out.sha256;$metadata[$out.path]=@([long]$out.length,[long]$out.lastWriteTimeUtcTicks)
+
+ function Get-KmcLabRoot {$virtualLab}
+ function Assert-KmcDirectoryTreeCloneable($Path,$Description){}
+ function Assert-KmcNotReparsePoint($Path,$Description){}
+ function Assert-KmcNotHardLink($Path,$Description){}
+ function Assert-KmcManifestJsonMembersUnique($Path,$Description){}
+ function Read-KmcJson($Path){$key=[IO.Path]::GetFullPath($Path);if(-not$documents.ContainsKey($key)){throw ('unadmitted document '+$key)};Copy-Json $documents[$key]}
+ function Get-KmcSha256($Path){$key=[IO.Path]::GetFullPath($Path);if(-not$hashes.ContainsKey($key)){throw ('unadmitted hash '+$key)};$hashes[$key]}
+ function Get-Item([string]$LiteralPath,[switch]$Force){$key=[IO.Path]::GetFullPath($LiteralPath);if(-not$metadata.ContainsKey($key)){throw ('unadmitted metadata '+$key)}
+  $size,$ticks=$metadata[$key];[pscustomobject]@{Length=$size;LastWriteTimeUtc=[DateTime]::new($ticks,[DateTimeKind]::Utc)}}
+ function Assert-KmcReadOnlyArtifactManifest($Request,$Hash,[switch]$GameResult){if($Hash-cne$manifestHash-or-not$GameResult){throw 'manifest bound incorrectly'}}
+ function Get-KmcChunk7ManualDerivedOwnerSeedSource($Selection,$Fixture,$Candidate){
+  [pscustomobject]@{descriptor=$q.persistenceLoad;bootstrapRunId=$null;coldInventoryRunId=$q.manualDerived.sourceRunId;manualRunId=$null}
+ }
+ if($SelectedPackage){& $ownerFieldVerifier -SourceRunId $q.runId -SelectionPath $selectionPath -PackagePath $SelectedPackage -RepositoryRoot $repo}
+ else{& $ownerFieldVerifier -SourceRunId $q.runId -SelectionPath $selectionPath -ProductDllPath $PinnedDll -RepositoryRoot $repo}
+}
+Check 'standalone owner-field qualifier: matching package reaches the real Manual 304 reader and both built-in refusal controls' {
+ Invoke-OwnerFieldVerifier (Join-Path $artifactDirectory 'candidate.zip') ''
+}
+Check 'standalone owner-field qualifier: the pinned product DLL follows the same verified source path' {
+ Invoke-OwnerFieldVerifier '' $productDll
+}
+Check 'standalone owner-field qualifier: a mismatched supplied product is refused before lineage qualification' {
+ try{Invoke-OwnerFieldVerifier (Join-Path $artifactDirectory 'other.zip') ''}catch{
+  if($_.Exception.Message-cmatch'SHA-256 differs'){return}
+  throw
+ }
+ throw 'The verifier accepted a different product.'
+}
 
 # --- (4) Pre-owned owner seed (R18-F5): the owner-made seed's normalized graph against the same process's writer capability. ---
 function Invoke-World($v){Assert-KmcChunk7WorldEvidence $v.request $v.artifact 'PASS'}

@@ -559,5 +559,9 @@ foreach($prototype in $copyPrototypes){
   }
  }
 }
+foreach($result in $results){
+ if($result.pass-and$result.name-cmatch'owned-schema(?:1-current|2-pending-current)-manual'){Write-Output ('PASS '+$result.name)}
+}
+Write-Output ('Owned source receipt: '+(Join-Path $testOutput 'receipt.json'))
 $clock.Stop();$passed=@($results|Where-Object pass).Count;$failed=$results.Count-$passed
 [IO.File]::WriteAllText((Join-Path $testOutput 'receipt.json'),([pscustomobject]@{passed=$passed;failed=$failed;elapsedSeconds=$clock.Elapsed.TotalSeconds;nativeInvoked=$false;archiveRead=$true;scope='actual public owned qualifier; generated current-format ZIPs only; established lineage/artifact validators and remaining OS observations substituted';results=@($results)}|ConvertTo-Json -Depth 12),[Text.UTF8Encoding]::new($false));Write-Output ('Owned source: '+$passed+' PASS / '+$failed+' FAIL');if($failed){exit 1}

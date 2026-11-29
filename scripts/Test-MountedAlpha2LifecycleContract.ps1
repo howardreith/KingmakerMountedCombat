@@ -542,17 +542,17 @@ $forcedBefore22 = $observerType19.GetMethod('RecordForcedRequestAtAssignment', $
 Check ($null -ne $issuerField22 -and ($writers22 -join ',') -ceq 'FollowPrecomputedPathFrom,ReleaseForcedIssuer' -and
     (Calls $forcedBefore22 $issuerField22) -eq 1 -and (Calls $forcedBefore22 ($ledgerType.GetMethod('IsAdmittedOn'))) -eq 1 -and (Calls $forcedBefore22 ($ledgerType.GetMethod('RecordRequest'))) -eq 1 -and
     @(@('EnterApproach','ExitApproach','ForcedPathIssuer','SameRoute','DiscardStaleScopes','ReleaseScopes') | Where-Object { $null -ne $observerType19.GetMethod($_, $any) }).Count -eq 0) 'PR-2 round 22 (R19-F5): the forced-path issuer is written only by the transpiled call site''s helper FollowPrecomputedPathFrom (set and restored in its own try/finally) and the teardown release; the forced request is recorded at native''s assignment (RecordForcedRequestAtAssignment, round 23) for that exact issuer only when it is admitted on the agent; the scope stack, the route comparison and the frame-stale logic are gone'
-# ---- PR-2 round 24 (R23-F2): a completion settles the exact occurrence captured in its prefix ----
-$beforeCompletion24 = $observerType19.GetMethod('BeforeCompletion', $any); $afterCompletion24 = $observerType19.GetMethod('AfterCompletion', $any)
-$recordCompletion24 = $ledgerType.GetMethod('RecordCompletion'); $captureCompletion24 = $ledgerType.GetMethod('CaptureCompletion')
-Check ($beforeCompletion24.ReturnType -eq [object] -and (Calls $beforeCompletion24 $captureCompletion24) -eq 1 -and (Calls $afterCompletion24 $recordCompletion24) -eq 1 -and (Calls $afterCompletion24 $captureCompletion24) -eq 0 -and
-    @($recordCompletion24.GetParameters()).Count -eq 2 -and $recordCompletion24.GetParameters()[1].Name -ceq 'capture' -and
-    $null -ne $ledgerType.GetNestedType('Completion', $any) -and $null -ne $ledgerType.GetNestedType('Completion', $any).GetField('Sequence', $any) -and $null -ne $ledgerType.GetNestedType('Completion', $any).GetField('DeliveryVersion', $any)) 'PR-2 round 24 (R23-F2): the OnPathComplete prefix captures the exact completing occurrence (owner, request sequence, delivery version) and hands it to its own postfix, which settles only that occurrence (a newer pending request or newer delivery is preserved)'
-# ---- PR-2 round 25 (R24-F2, R24-F3): delivery is the observed native installation; the capture lives only in __state ----
-$slotType25 = $ledgerType.GetNestedType('AgentSlot', $any); $completionType25 = $ledgerType.GetNestedType('Completion', $any)
-$teardown25 = (KmcType 'KingmakerMountedCombat.Integration.MountedServiceTeardownSequence').GetMethod('ModDisable', $any)
-Check ($null -eq $slotType25.GetField('Completing', $any) -and $null -eq $completionType25.GetField('Outer', $any) -and $null -eq $completionType25.GetField('InstalledObserved', $any) -and
-    @($slotType25.GetFields($any) | Where-Object { $_.FieldType -eq $completionType25 }).Count -eq 0 -and $null -ne $completionType25.GetField('InstallCounter', $any) -and
-    (Calls ($observerType19.GetMethod('AfterPathInstalled', $any)) ($ledgerType.GetMethod('ObservePathInstalled'))) -eq 1 -and
-    (Calls $teardown25 ($ledgerType.GetMethod('ReleaseCompletionObservations'))) -eq 1) 'PR-2 round 25 (R24-F2, R24-F3): no agent slot links a completion capture (it lives only in Harmony''s __state); the delivery is the native installation observed at set_Path after the capture; ModDisable releases the installation observations'
+# Completion captures are local to the native invocation. The installation settles them before a normal return or exception.
+$beforeCompletion = $observerType19.GetMethod('BeforeCompletion', $any)
+$afterCompletion = $observerType19.GetMethod('AfterCompletion', $any)
+$afterInstall = $observerType19.GetMethod('AfterPathInstalled', $any)
+$recordCompletion = $ledgerType.GetMethod('RecordCompletion')
+$captureCompletion = $ledgerType.GetMethod('CaptureCompletion')
+$completionType = $ledgerType.GetNestedType('Completion', $any)
+$agentSlot = $ledgerType.GetNestedType('AgentSlot', $any)
+Check ($beforeCompletion.ReturnType -eq [object] -and (Calls $beforeCompletion $captureCompletion) -eq 1 -and
+    (Calls $afterCompletion $recordCompletion) -eq 1 -and (Calls $afterCompletion $captureCompletion) -eq 0 -and
+    $recordCompletion.GetParameters()[1].Name -ceq 'capture' -and $null -ne $completionType.GetField('Sequence', $any) -and
+    @($agentSlot.GetFields($any) | Where-Object { $_.FieldType -eq $completionType }).Count -eq 0 -and
+    (Calls $afterInstall ($ledgerType.GetMethod('ObservePathInstalled'))) -eq 1) 'The exact carrier request is captured by occurrence, settled on native installation, and never retained by the agent slot.'
 Write-Host ('Mounted alpha 2 lifecycle contract PASS=' + $script:passed + ' FAIL=0 nativeProof=false')

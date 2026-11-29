@@ -88,7 +88,7 @@ function ConvertTo-KmcChunk7HookBindingRows([object[]]$RowSets){
 # interpretation. Without a supplied artifact there is no trusted metadata. Reflected metadata is reused only by the verified content digest.
 # Reflected from those bytes as the probes reflect them: NativeCombatActorPersistence.RestoreActor/RestoreDebt by name,
 # MountedPersistenceService.RecordCompletedSave(scope), and the writer schema the artifact declares (MountedArchiveData.Schema).
-# A record of another build (historical or synthetic) has no artifact; it keeps the module-consistency checks only (no historical registry).
+# A record of another build (historical or synthetic) can be checked against independently declared producer metadata.
 # The byte array is stored as one value (a subexpression would enumerate it element by element).
 function New-KmcChunk7CandidateArtifact([string]$Source,[byte[]]$Bytes){$artifact=[pscustomobject]@{kind='kmc-candidate-product-artifact';source=$Source;bytes=$null};if($null-ne$Bytes){$artifact.bytes=$Bytes};$artifact}
 function Read-KmcChunk7CandidateArtifactFile([string]$Path){
@@ -149,10 +149,15 @@ function Assert-KmcChunk7ManualSaveHookRows($Hooks,[string]$ProductMvid){
 }
 # Round 25 (R24-F4): historical validation is selected only by trusted caller provenance, never by the output's schema claim. The caller
 # supplies either the candidate artifact (the record must be its product: SHA-256, MVID, its MountedArchiveData.Schema throughout the
-# same-build chain and its reflected product bindings) or an explicit historical-producer identity naming the record's own producer MVID
-# (module-consistency checks only, e.g. a test's synthetic fixture or a separately pinned historical producer). With neither, the reader
+# same-build chain and its reflected product bindings) or an explicit historical-producer declaration binding its MVID and writer
+# (e.g. a synthetic fixture or a separately pinned historical producer). With neither, the reader
 # refuses, whatever writer the record reports.
-function New-KmcChunk7HistoricalProducer([string[]]$Mvid,[string]$Reason){if($Mvid.Count-lt1-or[string]::IsNullOrWhiteSpace($Reason)){throw 'A historical producer needs its MVID and the caller''s reason.'};foreach($m in $Mvid){Assert-KmcOrdinaryGuid $m};[pscustomobject]@{kind='kmc-historical-producer';mvids=[string[]]$Mvid;reason=$Reason}}
+function New-KmcChunk7HistoricalProducer([string[]]$Mvid,[string]$Reason,[int]$WriterSchema){
+ if($Mvid.Count-lt1-or[string]::IsNullOrWhiteSpace($Reason)){throw 'A historical producer needs its MVID and the caller''s reason.'}
+ foreach($m in $Mvid){Assert-KmcOrdinaryGuid $m}
+ $schema=Assert-KmcChunk7WriterSchema $WriterSchema 'Historical producer writer'
+ [pscustomobject]@{kind='kmc-historical-producer';mvids=[string[]]$Mvid;reason=$Reason;writerSchema=$schema}
+}
 function Assert-KmcChunk7SameModuleHookTokens($Request,[object[]]$RowSets,[int]$ChainWriter,$CandidateArtifact=$null){
  $byMethod=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal);$byToken=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
  $rows=@(ConvertTo-KmcChunk7HookBindingRows $RowSets)
@@ -161,7 +166,12 @@ function Assert-KmcChunk7SameModuleHookTokens($Request,[object[]]$RowSets,[int]$
   if($byToken.ContainsKey($token)-and$byToken[$token]-cne$method){throw 'Same-module hook observations bind one token to different methods.'};$byToken[$token]=$method}
  $writer=Assert-KmcChunk7WriterSchema $ChainWriter 'Hook-binding chain writer'
  if($null-eq$CandidateArtifact){throw 'Hook bindings require the candidate artifact or a caller-declared historical producer.'}
- if($CandidateArtifact-is[Management.Automation.PSCustomObject]-and$CandidateArtifact.kind-ceq'kmc-historical-producer'){if([string]$Request.dllMvid-cnotin$CandidateArtifact.mvids){throw 'The record''s producer is not the caller-declared historical producer.'};return}
+ if($CandidateArtifact-is[Management.Automation.PSCustomObject]-and$CandidateArtifact.kind-ceq'kmc-historical-producer'){
+  if([string]$Request.dllMvid-cnotin$CandidateArtifact.mvids){throw 'The record''s producer is not the caller-declared historical producer.'}
+  $historicalWriter=Assert-KmcChunk7WriterSchema $CandidateArtifact.writerSchema 'Historical producer writer'
+  if($writer-ne$historicalWriter){throw ('The record''s same-build writer '+$writer+' differs from the historical producer''s qualified writer '+$historicalWriter+'.')}
+  return
+ }
  $trusted=Get-KmcChunk7CandidateProductHooks $Request $CandidateArtifact
  if($writer-ne$trusted.writerSchema){throw ('The record''s same-build writer '+$writer+' differs from the candidate artifact''s MountedArchiveData.Schema '+$trusted.writerSchema+'.')}
 foreach($r in $rows){if($r.module-ceq$trusted.mvid-and(-not$trusted.tokens.ContainsKey($r.method)-or$trusted.tokens[$r.method]-cne$r.token)){throw ('A current-build product hook differs from the candidate artifact''s reflected binding: '+$r.method)}}
