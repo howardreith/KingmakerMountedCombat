@@ -438,6 +438,7 @@ function Assert-KmcCompletedTransactionRecovery {
     elseif(Test-Path -LiteralPath $lockPath){throw 'Post-transaction profile recovery requires that no runtime lock is held.'}
     $combinedPath=Get-KmcRunTransactionStatePath $StateRoot $RunId
     if(-not(Test-Path -LiteralPath $combinedPath -PathType Leaf)){throw 'Post-transaction profile recovery has no combined transaction receipt.'}
+    Assert-KmcRecoveryLeafNoLinks $combinedPath 'combined transaction receipt'
     $combined=Read-KmcRunTransactionState -StatePath $combinedPath
     $errors=@();if($null-ne$combined.PSObject.Properties['restorationErrors']){$errors=@($combined.restorationErrors|Where-Object{$null-ne$_})}
     foreach($name in @('modsRestored','saveProtectionPassed','baselineImmutable','workingRestored','saveWriteAllowlistPassed','restoredModsDigest','restoredSaveInventoryDigest','restoredAtUtc')){

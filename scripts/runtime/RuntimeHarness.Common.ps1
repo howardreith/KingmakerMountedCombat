@@ -3732,11 +3732,21 @@ function ConvertTo-KmcUtcInstant([object]$Value) {
 # token and timestamps freely and add fields. Anything else is ambiguous: it refuses (naming what it can) and is never
 # removed.
 function Read-KmcReservationRecord {
-    param([Parameter(Mandatory = $true)]$Convention)
+    # -CapturedBytes receives the exact bytes this record was parsed from (one capture), for a caller that must compare
+    # them before acting on the record.
+    param([Parameter(Mandatory = $true)]$Convention, [ref]$CapturedBytes)
     $path = [string]$Convention.RecordPath
     if (-not (Test-Path -LiteralPath $path)) { return $null }
     $record = $null
-    try { $record = [IO.File]::ReadAllText($path, (New-Object Text.UTF8Encoding($false, $true))) | ConvertFrom-Json } catch { $record = $null }
+    try {
+        $bytes = [IO.File]::ReadAllBytes($path)
+        if ($null -ne $CapturedBytes) { $CapturedBytes.Value = $bytes }
+        $text = (New-Object Text.UTF8Encoding($false, $true)).GetString($bytes)
+        # Duplicate or case-ambiguous members are refused before any field is interpreted (valid peer-specific extra
+        # fields remain recognized).
+        Assert-KmcJsonObjectMembersUnique -Json $text -Description 'reservation record'
+        $record = $text | ConvertFrom-Json
+    } catch { $record = $null }
     $valid = $false
     if ($record -is [pscustomobject]) {
         $names = @($record.PSObject.Properties.Name)
@@ -3871,6 +3881,7 @@ function Initialize-KmcRunObligationLedger {
 
 function Read-KmcRunObligationLedger {
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$RunId, [string]$Token)
+    Assert-KmcRecoveryLeafNoLinks $Path 'run obligation ledger'
     $ledger = Read-KmcJson $Path
     if ($ledger -isnot [pscustomobject]) { throw 'The obligation ledger is not an object.' }
     Assert-KmcExactProperties $ledger @('schemaVersion','runId','token','createdAtUtc','obligations') 'run obligation ledger'
@@ -4042,6 +4053,8 @@ function Get-KmcRunObligationGap {
             $base = @('schemaVersion','runId','token','phase','preparedAtUtc','saveRoot','workingPath','unexpectedSha256','unexpectedLength','unexpectedLastWriteTimeUtcTicks','quarantinePath',
                 'qualifiedBackupPath','qualifiedBackupSha256','qualifiedBackupAuthorityPath','qualifiedBackupAuthoritySha256','expectedWorkingSha256','expectedWorkingLength','expectedWorkingLastWriteTimeUtcTicks','unaffectedSaveDigest')
             $forms = @{ 'recovered' = @(@('recoveredAtUtc','restoredSaveInventoryDigest'), @('continuedAtUtc')); 'rolled-back' = @(@('rollbackAtUtc','failure'), @('continuedAtUtc')) }
+            # The created copy's custody evidence (written before its timestamp) is an optional member of every form.
+            if (@($v.PSObject.Properties.Name) -ccontains 'createdCopy') { $base = @($base + 'createdCopy') }
             # Case-sensitive phase admission (the hashtable lookup itself is not).
             if ($v.phase -isnot [string] -or [string]$v.phase -cnotin @('recovered','rolled-back')) { return 'it is not terminal' }
             $fields = @($v.PSObject.Properties.Name)
@@ -4381,7 +4394,7 @@ function Read-KmcStaleLockPayload {
     param([Parameter(Mandatory = $true)][string]$LockPath, [string]$ExpectedPurpose)
     Assert-KmcRecoveryLeafNoLinks $LockPath 'stale runtime lock'
     $stream = [IO.File]::Open($LockPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-    try { $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8); $payload = $reader.ReadToEnd() | ConvertFrom-Json } finally { $stream.Dispose() }
+    try { $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8); $lockText = $reader.ReadToEnd(); Assert-KmcJsonObjectMembersUnique -Json $lockText -Description 'stale runtime lock'; $payload = $lockText | ConvertFrom-Json } finally { $stream.Dispose() }
     $expectedProperties = @('schemaVersion','runId','token','ownerProcessId','createdAtUtc')
     if (-not [string]::IsNullOrWhiteSpace($ExpectedPurpose)) { $expectedProperties += 'purpose' }
     Assert-KmcExactProperties $payload $expectedProperties 'stale runtime lock'
@@ -4462,9 +4475,9 @@ function Complete-KmcInterruptedReservation {
     $convention = Get-KmcReservationConvention -StateRoot $fullState
     Invoke-KmcUnderReservationMutex $convention {
         if (Test-Path -LiteralPath (Join-Path $fullState 'active-transaction.lock')) { throw 'A KMC runtime lock exists; use that transaction''s recovery.' }
-        $lease = Read-KmcReservationRecord $convention
+        $captured = $null
+        $lease = Read-KmcReservationRecord $convention -CapturedBytes ([ref]$captured)
         if ($null -eq $lease) { throw 'No reservation record exists.' }
-        $observedLease = [IO.File]::ReadAllText([string]$convention.RecordPath)
         $identity = Get-KmcLeaseIdentity $lease $fullState
         if ($null -eq $identity -or $identity.RunId -cne $RunId -or [string]$lease.token -cne $LeaseToken -or $null -ne $identity.PendingFollowUp) {
             throw "The reservation is not KMC run $RunId's completable lease with token $LeaseToken (now: $(Get-KmcReservationHolderText $lease)); it is left alone."
@@ -4474,8 +4487,8 @@ function Complete-KmcInterruptedReservation {
         # stopped after its verified unlink (every started obligation closed by durable evidence).
         $obligations = Get-KmcRunObligationState -StateRoot $fullState -RunId $RunId -RunToken ([string]$identity.RunToken) -BackupRoot $BackupRoot
         if (-not $obligations.Closed) { throw ("Run $RunId still has open obligations; the reservation stays: " + ($obligations.Open -join '; ')) }
-        $leaseText = [IO.File]::ReadAllText([string]$convention.RecordPath)
-        if ($leaseText -cne $observedLease) { throw 'The reservation record changed during completion; it is left alone.' }
+        # The exact bytes the decision was made on, compared immediately before the removal.
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes([string]$convention.RecordPath)) -cne [Convert]::ToBase64String($captured)) { throw 'The reservation record changed during completion; it is left alone.' }
         [IO.File]::Delete([string]$convention.RecordPath)
     }
 }

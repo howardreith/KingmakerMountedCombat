@@ -78,6 +78,11 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
     $lock=$null;$reservation=$null
     if($null-ne$pending){
         if([int]$pending.schemaVersion-ne1-or[string]$pending.runId-cne$RunId-or[string]$pending.token-cnotmatch'^[0-9a-f]{64}$'){throw 'The prepared fixture-repair journal is not this run''s.'}
+        # The journal's destinations are the ones this run derives, checked before any takeover.
+        $derivedWorking=[IO.Path]::GetFullPath([string]$HistoricalAuthority.working.path)
+        if(-not[string]::Equals([IO.Path]::GetFullPath([string]$pending.workingPath),$derivedWorking,[StringComparison]::OrdinalIgnoreCase)-or
+            -not[string]::Equals([IO.Path]::GetFullPath([string]$pending.quarantinePath),$quarantinePath,[StringComparison]::OrdinalIgnoreCase)-or
+            -not[string]::Equals([IO.Path]::GetFullPath([string]$pending.saveRoot).TrimEnd('\'),[IO.Path]::GetFullPath($SaveRoot).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'The fixture-repair journal names other destinations; it is left for the owner before any takeover.'}
         $reservation=Enter-KmcBoundRecoveryReservation -StateRoot $fullState -RunId $RunId -RequiredJournal @($statePath) -ExpectedLockToken ([string]$pending.token) -ExpectedPurpose 'fixture-recovery' -Purpose 'fixture-recovery'
     }
     else{$reservation=Enter-KmcNativeReservation -StateRoot $fullState -RunId $RunId -Purpose $(if($requestedWhatIf){'fixture-recovery-preview'}else{'fixture-recovery'})}
@@ -150,6 +155,14 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
                 Write-KmcReservationIncident -Session $Lock.Reservation -Context 'fixture repair: the created qualified copy could not be verified before its timestamp write' -Observed ($text+'; quarantine '+$(if(Test-Path -LiteralPath $quarantinePath -PathType Leaf){Get-KmcSha256 $quarantinePath}else{'absent'})) -InitialDifferences ('expected the qualified copy '+[string]$candidate.backup.sha256) -RestorationPerformed @($Lock.Reservation.Progress) -RemainingDifferences 'Working is not the verified qualified copy; it, the quarantined original and ownership are kept for the owner'
                 throw "The created qualified copy could not be verified before its timestamp write ($text); nothing more is written and the quarantined original and ownership are kept."
             }
+            # The created file's custody evidence is durable before its timestamp write: an interruption between the two
+            # leaves a retry that finishes exactly this file (or preserves any other).
+            $journalNow=Read-KmcJson $statePath
+            $journalNow|Add-Member -NotePropertyName createdCopy -NotePropertyValue ([ordered]@{path=$workingPath;identity=$observed.identity;length=$observed.length;sha256=$observed.sha256}) -Force
+            [void](Assert-KmcRuntimeLockOwner $Lock)
+            Write-KmcJsonDurable $statePath $journalNow
+            Add-KmcReservationProgress $Lock ('created copy custody recorded (identity '+$observed.identity+')')
+            Invoke-KmcReservationTestHook 'fixture-before-copy-timestamp'
             [void](Assert-KmcRuntimeLockOwner $Lock)  # ownership pair immediately before the shared timestamp write
             [KingmakerMountedCombat.Reservation.FileIdentity]::SetLastWriteTimeUtc($Destination.SafeFileHandle,$Ticks)
             return $observed.identity
@@ -212,6 +225,30 @@ function Invoke-KmcQualifiedWorkingFixtureRecovery {
             Add-KmcReservationProgress $lock ('qualified copy written to '+$workingPath+' (held open); its timestamp not yet set')
             $identity=& $finishQualifiedCopy $lock $destination ([long]$expectedWorking.lastWriteTimeUtcTicks)
             Add-KmcReservationProgress $lock ('qualified Working timestamp set: '+$workingPath+' (identity '+$identity+')')
+        }
+        if($action-ceq'verify-replacement'-and(Get-Item -LiteralPath $workingPath).LastWriteTimeUtc.Ticks-ne[long]$expectedWorking.lastWriteTimeUtcTicks){
+            # Interrupted between the copy and its timestamp: only exactly the file the repair created (its recorded custody
+            # evidence) is finished, through one replacement-denying handle; any other file is preserved with an incident.
+            $recorded=if($null-ne$pending.PSObject.Properties['createdCopy']){$pending.createdCopy}else{$null}
+            Initialize-KmcFileIdentity
+            $existing=$null;try{$existing=[IO.File]::Open($workingPath,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)}catch{}
+            $same=$false;$seen='unavailable'
+            try{
+                if($null-ne$existing-and$null-ne$recorded){
+                    $seen=[KingmakerMountedCombat.Reservation.FileIdentity]::Of($existing.SafeFileHandle)
+                    $same=[string]$recorded.identity-ceq$seen-and[string]::Equals([IO.Path]::GetFullPath([string]$recorded.path),$workingPath,[StringComparison]::OrdinalIgnoreCase)-and[long]$recorded.length-eq$existing.Length-and[string]$recorded.sha256-ceq(& $hashStream $existing)-and[string]$recorded.sha256-ceq[string]$expectedWorking.sha256
+                }
+                if($same){
+                    [void](Assert-KmcRuntimeLockOwner $lock)  # ownership pair immediately before the shared timestamp write
+                    [KingmakerMountedCombat.Reservation.FileIdentity]::SetLastWriteTimeUtc($existing.SafeFileHandle,[long]$expectedWorking.lastWriteTimeUtcTicks)
+                }
+            }finally{if($null-ne$existing){$existing.Dispose()}}
+            if(-not$same){
+                $custody.lost=$true
+                Write-KmcReservationIncident -Session $lock.Reservation -Context 'fixture continuation refused: Working is not the copy this repair created' -Observed ('Working identity '+$seen+'; recorded '+$(if($null-ne$recorded){[string]$recorded.identity}else{'none'})) -RestorationPerformed @($lock.Reservation.Progress) -RemainingDifferences 'Working and the quarantined original are kept as they are' -ResourcesReleased 'none: KMC lock and reservation kept'
+                throw 'Working is not the copy this repair created; its timestamp is not written and every file and ownership record stays for the owner.'
+            }
+            Add-KmcReservationProgress $lock ('created copy finished: timestamp set on '+$workingPath+' (identity '+$seen+')')
         }
         if($action-cin@('nothing-moved','close-rolled-back')){
             if(-not(Test-Path -LiteralPath $workingPath -PathType Leaf)-or(Get-KmcSha256 $workingPath)-cne[string]$pending.unexpectedSha256){throw 'Working changed after confirmation; the continued repair refuses.'}

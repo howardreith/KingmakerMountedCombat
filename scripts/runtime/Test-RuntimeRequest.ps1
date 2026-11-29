@@ -109,6 +109,17 @@ function Assert-KmcF11AllocationEvidence {
     if($null-eq$OwnerLock){return $null}
     if(Test-Path -LiteralPath $observationPath){& $readObservation;return $null}
     if(-not$AllowPublication){return $null}
+    # First publication is bound to the producing lock's own staged installation: the state root is the held lock's, the
+    # staged transaction journal is the receipt's (plain file, digest, run and transaction), and the recorded dependency
+    # installation is the configured Mono's.
+    if(-not[IO.Path]::GetFullPath((Split-Path -Parent ([string]$OwnerLock.Path))).TrimEnd('\').Equals([IO.Path]::GetFullPath($StateRoot).TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase)){throw 'The F11 state root is not the producing lock''s; no observation is published.'}
+    $staged=[string]$isolation.transactionStatePath
+    try{Assert-KmcRecoveryLeafNoLinks $staged 'staged transaction journal'}catch{throw 'The producing lock''s staged transaction journal is missing or not a plain file; no observation is published.'}
+    if((Get-KmcSha256 $staged)-cne[string]$isolation.stagedStateSha256){throw 'The staged transaction journal differs from the isolation receipt''s digest; no observation is published.'}
+    $stagedState=Read-KmcJson $staged
+    if([string]$stagedState.runId-cne$runId-or[string]$stagedState.token-cne$token){throw 'The staged transaction journal is not this run''s transaction; no observation is published.'}
+    $gameRoot=[IO.Path]::GetFullPath([string]$isolation.dependencies.gameRoot).TrimEnd('\')
+    if(-not[IO.Path]::GetFullPath($MonoPath).StartsWith($gameRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'The recorded dependency installation is not the configured Mono installation; no observation is published.'}
     # Under the launcher's lock the verified observation is bound to this run and token for its final validation after
     # release, published by the caller once the whole request has passed.
     return [pscustomobject]@{path=$observationPath;lock=$OwnerLock;value=([ordered]@{schemaVersion=1;runId=$runId;lockToken=$token;helperSha256=[string]$f11.sha256;monoPath=$expectedMonoPath;monoSha256=[string]$f11.loadedMonoSha256;observedAtUtc=[DateTime]::UtcNow.ToString('o')})}

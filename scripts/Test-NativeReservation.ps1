@@ -1258,27 +1258,28 @@ try {
         foreach ($name in @('Assert-KmcF11AllocationEvidence', 'Publish-KmcF11Observation')) { . ([scriptblock]::Create(@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name }, $true))[0].Extent.Text)) }
         function Get-KmcChunk7SelectedScenario { param($Request) 'chunk7-two-pair-exploration' }
         $staging = Get-State $case 'staging'; $evidenceParent = Get-State $case 'runtime-evidence'; $monoRoot = Get-State $case 'install'
-        $mono = Join-Path $monoRoot 'mono-2.0-bdwgc.dll'; [IO.File]::WriteAllText($mono, 'stand-in mono')
+        $mono = Join-Path $monoRoot 'MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $mono)); [IO.File]::WriteAllText($mono, 'stand-in mono')
         $helperDir = Join-Path $staging 'f11-run\f11-native-probe'; [void][IO.Directory]::CreateDirectory($helperDir); $helper = Join-Path $helperDir 'KmcF11AllocationProbe.dll'; [IO.File]::WriteAllText($helper, 'stand-in helper')
         $runEvidence = Get-State $case 'runtime-evidence\f11-run'
         $request = { param([string]$EvidenceRoot, [string]$Token) [pscustomobject]@{ schemaVersion = 2; scenario = 'chunk7-owned-two-pair-campaign'; runId = 'f11-run'; transactionToken = $Token; evidenceRoot = $EvidenceRoot
             f11AllocationProbe = [pscustomobject]@{ contract = 'f11-native-allocation-v1'; baseGameOnly = $true; path = $helper; sha256 = (Get-KmcSha256 $helper); loadedMonoPath = $mono; loadedMonoSha256 = (Get-KmcSha256 $mono) } } }
         $labState = Get-State $case 'lab-state'
-        $f11 = { param($Request, $Owner, [switch]$Final, [string]$Token, [switch]$Producer) Assert-KmcF11AllocationEvidence -request $Request -OwnerLock $Owner -UseRunBoundObservation:$Final -ObservationToken $Token -StagingRoot $staging -MonoPath $mono -EvidenceParent $evidenceParent -HelperSha256 (Get-KmcSha256 $helper) -MonoSha256 (Get-KmcSha256 $mono) -StateRoot $labState -AllowPublication:$Producer }
+        $f11 = { param($Request, $Owner, [switch]$Final, [string]$Token, [switch]$Producer, [string]$Root = $labState) Assert-KmcF11AllocationEvidence -request $Request -OwnerLock $Owner -UseRunBoundObservation:$Final -ObservationToken $Token -StagingRoot $staging -MonoPath $mono -EvidenceParent $evidenceParent -HelperSha256 (Get-KmcSha256 $helper) -MonoSha256 (Get-KmcSha256 $mono) -StateRoot $Root -AllowPublication:$Producer }
         $isolationPath = Join-Path $runEvidence 'base-game-isolation-admission.json'
         # A recorded dependency receipt with its writer's data contract (paths, the six identities and the digest).
-        $game = Join-Path $case 'game'
+        $game = $monoRoot
         $dependencies = [ordered]@{ schemaVersion = 1; mode = 'base-game-only-kmc'; gameRoot = $game; modsRoot = (Join-Path $game 'Mods'); loaderRoot = (Join-Path $game 'Kingmaker_Data/Managed/UnityModManager'); configSha256 = ('8' * 64)
             files = @('Kingmaker_Data/Managed/Assembly-CSharp.dll','Kingmaker_Data/Managed/UnityModManager/UnityModManager.dll','Kingmaker_Data/Managed/UnityModManager/0Harmony12.dll','Kingmaker_Data/Managed/UnityModManager/0Harmony-1.2.dll','Kingmaker_Data/Managed/UnityModManager/0Harmony.dll','Kingmaker_Data/Managed/UnityModManager/dnlib.dll' | ForEach-Object { [ordered]@{ relativePath = $_; length = 10; sha256 = ('9' * 64) } }) }
         $dependencies['dependencyDigest'] = Get-KmcBaseGameDependencyDigest ([pscustomobject]@{ gameRoot = $dependencies.gameRoot; configSha256 = $dependencies.configSha256; files = @($dependencies.files | ForEach-Object { [pscustomobject]$_ }) })
-        $isolation = { param([string]$Token) [ordered]@{ schemaVersion = 1; runId = 'f11-run'; transactionToken = $Token; stagingMode = 'base-game-only-kmc'; dependencies = $dependencies; transactionStatePath = (Get-KmcTransactionStatePath $labState 'f11-run'); stagedStateSha256 = ('7' * 64); nativeInventoryObserved = $false; nativeCompatibilityQualified = $false } }
+        # The producing lock's staged transaction journal for a token, and the isolation receipt naming its digest.
+        $stagedPath = Get-KmcTransactionStatePath $labState 'f11-run'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $stagedPath))
+        $isolation = { param([string]$Token) [IO.File]::WriteAllText($stagedPath, ([ordered]@{ schemaVersion = 2; runId = 'f11-run'; token = $Token; phase = 'staged' } | ConvertTo-Json)); [ordered]@{ schemaVersion = 1; runId = 'f11-run'; transactionToken = $Token; stagingMode = 'base-game-only-kmc'; dependencies = $dependencies; transactionStatePath = $stagedPath; stagedStateSha256 = (Get-KmcSha256 $stagedPath); nativeInventoryObserved = $false; nativeCompatibilityQualified = $false } }
         $listing = { (@(Get-ChildItem -LiteralPath $runEvidence -Force | Sort-Object Name | ForEach-Object { $_.Name + ':' + (Get-KmcSha256 $_.FullName) }) -join '|') }
         # A genuine lock for another run.
         $otherLock = Open-KmcRuntimeLock -StateRoot (Get-State $case 'other-state') -RunId 'other-run'
         try { Assert-Throws { & $f11 (& $request $runEvidence ([string]$otherLock.Token)) $otherLock } 'not the request''s run and transaction' 'a genuine lock of another run' }
         finally { Close-KmcRuntimeLock $otherLock }
-        $state = Get-State $case
-        $lock = Open-KmcRuntimeLock -StateRoot $state -RunId 'f11-run'
+        $lock = Open-KmcRuntimeLock -StateRoot $labState -RunId 'f11-run'
         $token = [string]$lock.Token
         try {
             $otherRun = Get-State $case 'runtime-evidence\other-run'; $outside = Get-State $case 'outside'
@@ -1309,6 +1310,27 @@ try {
             # A validator without the manifest-validated producer's authority (the result validator) cannot create one.
             $before = & $listing
             Assert-That ($null -eq (& $f11 (& $request $runEvidence $token) $lock) -and (& $listing) -ceq $before) 'a manifest-less validator under a valid lock obtained an observation to publish'
+            # The producing lock's staged installation: another root, a missing or mismatched staged journal, another installation.
+            # A receipt and staged journal consistent with another runtime-state root than the held lock's.
+            $otherRoot = Get-State $case 'other-root'; $otherStaged = Get-KmcTransactionStatePath $otherRoot 'f11-run'; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $otherStaged))
+            [IO.File]::WriteAllText($otherStaged, ([ordered]@{ schemaVersion = 2; runId = 'f11-run'; token = $token; phase = 'staged' } | ConvertTo-Json))
+            $outside = & $isolation $token; $outside.transactionStatePath = $otherStaged; $outside.stagedStateSha256 = (Get-KmcSha256 $otherStaged); Write-KmcJsonAtomic $isolationPath $outside
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock -Producer -Root $otherRoot } 'not the producing lock' 'publication outside the held root'
+            Write-KmcJsonAtomic $isolationPath (& $isolation $token)
+            $stagedBytes = [IO.File]::ReadAllBytes($stagedPath)
+            Remove-Item -LiteralPath $stagedPath -Force
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock -Producer } 'staged transaction journal is missing' 'publication without the staged journal'
+            [IO.File]::WriteAllText($stagedPath, '{"runId":"f11-run","token":"changed"}')
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock -Producer } 'differs from the isolation receipt' 'publication with a mismatched staged journal'
+            [IO.File]::WriteAllBytes($stagedPath, $stagedBytes)
+            $otherInstall = Get-State $case 'other-install'; $saved = $dependencies.gameRoot; $dependencies.gameRoot = $otherInstall; $dependencies.modsRoot = (Join-Path $otherInstall 'Mods'); $dependencies.loaderRoot = (Join-Path $otherInstall 'Kingmaker_Data/Managed/UnityModManager')
+            $dependencies['dependencyDigest'] = Get-KmcBaseGameDependencyDigest ([pscustomobject]@{ gameRoot = $dependencies.gameRoot; configSha256 = $dependencies.configSha256; files = @($dependencies.files | ForEach-Object { [pscustomobject]$_ }) })
+            Write-KmcJsonAtomic $isolationPath (& $isolation $token)
+            Assert-Throws { & $f11 (& $request $runEvidence $token) $lock -Producer } 'not the configured Mono installation' 'publication for another installation'
+            $dependencies.gameRoot = $saved; $dependencies.modsRoot = (Join-Path $saved 'Mods'); $dependencies.loaderRoot = (Join-Path $saved 'Kingmaker_Data/Managed/UnityModManager')
+            $dependencies['dependencyDigest'] = Get-KmcBaseGameDependencyDigest ([pscustomobject]@{ gameRoot = $dependencies.gameRoot; configSha256 = $dependencies.configSha256; files = @($dependencies.files | ForEach-Object { [pscustomobject]$_ }) })
+            Write-KmcJsonAtomic $isolationPath (& $isolation $token)
+            Assert-That (-not (Test-Path -LiteralPath (Join-Path $runEvidence 'f11-owned-observation.json'))) 'a refused producer published an observation'
             # The producer's validation publishes nothing itself; the caller publishes create-new afterwards.
             $pending = & $f11 (& $request $runEvidence $token) $lock -Producer
             Assert-That ($null -ne $pending -and (& $listing) -ceq $before) 'the validator published or changed evidence itself'
@@ -1785,6 +1807,60 @@ try {
         [void](New-Item -ItemType HardLink -Path (Join-Path $linkedDir 'mono-2.0-bdwgc.dll') -Target $mono)
         Assert-Throws { [void](Assert-KmcF11InstalledInputs -Intake ([pscustomobject]@{ requestedLayout = [pscustomobject]@{ kingmakerInstallDir = $linkedInstall } }) -HelperSourcePath $helper -HelperSha256 $helperSha -MonoSha256 $monoSha) } 'hard' 'a hard-linked Mono leaf'
         Assert-That ($script:opened.Count -eq 0) ('a linked target was hashed: ' + ($script:opened -join ', '))
+    }
+
+    Invoke-Case 'the public profile follow-up refuses a hard-linked combined journal at its first private read, with the owed lease byte-identical' {
+        param($case)
+        . (Join-Path $PSScriptRoot 'runtime\PersistenceProfileProtection.ps1')
+        $lab = Get-State $case 'lab'
+        function Get-KmcLabRoot { return $lab }
+        $state = Get-State $case 'lab\runtime-state'; $backups = Get-State $case 'lab\runtime-backups'
+        $profile = Join-Path $case 'profile'; $saves = Join-Path $profile 'Saved Games'; $game = Join-Path $case 'game'
+        $params = Join-Path $game 'Kingmaker_Data\Managed\UnityModManager\Params.xml'
+        foreach ($d in @($saves, (Split-Path -Parent $params))) { [void][IO.Directory]::CreateDirectory($d) }
+        [IO.File]::WriteAllText($params, '<Params />')
+        $lock = Open-KmcRuntimeLock -StateRoot $state -RunId 'follow-up'
+        $snapshot = New-KmcPersistenceProfileSnapshot -Lock $lock -SaveRoot $saves -GameRoot $game -BackupRoot $backups
+        $combinedPath = New-KmcRunTransactionState -Lock $lock -Mode no-save-v1 -LiveModsRoot (Join-Path $game 'Mods') -SaveRoot $saves -StateRoot $state -ModsBefore ([pscustomobject]@{ digest = ('0' * 64) }) -SavesBefore ([pscustomobject]@{ digest = ('1' * 64) })
+        $combined = Read-KmcJson $combinedPath
+        foreach ($pair in @(@('phase', 'restored'), @('restoreAttemptedAtUtc', 'x'), @('modsRestored', $true), @('saveProtectionPassed', $true), @('baselineImmutable', $true), @('workingRestored', $true), @('saveWriteAllowlistPassed', $true), @('restoredModsDigest', ('0' * 64)), @('restoredSaveInventoryDigest', ('1' * 64)), @('restorationErrors', @()), @('restoredAtUtc', 'x'))) { $combined | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force }
+        Write-KmcJsonAtomic $combinedPath $combined
+        Close-KmcRuntimeLock $lock -KeepFor 'profile-recovery'
+        $linkSource = Join-Path $case 'combined-source.json'; Copy-Item -LiteralPath $combinedPath -Destination $linkSource; Remove-Item -LiteralPath $combinedPath -Force; [void](New-Item -ItemType HardLink -Path $combinedPath -Target $linkSource)
+        $leaseBefore = Get-Sha $convention.RecordPath
+        $loaderLog = Join-Path $case 'loader-access.log'
+        $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Recover-KmcPersistenceProfile.ps1')).Replace('$PSScriptRoot', ("'" + (Join-Path $PSScriptRoot 'runtime') + "'"))
+        $import = ". (Join-Path '" + (Join-Path $PSScriptRoot 'runtime') + "' 'RuntimeHarness.Common.ps1')"
+        Assert-That ($source.Contains($import)) 'the profile recovery changed its import'
+        # Only the lab root and the installed-loader verifier (an instrumented recorder) are substituted.
+        $source = $source.Replace($import, $import + "`nfunction Get-KmcLabRoot { '" + $lab + "' }`n`$realLoaderVerifier = `${function:Assert-KmcBaseGameDependencyReceipt}`nfunction Assert-KmcBaseGameDependencyReceipt { param(`$Receipt, [switch]`$VerifyFiles) if (`$VerifyFiles) { Add-Content -LiteralPath '" + $loaderLog + "' -Value 'installed loader files read' }; & `$realLoaderVerifier `$Receipt -VerifyFiles:`$VerifyFiles }")
+        $copy = Join-Path $case 'Recover-KmcPersistenceProfile.ps1'; [IO.File]::WriteAllText($copy, $source)
+        $snapshotSha = Get-KmcSha256 (Join-Path $backups 'profile-follow-up\snapshot.json')
+        Assert-Throws { & $copy -RunId 'follow-up' -SnapshotSha256 $snapshotSha -CurrentParamsSha256 ('0' * 64) -CurrentPrefsSha256 ('0' * 64) -AfterTransactionRecovery -WhatIf 6>$null | Out-Null } 'combined transaction receipt' 'the follow-up over a hard-linked combined journal'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $leaseBefore -and -not (Test-Path -LiteralPath $loaderLog)) 'the linked-journal refusal changed the owed lease or reached the loader'
+    }
+
+    Invoke-Case 'lease and lock authorities are captured once: conflicting holder members refuse recovery and completion with the lease unchanged; a valid peer-specific field is still recognized' {
+        param($case)
+        $state = Get-State $case
+        $lock = New-AbandonedTransaction $state 'ambiguous-holder'
+        $genuine = [IO.File]::ReadAllText($convention.RecordPath)
+        $conflicting = $genuine.Replace('"holderProcessId":', ('"holderProcessId":' + $PID + ',"HolderProcessId":'))
+        Assert-That ($conflicting -cne $genuine) 'the conflicting record was not built'
+        [IO.File]::WriteAllText($convention.RecordPath, $conflicting); $before = Get-Sha $convention.RecordPath
+        Assert-Throws { [void](Enter-KmcStaleTransactionReservation -StateRoot $state -ExpectedRunId 'ambiguous-holder' -ExpectedLockToken ([string]$lock.Token) -Purpose 'recovery-preview') } 'malformed' 'recovery over conflicting holder members'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $before) 'the refused recovery changed the lease'
+        Remove-Item -LiteralPath $lock.Path -Force
+        Assert-Throws { Complete-KmcInterruptedReservation -StateRoot $state -RunId 'ambiguous-holder' -LeaseToken ([string]($genuine | ConvertFrom-Json).token) } 'malformed' 'completion over conflicting holder members'
+        Assert-That ((Get-Sha $convention.RecordPath) -ceq $before) 'the refused completion changed the lease'
+        # A valid peer record with a peer-specific extra field is recognized.
+        $peer = New-RecordValue 'KingmakerFlight' 4 '2020-01-01T00:00:00Z' 'peer-run'; $peer['peerSpecific'] = 'kept'
+        Set-RecordValue $peer
+        Assert-That ([string](Read-KmcReservationRecord $convention).lab -ceq 'KingmakerFlight') 'a valid peer record with its own field was not recognized'
+        # A conflicting lock payload refuses before interpretation.
+        $lockPath = Join-Path (Get-State $case 'lock-state') 'active-transaction.lock'
+        [IO.File]::WriteAllText($lockPath, '{"schemaVersion":1,"runId":"a","RunId":"b","token":"' + ('1' * 64) + '","ownerProcessId":4,"createdAtUtc":"2020-01-01T00:00:00Z"}')
+        Assert-Throws { [void](Read-KmcStaleLockPayload $lockPath) } 'duplicate or case-ambiguous' 'a lock payload with conflicting run members'
     }
 
     Invoke-Case 'entrypoints keep the reservation boundaries: launcher admission, cleanup and verified close; ownership before shared moves' {

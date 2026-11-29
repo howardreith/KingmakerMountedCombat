@@ -74,6 +74,8 @@ if ($RecoverWorkingRequalification -and (Test-Path -LiteralPath $staleLockPath -
         }
     }
     else {
+        # The current qualification is required in every journal phase (the planner's own check), as a plain file.
+        try { Assert-KmcRecoveryLeafNoLinks (Join-Path $fullStateRoot 'fixture-qualification.json') 'current fixture qualification' } catch { throw 'The requalification recovery finds no plain current qualification; recovery refuses before any takeover.' }
         # The journal's own private schema and reviewed pins, link-checked first, before any takeover.
         try { Assert-KmcRecoveryLeafNoLinks $requalificationJournal 'requalification recovery journal' } catch { throw 'The requalification recovery journal is not a plain file; recovery refuses before any takeover.' }
         $journalValue = Read-KmcJson $requalificationJournal
