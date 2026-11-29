@@ -249,7 +249,16 @@ namespace Kingmaker.View
         public UnityEngine.Vector2 MoveDirection;
         // R8-F6 (round 10): the installed combat steering facts (m_CombatAngularSpeed default 720, m_Speed, m_FollowPrecomputedPath).
         public float CombatAngularSpeed = 720f, CurrentSpeedField;
-        public bool FollowsPrecomputedPath = true;   // installed m_FollowPrecomputedPath (round 22: renamed beside the FollowPrecomputedPath method)
+        // installed m_FollowPrecomputedPath (round 22: renamed beside the FollowPrecomputedPath method). Round 24: false by default, as in the
+        // installed game (a private, unserialized field whose only stores are false: FollowPrecomputedPath IL_003b, OnPathComplete IL_00a3).
+        public bool FollowsPrecomputedPath;
+        // Round 24 (R22-F2, R23-F1): installed m_FirstTick (OnPathComplete sets it; the first tick past the early returns clears it), m_Velocity's
+        // sqrMagnitude (0 at rest) and ObstacleAnalyzer.HasNavmeshObstacles: the direct-direction (first-tick snap) facts.
+        public bool FirstTickForHarness;
+        // Fixture default: the mount is already moving when a path arrives (velocity 9 m/s: sqrMagnitude 81 >= 0.1), so a first tick steers;
+        // the at-rest first-tick snap is exercised explicitly (round 24 case c).
+        public float VelocitySqrForHarness = 81f;
+        public static bool NavmeshObstaclesForHarness;
         public bool ForceModeForHarness => m_IsInForceMode;
         public readonly List<Vector3> Endpoints = new List<Vector3>();
         private static List<Vector3> Cutoff(List<Vector3> points, Vector3 destination, float radius, bool needLos, int blocker)
@@ -1074,6 +1083,14 @@ namespace KingmakerMountedCombat.Integration
         internal static float PhysicalSpeed(Kingmaker.View.UnitMovementAgent agent) => agent == null ? float.NaN : agent.MaxSpeed;
         // Round 22 (R20-F1): makes the steering read fail (as a contained failed read of the installed fields does).
         internal static bool SteeringUnreadable;
+        // Round 24: the direction-rule facts (the production reader: MountedAgentSteering.TryReadDirectionFacts); DirectionFactsUnreadable fails it.
+        internal static bool DirectionFactsUnreadable;
+        internal static bool TryReadDirectionFacts(Kingmaker.View.UnitMovementAgent agent, out bool firstTick, out float velocitySqr, out bool navmeshObstacles)
+        {
+            firstTick = agent != null && agent.FirstTickForHarness; velocitySqr = agent?.VelocitySqrForHarness ?? float.NaN;
+            navmeshObstacles = Kingmaker.View.UnitMovementAgent.NavmeshObstaclesForHarness;
+            return agent != null && !DirectionFactsUnreadable;
+        }
         internal static bool TryReadSteering(Kingmaker.View.UnitMovementAgent agent, out UnityEngine.Vector2 moveDirection, out float combatAngularSpeed, out float currentSpeed,
             out bool followPrecomputedPath, out bool forceMode, out bool inCombat)
         {
@@ -5858,7 +5875,8 @@ namespace Harness
             if (ReferenceEquals(p, agent.RequestedPath))
             {
                 agent.RequestedPath = null;
-                if (!p.error) { agent.Path = p; agent.PathOwner = requestedBy; agent.NextPointIndex = 0; AdvanceCursor(agent, unit.Position); }
+                // round 24: installed OnPathComplete sets m_FirstTick and stores false into m_FollowPrecomputedPath (and m_IsInForceMode)
+                if (!p.error) { agent.Path = p; agent.PathOwner = requestedBy; agent.NextPointIndex = 0; AdvanceCursor(agent, unit.Position); agent.FirstTickForHarness = true; agent.FollowsPrecomputedPath = false; }
             }
             PatchMethods.CarrierPathCompletePostfix(agent, p, state);
         }
@@ -5872,14 +5890,20 @@ namespace Harness
             Func<int, UnityEngine.Vector2> point = i => new UnityEngine.Vector2(points[i].x, points[i].z);
             Func<UnityEngine.Vector2, UnityEngine.Vector2, float> distance = (p, q) => (float)Math.Sqrt((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y));
             var dist = distance(point(agent.NextPointIndex), position);
-            while (agent.FollowsPrecomputedPath && agent.NextPointIndex < points.Count - 1 && dist < agent.CurrentSpeedField * delta)
+            // round 24: installed skipping only while (m_IsInForceMode || m_FollowPrecomputedPath)
+            while ((agent.FollowsPrecomputedPath || agent.ForceModeForHarness) && agent.NextPointIndex < points.Count - 1 && dist < agent.CurrentSpeedField * delta)
             { agent.NextPointIndex++; dist = distance(point(agent.NextPointIndex), position); }
             var waypoint = point(agent.NextPointIndex);
             var onLast = agent.NextPointIndex >= points.Count - 1;
             var speed = agent.MaxSpeed;
             var m = agent.MoveDirection;
             var d = new UnityEngine.Vector2((waypoint.x - position.x) / Math.Max(dist, 0.0001f), (waypoint.y - position.y) / Math.Max(dist, 0.0001f));
-            var target = new UnityEngine.Vector2((m.x + d.x) * 0.5f, (m.y + d.y) * 0.5f);
+            // round 24: installed direct direction (no steering) for (first tick && obstacles) || (first tick && velocity^2 < 0.1 && combat) || force ||
+            // follow; otherwise the steering target with Unity's Lerp formula a + (b - a) * 0.5.
+            var direct = agent.FirstTickForHarness && Kingmaker.View.UnitMovementAgent.NavmeshObstaclesForHarness ||
+                agent.FirstTickForHarness && agent.VelocitySqrForHarness < 0.1f && horse.IsInCombat || agent.ForceModeForHarness || agent.FollowsPrecomputedPath;
+            agent.FirstTickForHarness = false;
+            var target = new UnityEngine.Vector2(m.x + (d.x - m.x) * 0.5f, m.y + (d.y - m.y) * 0.5f);
             var angular = agent.CombatAngularSpeed;
             Func<UnityEngine.Vector2, UnityEngine.Vector2, double> angle = (u, v) =>
             {
@@ -5896,7 +5920,8 @@ namespace Harness
             var mLen = (float)Math.Sqrt(m.x * m.x + m.y * m.y); var tLen = (float)Math.Sqrt(target.x * target.x + target.y * target.y);
             UnityEngine.Vector2 next;
             var cosine = mLen > 1e-5f && tLen > 1e-5f ? (m.x * target.x + m.y * target.y) / (mLen * tLen) : 1f;
-            if (mLen > 1e-5f && tLen > 1e-5f && cosine <= 1f - 1e-6f)
+            if (direct) next = d;
+            else if (mLen > 1e-5f && tLen > 1e-5f && cosine <= 1f - 1e-6f)
             {
                 var full = Math.Acos(Math.Max(-1f, Math.Min(1f, cosine)));
                 var turn = Math.Min(angular * delta * Math.PI / 180d, full) * (m.x * target.y - m.y * target.x >= 0f ? 1d : -1d);
@@ -5910,7 +5935,7 @@ namespace Harness
             }
             var shift = new Vector3(next.x * speed * delta, 0f, next.y * speed * delta);
             horse.Position = horse.Position + shift; w.Rider.Position = w.Rider.Position + shift;
-            agent.MoveDirection = next; agent.CurrentSpeedField = speed;
+            agent.MoveDirection = next; agent.CurrentSpeedField = speed; agent.VelocitySqrForHarness = (next.x * speed) * (next.x * speed) + (next.y * speed) * (next.y * speed);
             carrier.Travelled.Add(horse.Position); carrier.TravelledMetres += (float)Math.Sqrt(shift.x * shift.x + shift.z * shift.z);
             var now = new UnityEngine.Vector2(horse.Position.x, horse.Position.z);
             var previous = agent.NextPointIndex > 0 ? point(agent.NextPointIndex - 1) : position;
@@ -7628,7 +7653,11 @@ namespace Harness
             // an aligned interior waypoint 0.08 m ahead: at the returned 0.00889 s native's skip threshold is 0.053 m, so the waypoint is kept and the
             // tick stops there. Control: turned 60 degrees with m_Speed 9 an interior waypoint 0.1 m ahead IS skipped at its own returned delta, and
             // native steers to the next point (the prediction follows it).
-            foreach (var kase in new[] { "aligned 0.08 m interior waypoint, m_Speed 6", "control: turned 60 degrees, 0.1 m interior waypoint skipped, m_Speed 9" })
+            // Round 24 (changed expectation): installed TickMovement skips only while (m_IsInForceMode || m_FollowPrecomputedPath), and the installed
+            // game only stores false into m_FollowPrecomputedPath; with the corrected fixture default (false) native KEEPS the 0.1 m waypoint and
+            // steers toward it; the control asserts that predicted and executed stop agree on waypoint #1 (the skip needed the unreachable
+            // follow-true-plus-steering fixture).
+            foreach (var kase in new[] { "aligned 0.08 m interior waypoint, m_Speed 6", "control: turned 60 degrees, 0.1 m interior waypoint kept (no skip without follow or force), m_Speed 9" })
             {
                 var control = kase.StartsWith("control");
                 var c = FirstTickPair(0.06f, 1f / 60f);
@@ -7643,10 +7672,10 @@ namespace Harness
                 });
                 var predictedX = ParseFloat(Field(r.Decision, "stopX")); var predictedZ = ParseFloat(Field(r.Decision, "stopZ"));
                 var delta = ParseFloat(Field(r.Decision, "delta"));
-                var ok = r.Decision.StartsWith("committed:replacement:first-tick") && r.Decision.Contains("cursor=1;waypoint#" + (control ? "2" : "1") + "=") &&
+                var ok = r.Decision.StartsWith("committed:replacement:first-tick") && r.Decision.Contains("cursor=1;waypoint#1=") &&
                     Math.Abs(c.HorseAtDecision.x - predictedX) < 1e-4f && Math.Abs(c.HorseAtDecision.z - predictedZ) < 1e-4f &&
                     Math.Abs(r.AfterDecision.MountMove - delta) < 1e-5f && r.Order.StruckTargets.Count == 1 &&
-                    (control ? waypointX < 9f * delta : Math.Abs(delta - 0.08f / 9f) < 1e-5f && waypointX >= 6f * delta);
+                    (control ? !agent.FollowsPrecomputedPath : Math.Abs(delta - 0.08f / 9f) < 1e-5f && waypointX >= 6f * delta);
                 Check(ok, "R10-F1 (round 11) " + kase + ": " + r.Decision.Substring(0, Math.Min(r.Decision.IndexOf(";segment=") > 0 ? r.Decision.IndexOf(";segment=") : 80, r.Decision.Length)) +
                     "; returned delta " + delta.ToString("0.######") + " s (skip threshold m_Speed x delta " + ((control ? 9f : 6f) * delta).ToString("0.####") + " m vs waypoint " + waypointX.ToString("0.###") +
                     " m); predicted stop (" + predictedX.ToString("0.#####") + "," + predictedZ.ToString("0.#####") + "), executed (" + c.HorseAtDecision.x.ToString("0.#####") + "," + c.HorseAtDecision.z.ToString("0.#####") +
@@ -8048,8 +8077,12 @@ namespace Harness
                 agent.Route = (from, to) => new List<Vector3> { from, new Vector3(0.08f, 0f, 0f), to };
                 var r = RunProvisional(c, w.Target, null, () => agent.CurrentSpeedField = 6f);
                 var delta = ParseFloat(Field(r.Decision, "delta"));
-                var ok = r.Decision.StartsWith("committed:replacement:first-tick") && r.Decision.Contains("cursor=1;waypoint#2=") && r.Decision.Contains("alternative=1") &&
-                    Math.Abs(delta - 0.145f / 9f) < 1e-5f && 0.08f < 6f * delta && Math.Abs(c.HorseAtDecision.x - 0.145f) < 1e-4f && Math.Abs(r.AfterDecision.MountMove - delta) < 1e-5f && r.Order.StruckTargets.Count == 1;
+                // Round 24 (changed expectation): with follow false (the installed game) native never skips the 0.08 m waypoint, so the skip
+                // alternative is unreachable; the aligned tick passes the kept waypoint without snapping back (interior segment) and the first
+                // visible interior stop beyond it is committed with exactly its duration.
+                var ok = r.Decision.StartsWith("committed:replacement:first-tick-interior(") && r.Decision.Contains("cursor=1;waypoint#1=") &&
+                    Math.Abs(c.HorseAtDecision.x - ParseFloat(Field(r.Decision, "stopX"))) < 1e-4f && c.HorseAtDecision.x > 0.08f && Math.Abs(r.AfterDecision.MountMove - delta) < 1e-5f &&
+                    r.Order.StruckTargets.Count == 1;
                 Check(ok, "R11-F4 (round 12) blind kept waypoint, visible endpoint: " + r.Decision.Substring(0, Math.Min(r.Decision.IndexOf(";segment=") > 0 ? r.Decision.IndexOf(";segment=") : 80, r.Decision.Length)) +
                     "; returned delta " + delta.ToString("0.######") + " s (skip threshold " + (6f * delta).ToString("0.####") + " m > 0.08 m); executed stop (" + c.HorseAtDecision.x.ToString("0.#####") + "," +
                     c.HorseAtDecision.z.ToString("0.#####") + "); debit " + r.AfterDecision.MountMove.ToString("0.######") + " s; strikes " + r.Order.StruckTargets.Count + "; shorter alternative " +
@@ -8579,8 +8612,13 @@ namespace Harness
             // Round 23 (R22-F2): the same step with only the combat angular speed changed to a readable zero: aligned (zero required turn: the
             // verified path, commits and strikes) and perpendicular (an unmodelled turn: refused before any debit); and aligned with the steering
             // read failing (refused before any debit).
-            foreach (var heading in new[] { "aligned", "perpendicular", "aligned, zero combat angular speed", "perpendicular, zero combat angular speed", "aligned, steering unreadable" })
+            // Round 24 (R22-F2, R23-F1): perpendicular with a readable zero angular speed AT REST (m_Velocity 0) on the first tick of the carrier's
+            // path: installed TickMovement's first-tick snap sets the direction straight to the waypoint (no steering): the first debit commits
+            // on the direct stop and strikes.
+            foreach (var heading in new[] { "aligned", "perpendicular", "aligned, zero combat angular speed", "perpendicular, zero combat angular speed", "aligned, steering unreadable",
+                "perpendicular, zero combat angular speed, at rest (first-tick snap)" })
             {
+                var atRest = heading.Contains("at rest");
                 var alignedHeading = heading.StartsWith("aligned");
                 var unreadableSteering = heading.Contains("steering unreadable");
                 var c = FirstTickPair(0.086f, 1f / 64f, false, false, true);
@@ -8595,6 +8633,9 @@ namespace Harness
                 Frame(c);
                 if (!alignedHeading) w.Horse.View.AgentASP.MoveDirection = new UnityEngine.Vector2(0f, 1f);
                 if (heading.Contains("zero combat angular")) w.Horse.View.AgentASP.CombatAngularSpeed = 0f;
+                var firstTickAtDecision = w.Horse.View.AgentASP.FirstTickForHarness;
+                if (atRest) w.Horse.View.AgentASP.VelocitySqrForHarness = 0f;
+                var velocitySqrAtDecision = w.Horse.View.AgentASP.VelocitySqrForHarness;
                 var start = w.Horse.Position; string decision = null; var stop = start;
                 c.BeforeDrive = () => { if (decision != null || c.Combat.LastFirstTickDecision.StartsWith("pending")) return; decision = c.Combat.LastFirstTickDecision; stop = w.Horse.Position; };
                 MountedAgentSteering.SteeringUnreadable = unreadableSteering;
@@ -8608,8 +8649,8 @@ namespace Harness
                 var strikes = order == null ? 0 : order.StruckTargets.Count;
                 // Round 14 (R12-F1): the click is a provisional request (finalStepPossible): its replacement effects wait for the before-debit decision.
                 bool ok = click.Admitted && order != null && Field(line, "finalStepPossible") == "True";
-                if (alignedHeading && !unreadableSteering)
-                    ok &= decision.StartsWith("committed:replacement:final-step-counter:") && strikes == 1 && nativeAtDecision <= 1.524f + 1e-4f && nativeAtDecision > nativeBefore &&
+                if (alignedHeading && !unreadableSteering || atRest)
+                    ok &= decision.StartsWith("committed:replacement:final-step-counter:") && strikes == 1 && (!atRest || firstTickAtDecision && Math.Abs(stop.x - 0.136f) < 1e-4f && Math.Abs(stop.z) < 1e-6f) && nativeAtDecision <= 1.524f + 1e-4f && nativeAtDecision > nativeBefore &&
                         c.Combat.Generation != gBefore && ReferenceEquals(w.Rider.CombatState.ManualTarget, w.Target) && physicalAtDecision <= 1.524f + 1e-4f;
                 else
                     // refused before any debit: unreadable steering by the decision; the perpendicular zero-angular-speed step already by the adapter's
@@ -8619,7 +8660,8 @@ namespace Harness
                         "refused:final-step-counter-no-affordable-strike-position") && displacement < 1e-6f && nativeAtDecision == nativeBefore && physicalAtDecision == physicalBefore &&
                         strikes == 0 && order.IsFinished && LiveMountCarrier(c) == null && c.Combat.Generation == gBefore && ReferenceEquals(w.Rider.CombatState.ManualTarget, a) &&
                         w.Rider.HoldState == riderHoldBefore && w.Horse.HoldState == horseHoldBefore;
-                Check(ok, "R12-F1 (round 14), R22-F2 (round 23) equal-speed final-counter step, " + heading + " (combat angular speed " + w.Horse.View.AgentASP.CombatAngularSpeed.ToString("R") +
+                Check(ok, "R12-F1 (round 14), R22-F2 (rounds 23-24) equal-speed final-counter step, " + heading + " (first tick " + firstTickAtDecision + ", velocity^2 at the decision " + velocitySqrAtDecision.ToString("R") +
+                    "; combat angular speed " + w.Horse.View.AgentASP.CombatAngularSpeed.ToString("R") +
                     "; approved duration " + Field(decision, "delta") + " s): click " + click.Decision + " (grant " + Field(line, "mountGrantedMetres") + " m, route " + Field(line, "routeMetres") +
                     " m); first debit " + decision.Substring(0, Math.Min(150, decision.Length)) + "; native counter " + nativeBefore.ToString("0.######") + " -> " + nativeAtDecision.ToString("0.######") +
                     " m, physical travel " + physicalBefore.ToString("0.######") + " -> " + physicalAtDecision.ToString("0.######") + " m (settled " + c.Pair.movementState.AllocationMetresStepTravelled(w.Horse).ToString("0.######") +
@@ -9252,7 +9294,11 @@ namespace Harness
                     ok = firstDebit.StartsWith("committed:order:") && tickLine.Contains("stepExecutable(") && physicalAfter <= 1.524f + 1e-5f && nativeAfter <= 1.524f + 1e-5f &&
                         travel <= left + 1e-5f && returned > 0f && (corner
                         ? selected == "waypoint#1(interior)" && cursorAfter == 1 && travel > 0.0999f && Math.Abs(returned - left / 18f) < 1e-6f
-                        : selected == "waypoint#2(interior)" && cursorAfter == 2 && toEndAfter > PairedAttackClickProbe.NativeLastSegmentArrivalMetres && travel > 0.15f && returned < left / 18f);
+                        // round 24 (changed expectation): this fixture sets m_FollowPrecomputedPath true, for which installed TickMovement both skips
+                        // and sets the direction straight to the selected waypoint (no steering): the full permitted tick skips both intermediate
+                        // waypoints and moves 0.245 m straight toward the end, stopping 0.055 m before it (outside the 0.05 m completion disc).
+                        : selected == "waypoint#3(end)" && tickLine.Contains(";rule=direct+skip;") && toEndAfter > PairedAttackClickProbe.NativeLastSegmentArrivalMetres &&
+                          Math.Abs(travel - left) < 1e-5f && Math.Abs(returned - left / 18f) < 1e-6f);
                     detail = "first debit " + firstDebit.Substring(0, Math.Min(45, firstDebit.Length)) + "...; later tick from " + o + ": returned duration " + returned.ToString("R") + " s (permitted " +
                         (left / 18f).ToString("R") + " s), native selects " + selected + " (cursor after the tick " + cursorAfter + "), settled stop " + after + " (travel " + travel.ToString("0.######") +
                         " m, " + toEndAfter.ToString("0.######") + " m from the end); physical step travel " + physicalBefore.ToString("0.######") + " -> " + physicalAfter.ToString("0.######") +
@@ -9768,7 +9814,9 @@ namespace Harness
                     else if (kase.StartsWith("A")) ok &= returned > 0f && selectedWaypoint == "waypoint#1(interior)" && travel >= PairedAttackClickProbe.StepMinimumDisplacementMetres && travel <= physicalLeft && after.x > pose.x &&
                         order.IsFinished && order.StruckTargets.Count == 0 && order.EndCause == MountedAttackEndCause.Cancelled && order.EndCauseDetail == "validated approach expired" &&
                         order.NativeApproachEndedCount == 0 && order.RouteArrivalContradictionCount == 0 && w.Rider.CombatState.Cooldown.StandardAction == 0f &&
-                        (!kase.StartsWith("A5") || travel < 0.045f && after.z == pose.z);
+                        // round 24 (changed expectation): A5 has follow false (the installed game): no skipping, so waypoint #1 (aligned) stays
+                        // selected for every duration and the aligned tick passes it without snapping back (interior segment), along +X.
+                        (!kase.StartsWith("A5") || travel > 0.045f && after.z == pose.z);
                     else ok &= returned > 0f && toEndAfter < 1e-6f && travel <= physicalLeft && Math.Abs(travel - toEndBefore) < 1e-6f;
                     detail = "pose (" + pose.x.ToString("R") + "," + pose.z.ToString("R") + "), end (" + end.x.ToString("R") + "," + end.z.ToString("R") + ") " + (toEndBefore * 1000f).ToString("0.######") + " mm away, 9 m/s, physical step travel " +
                         physicalBefore.ToString("R") + " m (" + (physicalLeft * 1000f).ToString("0.######") + " mm left), native counter " + nativeBefore.ToString("R") + " m: selected " + selectedWaypoint + "; returned duration " +
@@ -9778,6 +9826,105 @@ namespace Harness
                 }
                 MountedAgentSteering.SteeringUnreadable = false;
                 Check(ok, "R20-F1 (rounds 21-22) later delegated step tick at X = 256 m with the end within the physical remainder, " + kase + ": " + detail);
+            }
+
+            // Round 24 (R22-F2, R23-F1): later delegated step ticks under the installed direction rule, through TickDelegated, from an exact pose
+            // (0.075, 0.075), both speeds 9 m/s, a 0.010 s tick (physical 0.10 m and native 0.762 m left), readable ZERO combat angular speed.
+            // (a) steering tick, MoveDirection normalized from (1, 1), interior waypoint at (0.15, 0.15) from the mount: exactly forward-collinear
+            // target: the tick moves forward along the diagonal. (b) steering tick, MoveDirection +X, the same waypoint: a genuine turn at angular
+            // speed 0: Unestablished, zero, no debit. (c) the first tick of a new path at rest (m_FirstTick, m_Velocity 0, in combat), MoveDirection
+            // +X, waypoint (0.15, 0.05): installed first-tick snap: direct direction, moves straight toward the waypoint. (d) the R22-F2 route
+            // (0.060, 0.020), (0.080, 0), (0.120, 0.020), (0.140, 0.020) with +X heading: d1 follow false (the installed game): no skipping, waypoint
+            // #1 stays selected and the off-axis steering tick at angular speed 0 is refused (zero, no debit); d2 follow true: installed skipping and
+            // the direct direction: waypoint #3 is selected at 0.010 s and the mount moves straight toward it, no turn.
+            foreach (var kase in new[] { "a diagonal, steering tick, forward-collinear", "b off-axis waypoint, steering tick (a genuine turn)", "c first tick of a new path at rest, off-axis waypoint (first-tick snap)",
+                "d1 R22-F2 route, follow false (no skipping)", "d2 R22-F2 route, follow true (skipping, direct direction)" })
+            {
+                var c = FirstTickPair(0.095f, 0.010f, false, false, true);
+                var w = c.World;
+                w.NativeDenialCompletesMovement = true;
+                w.Horse.View.AgentASP.SpeedFactor = 2f;
+                c.Pair.movementState.SetStepLedger(w.Horse, 0.687f, 1.374f);
+                var click = ClickTick(c, w.Target);
+                var order = click.Order;
+                Frame(c);
+                w.Horse.View.AgentASP.MoveDirection = new UnityEngine.Vector2(0f, 1f);
+                for (var i = 0; i < 4 && !c.Combat.LastFirstTickDecision.StartsWith("refused") && !c.Combat.LastFirstTickDecision.StartsWith("committed"); i++) Frame(c);
+                var firstDebit = c.Combat.LastFirstTickDecision;
+                var agent = w.Horse.View.AgentASP;
+                var points = agent.Path == null ? null : agent.Path.vectorPath;
+                bool ok; string detail;
+                if (points == null || order == null || order.IsFinished || order.StruckTargets.Count > 0)
+                {
+                    ok = false;
+                    detail = "setup: first debit " + firstDebit;
+                }
+                else
+                {
+                    c.Pair.movementState.AllocationMetresStepTravelled(w.Horse);
+                    var pose = new Vector3(0.075f, w.Horse.Position.y, 0.075f);
+                    w.Horse.Position = pose; w.Rider.Position = pose;
+                    var diagonalMagnitude = (float)Math.Sqrt(1f * 1f + 1f * 1f);
+                    var dir = kase.StartsWith("a") ? new UnityEngine.Vector2(1f / diagonalMagnitude, 1f / diagonalMagnitude) : new UnityEngine.Vector2(1f, 0f);
+                    points.Clear(); points.Add(pose);
+                    if (kase.StartsWith("d"))
+                    {
+                        points.Add(new Vector3(pose.x + 0.060f, pose.y, pose.z + 0.020f)); points.Add(new Vector3(pose.x + 0.080f, pose.y, pose.z));
+                        points.Add(new Vector3(pose.x + 0.120f, pose.y, pose.z + 0.020f)); points.Add(new Vector3(pose.x + 0.140f, pose.y, pose.z + 0.020f));
+                    }
+                    else if (kase.StartsWith("c")) { points.Add(new Vector3(pose.x + 0.15f, pose.y, pose.z + 0.05f)); points.Add(new Vector3(pose.x + 0.30f, pose.y, pose.z + 0.10f)); }
+                    else { points.Add(new Vector3(pose.x + 0.15f, pose.y, pose.z + 0.15f)); points.Add(new Vector3(pose.x + 0.30f, pose.y, pose.z + 0.30f)); }
+                    var end = points[points.Count - 1];
+                    agent.SpeedFactor = 1f; agent.CurrentSpeedField = agent.MaxSpeed; agent.CombatAngularSpeed = 0f;
+                    agent.FollowsPrecomputedPath = kase.StartsWith("d2");
+                    agent.FirstTickForHarness = kase.StartsWith("c");
+                    if (kase.StartsWith("c")) agent.VelocitySqrForHarness = 0f;
+                    agent.MoveDirection = dir; agent.NextPointIndex = 1; agent.NextWaypoint = new UnityEngine.Vector2(points[1].x, points[1].z); agent.NearTheEnd = false;
+                    c.Pair.movementState.SetStepLedger(w.Horse, 0.762f, 1.424f);
+                    var nativeBefore = c.Pair.movementState.AllocationMetresStepped(w.Horse);
+                    var physicalBefore = c.Pair.movementState.AllocationMetresStepTravelled(w.Horse);
+                    var physicalLeft = 1.524f - physicalBefore;
+                    LineOfSightGeometry.Instance.Blocked = (f, t) => true;
+                    Frame(c);
+                    var tickLine = w.LastMountTick ?? "";
+                    var after = w.Horse.Position;
+                    var travel = Kingmaker.Utility.GeometryUtils.MechanicsDistance(pose, after);
+                    var physicalAfter = c.Pair.movementState.AllocationMetresStepTravelled(w.Horse);
+                    var nativeAfter = c.Pair.movementState.AllocationMetresStepped(w.Horse);
+                    var returned = ParseFloat(returnedOf(tickLine));
+                    var stepPart = tickLine.Substring(Math.Max(0, tickLine.IndexOf("stepExecutable(", StringComparison.Ordinal)));
+                    var selectedAt = stepPart.IndexOf(";selected=", StringComparison.Ordinal);
+                    var selectedWaypoint = selectedAt < 0 ? "-" : stepPart.Substring(selectedAt + 10, Math.Min(20, stepPart.Length - selectedAt - 10)).Split(',')[0];
+                    var later = new List<string>();
+                    for (var i = 0; i < 6 && !order.IsFinished && order.StruckTargets.Count == 0; i++)
+                    {
+                        var beforeLater = w.Horse.Position;
+                        Frame(c);
+                        later.Add(returnedOf(w.LastMountTick ?? "") + " s/" + (Kingmaker.Utility.GeometryUtils.MechanicsDistance(beforeLater, w.Horse.Position) * 1000f).ToString("0.######") + " mm");
+                    }
+                    var disposition = order.StruckTargets.Count > 0 ? "strike" : !order.IsFinished ? "live" : "ended (" + order.EndCause + "(" + order.EndCauseDetail + "); native force-finish disposition " + order.NativeApproachEndedCount + ")";
+                    // the shift's direction against the selected waypoint's offset (sine of the angle between them)
+                    var selectedPoint = kase.StartsWith("d2") ? points[3] : points[1];
+                    var ox = selectedPoint.x - pose.x; var oz = selectedPoint.z - pose.z; var sx = after.x - pose.x; var sz = after.z - pose.z;
+                    var sine = travel > 0f ? Math.Abs(sx * oz - sz * ox) / (travel * (float)Math.Sqrt(ox * ox + oz * oz)) : 1f;
+                    var refused = kase.StartsWith("b") || kase.StartsWith("d1");
+                    ok = firstDebit.StartsWith("committed:order:") && tickLine.Contains("stepExecutable(") && physicalAfter <= 1.524f && nativeAfter <= 1.524f &&
+                        Math.Abs((physicalAfter - physicalBefore) - travel) < 1e-6f && Math.Abs((nativeAfter - nativeBefore) - returned * 9f) < 1e-6f && order.StruckTargets.Count == 0 &&
+                        tickLine.Contains(refused ? ";result=Unestablished)" : ";result=Bounded)");
+                    if (refused) ok &= returned == 0f && travel == 0f && physicalAfter == physicalBefore && nativeAfter == nativeBefore && order.IsFinished && order.NativeApproachEndedCount == 1 &&
+                        selectedWaypoint == "waypoint#1(interior)" && tickLine.Contains(";rule=steering;");
+                    else if (kase.StartsWith("a")) ok &= returned > 0f && selectedWaypoint == "waypoint#1(interior)" && tickLine.Contains(";rule=steering;") && tickLine.Contains("forwardCollinear=True") &&
+                        sx == sz && sx > 0f && travel > 0.085f && travel <= physicalLeft;
+                    else if (kase.StartsWith("c")) ok &= returned > 0f && selectedWaypoint == "waypoint#1(interior)" && tickLine.Contains(";rule=direct;") && sine < 1e-5f && sx > 0f && travel > 0.085f && travel <= physicalLeft;
+                    else ok &= returned > 0f && selectedWaypoint == "waypoint#3(interior)" && tickLine.Contains(";rule=direct+skip;") && sine < 1e-5f && sx > 0f && travel > 0.085f && travel <= physicalLeft;
+                    detail = "pose (" + pose.x.ToString("R") + "," + pose.z.ToString("R") + "), heading (" + dir.x.ToString("R") + "," + dir.y.ToString("R") + "), follow " + agent.FollowsPrecomputedPath +
+                        ", 9 m/s, physical step travel " + physicalBefore.ToString("R") + " m (" + (physicalLeft * 1000f).ToString("0.######") + " mm left), native counter " + nativeBefore.ToString("R") +
+                        " m: selected " + selectedWaypoint + "; returned duration " + returned.ToString("R") + " s (x 9 m/s = " + (returned * 9f * 1000f).ToString("0.######") + " mm); stop (" + after.x.ToString("R") + "," +
+                        after.z.ToString("R") + ") (displacement " + (travel * 1000f).ToString("0.######") + " mm, (" + (sx * 1000f).ToString("0.######") + "," + (sz * 1000f).ToString("0.######") + ") mm, sine to the waypoint " +
+                        sine.ToString("0.########") + "); physical step travel " + physicalBefore.ToString("R") + " -> " + physicalAfter.ToString("R") + " m, native counter " + nativeBefore.ToString("R") + " -> " +
+                        nativeAfter.ToString("R") + " m; later frames [" + string.Join("; ", later.ToArray()) + "]; disposition " + disposition + " [" + stepPart + "]";
+                }
+                Check(ok, "R22-F2/R23-F1 (round 24) later delegated step tick under the installed direction rule, " + kase + ": " + detail);
             }
 
             // ===== round 18 (R16-F3, R17-F2) =====

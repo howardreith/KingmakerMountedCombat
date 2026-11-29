@@ -255,7 +255,8 @@ namespace KingmakerMountedCombat.Integration
         internal static Vector2 NativeCombatShift(Vector2 moveDirection, Vector2 toWaypoint, float distance, bool onLastSegment, float speed,
             float combatAngularDegrees, float delta, out Vector2 newDirection, out float effectiveAngularDegrees)
         {
-            var target = new Vector2((moveDirection.x + toWaypoint.x) * 0.5f, (moveDirection.y + toWaypoint.y) * 0.5f);
+            // Round 24 (R23-F1): Unity Vector2.Lerp exactly as installed (a + (b - a) * Clamp01(t), per component).
+            var target = NativeSteeringTarget(moveDirection, toWaypoint);
             var angular = combatAngularDegrees;
             if (onLastSegment)
             {
@@ -269,6 +270,46 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static float Length(Vector2 v) => (float)Math.Sqrt(v.x * v.x + v.y * v.y);
+
+        // Round 24 (R23-F1): installed TickMovement's steering target Lerp(MoveDirection, toWaypoint, 0.5) with Unity's Vector2.Lerp formula
+        // (IL: t = Clamp01(t); a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t).
+        internal static Vector2 NativeSteeringTarget(Vector2 moveDirection, Vector2 toWaypoint) =>
+            new Vector2(moveDirection.x + (toWaypoint.x - moveDirection.x) * 0.5f, moveDirection.y + (toWaypoint.y - moveDirection.y) * 0.5f);
+
+        // PR-2 round 24 (R22-F2, R23-F1): the installed direction rule of one tick (UnitMovementAgent.TickMovement, pinned by the native contract).
+        // Waypoints are skipped only while (m_IsInForceMode || m_FollowPrecomputedPath) (IL_013c-015e). The direction is set straight to the
+        // waypoint, (m_NextWaypoint - position) / max(distance, 0.0001) (IL_01a4-01c2), with no Lerp and no RotateTowards, when
+        // (m_FirstTick && HasNavmeshObstacles) || (m_FirstTick && m_Velocity.sqrMagnitude < 0.1 && CombatMode) || m_IsInForceMode ||
+        // m_FollowPrecomputedPath (IL_00bd-00e1, IL_0280-02a9); otherwise native steers (IL_02ae-0339). The installed game only ever stores false
+        // into m_FollowPrecomputedPath (FollowPrecomputedPath IL_003b, OnPathComplete IL_00a3), so a non-forced agent never skips and steers on every
+        // tick but the first-tick snap.
+        internal struct NativeTickRule
+        {
+            public bool SkipsWaypoints, DirectDirection;
+            public override string ToString() => (DirectDirection ? "direct" : "steering") + (SkipsWaypoints ? "+skip" : "");
+        }
+
+        internal static NativeTickRule RuleOf(MountedSteeringFacts steering) => new NativeTickRule
+        {
+            SkipsWaypoints = steering.ForceMode || steering.FollowPrecomputedPath,
+            DirectDirection = steering.FirstTick && steering.NavmeshObstacles || steering.FirstTick && steering.VelocitySqr < 0.1f && steering.InCombat ||
+                steering.ForceMode || steering.FollowPrecomputedPath
+        };
+
+        // Round 24: one tick's shift under the installed rule: the direct direction x speed x delta, or the combat steering (NativeCombatShift).
+        internal static Vector2 NativeTickShift(NativeTickRule rule, Vector2 moveDirection, Vector2 waypointOffset, float distance, bool onLastSegment, float speed,
+            float combatAngularDegrees, float delta, out Vector2 newDirection, out float effectiveAngularDegrees)
+        {
+            if (rule.DirectDirection)
+            {
+                var divisor = Math.Max(distance, 0.0001f);
+                newDirection = new Vector2(waypointOffset.x / divisor, waypointOffset.y / divisor);
+                effectiveAngularDegrees = float.NaN;
+                return new Vector2(newDirection.x * speed * delta, newDirection.y * speed * delta);
+            }
+            var unit = new Vector2(waypointOffset.x / distance, waypointOffset.y / distance);
+            return NativeCombatShift(moveDirection, unit, distance, onLastSegment, speed, combatAngularDegrees, delta, out newDirection, out effectiveAngularDegrees);
+        }
 
         // Installed TickMovement: on the last segment a position this close to the path's end completes the movement (0.05 m).
         internal const float NativeLastSegmentArrivalMetres = 0.05f;
@@ -324,6 +365,9 @@ namespace KingmakerMountedCombat.Integration
             public Vector2 Unit, Shift, Direction;
             public float EffectiveAngular;
             public bool Passed, Snapped;
+            // Round 24: the tick's installed direction rule (Direct: no steering) and, for a steering tick, its target Lerp(MoveDirection, unit, 0.5).
+            public bool Direct;
+            public Vector2 Target;
             public Vector3 Stop;
             // The shift passes the selected waypoint (a candidate of the waypoint resolution, not an interior stop).
             public bool PassesWaypoint => Length(Shift) > Distance;
@@ -332,20 +376,23 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static NativeTick SimulateTick(IList<Vector3> path, int cursor, Vector3 origin, Vector2 moveDirection, float speed, float agentSpeed,
-            float combatAngular, float delta, bool followPrecomputedPath)
+            float combatAngular, float delta, NativeTickRule rule)
         {
             var tick = new NativeTick { Selected = cursor, Stop = origin, OnLast = path != null && cursor >= path.Count - 1 };
             if (path == null || cursor < 0 || cursor >= path.Count || !(delta > 0f)) return tick;
             var index = cursor;
             var distance = PlanarDistance(path[index], origin);
-            while (followPrecomputedPath && index < path.Count - 1 && distance < agentSpeed * delta) { index++; distance = PlanarDistance(path[index], origin); }
+            while (rule.SkipsWaypoints && index < path.Count - 1 && distance < agentSpeed * delta) { index++; distance = PlanarDistance(path[index], origin); }
             var waypoint = path[index];
             tick.Selected = index;
             tick.OnLast = index >= path.Count - 1;
             tick.Distance = distance;
             if (!(distance > 1e-6f)) return tick;
             tick.Unit = new Vector2((waypoint.x - origin.x) / distance, (waypoint.z - origin.z) / distance);
-            tick.Shift = NativeCombatShift(moveDirection, tick.Unit, distance, tick.OnLast, speed, combatAngular, delta, out tick.Direction, out tick.EffectiveAngular);
+            tick.Direct = rule.DirectDirection;
+            tick.Target = rule.DirectDirection ? tick.Unit : NativeSteeringTarget(moveDirection, tick.Unit);
+            tick.Shift = NativeTickShift(rule, moveDirection, new Vector2(waypoint.x - origin.x, waypoint.z - origin.z), distance, tick.OnLast, speed, combatAngular, delta,
+                out tick.Direction, out tick.EffectiveAngular);
             tick.Moving = true;
             var stop = new Vector3(origin.x + tick.Shift.x, origin.y, origin.z + tick.Shift.y);
             var previous = index > 0 ? path[index - 1] : origin;
@@ -389,10 +436,10 @@ namespace KingmakerMountedCombat.Integration
         // returned. A scan sample that settles but is not executable falls through to the classified bisection below; zero when no representable
         // legal move is verified (native's denial ends the step promptly). Not a step (physicalLeft +Infinity): the permitted duration, unchanged.
         internal static float StepExecutableDuration(IList<Vector3> path, int cursor, Vector3 origin, Vector2 moveDirection, float speed, float agentSpeed,
-            float combatAngular, bool followPrecomputedPath, float physicalLeft, float permitted, out NativeTick selected, out int evaluated)
+            float combatAngular, NativeTickRule rule, float physicalLeft, float permitted, out NativeTick selected, out int evaluated)
         {
             evaluated = 1;
-            selected = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, permitted, followPrecomputedPath);
+            selected = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, permitted, rule);
             if (!(permitted > 0f) || !(speed > 0f)) return Math.Max(0f, permitted);
             if (float.IsPositiveInfinity(physicalLeft) || Executable(selected, path, origin, physicalLeft, moveDirection, combatAngular)) return permitted;
             var step = Math.Max(InDiscSampleMetres / speed, permitted / InteriorStopCandidatesPerTick);
@@ -403,14 +450,14 @@ namespace KingmakerMountedCombat.Integration
                 t -= step;
                 if (!(t > 0f)) break;
                 evaluated++;
-                if (!StepSettlementAdmits(SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, t, followPrecomputedPath), path, origin, physicalLeft))
+                if (!StepSettlementAdmits(SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, t, rule), path, origin, physicalLeft))
                 { bad = t; continue; }
                 float low = t, high = bad;
                 for (var i = 0; i < 40; i++)
                 {
                     var mid = (low + high) * 0.5f;
                     evaluated++;
-                    if (StepSettlementAdmits(SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, mid, followPrecomputedPath), path, origin, physicalLeft))
+                    if (StepSettlementAdmits(SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, mid, rule), path, origin, physicalLeft))
                         low = mid;
                     else high = mid;
                 }
@@ -421,10 +468,10 @@ namespace KingmakerMountedCombat.Integration
                 // classified bisection.
                 var backed = InsideVerified(low - StepMarginMetres / speed, t, low);
                 evaluated++;
-                var candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, backed, followPrecomputedPath);
+                var candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, backed, rule);
                 if (Executable(candidate, path, origin, physicalLeft, moveDirection, combatAngular)) { selected = candidate; return backed; }
                 evaluated++;
-                candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, t, followPrecomputedPath);
+                candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, t, rule);
                 if (Executable(candidate, path, origin, physicalLeft, moveDirection, combatAngular)) { selected = candidate; return t; }
                 bad = high;
                 break;
@@ -443,7 +490,7 @@ namespace KingmakerMountedCombat.Integration
                 var mid = (lowest + highest) * 0.5f;
                 evaluated++;
                 var sample = mid > 0f
-                    ? ClassifyStep(SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, mid, followPrecomputedPath), path, origin, physicalLeft, moveDirection, combatAngular)
+                    ? ClassifyStep(SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, mid, rule), path, origin, physicalLeft, moveDirection, combatAngular)
                     : StepSample.TooLong;
                 if (sample == StepSample.Executable)
                 {
@@ -462,13 +509,13 @@ namespace KingmakerMountedCombat.Integration
             {
                 var lowBacked = InsideVerified(lastVerified - StepMarginMetres / speed, firstVerified, lastVerified);
                 evaluated++;
-                var candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, lowBacked, followPrecomputedPath);
+                var candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, lowBacked, rule);
                 if (Executable(candidate, path, origin, physicalLeft, moveDirection, combatAngular)) { selected = candidate; return lowBacked; }
                 evaluated++;
-                candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, lastVerified, followPrecomputedPath);
+                candidate = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, lastVerified, rule);
                 if (Executable(candidate, path, origin, physicalLeft, moveDirection, combatAngular)) { selected = candidate; return lastVerified; }
             }
-            selected = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, 0f, followPrecomputedPath);
+            selected = SimulateTick(path, cursor, origin, moveDirection, speed, agentSpeed, combatAngular, 0f, rule);
             return 0f;
         }
 
@@ -502,15 +549,21 @@ namespace KingmakerMountedCombat.Integration
         private static bool Executable(NativeTick tick, IList<Vector3> path, Vector3 origin, float physicalLeft, Vector2 moveDirection, float combatAngular) =>
             ClassifyStep(tick, path, origin, physicalLeft, moveDirection, combatAngular) == StepSample.Executable;
 
-        // Round 23 (R22-F2): whether a candidate tick's steering is established. A positive combat angular speed: the modelled steering
-        // (NativeCombatShift). A readable zero: only an exactly zero required turn (installed TickMovement, pinned in IL: target
-        // Lerp(MoveDirection, toWaypoint, 0.5), RotateTowards by angular x delta, the last-segment raise angle / angular): the tick's unit
-        // direction to its selected waypoint equals MoveDirection component for component, so the target equals MoveDirection, the angle is
-        // exactly 0, the raise is skipped (0 / 0 is unordered) and the shift is MoveDirection x speed x delta, which SimulateTick computes. A
-        // negative or non-finite angular speed is never established (callers refuse it before evaluating).
+        // Round 23 (R22-F2), round 24 (R22-F2, R23-F1): whether a candidate tick's direction is established under the installed rule. A direct
+        // tick (no steering): always. A steering tick with a positive, finite combat angular speed: the modelled steering (NativeCombatShift). A
+        // steering tick with a readable ZERO: only an exactly forward-collinear target. Installed TickMovement rotates MoveDirection toward
+        // Lerp(MoveDirection, toWaypoint, 0.5) by RotateTowards(angular x delta); for a target exactly collinear with and pointing the same way as
+        // MoveDirection the rotation needs no angle (RotateTowards moves the vector toward the target, as SimulateTick computes), whatever the
+        // normalisation rounding of the two vectors. Exactness: each float x float product is exact in double, so the cross products are equal
+        // only for exactly collinear vectors, and the dot product must be positive (opposite directions are a turn). Any other target is a turn
+        // at zero angular speed: not established. A negative or non-finite angular speed is never established (callers refuse it first).
         internal static bool TurnEstablished(NativeTick tick, Vector2 moveDirection, float combatAngular) =>
+            tick.Moving && tick.Direct ||
             combatAngular > 0f && !float.IsInfinity(combatAngular) ||
-            combatAngular == 0f && tick.Moving && tick.Unit.x == moveDirection.x && tick.Unit.y == moveDirection.y;
+            combatAngular == 0f && tick.Moving && ForwardCollinear(moveDirection, tick.Target);
+
+        internal static bool ForwardCollinear(Vector2 a, Vector2 b) =>
+            (double)a.x * b.y == (double)a.y * b.x && (double)a.x * b.x + (double)a.y * b.y > 0d;
 
         // PR #70 R8-F6 (round 10): the restricted single tick predicted with the installed steering rule from the agent's live state: its own
         // path and cursor, MoveDirection, speed (MaxSpeed), combat angular speed and waypoint-skip facts. The allowance is a time
@@ -524,7 +577,7 @@ namespace KingmakerMountedCombat.Integration
         // Round 17 (R16-F4): allowedTick is the permitted DURATION exactly as the adapter will return it (never allowedMetres / speed, whose
         // rounding can move native's strict skip threshold); every candidate is a duration and Duration is the selected one, returned as it is.
         internal static Result EvaluateFirstTickNative(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, IList<Vector3> agentPath, int cursor,
-            float allowedTick, float speed, Vector2 moveDirection, float combatAngular, float currentAgentSpeed, bool followPrecomputedPath, float physicalStepLeft)
+            float allowedTick, float speed, Vector2 moveDirection, float combatAngular, float currentAgentSpeed, NativeTickRule rule, float physicalStepLeft)
         {
             var result = new Result();
             if (rider?.View == null || mount?.View == null || target?.View == null || agentPath == null) { result.Detail = "unavailable"; return result; }
@@ -561,14 +614,15 @@ namespace KingmakerMountedCombat.Integration
                     distance = Length(toWaypoint);
                     if (!(distance > 1e-6f))
                     {
-                        if (followPrecomputedPath && !onLast && currentAgentSpeed > 0f) { index++; continue; }
+                        if (rule.SkipsWaypoints && !onLast && currentAgentSpeed > 0f) { index++; continue; }
                         moving = false;
                         break;
                     }
                     unit = new Vector2(toWaypoint.x / distance, toWaypoint.y / distance);
                     delta = fullDelta;
                     stopsAtWaypoint = false;
-                    shift = NativeCombatShift(moveDirection, unit, distance, onLast, speed, combatAngular, delta, out ignored);
+                    float ignoredAngular;
+                    shift = NativeTickShift(rule, moveDirection, toWaypoint, distance, onLast, speed, combatAngular, delta, out ignored, out ignoredAngular);
                     if (Length(shift) > distance)
                     {
                         stopsAtWaypoint = true;
@@ -576,11 +630,11 @@ namespace KingmakerMountedCombat.Integration
                         for (var i = 0; i < 40; i++)
                         {
                             var mid = (low + high) * 0.5f;
-                            if (Length(NativeCombatShift(moveDirection, unit, distance, onLast, speed, combatAngular, mid, out ignored)) > distance) high = mid; else low = mid;
+                            if (Length(NativeTickShift(rule, moveDirection, toWaypoint, distance, onLast, speed, combatAngular, mid, out ignored, out ignoredAngular)) > distance) high = mid; else low = mid;
                         }
                         delta = low;
                     }
-                    if (followPrecomputedPath && !onLast && distance < currentAgentSpeed * delta) { index++; continue; }
+                    if (rule.SkipsWaypoints && !onLast && distance < currentAgentSpeed * delta) { index++; continue; }
                     break;
                 }
                 string detail = null;
@@ -588,7 +642,7 @@ namespace KingmakerMountedCombat.Integration
                 if (!moving) detail = "no-movement(allowedTick=" + allowedTick.ToString("R") + ";start=" + start + ")";
                 else
                 {
-                    tick = SimulateTick(agentPath, cursor, origin, moveDirection, speed, currentAgentSpeed, combatAngular, delta, followPrecomputedPath);
+                    tick = SimulateTick(agentPath, cursor, origin, moveDirection, speed, currentAgentSpeed, combatAngular, delta, rule);
                     if (tick.Selected != index || !tick.Moving)
                         detail = "native-waypoint-unresolved(cursor=" + cursor + ";selected=" + index + ";nativeSelects=" + tick.Selected +
                             ";agentSpeed=" + currentAgentSpeed.ToString("R") + ";delta=" + delta.ToString("R") + ")";
@@ -645,7 +699,7 @@ namespace KingmakerMountedCombat.Integration
                     if ((k - 1) * interiorStep >= fullDelta) break;
                     dt = fullDelta;
                 }
-                var tick = SimulateTick(agentPath, cursor, origin, moveDirection, speed, currentAgentSpeed, combatAngular, dt, followPrecomputedPath);
+                var tick = SimulateTick(agentPath, cursor, origin, moveDirection, speed, currentAgentSpeed, combatAngular, dt, rule);
                 if (!tick.Moving || !StepSettlementAdmits(tick, agentPath, origin, physicalStepLeft) || !TurnEstablished(tick, moveDirection, combatAngular)) continue;
                 interiorTried++;
                 var stop = tick.Stop;

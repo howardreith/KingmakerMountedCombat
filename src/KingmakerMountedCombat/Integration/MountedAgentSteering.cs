@@ -25,6 +25,9 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo ForceMode = Field(typeof(UnitMovementAgent), "m_IsInForceMode", 0x040011AE, typeof(bool));
         private static readonly FieldInfo CombatAngularSpeed = Field(typeof(UnitMovementAgent).BaseType, "m_CombatAngularSpeed", 0x040011CD, typeof(float));
         private static readonly FieldInfo CurrentSpeed = Field(typeof(UnitMovementAgent).BaseType, "m_Speed", 0x040011D3, typeof(float));
+        // PR-2 round 24 (R22-F2, R23-F1): the installed direction-rule facts (TickMovement IL_00bd-00e1 and IL_0280-02a9).
+        private static readonly FieldInfo FirstTickField = Field(typeof(UnitMovementAgent), "m_FirstTick", 0x040011AD, typeof(bool));
+        private static readonly FieldInfo Velocity = Field(typeof(UnitMovementAgent).BaseType, "m_Velocity", 0x040011D1, typeof(Vector3));
         private static readonly PropertyInfo MaxSpeed = typeof(UnitMovementAgent).GetProperty("MaxSpeed",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
@@ -70,6 +73,23 @@ namespace KingmakerMountedCombat.Integration
                 followPrecomputedPath = (bool)FollowPrecomputed.GetValue(agent);
                 forceMode = (bool)ForceMode.GetValue(agent);
                 inCombat = agent.Unit?.EntityData != null && agent.Unit.EntityData.IsInCombat;
+                return true;
+            }
+            catch (System.Exception) { return false; }
+        }
+
+        // PR-2 round 24 (R22-F2, R23-F1): installed TickMovement sets the direction straight to the waypoint (no steering) when
+        // (m_FirstTick && ObstacleAnalyzer.HasNavmeshObstacles) || (m_FirstTick && m_Velocity.sqrMagnitude < 0.1 && CombatMode) || m_IsInForceMode ||
+        // m_FollowPrecomputedPath. The live facts of that rule; false when any is unreadable.
+        internal static bool TryReadDirectionFacts(UnitMovementAgent agent, out bool firstTick, out float velocitySqr, out bool navmeshObstacles)
+        {
+            firstTick = navmeshObstacles = false; velocitySqr = float.NaN;
+            try
+            {
+                if (agent == null || FirstTickField == null || Velocity == null) return false;
+                firstTick = (bool)FirstTickField.GetValue(agent);
+                velocitySqr = ((Vector3)Velocity.GetValue(agent)).sqrMagnitude;
+                navmeshObstacles = ObstacleAnalyzer.HasNavmeshObstacles;
                 return true;
             }
             catch (System.Exception) { return false; }

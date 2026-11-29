@@ -1984,10 +1984,13 @@ namespace KingmakerMountedCombat.Integration
                 // R8-F6 (round 10): the installed combat steering rule at the delta that will be returned (PairedAttackClickProbe.EvaluateFirstTickNative).
                 // Round 23 (R22-F2): a readable zero combat angular speed is admitted to the evaluation, which accepts only a candidate whose required
                 // turn is exactly zero (PairedAttackClickProbe.TurnEstablished); a negative or non-finite value (an unmodelled turn) is refused.
-                if (steering.ForceMode || !steering.InCombat || !SteeringAngularModelled(steering.CombatAngularSpeed))
+                // Round 24 (R22-F2, R23-F1): a direct tick (the installed rule: PairedAttackClickProbe.RuleOf) moves straight toward its waypoint and
+                // needs no steering model; a steering tick needs combat steering with a modelled angular speed.
+                var rule = PairedAttackClickProbe.RuleOf(steering);
+                if (steering.ForceMode || !rule.DirectDirection && (!steering.InCombat || !SteeringAngularModelled(steering.CombatAngularSpeed)))
                     return "agent-steering-unsupported(force=" + steering.ForceMode + ";combat=" + steering.InCombat + ";combatAngular=" + steering.CombatAngularSpeed.ToString("R") + ")";
                 var probe = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, steering.FollowPrecomputedPath, stepTravelLeft);
+                    steering.AgentSpeed, rule, stepTravelLeft);
                 if (p.Command.ClickPlan.Valid && !probe.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : null;
                 if (!probe.RouteProven) return (label != null ? label + "-" : "") + "no-affordable-strike-position(" + probe.Detail + ";grant=" + grant.ToString("R") + ")";
@@ -2011,10 +2014,11 @@ namespace KingmakerMountedCombat.Integration
             // ordinary route proceeds with the full tick under the amended admission rule. Round 17 (R16-F2): this executable immediate strike
             // is tested once the live route and arrival geometry above has passed and BEFORE the cost of the full destination is compared with
             // the grant: an affordable strike within the executable tick is not refused because the carrier's destination costs more.
-            if (allowedTick > 0f && !steering.ForceMode && steering.InCombat && SteeringAngularModelled(steering.CombatAngularSpeed))
+            var shortenedRule = PairedAttackClickProbe.RuleOf(steering);
+            if (allowedTick > 0f && !steering.ForceMode && (shortenedRule.DirectDirection || steering.InCombat && SteeringAngularModelled(steering.CombatAngularSpeed)))
             {
                 var shortened = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, steering.FollowPrecomputedPath, stepTravelLeft);
+                    steering.AgentSpeed, shortenedRule, stepTravelLeft);
                 if (shortened.RouteProven && (!p.Command.ClickPlan.Valid || shortened.Plan.Matches(p.Command.ClickPlan)))
                 {
                     granted = shortened.Duration;
