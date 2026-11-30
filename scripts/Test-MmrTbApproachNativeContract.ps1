@@ -357,6 +357,16 @@ Check (@([regex]::Matches($projectStrike, ';call Move;')).Count -eq 2 -and $proj
 $passedPlaneBeforeRadial = ';call Move;ldarg.0;call get_transform;callvirt get_position;call To2D;stloc.s 14;ldarg.0;ldloc.s 5;call set_MoveDirection;ldarg.0;callvirt get_Path;ldfld vectorPath;ldarg.0;ldfld m_NextPointIndex;ldc.i4.1;sub;callvirt get_Item;call To2D;stloc.s 15;ldarg.0;ldfld m_NextWaypoint;ldloc.s 15;call op_Subtraction;stloc.s 16;ldarg.0;ldfld m_NextWaypoint;ldarg.0;call get_transform;callvirt get_position;call To2D;call op_Subtraction;stloc.s 17;ldloc.s 6;ldc.r4 0.0001;ble.s;ldloc.s 16;ldloc.s 17;call Dot;ldc.r4 0;clt;'
 Check ($game.ManifestModule.ModuleVersionId.ToString() -ceq '07fa1e4d-8618-41b3-9b8d-faa17d3b26f7' -and
     $moveText.Contains($passedPlaneBeforeRadial)) 'PR-2 R28-F5: installed TickMovement crosses the plane when Dot(cache - vectorPath[cursor-1].To2D, cache - post-shift transform.To2D) is negative, or the pre-shift distance at that cursor is at most 0.0001 m. The separate radial test also uses the post-shift planar position.'
+$findClearance = MemberAt 0x060018A8
+$startClearance = MemberAt 0x06007030
+$pathAssembly = $startClearance.ReturnType.BaseType.Assembly
+$startEndType = $pathAssembly.GetType('Pathfinding.StartEndModifier', $true)
+$startEndApply = IlText ($startEndType.GetMethod('Apply', $any))
+Check ((IlText $findClearance).Contains(';call get_transform;callvirt get_position;ldarg.1;ldarg.2;ldc.i4.2;ldarg.3;ldarg.s 4;ldarg.s 5;callvirt StartPathWithClerance;') -and
+    (IlText $startClearance).Contains(';call Construct;ldarg.3;ldarg.s 4;call StartPath;') -and
+    $pathAssembly.ManifestModule.ModuleVersionId.ToString() -ceq '57f03756-55de-42f5-8bb3-e983306082b2' -and
+    $startEndApply.Contains(';ldfld exactStartPoint;ldc.i4.1;ldloca.s 1;call Snap;') -and
+    $startEndApply.Contains(';ldfld vectorPath;ldc.i4.0;ldloc.3;callvirt set_Item;')) 'PR-2 R30-F4: FindPath requests the live transform origin from the clearance seeker. The installed start/end modifier can replace vertex zero with the snapped point.'
 $setWaypoint = MemberAt 0x060018BA
 $setWaypointText = IlText $setWaypoint
 Check ($setWaypointText.Contains(';ldarg.0;ldarg.1;stfld m_NextPointIndex;ldarg.0;ldarg.0;callvirt get_Path;ldfld vectorPath;ldarg.1;callvirt get_Item;call To2D;stfld m_NextWaypoint;') -and

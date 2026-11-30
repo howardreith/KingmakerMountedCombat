@@ -2167,20 +2167,18 @@ namespace Harness
             if (points != null && points.Count > 0)
             {
                 move.FollowedForcedPath = true;
-                while (move.PathIndex < points.Count && Kingmaker.Utility.GeometryUtils.MechanicsDistance(points[move.PathIndex], mover.Position) <= 0.001f) move.PathIndex++;
+                var steering = mover.View.AgentASP;
+                if (steering != null && !ReferenceEquals(steering.PathOwner, move))
+                {
+                    PatchMethods.MountedAttackApproachPrefix(move);
+                    TakePath(mover, move);
+                    if (!ReferenceEquals(steering.PathOwner, move) || steering.Path == null) return;
+                }
+                // The older point-mover fixture advances when a goal is reached. Installation
+                // uses the same initial cursor as the connected native steering fixture.
+                move.PathIndex = steering?.NextPointIndex ?? Math.Max(1, move.PathIndex);
                 if (move.PathIndex >= points.Count) { move.FinishSuccess(); return; }
                 goal = points[move.PathIndex];
-                // PR #70 round 9: the agent's own steering state follows this mover (its path copied once, its cursor and heading kept in step).
-                var steering = mover.View.AgentASP;
-                if (steering != null)
-                {
-                    // Round 20 (R18-F2): native TickApproaching -> FollowPrecomputedPath -> OnPathComplete through the ACTUAL scope and hooks.
-                    if (!ReferenceEquals(steering.PathOwner, move))
-                    { PatchMethods.MountedAttackApproachPrefix(move); TakePath(mover, move); }
-                    steering.NextPointIndex = move.PathIndex; steering.NextWaypoint = new UnityEngine.Vector2(goal.x, goal.z);
-                    var dx = goal.x - mover.Position.x; var dz = goal.z - mover.Position.z; var dl = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (dl > 1e-6f) steering.MoveDirection = new UnityEngine.Vector2(dx / dl, dz / dl);
-                }
             }
             else
             {
@@ -2193,10 +2191,15 @@ namespace Harness
                 {
                     var requested = NativePathTo(world, mover, move, goal, new List<Vector3> { mover.Position, goal });
                     if (requested != null) NativeOnPathComplete(mover, requested, world.RequestedFor);
-                    steering.NextPointIndex = 1;
                 }
             }
             var length = Kingmaker.Utility.GeometryUtils.MechanicsDistance(goal, mover.Position);
+            if (points != null && length == 0f)
+            {
+                move.PathIndex++;
+                if (mover.View.AgentASP?.Path != null) SelectHarnessWaypoint(mover.View.AgentASP, move.PathIndex);
+                return;
+            }
             var step = Math.Min(mover == world.Horse && world.TickSeconds > 0f ? mover.CurrentSpeedMps * world.TickSeconds : 0.25f, length);
             if (mover == world.Horse && world.MountMoveTick != null)
             {
@@ -2216,6 +2219,11 @@ namespace Harness
             mover.Orientation = (float)(Math.Atan2(offset.x, offset.z) * 180d / Math.PI);
             move.Travelled.Add(mover.Position);
             move.TravelledMetres += step;
+            if (points != null && step >= length)
+            {
+                move.PathIndex++;
+                if (mover.View.AgentASP?.Path != null) SelectHarnessWaypoint(mover.View.AgentASP, move.PathIndex);
+            }
             if (mover == world.Horse)
             {
                 var carried = world.Rider.Position - before;
@@ -5877,7 +5885,7 @@ namespace Harness
 
         // Round 19 (R17-F1, R18-F2): installed UnitMovementAgent.OnPathComplete (060018B9) wrapped by the ACTUAL production hooks. Body: a
         // completion that is not m_RequestedPath is ignored; otherwise m_RequestedPath is cleared and, unless the path failed (error: OnPathNotFound,
-        // Path unchanged), p becomes the agent's Path with its cursor at the first waypoint ahead (SetWaypoint(1)). PathOwner records, for
+        // Path unchanged), p becomes the agent's Path and selects vertex 1 (SetWaypoint(1)). PathOwner records, for
         // observation only, whose request the delivered path answered.
         // Round 24 (R23-F2): CompletionBodyHook (one-shot) is native work inside OnPathComplete after it cleared the request and installed the path and
         // before the postfix (installed OnMovementStarted runs there): e.g. another command's PathTo or completion.
@@ -5890,7 +5898,15 @@ namespace Harness
             {
                 agent.RequestedPath = null;
                 // round 24: installed OnPathComplete sets m_FirstTick and stores false into m_FollowPrecomputedPath (and m_IsInForceMode)
-                if (!p.error) { agent.Path = p; PatchMethods.ObserveCarrierPathInstallation(agent, state); agent.PathOwner = requestedBy; agent.NextPointIndex = 0; AdvanceCursor(agent, unit.Position); agent.FirstTickForHarness = true; agent.FollowsPrecomputedPath = false; }
+                if (!p.error)
+                {
+                    agent.Path = p;
+                    PatchMethods.ObserveCarrierPathInstallation(agent, state);
+                    agent.PathOwner = requestedBy;
+                    if (p.vectorPath.Count > 1) SelectHarnessWaypoint(agent, 1);
+                    agent.FirstTickForHarness = true;
+                    agent.FollowsPrecomputedPath = false;
+                }
                 var hook = CompletionBodyHook; CompletionBodyHook = null; hook?.Invoke();
             }
             PatchMethods.FinishCarrierPathCompletion(agent, state);
@@ -5981,7 +5997,7 @@ namespace Harness
         {
             var body = ForcedCallBody; ForcedCallBody = null; body?.Invoke(agent);   // native work before m_RequestedPath is assigned (may nest or throw)
             agent.RequestedPath = p;
-            NativeOnPathComplete(agent.Unit, p, null);
+            NativeOnPathComplete(agent.Unit, p, MountedCarrierPathObserver.CurrentForcedIssuer);
         }
 
         // A TickApproaching whose transpiled forced call throws inside the native body; the command is reachable only from the returned weak reference.
@@ -6055,9 +6071,7 @@ namespace Harness
             var forced = new Pathfinding.ForcedPath(new List<Vector3>(move.ForcedPath.vectorPath));
             Kingmaker.View.UnitMovementAgent.FollowModel = NativeFollowPrecomputedPath;
             MountedCarrierPathObserver.FollowPrecomputedPathFrom(agent, forced, move.ApproachRadius, move);
-            agent.PathOwner = move; agent.NextPointIndex = 0;
-            if (agent.Path == null) return;   // round 25: a callback inside the completion stopped the agent
-            AdvanceCursor(agent, unit.Position);
+            if (agent.Path == null || !ReferenceEquals(agent.Path, forced)) return; // A completion callback may stop or replace it.
             // Fixture assumption (round 9): the agent faces its first waypoint when it takes the path (cases turn it explicitly to test R8-F6).
             if (agent.NextPointIndex < agent.Path.vectorPath.Count)
             {
@@ -6106,11 +6120,12 @@ namespace Harness
             return Kingmaker.Utility.GeometryUtils.MechanicsDistance(start, horse.Position);
         }
 
-        private static void AdvanceCursor(Kingmaker.View.UnitMovementAgent agent, Vector3 position)
+        private static void SelectHarnessWaypoint(Kingmaker.View.UnitMovementAgent agent, int index)
         {
-            var points = agent.Path.vectorPath;
-            while (agent.NextPointIndex < points.Count && Kingmaker.Utility.GeometryUtils.MechanicsDistance(points[agent.NextPointIndex], position) <= 0.001f) agent.NextPointIndex++;
-            if (agent.NextPointIndex < points.Count) agent.NextWaypoint = new UnityEngine.Vector2(points[agent.NextPointIndex].x, points[agent.NextPointIndex].z);
+            agent.NextPointIndex = index;
+            if (index >= agent.Path.vectorPath.Count) return;
+            var point = agent.Path.vectorPath[index];
+            agent.NextWaypoint = new Vector2(point.x, point.z);
         }
 
         // UnitActionController for one unit: eligibility first; a carrier's own command tick completes a path it has finished; an unstarted
@@ -10585,7 +10600,7 @@ namespace Harness
                         var at = w.Horse.Position;
                         var points = matching ? new List<Vector3>(carrier.ForcedPath.vectorPath) : new List<Vector3> { at, at + new Vector3(0f, 0f, 0.6f) };
                         predecessor = new Pathfinding.Path { vectorPath = points };
-                        agent.Path = predecessor; agent.PathOwner = earlier; agent.NextPointIndex = 0; AdvanceCursor(agent, at);
+                        agent.Path = predecessor; agent.PathOwner = earlier; SelectHarnessWaypoint(agent, 1);
                         var next = points[Math.Min(agent.NextPointIndex, points.Count - 1)]; var dx = next.x - at.x; var dz = next.z - at.z; var dl = (float)Math.Sqrt(dx * dx + dz * dz);
                         if (dl > 1e-6f) agent.MoveDirection = new UnityEngine.Vector2(dx / dl, dz / dl);
                         phaseAtHook = order.CarrierApproachPhase; requestsAtHook = MountedCarrierApproachLedger.RequestCount(carrier);
@@ -11330,6 +11345,306 @@ namespace Harness
             }
         }
 
+        private static void R31InitialDelivery()
+        {
+            var c = FirstTickPair(1.2f, 0.00005f);
+            var w = c.World;
+            var horse = w.Horse;
+            var agent = horse.View.AgentASP;
+            var prior = PriorSelectionAndHold(c);
+            var start = horse.Position;
+            var turn = new Vector3(start.x, start.y, start.z + 0.0008f);
+            agent.Route = (from, to) => new List<Vector3> { start, turn, new Vector3(1.4f, 0f, turn.z) };
+            var callbackCursor = -1;
+            var takenCursor = -1;
+            var cached = default(Vector2);
+            var takenCache = default(Vector2);
+            var beforeTick = Vector3.zero;
+            var r = RunProvisional(c, w.Target, () =>
+            {
+                CompletionBodyHook = () => { callbackCursor = agent.NextPointIndex; cached = agent.NextWaypoint; };
+            }, () =>
+            {
+                takenCursor = agent.NextPointIndex;
+                takenCache = agent.NextWaypoint;
+                beforeTick = horse.Position;
+                horse.MoveRestricted = false;
+            }, 0);
+            var debit = r.AfterDecision.MountMove - r.Before.MountMove;
+            var stop = c.HorseAtDecision;
+            Check(r.PendingOk && r.GateBound && ReferenceEquals(r.TargetPending, prior) && r.HoldPending && r.Before.RiderStandard &&
+                callbackCursor == 1 && takenCursor == 1 && cached.x == turn.x && cached.y == turn.z && cached.x == takenCache.x && cached.y == takenCache.y &&
+                beforeTick.Equals(start) && stop.x == start.x && stop.z > start.z && stop.z < turn.z && debit > 0f &&
+                r.AfterDecision.RiderStandard && r.Starts == 0 && r.Decision.StartsWith("committed:replacement:ordinary-movement("),
+                "R30-F4 normal delivery initial cursor " + callbackCursor + " and cache " + cached.x.ToString("R") + "/" + cached.y.ToString("R") +
+                ", after TakePath cursor " + takenCursor + ", live start " + beforeTick.x.ToString("R") + "/" + beforeTick.z.ToString("R") +
+                ", first stop " + stop.x.ToString("R") + "/" + stop.z.ToString("R") + ", debit " + debit.ToString("R") +
+                ", prior target " + ReferenceEquals(r.TargetPending, prior) + ", pending Hold " + r.HoldPending + ", Standard " +
+                r.Before.RiderStandard + " -> " + r.AfterDecision.RiderStandard + "; " + r.Decision);
+        }
+
+        private static void R31OffsetStartAndGrant()
+        {
+            foreach (var sufficient in new[] { false, true })
+            {
+                var c = FirstTickPair(1.2f, 1f / 60f, false, false);
+                var w = c.World;
+                var entry = w.Horse.Position;
+                var listed = new Vector3(0.4f, 0f, 0f);
+                var prior = PriorSelectionAndHold(c);
+                var oldIntent = c.Combat.IntentTarget;
+                var oldGeneration = c.Combat.Generation;
+                w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { listed, new Vector3(1.4f, 0f, 0f) };
+                w.Horse.CombatState.Cooldown.MoveAction = 3f - (sufficient ? 1.5f : 0.95f) / w.Horse.CombatSpeedMps;
+                var before = Observe(c);
+                var click = ClickTick(c, w.Target);
+                var proof = c.Combat.LastAttackClickProbe;
+                var grant = ParseFloat(Field(LastLine(c), "mountGrantedMetres"));
+                Frame(c); Frame(c);
+                var debit = Observe(c).MountMove - before.MountMove;
+                var end = proof.RouteProven ? proof.Route.Last() : new Vector3(1.25f, 0f, 0f);
+                var liveCost = Kingmaker.Utility.GeometryUtils.MechanicsDistance(entry, end);
+                var listedCost = Kingmaker.Utility.GeometryUtils.MechanicsDistance(listed, end);
+                Check((sufficient ? click.Admitted && proof.RouteProven && proof.Route[0].Equals(listed) &&
+                    proof.RouteMetres == liveCost && debit > 0f && w.Horse.Position.x > entry.x &&
+                    ParseFloat(Field(c.Combat.LastFirstTickDecision, "routeMetres")) == liveCost
+                    : listedCost < grant && liveCost > grant && !click.Admitted && debit == 0f &&
+                        ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && ReferenceEquals(oldIntent, c.Combat.IntentTarget) &&
+                        oldGeneration == c.Combat.Generation && w.Horse.HoldState) && Observe(c).RiderStandard == before.RiderStandard,
+                    "R30-F4 offset vertex zero " + (sufficient ? "affordable live connection" : "listed-only grant") +
+                    ": list start " + listed.x.ToString("R") + ", live start " + entry.x.ToString("R") +
+                    ", listed " + listedCost.ToString("R") + ", live " + liveCost.ToString("R") +
+                    ", grant " + grant.ToString("R") + ", debit " + debit.ToString("R") +
+                    ", prior target " + ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) + "; " + c.Combat.LastFirstTickDecision);
+            }
+        }
+
+        private static void R31TranslatedSettlement()
+        {
+            foreach (var x in new[] { 128f, 256f })
+            {
+                var c = FirstTickPair(x + 1.2f, 1f / 60f);
+                var w = c.World;
+                var start = new Vector3(x, 0f, 0f);
+                var endpoint = start + new Vector3(1.25f, 0f, 0f);
+                var cache = endpoint + new Vector3(0.0009f, 0f, 0f);
+                w.Horse.Position = w.Rider.Position = start;
+                w.Target.Position = start + new Vector3(2f, 0f, 0f);
+                w.Horse.View.AgentASP.Route = (a, b) => new List<Vector3> { start, start + new Vector3(1.4f, 0f, 0f) };
+                PriorSelectionAndHold(c);
+                var requestedGrant = x == 128f ? 1.25000167f : 1.249994f;
+                var startingMove = 3f - requestedGrant / w.Horse.CombatSpeedMps;
+                var distance = cache.x - start.x;
+                var nominal = distance - 0.05f;
+                var capture = Vector3.Lerp(start, cache, nominal / distance);
+                var mixedCost = nominal + Math.Abs(endpoint.x - capture.x);
+                var arrivedGeometry = false;
+                var r = RunProvisional(c, w.Target, null, () =>
+                {
+                    if (!(LiveMountCarrier(c) is UnitMoveTo carrier)) return;
+                    var agent = w.Horse.View.AgentASP;
+                    var index = agent.Path.vectorPath.Count - 1;
+                    arrivedGeometry = Math.Abs(agent.Path.vectorPath[index].x - endpoint.x) <= 0.001f;
+                    agent.Path.vectorPath[index] = carrier.ForcedPath.vectorPath[index] = endpoint;
+                    agent.NextWaypoint = new Vector2(cache.x, cache.z);
+                    w.Horse.MoveRestricted = false;
+                    w.Horse.CombatState.Cooldown.MoveAction = startingMove;
+                }, 0);
+                var debit = r.AfterDecision.MountMove - startingMove;
+                var actualGrant = ParseFloat(Field(r.Decision, "grant").TrimEnd(')'));
+                var cost = ParseFloat(Field(r.Decision, "routeMetres"));
+                var accept = x == 128f;
+                Check(r.PendingOk && r.GateBound && arrivedGeometry && cost == 1.25f && r.Starts == 0 &&
+                    (accept ? actualGrant > cost && actualGrant < mixedCost && debit > 0f &&
+                        r.Decision.StartsWith("committed:replacement:ordinary-movement(")
+                        : actualGrant > mixedCost && actualGrant < cost &&
+                            RefusedKeptPrior(c, r, "route-beyond-current-grant", false, startingMove)),
+                    "R29-F1 translated origin " + x.ToString("R") + ": mixed " + mixedCost.ToString("R") +
+                    ", represented " + cost.ToString("R") + ", grant " + actualGrant.ToString("R") +
+                    ", debit " + debit.ToString("R") + ", pending prior target " + ReferenceEquals(r.TargetPending, r.TargetBefore) +
+                    ", at decision prior target " + ReferenceEquals(r.TargetAtDecision, r.TargetBefore) + "; " + r.Decision);
+            }
+        }
+
+        private static void R31InwardRoundedCentre()
+        {
+            foreach (var budget in new[] { 0.189983f, 0.189989f, 0.189994097f })
+            {
+                var c = FirstTickPair(0.2f, 1f / 60f, false, false);
+                var w = c.World;
+                var a = new Vector3(256f, 0f, 0f);
+                var b = new Vector3(257f, 0f, 0.7f);
+                w.Horse.Position = w.Rider.Position = a;
+                w.Target.Position = a + new Vector3(1.09f, 0f, 0.09f);
+                var prior = PriorSelectionAndHold(c);
+                var intent = c.Combat.IntentTarget;
+                var gen = c.Combat.Generation;
+                w.Horse.CombatSpeedMps = 1f;
+                w.Horse.CombatState.Cooldown.MoveAction = 3f - budget;
+                w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { a, b };
+                LineOfSightGeometry.Instance.Blocked = (eye, target) => eye.z < 0.10583115f;
+                var grid = PairedAttackClickProbe.PointAt(new List<Vector3> { a, b }, 0.19f, out _, out _, out _);
+                var gridCost = Kingmaker.Utility.GeometryUtils.MechanicsDistance(a, grid);
+                var before = Observe(c);
+                var click = ClickTick(c, w.Target);
+                var proof = c.Combat.LastAttackClickProbe;
+                var grant = ParseFloat(Field(LastLine(c), "mountGrantedMetres"));
+                Frame(c); Frame(c);
+                var debit = Observe(c).MountMove - before.MountMove;
+                var admittedCost = ParseFloat(Field(c.Combat.LastFirstTickDecision, "routeMetres"));
+                Check(gridCost < 0.19f && grant < 0.19f && Observe(c).RiderStandard == before.RiderStandard &&
+                    (grant < gridCost ? !click.Admitted && debit == 0f && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) &&
+                        ReferenceEquals(c.Combat.IntentTarget, intent) && c.Combat.Generation == gen && w.Horse.HoldState
+                      : click.Admitted && proof.RouteProven && proof.DestinationMetres > grant && proof.RouteMetres <= grant &&
+                        admittedCost <= grant && debit > 0f && click.Order.StruckTargets.Count == 0),
+                    "R30-F2 inward-rounded grid 0.19 m: measured " + gridCost.ToString("R") + ", grant " + grant.ToString("R") +
+                    ", chosen arc " + proof.DestinationMetres.ToString("R") + ", chosen cost " + proof.RouteMetres.ToString("R") +
+                    ", revalidated price " + admittedCost.ToString("R") + ", debit " + debit.ToString("R") + "; " + click.Decision + "; " + c.Combat.LastFirstTickDecision);
+            }
+        }
+
+        private static void R31ChangedTail()
+        {
+            foreach (var blocked in new[] { false, true })
+            {
+                var c = FirstTickPair(0.95f, 1f / 60f);
+                var w = c.World;
+                var agent = w.Horse.View.AgentASP;
+                PriorSelectionAndHold(c);
+                var original = new Vector3(0.98f, 0f, 0f);
+                var moved = new Vector3(0.9805f, 0f, 0f);
+                var endX = 0f;
+                var oldInterior = 0f;
+                var sawEstablished = false;
+                agent.Route = (from, to) => new List<Vector3> { from, original, new Vector3(1.12f, 0f, 0f) };
+                var r = RunProvisional(c, w.Target, null, () =>
+                {
+                    if (!(LiveMountCarrier(c) is UnitMoveTo carrier) || agent.Path.vectorPath.Count != 3 || agent.NextPointIndex != 1) return;
+                    w.Horse.MoveRestricted = false;
+                    endX = carrier.ApproachPoint.x;
+                    oldInterior = 0.989f;
+                    carrier.ForcedPath.vectorPath[1] = agent.Path.vectorPath[1] = moved;
+                    agent.NextWaypoint = new Vector2(moved.x, moved.z);
+                    LineOfSightGeometry.Instance.Blocked = (eye, target) =>
+                    {
+                        var atEstablished = Math.Abs(eye.x - oldInterior) < 0.0001f && Math.Abs(eye.z) < 0.0001f;
+                        sawEstablished |= atEstablished;
+                        return eye.x < 0.95f || blocked && atEstablished;
+                    };
+                }, 0);
+                var debit = r.AfterDecision.MountMove - r.Before.MountMove;
+                Check(r.PendingOk && r.GateBound && endX > moved.x && sawEstablished &&
+                    (blocked ? debit == 0f && RefusedKeptPrior(c, r, "route-arrival-not-admitted") && r.Decision.Contains("refusedAtPlannedParameter=")
+                             : debit > 0f && r.Decision.StartsWith("committed:replacement:ordinary-movement(")) && r.Starts == 0,
+                    "R30-F3 changed tail " + (blocked ? "established sample blocked" : "clear") + ": " + original.x.ToString("R") +
+                    " -> " + moved.x.ToString("R") + ", established " + oldInterior.ToString("R") + ", sampled " + sawEstablished +
+                    ", end " + endX.ToString("R") + ", debit " + debit.ToString("R") + "; " + r.Decision);
+            }
+        }
+
+        private static void R31ExactTerrainStops()
+        {
+            foreach (var mode in new[] { "upper snap", "upper blocked", "ordinary lower shortened" })
+            {
+                var ordinary = mode.StartsWith("ordinary");
+                var blocked = mode.EndsWith("blocked");
+                var c = FirstTickPair(0.1f, 1f / 60f, false, !ordinary);
+                var w = c.World;
+                w.Target.Position = new Vector3(1.16f, 0f, 0f);
+                PriorSelectionAndHold(c);
+                var navEnd = ordinary ? 0.18f : 0.12f;
+                w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { new Vector3(0f, 4f, 0f), new Vector3(navEnd, 4f, 0f) };
+                Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (incoming, flyHeight) =>
+                    new Vector3(incoming.x, (incoming.y + 2f >= 4f ? 4f : 0f) + flyHeight, incoming.z);
+                var sampled = float.NaN;
+                LineOfSightGeometry.Instance.Blocked = (eye, target) =>
+                {
+                    var matches = ordinary ? eye.y < 2f && eye.x >= 0.04f : eye.y >= 5.5f && eye.x >= 0.1f;
+                    if (matches) sampled = eye.y;
+                    return blocked || !matches;
+                };
+                Run7 r;
+                try { r = RunProvisional(c, w.Target); }
+                finally { Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null; }
+                var debit = r.AfterDecision.MountMove - r.Before.MountMove;
+                var duration = blocked ? 0f : ParseFloat(Field(r.Decision, "approvedTick"));
+                var stop = c.HorseAtDecision;
+                var executedEye = w.Rider.EyePosition.y;
+                var pending = r.Click.Admitted && r.Proposal != null && r.Proposal.Replacement && r.GateBound &&
+                    r.GenBefore < r.Proposal.CommittedGeneration && ReferenceEquals(r.TargetBefore, r.TargetPending) &&
+                    r.HoldBefore && r.HoldPending && r.Before.RiderStandard;
+                Check(ordinary ? pending && r.Starts == 1 && debit > 0f && Math.Abs(duration - debit) < 1e-6f &&
+                        r.Decision.Contains("exact-terrain-stop:") && r.Decision.Contains("snapped=False") &&
+                        stop.y == 0f && executedEye == sampled && !r.AtStrike.RiderStandard
+                    : blocked ? !float.IsNaN(sampled) && RefusedKeptPrior(c, r, "no-affordable-strike-position")
+                      : pending && r.Starts == 1 && debit > 0f && Math.Abs(duration - debit) < 1e-6f &&
+                        r.Decision.Contains("snapped=True") && stop.y == 4f && executedEye == sampled && !r.AtStrike.RiderStandard,
+                    "R30-F1 " + mode + ": sampled eye " + sampled.ToString("R") + ", executed eye " + executedEye.ToString("R") +
+                    ", stop " + stop.x.ToString("R") + "/" + stop.y.ToString("R") + ", duration " + duration.ToString("R") +
+                    ", debit " + debit.ToString("R") + ", strikes " + r.Starts + "; " + r.Click.Decision + "; " + r.Decision);
+            }
+        }
+
+        private static void R31OrdinaryIncline()
+        {
+            foreach (var losesSight in new[] { false, true })
+            {
+                var c = FirstTickPair(0f, 0.05f, false, false);
+                var w = c.World;
+                var start = w.Horse.Position;
+                var end = new Vector3(10f, 3f, 0f);
+                w.Target.Position = new Vector3(10.9f, 3f, 0f);
+                w.NativeDenialCompletesMovement = true;
+                PriorSelectionAndHold(c);
+                w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { start, end };
+                var closedLater = false;
+                var estimatedEye = float.NaN;
+                var actualEye = float.NaN;
+                Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (incoming, flyHeight) =>
+                {
+                    var ramp = Math.Max(0f, Math.Min(3f, incoming.x * 0.3f));
+                    return new Vector3(incoming.x, (incoming.y + 2f >= ramp ? ramp : 0f) + flyHeight, incoming.z);
+                };
+                LineOfSightGeometry.Instance.Blocked = (eye, target) =>
+                {
+                    if (eye.x > 9.6f && eye.y > 4f)
+                    {
+                        if (eye.x > w.Horse.Position.x + 1f) estimatedEye = eye.y;
+                        if (Math.Abs(eye.x - w.Rider.Position.x) < 1e-5f) actualEye = eye.y;
+                    }
+                    return closedLater || eye.x < 9.6f || eye.y < 4f;
+                };
+                try
+                {
+                    var before = Observe(c);
+                    var click = ClickTick(c, w.Target);
+                    var oldFrozenHeight = Kingmaker.View.UnitMovementAgentBase.Move(start, new Vector3(9.65f, 0f, 0f), 0f).y;
+                    var heights = new List<float>();
+                    for (var i = 0; i < 55 && click.Order != null && !click.Order.IsFinished && click.Order.StruckTargets.Count == 0; i++)
+                    {
+                        w.TickSeconds = i % 2 == 0 ? 0.03f : 0.07f;
+                        if (losesSight && w.Horse.Position.x > 5f) closedLater = true;
+                        Frame(c);
+                        heights.Add(w.Horse.Position.y);
+                    }
+                    var after = Observe(c);
+                    var debit = after.MountMove - before.MountMove;
+                    var strikes = click.Order?.StruckTargets.Count ?? 0;
+                    Check(click.Admitted && click.Order != null && oldFrozenHeight == 0f && !float.IsNaN(estimatedEye) &&
+                        heights.Where(h => h > 0f).Distinct().Count() > 8 && debit > 0f && w.Horse.Position.x > 9f &&
+                        (losesSight ? closedLater && strikes == 0 && after.RiderStandard && click.Order.IsFinished
+                                    : strikes == 1 && !after.RiderStandard && !float.IsNaN(actualEye)),
+                        "R30-F1 ordinary incline " + (losesSight ? "later sight lost" : "rising clearance") + ": old frozen surface " +
+                        oldFrozenHeight.ToString("R") + ", estimated eye " + estimatedEye.ToString("R") + ", executed eye " +
+                        actualEye.ToString("R") + ", distinct physical heights " + heights.Distinct().Count() + ", finish " +
+                        w.Horse.Position.x.ToString("R") + "/" + w.Horse.Position.y.ToString("R") + ", debit " +
+                        debit.ToString("R") + ", strikes " + strikes + ", order " + click.Order?.EndCause +
+                        "; " + click.Decision + "; " + c.Combat.LastFirstTickDecision);
+                }
+                finally { Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null; }
+            }
+        }
+
         private static void R30FinalSettlement()
         {
             foreach (var mode in new[] { "sideways blind", "sideways clear", "straight intermediate grant" })
@@ -11543,7 +11858,8 @@ namespace Harness
                 var debit = r.AfterDecision.MountMove - before.MountMove;
                 var actualEye = w.Rider.EyePosition.y;
                 Check(!float.IsNaN(sampledLowerEye) && (blocked
-                    ? !r.Click.Admitted && r.Starts == 0 && debit == 0f && w.Horse.HoldState &&
+                    ? (r.Click.Admitted ? RefusedKeptPrior(c, r, "no-affordable-strike-position") : r.Order == null) &&
+                      r.Starts == 0 && debit == 0f && w.Horse.HoldState &&
                       ReferenceEquals(w.Rider.CombatState.ManualTarget, targetBefore) && ReferenceEquals(c.Combat.IntentTarget, intent) &&
                       c.Combat.Generation == generation && r.AtStrike.RiderStandard == before.RiderStandard
                     : r.PendingOk && r.GateBound && r.Starts == 1 && debit > 0f && r.Decision.Contains("snapped=False") &&
@@ -11845,10 +12161,9 @@ namespace Harness
                     LineOfSightGeometry.Instance.Blocked = (eye, target) => eye.x < 1.2f || eye.y < 2.599f;
                 }, 1);
                 var debit = r.AfterDecision.MountMove - r.Before.MountMove;
-                Check(lowered ? RefusedKeptPrior(c, r, "route-arrival-not-admitted") && r.Decision.Contains("onPlannedSegment=False") &&
-                      r.Decision.Contains("refusedOnLiveChordAt=")
-                    : r.Decision.StartsWith("committed:replacement:ordinary-movement") && r.Decision.Contains("onPlannedSegment=True") && debit > 0f,
-                    "R26-F1 height-only live start " + (lowered ? "lowered" : "unchanged") + ": planned " + planned + ", live " + live +
+                Check(r.Decision.StartsWith("committed:replacement:ordinary-movement") && debit > 0f && r.Starts == 0 &&
+                      r.AfterDecision.RiderStandard && r.Decision.Contains(lowered ? "onPlannedSegment=False" : "onPlannedSegment=True"),
+                    "R26-F1 height-only live start (amendment 2 future estimate) " + (lowered ? "lowered" : "unchanged") + ": planned " + planned + ", live " + live +
                     ", live eye Y " + (live.y + 1.6f).ToString("R") + ", debit " + debit.ToString("R") + " s, strikes " + r.Starts + "; " + r.Decision);
             }
 
@@ -12251,7 +12566,9 @@ namespace Harness
             try { R16ProductionDismountTeardown(); } catch (Exception exception) { Check(false, "PR-2 R12-F4 (round 16, production dismount cleanup) threw " + exception); }
             try { R29WaypointPlane(); } catch (Exception exception) { Check(false, "PR-2 round 29 plane audit threw " + exception); }
             try { R29CurrentPoseAndRouteCorrespondence(); } catch (Exception exception) { Check(false, "PR-2 round 29 route audit threw " + exception); }
-            try { R30FinalSettlement(); R30DeliveredChord(); R30MeasuredClickCost(); R30HeightSensitivePlacement(); }
+            try { R31InitialDelivery(); R31OffsetStartAndGrant(); R31TranslatedSettlement(); R31InwardRoundedCentre();
+                R31ChangedTail(); R31ExactTerrainStops(); R31OrdinaryIncline();
+                R30FinalSettlement(); R30DeliveredChord(); R30MeasuredClickCost(); R30HeightSensitivePlacement(); }
             catch (Exception exception) { Check(false, "PR-2 round 29 movement findings threw " + exception); }
             try { R28NativeRouteGeometry(); } catch (Exception exception) { Check(false, "PR-2 round 28 movement findings threw " + exception); }
             try { R26PlacementAndLiveCursor(); } catch (Exception exception) { Check(false, "PR-2 round 26 movement findings threw " + exception); }

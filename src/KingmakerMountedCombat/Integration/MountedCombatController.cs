@@ -1381,6 +1381,7 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R14-F3 (round 15): the provisional request is a step whose native counter binds (not the restricted single tick): compatible
             // older mount work does not refuse it; its carrier waits behind that work (the existing accepted-work classification and waiting path).
             public bool StepCounterBinds;
+            public bool ExactStopOnly;
         }
 
         // PR #70 R14-F2 (round 15): the grant carries its step-counter classification, computed from the same speed observations that priced it.
@@ -1439,7 +1440,8 @@ namespace KingmakerMountedCombat.Integration
                 decision == PairedAttackClickAdmission.AdmitRoute ? probe.Route :
                 decision == PairedAttackClickAdmission.AdmitInRange ? new List<Vector3>() : null,
                 probe?.Plan ?? default(PairedAttackClickProbe.PlanIdentity), probe?.ArrivalRadius ?? float.NaN,
-                decision == PairedAttackClickAdmission.AdmitRoute && (grantReason == "single-move-first-tick" || finalStepPossible), finalStepPossible);
+                decision == PairedAttackClickAdmission.AdmitRoute && (grantReason == "single-move-first-tick" || finalStepPossible || probe.ExactStopOnly),
+                finalStepPossible, probe?.ExactStopOnly ?? false);
             trace = "mountStepMode=" + stepMode + "; mountSingleMove=" + singleMove + "; mountGrant=" + grantReason + "; finalStepPossible=" + finalStepPossible +
                 "; mountGrantedMetres=" + granted.ToString("R") + "; routeMetres=" + (probe?.RouteMetres ?? float.NaN).ToString("R") +
                 "; diagnosticReachMetres=" + (probe?.DiagnosticReachMetres ?? float.NaN).ToString("R") + "; path=" + (probe?.Path.ToString() ?? "<not-run>") +
@@ -1449,14 +1451,15 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal void RememberValidatedClickProof(UnitEntityData target, object turn, List<Vector3> route, PairedAttackClickProbe.PlanIdentity plan,
-            float arrivalRadius = float.NaN, bool firstTick = false, bool stepCounterBinds = false)
+            float arrivalRadius = float.NaN, bool firstTick = false, bool stepCounterBinds = false, bool exactStopOnly = false)
         {
             if (pendingClickProof != null) DiscardClickProof("replaced by a later click decision");
             if (route == null) return;
             pendingClickProof = new ClickProof
             {
                 Target = target, Turn = turn, Frame = Time.frameCount, Sequence = ++clickProofSequence, Route = new List<Vector3>(route), Plan = plan,
-                Dispatch = inPointerDispatch ? pointerDispatch : -1, ArrivalRadius = arrivalRadius, FirstTick = firstTick, StepCounterBinds = firstTick && stepCounterBinds
+                Dispatch = inPointerDispatch ? pointerDispatch : -1, ArrivalRadius = arrivalRadius, FirstTick = firstTick,
+                StepCounterBinds = firstTick && stepCounterBinds, ExactStopOnly = exactStopOnly
             };
             LastClickProofDisposition = "pending:#" + pendingClickProof.Sequence;
         }
@@ -1972,14 +1975,16 @@ namespace KingmakerMountedCombat.Integration
             // later tick follows to complete the route), so that executable stop alone is its admission.
             PairedAttackClickProbe.Result route = null;
             var approach = p.Command.ApproachOf(carrier);
-            if (ordinaryTime || finalStep)
+            var exactStopOnly = p.Proof?.ExactStopOnly == true || approach?.ExactStopOnly == true;
+            if (ordinaryTime || finalStep || exactStopOnly)
             {
                 route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
-                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint);
+                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint, approach?.ListedStart ?? default(Vector3));
                 if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
-                if (!route.RouteProven) return (finalTick ? "final-ordinary-tick-" : finalStep ? "final-step-counter-" : "") + "route-arrival-not-admitted(" + route.Detail + ")";
+                if (!route.DeliveryMatches || !exactStopOnly && !route.RouteProven)
+                    return (finalTick ? "final-ordinary-tick-" : finalStep ? "final-step-counter-" : "") + "route-arrival-not-admitted(" + route.Detail + ")";
             }
-            if (mode == "single-move-first-tick" || finalTick || finalStep)
+            if (mode == "single-move-first-tick" || finalTick || finalStep || exactStopOnly)
             {
                 // R8-F6 (round 10): the installed combat steering rule at the delta that will be returned (PairedAttackClickProbe.EvaluateFirstTickNative).
                 // Round 23 (R22-F2): a readable zero combat angular speed is admitted to the evaluation, which accepts only a candidate whose required
@@ -1992,8 +1997,9 @@ namespace KingmakerMountedCombat.Integration
                 var probe = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
                     steering.AgentSpeed, rule, stepTravelLeft, waypoint);
                 if (p.Command.ClickPlan.Valid && !probe.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
-                var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : null;
-                if (!probe.RouteProven) return (label != null ? label + "-" : "") + "no-affordable-strike-position(" + probe.Detail + ";grant=" + grant.ToString("R") + ")";
+                var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : exactStopOnly && ordinaryTime ? "exact-terrain-stop" : null;
+                if (!probe.RouteProven || exactStopOnly && mode == "granted" &&
+                    !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, probe.RouteMetres, grant)) return (label != null ? label + "-" : "") + "no-affordable-strike-position(" + probe.Detail + ";grant=" + grant.ToString("R") + ")";
                 granted = probe.Duration;
                 p.Detail = (label != null ? label + ":" : "") + probe.Detail + ";speed=" + speed.ToString("R") + (label != null ? ";grant=" + grant.ToString("R") : "") +
                     (route != null ? ";route=" + route.Detail : "");
@@ -2005,7 +2011,7 @@ namespace KingmakerMountedCombat.Integration
             if (route == null)
             {
                 route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
-                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint);
+                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint, approach?.ListedStart ?? default(Vector3));
                 if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 if (!route.RouteProven) return "route-arrival-not-admitted(" + route.Detail + ")";
             }
@@ -2312,7 +2318,7 @@ namespace KingmakerMountedCombat.Integration
             }
             // PR #70 R6-F4 (round 7): in the first-tick state the grant is only the route-search ceiling; the route it proves is executable only
             // through the first-tick decision of the carrier made from it (Approach.FirstTick -> BindFirstTickCarrier), never as a grant.
-            var firstTick = reason == "single-move-first-tick";
+            var firstTick = reason == "single-move-first-tick" || probe.ExactStopOnly;
             var proven = PairedAttackClickAdmissionPolicy.RouteWithinGrant(probe.RouteProven, probe.RouteMetres, grant);
             LastRouteRevalidation = "proven=" + proven + ";routeMetres=" + probe.RouteMetres.ToString("R") + ";grant=" + grant.ToString("R") +
                 ";mountGrant=" + reason + ";firstTick=" + firstTick + ";probe=" + probe.Detail + ";" + LastRoutePlans;
@@ -2320,7 +2326,8 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R8-F1 (round 11): the untruncated native route and the destination's arc length on it go with the carrier, for its
             // first-debit revalidation on these same points.
             return proven ? new PairedAttackClickProbe.Approach { Route = probe.Route, ArrivalRadius = probe.ArrivalRadius, Plan = probe.Plan, FirstTick = firstTick,
-                NativeRoute = probe.NativeRoute, DestinationMetres = probe.DestinationMetres } : null;
+                NativeRoute = probe.NativeRoute, ListedStart = probe.ListedStart, ExactStopOnly = probe.ExactStopOnly,
+                DestinationMetres = probe.DestinationMetres } : null;
         }
 
         internal string LastRouteRevalidation { get; private set; }

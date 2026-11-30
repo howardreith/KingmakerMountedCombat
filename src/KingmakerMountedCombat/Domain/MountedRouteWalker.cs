@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Domain
         // Positive travel is identified by its source segment, even on a route that revisits its start.
         public static bool WalkSegments<TPoint>(IList<TPoint> points, Func<TPoint, TPoint, float> distance, Func<TPoint, TPoint, float, TPoint> lerp,
             Func<TPoint, TPoint, TPoint, int, bool> admissible, float budget, Func<TPoint, TPoint, IEnumerable<float>> extraSamples, float startMetres,
-            out List<TPoint> route, out float cost)
+            out List<TPoint> route, out float cost, float additionalArc = float.NaN)
         {
             route = null;
             cost = float.NaN;
@@ -88,6 +88,8 @@ namespace KingmakerMountedCombat.Domain
                     if (t > floor && t <= limit) samples.Add(t);
                 }
                 if (limit > floor) samples.Add(limit);
+                var extraAt = (additionalArc - travelled) / segment;
+                if (extraAt > floor && extraAt <= limit) samples.Add(extraAt);
                 if (extraSamples != null)
                     foreach (var t in extraSamples(from, to))
                         if (t > floor && t <= limit) samples.Add(t);

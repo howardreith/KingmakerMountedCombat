@@ -88,10 +88,11 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R6-F4 (round 7): proven under the route-SEARCH ceiling of the restricted single move's one tick; a carrier made from it is
             // executable only through its first-tick decision.
             public bool FirstTick;
-            // PR #70 R8-F1 (round 11): the untruncated native route the destination was chosen on and the destination's arc length on it. The
-            // first-debit revalidation evaluates the in-disc route on these same points (bit-identical samples to the click and revalidation),
-            // so the full arrival radius is checked without float noise from a re-parameterized route.
+            // The source samples use the live first connection and the later
+            // navigation vertices. ListedStart is the untouched native plane operand.
             public List<Vector3> NativeRoute;
+            public Vector3 ListedStart;
+            public bool ExactStopOnly;
             public float DestinationMetres = float.NaN;
         }
 
@@ -112,8 +113,11 @@ namespace KingmakerMountedCombat.Integration
             public bool Lateral;
             public int Openings;
             public int LateralQueries;
-            // PR #70 R8-F1 (round 11): the untruncated native route of the proven destination and its arc length there (see Approach).
+            // Source sample geometry and the destination arc parameter used to build the carrier.
             public List<Vector3> NativeRoute;
+            public Vector3 ListedStart;
+            public bool ExactStopOnly;
+            public bool DeliveryMatches;
             public float DestinationMetres = float.NaN;
             public string Detail = "<none>";
             public bool RouteComplete => Path == PathOutcome.Complete;
@@ -138,10 +142,10 @@ namespace KingmakerMountedCombat.Integration
             var agent = mount.View.AgentASP;
             if (agent == null) { result.Detail = "no-agent"; return result; }
             var budget = Math.Max(0f, budgetMetres);
+            var origin = mount.Position;
             var admits = GroundedRouteAdmission(mount, probe);
-            var liveAdmits = GroundedRouteAdmission(mount, probe, mount.Position);
-            Func<Vector3, Vector3, bool> settles = firstTickOnly ? (Func<Vector3, Vector3, bool>)null
-                : (end, travel) => SettlementAdmits(probe, end, travel, mount.FlyHeight);
+            var liveAdmits = GroundedRouteAdmission(mount, probe, origin);
+            Func<Vector3, Vector3, bool> settles = (end, travel) => SettlementAdmits(probe, end, travel, mount.FlyHeight);
             List<Vector3> points;
             var outcome = Query(agent, target.Position, result.PairRadius, true, probe.GetTargetLOSObjectId(), out points);
             result.Path = outcome;
@@ -149,8 +153,13 @@ namespace KingmakerMountedCombat.Integration
             var why = "route-" + outcome.ToString().ToLowerInvariant();
             if (outcome == PathOutcome.Complete)
             {
-                if (TryApproach(points, budget, admits, liveAdmits, settles, established, result, out why)) return result;
-                result.DiagnosticReachMetres = DiagnosticReach(points, RouteAdmission(points, admits, liveAdmits));
+                var listedStart = points[0];
+                var geometry = FromLiveConnection(points, origin);
+                var discovery = RouteAdmission(geometry, admits, firstTickOnly ? liveAdmits : admits);
+                if (TryApproach(geometry, listedStart, budget, discovery, firstTickOnly ? null : settles, established, result, out why))
+                    return result;
+                result.DiagnosticReachMetres = DiagnosticReach(geometry, discovery);
+                if (TryExactStopCandidate(geometry, listedStart, origin, mount.FlyHeight, budget, result)) return result;
             }
             // PR #70 R1-F4: the mount-centred route gives no usable approach; bounded native queries to rider-admissible positions.
             foreach (var candidate in LateralCandidates(mount.Position, target.Position, result.PairRadius, admits))
@@ -160,7 +169,11 @@ namespace KingmakerMountedCombat.Integration
                 List<Vector3> lateral;
                 if (Query(agent, candidate, LateralArrivalMetres, false, 0, out lateral) != PathOutcome.Complete) continue;
                 string lateralWhy;
-                if (!TryApproach(lateral, budget, admits, liveAdmits, settles, established, result, out lateralWhy)) continue;
+                var listedStart = lateral[0];
+                var geometry = FromLiveConnection(lateral, origin);
+                var discovery = RouteAdmission(geometry, admits, firstTickOnly ? liveAdmits : admits);
+                if (!TryApproach(geometry, listedStart, budget, discovery, firstTickOnly ? null : settles, established, result, out lateralWhy) &&
+                    !TryExactStopCandidate(geometry, listedStart, origin, mount.FlyHeight, budget, result)) continue;
                 result.Path = PathOutcome.Complete;
                 result.Lateral = true;
                 result.Detail = "lateral-" + result.Detail + ";lateralQueries=" + result.LateralQueries;
@@ -170,6 +183,17 @@ namespace KingmakerMountedCombat.Integration
             result.Detail = why + (float.IsNaN(result.DiagnosticReachMetres) ? "" : "(diagnosticReach=" + result.DiagnosticReachMetres.ToString("R") + ")") +
                 ";lateralQueries=" + result.LateralQueries;
             return result;
+        }
+
+        // Native starts at vertex 1. The proof uses the actual planar origin;
+        // the delivered path retains the listed vertex zero used by its crossing plane.
+        private static IList<Vector3> FromLiveConnection(IList<Vector3> points, Vector3 origin)
+        {
+            var first = points[0];
+            if (origin.x == first.x && origin.z == first.z) return points;
+            var copy = new List<Vector3>(points);
+            copy[0] = new Vector3(origin.x, first.y, origin.z);
+            return copy;
         }
 
         // One native query of the mount's agent, waited for, classified by its native completion state.
@@ -779,7 +803,7 @@ namespace KingmakerMountedCombat.Integration
         // Keep the carrier's full endpoint and source samples. The imminent live leg comes
         // from the current mount position and the waypoint cached by the agent at its cursor.
         internal static Result EvaluateRemainingRoute(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, IList<Vector3> agentPath, int cursor,
-            float arrivalRadius, IList<Vector3> nativeRoute, float destinationMetres, Vector2 cachedWaypoint)
+            float arrivalRadius, IList<Vector3> nativeRoute, float destinationMetres, Vector2 cachedWaypoint, Vector3 listedStart)
         {
             var result = new Result();
             if (rider?.View == null || mount?.View == null || target?.View == null || agentPath == null) { result.Detail = "unavailable"; return result; }
@@ -792,8 +816,10 @@ namespace KingmakerMountedCombat.Integration
             var sourceEnds = new List<int>();
             var centre = PointAt(nativeRoute, destinationMetres, out _, out _, out var truncated, sourceEnds);
             if (truncated == null || truncated.Count != agentPath.Count) { result.Detail = "agent-path-not-revalidated-route"; return result; }
-            for (var i = 0; i < truncated.Count; i++)
+            if (!SameWaypoint(agentPath[0], listedStart)) { result.Detail = "agent-path-not-revalidated-start"; return result; }
+            for (var i = 1; i < truncated.Count; i++)
                 if (GeometryUtils.MechanicsDistance(truncated[i], agentPath[i]) > WaypointPassedMetres) { result.Detail = "agent-path-not-revalidated-route"; return result; }
+            result.DeliveryMatches = true;
 
             var position = mount.Position;
             var liveEnd = SteeringPoint(agentPath, cursor, cursor, cachedWaypoint);
@@ -803,7 +829,7 @@ namespace KingmakerMountedCombat.Integration
             var last = agentPath[agentPath.Count - 1];
             var onFinalLeg = cursor == agentPath.Count - 1;
             var finalSettlement = onFinalLeg && GeometryUtils.MechanicsDistance(liveEnd, last) > 0f;
-            var length = finalSettlement ? FinalLegRouteLength(position, liveEnd, last, liveMetres) : RouteLength(remaining);
+            var length = finalSettlement ? FinalLegRouteLength(position, liveEnd, last) : RouteLength(remaining);
             if (!(length > 0f)) { result.Detail = "no-remaining-route"; return result; }
 
             var sourceCursor = sourceEnds[cursor];
@@ -816,25 +842,35 @@ namespace KingmakerMountedCombat.Integration
             var discFrom = liveHeading ? position : onFinalLeg ? agentPath[cursor - 1] : remaining[remaining.Count - 2];
             var discTo = liveHeading ? liveEnd : last;
             var admits = GroundedRouteAdmission(mount, probe);
-            var liveAdmits = GroundedRouteAdmission(mount, probe, position);
             var poseAdmitted = GeometryUtils.SqrMechanicsDistance(position, centre) > arrivalRadius * arrivalRadius || admits(position, position, position);
             var liveDetail = "planned-identity";
             var admitted = poseAdmitted;
             if (admitted && onPlanned)
                 admitted = RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor,
-                    finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo,
-                    segmentAdmission: index => index == sourceCursor ? liveAdmits : admits);
+                    finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo);
             else if (admitted)
             {
-                admitted = LiveLegAdmits(nativeRoute, destinationMetres, sourceCursor, position, liveEnd, centre, arrivalRadius, liveAdmits, out liveDetail);
-                if (admitted && !onFinalLeg)
-                    admitted = tailMatchesPlan
-                        ? RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor + 1,
-                            finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo)
-                        : RouteInsideDiscAdmits(remaining, length, centre, arrivalRadius, admits, firstSegment: 2);
+                // A future approach follows the navigation-surface estimate. The live X/Z
+                // connection and heading remain exact. Executable stops use PredictStrikeStop.
+                var surfaceOrigin = OnNavigationSurface(position, truncated[cursor - 1], truncated[cursor]);
+                admitted = LiveLegAdmits(nativeRoute, destinationMetres, sourceCursor, surfaceOrigin, liveEnd, centre, arrivalRadius, admits, out liveDetail);
+                if (admitted && !onFinalLeg && tailMatchesPlan)
+                    admitted = RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor + 1,
+                        finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo);
+                else if (admitted && !onFinalLeg)
+                {
+                    var from = liveEnd;
+                    for (var index = cursor + 1; index < agentPath.Count && admitted; index++)
+                    {
+                        var to = agentPath[index];
+                        admitted = LiveLegAdmits(nativeRoute, destinationMetres, sourceEnds[index], from, to, centre,
+                            arrivalRadius, admits, out liveDetail);
+                        from = to;
+                    }
+                }
             }
             admitted = admitted &&
-                DiscAdmits(discCentre, arrivalRadius, discFrom, discTo, onFinalLeg ? liveAdmits : admits) &&
+                DiscAdmits(discCentre, arrivalRadius, discFrom, discTo, admits) &&
                 SettlementAdmits(probe, last, discTo - discFrom, mount.FlyHeight);
             result.Detail = "remaining-route(cursor=" + cursor + ";sourceCursor=" + sourceCursor + ";routeMetres=" + length.ToString("R") +
                 ";end=" + centre + ";arrivalDisc=" + arrivalRadius.ToString("R") + ";onPlannedSegment=" + onPlanned +
@@ -852,11 +888,15 @@ namespace KingmakerMountedCombat.Integration
         // The radial capture is tested from the shifted pose. The measured route
         // follows the live chord to that capture boundary and settles to the listed end.
         // A later tick can enter deeper; its actual debit and settlement remain native-owned.
-        private static float FinalLegRouteLength(Vector3 position, Vector3 cached, Vector3 endpoint, float distance)
+        private static float FinalLegRouteLength(Vector3 position, Vector3 cached, Vector3 endpoint)
         {
-            var travelToCapture = Math.Max(0f, distance - NativeLastSegmentArrivalMetres);
-            var capture = travelToCapture > 0f ? Vector3.Lerp(position, cached, travelToCapture / distance) : position;
-            return travelToCapture + GeometryUtils.MechanicsDistance(capture, endpoint);
+            double dx = (double)cached.x - position.x, dz = (double)cached.z - position.z;
+            var distance = Math.Sqrt(dx * dx + dz * dz);
+            var travelToCapture = Math.Max(0d, distance - NativeLastSegmentArrivalMetres);
+            var fraction = travelToCapture > 0d ? travelToCapture / distance : 0d;
+            double sx = (double)endpoint.x - position.x - dx * fraction;
+            double sz = (double)endpoint.z - position.z - dz * fraction;
+            return (float)(travelToCapture + Math.Sqrt(sx * sx + sz * sz));
         }
 
         private static bool SettlementAdmits(MountedPairSingleAttack probe, Vector3 endpoint, Vector3 travel, float flyHeight)
@@ -865,6 +905,15 @@ namespace KingmakerMountedCombat.Integration
             // their sum, including the full listed height, not the horizontal steering height.
             var settled = Kingmaker.View.UnitMovementAgentBase.Move(endpoint, Vector3.zero, flyHeight);
             return probe.EvaluateNativeAdmissionAtMountPosition(settled, travel) == MountedPairNativeAdmissionState.Admitted;
+        }
+
+        private static Vector3 OnNavigationSurface(Vector3 position, Vector3 from, Vector3 to)
+        {
+            double dx = (double)to.x - from.x, dz = (double)to.z - from.z;
+            var lengthSquared = dx * dx + dz * dz;
+            var t = lengthSquared > 0d ? (((double)position.x - from.x) * dx + ((double)position.z - from.z) * dz) / lengthSquared : 0d;
+            var height = from.y + ((double)to.y - from.y) * Math.Max(0d, Math.Min(1d, t));
+            return new Vector3(position.x, (float)height, position.z);
         }
 
         private static bool SameWaypoint(Vector3 first, Vector3 second) =>
@@ -1006,11 +1055,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The bounded walk over openings on one complete route (PR #70 R1-F3); fills the result on success.
-        private static bool TryApproach(IList<Vector3> points, float budget, Func<Vector3, Vector3, Vector3, bool> grounded,
-            Func<Vector3, Vector3, Vector3, bool> live, Func<Vector3, Vector3, bool> settles, Vector3? established,
+        private static bool TryApproach(IList<Vector3> points, Vector3 listedStart, float budget,
+            Func<int, Func<Vector3, Vector3, Vector3, bool>> admits, Func<Vector3, Vector3, bool> settles, Vector3? established,
             Result result, out string why)
         {
-            var admits = RouteAdmission(points, grounded, live);
+            var searchCeiling = MeasuredSearchCeiling(points, budget);
             why = "route-never-admits";
             Func<Vector3, Vector3, float> distance = (from, to) => GeometryUtils.MechanicsDistance(from, to);
             Func<Vector3, Vector3, IEnumerable<float>> extra = established.HasValue ? (from, to) => OnSegment(established.Value, from, to) : (Func<Vector3, Vector3, IEnumerable<float>>)null;
@@ -1020,7 +1069,7 @@ namespace KingmakerMountedCombat.Integration
                 List<Vector3> walked;
                 float openingStart;
                 if (!MountedRouteWalker.WalkSegments(points, distance, Vector3.Lerp,
-                    (point, from, to, index) => admits(index)(point, from, to), budget, extra, start, out walked, out openingStart))
+                    (point, from, to, index) => admits(index)(point, from, to), searchCeiling, extra, start, out walked, out openingStart, budget))
                 {
                     if (opening > 0) why = "no-executable-arrival(openings=" + opening + "): " + why;
                     return false;
@@ -1030,13 +1079,9 @@ namespace KingmakerMountedCombat.Integration
                 var openingEnd = OpeningEnd(points, openingStart, admits, out measured);
                 List<Vector3> route;
                 float destination, radius;
-                if (TryChooseArrival(points, openingStart, openingEnd, budget, admits, settles, established, out route, out destination, out radius))
+                if (TryChooseArrival(points, openingStart, Math.Min(openingEnd, searchCeiling), budget, admits, settles, established, out route, out destination, out radius))
                 {
-                    result.Route = route;
-                    result.RouteMetres = RouteLength(route);
-                    result.ArrivalRadius = radius;
-                    result.NativeRoute = new List<Vector3>(points);
-                    result.DestinationMetres = destination;
+                    SetApproachGeometry(result, points, listedStart, route, destination, radius);
                     result.Detail = "route(opening=" + openingStart.ToString("R") + ".." + openingEnd.ToString("R") + (measured ? "" : "(route end)") + ";openings=" + result.Openings +
                         ";destination=" + destination.ToString("R") + ";radius=" + radius.ToString("R") + ")";
                     return true;
@@ -1045,6 +1090,51 @@ namespace KingmakerMountedCombat.Integration
                 start = openingEnd + BoundaryMarginMetres;
             }
             return false;
+        }
+
+        private static void SetApproachGeometry(Result result, IList<Vector3> points, Vector3 listedStart, List<Vector3> route, float destination, float radius)
+        {
+            result.RouteMetres = RouteLength(route);
+            route[0] = listedStart;
+            result.Route = route;
+            result.ArrivalRadius = radius;
+            result.NativeRoute = new List<Vector3>(points);
+            result.ListedStart = listedStart;
+            result.DestinationMetres = destination;
+        }
+
+        // A qualified path with distinct live and navigation placements can carry
+        // a tentative stop even when discovery could not establish an arrival disc.
+        // This only issues the existing provisional order: its first native tick
+        // must find an executable, entitled strike or preserve the previous input.
+        private static bool TryExactStopCandidate(IList<Vector3> points, Vector3 listedStart, Vector3 origin, float flyHeight,
+            float budget, Result result)
+        {
+            if (points.Count < 2 || !(budget > 0f)) return false;
+            var s = MeasuredSearchCeiling(points, budget);
+            var end = PointAt(points, s, out _, out _, out var route);
+            if (route == null || route.Count < 2) return false;
+            var cost = RouteLength(route);
+            if (!(cost > 0f) || cost > budget) return false;
+            // Test placement ambiguity independent of sight. Include the affordable
+            // listed settlement and the existing discovery grid on the initial leg.
+            if (!DistinctPlacement(origin, end, flyHeight) &&
+                !MountedRouteWalker.Walk(new[] { route[0], route[1] }, GeometryUtils.MechanicsDistance, Vector3.Lerp,
+                    (point, from, to) => (from.x != to.x || from.z != to.z) && DistinctPlacement(origin, point, flyHeight),
+                    cost, out _, out _)) return false;
+            // The complete affordable candidate keeps sufficient room for an
+            // interior current-tick stop as well as a possible listed-end snap.
+            SetApproachGeometry(result, points, listedStart, route, s, ArrivalRadii[ArrivalRadii.Length - 1]);
+            result.ExactStopOnly = true;
+            result.Detail = "provisional-terrain-stop(destination=" + s.ToString("R") + ")";
+            return true;
+        }
+
+        private static bool DistinctPlacement(Vector3 origin, Vector3 sample, float flyHeight)
+        {
+            var shift = new Vector3(sample.x - origin.x, 0f, sample.z - origin.z);
+            return Kingmaker.View.UnitMovementAgentBase.Move(origin, shift, flyHeight).y !=
+                Kingmaker.View.UnitMovementAgentBase.Move(sample, Vector3.zero, flyHeight).y;
         }
 
         // The unbounded walk's first admissible arc length, for the log only.
@@ -1105,6 +1195,39 @@ namespace KingmakerMountedCombat.Integration
             return length;
         }
 
+        // Full prefix lengths are the same in the source arc and measured route.
+        // On the first unaffordable segment, each rounded planar coordinate moves
+        // monotonically away from the segment start. Find the last representable
+        // source parameter whose own measured endpoint fits the strict grant.
+        private static float MeasuredSearchCeiling(IList<Vector3> points, float budget)
+        {
+            var travelled = 0f;
+            for (var index = 1; index < points.Count; index++)
+            {
+                var from = points[index - 1]; var to = points[index];
+                var distance = GeometryUtils.MechanicsDistance(from, to);
+                if (!(distance > 0f)) continue;
+                var segmentEnd = travelled + distance;
+                if (segmentEnd > budget)
+                {
+                    if (float.IsInfinity(segmentEnd)) return travelled;
+                    var low = BitConverter.ToInt32(BitConverter.GetBytes(travelled), 0);
+                    var high = BitConverter.ToInt32(BitConverter.GetBytes(segmentEnd), 0);
+                    while (low < high)
+                    {
+                        var middle = low + (high - low + 1) / 2;
+                        var arc = BitConverter.ToSingle(BitConverter.GetBytes(middle), 0);
+                        var end = Vector3.Lerp(from, to, (arc - travelled) / distance);
+                        if (travelled + GeometryUtils.MechanicsDistance(from, end) <= budget) low = middle;
+                        else high = middle - 1;
+                    }
+                    return BitConverter.ToSingle(BitConverter.GetBytes(low), 0);
+                }
+                travelled = segmentEnd;
+            }
+            return travelled;
+        }
+
         // The parameter t of a point lying on the segment (within EstablishedToleranceMetres of it), horizontally.
         private static IEnumerable<float> OnSegment(Vector3 point, Vector3 from, Vector3 to)
         {
@@ -1119,7 +1242,7 @@ namespace KingmakerMountedCombat.Integration
 
         // Review R6-F1, PR #70 R1-F2/R1-F3: the destination (inside the opening [openingStart, openingEnd], within the grant) and the
         // largest proven arrival radius.
-        private static bool TryChooseArrival(IList<Vector3> points, float openingStart, float openingEnd, float budget,
+        private static bool TryChooseArrival(IList<Vector3> points, float openingStart, float high, float budget,
             Func<int, Func<Vector3, Vector3, Vector3, bool>> admits, Func<Vector3, Vector3, bool> settles,
             Vector3? established, out List<Vector3> route, out float destinationMetres, out float radius)
         {
@@ -1127,7 +1250,6 @@ namespace KingmakerMountedCombat.Integration
             var establishedMetres = established.HasValue ? ArcLengthOf(points, established.Value) : float.NaN;
             // PR #70 R1-F3: every candidate centre inside the opening and within the grant is judged by the disc and route checks
             // themselves; no inward margin pre-excludes a centre (for example a grid point that holds the smallest supported disc).
-            var high = Math.Min(openingEnd, budget);
             if (high < openingStart) return false;
             foreach (var candidate in ArrivalRadii)
             {
