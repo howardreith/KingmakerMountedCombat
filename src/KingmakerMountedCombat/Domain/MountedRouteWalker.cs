@@ -40,6 +40,14 @@ namespace KingmakerMountedCombat.Domain
         // the grid, the budget point and the supplied points are unchanged.
         public static bool Walk<TPoint>(IList<TPoint> points, Func<TPoint, TPoint, float> distance, Func<TPoint, TPoint, float, TPoint> lerp,
             Func<TPoint, TPoint, TPoint, bool> admissible, float budget, Func<TPoint, TPoint, IEnumerable<float>> extraSamples, float startMetres,
+            out List<TPoint> route, out float cost) =>
+            WalkSegments(points, distance, lerp,
+                admissible == null ? (Func<TPoint, TPoint, TPoint, int, bool>)null : (point, from, to, index) => admissible(point, from, to),
+                budget, extraSamples, startMetres, out route, out cost);
+
+        // Positive travel is identified by its source segment, even on a route that revisits its start.
+        public static bool WalkSegments<TPoint>(IList<TPoint> points, Func<TPoint, TPoint, float> distance, Func<TPoint, TPoint, float, TPoint> lerp,
+            Func<TPoint, TPoint, TPoint, int, bool> admissible, float budget, Func<TPoint, TPoint, IEnumerable<float>> extraSamples, float startMetres,
             out List<TPoint> route, out float cost)
         {
             route = null;
@@ -48,7 +56,7 @@ namespace KingmakerMountedCombat.Domain
                 return false;
             var start = points[0];
             var walked = new List<TPoint> { start };
-            if (!(startMetres > 0f) && admissible(start, start, start))
+            if (!(startMetres > 0f) && admissible(start, start, start, 0))
             {
                 route = walked;
                 cost = 0f;
@@ -88,12 +96,12 @@ namespace KingmakerMountedCombat.Domain
                 foreach (var t in samples)
                 {
                     if (t <= previous) continue;
-                    if (!admissible(lerp(from, to, t), from, to)) { previous = t; continue; }
+                    if (!admissible(lerp(from, to, t), from, to, index)) { previous = t; continue; }
                     float low = previous, high = t;
                     for (var iteration = 0; iteration < RefineIterations; iteration++)
                     {
                         var middle = (low + high) * 0.5f;
-                        if (admissible(lerp(from, to, middle), from, to)) high = middle; else low = middle;
+                        if (admissible(lerp(from, to, middle), from, to, index)) high = middle; else low = middle;
                     }
                     walked.Add(lerp(from, to, high));
                     route = walked;

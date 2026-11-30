@@ -124,7 +124,7 @@ namespace KingmakerMountedCombat.Integration
         // budgetMetres: the mount's remaining grant (no destination beyond it). established: the destination verified when the click
         // was planned, re-examined on this route (review R7-F1). singleAttack: the planning mode of the order (ordinary: false).
         internal static Result Evaluate(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, float budgetMetres, Vector3? established = null,
-            bool singleAttack = false)
+            bool singleAttack = false, bool firstTickOnly = false)
         {
             var result = new Result();
             if (rider?.View == null || mount?.View == null || target?.View == null) { result.Detail = "unavailable"; return result; }
@@ -139,6 +139,9 @@ namespace KingmakerMountedCombat.Integration
             if (agent == null) { result.Detail = "no-agent"; return result; }
             var budget = Math.Max(0f, budgetMetres);
             var admits = GroundedRouteAdmission(mount, probe);
+            var liveAdmits = GroundedRouteAdmission(mount, probe, mount.Position);
+            Func<Vector3, Vector3, bool> settles = firstTickOnly ? (Func<Vector3, Vector3, bool>)null
+                : (end, travel) => SettlementAdmits(probe, end, travel, mount.FlyHeight);
             List<Vector3> points;
             var outcome = Query(agent, target.Position, result.PairRadius, true, probe.GetTargetLOSObjectId(), out points);
             result.Path = outcome;
@@ -146,8 +149,8 @@ namespace KingmakerMountedCombat.Integration
             var why = "route-" + outcome.ToString().ToLowerInvariant();
             if (outcome == PathOutcome.Complete)
             {
-                if (TryApproach(points, budget, admits, established, result, out why)) return result;
-                result.DiagnosticReachMetres = DiagnosticReach(points, admits);
+                if (TryApproach(points, budget, admits, liveAdmits, settles, established, result, out why)) return result;
+                result.DiagnosticReachMetres = DiagnosticReach(points, RouteAdmission(points, admits, liveAdmits));
             }
             // PR #70 R1-F4: the mount-centred route gives no usable approach; bounded native queries to rider-admissible positions.
             foreach (var candidate in LateralCandidates(mount.Position, target.Position, result.PairRadius, admits))
@@ -157,7 +160,7 @@ namespace KingmakerMountedCombat.Integration
                 List<Vector3> lateral;
                 if (Query(agent, candidate, LateralArrivalMetres, false, 0, out lateral) != PathOutcome.Complete) continue;
                 string lateralWhy;
-                if (!TryApproach(lateral, budget, admits, established, result, out lateralWhy)) continue;
+                if (!TryApproach(lateral, budget, admits, liveAdmits, settles, established, result, out lateralWhy)) continue;
                 result.Path = PathOutcome.Complete;
                 result.Lateral = true;
                 result.Detail = "lateral-" + result.Detail + ";lateralQueries=" + result.LateralQueries;
@@ -411,7 +414,8 @@ namespace KingmakerMountedCombat.Integration
 
         // The navigation route determines horizontal travel and sample spacing. Sight uses the
         // installed physical placement of each hypothetical sample, with the live current pose kept exact.
-        private static Func<Vector3, Vector3, Vector3, bool> GroundedRouteAdmission(UnitEntityData mount, MountedPairSingleAttack probe)
+        private static Func<Vector3, Vector3, Vector3, bool> GroundedRouteAdmission(UnitEntityData mount, MountedPairSingleAttack probe,
+            Vector3? liveOrigin = null)
         {
             var flyHeight = mount.FlyHeight;
             return (point, from, to) =>
@@ -420,7 +424,10 @@ namespace KingmakerMountedCombat.Integration
                 // A later visit to the same coordinates still has a travel heading and grounds normally.
                 if (from.x == to.x && from.z == to.z)
                     return probe.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted;
-                var settled = Kingmaker.View.UnitMovementAgentBase.Move(point, Vector3.zero, flyHeight);
+                // A steering shift is horizontal. Only the current connection has an observed incoming height.
+                var origin = liveOrigin ?? point;
+                var shift = liveOrigin.HasValue ? new Vector3(point.x - origin.x, 0f, point.z - origin.z) : Vector3.zero;
+                var settled = Kingmaker.View.UnitMovementAgentBase.Move(origin, shift, flyHeight);
                 return probe.EvaluateNativeAdmissionAtMountPosition(settled, to - from) == MountedPairNativeAdmissionState.Admitted;
             };
         }
@@ -795,10 +802,8 @@ namespace KingmakerMountedCombat.Integration
             for (var i = cursor + 1; i < agentPath.Count; i++) remaining.Add(agentPath[i]);
             var last = agentPath[agentPath.Count - 1];
             var onFinalLeg = cursor == agentPath.Count - 1;
-            // Native uses the cached goal for steering and snap tests. Its actual snap
-            // displacement to the full path endpoint also counts against the physical route.
-            var finalSettlement = onFinalLeg ? GeometryUtils.MechanicsDistance(liveEnd, last) : 0f;
-            var length = RouteLength(remaining) + finalSettlement;
+            var finalSettlement = onFinalLeg && GeometryUtils.MechanicsDistance(liveEnd, last) > 0f;
+            var length = finalSettlement ? FinalLegRouteLength(position, liveEnd, last, liveMetres) : RouteLength(remaining);
             if (!(length > 0f)) { result.Detail = "no-remaining-route"; return result; }
 
             var sourceCursor = sourceEnds[cursor];
@@ -811,32 +816,55 @@ namespace KingmakerMountedCombat.Integration
             var discFrom = liveHeading ? position : onFinalLeg ? agentPath[cursor - 1] : remaining[remaining.Count - 2];
             var discTo = liveHeading ? liveEnd : last;
             var admits = GroundedRouteAdmission(mount, probe);
+            var liveAdmits = GroundedRouteAdmission(mount, probe, position);
             var poseAdmitted = GeometryUtils.SqrMechanicsDistance(position, centre) > arrivalRadius * arrivalRadius || admits(position, position, position);
             var liveDetail = "planned-identity";
-            var admitted = poseAdmitted && DiscAdmits(discCentre, arrivalRadius, discFrom, discTo, admits);
+            var admitted = poseAdmitted;
             if (admitted && onPlanned)
                 admitted = RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor,
-                    finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo);
+                    finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo,
+                    segmentAdmission: index => index == sourceCursor ? liveAdmits : admits);
             else if (admitted)
             {
-                admitted = LiveLegAdmits(nativeRoute, destinationMetres, sourceCursor, position, liveEnd, centre, arrivalRadius, admits, out liveDetail);
+                admitted = LiveLegAdmits(nativeRoute, destinationMetres, sourceCursor, position, liveEnd, centre, arrivalRadius, liveAdmits, out liveDetail);
                 if (admitted && !onFinalLeg)
                     admitted = tailMatchesPlan
                         ? RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor + 1,
                             finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo)
                         : RouteInsideDiscAdmits(remaining, length, centre, arrivalRadius, admits, firstSegment: 2);
             }
+            admitted = admitted &&
+                DiscAdmits(discCentre, arrivalRadius, discFrom, discTo, onFinalLeg ? liveAdmits : admits) &&
+                SettlementAdmits(probe, last, discTo - discFrom, mount.FlyHeight);
             result.Detail = "remaining-route(cursor=" + cursor + ";sourceCursor=" + sourceCursor + ";routeMetres=" + length.ToString("R") +
                 ";end=" + centre + ";arrivalDisc=" + arrivalRadius.ToString("R") + ";onPlannedSegment=" + onPlanned +
                 ";liveLegMetres=" + liveMetres.ToString("R") + ";liveLeg={" + liveDetail + "};destinationMetres=" + destinationMetres.ToString("R") +
                 ";liveHeading=" + liveHeading + ";admitted=" + admitted + ")";
             if (!admitted) return result;
-            if (finalSettlement > 0f) remaining.Add(last);
+            if (finalSettlement) remaining.Add(last);
             result.Path = PathOutcome.Complete;
             result.Route = remaining;
             result.RouteMetres = length;
             result.ArrivalRadius = arrivalRadius;
             return result;
+        }
+
+        // The radial capture is tested from the shifted pose. The measured route
+        // follows the live chord to that capture boundary and settles to the listed end.
+        // A later tick can enter deeper; its actual debit and settlement remain native-owned.
+        private static float FinalLegRouteLength(Vector3 position, Vector3 cached, Vector3 endpoint, float distance)
+        {
+            var travelToCapture = Math.Max(0f, distance - NativeLastSegmentArrivalMetres);
+            var capture = travelToCapture > 0f ? Vector3.Lerp(position, cached, travelToCapture / distance) : position;
+            return travelToCapture + GeometryUtils.MechanicsDistance(capture, endpoint);
+        }
+
+        private static bool SettlementAdmits(MountedPairSingleAttack probe, Vector3 endpoint, Vector3 travel, float flyHeight)
+        {
+            // The second Move receives endpoint - postShift. Its ground cast starts from
+            // their sum, including the full listed height, not the horizontal steering height.
+            var settled = Kingmaker.View.UnitMovementAgentBase.Move(endpoint, Vector3.zero, flyHeight);
+            return probe.EvaluateNativeAdmissionAtMountPosition(settled, travel) == MountedPairNativeAdmissionState.Admitted;
         }
 
         private static bool SameWaypoint(Vector3 first, Vector3 second) =>
@@ -978,8 +1006,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The bounded walk over openings on one complete route (PR #70 R1-F3); fills the result on success.
-        private static bool TryApproach(IList<Vector3> points, float budget, Func<Vector3, Vector3, Vector3, bool> admits, Vector3? established, Result result, out string why)
+        private static bool TryApproach(IList<Vector3> points, float budget, Func<Vector3, Vector3, Vector3, bool> grounded,
+            Func<Vector3, Vector3, Vector3, bool> live, Func<Vector3, Vector3, bool> settles, Vector3? established,
+            Result result, out string why)
         {
+            var admits = RouteAdmission(points, grounded, live);
             why = "route-never-admits";
             Func<Vector3, Vector3, float> distance = (from, to) => GeometryUtils.MechanicsDistance(from, to);
             Func<Vector3, Vector3, IEnumerable<float>> extra = established.HasValue ? (from, to) => OnSegment(established.Value, from, to) : (Func<Vector3, Vector3, IEnumerable<float>>)null;
@@ -988,7 +1019,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 List<Vector3> walked;
                 float openingStart;
-                if (!MountedRouteWalker.Walk(points, distance, Vector3.Lerp, admits, budget, extra, start, out walked, out openingStart))
+                if (!MountedRouteWalker.WalkSegments(points, distance, Vector3.Lerp,
+                    (point, from, to, index) => admits(index)(point, from, to), budget, extra, start, out walked, out openingStart))
                 {
                     if (opening > 0) why = "no-executable-arrival(openings=" + opening + "): " + why;
                     return false;
@@ -998,10 +1030,10 @@ namespace KingmakerMountedCombat.Integration
                 var openingEnd = OpeningEnd(points, openingStart, admits, out measured);
                 List<Vector3> route;
                 float destination, radius;
-                if (TryChooseArrival(points, openingStart, openingEnd, budget, admits, established, out route, out destination, out radius))
+                if (TryChooseArrival(points, openingStart, openingEnd, budget, admits, settles, established, out route, out destination, out radius))
                 {
                     result.Route = route;
-                    result.RouteMetres = destination;
+                    result.RouteMetres = RouteLength(route);
                     result.ArrivalRadius = radius;
                     result.NativeRoute = new List<Vector3>(points);
                     result.DestinationMetres = destination;
@@ -1016,21 +1048,27 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The unbounded walk's first admissible arc length, for the log only.
-        private static float DiagnosticReach(IList<Vector3> points, Func<Vector3, Vector3, Vector3, bool> admits)
+        private static float DiagnosticReach(IList<Vector3> points, Func<int, Func<Vector3, Vector3, Vector3, bool>> admits)
         {
             List<Vector3> ignored;
             float reach;
-            return MountedRouteWalker.Walk(points, (a, b) => GeometryUtils.MechanicsDistance(a, b), Vector3.Lerp, admits, float.PositiveInfinity, out ignored, out reach)
+            return MountedRouteWalker.WalkSegments(points, GeometryUtils.MechanicsDistance, Vector3.Lerp,
+                (point, from, to, index) => admits(index)(point, from, to), float.PositiveInfinity, null, 0f, out ignored, out reach)
                 ? reach : float.NaN;
+        }
+
+        private static Func<int, Func<Vector3, Vector3, Vector3, bool>> RouteAdmission(IList<Vector3> points,
+            Func<Vector3, Vector3, Vector3, bool> grounded, Func<Vector3, Vector3, Vector3, bool> live)
+        {
+            var first = 1;
+            while (first < points.Count && GeometryUtils.MechanicsDistance(points[first - 1], points[first]) <= 0f) first++;
+            return index => index == first ? live : grounded;
         }
 
         // The last admissible arc length of the opening that begins at openingStart (1 cm march, then bisection). PR #70 R2-F2: measured
         // is false when the route ENDS while the strike is still admitted: the route end is then not the far edge of the legal area, and
         // the arrival disc around a destination near it is judged by its own samples (which reach beyond the route end).
-        internal static float OpeningEnd(IList<Vector3> points, float openingStart, Func<Vector3, Vector3, Vector3, bool> admits) =>
-            OpeningEnd(points, openingStart, admits, out _);
-
-        internal static float OpeningEnd(IList<Vector3> points, float openingStart, Func<Vector3, Vector3, Vector3, bool> admits, out bool measured)
+        private static float OpeningEnd(IList<Vector3> points, float openingStart, Func<int, Func<Vector3, Vector3, Vector3, bool>> admits, out bool measured)
         {
             measured = true;
             var length = RouteLength(points);
@@ -1053,12 +1091,11 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private static bool AdmitsAt(IList<Vector3> points, float s, Func<Vector3, Vector3, Vector3, bool> admits)
+        private static bool AdmitsAt(IList<Vector3> points, float s, Func<int, Func<Vector3, Vector3, Vector3, bool>> admits)
         {
-            Vector3 from, to;
-            List<Vector3> ignored;
-            var point = PointAt(points, s, out from, out to, out ignored);
-            return admits(point, from, to);
+            var sourceEnds = new List<int>();
+            var point = PointAt(points, s, out var from, out var to, out _, sourceEnds);
+            return admits(sourceEnds[sourceEnds.Count - 1])(point, from, to);
         }
 
         internal static float RouteLength(IList<Vector3> points)
@@ -1082,7 +1119,8 @@ namespace KingmakerMountedCombat.Integration
 
         // Review R6-F1, PR #70 R1-F2/R1-F3: the destination (inside the opening [openingStart, openingEnd], within the grant) and the
         // largest proven arrival radius.
-        internal static bool TryChooseArrival(IList<Vector3> points, float openingStart, float openingEnd, float budget, Func<Vector3, Vector3, Vector3, bool> admits,
+        private static bool TryChooseArrival(IList<Vector3> points, float openingStart, float openingEnd, float budget,
+            Func<int, Func<Vector3, Vector3, Vector3, bool>> admits, Func<Vector3, Vector3, bool> settles,
             Vector3? established, out List<Vector3> route, out float destinationMetres, out float radius)
         {
             route = null; destinationMetres = float.NaN; radius = float.NaN;
@@ -1098,11 +1136,15 @@ namespace KingmakerMountedCombat.Integration
                     if (!(s > 0f)) continue;
                     var sourceEnds = new List<int>();
                     var destination = PointAt(points, s, out _, out _, out var truncated, sourceEnds);
-                    if (truncated == null || !(RouteLength(truncated) > 0f)) continue;
+                    if (truncated == null) continue;
+                    var cost = RouteLength(truncated);
+                    if (!(cost > 0f) || cost > budget) continue;
                     var from = truncated[truncated.Count - 2];
-                    if (!DiscAdmits(destination, candidate, from, destination, admits) ||
-                        !RouteInsideDiscAdmits(points, s, destination, candidate, admits,
-                            finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: from, finalTo: destination)) continue;
+                    var finalSegment = sourceEnds[sourceEnds.Count - 1];
+                    if (settles?.Invoke(destination, destination - from) == false ||
+                        !DiscAdmits(destination, candidate, from, destination, admits(finalSegment)) ||
+                        !RouteInsideDiscAdmits(points, s, destination, candidate, admits(0),
+                            finalSourceSegment: finalSegment, finalFrom: from, finalTo: destination, segmentAdmission: admits)) continue;
                     route = truncated; destinationMetres = s; radius = candidate;
                     return true;
                 }
@@ -1159,22 +1201,24 @@ namespace KingmakerMountedCombat.Integration
         // inside the disc is computed stably in double precision (closest point, then the half chord from the perpendicular distance)
         // and sampled every InDiscSampleMetres plus both ends, each with its own segment heading.
         // Use source segment limits for established samples. Truncation keeps the source segment
-        // index even if zero-length vertices were removed. At the final source span use the
-        // delivered leg's heading when evaluating the preserved sample positions.
+        // index even if zero-length vertices were removed. Sample the final delivered chord
+        // itself and the established source parameters projected onto that chord.
         internal static bool RouteInsideDiscAdmits(IList<Vector3> points, float destinationMetres, Vector3 centre, float radius,
             Func<Vector3, Vector3, Vector3, bool> admits, double fromMetres = 0d, int firstSegment = 1,
-            int finalSourceSegment = -1, Vector3 finalFrom = default(Vector3), Vector3 finalTo = default(Vector3))
+            int finalSourceSegment = -1, Vector3 finalFrom = default(Vector3), Vector3 finalTo = default(Vector3),
+            Func<int, Func<Vector3, Vector3, Vector3, bool>> segmentAdmission = null)
         {
             if (points.Count == 0) return true;
             if (firstSegment == 1 && fromMetres <= 0d && GeometryUtils.SqrMechanicsDistance(points[0], centre) <= radius * radius &&
                 !admits(points[0], points[0], points[0])) return false;
             var travelled = 0d;
-            for (var index = 1; index < points.Count && travelled < destinationMetres; index++)
+            for (var index = 1; index < points.Count && travelled < destinationMetres && index != finalSourceSegment; index++)
             {
                 var from = points[index - 1]; var to = points[index];
                 double dx = to.x - from.x, dz = to.z - from.z;
                 var length = Math.Sqrt(dx * dx + dz * dz);
                 if (length <= 0d) continue;
+                var admitsSegment = segmentAdmission?.Invoke(index) ?? admits;
                 var limit = Math.Min(1d, (destinationMetres - travelled) / length);
                 double fx = centre.x - from.x, fz = centre.z - from.z;
                 var closest = (fx * dx + fz * dz) / (length * length);
@@ -1183,8 +1227,6 @@ namespace KingmakerMountedCombat.Integration
                 var r2 = (double)radius * radius;
                 if (index >= firstSegment && perpendicularSqr <= r2)
                 {
-                    var headingFrom = index == finalSourceSegment ? finalFrom : from;
-                    var headingTo = index == finalSourceSegment ? finalTo : to;
                     var half = Math.Sqrt(r2 - perpendicularSqr) / length;
                     var t0 = Math.Max(0d, closest - half);
                     if (fromMetres > travelled) t0 = Math.Max(t0, (fromMetres - travelled) / length);
@@ -1193,13 +1235,15 @@ namespace KingmakerMountedCombat.Integration
                     {
                         var step = InDiscSampleMetres / length;
                         for (var t = t0; t < t1; t += step)
-                            if (!admits(Vector3.Lerp(from, to, (float)t), headingFrom, headingTo)) return false;
-                        if (!admits(Vector3.Lerp(from, to, (float)t1), headingFrom, headingTo)) return false;
+                            if (!admitsSegment(Vector3.Lerp(from, to, (float)t), from, to)) return false;
+                        if (!admitsSegment(Vector3.Lerp(from, to, (float)t1), from, to)) return false;
                     }
                 }
                 travelled += length;
             }
-            return true;
+            return finalSourceSegment < firstSegment ||
+                LiveLegAdmits(points, destinationMetres, finalSourceSegment, finalFrom, finalTo, centre, radius,
+                    segmentAdmission?.Invoke(finalSourceSegment) ?? admits, out _);
         }
 
         // The point at arc length s along the route (horizontal mechanics distance), its segment and the route truncated there.

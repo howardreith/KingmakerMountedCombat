@@ -1414,7 +1414,7 @@ namespace KingmakerMountedCombat.Integration
             PairedAttackClickProbe.Result probe = null;
             if (riderAttack)
             {
-                try { probe = PairedAttackClickProbe.Evaluate(rider, mount, target, granted); }
+                try { probe = PairedAttackClickProbe.Evaluate(rider, mount, target, granted, firstTickOnly: grantReason == "single-move-first-tick"); }
                 catch (Exception error) { TryLogException("Turn-based rider attack click probe failed; native decision kept", error); }
             }
             var decision = PairedAttackClickAdmissionPolicy.Decide(true, true, riderAddressable, riderSelected, riderCommandsEmpty,
@@ -2297,7 +2297,7 @@ namespace KingmakerMountedCombat.Integration
             bool step, single;
             string reason;
             var grant = unifiedTurn.PairedMountGrantedMetres(turn, out step, out single, out reason);
-            var probe = PairedAttackClickProbe.Evaluate(rider, mount, target, grant, established);
+            var probe = PairedAttackClickProbe.Evaluate(rider, mount, target, grant, established, firstTickOnly: reason == "single-move-first-tick");
             LastRoutePlans = "click{" + clickPlan + "};revalidation{" + probe.Plan + "};dispatch{" + dispatchPlan + "}";
             if (!probe.Plan.Matches(clickPlan) || !dispatchPlan.Matches(clickPlan))
             {

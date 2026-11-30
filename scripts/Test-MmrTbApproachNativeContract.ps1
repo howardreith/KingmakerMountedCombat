@@ -346,6 +346,11 @@ Check ($placeMove.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgentB
     $groundMove.IsStatic -and $groundMove.IsPublic -and $groundMove.ReturnType.FullName -ceq 'UnityEngine.Vector3' -and
     $placement.Contains(';call get_FlyHeight;') -and $placement.Contains(';ldloc.0;ldarg.1;ldloc.1;call Move;callvirt set_position;') -and
     $grounding.Contains(';call Raycast;') -and $grounding.Contains(';call SphereCast;')) 'PR-2 R26-F1: the installed instance Move uses the exact static ground placement with the full shift and fly height'
+Check ($grounding.Contains(';ldarg.0;ldarg.1;call op_Addition;stloc.0;') -and
+    $grounding.Contains(';ldloc.0;call get_up;ldc.r4 2;call op_Multiply;call op_Addition;call get_down;') -and
+    $grounding.Contains(';ldc.r4 100;ldc.i4 2097409;call Raycast;') -and
+    $grounding.Contains(';ldloc.0;call get_up;ldc.r4 0.65;call op_Multiply;call op_Addition;ldc.r4 0.4;call get_down;') -and
+    $grounding.Contains(';ldloc.0;call get_up;ldarg.2;call op_Multiply;call op_Addition;stloc.0;')) 'PR-2 R29-F4: the installed ground query casts down from incoming position plus shift plus 2 m, then runs sphere placement and applies fly height for the resolved surface'
 $projectStrike = IlText ($probeType.GetMethod('PredictStrikeStop', $any))
 Check (@([regex]::Matches($projectStrike, ';call Move;')).Count -eq 2 -and $projectStrike.Contains(';call op_Subtraction;') -and
     $projectStrike.Contains(';callvirt get_FlyHeight;')) 'PR-2 R26-F1: the strike prediction projects the shift and the full final endpoint through the installed read-only placement helper'

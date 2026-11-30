@@ -215,22 +215,41 @@ foreach($case in @('multi-exploration-quick','multi-tb-debt-manual')){
   }
  }
 }
-$checkpointFaults=[ordered]@{
- 'changed generation after restore'={param($x)$x.cold.artifact.observations.loadedArchive.Pairs[0].Generation++}
- 'changed slot after restore'={param($x)$x.cold.artifact.observations.loadedArchive.Slots[0].Index++}
- 'changed archive pin'={param($x)$x.producer.observations.nativeWrite.sha256='9'*64}
- 'wrong producer writer despite exact bytes'={param($x)$x.producer.observations.nativeSchema=4}
-}
-foreach($name in $checkpointFaults.Keys){
- $mutate=$checkpointFaults[$name]
- Reject ('selected Quick: '+$name) {New-SelectedCheckpointPair 'multi-exploration-quick' $true} {
-  param($x)
-  &$mutate $x
-  if($name-clike 'changed * after restore'){
-   $cold=$x.cold
-   Assert-KmcChunk7OwnerSeedCheckpointColdSource $cold.request $x.producer $cold.artifact
-  }else{Read-SelectedCheckpointPair $x}
+function Assert-SelectedQuickComparisonFailure([scriptblock]$Mutate){
+ $pair=New-SelectedCheckpointPair 'multi-exploration-quick' $true
+ $cold=$pair.cold
+ # Qualify the selected producer and the original consumer before changing only the
+ # restored graph seen by the post-run reader. Require the producer comparison's error.
+ Read-SelectedCheckpointPair $pair
+ & $Mutate $cold.artifact.observations.loadedArchive
+ try {
+  Assert-KmcChunk7OwnerSeedCheckpointColdSource $cold.request $pair.producer $cold.artifact
+ } catch {
+  $message=$_.Exception.Message
+  if($message-cne'Owner-seed checkpoint cold load restored graph differs from the codec-normalized producer.'){throw}
+  Write-Output ('QUICK POST-RUN REFUSAL: '+$message)
+  return
  }
+ throw 'The selected Quick checkpoint accepted a changed restored graph.'
+}
+Check 'selected Quick: post-run comparison rejects changed generation' {
+ Assert-SelectedQuickComparisonFailure {param($archive)$archive.Pairs[0].Generation++}
+}
+Check 'selected Quick: post-run comparison rejects a distinct valid slot' {
+ Assert-SelectedQuickComparisonFailure {
+  param($archive)
+  $slot=$archive.Slots[0]
+  if(@($archive.Slots|Where-Object{$_.ActorId-ceq$slot.ActorId-and$_.Index-eq40}).Count-ne0){throw 'Alternate slot is already occupied.'}
+  $slot.Index=40
+ }
+}
+Reject 'selected Quick intake: changed archive pin' {New-SelectedCheckpointPair 'multi-exploration-quick' $true} {
+ param($pair)$pair.producer.observations.nativeWrite.sha256='9'*64
+ Assert-KmcChunk7SelectedCheckpointArchive $pair.producer.observations $pair.cold.request.persistenceCase
+}
+Reject 'selected Quick intake: wrong producer writer despite exact bytes' {New-SelectedCheckpointPair 'multi-exploration-quick' $true} {
+ param($pair)$pair.producer.observations.nativeSchema=4
+ Assert-KmcChunk7SelectedCheckpointArchive $pair.producer.observations $pair.cold.request.persistenceCase
 }
 $combatFaults=[ordered]@{
  'loaded source disagrees with pinned producer'={param($x)$x.cold.artifact.observations.loadedSourceSchema=4}
