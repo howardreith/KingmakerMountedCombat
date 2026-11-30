@@ -1908,3 +1908,42 @@ suite passed 13/0. The guarded Fast workflow selects the actual Repeated and Man
 Earlier failed fixture attempts are preserved. Separate known baseline failures and missing frozen inputs
 remain outside this gate. These are offline results. Native saves, startup, visual behavior and gameplay
 including N02 and N03 remain for the owner's playtest.
+
+## 27. Round 29 combined boundary audit (2026-11-30 UTC)
+
+After the round-28 check-in the owner authorized the coherent movement and save-migration pass and
+responsible use of the remaining 12 PR-2 reviews, preserving both PR-6 reviews. The enrollment was active
+with no stop. Operator ledger sequences 299–301 record the verbatim authority's digest, unchanged prior
+counts and confirmed ceilings, cumulative budget increase to 645 minutes, and metered self-review.
+
+The click reads the live native strike result before route discovery. The carrier's truncated route keeps
+source span correspondence. The first-debit decision reads the delivered path, native cursor and cached
+steering waypoint together. Cost and occupancy use that live connection, and the immediate tick keeps
+the actual native endpoint for settlement. The adapter separately binds native step cost and physical
+travel. The strike still enters native admission and native action accounting.
+
+The runner selects and validates the checkpoint's own producer request, candidate, receipt and ZIP
+member independently of its ancestor Manual. The codec reports the wire schema and provides the
+normalized graph. Combat observes the pinned checkpoint source plus the current restored graph. The
+post-run PowerShell readers verify the same lineage and exact graph with appropriate conversion.
+
+| Finding | Correction and offline evidence |
+| --- | --- |
+| R27-F4 | Selected owner-seed Quick/Auto and eligible combat checkpoint writes use the producer's declared writer, the exact native member, and the codec-normalized comparison. The controlled-area Auto has a parallel verifier, which now uses the same graph boundary. The Quick and area Auto writer-3 to writer-4 cases pass. Quick current-to-current passes, and altered generation and slot reach the comparison and refuse. A wrong raw pin or declared writer refuses at input. |
+| R28-F1 | Both common first-debit calls consume the cached point. With a 0.9 mm cache discrepancy the listed route is 1.2509 m and the actual steered route is 1.2518003 m. The intermediate grant about 1.25135 m preserves the prior input and charges zero. The affordable case takes one tick. Earlier shortened-strike controls pass. |
+| R28-F2 | Zero progress uses current native admission. In the connected case only the projected route start sees, and the blind whole route preserves target, generation, Hold, and both action states. A later flank travels 0.5 m, spends 0.0500000045 s and strikes once. The ordinary current strike moves zero and spends one Standard. |
+| R28-F3 | Truncation maps each nonzero delivered leg to its source endpoint index. The unchanged diagonal at large X uses its delivered heading for the arrival disc. The off-centre sampled eyes differ by 2.98023224e-08 m. Only the delivered heading is blind under the discriminating cover and refuses before debit. The clear control commits. An [A,A,B] source is delivered as two vertices. A displaced mount correctly starts on its live backward leg and does not evaluate an obsolete forward segment. Existing changed-tail cases remain selected. |
+| R28-F4 | Actual C# staged checkpoint validation and the PowerShell combat observer accept pinned multi-tb-debt-manual writer 3 restored through the actual codec as writer 4. Actor 20202020-2020-4020-8020-202020202020, owner generation 1 and movement grant 11111111111141118111111111111111:1 survive, with native and codec-defined physical step both 0.375 m. Current-to-current succeeds. Wrong receipt bytes, source writer, candidate or physical balance refuse. The guarded copy and post-run custody recheck use the checkpoint receipt pin. |
+| R28-F5 | Installed Assembly-CSharp MVID 07fa1e4d-8618-41b3-9b8d-faa17d3b26f7, SHA-256 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb. At 060018AA native uses dot(cache minus previous path vertex, cache minus post-shift planar transform), with the pre-shift near-zero shortcut. The radial threshold uses the cache, and snap uses the full path endpoint. At 0.08116758 m radial distance, the connected off-axis candidate produces cache dot -0.000125548991 and vertex dot +0.00009472541. The adapter returns 0.00037540865 s and stops x/z 0.07538902/0.0783506557, with native step 0.7653787 m and settled physical step 1.51847315 m. |
+
+Caller review retained exact same-candidate behavior for ordinary derived Manual, paid mounted,
+capital, and six-pair consumers. The repeated-Manual and Manticore readers retain their pinned
+writer-aware comparison. The schema-1 and schema-2 derivative adapters, pending schema-3 control,
+and current-format parent resaves retain their dedicated contracts.
+
+Self-review source e82e248ec3550f495d54d3d1e4973fd932bc9b28. Installed approach 99/0, connected
+634/0 and linked 649/0, current-writer suite 152/0, actual C# intake 63/0, guarded source/copy 344/0,
+and controlled area 73/0. Earlier fixture and test-binding failures remain in the operator logs.
+The guarded Fast gate rebuilds and checks the exact records head. These are offline results with
+modeled movement and generated receipts. Startup, gameplay including N02 and N03, visuals, native
+save/load, and rollback remain pending the owner playtest.

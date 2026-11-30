@@ -2,7 +2,7 @@
 
 Scoped, read-only excerpt of `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/TRANSITION-LEDGER.jsonl`, the
 append-only, hash-chained operator ledger the owner asked for (each entry carries the SHA-256 of the previous line in
-`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-30T04:26:43+00:00.
+`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-30T12:40:38+00:00.
 
 ```json
 {"authority": "owner instruction 2026-11-26e", "budget": "210 minutes unchanged, no new minutes", "caps": {"PR-1": 15, "PR-2": 3, "PR-3": 5, "PR-4": 8, "PR-5": "9 after round-7 settlement", "PR-6": 2}, "exceptions": "one owner resume of PR-4's R4-F3 no-progress stop within cap 8; one ordinary resume to settle Bite round 7; one owner resume of an R4-F2 no-progress stop after settlement, cap 9", "file": "owner-continuations/owner-continuation-2026-11-26e-continuation.md", "kind": "owner_instruction", "prev_sha256": "6bc4aaa433798efb37014d888d7ae61d4e99be42aee3f96a80b2e03c7e6d122d", "program_ceilings": "42 child / 49 lifetime (including 7 on PR #64)", "seq": 100, "sha256": "e16e9b72bfe4588e59c6b0f3f628b0528a3d1c48e744b4dced67da5252b0354b", "utc": "2026-11-27T01:47:39+00:00"}
@@ -705,3 +705,39 @@ SHA-256 `7ba28930f94032f479ca7bd6303f96c220d2fd95e1a98bfbbb04f83f17447865`
 ```
 
 SHA-256 `0e220b6390502fdb2285c5222b54aa1bbaa80d64c80791e73e4e651aff60528e`
+
+```json
+{"budget": "37.93 of 625 minutes remaining", "candidate": "294f5ca563674d6e2d95bb1176819d9487031285", "dll_mvid": "59a169b4-a730-47b8-abff-47a0c60ab590", "dll_sha256": "eef786b215c28636d02d2f88a644bce83a372ab4be324f1ed9bb10f29e8896c2", "kind": "gate", "log": "gate-focused-294f5ca56367-d43d449b6c4-a2f4999e993-20261130T043237386081Z.log", "log_sha256": "90a40195609eb6686d92465bab3958ccab91293c596d093b4ebccae736c3d565", "native_proof": false, "pr": "PR-2", "prev_sha256": "0e220b6390502fdb2285c5222b54aa1bbaa80d64c80791e73e4e651aff60528e", "receipt": "gate-focused-294f5ca56367-d43d449b6c4-a2f4999e993-20261130T043237386081Z.json", "receipt_sha256": "a394a1543056e6f9b11717e3bb26a2b4f82e4ba0115331d01021f79463960976", "result": "pass, 339.6 seconds, unchanged worktree, Fast 4/0 and 31 of 31 focused children", "round": 28, "seq": 296, "utc": "2026-11-30T04:32:59+00:00"}
+```
+
+SHA-256 `5a074163857bf7388c478027451effb591a95c2006f0c042418e744381f428cf`
+
+```json
+{"candidate": "294f5ca563674d6e2d95bb1176819d9487031285", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7269130878", "controller_status": "ACTIVE", "decision": "changes_required", "envelope_sha256": "817f151540b72b3280d3c59726f43db5aa314e0db4750de812745b10d1ff161c", "executions": "PR-2 28 of 40, product child 72 of 74, lifetime 79 of 81, infrastructure 8 of 8, combined 87 of 89", "findings": ["R27-F4 P2 Checkpoint cold loads still compare a historical archive directly with its restoration", "R28-F1 P1 The common first-debit route check drops the cached steering waypoint", "R28-F2 P1 A projected navigation start can admit a zero-metre approach from the wrong height", "R28-F3 P2 An unchanged truncated path can reuse the wrong source heading or segment", "R28-F4 P2 Combat cold observation requires the input archive to use the consumer’s writer", "R28-F5 P2 The installed operands for waypoint-plane completion remain unverified"], "kind": "review", "pending": ["R27-F4", "R28-F1", "R28-F2", "R28-F3", "R28-F4", "R28-F5"], "pr": "PR-2", "prev_sha256": "5a074163857bf7388c478027451effb591a95c2006f0c042418e744381f428cf", "reason": "resumed: Owner authorization 2026-11-29 increases the PR-2 cap from 25 to 40 and requires developer self-review and a check-in if substantive progress stalls; formal review stays with the enrolled Claude session.", "rejected": ["R27-F4"], "round": 28, "selected_amendment": 1, "seq": 297, "utc": "2026-11-30T04:51:03+00:00", "verified": ["R26-F3", "R27-F1", "R27-F2", "R27-F3"]}
+```
+
+SHA-256 `62afe3df08e179ecc871f627d4c14b2ec4b88d828ead244ba8dbd030be6ed2ce`
+
+```json
+{"candidate": "294f5ca563674d6e2d95bb1176819d9487031285", "controller_status": "ACTIVE", "decision": "Await owner direction before another correction and formal review", "kind": "operator_check_in", "pr": "PR-2", "pr6_integration_started": false, "pr6_reviews_reserved": 2, "prev_sha256": "62afe3df08e179ecc871f627d4c14b2ec4b88d828ead244ba8dbd030be6ed2ce", "reason": "The last three reviews left four, five and six blocking findings despite verifying prior corrections. The only additional PR-2 formal execution authorized by the owner has been used. No round-29 work or submission has begun.", "review_comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7269130878", "round": 28, "seq": 298, "utc": "2026-11-30T04:51:53+00:00", "validation_minutes_remaining": 37.93}
+```
+
+SHA-256 `5b6d6632208e72520c42996c7ee5bc65882d5acd9197614dbc43ff2ea48a97a8`
+
+```json
+{"arithmetic": "72+12+2=86; 79+12+2=93; 8 unchanged; 93+8=101. Spent figures match seq 297. No resume; status ACTIVE and no stop.", "authority": "Owner authorized combined audit and responsible use of the remaining PR-2 allocation", "file": "owner-continuations/owner-continuation-2026-11-30-combined-audit.md", "file_sha256": "1c52096f6c1748acba6052cab932c114fcaa0162b7c95b458240956d6d810601", "kind": "owner_instruction", "pr": "PR-2", "pr2_cap": 40, "pr6_reserved": 2, "prev_sha256": "5b6d6632208e72520c42996c7ee5bc65882d5acd9197614dbc43ff2ea48a97a8", "program_ceilings": {"child": 86, "combined": 101, "infrastructure": 8, "lifetime": 93}, "round": 29, "seq": 299, "used": {"child": 72, "combined": 87, "infrastructure": 8, "lifetime": 79, "pr2": 28}, "utc": "2026-11-30T12:16:35+00:00"}
+```
+
+SHA-256 `6c9e172cb09d40da610a5104408a96ea59d8f68241d201fc8416d2fb1f5b9824`
+
+```json
+{"authorized_minutes": 645, "budget_id": "mounted-alpha2-melee-pose-20261124", "file": "../owner-continuations/owner-continuation-2026-11-30-combined-audit.md", "kind": "budget_adjustment", "pr": "PR-2", "prev_sha256": "6c9e172cb09d40da610a5104408a96ea59d8f68241d201fc8416d2fb1f5b9824", "prior_minutes": 625, "remaining_minutes": 53.15, "round": 29, "scope": "Owner follow-up section 6: final focused combined audit, required guarded gate, integration composition, packaging and both reserved review gates.", "seq": 300, "spent_minutes": 591.85, "utc": "2026-11-30T12:33:51+00:00"}
+```
+
+SHA-256 `0020c676a755938d1d2f3102ca92da8375d24242df775d7999d77537f328f5b6`
+
+```json
+{"candidate": "records commit following source", "checks": "Installed approach 99/0; connected 634/0 and linked 649/0; selected current-writer reader 152/0; actual C# intake 63/0; guarded source and copy 344/0; controlled area reader 73/0.", "file": "pr2/round29-local-self-review.json", "file_sha256": "a1f7dec462ae39c6bb06849296a4207893622435952f9e65693115630e605098", "kind": "pre_review_check", "pr": "PR-2", "prev_sha256": "0020c676a755938d1d2f3102ca92da8375d24242df775d7999d77537f328f5b6", "round": 29, "seq": 301, "source": "e82e248ec3550f495d54d3d1e4973fd932bc9b28", "utc": "2026-11-30T12:39:56+00:00"}
+```
+
+SHA-256 `d55d430f6a29e10eb8112e17d2f530b3807d2cc25cc257cccd732d5da59d8dcb`
