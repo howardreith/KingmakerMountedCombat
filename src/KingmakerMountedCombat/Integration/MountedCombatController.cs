@@ -1378,10 +1378,8 @@ namespace KingmakerMountedCombat.Integration
             // restricted single move's one tick (the click then becomes a provisional request decided at its carrier's first tick).
             public float ArrivalRadius = float.NaN;
             public bool FirstTick;
-            // PR #70 R14-F3 (round 15): the provisional request is a step whose native counter binds (not the restricted single tick): compatible
-            // older mount work does not refuse it; its carrier waits behind that work (the existing accepted-work classification and waiting path).
-            public bool StepCounterBinds;
-            public bool ExactStopOnly;
+            // The click-time movement classification is separate from first-debit validation.
+            public bool RestrictedSingleTick;
         }
 
         // PR #70 R14-F2 (round 15): the grant carries its step-counter classification, computed from the same speed observations that priced it.
@@ -1441,7 +1439,7 @@ namespace KingmakerMountedCombat.Integration
                 decision == PairedAttackClickAdmission.AdmitInRange ? new List<Vector3>() : null,
                 probe?.Plan ?? default(PairedAttackClickProbe.PlanIdentity), probe?.ArrivalRadius ?? float.NaN,
                 decision == PairedAttackClickAdmission.AdmitRoute && (grantReason == "single-move-first-tick" || finalStepPossible || probe.ExactStopOnly),
-                finalStepPossible, probe?.ExactStopOnly ?? false);
+                restrictedSingleTick: grantReason == "single-move-first-tick");
             trace = "mountStepMode=" + stepMode + "; mountSingleMove=" + singleMove + "; mountGrant=" + grantReason + "; finalStepPossible=" + finalStepPossible +
                 "; mountGrantedMetres=" + granted.ToString("R") + "; routeMetres=" + (probe?.RouteMetres ?? float.NaN).ToString("R") +
                 "; diagnosticReachMetres=" + (probe?.DiagnosticReachMetres ?? float.NaN).ToString("R") + "; path=" + (probe?.Path.ToString() ?? "<not-run>") +
@@ -1451,7 +1449,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal void RememberValidatedClickProof(UnitEntityData target, object turn, List<Vector3> route, PairedAttackClickProbe.PlanIdentity plan,
-            float arrivalRadius = float.NaN, bool firstTick = false, bool stepCounterBinds = false, bool exactStopOnly = false)
+            float arrivalRadius = float.NaN, bool firstTick = false, bool restrictedSingleTick = false)
         {
             if (pendingClickProof != null) DiscardClickProof("replaced by a later click decision");
             if (route == null) return;
@@ -1459,7 +1457,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 Target = target, Turn = turn, Frame = Time.frameCount, Sequence = ++clickProofSequence, Route = new List<Vector3>(route), Plan = plan,
                 Dispatch = inPointerDispatch ? pointerDispatch : -1, ArrivalRadius = arrivalRadius, FirstTick = firstTick,
-                StepCounterBinds = firstTick && stepCounterBinds, ExactStopOnly = exactStopOnly
+                RestrictedSingleTick = restrictedSingleTick
             };
             LastClickProofDisposition = "pending:#" + pendingClickProof.Sequence;
         }
@@ -1544,7 +1542,6 @@ namespace KingmakerMountedCombat.Integration
             public MountedCombatController Owner;
             // true: a provisional replacement (the click is not yet an order); false: the carrier of an accepted order.
             public bool Replacement;
-            public UnitAttack StockAttack;
             public UnitEntityData Principal, Target;
             public TurnController Turn;
             public ClickProof Proof;
@@ -1696,7 +1693,7 @@ namespace KingmakerMountedCombat.Integration
         // The provisional order's installation (TryRouteMountedStockAttack). Refused before anything is installed when any rider or mount work
         // is live. The proposal is published before the native Run so the Run's Hold seam and the click's manual-target seam recognize it; any
         // failure settles it completely (no gate is bound before a carrier holds the mount's Move slot).
-        private void BeginProvisionalOrder(UnitAttack stockAttack, UnitEntityData principal, UnitEntityData target, TurnController turn, ClickProof proof)
+        private void BeginProvisionalOrder(UnitEntityData principal, UnitEntityData target, TurnController turn, ClickProof proof)
         {
             RetirePendingReplacement("a newer click");
             var rider = relationship.Rider;
@@ -1704,7 +1701,7 @@ namespace KingmakerMountedCombat.Integration
             var state = target?.Descriptor?.State;
             var proposal = new FirstTickProposal
             {
-                Owner = this, Replacement = true, StockAttack = stockAttack, Principal = principal, Target = target, Turn = turn, Proof = proof,
+                Owner = this, Replacement = true, Principal = principal, Target = target, Turn = turn, Proof = proof,
                 TargetUnconsciousAtClick = state != null && state.IsUnconscious, ClickSerial = activeClick,
                 TargetBeforeClick = rider?.CombatState?.ManualTarget, RiderHoldAtClick = rider != null && rider.HoldState
             };
@@ -1715,12 +1712,10 @@ namespace KingmakerMountedCombat.Integration
             // R7-F5 (round 8): a pending door settlement owns the pair; installing the provisional order would cancel it before acceptance.
             else if (pendingDoorSettlement != null) refusal = "door-settlement-pending";
             else if (!rider.Commands.Empty) refusal = "rider-holds-live-work";
-            // R14-F3 (round 15): a step request (its native counter binds; its route may need several frames) is classified with the existing
-            // accepted-work rule (CompetingMountWork): compatible older mount work (an in-range Free/Swift action, a reaction) coexists and the
-            // request's carrier waits behind it on the existing deferred-carrier path, so finishing that work releases the request; competing
-            // work still refuses it. The restricted single tick keeps its idle-mount precondition. The before-debit decision of the step's
-            // carrier (final-step-counter) still protects the prior order where the actual debit is final.
-            else if (proof.StepCounterBinds ? CompetingMountWork(null) != null : MountHoldsOtherWork(null)) refusal = "mount-holds-live-work";
+            // The ordinary and step rules permit older compatible Free/Swift
+            // work and reactions. Only a genuinely restricted tick needs an idle
+            // mount, even if the ordinary or step request also needs exact validation.
+            else if (proof.RestrictedSingleTick ? MountHoldsOtherWork(null) : CompetingMountWork(null) != null) refusal = "mount-holds-live-work";
             else if (proof.Route == null || proof.Route.Count < 2 || !(proof.ArrivalRadius > 0f)) refusal = "no-route";
             else if (ResolveRiderPrimaryAction() != MountedCombatActionKind.RiderMelee) refusal = "not-a-melee-order";
             if (refusal != null)
@@ -1746,7 +1741,7 @@ namespace KingmakerMountedCombat.Integration
             }
             LastFirstTickDecision = "pending:#" + proof.Sequence;
             LastStockAttackObservation = "first-tick-proposal;target=" + target.UniqueId;
-            TryLog(() => "Turn-based rider attack on the restricted single move's one tick: provisional order #" + proof.Sequence +
+            TryLog(() => "Turn-based rider attack awaiting its first movement decision: provisional order #" + proof.Sequence +
                 " runs on the rider; the previous order, manual target and Hold are unchanged until its carrier's first tick decides.");
         }
 
@@ -1966,25 +1961,25 @@ namespace KingmakerMountedCombat.Integration
             var ordinaryTime = mode == "granted" && !step;
             var finalTick = ordinaryTime && grant <= deltaTime * speed;
             var finalStep = mode == "granted" && step && unifiedTurn.PairedMountStepCounterFinal(deltaTime);
-            // PR #70 round 16 (R15-F3): the common live route and arrival check (EvaluateRemainingRoute: the carrier's revalidated native route,
-            // the live leg and every route position inside the full arrival radius) applies to every ordinary grant and every step, whatever the
-            // grant size or counter state: the final ordinary tick and the step whose native counter this tick makes final run it before their
-            // executable stop is accepted, exactly as the larger ordinary grant and the non-final step do below, so the same blind arrival path is
-            // refused on either side of those branches. Their executable-stop decision (a lawful shortened stop included) follows unchanged. The
-            // restricted single-move first tick is different: its only movement is this tick's stop under the single-action restriction (no
-            // later tick follows to complete the route), so that executable stop alone is its admission.
-            PairedAttackClickProbe.Result route = null;
+            var restricted = mode == "single-move-first-tick";
+            if (restricted && MountHoldsOtherWork(carrier)) return "mount-holds-live-work";
             var approach = p.Command.ApproachOf(carrier);
-            var exactStopOnly = p.Proof?.ExactStopOnly == true || approach?.ExactStopOnly == true;
-            if (ordinaryTime || finalStep || exactStopOnly)
+            if (!PairedAttackClickProbe.InitialCarrierPlaneAdmits(approach?.NativeRoute, agentPath, cursor, waypoint))
+                return "delivered-initial-plane-reversed";
+            // Restricted movement only owns its exact stop. Ordinary and step
+            // movement must also check the required arrival geometry. A different
+            // observed placement at a failed sample earns exact validation only.
+            PairedAttackClickProbe.Result route = null;
+            if (!restricted)
             {
                 route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
-                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint, approach?.ListedStart ?? default(Vector3));
+                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint, approach?.CarrierStart ?? default(Vector3));
                 if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
-                if (!route.DeliveryMatches || !exactStopOnly && !route.RouteProven)
+                if (!route.DeliveryMatches || !route.RouteProven && !route.ArrivalNeedsExactStop)
                     return (finalTick ? "final-ordinary-tick-" : finalStep ? "final-step-counter-" : "") + "route-arrival-not-admitted(" + route.Detail + ")";
             }
-            if (mode == "single-move-first-tick" || finalTick || finalStep || exactStopOnly)
+            var exactTerrainStop = !restricted && (route.ArrivalNeedsExactStop || approach?.ExactStopOnly == true);
+            if (restricted || finalTick || finalStep || exactTerrainStop)
             {
                 // R8-F6 (round 10): the installed combat steering rule at the delta that will be returned (PairedAttackClickProbe.EvaluateFirstTickNative).
                 // Round 23 (R22-F2): a readable zero combat angular speed is admitted to the evaluation, which accepts only a candidate whose required
@@ -1997,24 +1992,15 @@ namespace KingmakerMountedCombat.Integration
                 var probe = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
                     steering.AgentSpeed, rule, stepTravelLeft, waypoint);
                 if (p.Command.ClickPlan.Valid && !probe.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
-                var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : exactStopOnly && ordinaryTime ? "exact-terrain-stop" : null;
-                if (!probe.RouteProven || exactStopOnly && mode == "granted" &&
+                var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : exactTerrainStop ? "exact-terrain-stop" : null;
+                if (!probe.RouteProven || exactTerrainStop &&
                     !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, probe.RouteMetres, grant)) return (label != null ? label + "-" : "") + "no-affordable-strike-position(" + probe.Detail + ";grant=" + grant.ToString("R") + ")";
                 granted = probe.Duration;
                 p.Detail = (label != null ? label + ":" : "") + probe.Detail + ";speed=" + speed.ToString("R") + (label != null ? ";grant=" + grant.ToString("R") : "") +
-                    (route != null ? ";route=" + route.Detail : "");
+                    (restricted ? "" : ";route=" + route.Detail);
                 return null;
             }
             var physicalGrant = grant;
-            // Round 11 (R8-F1): the carrier's own revalidated native route and destination arc length, evaluated with the full arrival radius
-            // (already evaluated above for an ordinary grant; a step whose native counter is not final is evaluated here).
-            if (route == null)
-            {
-                route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
-                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint, approach?.ListedStart ?? default(Vector3));
-                if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
-                if (!route.RouteProven) return "route-arrival-not-admitted(" + route.Detail + ")";
-            }
             // R12-F2 (round 14): when a shortened stop within THIS tick (the installed steering at the returned delta, as for the single tick)
             // already admits the strike, that executable stop is carried through the debit (the tick is shortened to it); otherwise the lawful
             // ordinary route proceeds with the full tick under the amended admission rule. Round 17 (R16-F2): this executable immediate strike
@@ -2056,7 +2042,7 @@ namespace KingmakerMountedCombat.Integration
             var priorIntent = HasStockAttackIntent;
             try
             {
-                AcceptStockRequest(p.StockAttack, p.Principal, p.Target, p.Turn, false, relationship.Rider, relationship.Mount, null, p);
+                CommitAcceptedProvisional(p.Principal, p.Target, p.Turn, relationship.Rider, relationship.Mount, p);
             }
             catch (Exception error)
             {
@@ -2326,7 +2312,7 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R8-F1 (round 11): the untruncated native route and the destination's arc length on it go with the carrier, for its
             // first-debit revalidation on these same points.
             return proven ? new PairedAttackClickProbe.Approach { Route = probe.Route, ArrivalRadius = probe.ArrivalRadius, Plan = probe.Plan, FirstTick = firstTick,
-                NativeRoute = probe.NativeRoute, ListedStart = probe.ListedStart, ExactStopOnly = probe.ExactStopOnly,
+                NativeRoute = probe.NativeRoute, CarrierStart = probe.CarrierStart, ExactStopOnly = probe.ExactStopOnly,
                 DestinationMetres = probe.DestinationMetres } : null;
         }
 
@@ -2522,44 +2508,35 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
 
-            // PR #70 R1-F6 (rounds 6-7): a click proven on the restricted single move's one tick that would replace the current state is a
-            // provisional order on the rider; nothing of the previous order, manual target or Hold is touched here (BeginProvisionalOrder; its
-            // carrier's first tick commits through AcceptStockRequest). A click continuing the retained order on the same target is the
-            // normal acceptance; its carrier is decided at its first tick as well (BindFirstTickCarrier).
-            if (turnBased && !ownerIsMount && clickProof != null && clickProof.FirstTick && !(HasStockAttackIntent && ReferenceEquals(target, stockIntentTarget)))
+            // A new request subject to first-tick validation remains provisional.
+            // Only a continuation of the complete retained order can keep its
+            // accepted generation and use the ordinary acceptance path.
+            var action = ownerIsMount ? MountedCombatActionKind.MountPrimaryNatural : ResolveRiderPrimaryAction();
+            var weapon = principal.GetFirstWeapon();
+            var mountWeapon = mount.GetFirstWeapon();
+            var click = StockClickTargetCanContinue(principal, target, stockIntent.TargetUnconsciousWhenOrdered, out var orderedWhileUnconscious)
+                ? ObserveStockClick(target, turn, ownerIsMount, rider, mount, weapon, mountWeapon, (int)action)
+                : MountedStockClick.NewRequest;
+            if (turnBased && !ownerIsMount && clickProof != null && clickProof.FirstTick && click != MountedStockClick.Continue)
             {
-                BeginProvisionalOrder(stockAttack, principal, target, turn, clickProof);
+                BeginProvisionalOrder(principal, target, turn, clickProof);
                 return false;
             }
-            return AcceptStockRequest(stockAttack, principal, target, turn, ownerIsMount, rider, mount, clickProof);
+            return AcceptStockRequest(stockAttack, principal, target, turn, ownerIsMount, rider, mount, clickProof,
+                click, action, weapon, mountWeapon, orderedWhileUnconscious);
         }
 
-        // The accepted player request's normal path (the replacement of the previous order included); PR #70 R1-F6 (rounds 6-7): also the
-        // commit of a provisional first-tick order (committing).
+        // The normal acceptance path for a continued or newly accepted order.
         private bool AcceptStockRequest(UnitAttack stockAttack, UnitEntityData principal, UnitEntityData target, TurnController turn, bool ownerIsMount,
-            UnitEntityData rider, UnitEntityData mount, ClickProof clickProof, FirstTickProposal committing = null)
+            UnitEntityData rider, UnitEntityData mount, ClickProof clickProof, MountedStockClick click, MountedCombatActionKind actionContext,
+            object weaponContext, object mountWeaponContext, bool orderedWhileUnconscious)
         {
-            // PR #70 R6-F5 (round 7): every newer accepted click (the same-target continuation included) retires a pending provisional order and
-            // its exact carrier before it is classified; the proposal's own commit is the only acceptance that keeps it.
-            if (committing != null) return CommitAcceptedProvisional(principal, target, turn, rider, mount, committing);
+            // A newer accepted click, including a continuation, retires a
+            // pending replacement. Classification was captured before effects.
             RetirePendingReplacement("a newer accepted click");
             // The native effect of a new order on the unit it was given to, which a routed click never reaches.
             ObserveDeliberateOrder();
             principal.HoldState = false;
-            var actionContext = ownerIsMount ? MountedCombatActionKind.MountPrimaryNatural : ResolveRiderPrimaryAction();
-            var weaponContext = principal.GetFirstWeapon();
-            var mountWeaponContext = mount.GetFirstWeapon();
-            // Native explicit-order rule: a click on an enemy that is already unconscious (downed, lying prone) is a valid
-            // order on that enemy. A retained intent continues only if it was itself ordered on the downed enemy; a click
-            // on a target that fell unconscious after an earlier order is a fresh order, as a new native UnitAttack is.
-            var clickTargetState = target?.Descriptor?.State;
-            var orderedWhileUnconscious = clickTargetState != null && clickTargetState.IsUnconscious;
-            var click = target != null && target.IsInState && clickTargetState != null &&
-                UnifiedMountedStockAttackPolicy.TargetLifeAdmits(clickTargetState.IsConscious, clickTargetState.IsDead,
-                    clickTargetState.IsFinallyDead, orderedWhileUnconscious) &&
-                (!orderedWhileUnconscious || stockIntent.TargetUnconsciousWhenOrdered) && principal.IsEnemy(target)
-                ? ObserveStockClick(target, turn, ownerIsMount, rider, mount, weaponContext, mountWeaponContext, (int)actionContext)
-                : MountedStockClick.NewRequest;
             if (click == MountedStockClick.Continue)
             {
                 // Consume this exact pair request before UnitCommands.Run can replace its windup/approach.
@@ -2755,6 +2732,18 @@ namespace KingmakerMountedCombat.Integration
         // Known issues Sprint 6 (A01): an exact same-target click continues the retained intent only while its request has
         // not dispatched or its dispatched command is still live; otherwise it is a fresh request through the replacement path.
         // Review of 2ae4cc8b (finding 5): only that same request after its command ended is counted as fresh.
+        private static bool StockClickTargetCanContinue(UnitEntityData principal, UnitEntityData target,
+            bool retainedWhileUnconscious, out bool orderedWhileUnconscious)
+        {
+            var state = target?.Descriptor?.State;
+            orderedWhileUnconscious = state != null && state.IsUnconscious;
+            // An enemy already unconscious is a legitimate explicit target. A
+            // target that fell since the prior order starts a fresh request.
+            return target != null && target.IsInState && state != null &&
+                UnifiedMountedStockAttackPolicy.TargetLifeAdmits(state.IsConscious, state.IsDead, state.IsFinallyDead, orderedWhileUnconscious) &&
+                (!orderedWhileUnconscious || retainedWhileUnconscious) && principal.IsEnemy(target);
+        }
+
         private MountedStockClick ObserveStockClick(UnitEntityData target, TurnController turn, bool ownerIsMount, UnitEntityData rider,
             UnitEntityData mount, object weapon, object mountWeapon, int action)
         {

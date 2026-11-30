@@ -85,6 +85,7 @@ $members=[ordered]@{
  'CONTROLLER_STOCK_ROUTE'=(Extract $controller 'public bool TryRouteMountedStockAttack(UnitCommands commands, UnitCommand command)')
  'CONTROLLER_ACCEPT_REQUEST'=(Extract $controller 'private bool AcceptStockRequest(')
  'CONTROLLER_STOCK_CLICK'=(Extract $controller 'private MountedStockClick ObserveStockClick(')
+ 'CONTROLLER_STOCK_TARGET_LIFE'=(Extract $controller 'private static bool StockClickTargetCanContinue(')
  'CONTROLLER_STOCK_LIVE'=(ExtractExpression $controller 'private bool StockIntentCommandLive =>')
  'CONTROLLER_STOCK_REQUESTED'=(Extract $controller 'internal void ObserveStockAttackRequested(UnitEntityData unit, UnitEntityData target)')
  'CONTROLLER_BIND_REQUEST'=(Extract $controller 'internal void BindObservedStockRequest(UnitCommands commands, UnitCommand command)')
