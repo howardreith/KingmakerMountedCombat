@@ -2015,3 +2015,43 @@ Source 153/0, installed approach 101/0, lifecycle 114/0, and final connected har
 
 
 Earlier failed fixture, reflection helper and assertion results remain in the metered logs. The new evidence uses the connected offline harness and detached contracts. The native playtest remains with the owner.
+
+## 30. Round 32 movement and ownership corrections
+
+Source `4bed0acd5db46d47e32486fe27c458b272b4b5f0` follows reviewed round-31 candidate `6f5904168d9e2c86bc929d5bafb049f81214c15a`. OWNER AMENDMENTS 1 and 2 apply. The owner’s round-31 continuation is recorded verbatim in the private authorization record `owner-continuations/owner-continuation-2026-11-30-round31-check-in.md` (SHA-256 `fbdd9a1d62775b5aaa675aee9730e598a6732e730672eef17a731ab9859ff15e`, operator ledger sequence 314). The current enrollment retains its 40-review ceiling and both integration reviews are reserved.
+
+The same connected fixtures distinguish the old behavior and the corrected source. The baseline run used the exact round-31 source and reported 665 passes and 12 counterexample failures. The corrected run reported 677 passes. The receipts identify the fixture (`68f0103833c6aa908f6d0fb434b67e2c9ba59ac8d366df7e3afb79316132b592`), corrected harness reader (`274f975d9d361c1c254eb0fe368e1960638ff0363983d073d8039a05c778159a`), baseline log (`59013bff5fd4a94b5a5c5424adcefc4a8eef0519223ba9e97a8ef53dba94a02b`) and corrected development log (`420837fb239be83a2481c0ae4bba3c5e6964d1098de52a87ba64efbe9cc86fe6`) by SHA-256. Baseline and corrected logs, including intermediate failed runs, are in the metered operator records.
+
+### R30-F1
+
+The 0.40 m returned route now installs a 0.12 m candidate ending at navigation height 4 m. Normal delivery selected cursor 1 and cached X=0.12. The actual modeled snap had a 5.6 m rider eye, 0.0133333327 s returned/debited and one strike. The round-31 source chose 0.40 m and could reach neither the upper floor nor a legal strike in that tick. The blocked counterpart retained prior state and spent zero. Both ordinary incline outcomes remain selected.
+
+### R31-F1
+
+The queried [0.40,1.40] route stays separate from the generated [0,0.1500006] carrier. Its installed plane operands are 0.1500006 and 0.1410006, dot +0.0211501755. The old -0.035250064 dot triggered a 0.1500006 m snap for 0.001 s with one strike. The corrected prediction ends unsnapped at 0.009000001 m and is blind. It approves no duration, executes no displacement, and preserves target, generation, Hold and Standard. The normal initial cursor/cache, affordable offset approach and lawful radial settlement controls pass.
+
+### R31-F2
+
+A provisional direct or early lateral carrier remains available while the same six-query search looks for a qualified route. In both open cases the fourth lateral query supplies the 4.8 m carrier and produces one strike with 0.6 s movement. The baseline stopped at the direct or first lateral provisional candidate and never debited. Closed flanks consume only the existing query allowance and refuse with the prior target, generation and Hold and zero debit.
+
+### R31-F3
+
+The arriving sample only earns exact-stop validation when the same sample and heading admit at a different observed placement. Every required sample remains checked. A bound restricted route switched to ordinary qualifies the unsnapped 0.04 m lower-floor strike with 0.00444444455 s debit. A stripe at the required X=0.177875012 m sample fails even with height ambiguity outside the arrival region. The baseline admitted and debited the 0.18 m snap in that case. The corrected refusal retains the prior order with zero debit and strikes.
+
+### R31-F4
+
+The complete target-life, actor, turn, pair, equipment/action and command lifetime classification runs once before acceptance effects. A rider click on the horse-owned order’s target refuses on existing active pair work and keeps the horse command, generation 2, both Holds, manual targets and balances. The baseline retired the horse and advanced to generation 4 before any movement decision. Live same-principal continuation keeps generation 2. Terminal fresh controls preserve prior state on refusal, and a successful replacement records one new intent and one strike.
+
+### R31-F5
+
+An ordinary exact-stop request uses the compatible-work deferral and keeps the prior input while the older Swift is live. Once it finishes, the existing deferred carrier debits 0.00444444455 s for the 0.04 m shortened strike. If the rider spends Standard while waiting, deciding-tick checks refuse with no debit or strike. A genuinely restricted Swift overlap and ordinary competing Standard both refuse with intact prior state.
+
+### R31-F6
+
+A delivered X=0.9800/0.9805 m pair collapsed to 0.9800 m checks the future points under adjoining nonzero headings at their own heights. The clear route debits 0.0166666675 s. Cover on the X=0.989 m sample along the adjoining segment refuses before debit and keeps the prior state. The baseline refused the clear route at the blind current pose without reaching that sample. Genuine current-pose admission and prior changed-tail controls remain selected.
+
+### Self-review
+
+The lead traced the dropped click and bounded route qualification, carrier truncation and measured price, delivery and cached waypoint, the active or deferred ownership transaction, and the actual deciding tick through commit or refusal. Live arrival sampling uses the delivered heading and source correspondence. A placement witness cannot waive a failed arrival sample. The final physical position and native attack remain subject to actual admission. The two step limits and existing time allowances remain in force. The accepted persistence paths and frozen feature children were outside the source changes and remain in the guarded checks.
+
+The required guarded Fast and focused gate binds the final candidate, fixture, reader and release DLL in the controller evidence. The measurements here come from the connected offline harness. Native gameplay, visual outcomes, live save/load and rollback remain pending for the integrated-alpha playtest.

@@ -795,3 +795,35 @@ SHA-256 `cdcef26e238963fd76d5576d68ac87ccf4fa08f6ea470fa4fcb382200f9fc74a`
 ```
 
 SHA-256 `9efb306cd5457c814d49e641b0064ef76a0b78e3fb80e06c7770bc0d7c91cc2c`
+
+## Round 31 decision and round 32 developer checkpoint
+
+```json
+{"budget_id": "mounted-alpha2-melee-pose-20261124", "candidate": "6f5904168d9e2c86bc929d5bafb049f81214c15a", "dll_mvid": "b716f91b-1255-4788-bccf-5af05f441b02", "dll_sha256": "b44c4a2f845530c7cb57b914ad19045dd9caf9b6b9ff7f15e1ce90fa7ad15b6a", "kind": "gate", "log": "gate-focused-6f5904168d9e-d43d449b6c4-a2f4999e993-20261130T152652156989Z.log", "log_sha256": "a79a458f062148ec8576e04cd735dfd0c9a354fbbcbafd3f6c9bfebd2d0feab6", "native_proof": false, "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "9efb306cd5457c814d49e641b0064ef76a0b78e3fb80e06c7770bc0d7c91cc2c", "receipt": "gate-focused-6f5904168d9e-d43d449b6c4-a2f4999e993-20261130T152652156989Z.json", "receipt_sha256": "14aaa5561c6726a629125befaff63843c81f6912968c35a031087a92eccdd979", "result": "pass, 600.8 seconds, unchanged, Fast 4/0 and 32 of 32 focused children", "round": 31, "seq": 311, "utc": "2026-11-30T15:27:02+00:00"}
+```
+
+SHA-256 `560a243c090820c14de54f9002cbfb216c19cf9de3d94b4a4799d3e9b7ac8b5a`
+
+```json
+{"candidate": "6f5904168d9e2c86bc929d5bafb049f81214c15a", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7283513300", "controller_status": "ACTIVE", "decision": "changes_required", "envelope_sha256": "5be1fbdb30f28e14885715faca494433da4ae4b6a3ac868faecbbb8485b8d7dc", "executions": "PR-2 31 of 40, product child 75 of 86, lifetime 82 of 93, infrastructure 8 of 8, combined 90 of 101", "findings": ["R30-F1 P1 Restricted discovery can still miss a reachable upper-floor snap", "R31-F1 P1 Truncating before a snapped start can reverse the completion plane", "R31-F2 P1 A provisional direct route can suppress a proven flank", "R31-F3 P1 The first-debit terrain flag conflates elevation uncertainty and failed arrival geometry", "R31-F4 P1 A fresh same-target request can retire the old order before qualification", "R31-F5 P2 An ordinary terrain candidate inherits the restricted tick's idle-mount rule", "R31-F6 P2 Coincident future waypoints are tested at the mount's current pose"], "kind": "review", "pending": ["R30-F1", "R31-F1", "R31-F2", "R31-F3", "R31-F4", "R31-F5", "R31-F6"], "pr": "PR-2", "prev_sha256": "560a243c090820c14de54f9002cbfb216c19cf9de3d94b4a4799d3e9b7ac8b5a", "reason": "resumed: Owner authorized the narrow future ordinary terrain sight boundary in section 2 after round 30. Same foreground enrollment and cap.", "rejected": ["R30-F1"], "round": 31, "selected_amendment": 2, "seq": 312, "utc": "2026-11-30T15:45:10+00:00", "verified": ["R29-F1", "R30-F2", "R30-F3", "R30-F4"]}
+```
+
+SHA-256 `040ddf6c98de4921bd9468bd0e1b3dcca49f2b42cdece279a1856e2e8403cb98`
+
+```json
+{"amendment_revision": 2, "candidate": "6f5904168d9e2c86bc929d5bafb049f81214c15a", "controller_status": "ACTIVE", "decision": "Voluntary check-in before a further formal review under the owner convergence instruction.", "file": "pr2/round31-operator-check-in.md", "file_sha256": "dc68fc93706c667439a09c1d6ff4c7187880feca907f90ce69127d1fbeaf280b", "kind": "operator_check_in", "pending": ["R30-F1", "R31-F1", "R31-F2", "R31-F3", "R31-F4", "R31-F5", "R31-F6"], "pr": "PR-2", "pr6_integration_started": false, "pr6_reviews_reserved": 2, "prev_sha256": "040ddf6c98de4921bd9468bd0e1b3dcca49f2b42cdece279a1856e2e8403cb98", "reason": "Four previous fixes verified, but the revised imminent-stop boundary remains unresolved and the blocking count increased from five to seven. Native displacement and prior order protection have five P1 findings across route selection and ownership.", "review_comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7283513300", "round": 31, "seq": 313, "utc": "2026-11-30T15:46:00+00:00", "validation_minutes_remaining": 37.42}
+```
+
+SHA-256 `99df7f7b1bd54da5f5eb2772e92f7e8a534ce286fe53a729b92700e4a2083486`
+
+```json
+{"amendment_revision": 2, "candidate": "6f5904168d9e2c86bc929d5bafb049f81214c15a", "controller_status": "ACTIVE", "decision": "Owner closed the voluntary check-in and authorized a coherent correction and subsequent ready submissions under both existing amendments.", "file": "owner-continuations/owner-continuation-2026-11-30-round31-check-in.md", "file_sha256": "fbdd9a1d62775b5aaa675aee9730e598a6732e730672eef17a731ab9859ff15e", "kind": "owner_continuation", "pr": "PR-2", "pr6_reviews_reserved": 2, "prev_sha256": "99df7f7b1bd54da5f5eb2772e92f7e8a534ce286fe53a729b92700e4a2083486", "review_cap": 40, "reviews_used": 31, "round": 31, "seq": 314, "utc": "2026-11-30T18:03:43+00:00"}
+```
+
+SHA-256 `d3d4f3beef9b107f739c64ed2eb2ede2b8744a2cd23eee0e4f852a9c066a0d92`
+
+```json
+{"checks": "All seven connected dispositions checked. Exact baseline 665/12, corrected checkpoint 677/0. Gate follows on exact candidate.", "file": "pr2/round32-local-self-review.json", "file_sha256": "735fb6d39d46650f21305fb2ad711fd23cd33d7fb22b6df5f816dbb2402ecf4a", "kind": "pre_review_check", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "d3d4f3beef9b107f739c64ed2eb2ede2b8744a2cd23eee0e4f852a9c066a0d92", "round": 32, "seq": 315, "source": "4bed0acd5db46d47e32486fe27c458b272b4b5f0", "utc": "2026-11-30T18:17:18+00:00"}
+```
+
+SHA-256 `55b5ce39e482daccc16d7b4ee6589c0e5eacbf200c9292f6773b569145aa2829`
