@@ -1859,3 +1859,28 @@ That session owns the guarded push, focused gate and formal round-26 submission.
 and this self-review when attaching the controller receipt, then assess the structured verdict for substantive progress
 before another iteration. The local correction has used zero formal review rounds. Gameplay and save/load observations
 remain pending for the owner's integrated playtest.
+
+## 25. Round 27 correction and developer self-review (2026-11-30 UTC)
+
+After the owner merged development-process PRs #16 and #17, the reviewed #17 controller package was activated
+for PR #70 from a separate location. It transferred the existing enrollment to the verified Codex thread with all
+prior reviews, findings and limits intact. Both physical ownership records agreed and no review or runtime
+transaction was active. The controller recognized both parts of owner amendment 1 (SHA-256
+aa3ab2f52199b92d03230c72d2fc9f43f813b176ae5c1ee7003e4f7926de1825). Round 26 verified all six preceding fixes
+and identified R26-F1 through R26-F4. The owner authorized more validation time. The locked allowance was first
+increased from 585 to 605 minutes, with 40.43 minutes left after the targeted checks.
+
+| Finding | Correction and connected evidence |
+| --- | --- |
+| R26-F1 | Installed 2.1.7b TickMovement submits the planar shift and then, on last-waypoint completion, the full endpoint-minus-transform offset to UnitMovementAgentBase.Move (060018DB). The instance method passes the entity FlyHeight to static Move (060018DD), whose ray and sphere placement runs before the transform assignment. Strike prediction uses the same placement helper without writing the transform. The incline case projected and executed x=0.125000611, y=1.1, z=0. Rider eye height was 2.7, the debit was 0.013888957 s, and one strike spent the Standard. A blocked control spent zero. With unchanged x/z and a lowered live start, the live sight samples refused before a debit. The unchanged-height control kept the established route samples and moved. |
+| R26-F2 | Route cost sums all live cursor and remaining legs, including a 0.9 mm first leg. The separate path-matching tolerance is retained. The chord was 1.25000036 m and the live polyline 1.2509 m. A 1.25045013 m grant refused with zero debit and no strike. A 1.2709 m grant accepted and charged about 0.01666665 s, with no immediate strike. The existing lawful shortened-strike controls passed. |
+| R26-F3 | The batch171 fourth-Horse source pins writer 3. Same-candidate intake requires its exact writer. Permitted earlier candidates use their pinned receipt's declared wire version, with independent producer writer agreement when recorded. The actual codec validates and normalizes the producer graph for restored-state comparison. Receipt bytes and the reported producer wire version stay intact. Actual C# source readers test generated batch171-shaped and permitted writer-3 inputs, preservation of pair identities, and wrong writer, foreign or malformed graph, and wrong pin refusals. |
+| R26-F4 | The affected current fixtures use schema 4. All 128 control rows round-trip and 129 reaches the row-count refusal. The schema-1 migration and the exact historical malformed/future refusal payloads remain. The six-pair facade supplies the current shape. The load-refusal facade checks that refused loads never bind a descriptor. |
+
+Self-review on afdc461c9011d35913e82bed04942046cd68c4f0 covered the new production movement and producer
+qualification paths. Targeted results were connected harness 612/0 (627/0 with linked controls), installed
+contract 96/0, source intake and real codec 57/0, archive rows 7/0, owned schema-1 187/0, load refusal 71/0,
+six-pair archive adapter 22/0, and six-pair orchestration 82/0. Earlier module-path and facade compilation
+failures are retained in the round-27 analysis logs. The separate mounted-evidence fixture lacks its frozen
+October 22 request. The guarded Fast gate rebuilds this candidate. These checks are offline. Startup,
+gameplay, native save/load and rollback remain for the owner playtest.
