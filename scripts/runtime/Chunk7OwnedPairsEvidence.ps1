@@ -1125,6 +1125,31 @@ function Assert-KmcChunk7OwnerSeedDerivedColdObservation($Request,$Observations,
   Assert-KmcBootstrapInventoryString $row.before.Id $row.actorId;if(-not(Test-KmcChunk7DebtWithinClock $row.before $row.after ([double]$c.elapsedSeconds))){throw 'Unrelated native actor expenditure changed across the owner-seed-derived cold load.'}}
 }
 # Runner post-run comparison with the exact pinned producer receipt.
+# These explicitly cross-candidate readers keep the producer pin and compare the
+# actual normalized graph. The same writer must still match field for field.
+function Assert-KmcChunk7RestoredProducerArchive($Request,$ProducerArtifact,$ProducerArchive,$ProducerWriter,$RestoredArchive,$ConsumerWriter,[string]$Label){
+ $sourceVersion=Assert-KmcChunk7WriterArchive $ProducerArchive ($Label+' producer archive')
+ $restoredVersion=Assert-KmcChunk7WriterArchive $RestoredArchive ($Label+' restored archive')
+ if($sourceVersion-ne(Assert-KmcChunk7WriterSchema $ProducerWriter ($Label+' producer writer'))-or
+    $restoredVersion-ne(Assert-KmcChunk7WriterSchema $ConsumerWriter ($Label+' consumer writer'))){throw ($Label+' archive disagrees with its bound writer.')}
+ if($sourceVersion-eq$restoredVersion){
+  if((ConvertTo-KmcChunk7Canonical $ProducerArchive)-cne(ConvertTo-KmcChunk7Canonical $RestoredArchive)){throw ($Label+' restored graph differs from its producer.')}
+  return
+ }
+ if($ProducerArtifact.commit-isnot[string]-or$ProducerArtifact.commit-cnotmatch'^[a-f0-9]{40}$'-or
+    $ProducerArtifact.dllSha256-isnot[string]-or$ProducerArtifact.dllSha256-cnotmatch'^[a-f0-9]{64}$'){throw ($Label+' producer candidate identity is not recorded exactly.')}
+ Assert-KmcOrdinaryGuid $ProducerArtifact.dllMvid
+ if(($ProducerArtifact.commit-ceq$Request.commit-and$ProducerArtifact.dllSha256-ceq$Request.dllSha256-and$ProducerArtifact.dllMvid-ceq$Request.dllMvid)-or
+    $sourceVersion-ne(Get-KmcChunk7PreviousWriterSchema)-or$restoredVersion-ne(Get-KmcChunk7CurrentWriterSchema)){throw ($Label+' requires an exact same-candidate writer or the supported previous-to-current migration.')}
+ $codec=Get-KmcChunk7ProductArchiveCodec
+ if($codec.writer-ne$restoredVersion){throw ($Label+' target writer does not match the bound codec.')}
+ $raw=ConvertTo-Json -InputObject $ProducerArchive -Compress -Depth 100
+ $read=$codec.decode.Invoke($null,@([string]$raw))
+ if($codec.kind.GetValue($read).ToString()-cne'Current'-or$codec.source.GetValue($read)-ne$sourceVersion){throw ($Label+' producer archive is refused by the current codec.')}
+ $normalized=$codec.encode.Invoke($null,@($codec.data.GetValue($read)))|ConvertFrom-Json
+ if((ConvertTo-KmcChunk7NumericCanonical $normalized)-cne(ConvertTo-KmcChunk7NumericCanonical $RestoredArchive)){throw ($Label+' restored graph differs from the codec-normalized producer.')}
+}
+
 function Assert-KmcChunk7OwnerSeedDerivedColdSource($Request,$ProducerArtifact,$ColdArtifact){
  Assert-KmcChunk7OwnedPairsDescriptor $Request
  if(-not(Test-KmcChunk7OwnedPairsSeedDerivedLoad $Request)){throw 'Owner-seed-derived cold source belongs only to its consumer kind.'}
@@ -1136,7 +1161,8 @@ function Assert-KmcChunk7OwnerSeedDerivedColdSource($Request,$ProducerArtifact,$
   Assert-KmcBootstrapInventoryString $m.seedId $s.seedId;Assert-KmcBootstrapInventoryString $m.seedSha256 $s.seedSha256
   Assert-KmcBootstrapInventoryString $p.nativeWrite.sha256 $s.sourceArchiveSha256;Assert-KmcBootstrapInventoryString $Request.persistenceLoad.sha256 $s.sourceArchiveSha256
   Assert-KmcOrdinaryInteger $m.processId 1 ([int]::MaxValue)
-  if($m.processId-eq$c.processId-or(ConvertTo-KmcChunk7Canonical $p.nativeWrite.archive)-cne(ConvertTo-KmcChunk7Canonical $c.loadedArchive)){throw 'Repeated owner-seed loads substituted the original native Manual or process.'}
+  if($m.processId-eq$c.processId){throw 'Repeated owner-seed loads substituted the original process.'}
+  Assert-KmcChunk7RestoredProducerArchive $Request $ProducerArtifact $p.nativeWrite.archive $p.nativeWrite.sourceSchema $c.loadedArchive $c.nativeSchema 'Repeated owner-seed loads'
   if((ConvertTo-KmcChunk7Canonical $m.arrangement)-cne(ConvertTo-KmcChunk7Canonical $c.inheritedFixture.arrangement)-or(ConvertTo-KmcChunk7Canonical $m.arrangement)-cne(ConvertTo-KmcChunk7Canonical $c.inheritedCleanup.arrangement)){throw 'Repeated owner-seed loads changed the producer class/XP/money arrangement.'}
   if((ConvertTo-KmcChunk7Canonical @($m.fieldWorld.party|ForEach-Object{$_.id}|Sort-Object -CaseSensitive))-cne(ConvertTo-KmcChunk7Canonical @($s.partyIds|Sort-Object -CaseSensitive))){throw 'Repeated owner-seed field roster differs from the original producer field.'}
   return
@@ -1193,8 +1219,8 @@ function Assert-KmcChunk7ManticoreManualColdSource($Request,$ProducerArtifact,$C
  Assert-KmcBootstrapInventoryString $p.nativeWrite.archive.AreaId $s.sourceArea
  Assert-KmcBootstrapInventoryString $c.manticoreManualCold.sourceArchiveSha256 $s.sourceArchiveSha256
  Assert-KmcBootstrapInventoryString $Request.persistenceLoad.sha256 $s.sourceArchiveSha256
- if((ConvertTo-KmcChunk7Canonical $p.nativeWrite.archive)-cne(ConvertTo-KmcChunk7Canonical $c.loadedArchive)-or
-    $p.processId-eq$c.processId-or$p.processId-ne$c.manticoreManualCold.producerProcessId){throw 'Manticore cold process did not restore the producer read-back in a separate process.'}
+ if($p.processId-eq$c.processId-or$p.processId-ne$c.manticoreManualCold.producerProcessId){throw 'Manticore cold process did not restore the producer read-back in a separate process.'}
+ Assert-KmcChunk7RestoredProducerArchive $Request $ProducerArtifact $p.nativeWrite.archive $p.nativeSchema $c.loadedArchive $c.nativeSchema 'Manticore cold load'
  $after=$p.manticoreFixturePreparation.afterSave
  $produced=@($after.native.owners|ForEach-Object{(ConvertTo-KmcChunk7PairIdN $_.ownerId)+'|'+$_.generation+'|'+$_.riderId+'|'+$_.mountId}|Sort-Object -CaseSensitive)
  $restored=@($c.manticoreManualCold.owners|ForEach-Object{(ConvertTo-KmcChunk7PairIdN $_.ownerId)+'|'+$_.generation+'|'+$_.riderId+'|'+$_.mountId}|Sort-Object -CaseSensitive)

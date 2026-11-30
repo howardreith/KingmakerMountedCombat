@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$RepositoryRoot,[string]$ReaderDirectory,[string]$FixtureDirectory,[string]$OutputDirectory)
+param([string]$RepositoryRoot,[string]$ReaderDirectory,[string]$FixtureDirectory,[string]$OutputDirectory,[switch]$PostRunOnly)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 if(-not$RepositoryRoot){$RepositoryRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))}
 if(-not$ReaderDirectory){$ReaderDirectory=Join-Path $RepositoryRoot 'scripts/runtime'}
@@ -18,6 +18,9 @@ function Import-Functions([string]$Path,[string[]]$Names){
 . Import-Functions (Join-Path $PSScriptRoot 'Test-Chunk7OwnedAreaAutosaveEvidence.ps1') @('Clone-Area','Put-Area','New-AreaCase')
 . Import-Functions (Join-Path $PSScriptRoot 'Test-Chunk7OwnerSeedAreaEvidence.ps1') @('New-SeedArea')
 function Copy-Value($v){ConvertTo-KmcChunk7Canonical $v|ConvertFrom-Json}
+# Prepare the detached product codec against the real read-only assembly contract
+# before fixture lookups are redirected to the generated lab.
+$null=Get-KmcChunk7ProductArchiveCodec
 $script:areaLab=Join-Path $OutputDirectory 'virtual-lab';function Get-KmcLabRoot{$script:areaLab}
 $sourceArea='b10e86516b6437d45a629931c30936fe';$destination='ead426a6c23d39548a670ee515d77df4';$entry='fd225a93828d26449803a4847947f8c1'
 function New-ManticoreFacts([string[]]$Roles,[int]$Mounted){
@@ -98,8 +101,9 @@ function New-ManticoreFixture{
  Copy-Value $f
 }
 $clock=[Diagnostics.Stopwatch]::StartNew();$results=[Collections.Generic.List[object]]::new()
-function Check([string]$Name,[scriptblock]$Body,[bool]$Refuse=$false){$ok=$false;$errorText=$null;try{&$Body;$ok=-not$Refuse}catch{$errorText=$_.Exception.Message;$ok=$Refuse};$results.Add([pscustomobject]@{name=$Name;pass=$ok;expectedRefusal=$Refuse;error=$errorText});if(-not$ok){Write-Output ('FAIL '+$Name+': '+$errorText)}}
+function Check([string]$Name,[scriptblock]$Body,[bool]$Refuse=$false,[string]$Reason=''){$ok=$false;$errorText=$null;try{&$Body;$ok=-not$Refuse}catch{$errorText=$_.Exception.Message;$ok=$Refuse-and(-not$Reason-or$errorText-match$Reason)};$results.Add([pscustomobject]@{name=$Name;pass=$ok;expectedRefusal=$Refuse;error=$errorText});if(-not$ok){Write-Output ('FAIL '+$Name+': '+$errorText)}}
 function Read-Manticore($f){try{Assert-KmcChunk7OwnedPairsDescriptor $f.request;Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'}catch{throw ($_.Exception.Message+' at '+$_.ScriptStackTrace)}}
+if(-not$PostRunOnly){
 $baseline=New-ManticoreFixture
 Check 'closed complete native Manticore fixture preserves source and writes genuine destination Manual' {Read-Manticore $baseline}
 function New-TombFixture {
@@ -159,6 +163,7 @@ Check 'Thorn River accepts exact source, entry and bounded read-only inventory' 
 Check 'Thorn River refuses substituted stock entrance' {$f=New-ThornRiverFixture;$f.artifact.observations.thornRiverDoorFixturePreparation.prerequisite.entryGuid='f'*32;Read-Manticore $f} $true
 Check 'Thorn River refuses false door inventory' {$f=New-ThornRiverFixture;$f.artifact.observations.thornRiverDoorFixturePreparation.areaDoorInventory.candidateCount=1;Read-Manticore $f} $true
 Check 'Thorn River refuses output in another area' {$f=New-ThornRiverFixture;$f.artifact.observations.nativeWrite.archive.AreaId='81b13ce8765469045864ffb878b0944b';Read-Manticore $f} $true
+}
 function New-ManticoreColdReaderFixture {
  $producer=New-ManticoreFixture;$p=$producer.request.ownedPairs;$o=$producer.artifact.observations
  $request=Copy-Value $producer.request;$request.runId='synthetic-manticore-cold-consumer';$request.persistenceCase='manticore-fixture-cold-manual'
@@ -178,13 +183,37 @@ function New-ManticoreColdReaderFixture {
   sourceArea=$request.ownedPairs.sourceArea;producerProcessId=$o.processId;loadedEqualsProducerReadback=$true;
   owners=@($o.manticoreFixturePreparation.afterSave.native.owners|ForEach-Object{[pscustomobject]@{ownerId=$_.ownerId;generation=$_.generation;riderId=$_.riderId;mountId=$_.mountId}});
   slots=@($o.nativeWrite.archive.Slots|ForEach-Object{[pscustomobject]@{actorId=$_.ActorId;index=$_.Index;kind=$_.Kind}});unrelatedActorIds=$unrelated}
- $cold=[pscustomobject]@{status='PASS';observations=[pscustomobject]@{processId=($o.processId+1);loadedArchive=(Copy-Value $o.nativeWrite.archive);
+ $cold=[pscustomobject]@{status='PASS';observations=[pscustomobject]@{processId=($o.processId+1);nativeSchema=$o.nativeSchema;loadedArchive=(Copy-Value $o.nativeWrite.archive);
   manticoreManualCold=$proof;inheritedFixture=[pscustomobject]@{partyIds=$p.partyIds;arrangement=(Copy-Value $o.manticoreFixturePreparation.afterSave.field.custody.arrangement)};
   inheritedCleanup=[pscustomobject]@{arrangement=(Copy-Value $o.manticoreFixturePreparation.afterSave.field.custody.arrangement)}}}
  [pscustomobject]@{request=$request;producer=$producer.artifact;cold=$cold}
 }
 function Read-ManticoreCold($f){try{Assert-KmcChunk7ManticoreManualColdObservation $f.request $f.cold.observations $f.cold.observations.loadedArchive;Assert-KmcChunk7ManticoreManualColdSource $f.request $f.producer $f.cold}catch{throw ($_.Exception.Message+' at '+$_.ScriptStackTrace)}}
 Check 'distinct post-area Manual cold reader accepts exact synthetic producer/restored identities' {$f=New-ManticoreColdReaderFixture;Read-ManticoreCold $f}
+function New-MigratedManticoreCold {
+ $f=New-ManticoreColdReaderFixture
+ $f.producer.commit='f'*40;$f.producer.dllSha256='f'*64;$f.producer.dllMvid='ffffffff-ffff-4fff-8fff-ffffffffffff'
+ $o=$f.cold.observations
+ $o.nativeSchema=4
+ $o.loadedArchive.SchemaVersion=4
+ $o.loadedArchive|Add-Member StepTravel @() -Force
+ $f
+}
+Check 'Manticore post-run reader accepts normalized writer-4 state from its pinned writer-3 Manual' {Read-ManticoreCold (New-MigratedManticoreCold)}
+Check 'Manticore migration rejects changed producer slot metadata' {
+ $f=New-MigratedManticoreCold;$f.producer.observations.nativeWrite.archive.Slots[0].Index+=10
+ Read-ManticoreCold $f
+} $true 'producer archive is refused|restored graph differs from the codec-normalized producer'
+Check 'Manticore migration rejects step debt on an exploration graph' {
+ $f=New-MigratedManticoreCold
+ $actor=$f.cold.observations.loadedArchive.Pairs[0].Mount.Id
+ $f.cold.observations.loadedArchive.StepTravel=@([pscustomobject]@{ActorId=$actor;MetresStepTravelled=0.1})
+ Read-ManticoreCold $f
+} $true 'step travel.*bound to a combat snapshot'
+Check 'Manticore post-run migration rejects a different raw producer pin' {
+ $f=New-MigratedManticoreCold;$f.producer.observations.nativeWrite.sha256='9'*64
+ Read-ManticoreCold $f
+} $true 'inventory string|differs'
 Check 'Manticore cold door inventory binds both native mounted positions without an interaction claim' {
  $f=New-ManticoreColdReaderFixture;$s=$f.request.ownedPairs
  $mounts=@([pscustomobject]@{id=$s.mountAId;position=[pscustomobject]@{x=1.0;y=0.0;z=2.0}},[pscustomobject]@{id=$s.mountBId;position=[pscustomobject]@{x=2.0;y=0.0;z=3.0}})
@@ -205,6 +234,7 @@ Check 'cold reader rejects unrelated roster loss' {$f=New-ManticoreColdReaderFix
 Check 'cold reader rejects duplicate slot replacing another' {$f=New-ManticoreColdReaderFixture;$f.cold.observations.manticoreManualCold.slots[1]=Copy-Value $f.cold.observations.manticoreManualCold.slots[0];Read-ManticoreCold $f} $true
 Check 'cold reader rejects native progression drift' {$f=New-ManticoreColdReaderFixture;$f.cold.observations.inheritedFixture.arrangement.money++;Read-ManticoreCold $f} $true
 Check 'ordinary cold case rejects injected Manticore proof' {$f=New-KmcOwnerSeedCheckpointSaveFixture 'multi-exploration-auto';$m=New-ManticoreColdReaderFixture;$f.artifact.observations|Add-Member manticoreManualCold $m.cold.observations.manticoreManualCold;Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'} $true
+if(-not$PostRunOnly){
 if(-not$results[0].pass){$results|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $OutputDirectory 'baseline-failure.json') -Encoding UTF8;[IO.File]::WriteAllText((Join-Path $OutputDirectory 'baseline.json'),($baseline|ConvertTo-Json -Depth 90));throw 'Positive baseline must pass before any negative mutation is credited.'}
 $bad=[ordered]@{
  'different mounted source bytes'={param($f)$f.request.ownedPairs.sourceArchiveSha256='e'*64}
@@ -276,8 +306,9 @@ foreach($reader in @('Test-RuntimeResult.ps1','Test-RuntimeGameResult.ps1')){
 }
 Check 'old ordinary owner-seed Auto keeps its no-input restored-start contract' {$f=New-KmcOwnerSeedCheckpointSaveFixture 'multi-exploration-auto';Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'}
 Check 'old owner-seed case rejects Manticore observation' {$m=New-ManticoreFixture;$f=New-KmcOwnerSeedCheckpointSaveFixture 'multi-exploration-auto';$f.artifact.observations|Add-Member manticoreFixturePreparation $m.artifact.observations.manticoreFixturePreparation;Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'} $true
+}
 $passed=@($results|Where-Object pass).Count;$failed=$results.Count-$passed
-$receipt=[ordered]@{status=$(if($failed-eq0-and$passed-gt0){'PASS'}else{'FAIL'});passed=$passed;failed=$failed;seconds=$clock.Elapsed.TotalSeconds;results=@($results);inputs=@(@($PSCommandPath,(Join-Path $ReaderDirectory 'Chunk7ManticoreFixtureEvidence.ps1'),(Join-Path $ReaderDirectory 'Chunk7OwnedPairsEvidence.ps1'),(Join-Path $ReaderDirectory 'Chunk7PersistenceEvidence.ps1'))|ForEach-Object{[ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}});nativeInvoked=$false;limits='Generated JSON through actual complete persistence and owned readers and result-row validators. No product build, game, native fixture, ZIP output or route qualification.'}
+$receipt=[ordered]@{postRunOnly=[bool]$PostRunOnly;status=$(if($failed-eq0-and$passed-gt0){'PASS'}else{'FAIL'});passed=$passed;failed=$failed;seconds=$clock.Elapsed.TotalSeconds;results=@($results);inputs=@(@($PSCommandPath,(Join-Path $ReaderDirectory 'Chunk7ManticoreFixtureEvidence.ps1'),(Join-Path $ReaderDirectory 'Chunk7OwnedPairsEvidence.ps1'),(Join-Path $ReaderDirectory 'Chunk7PersistenceEvidence.ps1'))|ForEach-Object{[ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}});nativeInvoked=$false;limits='Generated JSON through actual complete persistence and owned readers and result-row validators. No product build, game, native fixture, ZIP output or route qualification.'}
 [IO.File]::WriteAllText((Join-Path $OutputDirectory 'receipt.json'),($receipt|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
 Write-Output ("Manticore fixture reader: $passed PASS / $failed FAIL; receipt="+(Join-Path $OutputDirectory 'receipt.json'))
 if($failed){throw 'Manticore fixture reader checks failed; preserve this output.'}

@@ -279,7 +279,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 (string)write?["area"] == input.Area &&
                 NormalizeProducerArchive(archive, Chunk7OwnedPairsSelection.FourthHorseSourceWriterSchema) != null &&
                 (string)archive["CampaignId"] == input.GameId && (string)archive["AreaId"] == input.Area &&
-                (write["sourceSchema"] == null || ProducerWriterSchema(write, false) == Chunk7OwnedPairsSelection.FourthHorseSourceWriterSchema) &&
+                (write["sourceSchema"] == null || ProducerWriterSchema(write["sourceSchema"], false) == Chunk7OwnedPairsSelection.FourthHorseSourceWriterSchema) &&
                 (string)manual?["contract"] == "small-third-horse-manual-producer-v1" &&
                 manual?["setupCompletedBeforeSave"]?.Value<bool>() == true &&
                 setup?["fixtureSetupOnly"]?.Value<bool>() == true &&
@@ -411,9 +411,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal JObject OwnerSeedCandidates { get; private set; }
         // The staged receipt is hash pinned before dispatch to these readers. The producer's declared
         // writer governs its wire graph. An exact current candidate must declare the current writer.
-        private static int ProducerWriterSchema(JObject write, bool sameCandidate, JToken qualifiedWriter = null)
+        private static int ProducerWriterSchema(JToken declared, bool sameCandidate, JToken qualifiedWriter = null)
         {
-            var declared = write?["sourceSchema"];
             var current = NativeMountedSaveFormat.SelectedWriterSchema;
             if (current != MountedArchiveData.Schema || declared?.Type != JTokenType.Integer) return 0;
             var writer = declared.Value<long>();
@@ -446,7 +445,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var sameCandidate = (string)artifact["commit"] == request.Commit &&
                 (string)artifact["dllSha256"] == request.DllSha256 &&
                 (string)artifact["dllMvid"] == request.DllMvid;
-            var writer = ProducerWriterSchema(write, sameCandidate, observations?["nativeSchema"]);
+            // The Manticore Manual producer publishes its writer at the observation boundary.
+            // Its nativeWrite carries the read-back archive but does not require a sourceSchema field.
+            var writer = ProducerWriterSchema(observations?["nativeSchema"], sameCandidate, write?["sourceSchema"]);
             var normalized = NormalizeProducerArchive(archive, writer);
             var recordedCandidate = System.Text.RegularExpressions.Regex.IsMatch((string)artifact["commit"] ?? "", "^[a-f0-9]{40}$") &&
                 System.Text.RegularExpressions.Regex.IsMatch((string)artifact["dllSha256"] ?? "", "^[a-f0-9]{64}$") &&
@@ -537,7 +538,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var crossCandidate = selection.CrossCandidateAllowedFor(request.PersistenceCase);
             var sameCandidate = (string)artifact["commit"] == request.Commit && (string)artifact["dllSha256"] == request.DllSha256 && (string)artifact["dllMvid"] == request.DllMvid;
             var archive = write?["archive"] as JObject;
-            var writer = ProducerWriterSchema(write, sameCandidate, observations?["capability"]?["nativeWriterSchema"]);
+            var writer = ProducerWriterSchema(write?["sourceSchema"], sameCandidate, observations?["capability"]?["nativeWriterSchema"]);
             var normalized = NormalizeProducerArchive(archive, writer);
             var recordedCandidate = System.Text.RegularExpressions.Regex.IsMatch((string)artifact["commit"] ?? "", "^[a-f0-9]{40}$") &&
                 System.Text.RegularExpressions.Regex.IsMatch((string)artifact["dllSha256"] ?? "", "^[a-f0-9]{64}$") && Guid.TryParse((string)artifact["dllMvid"], out var producerMvid) && producerMvid != Guid.Empty;

@@ -471,7 +471,7 @@ namespace KingmakerMountedCombat.Integration
             int evaluated;
             var heading = new Vector2(steering.HeadingX, steering.HeadingZ);
             var found = PairedAttackClickProbe.StepExecutableDuration(path, cursor, position, heading, speed, steering.AgentSpeed,
-                angular, rule, physicalLeft, permitted, out selected, out evaluated);
+                angular, rule, physicalLeft, permitted, out selected, out evaluated, waypoint);
             var zeroTurn = !rule.DirectDirection && !(angular > 0f);
             // Round 23 (R22-F2): the search itself applies the exact-alignment requirement to every zero-angular-speed candidate (ClassifyStep:
             // a non-aligned candidate is TooLong, so a shorter aligned executable duration is kept); the returned tick is re-checked here.

@@ -1990,7 +1990,7 @@ namespace KingmakerMountedCombat.Integration
                 if (steering.ForceMode || !rule.DirectDirection && (!steering.InCombat || !SteeringAngularModelled(steering.CombatAngularSpeed)))
                     return "agent-steering-unsupported(force=" + steering.ForceMode + ";combat=" + steering.InCombat + ";combatAngular=" + steering.CombatAngularSpeed.ToString("R") + ")";
                 var probe = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, rule, stepTravelLeft);
+                    steering.AgentSpeed, rule, stepTravelLeft, waypoint);
                 if (p.Command.ClickPlan.Valid && !probe.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : null;
                 if (!probe.RouteProven) return (label != null ? label + "-" : "") + "no-affordable-strike-position(" + probe.Detail + ";grant=" + grant.ToString("R") + ")";
@@ -2018,7 +2018,7 @@ namespace KingmakerMountedCombat.Integration
             if (allowedTick > 0f && !steering.ForceMode && (shortenedRule.DirectDirection || steering.InCombat && SteeringAngularModelled(steering.CombatAngularSpeed)))
             {
                 var shortened = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, shortenedRule, stepTravelLeft);
+                    steering.AgentSpeed, shortenedRule, stepTravelLeft, waypoint);
                 if (shortened.RouteProven && (!p.Command.ClickPlan.Valid || shortened.Plan.Matches(p.Command.ClickPlan)))
                 {
                     granted = shortened.Duration;

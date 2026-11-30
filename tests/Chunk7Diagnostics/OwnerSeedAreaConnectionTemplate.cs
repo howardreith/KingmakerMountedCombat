@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Area;
@@ -30,7 +31,9 @@ namespace Kingmaker {
 namespace KingmakerMountedCombat.Diagnostics {
  class Descriptor {public string Area=Chunk7OwnerSeedAreaEntry.SourceArea,GameId="campaign",GameName="Native",FileName="Manual_303_KMC_C7_SEED_WORLD.zks",Sha256=new string('5',64);}
  class Target {public string Area=Chunk7OwnerSeedAreaEntry.DestinationArea,EnterPoint=Chunk7OwnerSeedAreaEntry.Entry,AutoSaveMode="AfterEntry";}
+ static class Chunk7OwnerSeedManticoreEntry { public const string SourceArea = Chunk7OwnerSeedAreaEntry.SourceArea; }
  class Selection {
+  public bool IsManticoreReturnArea => false;
   public string[] PairIds => new[] { RiderAId, MountAId, RiderBId, MountBId };
   public string[] PartyIds => PairIds.Concat(new[] { Chunk7OwnedPairsSelection.FourthHorsePriorRider,
    Chunk7OwnedPairsSelection.FourthHorsePriorMount, "owner-four", "pet-four" }).ToArray();
@@ -59,6 +62,7 @@ namespace KingmakerMountedCombat.Diagnostics {
   }
   internal void Read(JObject artifact){observations=(JObject)artifact["observations"];ReadOwnerSeedDerivedSource(artifact);}
   internal void ReadFourthHorse(JObject artifact){observations=(JObject)artifact["observations"];ReadFourthHorseSource(artifact);}
+  internal void ReadManticore(JObject artifact){observations=(JObject)artifact["observations"];ReadManticoreManualSource(artifact);}
   internal JObject World => sourceWorld;
   private static void Require(bool value,string reason){if(!value)throw new InvalidOperationException(reason);}
   /* ACTUAL_SOURCE_METHODS */
@@ -113,6 +117,63 @@ namespace KingmakerMountedCombat.Diagnostics {
    var wire = JObject.Parse(MountedArchiveCodec.Encode(graph));
    if (writer == 3) { wire["SchemaVersion"] = 3; wire.Remove("StepTravel"); }
    return wire;
+  }
+
+  static JObject ManticoreManual(SourceFixture fixture, bool prior)
+  {
+   var receipt = Source(fixture, prior);
+   var observations = (JObject)receipt["observations"];
+   var write = (JObject)observations["nativeWrite"];
+   var descriptor = fixture.request.PersistenceLoad;
+   descriptor.Area = Chunk7OwnedPairsSelection.ManticoreFixtureArea;
+   descriptor.FileName = "Manual_305_KMC_C7_AREA_FIXTURE.zks";
+   fixture.request.PersistenceCase = "manticore-fixture-cold-manual";
+   fixture.selection.Case = "owner-seed-persistence-load";
+   receipt["evidenceKind"] = "chunk7-persistence-evidence";
+   observations["checkpoint"] = Chunk7OwnedPairsSelection.ManticoreFixtureCheckpoint;
+   observations["nativeSchema"] = prior ? 3 : 4;
+   observations["processId"] = 4242;
+   write.Remove("sourceSchema");
+   write["path"] = descriptor.FileName;
+   write["nativeName"] = Chunk7OwnedPairsSelection.ManticoreFixtureManualName;
+   var archive = (JObject)write["archive"];
+   archive["AreaId"] = descriptor.Area;
+   var pairs = (JArray)archive["Pairs"];
+   var arrangement = new JObject { ["money"] = 17 };
+   observations["inheritedFixture"] = new JObject { ["arrangement"] = arrangement.DeepClone() };
+   observations["manticoreFixturePreparation"] = new JObject
+   {
+    ["contract"] = "owner-seed-manticore-fixture-v1", ["completedArchiveSha256"] = descriptor.Sha256,
+    ["afterSave"] = new JObject
+    {
+     ["area"] = descriptor.Area, ["activeSlots"] = archive["Slots"].DeepClone(),
+     ["native"] = new JObject
+     {
+      ["gameTicks"] = archive["GameTimeTicks"],
+      ["owners"] = new JArray(pairs.Select(pair => new JObject
+      {
+       ["riderId"] = pair["Rider"]["Id"], ["mountId"] = pair["Mount"]["Id"], ["ownerId"] = pair["PairId"],
+       ["generation"] = pair["Generation"], ["state"] = "Active"
+      }))
+     },
+     ["field"] = new JObject
+     {
+      ["area"] = descriptor.Area,
+      ["actors"] = new JArray(fixture.selection.PartyIds.Select(id => new JObject { ["id"] = id, ["blueprint"] = new string('b', 32) })),
+      ["custody"] = new JObject
+      {
+       ["sourceCase"] = Chunk7OwnedPairsSelection.OwnerSeedManualCase, ["arrangement"] = arrangement,
+       ["partyIds"] = new JArray(fixture.selection.PartyIds),
+       ["pairs"] = new JArray(pairs.Select(pair => new JObject
+       {
+        ["riderId"] = pair["Rider"]["Id"], ["mountId"] = pair["Mount"]["Id"], ["profileId"] = pair["ProfileId"],
+        ["sourceGuid"] = new string('a', 32), ["rank"] = 1
+       }))
+      }
+     }
+    }
+   };
+   return receipt;
   }
 
   static JObject FourthHorse(SourceFixture fixture)
@@ -225,6 +286,35 @@ namespace KingmakerMountedCombat.Diagnostics {
     var wrongWriter = FourthHorse(fixture);
     wrongWriter["observations"]["nativeWrite"]["archive"] = Archive(fixture, 4, false);
     Refuse(() => fixture.ReadFourthHorse(wrongWriter));
+   });
+   foreach (var prior in new[] { true, false })
+   {
+    Check("actual Manticore Manual intake uses its outer writer-" + (prior ? 3 : 4) + " declaration", () =>
+    {
+     var fixture = new SourceFixture();
+     var receipt = ManticoreManual(fixture, prior);
+     var original = receipt.DeepClone();
+     fixture.ReadManticore(receipt);
+     True(JToken.DeepEquals(original, receipt) && receipt["observations"]["nativeWrite"]["sourceSchema"] == null &&
+      (int)fixture.OwnerSeedArchive["SchemaVersion"] == 4 && (int)fixture.OwnerSeedCandidates["manualSchema"] == (prior ? 3 : 4) &&
+      (bool)fixture.OwnerSeedCandidates["sameCandidate"] == !prior &&
+      JToken.DeepEquals(fixture.OwnerSeedArchive["Pairs"], receipt["observations"]["nativeWrite"]["archive"]["Pairs"]) &&
+      JToken.DeepEquals(fixture.OwnerSeedArchive["Slots"], receipt["observations"]["nativeWrite"]["archive"]["Slots"]),
+      "producer or restored identities changed");
+    });
+   }
+   Check("actual Manticore Manual intake refuses a contradictory writer, changed graph or wrong raw pin", () =>
+   {
+    var fixture = new SourceFixture();
+    var wrongWriter = ManticoreManual(fixture, true);
+    wrongWriter["observations"]["nativeWrite"]["sourceSchema"] = 4;
+    Refuse(() => fixture.ReadManticore(wrongWriter));
+    var wrongGraph = ManticoreManual(fixture, true);
+    wrongGraph["observations"]["nativeWrite"]["archive"]["Pairs"][0]["Generation"] = 99;
+    Refuse(() => fixture.ReadManticore(wrongGraph));
+    var wrongPin = ManticoreManual(fixture, false);
+    wrongPin["observations"]["nativeWrite"]["sha256"] = new string('9', 64);
+    Refuse(() => fixture.ReadManticore(wrongPin));
    });
    Console.WriteLine("OWNER SEED ACTUAL AREA CONNECTION PASS="+passed+" FAIL="+failed+"; actual gate, scope and source methods; native containers and dispatch are facades.");return failed==0?0:1;
   }

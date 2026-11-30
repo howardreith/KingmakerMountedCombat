@@ -50,6 +50,7 @@ $children=@(
     @('chunk7\Test-Chunk7UpgradeResaveMember.ps1'),
     @('chunk7\Test-Chunk7SmallManualWiring.ps1'),@('chunk7\Test-Chunk7OwnedPairsSource.ps1'),
     @('chunk7\Test-Chunk7OwnerSeedAreaConnection.ps1','-OutputDirectory',$sourceIntakeOutput),
+    @('chunk7\Test-Chunk7OwnerSeedRepeatedEvidence.ps1'),@('chunk7\Test-Chunk7ManticoreFixtureEvidence.ps1','-PostRunOnly'),
     @('Test-CityArchiveRowBound.ps1'),@('chunk7\Test-Chunk7OwnedSchema1Native.ps1'),
     @('chunk7\Test-Chunk7LoadRefusalActualGuards.ps1'),@('chunk7\Test-Chunk7SixPairArchiveAdapter.ps1'),
     @('chunk7\Test-Chunk7SixPairPersistence.ps1'),

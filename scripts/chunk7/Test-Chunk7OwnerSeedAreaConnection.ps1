@@ -14,12 +14,12 @@ $text=[IO.File]::ReadAllText($fixture);$methods=@((Method $text '        interna
 $sourceReader=Join-Path $DiagnosticSourceDirectory 'Chunk7OwnedPairFixture.cs'
 $selection=Join-Path $DiagnosticSourceDirectory 'Chunk7OwnedPairsSelection.cs'
 $sourceText=[IO.File]::ReadAllText($sourceReader)
-$sourceMethods=@('private void ReadOwnerSeedDerivedSource(','private void ReadFourthHorseSource(',
+$sourceMethods=@('private void ReadOwnerSeedDerivedSource(','private void ReadFourthHorseSource(','private void ReadManticoreManualSource(',
     'private static int ProducerWriterSchema(','private static JObject NormalizeProducerArchive(')
 $sourceBody=@($sourceMethods | ForEach-Object { Method $sourceText ('        '+$_) }) -join [Environment]::NewLine
-$pinNames='FourthHorseSourceRun|FourthHorseSourceWriterSchema|FourthHorseSourceArchive|FourthHorsePriorRider|FourthHorsePriorMount'
+$pinNames='FourthHorseSourceRun|FourthHorseSourceWriterSchema|FourthHorseSourceArchive|FourthHorsePriorRider|FourthHorsePriorMount|ManticoreFixtureCheckpoint|ManticoreFixtureManualName|ManticoreFixtureArea|OwnerSeedManualCase'
 $pins=@(Get-Content -LiteralPath $selection | Where-Object { $_ -match "\bconst (?:string|int) (?:$pinNames) =" })
-if($pins.Count-ne5){throw 'Exact fourth-Horse source pins are required.'}
+if($pins.Count-ne9){throw 'Exact source pins for fourth-Horse and Manticore receipts are required.'}
 $actual=Join-Path $output 'ActualOwnerSeedAreaConnection.cs'
 $generated=[IO.File]::ReadAllText($TemplatePath).Replace('/* ACTUAL_AREA_METHODS */',($methods -join [Environment]::NewLine)).
     Replace('/* ACTUAL_SOURCE_METHODS */',$sourceBody).Replace('/* ACTUAL_FOURTH_PINS */',($pins -join [Environment]::NewLine))
