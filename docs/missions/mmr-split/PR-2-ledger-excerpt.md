@@ -759,3 +759,39 @@ SHA-256 `f026a010b837db7306210582d3628b247ceedbf5ab0e4323360bc0ac803d476b`
 ```
 
 SHA-256 `3b236a9032337cce2541b00f5cb12564a340694423fb37d315e10f646dd4e9f7`
+
+```json
+{"budget_id": "mounted-alpha2-melee-pose-20261124", "candidate": "5f977afdc2469332f3b50d2f75aa3e49cf5a8a98", "dll_mvid": "5f475749-f0cd-46f7-a146-3c007ada2e9d", "dll_sha256": "761f3c3134e9f727752cd6362b2e56218c9035a5e4422f3457384d9970c11131", "kind": "gate", "log": "gate-focused-5f977afdc246-d43d449b6c4-a2f4999e993-20261130T134111620507Z.log", "log_sha256": "f3ac8f89c80693b069824dd7b23956245c29e2b1d9c7815896c8aa419b448d15", "native_proof": false, "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "3b236a9032337cce2541b00f5cb12564a340694423fb37d315e10f646dd4e9f7", "receipt": "gate-focused-5f977afdc246-d43d449b6c4-a2f4999e993-20261130T134111620507Z.json", "receipt_sha256": "78c8bf427ec965e9debd2b98f02147a7c4d36758a380bd17ad17d524ab6b3a80", "result": "pass, 684.7 seconds, unchanged, Fast 4/0 and 32 of 32 focused children", "round": 30, "seq": 305, "utc": "2026-11-30T13:41:20+00:00"}
+```
+
+SHA-256 `dd97d49906399fd0ba6240255af0cbae9081a803be08c55f4cbaf0930c21027d`
+
+```json
+{"candidate": "5f977afdc2469332f3b50d2f75aa3e49cf5a8a98", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7280643108", "controller_status": "ACTIVE", "decision": "changes_required", "envelope_sha256": "94b712c13dae0a26233dae60688bd759ee3b61e6e2e31eb200c7ecf8382c8047", "executions": "PR-2 30 of 40, product child 74 of 86, lifetime 81 of 93, infrastructure 8 of 8, combined 89 of 101", "findings": ["R29-F1 P2 Final-leg rounding can still put a straight snap on the wrong side of the grant", "R30-F1 P1 First-segment sight can exclude both a legal final snap and a walkable incline", "R30-F2 P2 The source-arc cutoff can discard an affordable grid centre before pricing it", "R30-F3 P2 A tolerated penultimate-waypoint change drops established arrival samples", "R30-F4 P2 The connected mover can start on a different waypoint from the installed mover"], "kind": "review", "pending": ["R29-F1", "R30-F1", "R30-F2", "R30-F3", "R30-F4"], "pr": "PR-2", "prev_sha256": "dd97d49906399fd0ba6240255af0cbae9081a803be08c55f4cbaf0930c21027d", "reason": "resumed: Owner authorization 2026-11-29 increases the PR-2 cap from 25 to 40 and requires developer self-review and a check-in if substantive progress stalls; formal review stays with the enrolled Claude session.", "rejected": ["R29-F1"], "round": 30, "selected_amendment": 1, "seq": 306, "utc": "2026-11-30T13:58:48+00:00", "verified": ["R29-F2", "R29-F3", "R29-F4", "R29-F5"]}
+```
+
+SHA-256 `c37af9860fd48bdfd3a12d8d4772abb9968b14c0581abbb1744d824775be347a`
+
+```json
+{"candidate": "5f977afdc2469332f3b50d2f75aa3e49cf5a8a98", "controller_status": "ACTIVE", "decision": "Stop voluntarily and check in before round 31 under the owner convergence instruction.", "file": "pr2/round30-operator-check-in.md", "file_sha256": "69370b4a7eb24619c7543001951c550ee3aebfceeb50c946840a9eb049d41f3e", "kind": "operator_check_in", "pending": ["R29-F1", "R30-F1", "R30-F2", "R30-F3", "R30-F4"], "pr": "PR-2", "pr6_integration_started": false, "pr6_reviews_reserved": 2, "prev_sha256": "c37af9860fd48bdfd3a12d8d4772abb9968b14c0581abbb1744d824775be347a", "reason": "Four preceding fixes verified with one rejected, and five movement blockers remain. The established single-tick ground query does not establish the later incoming position on an incline. The exact cost, changed-tail samples and native initial cursor still require closure.", "review_comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7280643108", "round": 30, "seq": 307, "utc": "2026-11-30T13:59:52+00:00", "validation_minutes_remaining": 29.53}
+```
+
+SHA-256 `365cf9844695edfd678179c1e0c63db59b132be5f972bb7c95341d679a2e34f1`
+
+```json
+{"amendment_revision": 2, "amendment_sha256": "05ee06021506b628287a0bb2ce239c61bc79287f29a11bae861fbb44f63358f1", "authorization": "Narrow prospective terrain estimate for ordinary movement, exact imminent stops and existing remaining grant, geometry, cursor and sampling corrections.", "candidate": "5f977afdc2469332f3b50d2f75aa3e49cf5a8a98", "file": "owner-continuations/owner-continuation-2026-11-30-terrain-planning.md", "file_sha256": "f10c481a919c6bbe6e1bb43c2d2f00eb59bb57b0af595ca39bed1c597cd8b5e3", "kind": "owner_instruction", "pr": "PR-2", "pr2_cap": 40, "pr6_reserved": 2, "prev_sha256": "365cf9844695edfd678179c1e0c63db59b132be5f972bb7c95341d679a2e34f1", "round": 31, "seq": 308, "utc": "2026-11-30T14:59:52+00:00"}
+```
+
+SHA-256 `e65f0e5474d47c7a17f6635e33d67af4d78c5fe232aa6613e8dcc20747ae4b02`
+
+```json
+{"authorized_minutes": 665, "budget_id": "mounted-alpha2-melee-pose-20261124", "file": "../owner-continuations/owner-continuation-2026-11-30-terrain-planning.md", "kind": "budget_adjustment", "pr": "PR-2", "prev_sha256": "e65f0e5474d47c7a17f6635e33d67af4d78c5fe232aa6613e8dcc20747ae4b02", "prior_minutes": 645, "round": 31, "scope": "Owner section 7. One guarded Fast on the corrected movement candidate, plus accepted-source PR-6 composition checks, private-alpha packaging and its reserved gate. Recent PR-2 gate took 684.7 seconds, leaving less than the forecast integration requirement at the current allowance.", "seq": 309, "summary": {"AllowanceMinutes": 665.0, "BudgetId": "mounted-alpha2-melee-pose-20261124", "Entries": 1172, "Exhausted": false, "InterruptedEntries": 0, "RemainingMinutes": 49.1, "RemainingSeconds": 2946, "RunningEntries": 0, "SpentMinutes": 615.9, "UnreconciledEntries": 0}, "utc": "2026-11-30T15:13:57+00:00"}
+```
+
+SHA-256 `cdcef26e238963fd76d5576d68ac87ccf4fa08f6ea470fa4fcb382200f9fc74a`
+
+```json
+{"checks": "Source 153/0, installed approach 101/0, lifecycle 114/0, and final connected harness 659/0. Release build passed. Known persistence tests remain selected by the guarded gate.", "file": "pr2/round31-local-self-review.json", "file_sha256": "7c8670732e0ec4ca3c2a03fa11fb4a0a04f4ce6c97f22123bc8aebffab22ec9f", "kind": "pre_review_check", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "cdcef26e238963fd76d5576d68ac87ccf4fa08f6ea470fa4fcb382200f9fc74a", "round": 31, "seq": 310, "source": "a1e2dc7d6b1ac4e94820f9e136c3a1b385339d89", "utc": "2026-11-30T15:16:33+00:00"}
+```
+
+SHA-256 `9efb306cd5457c814d49e641b0064ef76a0b78e3fb80e06c7770bc0d7c91cc2c`

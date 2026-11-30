@@ -1982,3 +1982,36 @@ Selected Quick writer-3→4 and writer-4→4 positives run through the real disp
 - Self-review covered the normal click, lateral queries, carrier delivery, both ordinary/step route calls, shortened current tick, full path settlement, and the boundary between archive intake and normalized comparison. No save production or codec code changed in this round.
 - Focused development evidence: Release build, source checks 153/0, installed approach 100/0, lifecycle 114/0, connected path 644/0, and selected current-writer readers 152/0. The failed initial detached resolver and interim harness/lifecycle checks remain in the metered operator logs.
 - The guarded Fast selection includes the installed contract, lifecycle contract, connected harness and writer readers used here. Native gameplay, visual behavior, live save/load and rollback are pending owner playtest.
+
+## 29. Round 31 — native delivery, measured source bounds and the amended terrain estimate
+
+The source is `a1e2dc7d6b1ac4e94820f9e136c3a1b385339d89`. The original mission and OWNER AMENDMENT 1 remain in the cumulative task. The owner clarified future ordinary terrain sight in revision 2, SHA-256 `05ee06021506b628287a0bb2ce239c61bc79287f29a11bae861fbb44f63358f1`. The complete new authorization is held outside the transcript archive. The exact foreground session received all three parts.
+
+### R30-F4
+
+Installed FindPath 060018A8 starts the clearance request with transform.position through seeker 06007030, but the first-pass StartEndModifier can replace vectorPath[0] with the snapped position (Assembly-CSharp-firstpass MVID 57f03756-55de-42f5-8bb3-e983306082b2, SHA-256 069a7362ce5e3ccd597206174aec13743c2db5a1bfbc2a42f15a5fbd1ea30d30). The planner measures actual live X/Z to vertex 1 and retains the original listed vertex 0 for the installed crossing plane; it adds no detour. The normal callback selects/caches vertex 1, TakePath preserves it, and later advancement remains native-shaped. The first 0.8 mm turn incurred 0.45 mm travel and 0.00005 s debit, with prior target and Hold intact while pending and Standard unspent. With vertex zero at x=0.4, listed cost 0.85 m and actual cost 1.25 m, a 0.9499998 m grant refused. The 1.50000072 m control used the same measured live route at click and first debit.
+
+### R30-F1
+
+Amendment 2 replaces exact-height claims on unobserved ordinary terrain with a navigation-surface estimate. It retains actual native admission at zero progress and observed movement/snap for restricted, final, and shortened stops. A qualified terrain-ambiguous route without an arrival sight proof can only produce a provisional exact-stop request, through the existing carrier identity, entitlement, grant, and independent step checks. Upper-only snap: eye 5.6 m, cap 0.0133333327 s, one strike; blocked counterpart: same candidate failed exact validation, zero debit and preserved prior input. Lower-floor shortened ordinary strike: eye 1.6 m, 0.04 m and 0.00444444455 s, one strike. The retained restricted lower-floor positive and refusal also pass. The 10 m navigation segment rises 3 m. The frozen-origin ray gives ground 0 at the far end, while 22 successive physical heights led to eye 4.49500036 m and one strike after 1.06999981 s. Closing sight after lawful movement kept the same debit and ended the order with zero strikes and its Standard unspent. The earlier height-only first-leg control now allows the lawful estimated ordinary approach while still withholding a blind immediate attack.
+
+### R29-F1
+
+Both terms of the final-leg price are measured using the same origin-relative coordinates, rounded to float once. No grant epsilon. At X=128, the erroneous price 1.25000310 m previously exceeded a 1.25000167 m grant; the exact 1.25 m route admits one tick with 0.01666665 s debit and no immediate strike. At X=256, erroneous price 1.24998784 m was below a 1.24999309 m grant; the exact 1.25 m route refuses with prior input and zero debit. The separate sideways listed-endpoint blocked and clear settlement controls remain.
+
+### R30-F2
+
+Both discovery and centre selection use the last representable source parameter whose rounded measured endpoint fits the grant. Full represented prefix costs are exact relative to the existing route measurement; on the terminal segment the rounded coordinates move monotonically along the chord, so bisection is bounded on ordered float values. The 1 cm grid and established point remain, including the original grant sample where it fits. The 0.19 m source centre costs 0.189988181 m and reaches carrier revalidation and debit at 0.18998909 and 0.18999410 m grants. At 0.189982891 m it refuses with old target, Hold, generation, intent and zero debit.
+
+### R30-F3
+
+The changed-tail branch maps each delivered segment back to its source end and uses the existing live-chord sampler for its own samples and projected established parameters with its actual heading. Moving the penultimate vertex/cache from 0.9800 to 0.9805 m retains the established 0.9890 m sample. The refusal identifies that exact projected planned parameter, keeps prior input, and spends zero. Identical clear tail debits 0.0166666675 s and produces no immediate strike.
+
+### Readiness and limits
+
+The self-review covered click and revalidation, exact initial delivery and its live connection, source/capture cost, both unchanged and changed arrival samples, and the existing provisional ownership and native debit. The ordinary route estimate applies to future placement only. The exact native attack and the independent step limits retain their existing authority.
+
+Source 153/0, installed approach 101/0, lifecycle 114/0, and final connected harness 659/0. Release build passed. Known persistence tests remain selected by the guarded gate.
+
+
+Earlier failed fixture, reflection helper and assertion results remain in the metered logs. The new evidence uses the connected offline harness and detached contracts. The native playtest remains with the owner.
