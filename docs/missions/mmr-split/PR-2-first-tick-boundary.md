@@ -1947,3 +1947,38 @@ and controlled area 73/0. Earlier fixture and test-binding failures remain in th
 The guarded Fast gate rebuilds and checks the exact records head. These are offline results with
 modeled movement and generated receipts. Startup, gameplay including N02 and N03, visuals, native
 save/load, and rollback remain pending the owner playtest.
+
+## 28. Round 30 — delivered chord and settlement, live placement, and Quick comparison controls
+
+Round 29 independently verified R27-F4 and R28-F1 through R28-F5, and requested five follow-ups on
+`cee5da15a33129f24458d403ba3f88bd61e11fa1`. Source for this correction is `269d3e7c253c106bb32e20ac527ece09178b0130`.
+The existing Codex binding, controller pin, OWNER AMENDMENT 1 and independent reviewer remain in force.
+The operator ledger records review 29 and this self-review. PR-6 retains both of its reviews.
+
+### R29-F1
+
+The common route check inspects the full listed endpoint explicitly, using the installed endpoint placement and live final heading. The final cached connection prices travel to radial capture and the direct settlement from there. The special current-tick predictor still computes the exact stop and debit. A 0.8 mm sideways endpoint blocked only at settlement refused with prior input and zero debit. The clear case snapped to (1.25000048, 0.0008), took 0.00888896 s, and struck once. The collinear case with the cache at 1.25090051 m and grant 1.2512 m accepted a 1.25000048 m reference route, spent 0.01666665 s in the first tick, and had no immediate strike.
+
+### R29-F2
+
+Click and first debit run the original finite checks on the actual delivered final chord and map established source parameters onto it. The selected interior point at (256.1565, 0.109534144) is separated from every source/ring sample by more than the approximately 12.21 µm cover radius. The unchanged delivered candidate refused before debit with its previous order intact. The clear control debited 0.0166666675 s. When cover is present at the click, the selector skips the blind arrival and finds an alternative.
+
+### R29-F3
+
+The bounded search filters each candidate on the measured truncated vertices and publishes that measurement. The source arc is used to locate established samples. A native click with a 0.200001 m grant could not cover the 0.200002044 m delivered endpoint suggested by an arc parameter of 0.2 m. It chose an affordable approximately 0.189988 m route and debited one tick without striking. The just-affordable control at 0.200003147 m also moved without an immediate strike.
+
+### R29-F4
+
+The installed assembly has MVID 07fa1e4d-8618-41b3-9b8d-faa17d3b26f7 and SHA-256 3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb. Instance Move 060018DB supplies the observed transform, requested shift and actor fly height to the static helper 060018DD. Static placement casts downward from position + shift + 2 m, then applies sphere placement and fly height for a resolved surface. The current connection uses the live height and horizontal shift. Its source segment identity distinguishes a later visit to the same coordinates. The listed full height is checked separately for ordinary final settlement. The restricted strike can choose the exact executable lower stop. In the connected two-floor model the upper snap is blind, the sampled/executed eye is 1.6 m, and the unsnapped strike follows 0.04 m and 0.00444444455 s with one Standard. Fully blocked control keeps previous target/intent, generation, Hold and action state with zero movement.
+
+### R29-F5
+
+Selected Quick writer-3→4 and writer-4→4 positives run through the real dispatcher and post-run reader. Changes to restored generation and a free slot at index 40 explicitly reach the post-run comparison, where both give the exact message that the restored graph differs from the codec-normalized producer. The bad raw archive pin retains its separate byte-intake refusal. Round 29 overstated which reader its negative controls reached.
+
+### Readiness
+
+- The click and carrier revalidation measure each truncated set of vertices. The source arc retains its sample identity. At first debit the native cache supplies the current connection. For a changed final point, the reference length follows the chord into radial capture and settles directly to the listed endpoint. The exact imminent-stop check still uses the installed crossing and snap, and checks native and physical step allowances independently.
+- The installed ray input trace resolves which height is consumed for the live connection and full snap. Later segments still use the navigation sample. Their incoming transforms and frame lengths are unavailable in advance. Finite sight sampling keeps its existing resolution and the actual attack's native admission still gates the strike.
+- Self-review covered the normal click, lateral queries, carrier delivery, both ordinary/step route calls, shortened current tick, full path settlement, and the boundary between archive intake and normalized comparison. No save production or codec code changed in this round.
+- Focused development evidence: Release build, source checks 153/0, installed approach 100/0, lifecycle 114/0, connected path 644/0, and selected current-writer readers 152/0. The failed initial detached resolver and interim harness/lifecycle checks remain in the metered operator logs.
+- The guarded Fast selection includes the installed contract, lifecycle contract, connected harness and writer readers used here. Native gameplay, visual behavior, live save/load and rollback are pending owner playtest.

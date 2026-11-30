@@ -741,3 +741,21 @@ SHA-256 `0020c676a755938d1d2f3102ca92da8375d24242df775d7999d77537f328f5b6`
 ```
 
 SHA-256 `d55d430f6a29e10eb8112e17d2f530b3807d2cc25cc257cccd732d5da59d8dcb`
+
+```json
+{"budget": "43.37 of 645 minutes remaining", "candidate": "cee5da15a33129f24458d403ba3f88bd61e11fa1", "dll_mvid": "2c25aba1-6d4b-4475-b6f0-c72dfe9dfad7", "dll_sha256": "c1d2bbee88f93bddfff297c1d4bd65118b10f23c49fb44485857b4f56d378de7", "kind": "gate", "log": "gate-focused-cee5da15a331-d43d449b6c4-a2f4999e993-20261130T124810646840Z.log", "log_sha256": "3f92d2c657db53ac7642e5f2fd15d5e9ca9d936a9080ac1083b73a111c2af8df", "native_proof": false, "pr": "PR-2", "prev_sha256": "d55d430f6a29e10eb8112e17d2f530b3807d2cc25cc257cccd732d5da59d8dcb", "receipt": "gate-focused-cee5da15a331-d43d449b6c4-a2f4999e993-20261130T124810646840Z.json", "receipt_sha256": "5f8f6e743e2444549934770fc8a583a8a29054bd9ebc8f9e5b5234ad94e620d9", "result": "pass, 439.2 seconds, unchanged worktree, Fast 4/0 and 32 of 32 focused children", "round": 29, "seq": 302, "utc": "2026-11-30T12:48:25+00:00"}
+```
+
+SHA-256 `1278e499002e001821ff89931c433581d8bd5b900fe4a1b796dc5604cca89b0c`
+
+```json
+{"candidate": "cee5da15a33129f24458d403ba3f88bd61e11fa1", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7279489282", "controller_status": "ACTIVE", "decision": "changes_required", "envelope_sha256": "859eb49e15ee3019fb254af7e9f840c9d782e26e8cd0dd85c6b7ac557d2062ed", "executions": "PR-2 29 of 40, product child 73 of 86, lifetime 80 of 93, infrastructure 8 of 8, combined 88 of 101", "findings": ["R29-F1 P1 Final-leg validation can skip the native settlement point and overprice the snap", "R29-F2 P2 An unchanged truncated diagonal still tests sight at source-chord positions", "R29-F3 P2 Click admission and first debit price the same delivered route differently", "R29-F4 P1 Positive-distance sight on overlapping surfaces has no matching movement observation", "R29-F5 P2 Two Quick-save fault controls pass in an earlier validator"], "kind": "review", "pending": ["R29-F1", "R29-F2", "R29-F3", "R29-F4", "R29-F5"], "pr": "PR-2", "prev_sha256": "1278e499002e001821ff89931c433581d8bd5b900fe4a1b796dc5604cca89b0c", "reason": "resumed: Owner authorization 2026-11-29 increases the PR-2 cap from 25 to 40 and requires developer self-review and a check-in if substantive progress stalls; formal review stays with the enrolled Claude session.", "rejected": [], "round": 29, "selected_amendment": 1, "seq": 303, "utc": "2026-11-30T13:12:02+00:00", "verified": ["R27-F4", "R28-F1", "R28-F2", "R28-F3", "R28-F4", "R28-F5"]}
+```
+
+SHA-256 `f026a010b837db7306210582d3628b247ceedbf5ab0e4323360bc0ac803d476b`
+
+```json
+{"checks": "Release build and source 153/0, installed approach 100/0, lifecycle 114/0, connected path 644/0, selected current-writer readers 152/0.", "file": "pr2/round30-local-self-review.json", "file_sha256": "bf7299667dc06625c428dc1e0d19dcad348041b26540a7324ee01a8e0451208b", "kind": "pre_review_check", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "f026a010b837db7306210582d3628b247ceedbf5ab0e4323360bc0ac803d476b", "round": 30, "seq": 304, "source": "269d3e7c253c106bb32e20ac527ece09178b0130", "utc": "2026-11-30T13:28:50+00:00"}
+```
+
+SHA-256 `3b236a9032337cce2541b00f5cb12564a340694423fb37d315e10f646dd4e9f7`
