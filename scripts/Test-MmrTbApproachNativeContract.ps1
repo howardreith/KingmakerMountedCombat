@@ -268,8 +268,8 @@ $adapterType = KmcType 'KingmakerMountedCombat.Integration.MountedMovementStateA
 $approachType = KmcType 'KingmakerMountedCombat.Integration.PairedAttackClickProbe+Approach'
 $advanceNominal = $stateType.GetMethod('Advance', [Type[]]@([single], [single], [single], [single], [single], [bool], [bool], [bool], [bool], [bool], [bool], [bool], [single].MakeByRefType()))
 Check ($null -ne $stateType.GetField('MetresStepTravelled') -and $null -ne $advanceNominal -and $null -ne $adapterType.GetMethod('NominalSpeedOf', $any)) 'PR-2 R9-F3 (round 11): the paired step allocation is bounded by both the installed counter (nominal metres = CurrentSpeedMps x time, NominalSpeedOf) and the physical step travel (MetresStepTravelled, settled to the steered displacement)'
-Check ($null -ne $approachType.GetField('NativeRoute') -and $null -ne $approachType.GetField('DestinationMetres') -and @($probeType.GetMethod('RouteInsideDiscAdmits', $any).GetParameters()).Count -eq 6 -and
-    @($probeType.GetMethod('EvaluateRemainingRoute', $any).GetParameters()).Count -eq 8) 'PR-2 R8-F1 (round 11): the first debit revalidates the carrier''s own revalidated native route and destination arc length with the full arrival radius (no inward margin), skipping only the part already travelled'
+Check ($null -ne $approachType.GetField('NativeRoute') -and $null -ne $approachType.GetField('DestinationMetres') -and $probeType.GetMethod('RouteInsideDiscAdmits', $any).GetParameters()[6].Name -ceq 'firstSegment' -and
+    $probeType.GetMethod('EvaluateRemainingRoute', $any).GetParameters()[8].Name -ceq 'cachedWaypoint') 'PR-2 R8-F1 (round 11): the first debit revalidates the carrier''s own revalidated native route and destination arc length with the full arrival radius (no inward margin), skipping only the part already travelled'
 $timeDelta = (GameType 'Kingmaker.Controllers.TimeController').GetProperty('DeltaTime', $any)
 Check ($null -ne $timeDelta -and $null -ne $timeDelta.GetGetMethod($true) -and $timeDelta.PropertyType -eq [single]) 'PR-2 R10-F2 (round 11, restated round 13): installed TimeController.DeltaTime is the delta UnitMoveController passes to every TickMovement (each frame its own); the product reads only the imminent tick''s delta, never a forecast of later frames'
 # ---- PR-2 round 13 (owner amendment 2026-11-27g section 3): the installed native baseline of an ordinary attack approach ----------------------------
@@ -349,6 +349,9 @@ Check ($placeMove.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgentB
 $projectStrike = IlText ($probeType.GetMethod('PredictStrikeStop', $any))
 Check (@([regex]::Matches($projectStrike, ';call Move;')).Count -eq 2 -and $projectStrike.Contains(';call op_Subtraction;') -and
     $projectStrike.Contains(';callvirt get_FlyHeight;')) 'PR-2 R26-F1: the strike prediction projects the shift and the full final endpoint through the installed read-only placement helper'
+$passedPlaneBeforeRadial = ';call Move;ldarg.0;call get_transform;callvirt get_position;call To2D;stloc.s 14;ldarg.0;ldloc.s 5;call set_MoveDirection;ldarg.0;callvirt get_Path;ldfld vectorPath;ldarg.0;ldfld m_NextPointIndex;ldc.i4.1;sub;callvirt get_Item;call To2D;stloc.s 15;ldarg.0;ldfld m_NextWaypoint;ldloc.s 15;call op_Subtraction;stloc.s 16;ldarg.0;ldfld m_NextWaypoint;ldarg.0;call get_transform;callvirt get_position;call To2D;call op_Subtraction;stloc.s 17;ldloc.s 6;ldc.r4 0.0001;ble.s;ldloc.s 16;ldloc.s 17;call Dot;ldc.r4 0;clt;'
+Check ($game.ManifestModule.ModuleVersionId.ToString() -ceq '07fa1e4d-8618-41b3-9b8d-faa17d3b26f7' -and
+    $moveText.Contains($passedPlaneBeforeRadial)) 'PR-2 R28-F5: installed TickMovement crosses the plane when Dot(cache - vectorPath[cursor-1].To2D, cache - post-shift transform.To2D) is negative, or the pre-shift distance at that cursor is at most 0.0001 m. The separate radial test also uses the post-shift planar position.'
 $setWaypoint = MemberAt 0x060018BA
 $setWaypointText = IlText $setWaypoint
 Check ($setWaypointText.Contains(';ldarg.0;ldarg.1;stfld m_NextPointIndex;ldarg.0;ldarg.0;callvirt get_Path;ldfld vectorPath;ldarg.1;callvirt get_Item;call To2D;stfld m_NextWaypoint;') -and

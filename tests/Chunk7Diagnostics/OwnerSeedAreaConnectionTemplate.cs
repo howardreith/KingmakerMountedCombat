@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Security.Cryptography;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Area;
@@ -29,7 +30,7 @@ namespace Kingmaker {
  class Game { public static Game Instance;public Player Player=new Player();public BlueprintArea CurrentlyLoadedArea;public GameModeType CurrentMode=GameModeType.Default; }
 }
 namespace KingmakerMountedCombat.Diagnostics {
- class Descriptor {public string Area=Chunk7OwnerSeedAreaEntry.SourceArea,GameId="campaign",GameName="Native",FileName="Manual_303_KMC_C7_SEED_WORLD.zks",Sha256=new string('5',64);}
+ class Descriptor {public string Area=Chunk7OwnerSeedAreaEntry.SourceArea,GameId="campaign",GameName="Native",FileName="Manual_303_KMC_C7_SEED_WORLD.zks",Sha256=new string('5',64),InternalName;public long Length;}
  class Target {public string Area=Chunk7OwnerSeedAreaEntry.DestinationArea,EnterPoint=Chunk7OwnerSeedAreaEntry.Entry,AutoSaveMode="AfterEntry";}
  static class Chunk7OwnerSeedManticoreEntry { public const string SourceArea = Chunk7OwnerSeedAreaEntry.SourceArea; }
  class Selection {
@@ -176,6 +177,96 @@ namespace KingmakerMountedCombat.Diagnostics {
    return receipt;
   }
 
+  static JObject CombatCheckpoint(SourceFixture fixture, JObject wire, bool prior)
+  {
+   var receipt = Source(fixture, prior);
+   var request = fixture.request;
+   var input = request.PersistenceLoad;
+   var selection = fixture.selection;
+   selection.Case = "owner-seed-checkpoint-load";
+   selection.CheckpointSourceRunId = "selected-combat-checkpoint";
+   request.PersistenceCase = "multi-tb-debt-manual";
+   input.InternalName = "KMC_C7_SEED_CHECKPOINT";
+   input.FileName = "Manual_304_KMC_C7_SEED_CHECKPOINT.zks";
+   input.Sha256 = new string('6', 64);
+   input.Length = 10123;
+   input.GameId = (string)wire["CampaignId"];
+   input.Area = (string)wire["AreaId"];
+   receipt["runId"] = selection.CheckpointSourceRunId;
+   receipt["evidenceKind"] = "chunk7-persistence-evidence";
+   receipt["observations"] = new JObject
+   {
+    ["checkpoint"] = request.PersistenceCase, ["cold"] = false, ["processId"] = 4242,
+    ["inheritedManualSha256"] = selection.SourceArchiveSha256, ["nativeSchema"] = wire["SchemaVersion"],
+    ["nativeWrite"] = new JObject {
+     ["nativeName"] = input.InternalName, ["nativeType"] = "Manual", ["path"] = input.FileName,
+     ["sha256"] = input.Sha256, ["length"] = input.Length, ["sourceSchema"] = wire["SchemaVersion"], ["archive"] = wire
+    }
+   };
+   return receipt;
+  }
+
+  static string StageCombatCheckpoint(SourceFixture fixture, JObject receipt, string output, string suffix)
+  {
+   var path = Path.Combine(output, "combat-checkpoint-" + suffix + ".json");
+   var bytes = new System.Text.UTF8Encoding(false, true).GetBytes(receipt.ToString(Newtonsoft.Json.Formatting.None));
+   File.WriteAllBytes(path, bytes);
+   using (var hash = SHA256.Create())
+    fixture.selection.CheckpointSourceArtifactSha256 = BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+   return path;
+  }
+
+  static void CombatCheckpointIntake(string fixturePath, string output)
+  {
+   var document = JObject.Parse(File.ReadAllText(fixturePath));
+   var wire = (JObject)document["fixtures"].Single(row => (string)row["name"] == "persistence-load-multi-tb-debt-manual")["artifact"]["observations"]["loadedArchive"];
+   wire["Combat"]["Allocations"][0]["Movement"]["MetresStepped"] = 0.375f;
+   var previous = MountedArchiveCodec.Decode(wire.ToString(Newtonsoft.Json.Formatting.None));
+   var actor = (string)wire["Combat"]["Allocations"][0]["ActorId"];
+   var current = JObject.Parse(MountedArchiveCodec.Encode(previous.Data));
+   foreach (var prior in new[] { true, false })
+   {
+    Check("actual combat cold source reads pinned writer " + (prior ? 3 : 4) + " into restored writer 4", () =>
+    {
+     var candidate = new SourceFixture();
+     var archive = prior ? wire : current;
+     var read = MountedArchiveCodec.Decode(archive.ToString(Newtonsoft.Json.Formatting.None));
+     var receipt = CombatCheckpoint(candidate, archive, prior);
+     var path = StageCombatCheckpoint(candidate, receipt, output, prior ? "writer3" : "writer4");
+     var proof = SourceFixture.ReadCombatCheckpointProducer(path, candidate.request, read, 5252);
+     var row = read.Data.Combat.Allocations.Single(value => value.ActorId == actor);
+     var pair = read.Data.Pairs[0];
+     True((int)proof["writer"] == (prior ? 3 : 4) && read.Data.SchemaVersion == 4 &&
+      row.Movement.MetresStepped == 0.375f && row.StepTravelled == 0.375f && !string.IsNullOrEmpty(row.GrantId) &&
+      row.GrantId == (string)wire["Combat"]["Allocations"][0]["GrantId"] &&
+      pair.PairId == (string)wire["Pairs"][0]["PairId"] && pair.Generation == (long)wire["Pairs"][0]["Generation"] &&
+      (string)proof["artifactSha256"] == candidate.selection.CheckpointSourceArtifactSha256 &&
+      (string)proof["archiveSha256"] != candidate.selection.SourceArchiveSha256,
+      "checkpoint source, restored owner or migration balances changed");
+     Console.WriteLine("COMBAT CHECKPOINT source=" + (int)proof["writer"] + " restored=" + read.Data.SchemaVersion +
+      " actor=" + actor + " owner=" + pair.PairId + ":" + pair.Generation + " grant=" + row.GrantId + " nativeStep=" + row.Movement.MetresStepped +
+      " physicalStep=" + row.StepTravelled);
+    });
+   }
+   Check("actual combat cold source refuses wrong receipt bytes, on-wire version, graph and same-candidate earlier writer", () =>
+   {
+    var fixture = new SourceFixture();
+    var receipt = CombatCheckpoint(fixture, wire, true);
+    var path = StageCombatCheckpoint(fixture, receipt, output, "wrong-pin");
+    File.AppendAllText(path, " ");
+    Refuse(() => SourceFixture.ReadCombatCheckpointProducer(path, fixture.request, previous, 5252));
+    path = StageCombatCheckpoint(fixture, receipt, output, "wrong-source");
+    var read4 = MountedArchiveCodec.Decode(current.ToString(Newtonsoft.Json.Formatting.None));
+    Refuse(() => SourceFixture.ReadCombatCheckpointProducer(path, fixture.request, read4, 5252));
+    var wrong = CombatCheckpoint(fixture, wire, true);
+    wrong["observations"]["nativeWrite"]["archive"]["Combat"]["Allocations"][0]["Movement"]["MetresStepped"] = 0.5f;
+    path = StageCombatCheckpoint(fixture, wrong, output, "wrong-balance");
+    Refuse(() => SourceFixture.ReadCombatCheckpointProducer(path, fixture.request, previous, 5252));
+    path = StageCombatCheckpoint(fixture, CombatCheckpoint(fixture, wire, false), output, "wrong-candidate");
+    Refuse(() => SourceFixture.ReadCombatCheckpointProducer(path, fixture.request, previous, 5252));
+   });
+  }
+
   static JObject FourthHorse(SourceFixture fixture)
   {
    var input = fixture.request.PersistenceLoad;
@@ -215,7 +306,8 @@ namespace KingmakerMountedCombat.Diagnostics {
 
   static JObject Source(SourceFixture f,bool prior=false){var r=f.request;var s=f.selection;return new JObject{["scenario"]=Selection.Scenario,["evidenceKind"]=Chunk7WorldScenarioEngine.EvidenceKind,["runId"]=s.SourceRunId,["status"]="PASS",["errors"]=new JArray(),["commit"]=prior?new string('f',40):r.Commit,["dllSha256"]=prior?new string('f',64):r.DllSha256,["dllMvid"]=prior?"ffffffff-ffff-4fff-8fff-ffffffffffff":r.DllMvid,["observations"]=new JObject{["nativeWrite"]=new JObject{["sourceSchema"]=prior?3:4,["archive"]=Archive(f,prior?3:4,true),["sha256"]=s.SourceArchiveSha256,["fileName"]="Manual_303_KMC_C7_SEED_WORLD.zks",["nativeName"]=Selection.OwnerSeedManualName,["nativeType"]="Manual",["gameId"]=r.PersistenceLoad.GameId,["gameName"]=r.PersistenceLoad.GameName,["area"]=Chunk7OwnerSeedAreaEntry.SourceArea},["ownerSeedManual"]=new JObject{["contract"]=Chunk7WorldScenarioEngine.OwnerSeedManualReceiptContract,["ancestry"]="owner-seed-derived",["disclosedAssistance"]=true,["acquisitionProof"]=false,["levelUpSave"]=false,["seedId"]=s.SeedId,["seedSha256"]=s.SeedSha256,["seedCopyUnchanged"]=true,["boundary"]=new JObject(),["processId"]=4242,["fieldWorld"]=new JObject{["gameId"]=r.PersistenceLoad.GameId,["area"]=Chunk7OwnerSeedAreaEntry.SourceArea},["twoOwners"]=new JArray(new JObject{["actorId"]=s.RiderAId,["petId"]=s.MountAId},new JObject{["actorId"]=s.RiderBId,["petId"]=s.MountBId}),["arrangement"]=new JObject{["money"]=17},["arrangementAfterSave"]=new JObject{["money"]=17}}}};}
   static int Main(string[] args){
-   var managed = args.Single();
+   if (args.Length != 3) throw new ArgumentException("Expected managed, fixture and output paths.");
+   var managed = args[0];
    AppDomain.CurrentDomain.AssemblyResolve += (sender, request) =>
    {
     var name = new System.Reflection.AssemblyName(request.Name).Name;
@@ -316,6 +408,7 @@ namespace KingmakerMountedCombat.Diagnostics {
     wrongPin["observations"]["nativeWrite"]["sha256"] = new string('9', 64);
     Refuse(() => fixture.ReadManticore(wrongPin));
    });
+   CombatCheckpointIntake(args[1], args[2]);
    Console.WriteLine("OWNER SEED ACTUAL AREA CONNECTION PASS="+passed+" FAIL="+failed+"; actual gate, scope and source methods; native containers and dispatch are facades.");return failed==0?0:1;
   }
  }

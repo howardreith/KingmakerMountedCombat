@@ -505,6 +505,33 @@ function Assert-KmcChunk7CombatRestorationProbe($Probe,$Archive,$Request) {
     foreach($kind in @('shared-world-restored','all-owner-presentation-restored')){$row=@($Probe.events|Where-Object kind -CEQ $kind);if($row.Count-ne1){throw 'Immediate native all-owner restoration boundary missing or duplicated.'};Assert-KmcChunk7NativeWorldRestore $row[0].snapshot $Archive ($kind-ceq'all-owner-presentation-restored')}
     Assert-KmcChunk7CombatDebtBoundaryProbe $Request $Probe $Archive
 }
+function Assert-KmcChunk7CombatColdWriter($Request,$Observations,[bool]$Legacy){
+ $o=$Observations
+ Assert-KmcChunk7NativeCounters $o @('loadedSourceSchema')
+ $proof=$o.PSObject.Properties['checkpointProducer']
+ if($null-eq$proof){
+  # Retained same-writer observations and explicit legacy derivatives predate this receipt.
+  $writer=if($Legacy){2}else{[int]$o.nativeSchema}
+  Assert-KmcOrdinaryInteger $o.loadedSourceSchema $writer $writer
+  return
+ }
+ if($Legacy-or-not(Test-KmcChunk7MigratableCombatCheckpointLoad $Request)){throw 'Only regular owner-seed combat cold loads may report a checkpoint producer.'}
+ $p=$proof.Value;$s=$Request.ownedPairs
+ Assert-KmcExactProperties $p @('runId','artifactSha256','archiveSha256','writer','commit','dllSha256','dllMvid','processId') 'combat checkpoint producer'
+ Assert-KmcBootstrapInventoryString $p.runId $s.checkpointSourceRunId
+ Assert-KmcBootstrapInventoryString $p.artifactSha256 $s.checkpointSourceArtifactSha256
+ Assert-KmcBootstrapInventoryString $p.archiveSha256 $Request.persistenceLoad.sha256
+ if($p.commit-isnot[string]-or$p.commit-cnotmatch'^[a-f0-9]{40}$'-or$p.dllSha256-isnot[string]-or$p.dllSha256-cnotmatch'^[a-f0-9]{64}$'){throw 'Combat checkpoint producer candidate identity is invalid.'}
+ Assert-KmcOrdinaryGuid $p.dllMvid
+ Assert-KmcOrdinaryInteger $p.processId 1 ([int]::MaxValue)
+ if($p.processId-eq$o.processId){throw 'Combat checkpoint producer reused the cold process.'}
+ $writer=Assert-KmcChunk7WriterSchema $p.writer 'Combat checkpoint producer'
+ Assert-KmcOrdinaryInteger $o.loadedSourceSchema $writer $writer
+ $same=$p.commit-ceq$Request.commit-and$p.dllSha256-ceq$Request.dllSha256-and$p.dllMvid-ceq$Request.dllMvid
+ if($writer-ne$o.nativeSchema-and($same-or$writer-ne(Get-KmcChunk7PreviousWriterSchema)-or$o.nativeSchema-ne(Get-KmcChunk7CurrentWriterSchema))){
+  throw 'Combat checkpoint source writer differs from the exact candidate or supported previous-to-current conversion.'
+ }
+}
 function Assert-KmcChunk7CombatPersistenceObservation($Request,$Artifact) {
     $o=$Artifact.observations;Assert-KmcChunk7CombatDebtChecks $Request $o;$cold=(Get-KmcChunk7SelectedScenario $Request)-ceq'chunk7-persistence-load';$legacy=$Request.persistenceCase-ceq'legacy-mounted-pending-tb-manual';$control=$Request.persistenceCase-ceq'pending-schema3-control-manual'
     Assert-KmcChunk7NativeCounters $o @('nativeSchema','nativeCapacity','processId')
@@ -544,9 +571,9 @@ function Assert-KmcChunk7CombatPersistenceObservation($Request,$Artifact) {
     if($snapshot.Count-ne1-or$snapshot[0].actors.Count-ne4-or$snapshot[0].owners.Count-ne$archive.Participations.Count-or
        $snapshot[0].controls.ManagedHotbarSlotCount-ne$archive.Slots.Count-or$snapshot[0].controls.DuplicateFactCount-ne0-or$snapshot[0].controls.SerializationSuspended-ne$false){throw 'Native archive boundary omitted actor, ownership or exact controls.'}
     if($cold) {
-        Assert-KmcChunk7NativeCounters $o @('loadedSourceSchema')
+        Assert-KmcChunk7CombatColdWriter $Request $o $legacy
         if((ConvertTo-KmcChunk7Canonical $o.loadedDescriptor)-cne(ConvertTo-KmcChunk7Canonical $Request.persistenceLoad)-or
-           $o.loadedSourceSchema-ne$(if($legacy){2}else{[int]$o.nativeSchema})-or@($o.inputs).Count-ne0-or$snapshot[0].semanticRestores-ne$archive.Combat.Actors.Count-or
+           @($o.inputs).Count-ne0-or$snapshot[0].semanticRestores-ne$archive.Combat.Actors.Count-or
            $snapshot[0].nativePostLoads-ne$archive.Combat.Actors.Count-or$snapshot[0].presentationRestores-ne$archive.Pairs.Count-or$snapshot[0].snapshots-ne0-or
            $snapshot[0].nativeCastRequests-ne0-or$snapshot[0].archivePhase-cne'all-pair-presentation-restored'){throw 'Cold native combat substituted a source, dropped PostLoads or replayed commands.'}
         Assert-KmcChunk7CombatRestorationProbe $o.coldRestoration $archive $Request
@@ -555,6 +582,7 @@ function Assert-KmcChunk7CombatPersistenceObservation($Request,$Artifact) {
         $binding=$continuation.driver.coldBinding
         if($binding.label-cne'read-only-cold-bind'-or@($binding.nativeActors).Count-ne4){throw 'Cold continuation omitted its read-only native fixture binding.'}
     } else {
+        if($null-ne$o.PSObject.Properties['checkpointProducer']){throw 'Native combat output cannot claim a cold checkpoint producer.'}
         Assert-KmcChunk7NativeCounters $o.nativeWrite @('snapshotCount','sourceSchema')
         Assert-KmcChunk7NativeCounters $o.saveRequested @('snapshotCount')
         if($o.nativeWrite.nativeType-cne'Manual'-or$o.saveRequested.nativeType-cne'Manual'-or$o.nativeWrite.operation-cne'None'-or

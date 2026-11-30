@@ -1820,8 +1820,11 @@ function New-KmcOwnerSeedCheckpointLoadFixture([string]$Checkpoint='multi-explor
 # The checkpoint producer receipt fields the runner compares; derived from the consumer fixture.
 function New-KmcOwnerSeedCheckpointProducer($Cold){
  $r=$Cold.request;$o=$Cold.artifact.observations;$s=$r.ownedPairs;$a=$o.loadedArchive
- [pscustomobject][ordered]@{runId=$s.checkpointSourceRunId;status='PASS';observations=[pscustomobject][ordered]@{checkpoint=$r.persistenceCase;cold=$false;processId=4343
-  nativeWrite=[pscustomobject][ordered]@{sha256=$r.persistenceLoad.sha256;length=$r.persistenceLoad.length;archive=(Copy-Value $a)}
+ $write=[pscustomobject][ordered]@{sha256=$r.persistenceLoad.sha256;length=$r.persistenceLoad.length;archive=(Copy-Value $a)}
+ if(Test-KmcChunk7OwnerSeedCombatCheckpoint $r.persistenceCase){$write|Add-Member sourceSchema $o.nativeSchema}
+ [pscustomobject][ordered]@{runId=$s.checkpointSourceRunId;status='PASS';commit=$r.commit;dllSha256=$r.dllSha256;dllMvid=$r.dllMvid;
+ observations=[pscustomobject][ordered]@{checkpoint=$r.persistenceCase;cold=$false;processId=4343;nativeSchema=$o.nativeSchema
+  nativeWrite=$write
   ownerSeedCheckpointSource=[pscustomobject][ordered]@{manualProducerRunId=$s.sourceRunId;manualProducerArtifactSha256=$s.sourceArtifactSha256;manualSha256=$s.sourceArchiveSha256;seedId=$s.seedId;seedSha256=$s.seedSha256}
   mountedStart=[pscustomobject][ordered]@{owners=@($a.Pairs|ForEach-Object{[pscustomobject][ordered]@{ownerId=(ConvertTo-KmcChunk7PairIdN $_.PairId);generation=$_.Generation;riderId=$_.Rider.Id;mountId=$_.Mount.Id}});slots=@($a.Slots|ForEach-Object{[pscustomobject][ordered]@{actorId=$_.ActorId;index=$_.Index;kind=$_.Kind}})}
   inheritedCleanup=(Copy-Value $o.inheritedFixture)}}

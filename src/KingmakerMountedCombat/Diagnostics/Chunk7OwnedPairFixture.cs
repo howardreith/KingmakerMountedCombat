@@ -430,6 +430,70 @@ namespace KingmakerMountedCombat.Diagnostics
                 : null;
         }
 
+        internal static JObject ReadCombatCheckpointProducer(string path, RuntimeRequest request,
+            MountedArchiveReadResult read, int processId)
+        {
+            var file = new FileInfo(path);
+            Require(file.Exists && file.Length > 0 && file.Length <= 16 * 1024 * 1024 &&
+                (file.Attributes & FileAttributes.ReparsePoint) == 0, "The staged combat checkpoint producer receipt is unavailable.");
+            byte[] bytes;
+            using (var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Require(stream.Length == file.Length, "Staged combat checkpoint producer length changed.");
+                using (var reader = new BinaryReader(stream)) bytes = reader.ReadBytes((int)file.Length);
+            }
+            using (var sha = SHA256.Create())
+                Require(bytes.LongLength == file.Length &&
+                    BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant() ==
+                        request.OwnedPairs.CheckpointSourceArtifactSha256, "The staged combat checkpoint producer pin changed.");
+            // The producer receipt is normally UTF-8 without a BOM; accept the standard UTF-8 BOM
+            // only after the bytes, including the BOM if present, match the selected receipt hash.
+            string json;
+            using (var reader = new StreamReader(new MemoryStream(bytes), new System.Text.UTF8Encoding(false, true)))
+                json = reader.ReadToEnd();
+            return ValidateCombatCheckpointProducer(JObject.Parse(json), request, read, processId);
+        }
+
+        private static JObject ValidateCombatCheckpointProducer(JObject artifact, RuntimeRequest request,
+            MountedArchiveReadResult read, int processId)
+        {
+            var selection = request.OwnedPairs;
+            var input = request.PersistenceLoad;
+            var source = artifact?["observations"] as JObject;
+            var write = source?["nativeWrite"] as JObject;
+            var commit = (string)artifact?["commit"];
+            var dll = (string)artifact?["dllSha256"];
+            var mvid = (string)artifact?["dllMvid"];
+            var sameCandidate = commit == request.Commit && dll == request.DllSha256 && mvid == request.DllMvid;
+            var writer = ProducerWriterSchema(write?["sourceSchema"], sameCandidate, source?["nativeSchema"]);
+            Require(selection?.IsOwnerSeedCheckpointLoad == true && input != null &&
+                (string)artifact?["scenario"] == Chunk7OwnedPairsSelection.Scenario &&
+                (string)artifact?["evidenceKind"] == "chunk7-persistence-evidence" &&
+                (string)artifact?["runId"] == selection.CheckpointSourceRunId && (string)artifact?["status"] == "PASS" &&
+                artifact?["errors"] is JArray errors && errors.Count == 0 &&
+                System.Text.RegularExpressions.Regex.IsMatch(commit ?? "", "^[a-f0-9]{40}$") &&
+                System.Text.RegularExpressions.Regex.IsMatch(dll ?? "", "^[a-f0-9]{64}$") &&
+                Guid.TryParseExact(mvid, "D", out var id) && id != Guid.Empty &&
+                (string)source?["checkpoint"] == request.PersistenceCase && source?["cold"]?.Type == JTokenType.Boolean &&
+                !(bool)source["cold"] && source["processId"]?.Type == JTokenType.Integer &&
+                (int)source["processId"] > 0 && processId > 0 && (int)source["processId"] != processId &&
+                (string)source["inheritedManualSha256"] == selection.SourceArchiveSha256 &&
+                write != null && (string)write["sha256"] == input.Sha256 && write["length"]?.Type == JTokenType.Integer &&
+                (long?)write["length"] == input.Length &&
+                input.Length > 0 && (string)write["nativeType"] == "Manual" && (string)write["nativeName"] == input.InternalName &&
+                Path.GetFileName((string)write["path"]) == input.FileName &&
+                source["nativeSchema"] != null && writer > 0 && read.Kind == MountedSaveReadKind.Current &&
+                read.SourceSchema == writer && read.Data?.SchemaVersion == MountedArchiveData.Schema &&
+                read.Data.CampaignId == input.GameId && read.Data.AreaId == input.Area && read.Data.Combat != null &&
+                JToken.DeepEquals(NormalizeProducerArchive(write["archive"] as JObject, writer),
+                    JObject.Parse(MountedArchiveCodec.Encode(read.Data))),
+                "Cold combat differs from the exact pinned checkpoint producer, its writer or its normalized graph.");
+            return new JObject { ["runId"] = selection.CheckpointSourceRunId,
+                ["artifactSha256"] = selection.CheckpointSourceArtifactSha256, ["archiveSha256"] = input.Sha256,
+                ["writer"] = writer, ["commit"] = commit, ["dllSha256"] = dll, ["dllMvid"] = mvid,
+                ["processId"] = source["processId"] };
+        }
+
         private void ReadManticoreManualSource(JObject artifact)
         {
             var input = request.PersistenceLoad;

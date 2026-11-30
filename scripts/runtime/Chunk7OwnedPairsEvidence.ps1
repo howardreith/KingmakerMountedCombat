@@ -1452,6 +1452,16 @@ function Assert-KmcChunk7OwnerSeedCandidates($Request,$Candidates){
  if($same-and$c.manualSchema-ne$c.currentWriterSchema){throw 'One candidate recorded two writer schemas.'}
  Assert-KmcBootstrapInventoryString $c.producer.runId $s.sourceRunId;Assert-KmcBootstrapInventoryString $c.consumerRunId $s.checkpointSourceRunId;Assert-KmcBootstrapInventoryString $c.consumerArtifactSha256 $s.checkpointSourceArtifactSha256
 }
+# The selected checkpoint is a different native write from the inherited Manual.
+function Get-KmcChunk7CheckpointProducerWriter($Observations,[string]$Checkpoint){
+ $writer=Assert-KmcChunk7WriterSchema $Observations.nativeSchema 'Selected checkpoint producer writer'
+ $declared=$Observations.nativeWrite.PSObject.Properties['sourceSchema']
+ if((Test-KmcChunk7OwnerSeedCombatCheckpoint $Checkpoint)-or$null-ne$declared){Assert-KmcOrdinaryInteger $Observations.nativeWrite.sourceSchema $writer $writer}
+ return $writer
+}
+function Test-KmcChunk7MigratableCombatCheckpointLoad($Request){
+ (Test-KmcChunk7OwnedPairsSeedCheckpointLoad $Request)-and$Request.persistenceCase-cin@('multi-rt-debt-manual','multi-tb-debt-manual','zero-mounted-tb-retained-manual')
+}
 # Runner post-run comparison of the checkpoint consumer with its producer's OWN recorded read-back
 # (never the Manual boundary): the exact written graph, owners, generations and slots, another process.
 function Assert-KmcChunk7OwnerSeedCheckpointColdSource($Request,$ProducerArtifact,$ColdArtifact){
@@ -1482,7 +1492,20 @@ function Assert-KmcChunk7OwnerSeedCheckpointColdSource($Request,$ProducerArtifac
   if((ConvertTo-KmcChunk7Canonical $legacyImported)-cne(ConvertTo-KmcChunk7Canonical $c.loadedArchive)){throw 'Native schema2 migration changed more than deterministic historical owner custody.'}
  }else{Assert-KmcBootstrapInventoryString $p.nativeWrite.sha256 $Request.persistenceLoad.sha256;Assert-KmcOrdinaryInteger $p.nativeWrite.length $Request.persistenceLoad.length $Request.persistenceLoad.length}
  Assert-KmcOrdinaryInteger $p.processId 1 ([int]::MaxValue);Assert-KmcOrdinaryInteger $c.processId 1 ([int]::MaxValue);if($p.processId-eq$c.processId){throw 'Owner-seed checkpoint cold proof did not run in a process separate from its producer.'}
- if(-not$legacy-and(ConvertTo-KmcChunk7Canonical $p.nativeWrite.archive)-cne(ConvertTo-KmcChunk7Canonical $c.loadedArchive)){throw 'Cold process did not restore the exact checkpoint producer read-back graph.'}
+ if($control-and(ConvertTo-KmcChunk7Canonical $p.nativeWrite.archive)-cne(ConvertTo-KmcChunk7Canonical $c.loadedArchive)){throw 'Cold process did not restore the exact schema-3 control read-back graph.'}
+ if(-not$pendingOnly){
+  $writer=Get-KmcChunk7CheckpointProducerWriter $p $Request.persistenceCase
+  Assert-KmcChunk7RestoredProducerArchive $Request $ProducerArtifact $p.nativeWrite.archive $writer $c.loadedArchive $c.nativeSchema 'Owner-seed checkpoint cold load'
+  if(Test-KmcChunk7MigratableCombatCheckpointLoad $Request){
+   Assert-KmcOrdinaryInteger $c.loadedSourceSchema $writer $writer
+   $proof=$c.PSObject.Properties['checkpointProducer']
+   if($null-ne$proof){
+    Assert-KmcChunk7CombatColdWriter $Request $c $false
+    foreach($key in @('commit','dllSha256','dllMvid')){Assert-KmcBootstrapInventoryString $proof.Value.$key $ProducerArtifact.$key}
+    Assert-KmcOrdinaryInteger $proof.Value.processId $p.processId $p.processId
+   }elseif($writer-ne$c.nativeSchema){throw 'Historical combat cold load lacks its selected checkpoint producer proof.'}
+  }
+ }
  $combat=Test-KmcChunk7OwnerSeedCombatCheckpoint $Request.persistenceCase;$zero=$Request.persistenceCase-ceq'zero-mounted-tb-retained-manual'
  $legacy=$Request.persistenceCase-ceq'legacy-mounted-pending-tb-manual'
  if($pendingOnly){Assert-KmcChunk7OwnerSeedCheckpointPreparation $Request $p (Get-KmcChunk7PersistenceSourceCase $Request.persistenceCase);Assert-KmcChunk7CombatArchive $c.loadedArchive $Request}

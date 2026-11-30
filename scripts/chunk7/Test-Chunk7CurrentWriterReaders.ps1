@@ -143,6 +143,107 @@ Reject 'legacy-mounted-pending-tb-manual: schema-2 migration with an invented in
 Reject 'legacy-mounted-pending-tb-manual: producer write labelled schema 3 under a schema-4 producer' {New-Schema2Parent $true} {param($x)$x.producer.observations.nativeWrite.sourceSchema=3;Invoke-Schema2Parent $x}
 Reject 'legacy-mounted-pending-tb-manual: schema-4 resave labelled schema 3' {New-Schema2Parent $true} {param($x)$x.cold.artifact.observations.nativeWrite.sourceSchema=3;Invoke-Schema2Parent $x}
 
+# Exact selected regular checkpoint, its ZIP member, the actual cold dispatcher and post-run
+# reader. The ancestor Manual remains a separate pin and is never read to choose this writer.
+function New-SelectedCheckpointPair([string]$Case,[bool]$Previous){
+ $combat=$Case-ceq'multi-tb-debt-manual'
+ $cold=if($combat){New-KmcOwnerSeedCombatCheckpointLoadFixture $Case}else{New-KmcOwnerSeedCheckpointLoadFixture $Case}
+ $reader=$cold.artifact.observations
+ $request=$cold.request
+ if($combat){
+  # Record a real previous-format balance on the chosen actual actor allocation.
+  $allocation=$reader.loadedArchive.Combat.Allocations[0];$allocation.Movement.MetresStepped=0.375
+  $restored=@($reader.coldRestoration.events|Where-Object{$null-ne$_.PSObject.Properties['snapshot']})
+  foreach($event in $restored){
+   $snapshot=@($event.snapshot.combat.Allocations|Where-Object ActorId -CEQ $allocation.ActorId)
+   if($snapshot.Count-ne1){throw 'Fixture lacks its restored allocation.'}
+   $snapshot[0].Movement.MetresStepped=0.375
+  }
+ }
+ $producer=if($combat){New-KmcOwnerSeedCombatCheckpointProducer $cold}else{New-KmcOwnerSeedCheckpointProducer $cold}
+ if($Previous){
+  $producer.commit='f'*40;$producer.dllSha256='f'*64;$producer.dllMvid='ffffffff-ffff-4fff-8fff-ffffffffffff'
+ }
+ $reader.loadedArchive=ConvertTo-CurrentWriterArchive $reader.loadedArchive
+ $reader.nativeSchema=$archiveSchema
+ $p=$producer.observations;$w=$p.nativeWrite
+ if(-not$Previous){
+  $p.nativeSchema=$archiveSchema;$w.archive=Copy-Graph $reader.loadedArchive
+  if($combat){$w.sourceSchema=$archiveSchema}
+ }
+ $root=Join-Path (Join-Path $repo 'obj') ('checkpoint-cross-writer-'+[Guid]::NewGuid().ToString('N'))
+ [void][IO.Directory]::CreateDirectory($root)
+ $path=Join-Path $root $request.persistenceLoad.fileName
+ Add-Type -AssemblyName System.IO.Compression
+ $stream=[IO.File]::Open($path,[IO.FileMode]::CreateNew);$zip=$null
+ try{
+  $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create,$false)
+  $entry=[IO.StreamWriter]::new($zip.CreateEntry('kmc-mounted-state').Open(),[Text.UTF8Encoding]::new($false))
+  try{$entry.Write((ConvertTo-Json -InputObject $w.archive -Depth 90 -Compress))}finally{$entry.Dispose()}
+ }finally{if($zip){$zip.Dispose()};$stream.Dispose()}
+ $w|Add-Member path $path -Force
+ $w.sha256=Get-KmcSha256 $path;$w.length=(Get-Item -LiteralPath $path).Length
+ $request.persistenceLoad.sha256=$w.sha256;$request.persistenceLoad.length=[long]$w.length
+ $reader.loadedDescriptor=Copy-Graph $request.persistenceLoad
+ if($combat){
+  $reader.loadedSourceSchema=$p.nativeSchema
+  $reader|Add-Member checkpointProducer ([pscustomobject][ordered]@{runId=$producer.runId;artifactSha256=$request.ownedPairs.checkpointSourceArtifactSha256;archiveSha256=$w.sha256;writer=$p.nativeSchema;commit=$producer.commit;dllSha256=$producer.dllSha256;dllMvid=$producer.dllMvid;processId=$p.processId})
+ }
+ [pscustomobject]@{cold=$cold;producer=$producer}
+}
+function Read-SelectedCheckpointPair($Pair){
+ $cold=$Pair.cold
+ Assert-KmcChunk7SelectedCheckpointArchive $Pair.producer.observations $cold.request.persistenceCase
+ Assert-KmcChunk7PersistenceObservation $cold.request $cold.artifact 'PASS'
+ Assert-KmcChunk7OwnerSeedCheckpointColdSource $cold.request $Pair.producer $cold.artifact
+}
+foreach($case in @('multi-exploration-quick','multi-tb-debt-manual')){
+ foreach($previous in @($true,$false)){
+  Check ($case+': selected checkpoint producer + actual codec and post-run comparison, source '+$(if($previous){3}else{4})+' to restored 4') {
+   $x=New-SelectedCheckpointPair $case $previous
+   Read-SelectedCheckpointPair $x
+   if($case-ceq'multi-tb-debt-manual'){
+    $o=$x.cold.artifact.observations;$id=$o.loadedArchive.Combat.Allocations[0].ActorId
+    $row=@($o.loadedArchive.StepTravel|Where-Object ActorId -CEQ $id)
+    if($row.Count-ne1-or$row[0].MetresStepTravelled-ne0.375-or$o.loadedArchive.Combat.Allocations[0].Movement.MetresStepped-ne0.375){throw 'The codec did not carry the exact native and migrated step values.'}
+    $grant=$o.loadedArchive.Combat.Allocations[0].GrantId
+    $pair=$o.loadedArchive.Pairs[0]
+    if($grant-cne$x.producer.observations.nativeWrite.archive.Combat.Allocations[0].GrantId-or[string]::IsNullOrEmpty($grant)){throw 'The codec changed the movement grant.'}
+    Write-Output ("COMBAT CHECKPOINT source="+$o.loadedSourceSchema+" restored="+$o.loadedArchive.SchemaVersion+" actor="+$id+
+      " owner="+$pair.PairId+":"+$pair.Generation+" grant="+$grant+" nativeStep=0.375 physicalStep=0.375")
+   }
+  }
+ }
+}
+$checkpointFaults=[ordered]@{
+ 'changed generation after restore'={param($x)$x.cold.artifact.observations.loadedArchive.Pairs[0].Generation++}
+ 'changed slot after restore'={param($x)$x.cold.artifact.observations.loadedArchive.Slots[0].Index++}
+ 'changed archive pin'={param($x)$x.producer.observations.nativeWrite.sha256='9'*64}
+ 'wrong producer writer despite exact bytes'={param($x)$x.producer.observations.nativeSchema=4}
+}
+foreach($name in $checkpointFaults.Keys){
+ $mutate=$checkpointFaults[$name]
+ Reject ('selected Quick: '+$name) {New-SelectedCheckpointPair 'multi-exploration-quick' $true} {
+  param($x)
+  &$mutate $x
+  if($name-clike 'changed * after restore'){
+   $cold=$x.cold
+   Assert-KmcChunk7OwnerSeedCheckpointColdSource $cold.request $x.producer $cold.artifact
+  }else{Read-SelectedCheckpointPair $x}
+ }
+}
+$combatFaults=[ordered]@{
+ 'loaded source disagrees with pinned producer'={param($x)$x.cold.artifact.observations.loadedSourceSchema=4}
+ 'proof declares another candidate'={param($x)$x.cold.artifact.observations.checkpointProducer.commit='8'*40}
+ 'same-candidate earlier writer'={param($x)foreach($key in @('commit','dllSha256','dllMvid')){$x.producer.$key=$x.cold.request.$key;$x.cold.artifact.observations.checkpointProducer.$key=$x.cold.request.$key}}
+ 'producer proof missing for conversion'={param($x)$x.cold.artifact.observations.PSObject.Properties.Remove('checkpointProducer')}
+ 'changed migrated physical step balance'={param($x)$x.cold.artifact.observations.loadedArchive.StepTravel[0].MetresStepTravelled+=0.1}
+}
+foreach($name in $combatFaults.Keys){
+ $mutate=$combatFaults[$name]
+ Reject ('selected combat Manual: '+$name) {New-SelectedCheckpointPair 'multi-tb-debt-manual' $true} {param($x)&$mutate $x;Read-SelectedCheckpointPair $x}
+}
+
 # --- (3) Protected ordinary (Working) and inherited (owned) current output through the dispatcher. ---
 function New-OrdinaryFixtures{
  # The ordinary reader test's own synthetic fixture statements (Test-Chunk7PersistenceEvidence.ps1), without its checks.

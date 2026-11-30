@@ -413,11 +413,14 @@ namespace KingmakerMountedCombat.Integration
         // installed physical placement of each hypothetical sample, with the live current pose kept exact.
         private static Func<Vector3, Vector3, Vector3, bool> GroundedRouteAdmission(UnitEntityData mount, MountedPairSingleAttack probe)
         {
-            var origin = mount.Position;
             var flyHeight = mount.FlyHeight;
             return (point, from, to) =>
             {
-                var settled = SameWaypoint(point, origin) ? origin : Kingmaker.View.UnitMovementAgentBase.Move(point, Vector3.zero, flyHeight);
+                // Walk and the disc's start check signal zero progress with a zero-length segment.
+                // A later visit to the same coordinates still has a travel heading and grounds normally.
+                if (from.x == to.x && from.z == to.z)
+                    return probe.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted;
+                var settled = Kingmaker.View.UnitMovementAgentBase.Move(point, Vector3.zero, flyHeight);
                 return probe.EvaluateNativeAdmissionAtMountPosition(settled, to - from) == MountedPairNativeAdmissionState.Admitted;
             };
         }
@@ -766,17 +769,10 @@ namespace KingmakerMountedCombat.Integration
         // R12-F2 (round 15): the interior-stop search never coarsens below this many candidates per tick (1 mm of shift is finer for any real tick).
         internal const int InteriorStopCandidatesPerTick = 4096;
 
-        // PR #70 R8-F1 (rounds 9-11): the route the agent will execute from its live position (its own path from its cursor) and the strike's
-        // admission wherever native proximity can finish the carrier: the proven arrival disc around the destination under the destination
-        // segment's heading (DiscAdmits) and every position of the remaining route inside the FULL arrival radius, each with its own segment
-        // heading (RouteInsideDiscAdmits, the click's 1 mm sampling). Round 11: both are evaluated on the revalidated untruncated native route
-        // (nativeRoute, destinationMetres: the points and arc length the click and the carrier's revalidation chose the destination on), so the
-        // samples are those that proved the route and only a change of the live state (target, sight) can change the verdict; the part the mount
-        // already travelled (before its projection on the segment toward the agent's cursor) is skipped, and its current pose is checked when it
-        // already stands inside the disc. The agent's path must be that route truncated at the destination. Route is [current position,
-        // remaining points]; RouteMetres its length; RouteProven only when every check admits the strike.
+        // Keep the carrier's full endpoint and source samples. The imminent live leg comes
+        // from the current mount position and the waypoint cached by the agent at its cursor.
         internal static Result EvaluateRemainingRoute(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, IList<Vector3> agentPath, int cursor,
-            float arrivalRadius, IList<Vector3> nativeRoute, float destinationMetres)
+            float arrivalRadius, IList<Vector3> nativeRoute, float destinationMetres, Vector2 cachedWaypoint)
         {
             var result = new Result();
             if (rider?.View == null || mount?.View == null || target?.View == null || agentPath == null) { result.Detail = "unavailable"; return result; }
@@ -784,67 +780,58 @@ namespace KingmakerMountedCombat.Integration
             probe.Init(rider);
             result.Plan = PlanIdentity.Of(probe);
             result.PairRadius = probe.PairApproachRadius;
-            if (nativeRoute == null || nativeRoute.Count < 2 || float.IsNaN(destinationMetres) || !(arrivalRadius > 0f)) { result.Detail = "no-revalidated-route"; return result; }
-            Vector3 destinationFrom, destinationTo;
-            List<Vector3> truncated;
-            var centre = PointAt(nativeRoute, destinationMetres, out destinationFrom, out destinationTo, out truncated);
+            if (nativeRoute == null || nativeRoute.Count < 2 || float.IsNaN(destinationMetres) || !(arrivalRadius > 0f) ||
+                cursor < 1 || cursor >= agentPath.Count) { result.Detail = "no-revalidated-route"; return result; }
+            var sourceEnds = new List<int>();
+            var centre = PointAt(nativeRoute, destinationMetres, out _, out _, out var truncated, sourceEnds);
             if (truncated == null || truncated.Count != agentPath.Count) { result.Detail = "agent-path-not-revalidated-route"; return result; }
             for (var i = 0; i < truncated.Count; i++)
                 if (GeometryUtils.MechanicsDistance(truncated[i], agentPath[i]) > WaypointPassedMetres) { result.Detail = "agent-path-not-revalidated-route"; return result; }
+
             var position = mount.Position;
-            var remaining = new List<Vector3> { position };
-            for (var i = Math.Max(0, cursor); i < agentPath.Count; i++)
-                remaining.Add(agentPath[i]);
-            var length = RouteLength(remaining);
-            if (!(length > 0f)) { result.Detail = "no-remaining-route"; return result; }
-            var admits = GroundedRouteAdmission(mount, probe);
-            // Round 14 (R11-F3): the mount executes the LIVE connecting leg [actual position -> the agent's cursor point] (the cursor point of the
-            // path truncated at the destination). There is no displacement tolerance. Only when the mount stands at the exact planned coordinates
-            // on the planned segment's start point is the live leg the planned segment itself (same points, same parameters): its established
-            // samples are then kept unchanged (R8-F1: the click and the revalidation sample exactly the same points, so a tightly placed destination
-            // whose disc begins at the opening's measured start is not refused by a float re-sampling). Any other position, however close, validates
-            // the live leg wherever it can enter the FULL arrival radius (LiveLegAdmits, round 15): the live chord is sampled by its own distance at
-            // the in-disc spacing with both ends, plus the live points projecting onto the established samples, all with the live heading; the arrival disc is taken
-            // under the live heading when the cursor point is the destination, and the established samples are kept from the cursor point on.
-            // The current pose is checked when the mount already stands inside the disc.
-            var liveEnd = agentPath[Math.Max(0, Math.Min(cursor, agentPath.Count - 1))];
+            var liveEnd = SteeringPoint(agentPath, cursor, cursor, cachedWaypoint);
             var liveMetres = GeometryUtils.MechanicsDistance(position, liveEnd);
-            var restFrom = 0d;
-            for (var i = 1; i <= cursor && i < nativeRoute.Count; i++) restFrom += GeometryUtils.MechanicsDistance(nativeRoute[i - 1], nativeRoute[i]);
-            var fromMetres = 0d;
-            for (var i = 1; i < cursor && i < nativeRoute.Count; i++) fromMetres += GeometryUtils.MechanicsDistance(nativeRoute[i - 1], nativeRoute[i]);
-            var plannedStart = cursor > 0 && cursor < nativeRoute.Count ? nativeRoute[cursor - 1] : agentPath[0];
-            // R14-F1 (round 15): the planned-leg shortcut needs BOTH live endpoints to be the planned leg's: the start bit for bit and the live end
-            // (the agent's cursor point) bit for bit the revalidated truncated route's point at that cursor (agentPath is admitted within 1 mm of it).
-            var plannedEnd = cursor >= 0 && cursor < truncated.Count ? truncated[cursor] : liveEnd;
-            var tailMatchesPlan = true;
-            for (var i = Math.Max(0, cursor); i < agentPath.Count; i++)
-                tailMatchesPlan &= SameWaypoint(agentPath[i], truncated[i]);
-            var onPlanned = cursor >= 0 && cursor < agentPath.Count &&
-                SameWaypoint(position, plannedStart) && SameWaypoint(liveEnd, plannedEnd) && tailMatchesPlan;
-            var destinationLeg = cursor >= agentPath.Count - 1;
-            var liveHeading = !onPlanned && destinationLeg && liveMetres > 0f;
+            var remaining = new List<Vector3> { position, liveEnd };
+            for (var i = cursor + 1; i < agentPath.Count; i++) remaining.Add(agentPath[i]);
             var last = agentPath[agentPath.Count - 1];
+            var onFinalLeg = cursor == agentPath.Count - 1;
+            // Native uses the cached goal for steering and snap tests. Its actual snap
+            // displacement to the full path endpoint also counts against the physical route.
+            var finalSettlement = onFinalLeg ? GeometryUtils.MechanicsDistance(liveEnd, last) : 0f;
+            var length = RouteLength(remaining) + finalSettlement;
+            if (!(length > 0f)) { result.Detail = "no-remaining-route"; return result; }
+
+            var sourceCursor = sourceEnds[cursor];
+            var tailMatchesPlan = SameWaypoint(liveEnd, agentPath[cursor]);
+            for (var i = cursor; i < agentPath.Count; i++)
+                tailMatchesPlan &= SameWaypoint(agentPath[i], truncated[i]);
+            var onPlanned = tailMatchesPlan && SameWaypoint(position, truncated[cursor - 1]);
+            var liveHeading = onFinalLeg && liveMetres > 0f;
             var discCentre = new Vector3(centre.x, last.y, centre.z);
-            var discFrom = liveHeading ? position : tailMatchesPlan ? destinationFrom : agentPath[agentPath.Count - 2];
-            var discTo = liveHeading ? liveEnd : tailMatchesPlan ? destinationTo : last;
-            var poseAdmitted = GeometryUtils.SqrMechanicsDistance(position, centre) > arrivalRadius * arrivalRadius || (onPlanned && fromMetres <= 0d) || admits(position, position, position);
-            bool admitted;
+            var discFrom = liveHeading ? position : onFinalLeg ? agentPath[cursor - 1] : remaining[remaining.Count - 2];
+            var discTo = liveHeading ? liveEnd : last;
+            var admits = GroundedRouteAdmission(mount, probe);
+            var poseAdmitted = GeometryUtils.SqrMechanicsDistance(position, centre) > arrivalRadius * arrivalRadius || admits(position, position, position);
             var liveDetail = "planned-identity";
-            if (onPlanned)
-                admitted = poseAdmitted && DiscAdmits(centre, arrivalRadius, destinationFrom, destinationTo, admits) &&
-                    RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, fromMetres);
-            else
-                admitted = poseAdmitted &&
-                    DiscAdmits(discCentre, arrivalRadius, discFrom, discTo, admits) &&
-                    LiveLegAdmits(nativeRoute, destinationMetres, cursor, position, liveEnd, centre, arrivalRadius, admits, out liveDetail) &&
-                    (tailMatchesPlan
-                        ? RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, Math.Max(restFrom, 1e-9d))
-                        : RouteInsideDiscAdmits(remaining, length, centre, arrivalRadius, admits, liveMetres));
-            result.Detail = "remaining-route(cursor=" + cursor + ";routeMetres=" + length.ToString("R") + ";end=" + centre + ";arrivalDisc=" + arrivalRadius.ToString("R") +
-                ";onPlannedSegment=" + onPlanned + ";fromMetres=" + fromMetres.ToString("R") + ";liveLegMetres=" + liveMetres.ToString("R") + ";liveLeg={" + liveDetail + "};restFromMetres=" + restFrom.ToString("R") +
-                ";destinationMetres=" + destinationMetres.ToString("R") + ";liveHeading=" + liveHeading + ";admitted=" + admitted + ")";
+            var admitted = poseAdmitted && DiscAdmits(discCentre, arrivalRadius, discFrom, discTo, admits);
+            if (admitted && onPlanned)
+                admitted = RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor,
+                    finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo);
+            else if (admitted)
+            {
+                admitted = LiveLegAdmits(nativeRoute, destinationMetres, sourceCursor, position, liveEnd, centre, arrivalRadius, admits, out liveDetail);
+                if (admitted && !onFinalLeg)
+                    admitted = tailMatchesPlan
+                        ? RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, firstSegment: sourceCursor + 1,
+                            finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: discFrom, finalTo: discTo)
+                        : RouteInsideDiscAdmits(remaining, length, centre, arrivalRadius, admits, firstSegment: 2);
+            }
+            result.Detail = "remaining-route(cursor=" + cursor + ";sourceCursor=" + sourceCursor + ";routeMetres=" + length.ToString("R") +
+                ";end=" + centre + ";arrivalDisc=" + arrivalRadius.ToString("R") + ";onPlannedSegment=" + onPlanned +
+                ";liveLegMetres=" + liveMetres.ToString("R") + ";liveLeg={" + liveDetail + "};destinationMetres=" + destinationMetres.ToString("R") +
+                ";liveHeading=" + liveHeading + ";admitted=" + admitted + ")";
             if (!admitted) return result;
+            if (finalSettlement > 0f) remaining.Add(last);
             result.Path = PathOutcome.Complete;
             result.Route = remaining;
             result.RouteMetres = length;
@@ -863,7 +850,7 @@ namespace KingmakerMountedCombat.Integration
         // nativeRoute[cursor], as RouteInsideDiscAdmits samples it), the live points projecting onto those samples are checked as well (retained
         // established samples). Every point is computed explicitly (position + u x leg), never with Vector3.Lerp (Unity clamps its parameter to
         // [0, 1]); every sample uses the live heading.
-        internal static bool LiveLegAdmits(IList<Vector3> nativeRoute, float destinationMetres, int cursor, Vector3 position, Vector3 liveEnd, Vector3 centre,
+        internal static bool LiveLegAdmits(IList<Vector3> nativeRoute, float destinationMetres, int sourceCursor, Vector3 position, Vector3 liveEnd, Vector3 centre,
             float radius, Func<Vector3, Vector3, Vector3, bool> admits, out string detail)
         {
             double ex = liveEnd.x - position.x, ey = liveEnd.y - position.y, ez = liveEnd.z - position.z;
@@ -873,7 +860,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 detail = "zero-planar-length";
                 return GeometryUtils.SqrMechanicsDistance(position, centre) > r2 ||
-                    admits(position, position, liveEnd) && admits(liveEnd, position, liveEnd);
+                    admits(position, position, position);
             }
             double cx = centre.x - position.x, cz = centre.z - position.z;
             var closestU = (cx * ex + cz * ez) / (liveLength * liveLength);
@@ -905,9 +892,9 @@ namespace KingmakerMountedCombat.Integration
             // (2) The retained established samples of the planned chord, at the live points projecting onto them.
             var plannedSamples = 0;
             var plannedChord = "none";
-            if (cursor > 0 && cursor < nativeRoute.Count)
+            if (sourceCursor > 0 && sourceCursor < nativeRoute.Count)
             {
-                var a = nativeRoute[cursor - 1]; var b = nativeRoute[cursor];
+                var a = nativeRoute[sourceCursor - 1]; var b = nativeRoute[sourceCursor];
                 double dx = b.x - a.x, dz = b.z - a.z;
                 var length = Math.Sqrt(dx * dx + dz * dz);
                 if (length > 0d)
@@ -918,7 +905,7 @@ namespace KingmakerMountedCombat.Integration
                     if (Math.Abs(span) * length > 1e-7d)
                     {
                         var travelled = 0d;
-                        for (var i = 1; i < cursor; i++) travelled += GeometryUtils.MechanicsDistance(nativeRoute[i - 1], nativeRoute[i]);
+                        for (var i = 1; i < sourceCursor; i++) travelled += GeometryUtils.MechanicsDistance(nativeRoute[i - 1], nativeRoute[i]);
                         var limit = Math.Min(1d, (destinationMetres - travelled) / length);
                         double fx = centre.x - a.x, fz = centre.z - a.z;
                         var closest = (fx * dx + fz * dz) / (length * length);
@@ -1099,12 +1086,6 @@ namespace KingmakerMountedCombat.Integration
             Vector3? established, out List<Vector3> route, out float destinationMetres, out float radius)
         {
             route = null; destinationMetres = float.NaN; radius = float.NaN;
-            if (openingStart <= 0f && points.Count > 0)
-            {
-                route = new List<Vector3> { points[0], points[0] };
-                destinationMetres = 0f; radius = ArrivalRadii[0];
-                return true;
-            }
             var establishedMetres = established.HasValue ? ArcLengthOf(points, established.Value) : float.NaN;
             // PR #70 R1-F3: every candidate centre inside the opening and within the grant is judged by the disc and route checks
             // themselves; no inward margin pre-excludes a centre (for example a grid point that holds the smallest supported disc).
@@ -1114,10 +1095,14 @@ namespace KingmakerMountedCombat.Integration
             {
                 foreach (var s in Centres(openingStart, high, candidate, budget, establishedMetres))
                 {
-                    Vector3 from, to;
-                    List<Vector3> truncated;
-                    var destination = PointAt(points, s, out from, out to, out truncated);
-                    if (truncated == null || !DiscAdmits(destination, candidate, from, to, admits) || !RouteInsideDiscAdmits(points, s, destination, candidate, admits)) continue;
+                    if (!(s > 0f)) continue;
+                    var sourceEnds = new List<int>();
+                    var destination = PointAt(points, s, out _, out _, out var truncated, sourceEnds);
+                    if (truncated == null || !(RouteLength(truncated) > 0f)) continue;
+                    var from = truncated[truncated.Count - 2];
+                    if (!DiscAdmits(destination, candidate, from, destination, admits) ||
+                        !RouteInsideDiscAdmits(points, s, destination, candidate, admits,
+                            finalSourceSegment: sourceEnds[sourceEnds.Count - 1], finalFrom: from, finalTo: destination)) continue;
                     route = truncated; destinationMetres = s; radius = candidate;
                     return true;
                 }
@@ -1173,13 +1158,16 @@ namespace KingmakerMountedCombat.Integration
         // checked when the start already lies inside the disc, since native completes the carrier there at once. Each segment's part
         // inside the disc is computed stably in double precision (closest point, then the half chord from the perpendicular distance)
         // and sampled every InDiscSampleMetres plus both ends, each with its own segment heading.
-        // PR #70 R8-F1 (round 11): fromMetres > 0 skips the route before that arc length (already travelled; the caller checks the current pose)
-        // without changing any later sample, so a revalidation on the same points samples exactly what the click sampled.
+        // Use source segment limits for established samples. Truncation keeps the source segment
+        // index even if zero-length vertices were removed. At the final source span use the
+        // delivered leg's heading when evaluating the preserved sample positions.
         internal static bool RouteInsideDiscAdmits(IList<Vector3> points, float destinationMetres, Vector3 centre, float radius,
-            Func<Vector3, Vector3, Vector3, bool> admits, double fromMetres = 0d)
+            Func<Vector3, Vector3, Vector3, bool> admits, double fromMetres = 0d, int firstSegment = 1,
+            int finalSourceSegment = -1, Vector3 finalFrom = default(Vector3), Vector3 finalTo = default(Vector3))
         {
             if (points.Count == 0) return true;
-            if (fromMetres <= 0d && GeometryUtils.SqrMechanicsDistance(points[0], centre) <= radius * radius && !admits(points[0], points[0], points[0])) return false;
+            if (firstSegment == 1 && fromMetres <= 0d && GeometryUtils.SqrMechanicsDistance(points[0], centre) <= radius * radius &&
+                !admits(points[0], points[0], points[0])) return false;
             var travelled = 0d;
             for (var index = 1; index < points.Count && travelled < destinationMetres; index++)
             {
@@ -1193,8 +1181,10 @@ namespace KingmakerMountedCombat.Integration
                 double px = from.x + dx * closest - centre.x, pz = from.z + dz * closest - centre.z;
                 var perpendicularSqr = px * px + pz * pz;
                 var r2 = (double)radius * radius;
-                if (perpendicularSqr <= r2)
+                if (index >= firstSegment && perpendicularSqr <= r2)
                 {
+                    var headingFrom = index == finalSourceSegment ? finalFrom : from;
+                    var headingTo = index == finalSourceSegment ? finalTo : to;
                     var half = Math.Sqrt(r2 - perpendicularSqr) / length;
                     var t0 = Math.Max(0d, closest - half);
                     if (fromMetres > travelled) t0 = Math.Max(t0, (fromMetres - travelled) / length);
@@ -1203,8 +1193,8 @@ namespace KingmakerMountedCombat.Integration
                     {
                         var step = InDiscSampleMetres / length;
                         for (var t = t0; t < t1; t += step)
-                            if (!admits(Vector3.Lerp(from, to, (float)t), from, to)) return false;
-                        if (!admits(Vector3.Lerp(from, to, (float)t1), from, to)) return false;
+                            if (!admits(Vector3.Lerp(from, to, (float)t), headingFrom, headingTo)) return false;
+                        if (!admits(Vector3.Lerp(from, to, (float)t1), headingFrom, headingTo)) return false;
                     }
                 }
                 travelled += length;
@@ -1213,16 +1203,19 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The point at arc length s along the route (horizontal mechanics distance), its segment and the route truncated there.
-        internal static Vector3 PointAt(IList<Vector3> points, float s, out Vector3 from, out Vector3 to, out List<Vector3> truncated)
+        internal static Vector3 PointAt(IList<Vector3> points, float s, out Vector3 from, out Vector3 to, out List<Vector3> truncated,
+            List<int> sourceEnds = null)
         {
             truncated = null; from = to = points[0];
             var walked = new List<Vector3> { points[0] };
+            sourceEnds?.Add(0);
             var travelled = 0f;
             for (var index = 1; index < points.Count; index++)
             {
                 from = points[index - 1]; to = points[index];
                 var segment = GeometryUtils.MechanicsDistance(from, to);
                 if (segment <= 0f) continue;
+                sourceEnds?.Add(index);
                 if (travelled + segment >= s)
                 {
                     var point = Vector3.Lerp(from, to, Math.Max(0f, (s - travelled) / segment));

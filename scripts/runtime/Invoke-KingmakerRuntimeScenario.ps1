@@ -1132,7 +1132,7 @@ try{
                 if($PersistenceCase-ceq'owned-schema1-resave-manual'){Copy-KmcOwnedSchema1Inputs $ownedPairsSource $ownedSchema1Derivative $profileRoot $lock $request}
                 elseif(Test-KmcOwnedSchema2ColdRequest ([pscustomobject]$request)){Copy-KmcOwnedSchema2Inputs $ownedPairsSource $ownedSchema2Derivative $profileRoot $lock $request}
                 else{Copy-KmcChunk7OwnedPairsSourceArtifact $ownedPairsSource $profileRoot $lock}
-                if(Test-KmcChunk7OwnerSeedCurrentCheckpoint $PersistenceCase){Copy-KmcChunk7OwnerSeedCurrentParent $ownedPairsSource $profileRoot $lock ([pscustomobject]$request)}
+                if((Test-KmcChunk7OwnerSeedCurrentCheckpoint $PersistenceCase)-or(Test-KmcChunk7MigratableCombatCheckpointLoad ([pscustomobject]$request))){Copy-KmcChunk7OwnerSeedCheckpointParent $ownedPairsSource $profileRoot $lock ([pscustomobject]$request)}
                 if(Test-KmcChunk7LoadRefusal ([pscustomobject]$request)){Copy-KmcChunk7LoadRefusalInputs $ownedLoadRefusalDerivative $profileRoot $lock $request}
             }
             if(Test-KmcChunk7SmallFixtureScenario $Scenario){[void](Copy-KmcChunk7SmallFixtureSource $smallFixtureSource $profileRoot $lock $request.smallFixture $fixturePayload $manifest)}
@@ -1452,6 +1452,12 @@ try{
                 # Separate-process cold proof against the checkpoint producer's own recorded read-back.
                 $checkpointColdArtifact=Read-KmcJson (Join-Path $evidenceRoot 'chunk7-persistence-evidence.json')
                 if((Get-KmcSha256 $verifiedOwnedSource.checkpointArtifactPath)-cne$request.ownedPairs.checkpointSourceArtifactSha256){throw 'Owner-seed checkpoint producer receipt changed during the cold process.'}
+                if(Test-KmcChunk7MigratableCombatCheckpointLoad ([pscustomobject]$request)){
+                    $stagedCheckpoint=Join-Path $profileRoot 'owner-seed-combat-checkpoint-parent.json'
+                    Assert-KmcNotReparsePoint $stagedCheckpoint 'staged combat checkpoint parent'
+                    Assert-KmcNotHardLink $stagedCheckpoint 'staged combat checkpoint parent'
+                    if((Get-KmcSha256 $stagedCheckpoint)-cne$request.ownedPairs.checkpointSourceArtifactSha256){throw 'Staged combat checkpoint parent changed during the cold process.'}
+                }
                 Assert-KmcChunk7OwnerSeedCheckpointColdSource ([pscustomobject]$request) (Read-KmcJson $verifiedOwnedSource.checkpointArtifactPath) $checkpointColdArtifact
             }
             if((Test-KmcChunk7OwnedPairsSmallLoad ([pscustomobject]$request))-or(Test-KmcChunk7OwnedPairsMediumLoad ([pscustomobject]$request))){

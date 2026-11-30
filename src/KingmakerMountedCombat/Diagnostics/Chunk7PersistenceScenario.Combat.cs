@@ -141,7 +141,17 @@ namespace KingmakerMountedCombat.Diagnostics
             var info = Game.Instance.SaveManager.SingleOrDefault(s => s.FileName == descriptor.FileName);
             Require(info != null && Hash(info.FolderName) == descriptor.Sha256, "Cold native source bytes differ from the exact selected archive.");
             var read = NativeMountedSaveStorage.ReadArchive(info.Saver);
-            Require(read.Kind == MountedSaveReadKind.Current && read.SourceSchema == ExpectedCombatSourceSchema &&
+            var checkpointSource = request.OwnedPairs?.IsOwnerSeedCheckpointLoad == true &&
+                (request.PersistenceCase == "multi-rt-debt-manual" || request.PersistenceCase == "multi-tb-debt-manual" ||
+                    request.PersistenceCase == "zero-mounted-tb-retained-manual");
+            if (checkpointSource)
+            {
+                Require(info.Type == SaveInfo.SaveType.Manual && info.Name == descriptor.InternalName && info.HasFileOnDisk &&
+                    new FileInfo(info.FolderName).Length == descriptor.Length, "Cold combat did not read the exact selected Manual.");
+                evidence["checkpointProducer"] = ObserveCombatCheckpointProducer(read);
+            }
+            Require(read.Kind == MountedSaveReadKind.Current && (checkpointSource || read.SourceSchema == ExpectedCombatSourceSchema) &&
+                read.Data?.SchemaVersion == MountedArchiveData.Schema && saved?.SchemaVersion == MountedArchiveData.Schema &&
                 JToken.DeepEquals(JObject.FromObject(read.Data, MountedSaveCodec.CreateSerializer()), JObject.FromObject(saved, MountedSaveCodec.CreateSerializer())),
                 "Cold restored graph differs from the native versioned source.");
             evidence["loadedSourceSchema"] = read.SourceSchema;
@@ -155,6 +165,12 @@ namespace KingmakerMountedCombat.Diagnostics
             evidence["worldAfterNativeRestore"] = Chunk7ArchiveNativeSnapshot.Capture(world, saved);
             snapshots.Add(Capture("cold-restored-before-input")); Pass("C7-persistence-cold-all-pair-identity-and-no-prepare");
         }
+        private JObject ObserveCombatCheckpointProducer(MountedArchiveReadResult read)
+        {
+            var path = Path.Combine(Path.GetDirectoryName(replaySaveAuthority.Root), "owner-seed-combat-checkpoint-parent.json");
+            return Chunk7OwnedPairFixture.ReadCombatCheckpointProducer(path, request, read, System.Diagnostics.Process.GetCurrentProcess().Id);
+        }
+
         private void ObserveCombatSaved(MountedArchiveReadResult read)
         {
             Require(read.Kind == MountedSaveReadKind.Current && read.SourceSchema == ExpectedCombatSourceSchema && saved?.Combat != null &&

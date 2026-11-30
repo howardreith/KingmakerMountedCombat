@@ -1975,7 +1975,7 @@ namespace KingmakerMountedCombat.Integration
             if (ordinaryTime || finalStep)
             {
                 route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
-                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN);
+                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint);
                 if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 if (!route.RouteProven) return (finalTick ? "final-ordinary-tick-" : finalStep ? "final-step-counter-" : "") + "route-arrival-not-admitted(" + route.Detail + ")";
             }
@@ -2005,7 +2005,7 @@ namespace KingmakerMountedCombat.Integration
             if (route == null)
             {
                 route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
-                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN);
+                    approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint);
                 if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 if (!route.RouteProven) return "route-arrival-not-admitted(" + route.Detail + ")";
             }

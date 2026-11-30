@@ -18,6 +18,9 @@ function Import-TestFunctions([string]$Path,[string[]]$Names){
 # Dot-sourcing the importer keeps the selected constructors in this script scope.
 . Import-TestFunctions (Join-Path $PSScriptRoot 'Test-Chunk7OwnedAreaAutosaveEvidence.ps1') @('Clone-Area','Put-Area','New-AreaCase')
 . Import-TestFunctions (Join-Path $PSScriptRoot 'Test-Chunk7OwnedPairsEvidence.ps1') @('Copy-Value','New-KmcOwnerSeedCheckpointSelection','Set-KmcOwnerSeedDerivedLabels','New-KmcOwnerSeedCheckpointSaveFixture','New-KmcOwnerSeedCheckpointLoadFixture')
+# Load the actual product codec from the real assembly contract before switching
+# receipt lookups to the private test profile.
+$null=Get-KmcChunk7ProductArchiveCodec
 $script:areaLab=Join-Path $OutputDirectory 'virtual-lab';function Get-KmcLabRoot{$script:areaLab}
 $sourceArea='b10e86516b6437d45a629931c30936fe';$destination='ead426a6c23d39548a670ee515d77df4';$entry='fd225a93828d26449803a4847947f8c1'
 function New-SeedArea {
@@ -53,6 +56,26 @@ function Check([string]$Name,[scriptblock]$Body,[bool]$Refuse=$false,[string]$Re
 Check 'old acquired controlled area keeps zero restoration baseline' {$f=New-AreaCase;Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'}
 Check 'owner-seed restored field controlled entry completes genuine destination Auto' {$f=New-SeedArea;Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'}
 Check 'owner-seed exact destination Auto cold restores all pairs in separate process' {$f=New-SeedAreaCold;Assert-KmcChunk7OwnedAreaColdSource $f.source $f.request $f.artifact;Assert-KmcChunk7OwnerSeedCheckpointColdSource $f.request $f.parent.artifact $f.artifact}
+function New-MigratedAreaCold {
+ $f=New-SeedAreaCold
+ $f.request.commit='f'*40;$f.request.dllSha256='f'*64;$f.request.dllMvid='ffffffff-ffff-4fff-8fff-ffffffffffff'
+ foreach($key in @('commit','dllSha256','dllMvid')){$f.artifact.$key=$f.request.$key}
+ $o=$f.artifact.observations;$o.nativeSchema=4;$o.loadedArchive.SchemaVersion=4;$o.loadedArchive|Add-Member StepTravel @()
+ foreach($hook in @($o.coldRestoration.hooks|Where-Object declaringType -CEQ 'KingmakerMountedCombat.Integration.NativeCombatActorPersistence')){
+  $hook.moduleMvid=$f.request.dllMvid
+ }
+ $f
+}
+Check 'selected owner-seed destination Auto accepts writer 3 to restored writer 4 at both actual post-run boundaries' {
+ $f=New-MigratedAreaCold
+ Assert-KmcChunk7OwnedAreaColdSource $f.source $f.request $f.artifact
+ Assert-KmcChunk7OwnerSeedCheckpointColdSource $f.request $f.parent.artifact $f.artifact
+}
+Check 'owner-seed destination Auto keeps the original receipt pin during migration' {
+ $f=New-MigratedAreaCold
+ $f.source.checkpointArtifactSha256='9'*64
+ Assert-KmcChunk7OwnedAreaColdSource $f.source $f.request $f.artifact
+} $true 'exact scalar identity differs'
 $bad=[ordered]@{
  'missing visited prerequisite'={param($f)$f.artifact.observations.PSObject.Properties.Remove('areaEntryPrerequisite')}
  'unexplored destination'={param($f)$f.artifact.observations.areaEntryPrerequisite.explored=$false}
@@ -158,5 +181,5 @@ foreach($leaf in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')){
  }
 }
 $clock.Stop();$passed=@($results|Where-Object pass).Count;$failed=$results.Count-$passed
-[IO.File]::WriteAllText((Join-Path $OutputDirectory 'receipt.json'),([pscustomobject]@{status=$(if($failed){'FAIL'}else{'PASS'});passed=$passed;failed=$failed;elapsedSeconds=$clock.Elapsed.TotalSeconds;nativeInvoked=$false;archivesRead=0;scope='Unchanged complete persistence/area/cold readers on generated evidence; native dispatch is not exercised';results=@($results)}|ConvertTo-Json -Depth 14),[Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $OutputDirectory 'receipt.json'),([pscustomobject]@{status=$(if($failed){'FAIL'}else{'PASS'});passed=$passed;failed=$failed;elapsedSeconds=$clock.Elapsed.TotalSeconds;nativeInvoked=$false;archivesRead=0;scope='Complete persistence, area, and cold readers on generated evidence with real codec normalization; native dispatch is not exercised';results=@($results)}|ConvertTo-Json -Depth 14),[Text.UTF8Encoding]::new($false))
 Write-Output ('Owner-seed controlled area readers '+$passed+' PASS / '+$failed+' FAIL');if($failed){exit 1}
