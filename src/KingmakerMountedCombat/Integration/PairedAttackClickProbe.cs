@@ -402,11 +402,21 @@ namespace KingmakerMountedCombat.Integration
             var previous = index > 0 ? path[index - 1] : origin;
             tick.Passed = distance <= 0.0001f || (waypoint.x - previous.x) * (waypoint.x - stop.x) + (waypoint.z - previous.z) * (waypoint.z - stop.z) < 0f;
             tick.Snapped = tick.OnLast && (tick.Passed || GeometryUtils.MechanicsDistance(stop, waypoint) < NativeLastSegmentArrivalMetres);
-            tick.Stop = tick.Snapped ? new Vector3(waypoint.x, origin.y, waypoint.z) : stop;
+            tick.Stop = tick.Snapped ? waypoint : stop;
             return tick;
         }
 
         private static float PlanarDistance(Vector3 point, Vector3 origin) => Length(new Vector2(point.x - origin.x, point.z - origin.z));
+
+        // Installed TickMovement first moves by its horizontal shift, then passes the path end minus the
+        // resulting transform position to Move when it completes the last segment. The static movement helper
+        // performs the same ground placement without writing the transform.
+        private static Vector3 PredictStrikeStop(UnitEntityData mount, Vector3 origin, NativeTick tick)
+        {
+            var flyHeight = mount.FlyHeight;
+            var shifted = Kingmaker.View.UnitMovementAgentBase.Move(origin, new Vector3(tick.Shift.x, 0f, tick.Shift.y), flyHeight);
+            return tick.Snapped ? Kingmaker.View.UnitMovementAgentBase.Move(shifted, tick.Stop - shifted, flyHeight) : shifted;
+        }
 
         // Round 16: a step tick's settled physical travel is the straight displacement SettleStepTravel measures from the tick's start to where
         // installed TickMovement leaves the mount (endpoint completion included); it must stay within the physical step remainder. A completion
@@ -649,9 +659,10 @@ namespace KingmakerMountedCombat.Integration
                             ";agentSpeed=" + currentAgentSpeed.ToString("R") + ";delta=" + delta.ToString("R") + ")";
                 }
                 var admitted = false;
+                var stop = tick.Stop;
                 if (detail == null)
                 {
-                    var stop = tick.Stop;
+                    stop = PredictStrikeStop(mount, origin, tick);
                     var newDirection = tick.Direction;
                     var settles = StepSettlementAdmits(tick, agentPath, origin, physicalStepLeft);
                     // Round 23 (R22-F2): the candidate's steering must be established (TurnEstablished: an exactly aligned tick at zero angular speed).
@@ -661,7 +672,7 @@ namespace KingmakerMountedCombat.Integration
                     detail = "first-tick(origin=" + origin + ";cursor=" + cursor + ";waypoint#" + index + "=" + waypoint + (onLast ? "(end)" : "(interior)") + ";segment=" +
                         distance.ToString("R") + ";delta=" + delta.ToString("R") + ";shift=" + Length(tick.Shift).ToString("R") + ";travel=" + GeometryUtils.MechanicsDistance(origin, stop).ToString("R") +
                         ";snapped=" + tick.Snapped + ";stop=" + stop + ";stopX=" + stop.x.ToString("R") +
-                        ";stopZ=" + stop.z.ToString("R") + ";turnToTarget=" + turn.ToString("R") + ";turnCapacity=" + (tick.EffectiveAngular * delta).ToString("R") +
+                        ";stopY=" + stop.y.ToString("R") + ";stopZ=" + stop.z.ToString("R") + ";turnToTarget=" + turn.ToString("R") + ";turnCapacity=" + (tick.EffectiveAngular * delta).ToString("R") +
                         ";baseTurnCapacity=" + (combatAngular * delta).ToString("R") +
                         ";direction=(" + newDirection.x.ToString("R") + "," + newDirection.y.ToString("R") + ");" + (stopsAtWaypoint ? (onLast ? "reaches-route-end" : "stops-at-waypoint") : "interior") +
                         (float.IsPositiveInfinity(physicalStepLeft) ? "" : ";stepTravelLeft=" + physicalStepLeft.ToString("R") + ";settlesWithinStep=" + settles) +
@@ -671,7 +682,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     result.Detail = detail;
                     result.Path = PathOutcome.Complete;
-                    result.Route = new List<Vector3> { origin, tick.Stop };
+                    result.Route = new List<Vector3> { origin, stop };
                     result.Duration = delta;
                     result.RouteMetres = delta * speed;
                     result.ArrivalRadius = ArrivalRadii[ArrivalRadii.Length - 1];
@@ -703,13 +714,13 @@ namespace KingmakerMountedCombat.Integration
                 var tick = SimulateTick(agentPath, cursor, origin, moveDirection, speed, currentAgentSpeed, combatAngular, dt, rule);
                 if (!tick.Moving || !StepSettlementAdmits(tick, agentPath, origin, physicalStepLeft) || !TurnEstablished(tick, moveDirection, combatAngular)) continue;
                 interiorTried++;
-                var stop = tick.Stop;
+                var stop = PredictStrikeStop(mount, origin, tick);
                 var newDirection = tick.Direction;
                 if (!(Length(newDirection) > 1e-6f) ||
                     probe.EvaluateNativeAdmissionAtMountPosition(stop, new Vector3(newDirection.x, 0f, newDirection.y)) != MountedPairNativeAdmissionState.Admitted) continue;
                 result.Detail = "first-tick-interior(origin=" + origin + ";cursor=" + cursor + ";waypoint#" + tick.Selected + "=" + agentPath[tick.Selected] + (tick.OnLast ? "(end)" : "(interior)") +
                     ";delta=" + dt.ToString("R") + ";fullDelta=" + fullDelta.ToString("R") + ";shift=" + Length(tick.Shift).ToString("R") + ";travel=" +
-                    GeometryUtils.MechanicsDistance(origin, stop).ToString("R") + ";snapped=" + tick.Snapped + ";stop=" + stop + ";stopX=" + stop.x.ToString("R") + ";stopZ=" +
+                    GeometryUtils.MechanicsDistance(origin, stop).ToString("R") + ";snapped=" + tick.Snapped + ";stop=" + stop + ";stopX=" + stop.x.ToString("R") + ";stopY=" + stop.y.ToString("R") + ";stopZ=" +
                     stop.z.ToString("R") + ";direction=(" + newDirection.x.ToString("R") + "," + newDirection.y.ToString("R") + ");passesWaypoint=" + tick.PassesWaypoint +
                     ";interiorCandidate=" + k +
                     ";admitted=True;fullAndWaypointRefused={" + firstDetail + "})";
@@ -755,13 +766,13 @@ namespace KingmakerMountedCombat.Integration
             var position = mount.Position;
             var remaining = new List<Vector3> { position };
             for (var i = Math.Max(0, cursor); i < agentPath.Count; i++)
-                if (GeometryUtils.MechanicsDistance(agentPath[i], remaining[remaining.Count - 1]) > WaypointPassedMetres) remaining.Add(agentPath[i]);
-            if (remaining.Count < 2) { result.Detail = "no-remaining-route"; return result; }
+                remaining.Add(agentPath[i]);
+            var length = RouteLength(remaining);
+            if (!(length > 0f)) { result.Detail = "no-remaining-route"; return result; }
             Func<Vector3, Vector3, Vector3, bool> admits = (point, from, to) =>
                 probe.EvaluateNativeAdmissionAtMountPosition(point, to - from) == MountedPairNativeAdmissionState.Admitted;
-            var length = RouteLength(remaining);
             // Round 14 (R11-F3): the mount executes the LIVE connecting leg [actual position -> the agent's cursor point] (the cursor point of the
-            // path truncated at the destination). There is no displacement tolerance. Only when the mount stands EXACTLY (bit for bit, horizontally)
+            // path truncated at the destination). There is no displacement tolerance. Only when the mount stands at the exact planned coordinates
             // on the planned segment's start point is the live leg the planned segment itself (same points, same parameters): its established
             // samples are then kept unchanged (R8-F1: the click and the revalidation sample exactly the same points, so a tightly placed destination
             // whose disc begins at the opening's measured start is not refused by a float re-sampling). Any other position, however close, validates
@@ -779,10 +790,16 @@ namespace KingmakerMountedCombat.Integration
             // R14-F1 (round 15): the planned-leg shortcut needs BOTH live endpoints to be the planned leg's: the start bit for bit and the live end
             // (the agent's cursor point) bit for bit the revalidated truncated route's point at that cursor (agentPath is admitted within 1 mm of it).
             var plannedEnd = cursor >= 0 && cursor < truncated.Count ? truncated[cursor] : liveEnd;
-            var onPlanned = cursor >= 0 && cursor < agentPath.Count && position.x == plannedStart.x && position.z == plannedStart.z &&
-                liveEnd.x == plannedEnd.x && liveEnd.z == plannedEnd.z;
+            var tailMatchesPlan = true;
+            for (var i = Math.Max(0, cursor); i < agentPath.Count; i++)
+                tailMatchesPlan &= SameWaypoint(agentPath[i], truncated[i]);
+            var onPlanned = cursor >= 0 && cursor < agentPath.Count &&
+                SameWaypoint(position, plannedStart) && SameWaypoint(liveEnd, plannedEnd) && tailMatchesPlan;
             var destinationLeg = cursor >= agentPath.Count - 1;
-            var liveHeading = !onPlanned && destinationLeg && liveMetres > WaypointPassedMetres;
+            var liveHeading = !onPlanned && destinationLeg && liveMetres > 0f;
+            // The carrier's horizontal arrival disc stays centred on the command target. At a live
+            // endpoint whose height differs, use that endpoint's elevation for the disc sight samples.
+            var discCentre = new Vector3(centre.x, agentPath[agentPath.Count - 1].y, centre.z);
             var poseAdmitted = GeometryUtils.SqrMechanicsDistance(position, centre) > arrivalRadius * arrivalRadius || (onPlanned && fromMetres <= 0d) || admits(position, position, position);
             bool admitted;
             var liveDetail = "planned-identity";
@@ -791,9 +808,11 @@ namespace KingmakerMountedCombat.Integration
                     RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, fromMetres);
             else
                 admitted = poseAdmitted &&
-                    DiscAdmits(centre, arrivalRadius, liveHeading ? position : destinationFrom, liveHeading ? liveEnd : destinationTo, admits) &&
+                    DiscAdmits(discCentre, arrivalRadius, liveHeading ? position : destinationFrom, liveHeading ? liveEnd : destinationTo, admits) &&
                     LiveLegAdmits(nativeRoute, destinationMetres, cursor, position, liveEnd, centre, arrivalRadius, admits, out liveDetail) &&
-                    RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, Math.Max(restFrom, 1e-9d));
+                    (tailMatchesPlan
+                        ? RouteInsideDiscAdmits(nativeRoute, destinationMetres, centre, arrivalRadius, admits, Math.Max(restFrom, 1e-9d))
+                        : RouteInsideDiscAdmits(remaining, length, centre, arrivalRadius, admits, liveMetres));
             result.Detail = "remaining-route(cursor=" + cursor + ";routeMetres=" + length.ToString("R") + ";end=" + centre + ";arrivalDisc=" + arrivalRadius.ToString("R") +
                 ";onPlannedSegment=" + onPlanned + ";fromMetres=" + fromMetres.ToString("R") + ";liveLegMetres=" + liveMetres.ToString("R") + ";liveLeg={" + liveDetail + "};restFromMetres=" + restFrom.ToString("R") +
                 ";destinationMetres=" + destinationMetres.ToString("R") + ";liveHeading=" + liveHeading + ";admitted=" + admitted + ")";
@@ -804,6 +823,9 @@ namespace KingmakerMountedCombat.Integration
             result.ArrivalRadius = arrivalRadius;
             return result;
         }
+
+        private static bool SameWaypoint(Vector3 first, Vector3 second) =>
+            first.x == second.x && first.y == second.y && first.z == second.z;
 
         // R11-F3 (round 14), R14-F1 (round 15): the live leg [position -> liveEnd] wherever it lies inside the FULL arrival radius. Its in-disc chord
         // [u0, u1] (u the live leg's own parameter) is computed in double precision and sampled BY DISTANCE ALONG THE LIVE CHORD itself: every
@@ -819,7 +841,12 @@ namespace KingmakerMountedCombat.Integration
             double ex = liveEnd.x - position.x, ey = liveEnd.y - position.y, ez = liveEnd.z - position.z;
             var liveLength = Math.Sqrt(ex * ex + ez * ez);
             var r2 = (double)radius * radius;
-            if (liveLength <= 0d) { detail = "zero-length"; return true; }
+            if (liveLength <= 0d)
+            {
+                detail = "zero-planar-length";
+                return GeometryUtils.SqrMechanicsDistance(position, centre) > r2 ||
+                    admits(position, position, liveEnd) && admits(liveEnd, position, liveEnd);
+            }
             double cx = centre.x - position.x, cz = centre.z - position.z;
             var closestU = (cx * ex + cz * ez) / (liveLength * liveLength);
             double qx = ex * closestU - cx, qz = ez * closestU - cz;

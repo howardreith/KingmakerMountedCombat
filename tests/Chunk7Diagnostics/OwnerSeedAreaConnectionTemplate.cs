@@ -8,6 +8,7 @@ using Kingmaker.GameModes;
 using Kingmaker.Globalmap.Blueprints;
 using Kingmaker.Globalmap.State;
 using Newtonsoft.Json.Linq;
+using KingmakerMountedCombat.Integration;
 
 namespace Kingmaker.GameModes { enum GameModeType { Default, GlobalMap, Cutscene } }
 namespace Kingmaker.Blueprints.Area {
@@ -29,19 +30,38 @@ namespace Kingmaker {
 namespace KingmakerMountedCombat.Diagnostics {
  class Descriptor {public string Area=Chunk7OwnerSeedAreaEntry.SourceArea,GameId="campaign",GameName="Native",FileName="Manual_303_KMC_C7_SEED_WORLD.zks",Sha256=new string('5',64);}
  class Target {public string Area=Chunk7OwnerSeedAreaEntry.DestinationArea,EnterPoint=Chunk7OwnerSeedAreaEntry.Entry,AutoSaveMode="AfterEntry";}
- class Selection {public const string Scenario="chunk7-owned-two-pair-campaign",OwnerSeedManualName="KMC_C7_SEED_WORLD";public string Case="owner-seed-checkpoint-save",SourceArea=Chunk7OwnerSeedAreaEntry.SourceArea;public bool Cold;public bool IsOwnerSeedCheckpointSave=>Case=="owner-seed-checkpoint-save";public bool IsOwnerSeedCheckpointLoad=>Case=="owner-seed-checkpoint-load";public string SourceRunId="producer",SourceArchiveSha256=new string('5',64),SeedId="seed",SeedSha256=new string('9',64),CheckpointSourceRunId,CheckpointSourceArtifactSha256,RiderAId="A",MountAId="MA",RiderBId="B",MountBId="MB";public bool CrossCandidateAllowedFor(string checkpoint)=>IsOwnerSeedCheckpointSave||IsOwnerSeedCheckpointLoad||Case=="owner-seed-persistence-load"&&checkpoint=="multi-exploration-three-loads-manual";}
- class Chunk7OwnedPairsSelection:Selection { }
+ class Selection {
+  public string[] PairIds => new[] { RiderAId, MountAId, RiderBId, MountBId };
+  public string[] PartyIds => PairIds.Concat(new[] { Chunk7OwnedPairsSelection.FourthHorsePriorRider,
+   Chunk7OwnedPairsSelection.FourthHorsePriorMount, "owner-four", "pet-four" }).ToArray();
+ public const string Scenario="chunk7-owned-two-pair-campaign",OwnerSeedManualName="KMC_C7_SEED_WORLD";public string Case="owner-seed-checkpoint-save",SourceArea=Chunk7OwnerSeedAreaEntry.SourceArea;public bool Cold;public bool IsOwnerSeedCheckpointSave=>Case=="owner-seed-checkpoint-save";public bool IsOwnerSeedCheckpointLoad=>Case=="owner-seed-checkpoint-load";public string SourceRunId="producer",SourceArchiveSha256=new string('5',64),SeedId="seed",SeedSha256=new string('9',64),CheckpointSourceRunId,CheckpointSourceArtifactSha256,RiderAId="A",MountAId="MA",RiderBId="B",MountBId="MB";public bool CrossCandidateAllowedFor(string checkpoint)=>IsOwnerSeedCheckpointSave||IsOwnerSeedCheckpointLoad||Case=="owner-seed-persistence-load"&&checkpoint=="multi-exploration-three-loads-manual";}
+ class Chunk7OwnedPairsSelection:Selection {
+  /* ACTUAL_FOURTH_PINS */
+ }
+ static class HorseCompanionBlueprintService
+ {
+  public const string UnitGuid = "4016c7db400ab721ff125aef9e65e202";
+  public const string FeatureGuid = "7db7c50677e39f09feef56f3831fc723";
+ }
  class RuntimeRequest {public Selection OwnedPairs=new Selection();public string PersistenceCase="multi-area-autosave",RunId="consumer",Commit=new string('1',40),DllSha256=new string('2',64),DllMvid="33333333-3333-4333-8333-333333333333";public Target PersistenceAreaTarget=new Target();public Descriptor PersistenceLoad=new Descriptor();}
  static class Chunk7WorldScenarioEngine {public const string EvidenceKind="chunk7-world-evidence",OwnerSeedManualReceiptContract="owner-seed-derived-manual-v1",OwnerSeedDerivedAncestry="owner-seed-derived";}
- static class NativeMountedSaveFormat {public const int SelectedWriterSchema=3;}
- static class MountedArchiveData {public const int Schema=3;}
  class SourceFixture {
   internal RuntimeRequest request=new RuntimeRequest();internal Selection selection;private JObject observations,sourceWorld,sourceArrangement;private JObject[] ownerRows;
   internal JObject OwnerSeedBoundary,OwnerSeedArchive,OwnerSeedCandidates;internal int OwnerSeedProcessId;
-  internal SourceFixture(){selection=request.OwnedPairs;}
+  internal SourceFixture()
+  {
+   selection = request.OwnedPairs;
+   request.PersistenceLoad.GameId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+   selection.RiderAId = "11111111-1111-4111-8111-111111111111";
+   selection.MountAId = "22222222-2222-4222-8222-222222222222";
+   selection.RiderBId = "33333333-3333-4333-8333-333333333333";
+   selection.MountBId = "44444444-4444-4444-8444-444444444444";
+  }
   internal void Read(JObject artifact){observations=(JObject)artifact["observations"];ReadOwnerSeedDerivedSource(artifact);}
+  internal void ReadFourthHorse(JObject artifact){observations=(JObject)artifact["observations"];ReadFourthHorseSource(artifact);}
+  internal JObject World => sourceWorld;
   private static void Require(bool value,string reason){if(!value)throw new InvalidOperationException(reason);}
-  /* ACTUAL_SOURCE_METHOD */
+  /* ACTUAL_SOURCE_METHODS */
  }
  class Actor { }
  class Persistence {public int SemanticRestoreCount,PresentationRestoreCount,ArchivePostLoadObservedCount,AreaSuspensionCount,AreaResumeCount,FailedAreaPairCount,NativeWorldDisposalCount;}
@@ -73,8 +93,74 @@ namespace KingmakerMountedCombat.Diagnostics {
    public BlueprintAreaEnterPoint Resolve(out JObject o){return Chunk7OwnerSeedAreaEntry.Resolve(Game,Request,out o);}
   }
   static BlueprintArea Destination()=>new BlueprintArea{AssetGuidThreadSafe=Chunk7OwnerSeedAreaEntry.DestinationArea};
-  static JObject Source(SourceFixture f,bool prior=false){var r=f.request;var s=f.selection;return new JObject{["scenario"]=Selection.Scenario,["evidenceKind"]=Chunk7WorldScenarioEngine.EvidenceKind,["runId"]=s.SourceRunId,["status"]="PASS",["errors"]=new JArray(),["commit"]=prior?new string('f',40):r.Commit,["dllSha256"]=prior?new string('f',64):r.DllSha256,["dllMvid"]=prior?"ffffffff-ffff-4fff-8fff-ffffffffffff":r.DllMvid,["observations"]=new JObject{["nativeWrite"]=new JObject{["sourceSchema"]=3,["archive"]=new JObject{["SchemaVersion"]=3,["AreaId"]=Chunk7OwnerSeedAreaEntry.SourceArea},["sha256"]=s.SourceArchiveSha256,["fileName"]="Manual_303_KMC_C7_SEED_WORLD.zks",["nativeName"]=Selection.OwnerSeedManualName,["nativeType"]="Manual",["gameId"]=r.PersistenceLoad.GameId,["gameName"]=r.PersistenceLoad.GameName,["area"]=Chunk7OwnerSeedAreaEntry.SourceArea},["ownerSeedManual"]=new JObject{["contract"]=Chunk7WorldScenarioEngine.OwnerSeedManualReceiptContract,["ancestry"]="owner-seed-derived",["disclosedAssistance"]=true,["acquisitionProof"]=false,["levelUpSave"]=false,["seedId"]=s.SeedId,["seedSha256"]=s.SeedSha256,["seedCopyUnchanged"]=true,["boundary"]=new JObject(),["processId"]=4242,["fieldWorld"]=new JObject{["gameId"]=r.PersistenceLoad.GameId,["area"]=Chunk7OwnerSeedAreaEntry.SourceArea},["twoOwners"]=new JArray(new JObject{["actorId"]="A",["petId"]="MA"},new JObject{["actorId"]="B",["petId"]="MB"}),["arrangement"]=new JObject{["money"]=17},["arrangementAfterSave"]=new JObject{["money"]=17}}}};}
-  static int Main(){
+
+  static JObject Archive(SourceFixture fixture, int writer, bool mounted)
+  {
+   var roles = fixture.selection.PairIds;
+   var graph = new MountedArchiveData
+   {
+    SchemaVersion = MountedArchiveData.Schema, CampaignId = fixture.request.PersistenceLoad.GameId,
+    AreaId = Chunk7OwnerSeedAreaEntry.SourceArea, GameTimeTicks = 1000, Policy = MountedSaveData.PairedPolicy,
+    RulesId = MountedSaveData.Rules, Participations = Array.Empty<SavedPairParticipation>(),
+    Slots = Array.Empty<SavedMountedSlot>(), StepTravel = Array.Empty<SavedStepTravel>(),
+    Pairs = mounted ? Enumerable.Range(0, 2).Select(index => new SavedMountedPair
+    {
+     PairId = new Guid(index + 1, 0, 0x4000, 0x80, 0, 0, 0, 0, 0, 0, 0).ToString("N"), Generation = index + 7,
+     ProfileId = "medium-humanoid-horse-v1", Rider = new SavedNativeActor { Id = roles[index * 2] },
+     Mount = new SavedNativeActor { Id = roles[index * 2 + 1] }
+    }).ToArray() : Array.Empty<SavedMountedPair>()
+   };
+   var wire = JObject.Parse(MountedArchiveCodec.Encode(graph));
+   if (writer == 3) { wire["SchemaVersion"] = 3; wire.Remove("StepTravel"); }
+   return wire;
+  }
+
+  static JObject FourthHorse(SourceFixture fixture)
+  {
+   var input = fixture.request.PersistenceLoad;
+   input.Sha256 = Chunk7OwnedPairsSelection.FourthHorseSourceArchive;
+   var roles = fixture.selection.PairIds;
+   var party = fixture.selection.PartyIds;
+   var saved = new JObject { ["actors"] = new JArray(party.Select(id => new JObject { ["actorId"] = id })) };
+   return new JObject
+   {
+    ["scenario"] = Selection.Scenario, ["evidenceKind"] = Chunk7WorldScenarioEngine.EvidenceKind,
+    ["runId"] = Chunk7OwnedPairsSelection.FourthHorseSourceRun, ["status"] = "PASS", ["errors"] = new JArray(),
+    ["observations"] = new JObject
+    {
+     ["nativeWrite"] = new JObject { ["sha256"] = input.Sha256, ["fileName"] = input.FileName,
+      ["gameId"] = input.GameId, ["gameName"] = input.GameName, ["area"] = input.Area,
+      ["sourceSchema"] = 3, ["archive"] = Archive(fixture, 3, false) },
+     ["thirdHorseSetup"] = new JObject
+     {
+      ["contract"] = "small-source-third-native-horse-setup-v1", ["fixtureSetupOnly"] = true, ["sixPairQualified"] = false,
+      ["targetRiderId"] = Chunk7OwnedPairsSelection.FourthHorsePriorRider, ["nativeCommitCount"] = 4,
+      ["nativeHorse"] = new JObject
+      {
+       ["mountId"] = Chunk7OwnedPairsSelection.FourthHorsePriorMount, ["mountMasterId"] = Chunk7OwnedPairsSelection.FourthHorsePriorRider,
+       ["riderPetId"] = Chunk7OwnedPairsSelection.FourthHorsePriorMount, ["blueprint"] = HorseCompanionBlueprintService.UnitGuid,
+       ["featureGuid"] = HorseCompanionBlueprintService.FeatureGuid, ["sourceGuid"] = "source", ["rank"] = 1
+      }
+     },
+     ["thirdHorseManual"] = new JObject { ["contract"] = "small-third-horse-manual-producer-v1",
+      ["setupCompletedBeforeSave"] = true, ["boundary"] = saved, ["arrangementAfterSave"] = saved.DeepClone() },
+     ["inheritedFixture"] = new JObject { ["pairs"] = new JArray(Enumerable.Range(0, 2).Select(index => new JObject
+      { ["riderId"] = roles[index * 2], ["mountId"] = roles[index * 2 + 1], ["sourceGuid"] = "source", ["rank"] = 1 })) },
+     ["cleanup"] = new JObject { ["cleanupCustodySettled"] = true,
+      ["partyAfter"] = new JArray(party.Select(id => new JObject { ["id"] = id, ["blueprint"] = "fixture" })) }
+    }
+   };
+  }
+
+  static JObject Source(SourceFixture f,bool prior=false){var r=f.request;var s=f.selection;return new JObject{["scenario"]=Selection.Scenario,["evidenceKind"]=Chunk7WorldScenarioEngine.EvidenceKind,["runId"]=s.SourceRunId,["status"]="PASS",["errors"]=new JArray(),["commit"]=prior?new string('f',40):r.Commit,["dllSha256"]=prior?new string('f',64):r.DllSha256,["dllMvid"]=prior?"ffffffff-ffff-4fff-8fff-ffffffffffff":r.DllMvid,["observations"]=new JObject{["nativeWrite"]=new JObject{["sourceSchema"]=prior?3:4,["archive"]=Archive(f,prior?3:4,true),["sha256"]=s.SourceArchiveSha256,["fileName"]="Manual_303_KMC_C7_SEED_WORLD.zks",["nativeName"]=Selection.OwnerSeedManualName,["nativeType"]="Manual",["gameId"]=r.PersistenceLoad.GameId,["gameName"]=r.PersistenceLoad.GameName,["area"]=Chunk7OwnerSeedAreaEntry.SourceArea},["ownerSeedManual"]=new JObject{["contract"]=Chunk7WorldScenarioEngine.OwnerSeedManualReceiptContract,["ancestry"]="owner-seed-derived",["disclosedAssistance"]=true,["acquisitionProof"]=false,["levelUpSave"]=false,["seedId"]=s.SeedId,["seedSha256"]=s.SeedSha256,["seedCopyUnchanged"]=true,["boundary"]=new JObject(),["processId"]=4242,["fieldWorld"]=new JObject{["gameId"]=r.PersistenceLoad.GameId,["area"]=Chunk7OwnerSeedAreaEntry.SourceArea},["twoOwners"]=new JArray(new JObject{["actorId"]=s.RiderAId,["petId"]=s.MountAId},new JObject{["actorId"]=s.RiderBId,["petId"]=s.MountBId}),["arrangement"]=new JObject{["money"]=17},["arrangementAfterSave"]=new JObject{["money"]=17}}}};}
+  static int Main(string[] args){
+   var managed = args.Single();
+   AppDomain.CurrentDomain.AssemblyResolve += (sender, request) =>
+   {
+    var name = new System.Reflection.AssemblyName(request.Name).Name;
+    if (name != "UnityEngine" && name != "UnityEngine.CoreModule") return null;
+    return System.Reflection.Assembly.LoadFrom(System.IO.Path.Combine(managed, name + ".dll"));
+   };
    Check("actual visited-entry gate returns registered actual campaign entry without adding a map row",()=>{var r=new Rig();var before=r.Game.Player.GlobalMap.Locations.Count;JObject o;var e=r.Resolve(out o);True(ReferenceEquals(e,r.Entry)&&before==r.Game.Player.GlobalMap.Locations.Count&&(bool)o["navigationAssisted"]&&!(bool)o["ordinaryTravelProof"]&&!(bool)o["authoredExitProof"]&&(int)o["transferRequests"]==0&&(int)o["saveRequests"]==0,"gate mutated or overclaimed navigation");});
    foreach(var flaw in new[]{"wrong-case","wrong-family","wrong-source","wrong-target","wrong-entry","before-exit","combat","global-map","missing-location","closed","unexplored","unseen","unrevealed","foreign-data","different-entrance","different-area","map-mutation"}){var name=flaw;Check("actual visited-entry gate refuses "+name,()=>{var r=new Rig();switch(name){case "wrong-case":r.Request.PersistenceCase="multi-exploration-auto";break;case "wrong-family":r.Request.OwnedPairs.Case="persistence-save";break;case "wrong-source":r.Request.OwnedPairs.SourceArea=new string('a',32);break;case "wrong-target":r.Request.PersistenceAreaTarget.Area=new string('a',32);break;case "wrong-entry":r.Request.PersistenceAreaTarget.EnterPoint=new string('a',32);break;case "before-exit":r.Request.PersistenceAreaTarget.AutoSaveMode="BeforeExit";break;case "combat":r.Game.Player.IsInCombat=true;break;case "global-map":r.Game.CurrentMode=GameModeType.GlobalMap;break;case "missing-location":r.Game.Player.GlobalMap.Locations.Clear();break;case "closed":r.Data.IsClosed=true;break;case "unexplored":r.Data.IsExplored=false;break;case "unseen":r.Data.IsSeen=false;break;case "unrevealed":r.Data.IsRevealed=false;break;case "foreign-data":r.Data.Blueprint=new BlueprintLocation{AssetGuidThreadSafe=r.Location.AssetGuidThreadSafe};break;case "different-entrance":r.Data.Entry=new BlueprintAreaEnterPoint{AssetGuidThreadSafe=r.Entry.AssetGuidThreadSafe,Area=r.Entry.Area};break;case "different-area":r.Entry.Area.AssetGuidThreadSafe=new string('a',32);break;case "map-mutation":r.Data.OnRead=()=>r.Game.Player.GlobalMap.Locations.Add(new BlueprintLocation(),new LocationData());break;}JObject o=null;Refuse(()=>r.Resolve(out o));True(o==null,"failed gate supplied successful observation");});}
    foreach(var seed in new[]{false,true}){var selected=seed;Check("actual area fixture adopts only declared native destination with original baseline seed="+selected,()=>{var f=new Fixture(selected);var d=Destination();var prior=f.Scope;f.Begin(d);True(f.Pending&&!f.Adopted,"admitted before transfer");f.Arrive(d);f.Adopt(d);True(f.Adopted&&!f.Pending&&!ReferenceEquals(prior,f.Scope)&&f.persistence.SemanticRestoreCount==(selected?4:0)&&f.persistence.PresentationRestoreCount==(selected?2:0)&&f.persistence.ArchivePostLoadObservedCount==(selected?4:0),"native counters reset or wrong scope retained");Refuse(()=>f.Adopt(d));});}
@@ -84,6 +170,62 @@ namespace KingmakerMountedCombat.Diagnostics {
    Check("actual repeated source reader admits only recorded earlier candidate",()=>{var f=new SourceFixture();f.selection.Case="owner-seed-persistence-load";f.request.PersistenceCase="multi-exploration-three-loads-manual";f.Read(Source(f,true));True(!(bool)f.OwnerSeedCandidates["sameCandidate"],"earlier source relabelled");});
    Check("actual ordinary first cold source remains same candidate",()=>{var f=new SourceFixture();f.selection.Case="owner-seed-persistence-load";f.request.PersistenceCase="multi-exploration-manual";f.Read(Source(f));Refuse(()=>f.Read(Source(f,true)));});
    foreach(var fault in new[]{"source-area","input-aliases-manual","input-aliases-seed","write-area","field-area","wrong-source-run","failed-source","schema2-write","schema2-archive","missing-disclosure","acquisition-claim","modified-seed","wrong-rider","wrong-mount","arrangement-change","malformed-candidate"}){var name=fault;Check("actual area cold source reader refuses "+name,()=>{var f=new SourceFixture();f.selection.Case="owner-seed-checkpoint-load";f.request.PersistenceLoad.Area=Chunk7OwnerSeedAreaEntry.DestinationArea;f.request.PersistenceLoad.FileName="Auto_1.zks";f.request.PersistenceLoad.Sha256=new string('3',64);var a=Source(f,true);var o=(JObject)a["observations"];switch(name){case "source-area":f.selection.SourceArea=f.request.PersistenceLoad.Area;break;case "input-aliases-manual":f.request.PersistenceLoad.Sha256=f.selection.SourceArchiveSha256;break;case "input-aliases-seed":f.request.PersistenceLoad.Sha256=f.selection.SeedSha256;break;case "write-area":o["nativeWrite"]["area"]=f.request.PersistenceLoad.Area;break;case "field-area":o["ownerSeedManual"]["fieldWorld"]["area"]=f.request.PersistenceLoad.Area;break;case "wrong-source-run":a["runId"]="other";break;case "failed-source":a["status"]="FAIL";break;case "schema2-write":o["nativeWrite"]["sourceSchema"]=2;break;case "schema2-archive":o["nativeWrite"]["archive"]["SchemaVersion"]=2;break;case "missing-disclosure":o["ownerSeedManual"]["disclosedAssistance"]=false;break;case "acquisition-claim":o["ownerSeedManual"]["acquisitionProof"]=true;break;case "modified-seed":o["ownerSeedManual"]["seedCopyUnchanged"]=false;break;case "wrong-rider":o["ownerSeedManual"]["twoOwners"][0]["actorId"]="B";break;case "wrong-mount":o["ownerSeedManual"]["twoOwners"][1]["petId"]="MA";break;case "arrangement-change":o["ownerSeedManual"]["arrangementAfterSave"]["money"]=18;break;case "malformed-candidate":a["dllMvid"]="bad";break;}Refuse(()=>f.Read(a));});}
+
+   Check("actual cross-candidate writer 3 keeps wire bytes and normalizes the two exact pairs for writer 4", () =>
+   {
+    var fixture = new SourceFixture();
+    var receipt = Source(fixture, true);
+    var wire = (JObject)receipt["observations"]["nativeWrite"]["archive"];
+    var before = wire.ToString(Newtonsoft.Json.Formatting.None);
+    fixture.Read(receipt);
+    var restored = MountedArchiveCodec.Decode(fixture.OwnerSeedArchive.ToString(Newtonsoft.Json.Formatting.None));
+    True(wire.ToString(Newtonsoft.Json.Formatting.None) == before && (int)wire["SchemaVersion"] == 3 &&
+     (int)fixture.OwnerSeedCandidates["manualSchema"] == 3 && restored.SourceSchema == 4 &&
+     JToken.DeepEquals(wire["Pairs"], fixture.OwnerSeedArchive["Pairs"]) &&
+     restored.Data.Pairs.SelectMany(pair => new[] { pair.Rider.Id, pair.Mount.Id }).SequenceEqual(fixture.selection.PairIds),
+     "writer normalization changed the original evidence, the pair identities or the consumer shape");
+   });
+   Check("actual source reader refuses contradictory writer, malformed graph and old same-candidate claim", () =>
+   {
+    var fixture = new SourceFixture();
+    var wrongWriter = Source(fixture, true);
+    wrongWriter["observations"]["nativeWrite"]["sourceSchema"] = 4;
+    Refuse(() => fixture.Read(wrongWriter));
+    var wrongQualification = Source(fixture, true);
+    wrongQualification["observations"]["capability"] = new JObject { ["nativeWriterSchema"] = 4 };
+    Refuse(() => fixture.Read(wrongQualification));
+    var wrongIdentity = Source(fixture, true);
+    wrongIdentity["observations"]["nativeWrite"]["archive"]["CampaignId"] = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    Refuse(() => fixture.Read(wrongIdentity));
+    var wrongShape = Source(fixture, true);
+    ((JObject)wrongShape["observations"]["nativeWrite"]["archive"])["StepTravel"] = new JArray();
+    Refuse(() => fixture.Read(wrongShape));
+    var wrongCandidate = Source(fixture);
+    wrongCandidate["observations"]["nativeWrite"]["sourceSchema"] = 3;
+    wrongCandidate["observations"]["nativeWrite"]["archive"] = Archive(fixture, 3, true);
+    Refuse(() => fixture.Read(wrongCandidate));
+   });
+   Check("actual batch171-shaped fourth-Horse reader accepts its pinned schema-3 writer and exact roles", () =>
+   {
+    var fixture = new SourceFixture();
+    var receipt = FourthHorse(fixture);
+    var before = receipt.ToString(Newtonsoft.Json.Formatting.None);
+    fixture.ReadFourthHorse(receipt);
+    True(receipt.ToString(Newtonsoft.Json.Formatting.None) == before &&
+     (string)fixture.World["mainActorId"] == fixture.selection.RiderAId &&
+     fixture.World["party"].Any(row => (string)row["id"] == Chunk7OwnedPairsSelection.FourthHorsePriorMount),
+     "historical receipt bytes or exact roles changed");
+   });
+   Check("actual fourth-Horse reader refuses the wrong pin and a substituted writer shape", () =>
+   {
+    var fixture = new SourceFixture();
+    var wrongHash = FourthHorse(fixture);
+    wrongHash["observations"]["nativeWrite"]["sha256"] = new string('a', 64);
+    Refuse(() => fixture.ReadFourthHorse(wrongHash));
+    var wrongWriter = FourthHorse(fixture);
+    wrongWriter["observations"]["nativeWrite"]["archive"] = Archive(fixture, 4, false);
+    Refuse(() => fixture.ReadFourthHorse(wrongWriter));
+   });
    Console.WriteLine("OWNER SEED ACTUAL AREA CONNECTION PASS="+passed+" FAIL="+failed+"; actual gate, scope and source methods; native containers and dispatch are facades.");return failed==0?0:1;
   }
  }

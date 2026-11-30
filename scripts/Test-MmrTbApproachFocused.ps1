@@ -26,6 +26,8 @@ param()
 #      the bootstrap, Manual seed, non-missing Manual-derived, pre-owned owner-seed and assisted cold readers (the last over the actual
 #      assisted scenario's emitted capture); wrong hook/version refusals and same-process 3/3, 4/4 and crossed records.
 #   9. Small Manual launcher wiring and owned-pair source intake/copy evidence for both current-format cases.
+#  10. Producer wire-schema intake and normalization through the actual C# reader, archive control-row boundary,
+#      owned schema-1, load-refusal, and six-pair archive and persistence regressions (R26-F3/F4).
 #   Regression neighbors (preserved behavior): Test-MountedShieldNativeContract.ps1 and Test-MountedShieldSelectionRollback.ps1
 #   (Mounted Shield registration, amounts, AC/check writes, publication, embedded icon identity); Test-MountedArcheryFeatContract.ps1;
 #   chunk7\Test-Chunk7RangerSelectionContract.ps1 (Horse/Riding Dog selection); chunk7\Test-Chunk7ReplaySubscriberContract.ps1
@@ -41,10 +43,16 @@ $failed=New-Object 'System.Collections.Generic.List[string]'
 $env:PSModulePath=$null
 $repoRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $reference=Join-Path $repoRoot 'obj\references\umm-0.31.1\UnityModManager.dll'
+$labRoot=[IO.Path]::GetFullPath((Join-Path $repoRoot '../..'))
+$sourceIntakeOutput=Join-Path $labRoot ('analysis-cache/chunk7-continuation/producer-intake-'+[Guid]::NewGuid().ToString('N'))
 $children=@(
     @('Test-MmrTbApproachNativeContract.ps1'),@('Test-MmrAttackOrdersNativeContract.ps1'),@('Test-MountedAlpha2LifecycleContract.ps1'),@('Test-MountedAlpha2AttackPathHarness.ps1'),@('Test-MountedPresentationContracts.ps1'),@('chunk7\Test-Chunk7CurrentWriterReaders.ps1'),@('chunk7\Test-Chunk7ProducerObservations.ps1'),@('chunk7\Test-Chunk7OrdinaryArchive.ps1'),@('Test-Finalize2UpgradeReaders.ps1','-SkipRetainedBridge'),
     @('chunk7\Test-Chunk7UpgradeResaveMember.ps1'),
     @('chunk7\Test-Chunk7SmallManualWiring.ps1'),@('chunk7\Test-Chunk7OwnedPairsSource.ps1'),
+    @('chunk7\Test-Chunk7OwnerSeedAreaConnection.ps1','-OutputDirectory',$sourceIntakeOutput),
+    @('Test-CityArchiveRowBound.ps1'),@('chunk7\Test-Chunk7OwnedSchema1Native.ps1'),
+    @('chunk7\Test-Chunk7LoadRefusalActualGuards.ps1'),@('chunk7\Test-Chunk7SixPairArchiveAdapter.ps1'),
+    @('chunk7\Test-Chunk7SixPairPersistence.ps1'),
     @('Test-MountedShieldNativeContract.ps1'),@('Test-MountedShieldSelectionRollback.ps1'),@('Test-MountedArcheryFeatContract.ps1'),
     @('chunk7\Test-Chunk7RangerSelectionContract.ps1'),@('chunk7\Test-Chunk7ReplaySubscriberContract.ps1'),
     @('Test-FinalizeF1LocalizationKeys.ps1'),

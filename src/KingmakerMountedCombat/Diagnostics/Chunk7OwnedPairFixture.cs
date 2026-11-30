@@ -262,6 +262,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var setup = observations?["thirdHorseSetup"] as JObject;
             var manual = observations?["thirdHorseManual"] as JObject;
             var write = observations?["nativeWrite"] as JObject;
+            var archive = write?["archive"] as JObject;
             var inheritedSource = observations?["inheritedFixture"] as JObject;
             var priorPairs = inheritedSource?["pairs"] as JArray;
             var priorHorse = setup?["nativeHorse"] as JObject;
@@ -275,7 +276,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 (string)setup?["contract"] == "small-source-third-native-horse-setup-v1" &&
                 (string)write?["sha256"] == input.Sha256 && (string)write?["fileName"] == input.FileName &&
                 (string)write?["gameId"] == input.GameId && (string)write?["gameName"] == input.GameName &&
-                (string)write?["area"] == input.Area && (int?)write?["archive"]?["SchemaVersion"] == MountedArchiveData.Schema &&
+                (string)write?["area"] == input.Area &&
+                NormalizeProducerArchive(archive, Chunk7OwnedPairsSelection.FourthHorseSourceWriterSchema) != null &&
+                (string)archive["CampaignId"] == input.GameId && (string)archive["AreaId"] == input.Area &&
+                (write["sourceSchema"] == null || ProducerWriterSchema(write, false) == Chunk7OwnedPairsSelection.FourthHorseSourceWriterSchema) &&
                 (string)manual?["contract"] == "small-third-horse-manual-producer-v1" &&
                 manual?["setupCompletedBeforeSave"]?.Value<bool>() == true &&
                 setup?["fixtureSetupOnly"]?.Value<bool>() == true &&
@@ -405,6 +409,28 @@ namespace KingmakerMountedCombat.Diagnostics
         // Combat may run a later candidate than its producer: the producer's own recorded
         // identity is kept (the runner pins both receipts by theirs) and disclosed here.
         internal JObject OwnerSeedCandidates { get; private set; }
+        // The staged receipt is hash pinned before dispatch to these readers. The producer's declared
+        // writer governs its wire graph. An exact current candidate must declare the current writer.
+        private static int ProducerWriterSchema(JObject write, bool sameCandidate, JToken qualifiedWriter = null)
+        {
+            var declared = write?["sourceSchema"];
+            var current = NativeMountedSaveFormat.SelectedWriterSchema;
+            if (current != MountedArchiveData.Schema || declared?.Type != JTokenType.Integer) return 0;
+            var writer = declared.Value<long>();
+            if (qualifiedWriter != null && (qualifiedWriter.Type != JTokenType.Integer || qualifiedWriter.Value<long>() != writer)) return 0;
+            return writer == current || (!sameCandidate && writer == 3) ? (int)writer : 0;
+        }
+
+        private static JObject NormalizeProducerArchive(JObject archive, int writer)
+        {
+            if (writer == 0 || archive?["SchemaVersion"]?.Type != JTokenType.Integer ||
+                archive["SchemaVersion"].Value<long>() != writer) return null;
+            var read = MountedArchiveCodec.Decode(archive.ToString(Newtonsoft.Json.Formatting.None));
+            return read.Kind == MountedSaveReadKind.Current && read.SourceSchema == writer
+                ? JObject.Parse(MountedArchiveCodec.Encode(read.Data))
+                : null;
+        }
+
         private void ReadManticoreManualSource(JObject artifact)
         {
             var input = request.PersistenceLoad;
@@ -417,6 +443,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var inherited = observations?["inheritedFixture"] as JObject;
             var custody = field?["custody"] as JObject;
             var archive = write?["archive"] as JObject;
+            var sameCandidate = (string)artifact["commit"] == request.Commit &&
+                (string)artifact["dllSha256"] == request.DllSha256 &&
+                (string)artifact["dllMvid"] == request.DllMvid;
+            var writer = ProducerWriterSchema(write, sameCandidate, observations?["nativeSchema"]);
+            var normalized = NormalizeProducerArchive(archive, writer);
             var recordedCandidate = System.Text.RegularExpressions.Regex.IsMatch((string)artifact["commit"] ?? "", "^[a-f0-9]{40}$") &&
                 System.Text.RegularExpressions.Regex.IsMatch((string)artifact["dllSha256"] ?? "", "^[a-f0-9]{64}$") &&
                 Guid.TryParse((string)artifact["dllMvid"], out var producerMvid) && producerMvid != Guid.Empty;
@@ -435,7 +466,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     Path.GetFileName((string)write["path"]) == input.FileName &&
                     input.Sha256 == selection.SourceArchiveSha256 &&
                     input.Area == Chunk7OwnedPairsSelection.ManticoreFixtureArea) &&
-                archive != null && (int?)archive["SchemaVersion"] == MountedArchiveData.Schema &&
+                normalized != null &&
                 (string)archive["CampaignId"] == input.GameId && (string)archive["AreaId"] == Chunk7OwnedPairsSelection.ManticoreFixtureArea &&
                 field != null && native != null && inherited != null && custody != null &&
                 (string)field["area"] == Chunk7OwnedPairsSelection.ManticoreFixtureArea &&
@@ -486,11 +517,8 @@ namespace KingmakerMountedCombat.Diagnostics
             OwnerSeedBoundary = new JObject { ["gameTicks"] = native["gameTicks"], ["pairs"] = boundaryPairs,
                 ["slots"] = new JArray(archiveSlots.Select(slot => new JObject { ["actorId"] = slot["ActorId"],
                     ["index"] = slot["Index"], ["kind"] = slot["Kind"] })) };
-            OwnerSeedArchive = archive;
+            OwnerSeedArchive = normalized;
             OwnerSeedProcessId = (int)observations["processId"];
-            var sameCandidate = (string)artifact["commit"] == request.Commit &&
-                (string)artifact["dllSha256"] == request.DllSha256 &&
-                (string)artifact["dllMvid"] == request.DllMvid;
             OwnerSeedCandidates = new JObject { ["contract"] = "owner-seed-derived-candidate-identity-v1",
                 ["sameCandidate"] = sameCandidate, ["crossCandidateAllowed"] = true,
                 ["producer"] = new JObject { ["runId"] = selection.SourceRunId,
@@ -508,15 +536,15 @@ namespace KingmakerMountedCombat.Diagnostics
             var originalArea = selection.IsOwnerSeedCheckpointLoad && request.PersistenceCase == "multi-area-autosave" ? selection.SourceArea : input.Area;
             var crossCandidate = selection.CrossCandidateAllowedFor(request.PersistenceCase);
             var sameCandidate = (string)artifact["commit"] == request.Commit && (string)artifact["dllSha256"] == request.DllSha256 && (string)artifact["dllMvid"] == request.DllMvid;
+            var archive = write?["archive"] as JObject;
+            var writer = ProducerWriterSchema(write, sameCandidate, observations?["capability"]?["nativeWriterSchema"]);
+            var normalized = NormalizeProducerArchive(archive, writer);
             var recordedCandidate = System.Text.RegularExpressions.Regex.IsMatch((string)artifact["commit"] ?? "", "^[a-f0-9]{40}$") &&
                 System.Text.RegularExpressions.Regex.IsMatch((string)artifact["dllSha256"] ?? "", "^[a-f0-9]{64}$") && Guid.TryParse((string)artifact["dllMvid"], out var producerMvid) && producerMvid != Guid.Empty;
             Require((string)artifact["scenario"] == Chunk7OwnedPairsSelection.Scenario && (string)artifact["evidenceKind"] == Chunk7WorldScenarioEngine.EvidenceKind &&
                 (string)artifact["runId"] == selection.SourceRunId && (string)artifact["status"] == "PASS" && artifact["errors"] is JArray errors && errors.Count == 0 &&
                 (crossCandidate ? recordedCandidate : sameCandidate) &&
-                // The derived Manual's KMC metadata must be the current writer schema.
-                write?["sourceSchema"]?.Type == JTokenType.Integer && (int)write["sourceSchema"] == NativeMountedSaveFormat.SelectedWriterSchema &&
-                write["archive"]?["SchemaVersion"]?.Type == JTokenType.Integer && (int)write["archive"]["SchemaVersion"] == MountedArchiveData.Schema &&
-                MountedArchiveData.Schema == NativeMountedSaveFormat.SelectedWriterSchema &&
+                normalized != null && (string)archive["CampaignId"] == input.GameId && (string)archive["AreaId"] == originalArea &&
                 manual != null && write != null && (string)manual["contract"] == Chunk7WorldScenarioEngine.OwnerSeedManualReceiptContract &&
                 (string)manual["ancestry"] == Chunk7WorldScenarioEngine.OwnerSeedDerivedAncestry &&
                 manual["disclosedAssistance"]?.Type == JTokenType.Boolean && (bool)manual["disclosedAssistance"] &&
@@ -543,7 +571,7 @@ namespace KingmakerMountedCombat.Diagnostics
             sourceArrangement = manual["arrangement"] as JObject;
             Require(sourceArrangement != null && JToken.DeepEquals(sourceArrangement, manual["arrangementAfterSave"]),
                 "Owner-seed-derived source lacks unchanged native class/XP/funds evidence.");
-            OwnerSeedBoundary = (JObject)manual["boundary"]; OwnerSeedArchive = (JObject)write["archive"]; OwnerSeedProcessId = (int)manual["processId"];
+            OwnerSeedBoundary = (JObject)manual["boundary"]; OwnerSeedArchive = normalized; OwnerSeedProcessId = (int)manual["processId"];
             OwnerSeedCandidates = new JObject { ["contract"] = "owner-seed-derived-candidate-identity-v1", ["sameCandidate"] = sameCandidate,
                 ["crossCandidateAllowed"] = crossCandidate,
                 ["producer"] = new JObject { ["runId"] = selection.SourceRunId, ["commit"] = artifact["commit"], ["dllSha256"] = artifact["dllSha256"], ["dllMvid"] = artifact["dllMvid"] },
@@ -561,8 +589,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             Require(bound && selection.OwnerSeedDerivedInput && OwnerSeedBoundary != null && OwnerSeedArchive != null && saved != null && liveWorld != null && liveSlots != null,
                 "Owner-seed-derived restoration check requires its bound producer custody, restored graph and live world.");
-            var loaded = JToken.Parse(JObject.FromObject(saved, MountedSaveCodec.CreateSerializer()).ToString(Newtonsoft.Json.Formatting.None));
-            Require(JToken.DeepEquals(loaded, OwnerSeedArchive), "Cold-loaded schema-3 graph differs from the producer's read-back of the Manual it wrote.");
+            var loaded = JObject.Parse(MountedArchiveCodec.Encode(saved));
+            Require(JToken.DeepEquals(loaded, OwnerSeedArchive),
+                "Cold-loaded graph differs from the producer's Manual after codec normalization.");
             Require(OwnerSeedProcessId > 0 && OwnerSeedProcessId != System.Diagnostics.Process.GetCurrentProcess().Id,
                 "Owner-seed-derived restoration requires a process separate from its producer.");
             var rows = OwnerSeedBoundary["pairs"] as JArray; var owners = liveWorld.Registry.Owners;

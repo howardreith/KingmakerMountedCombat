@@ -211,6 +211,16 @@ namespace Kingmaker
 
 namespace Kingmaker.View
 {
+    public static class UnitMovementAgentBase
+    {
+        public static Func<Vector3, float, Vector3> PlaceOnGround;
+        public static Vector3 Move(Vector3 origin, Vector3 shift, float flyHeight)
+        {
+            var destination = origin + shift;
+            return PlaceOnGround == null ? destination : PlaceOnGround(destination, flyHeight);
+        }
+    }
+
     public sealed class UnitMovementAgent
     {
         // Native route stand-in: the polyline the harness world returns for this agent (the mount) toward a destination.
@@ -366,6 +376,7 @@ namespace Kingmaker.EntitySystem.Entities
         public int TranslocateCount;
         public void Translocate(Vector3 position, float orientation) { Position = position; Orientation = orientation; TranslocateCount++; }
         public Vector3 EyePosition => Position + new Vector3(0f, 1.6f, 0f);
+        public float FlyHeight;
         public Kingmaker.View.UnitEntityView View = new Kingmaker.View.UnitEntityView();
         public Kingmaker.UnitLogic.Commands.UnitCommands Commands;
         public UnitDescriptor Descriptor = new UnitDescriptor();
@@ -5938,7 +5949,9 @@ namespace Harness
                 next = gap <= 1f || gap < 1e-12f ? target : new UnityEngine.Vector2(m.x + (target.x - m.x) / gap, m.y + (target.y - m.y) / gap);
             }
             var shift = new Vector3(next.x * speed * delta, 0f, next.y * speed * delta);
-            horse.Position = horse.Position + shift; w.Rider.Position = w.Rider.Position + shift;
+            var shifted = Kingmaker.View.UnitMovementAgentBase.Move(horse.Position, shift, horse.FlyHeight);
+            w.Rider.Position += shifted - horse.Position;
+            horse.Position = shifted;
             agent.MoveDirection = next; agent.CurrentSpeedField = speed; agent.VelocitySqrForHarness = (next.x * speed) * (next.x * speed) + (next.y * speed) * (next.y * speed);
             carrier.Travelled.Add(horse.Position); carrier.TravelledMetres += (float)Math.Sqrt(shift.x * shift.x + shift.z * shift.z);
             var now = new UnityEngine.Vector2(horse.Position.x, horse.Position.z);
@@ -5947,8 +5960,9 @@ namespace Harness
             if (onLast && (passed || distance(now, waypoint) < 0.05f))
             {
                 var end = points[points.Count - 1];
-                var snap = new Vector3(end.x - horse.Position.x, 0f, end.z - horse.Position.z);
-                horse.Position = horse.Position + snap; w.Rider.Position = w.Rider.Position + snap;
+                var settled = Kingmaker.View.UnitMovementAgentBase.Move(horse.Position, end - horse.Position, horse.FlyHeight);
+                w.Rider.Position += settled - horse.Position;
+                horse.Position = settled;
                 agent.NextPointIndex = points.Count;
                 if (ReferenceEquals(agent.PathOwner, carrier)) carrier.FinishSuccess(); else { agent.Path = null; agent.PathOwner = null; }   // round 19: a predecessor's path ends (Stop)
             }
@@ -11178,6 +11192,109 @@ namespace Harness
 
         // R4-F1 (round 5): no first-tick state remains on the mount: a carrier cancelled before its first tick leaves nothing behind, and an
         // affordable ground move in the same activation moves and is debited only for itself.
+
+        private static void R26PlacementAndLiveCursor()
+        {
+            foreach (var blocked in new[] { false, true })
+            {
+                var c = FirstTickPair(0.10f, 1f / 60f);
+                PriorSelectionAndHold(c);
+                var w = c.World;
+                w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { from, new Vector3(0.14f, 0.84f, 0f) };
+                var endpoint = Vector3.zero;
+                Run7 r;
+                try
+                {
+                    r = RunProvisional(c, w.Target, null, () =>
+                    {
+                        var carrier = LiveMountCarrier(c) as UnitMoveTo;
+                        if (carrier == null) return;
+                        endpoint = carrier.ApproachPoint;
+                        Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (destination, flyHeight) =>
+                        {
+                            var isEndpoint = destination.y > 0.5f && Math.Abs(destination.x - endpoint.x) < 1e-5f;
+                            return new Vector3(destination.x, (isEndpoint ? 1.1f : 0.1f) + flyHeight, destination.z);
+                        };
+                        LineOfSightGeometry.Instance.Blocked = (eye, target) => blocked || eye.y < 2.5f;
+                    });
+                }
+                finally { Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null; }
+                var executed = c.HorseAtDecision;
+                var predictedY = ParseFloat(Field(r.Decision, "stopY"));
+                var predictedX = ParseFloat(Field(r.Decision, "stopX"));
+                var delta = ParseFloat(Field(r.Decision, "delta"));
+                var debit = r.AfterDecision.MountMove - r.Before.MountMove;
+                var sight = !LineOfSightGeometry.Instance.HasObstacle(w.Rider.EyePosition, w.Target.Position, 7);
+                Check(endpoint.y > 0.5f && (blocked
+                    ? RefusedKeptPrior(c, r, "no-affordable-strike-position") && !sight && debit == 0f
+                    : r.PendingOk && r.Decision.StartsWith("committed:replacement:first-tick") && r.Decision.Contains("snapped=True") &&
+                      Math.Abs(executed.x - predictedX) < 1e-6f && Math.Abs(executed.y - predictedY) < 1e-6f &&
+                      Math.Abs(executed.y - 1.1f) < 1e-6f && delta > 0f && Math.Abs(delta - debit) < 1e-6f && sight && r.Starts == 1),
+                    "R26-F1 " + (blocked ? "blocked inclined endpoint" : "sight only at inclined endpoint") + ": endpoint " + endpoint +
+                    ", predicted x/y " + predictedX.ToString("R") + "/" + predictedY.ToString("R") + ", executed " + executed +
+                    ", rider eye Y " + w.Rider.EyePosition.y.ToString("R") + ", sight " + sight + ", debit " + debit.ToString("R") +
+                    " s, strikes " + r.Starts + "; " + r.Decision);
+            }
+
+            foreach (var lowered in new[] { false, true })
+            {
+                var c = FirstTickPair(1.2f, 1f / 60f);
+                var w = c.World;
+                PriorSelectionAndHold(c);
+                var planned = w.Horse.Position = w.Rider.Position = new Vector3(0f, 1f, 0f);
+                var live = planned;
+                w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { from, new Vector3(1.4f, 1f, 0f) };
+                var r = RunProvisional(c, w.Target, null, () =>
+                {
+                    w.Horse.MoveRestricted = false;
+                    if (lowered) w.Horse.Position = w.Rider.Position = new Vector3(planned.x, 0f, planned.z);
+                    live = w.Horse.Position;
+                    LineOfSightGeometry.Instance.Blocked = (eye, target) => eye.x < 1.2f || eye.y < 2.599f;
+                }, 1);
+                var debit = r.AfterDecision.MountMove - r.Before.MountMove;
+                Check(lowered ? RefusedKeptPrior(c, r, "route-arrival-not-admitted") && r.Decision.Contains("onPlannedSegment=False") &&
+                      r.Decision.Contains("refusedOnLiveChordAt=")
+                    : r.Decision.StartsWith("committed:replacement:ordinary-movement") && r.Decision.Contains("onPlannedSegment=True") && debit > 0f,
+                    "R26-F1 height-only live start " + (lowered ? "lowered" : "unchanged") + ": planned " + planned + ", live " + live +
+                    ", live eye Y " + (live.y + 1.6f).ToString("R") + ", debit " + debit.ToString("R") + " s, strikes " + r.Starts + "; " + r.Decision);
+            }
+
+            foreach (var enough in new[] { false, true })
+            {
+                var c = FirstTickPair(1.2f, 1f / 60f);
+                var w = c.World;
+                PriorSelectionAndHold(c);
+                var bend = new Vector3(0f, 0f, 0.025f);
+                var agent = w.Horse.View.AgentASP;
+                agent.Route = (from, to) => new List<Vector3> { from, bend, new Vector3(1.4f, 0f, bend.z) };
+                float chord = 0f, polyline = 0f, grant = 0f, startingMove = 0f;
+                var r = RunProvisional(c, w.Target, null, () =>
+                {
+                    var carrier = LiveMountCarrier(c) as UnitMoveTo;
+                    if (carrier == null || agent.Path == null || agent.Path.vectorPath.Count != 3) return;
+                    var live = new Vector3(0f, 0f, bend.z - 0.0009f);
+                    w.Horse.Position = w.Rider.Position = live;
+                    w.Horse.MoveRestricted = false;
+                    agent.NextPointIndex = 1;
+                    agent.NextWaypoint = new UnityEngine.Vector2(bend.x, bend.z);
+                    chord = Kingmaker.Utility.GeometryUtils.MechanicsDistance(live, carrier.ApproachPoint);
+                    polyline = Kingmaker.Utility.GeometryUtils.MechanicsDistance(live, bend) +
+                        Kingmaker.Utility.GeometryUtils.MechanicsDistance(bend, carrier.ApproachPoint);
+                    grant = enough ? polyline + 0.02f : (chord + polyline) * 0.5f;
+                    startingMove = 3f - grant / w.Horse.CombatSpeedMps;
+                    w.Horse.CombatState.Cooldown.MoveAction = startingMove;
+                }, 1);
+                var debit = r.AfterDecision.MountMove - startingMove;
+                var measured = ParseFloat(Field(r.Decision, "routeMetres"));
+                Check(chord < grant && polyline - chord > 0.0008f && Math.Abs(polyline - measured) < 1e-6f && r.Starts == 0 &&
+                    (enough ? r.Decision.StartsWith("committed:replacement:ordinary-movement(") && debit > 0f && grant > polyline
+                        : grant < polyline && RefusedKeptPrior(c, r, "route-beyond-current-grant", false, startingMove)),
+                    "R26-F2 live cursor turn " + (enough ? "affordable" : "between chord and polyline") + ": chord " + chord.ToString("R") +
+                    " m, live polyline " + polyline.ToString("R") + " m, grant " + grant.ToString("R") + " m, recorded route " +
+                    measured.ToString("R") + " m, debit " + debit.ToString("R") + " s, strikes " + r.Starts + "; " + r.Decision);
+            }
+        }
+
         private static void R5F1NoResidue()
         {
             var world = Corner();
@@ -11532,6 +11649,7 @@ namespace Harness
             try { R7ProvisionalLifecycle(); } catch (Exception exception) { Check(false, "PR-2 R1-F6/R5-F3/R6-F1..F7 (round 7) threw " + exception); }
             try { R15TeardownLifecycle(); } catch (Exception exception) { Check(false, "PR-2 R12-F4/R14-F5 (round 15, production teardown sequence) threw " + exception); }
             try { R16ProductionDismountTeardown(); } catch (Exception exception) { Check(false, "PR-2 R12-F4 (round 16, production dismount cleanup) threw " + exception); }
+            try { R26PlacementAndLiveCursor(); } catch (Exception exception) { Check(false, "PR-2 round 26 movement findings threw " + exception); }
             try { R5F1NoResidue(); } catch (Exception exception) { Check(false, "PR-2 R4-F1 (round 5) threw " + exception); }
             try { R5F7Dispatch(); } catch (Exception exception) { Check(false, "PR-2 R1-F7/R4-F2 (round 5) threw " + exception); }
             try { R5F3Crowding(); } catch (Exception exception) { Check(false, "PR-2 R4-F3 (round 5) threw " + exception); }

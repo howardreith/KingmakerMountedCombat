@@ -337,6 +337,18 @@ $adapterType = KmcType 'KingmakerMountedCombat.Integration.MountedMovementStateA
 $tickDelegatedText = IlText ($adapterType.GetMethod('TickDelegated', $any))
 Check ($null -eq $adapterType.GetMethod('StepEndpointCap', $any) -and $null -ne $adapterType.GetMethod('StepExecutableTick', $any) -and $tickDelegatedText.Contains('StepExecutableTick') -and
     $tickDelegatedText.IndexOf('StepExecutableTick') -lt $tickDelegatedText.IndexOf('Decide;') -and $tickDelegatedText.IndexOf('Decide;') -lt $tickDelegatedText.IndexOf('Advance;')) 'PR-2 R13-F5 (round 15), round 16 (R13-F5/R15-F1/R15-F2): a step tick is bounded by installed TickMovement''s endpoint completion at the waypoint native selects for the returned duration (StepExecutableTick) BEFORE the first-tick decision, which receives that executable tick, and before the allocation advances it; the cursor-based StepEndpointCap is removed'
+# The instance Move passes the transform position, full shift and entity fly height to the static ground placement.
+$placeMove = MemberAt 0x060018DB
+$groundMove = MemberAt 0x060018DD
+$placement = IlText $placeMove
+$grounding = IlText $groundMove
+Check ($placeMove.DeclaringType.FullName -ceq 'Kingmaker.View.UnitMovementAgentBase' -and $groundMove.DeclaringType -eq $placeMove.DeclaringType -and
+    $groundMove.IsStatic -and $groundMove.IsPublic -and $groundMove.ReturnType.FullName -ceq 'UnityEngine.Vector3' -and
+    $placement.Contains(';call get_FlyHeight;') -and $placement.Contains(';ldloc.0;ldarg.1;ldloc.1;call Move;callvirt set_position;') -and
+    $grounding.Contains(';call Raycast;') -and $grounding.Contains(';call SphereCast;')) 'PR-2 R26-F1: the installed instance Move uses the exact static ground placement with the full shift and fly height'
+$projectStrike = IlText ($probeType.GetMethod('PredictStrikeStop', $any))
+Check (@([regex]::Matches($projectStrike, ';call Move;')).Count -eq 2 -and $projectStrike.Contains(';call op_Subtraction;') -and
+    $projectStrike.Contains(';callvirt get_FlyHeight;')) 'PR-2 R26-F1: the strike prediction projects the shift and the full final endpoint through the installed read-only placement helper'
 $simulateTick = $probeType.GetMethod('SimulateTick', $any); $firstTickNativeText = IlText ($probeType.GetMethod('EvaluateFirstTickNative', $any)); $stepDurationText = IlText ($probeType.GetMethod('StepExecutableDuration', $any))
 Check ($null -ne $simulateTick -and $firstTickNativeText.Contains('call SimulateTick;') -and $firstTickNativeText.Contains('call StepSettlementAdmits;') -and $stepDurationText.Contains('call SimulateTick;') -and
     $stepDurationText.Contains('call StepSettlementAdmits;') -and @($probeType.GetMethod('EvaluateFirstTickNative', $any).GetParameters()).Count -eq 12) 'PR-2 round 16 (R13-F5/R15-F1/R15-F2): one installed-tick simulation (SimulateTick: native selection with skipping at the candidate duration, steering, completion only on a selected last segment) serves the first-tick candidates, the interior stops and the step-executable duration; every candidate settles within the physical step remainder (StepSettlementAdmits)'
