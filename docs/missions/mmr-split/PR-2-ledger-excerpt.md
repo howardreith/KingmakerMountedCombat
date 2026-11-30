@@ -2,7 +2,7 @@
 
 Scoped, read-only excerpt of `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/TRANSITION-LEDGER.jsonl`, the
 append-only, hash-chained operator ledger the owner asked for (each entry carries the SHA-256 of the previous line in
-`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-30T03:40:53+00:00.
+`prev_sha256`). The lines below are copied byte for byte; each is followed by its own SHA-256. Generated 2026-11-30T04:26:43+00:00.
 
 ```json
 {"authority": "owner instruction 2026-11-26e", "budget": "210 minutes unchanged, no new minutes", "caps": {"PR-1": 15, "PR-2": 3, "PR-3": 5, "PR-4": 8, "PR-5": "9 after round-7 settlement", "PR-6": 2}, "exceptions": "one owner resume of PR-4's R4-F3 no-progress stop within cap 8; one ordinary resume to settle Bite round 7; one owner resume of an R4-F2 no-progress stop after settlement, cap 9", "file": "owner-continuations/owner-continuation-2026-11-26e-continuation.md", "kind": "owner_instruction", "prev_sha256": "6bc4aaa433798efb37014d888d7ae61d4e99be42aee3f96a80b2e03c7e6d122d", "program_ceilings": "42 child / 49 lifetime (including 7 on PR #64)", "seq": 100, "sha256": "e16e9b72bfe4588e59c6b0f3f628b0528a3d1c48e744b4dced67da5252b0354b", "utc": "2026-11-27T01:47:39+00:00"}
@@ -675,3 +675,33 @@ SHA-256 `13885df32c2e0169e65db2ad3d0a8de6cb3a833c4d6a71f5208d52e04363d563`
 ```
 
 SHA-256 `1dc22d18676e00b7f0b412daade00ac5b76d6a6c709807febb199c588768fe5d`
+
+```json
+{"budget": "budget mounted-alpha2-melee-pose-20261124: spent 570.15 of 605 min; remaining 34.85 min; entries 1117 (running 0, interrupted 0, unreconciled 0)", "candidate": "715c6c5f614f9ba0a8216a7d744b7f3571b46bed", "dll_mvid": "1128a9e3-88fc-4f7b-bad7-9fac3d0dd006", "dll_sha256": "5957e99c658ff42053c5b7705207054d7d44804dfda511f57a0a17f78fa7e6eb", "kind": "gate", "log": "gate-focused-715c6c5f614f-d43d449b6c4-a2f4999e993-20261130T034646529813Z.log", "log_sha256": "2044302c65176c0a439ed957575508f6bc32753f45e8130b216fae1204eff983", "native_proof": false, "pr": "PR-2", "prev_sha256": "1dc22d18676e00b7f0b412daade00ac5b76d6a6c709807febb199c588768fe5d", "receipt": "gate-focused-715c6c5f614f-d43d449b6c4-a2f4999e993-20261130T034646529813Z.json", "receipt_sha256": "10858487ad9f3152d2647d00c4b29d39f06c31fa30b823e84061df6532a8400f", "result": "pass, 336.0 seconds, unchanged worktree, Fast 4/0 and 29 of 29 focused children", "round": 27, "seq": 291, "utc": "2026-11-30T03:47:14+00:00"}
+```
+
+SHA-256 `b204686e19f98f78a34ce8c4437821c658e8cbf6fc7c061572f76b47ff3d996f`
+
+```json
+{"candidate": "715c6c5f614f9ba0a8216a7d744b7f3571b46bed", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7268486044", "controller_status": "ACTIVE", "decision": "changes_required", "envelope_sha256": "0d234a63108153478fa5890f4b957dabc7e61d1dd4b5d20170186d91d1bf0d29", "executions": "PR-2 27 of 40, product child 71 of 73, lifetime 78 of 80, infrastructure 8 of 8, combined 86 of 88", "findings": ["R26-F3 P1 Manticore intake requires a field its Manual producer omits", "R27-F1 P1 Ordinary click and route checks use navmesh elevation for rider sight", "R27-F2 P1 Step bounding discards the waypoint native movement uses for its final snap", "R27-F3 P2 A changed final leg can retain the planned arrival-disc heading", "R27-F4 P2 Post-run readers compare historical wire data directly with migrated state"], "kind": "review", "pending": ["R26-F3", "R27-F1", "R27-F2", "R27-F3", "R27-F4"], "pr": "PR-2", "prev_sha256": "b204686e19f98f78a34ce8c4437821c658e8cbf6fc7c061572f76b47ff3d996f", "reason": "resumed: Owner authorization 2026-11-29 increases the PR-2 cap from 25 to 40 and requires developer self-review and a check-in if substantive progress stalls; formal review stays with the enrolled Claude session.", "rejected": ["R26-F3"], "round": 27, "selected_amendment": 1, "seq": 292, "utc": "2026-11-30T04:07:34+00:00", "verified": ["R26-F1", "R26-F2", "R26-F4"]}
+```
+
+SHA-256 `b0f4f3dac4e3e15164fc6567918ac2f30f414b828ba9e15ccb5f2088d3427748`
+
+```json
+{"authority": "Owner authorized one additional PR #70 review while preserving both PR-6 integration reviews", "authorizing_text": "Authorize one additional PR #70 review", "kind": "owner_instruction", "pr": "PR-2", "pr2_cap": 40, "pr6_reserved": 2, "prev_sha256": "b0f4f3dac4e3e15164fc6567918ac2f30f414b828ba9e15ccb5f2088d3427748", "program_ceilings": {"child": 74, "combined": 89, "infrastructure": 8, "lifetime": 81}, "round": 28, "seq": 293, "used": {"child": 71, "combined": 86, "infrastructure": 8, "lifetime": 78, "pr2": 27}, "utc": "2026-11-30T04:08:20+00:00"}
+```
+
+SHA-256 `23b7df98e93ac8728c6d091330ce2012e1c7dbff4bb127dbe56893ea3c1df169`
+
+```json
+{"authorized_minutes": 625, "budget_id": "mounted-alpha2-melee-pose-20261124", "kind": "budget_adjustment", "owner_text": "Take as much time as you need", "pr": "PR-2", "prev_sha256": "23b7df98e93ac8728c6d091330ce2012e1c7dbff4bb127dbe56893ea3c1df169", "prior_minutes": 605, "remaining_minutes": 49.82, "round": 28, "scope": "Metered round-28 self-review and guarded gate, preserving time for PR-6 integration, offline packaging and gates", "seq": 294, "spent_minutes": 575.18, "utc": "2026-11-30T04:24:02+00:00"}
+```
+
+SHA-256 `7ba28930f94032f479ca7bd6303f96c220d2fd95e1a98bfbbb04f83f17447865`
+
+```json
+{"budget": "43.58 min of 625 before guarded Fast gate", "candidate": "records commit following source", "checks": "Installed approach 98/0; connected 622/0 and linked 637/0; actual source 60/0; repeated post-run 33/0; Manticore full fixture 83/0 and exact post-run selection 13/0.", "file": "pr2/round28-local-self-review.json", "file_sha256": "c607654215b8f57fbcac68e6d35869feb35f5a965338715f944af20773043196", "kind": "pre_review_check", "pr": "PR-2", "prev_sha256": "7ba28930f94032f479ca7bd6303f96c220d2fd95e1a98bfbbb04f83f17447865", "round": 28, "seq": 295, "source": "5ae1b056cb5c116da39c8ec5c3e89f947fc2bedf", "utc": "2026-11-30T04:26:13+00:00"}
+```
+
+SHA-256 `0e220b6390502fdb2285c5222b54aa1bbaa80d64c80791e73e4e651aff60528e`

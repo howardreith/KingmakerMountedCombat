@@ -1884,3 +1884,27 @@ six-pair archive adapter 22/0, and six-pair orchestration 82/0. Earlier module-p
 failures are retained in the round-27 analysis logs. The separate mounted-evidence fixture lacks its frozen
 October 22 request. The guarded Fast gate rebuilds this candidate. These checks are offline. Startup,
 gameplay, native save/load and rollback remain for the owner playtest.
+
+## 26. Round 28 correction and developer self-review (2026-11-30 UTC)
+
+Round 27 verified first-tick native grounding, live cursor cost and the affected writer-4 tests. Five findings
+remained. The owner authorized one additional PR #70 review, leaving both PR-6 reviews reserved. The combined
+ceiling is 89 executions. The locked validation allowance is 625 minutes under the owner's authorization to
+take the time needed. The self-reviewed source is 5ae1b056cb5c116da39c8ec5c3e89f947fc2bedf. Operator ledger
+sequences 293–295 bind the authorization, budget and local receipts.
+
+| Finding | Correction and offline evidence |
+| --- | --- |
+| R26-F3 | The actual Manticore reader binds the wire writer to observations.nativeSchema. The generated writer-3 and same-candidate writer-4 receipts omit the nested sourceSchema, as the producer does. Both retain the producer graph, owner IDs and generations during normalized admission. A contradictory duplicate writer, changed generation and wrong raw archive pin each refuse. Fourth-Horse and other owner-seed controls retain their own writer declarations. |
+| R27-F1 | Ordinary click and common live route samples use installed ground placement and keep the actual current pose and sampling bounds. A constant nav Y=2 route over a physical slope accepted from the click through first debit and produced one strike with the rider eye at 2.05 m. Mount Move debit was 0.0833333358 s. In the control, the raw nav height alone saw the target. The click kept the prior target and Hold, issued no carrier, used no Move and had no strike. |
+| R27-F2 | Installed SetWaypoint (060018BA) caches the 2D steering waypoint on index selection. TickMovement uses that cache for the final plane and 0.05 m test, then snaps to the full path vertex. In a committed step, cache gap 0.0498 m and vertex gap 0.0506 m with 0.0089 m of physical travel left returned zero. The matching cache allowed 0.00005277851 s and settled about 0.000475 m. With 0.06 m left, the distinct cache snapped to the actual path vertex, settling 0.0505999923 m despite a different native step increment. Both ledgers remain within the step. The stand-in reads the cached waypoint independently. |
+| R27-F3 | A displaced remaining tail uses its delivered final-leg heading for disc sight, and a mount already on that leg uses the live pose-to-end heading. At cursor 1 a 0.8 mm penultimate displacement rotated the offset rider's eye into a 0.025 mm blind patch at an off-centre ring sample. The planned disc stayed clear. The first debit refused with prior input intact and zero charge. The same delivered tail with the cover removed used one 0.0166666675 s tick. |
+| R27-F4 | The actual repeated-load and Manticore post-run readers retain exact same-writer graph comparison, process separation and raw pins. On the qualified cross-writer path the real codec normalizes the earlier graph before exact comparison against the current restoration. Both generated writer-3 to writer-4 paths passed. Changed owner generation, slot, campaign, raw pin, invalid debt and a same-candidate earlier-writer substitution refused. |
+
+The Release build and installed approach contract passed 98/0. The connected harness passed 622/0 and
+637/0 with linked controls. Actual C# intake passed 60/0. The repeated-load suite passed 33/0. The full
+generated Manticore fixture passed 83/0 before the test-only selector was added, and the selected post-run
+suite passed 13/0. The guarded Fast workflow selects the actual Repeated and Manticore post-run suites.
+Earlier failed fixture attempts are preserved. Separate known baseline failures and missing frozen inputs
+remain outside this gate. These are offline results. Native saves, startup, visual behavior and gameplay
+including N02 and N03 remain for the owner's playtest.
