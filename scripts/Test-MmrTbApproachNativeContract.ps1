@@ -376,8 +376,15 @@ Check ($setWaypointText.Contains(';ldarg.0;ldarg.1;stfld m_NextPointIndex;ldarg.
 Check ((IlText ($probeType.GetMethod('Evaluate', $any))).Contains('call GroundedRouteAdmission;') -and
     (IlText ($probeType.GetMethod('EvaluateRemainingRoute', $any))).Contains('call GroundedRouteAdmission;')) 'PR-2 R27-F1: ordinary click and live remaining-route sample admission use the same grounded sight projection'
 $simulateTick = $probeType.GetMethod('SimulateTick', $any); $firstTickNativeText = IlText ($probeType.GetMethod('EvaluateFirstTickNative', $any)); $stepDurationText = IlText ($probeType.GetMethod('StepExecutableDuration', $any))
-Check ($null -ne $simulateTick -and $firstTickNativeText.Contains('call SimulateTick;') -and $firstTickNativeText.Contains('call StepSettlementAdmits;') -and $stepDurationText.Contains('call SimulateTick;') -and
-    $stepDurationText.Contains('call StepSettlementAdmits;') -and $probeType.GetMethod('EvaluateFirstTickNative', $any).GetParameters()[12].Name -ceq 'cachedWaypoint') 'PR-2 round 16 (R13-F5/R15-F1/R15-F2): one installed-tick simulation (SimulateTick: native selection with skipping at the candidate duration, steering, completion only on a selected last segment) serves the first-tick candidates, the interior stops and the step-executable duration; every candidate settles within the physical step remainder (StepSettlementAdmits)'
+$executableText = IlText ($probeType.GetMethod('Executable', $any))
+$stepClassificationText = IlText ($probeType.GetMethod('ClassifyStep', $any))
+$safeOrdinarySample = @($probeType.GetMethods($any) | Where-Object { $_.Name -like '<SafeOrdinaryDuration>g__Safe*' })
+Check ($null -ne $simulateTick -and $firstTickNativeText.Contains('call SimulateTick;') -and $firstTickNativeText.Contains('call Executable;') -and
+    $stepDurationText.Contains('call SimulateTick;') -and $stepDurationText.Contains('call StepSettlementAdmits;') -and
+    $executableText.Contains('call ClassifyStep;') -and $stepClassificationText.Contains('call StepSettlementAdmits;') -and
+    $probeType.GetMethod('EvaluateFirstTickNative', $any).GetParameters()[12].Name -ceq 'cachedWaypoint') 'PR-2 round 16 (R13-F5/R15-F1/R15-F2): the installed current-tick simulation serves first-tick, interior and step-duration selection. The final step candidates recheck the physical step remainder through ClassifyStep.'
+Check ($safeOrdinarySample.Count -eq 1 -and (IlText $safeOrdinarySample[0]).Contains('call Executable;') -and
+    (IlText $safeOrdinarySample[0]).Contains('call QualifiedTerminalAdmits;')) 'PR-2 R36-F1: a safe ordinary shortening passes the same representable step-displacement floor and physical limit before the returned duration can debit.'
 $firstTickNativeMethod = $probeType.GetMethod('EvaluateFirstTickNative', $any)
 Check ($firstTickNativeMethod.GetParameters()[5].Name -ceq 'allowedTick' -and -not $firstTickNativeText.Contains(';ldarg.s 5;ldarg.s 6;div;') -and $null -ne $probeType.GetNestedType('Result', $any).GetField('Duration', $any)) 'PR-2 round 17 (R16-F4): the first-tick decision works in durations: EvaluateFirstTickNative receives the permitted duration (allowedTick, never allowedMetres / speed) and returns the selected duration (Result.Duration) that the gate approves and the adapter returns unchanged'
 $decisionText = IlText ($controllerType.GetMethod('EvaluateFirstTickDecision', $any))
@@ -639,7 +646,8 @@ Check ($tickDelegatedText.Contains('call ConstraintOfDelivery;') -and $tickDeleg
     $tickDelegatedText.IndexOf('call ConstraintOfDelivery;') -lt $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -and
     $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -lt $tickDelegatedText.IndexOf('Advance;') -and
     $deliveredGuard.Contains('call SimulateTick;') -and $deliveredGuard.Contains('call QualifiedTerminalAdmits;') -and
-    $qualifiedTerminal.Contains('call PassedPlane;')) 'PR-2 R32-F1 (round 35): the adapter retrieves the generated terminal from the exact delivered path and uses the installed current-tick prediction and qualified plane before allocating any later debit'
+    $qualifiedTerminal.Contains('call PassedPlane;') -and $qualifiedTerminal.Contains('call PreservesNativePlane;') -and
+    $firstTickNativeText.Contains('call QualifiedTerminalAdmits;')) 'PR-2 R32-F1 (round 35): the adapter retrieves the generated terminal from the exact delivered path and uses the installed current-tick prediction and qualified plane before allocating any later debit'
 $installedMoveType = GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo'
 $shouldMoveApproach = $installedMoveType.GetProperty('ShouldUnitApproach', $any).GetGetMethod($true)
 $moveForceFinish = $installedMoveType.GetMethod('ForceFinishForTurnBased', $any)
