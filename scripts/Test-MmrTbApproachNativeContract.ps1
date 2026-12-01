@@ -210,9 +210,9 @@ Check ($null -ne $nextIndex -and $null -ne $nextWaypoint -and $nextIndex.Declari
     $nextWaypoint.MetadataToken -eq 0x04001196 -and $nextWaypoint.FieldType.FullName -ceq 'UnityEngine.Vector2' -and $null -ne $agentType.GetProperty('Path', $any)) 'PR-2 R6-F2 (round 8): the product reads the installed agent''s own steering (UnitMovementAgent.Path, m_NextPointIndex 04001193, m_NextWaypoint 04001196 as Vector2) for the first restricted tick'
 $gateType = KmcType 'KingmakerMountedCombat.Domain.IMountedFirstTickGate'
 $decideParameters = @($gateType.GetMethod('Decide').GetParameters())
-Check ($decideParameters.Count -eq 8 -and $decideParameters[0].Name -ceq 'movementContext' -and $decideParameters[1].Name -ceq 'allowedTick' -and $decideParameters[3].Name -ceq 'speed' -and
+Check ($decideParameters.Count -eq 9 -and $decideParameters[0].Name -ceq 'movementContext' -and $decideParameters[1].Name -ceq 'allowedTick' -and $decideParameters[3].Name -ceq 'speed' -and
     $decideParameters[4].Name -ceq 'steering' -and $decideParameters[4].ParameterType.Name -ceq 'MountedSteeringFacts' -and $decideParameters[5].Name -ceq 'stepTravelLeft' -and
-    $decideParameters[6].IsOut -and $decideParameters[6].Name -ceq 'approvedTick' -and $null -ne $commandType.GetMethod('LivePlanDisagreement', $any)) 'PR-2 R6-F2/R7-F2/R8-F5 (rounds 8-9): a first-tick decision receives the executing movement context, a commit states its granted metres (the adapter shortens the tick to them), and the live wrapper''s three-plan comparison is asked before any commit'
+    $decideParameters[6].Name -ceq 'frameAllowance' -and $decideParameters[7].IsOut -and $decideParameters[7].Name -ceq 'approvedTick' -and $null -ne $commandType.GetMethod('LivePlanDisagreement', $any)) 'PR-2 R6-F2/R7-F2/R8-F5 (rounds 8-9): a first-tick decision receives the executing movement context and the current frame allowance before path-specific settlement, and a commit states the exact duration the adapter may return, and the live wrapper''s three-plan comparison is asked before any commit'
 # ---- PR-2 R8-F6 (round 9): the installed shift of one turn-based movement tick, from the movement hook to the applied move -------------------
 $moveText = IlText ($agentType.GetMethod('TickMovement', [Reflection.BindingFlags]'Instance,Public,NonPublic,DeclaredOnly'))
 Check ($moveText.Contains(';call CanMoveInTurnBased;brtrue.s;ret;ldarg.0;ldfld m_WarmupTime;ldc.r4 0;ble.un.s;ldarg.0;ldarg.0;ldfld m_WarmupTime;ldarg.1;sub;stfld m_WarmupTime;ret;')) 'PR-2 R8-F6 (round 9): installed TickMovement returns without moving while m_WarmupTime > 0 after the movement hook (TickDelegated sets it to 0 for an allowed tick)'
@@ -633,4 +633,11 @@ foreach ($original in $originalCompletion)
 }
 Check ($shape -and $at -eq $patchedCompletion.Count -and ($null -eq $owners -or @($owners.Owners).Count -eq 0)) (
     'Harmony12 compiles the installed OnPathComplete with one invocation-local capture, immediate settlement after set_Path, and a cleanup call at each return. Original movement instructions and exception boundaries preserved. Detached detour skipped: ' + $skippedCompletionDetour)
+$deliveredGuard = IlText ($probeType.GetMethod('DeliveredTerminalAdmits', $any))
+$qualifiedTerminal = IlText ($probeType.GetMethod('QualifiedTerminalAdmits', $any))
+Check ($tickDelegatedText.Contains('call ConstraintOfDelivery;') -and $tickDelegatedText.Contains('call DeliveredTerminalAdmits;') -and
+    $tickDelegatedText.IndexOf('call ConstraintOfDelivery;') -lt $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -and
+    $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -lt $tickDelegatedText.IndexOf('Advance;') -and
+    $deliveredGuard.Contains('call SimulateTick;') -and $deliveredGuard.Contains('call QualifiedTerminalAdmits;') -and
+    $qualifiedTerminal.Contains('call PassedPlane;')) 'PR-2 R32-F1 (round 35): the adapter retrieves the generated terminal from the exact delivered path and uses the installed current-tick prediction and qualified plane before allocating any later debit'
 Write-Host ('Mounted alpha 2 native contract (approach) PASS=' + $script:passed + ' FAIL=0')

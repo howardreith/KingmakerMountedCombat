@@ -39,8 +39,10 @@ namespace KingmakerMountedCombat.Domain
         // Round 17 (R16-F4): the allowance and the approval are DURATIONS (allowedTick: the permitted duration exactly as the adapter would
         // return it; approvedTick: the selected duration the adapter returns and debits unchanged) and speed is the MaxSpeed the adapter
         // captured for this tick: no duration is reconstructed from metres, so the decision and the engine select waypoints with the same float.
-        // steering: the tick's single steering read (MountedSteeringFacts).
-        MountedFirstTickVerdict Decide(object movementContext, float allowedTick, float deltaTime, float speed, MountedSteeringFacts steering, float stepTravelLeft,
+        // steering: the tick's single steering read (MountedSteeringFacts). frameAllowance is
+        // the same frame's duration within both allocation limits before carrier-specific step
+        // settlement. It can select another carrier but only its delivered tick may spend.
+        MountedFirstTickVerdict Decide(object movementContext, float allowedTick, float deltaTime, float speed, MountedSteeringFacts steering, float stepTravelLeft, float frameAllowance,
             out float approvedTick, out string detail);
     }
 }

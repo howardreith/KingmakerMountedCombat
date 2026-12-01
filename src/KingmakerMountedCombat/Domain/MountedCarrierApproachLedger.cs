@@ -38,12 +38,13 @@ namespace KingmakerMountedCombat.Domain
         private sealed class Record
         {
             internal readonly object Agent;
+            internal readonly object DeliveryConstraint;
             internal object RequestedPath, DeliveredPath;
             internal bool RequestOutstanding, EverDelivered, MovedAlongDelivery;
             internal int Requests;
             // R23-F2 (round 24): the per-agent occurrence identity of this carrier's latest request (distinguishes successive issuances).
             internal long RequestSequence;
-            internal Record(object agent) { Agent = agent; }
+            internal Record(object agent, object constraint) { Agent = agent; DeliveryConstraint = constraint; }
         }
 
         // The native completion keeps its exact request occurrence on its own stack.
@@ -67,12 +68,12 @@ namespace KingmakerMountedCombat.Domain
         private static readonly ConditionalWeakTable<object, AgentSlot> agents = new ConditionalWeakTable<object, AgentSlot>();
 
         // The pair issued this carrier to the mount whose movement agent is given. Idempotent for one carrier.
-        public static void Admit(object carrier, object agent)
+        public static void Admit(object carrier, object agent, object deliveryConstraint = null)
         {
             if (carrier == null || agent == null) return;
             Record existing;
             if (carriers.TryGetValue(carrier, out existing)) return;
-            carriers.Add(carrier, new Record(agent));
+            carriers.Add(carrier, new Record(agent, deliveryConstraint));
             agents.GetValue(agent, key => new AgentSlot());
         }
 
@@ -167,6 +168,15 @@ namespace KingmakerMountedCombat.Domain
             if (agent == null || agentPath == null || !agents.TryGetValue(agent, out slot)) return;
             var holder = slot.Holder;
             if (holder != null && ReferenceEquals(holder.DeliveredPath, agentPath)) holder.MovedAlongDelivery = true;
+        }
+
+        // Policy geometry attached to the actual delivery, regardless of who
+        // now holds the command slot. No command or unit is retained by it.
+        public static object ConstraintOfDelivery(object agent, object path)
+        {
+            if (agent == null || path == null || !agents.TryGetValue(agent, out var slot)) return null;
+            var holder = slot.Holder;
+            return holder != null && ReferenceEquals(holder.DeliveredPath, path) ? holder.DeliveryConstraint : null;
         }
 
         // PR #70 R19-F5 (round 21): this carrier was admitted for exactly this agent.

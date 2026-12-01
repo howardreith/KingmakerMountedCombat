@@ -334,11 +334,12 @@ namespace KingmakerMountedCombat.Integration
                 // Round 9 (R8-F6): the installed shift is MaxSpeed x the delta this hook returns (MountedAgentSteering). Round 17 (R16-F4): the
                 // decision receives the permitted DURATION exactly as this hook would return it and the MaxSpeed captured for this tick (NaN when
                 // unreadable: the decision refuses any moving commit), and approves a duration that is returned as it is (no metres round trip).
+                var frameAllowance = Math.Max(0f, Math.Min(frameDelta, gateRemaining));
                 var allowedTick = Math.Max(0f, Math.Min(deltaTime, gateRemaining));
                 var allowedMetres = speedsReadable ? allowedTick * physicalSpeed : float.NaN;   // reporting only
                 string gateDetail;
                 float decidedTick;
-                var verdict = gate.Decide(inputTurn, allowedTick, deltaTime, speedsReadable ? physicalSpeed : float.NaN, steering, stepTravelLeft, out decidedTick, out gateDetail);
+                var verdict = gate.Decide(inputTurn, allowedTick, deltaTime, speedsReadable ? physicalSpeed : float.NaN, steering, stepTravelLeft, frameAllowance, out decidedTick, out gateDetail);
                 // PR #70 R6-F2 (round 8): a commit on the restricted tick grants only the travel to its predicted stop; the tick is shortened to
                 // it (the agent moves and is debited exactly that), so the stop never depends on how the agent would round a waypoint.
                 // R11-F5 (round 12): the duration the decision approved is the duration returned and debited, also inside native's NearTheEnd
@@ -355,7 +356,7 @@ namespace KingmakerMountedCombat.Integration
                     var tick = frameDelta;
                     deltaTime = 0f;
                     return "mountMove=first-tick-" + (verdict == MountedFirstTickVerdict.Refuse ? "refused" : verdict == MountedFirstTickVerdict.Defer ? "deferred" : "committed-in-place") + ";tick=" + tick.ToString("R") +
-                        ";allowedTick=" + allowedTick.ToString("R") + ";allowedMetres=" + allowedMetres.ToString("R") + endpointDetail + ";" + gateDetail;
+                        ";allowedTick=" + allowedTick.ToString("R") + ";allowedMetres=" + allowedMetres.ToString("R") + ";frameAllowance=" + frameAllowance.ToString("R") + endpointDetail + ";" + gateDetail;
                 }
             }
             if (!speedsReadable)
@@ -373,11 +374,24 @@ namespace KingmakerMountedCombat.Integration
             float debit;
             var agent = mount.View.AgentASP;
             var forced = (bool)ForceModeField.GetValue(agent);
+            var nearEnd = agent.NearTheEnd && !gatedTick;
+            if (!gatedTick && !forced && !allocation.Movement.AutoStopPending && deltaTime > 0f &&
+                MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path) is PairedAttackClickProbe.QualifiedTerminal terminal)
+            {
+                var remaining = allocation.Movement.Remaining(physicalSpeed, nominalUsed, TurnController.MetersOfFiveFootStep,
+                    used, standardUsed, mount.IsMoveActionRestricted(), stepMode, inputTurn.EnabledSingleActionMove);
+                var permitted = nearEnd && !stepMode && remaining > 0f ? deltaTime : Math.Min(deltaTime, remaining);
+                if (permitted > 0f && !PairedAttackClickProbe.DeliveredTerminalAdmits(terminal, agent, mount.Position, permitted, physicalSpeed, steering))
+                {
+                    deltaTime = 0f;
+                    return "mountMove=manufactured-terminal-refused;tick=" + permitted.ToString("R") + endpointDetail;
+                }
+            }
             var steppedBefore = allocation.Movement.MetresStepTravelled;
             deltaTime = allocation.Movement.Advance(deltaTime, physicalSpeed, nominalUsed,
                 TurnController.MetersOfFiveFootStep, used, standardUsed, mount.IsMoveActionRestricted(),
                 inputTurn.EnabledFiveFootStep, inputTurn.EnabledSingleActionMove,
-                forced, agent.NearTheEnd && !gatedTick,
+                forced, nearEnd,
                 SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue, out debit);
             // A forced line reaches here only as a charge, whose native shell paid for its caster and not for this mover.
             if (forced) debit = deltaTime;

@@ -438,7 +438,8 @@ namespace KingmakerMountedCombat.Integration
         private UnitMoveTo observedDeliveredCarrier;
 
         // The carrier this command issues to the mount's Move slot is admitted to the record before native Run sees it.
-        private void NoteCarrierIssued() => MountedCarrierApproachLedger.Admit(delegatedMove, mount?.View?.AgentASP);
+        private void NoteCarrierIssued() =>
+            MountedCarrierApproachLedger.Admit(delegatedMove, mount?.View?.AgentASP, ApproachOf(delegatedMove)?.Terminal);
 
         internal MountedCarrierApproachPhase CarrierApproachPhase => MountedCarrierPathObserver.PhaseOf(delegatedMove, mount?.View?.AgentASP);
 
