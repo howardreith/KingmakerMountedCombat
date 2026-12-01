@@ -895,7 +895,7 @@ namespace KingmakerMountedCombat.Integration
                     command.ClickPlan = proof.Plan;
                     var established = proof.Route.Count >= 2 ? proof.Route[proof.Route.Count - 1] : (Vector3?)null;
                     var plan = proof.Plan;
-                    command.RouteRevalidator = dispatchPlan => RevalidateAdmittedClickRoute(target, established, plan, dispatchPlan);
+                    command.RouteRevalidator = (dispatchPlan, alternative) => RevalidateAdmittedClickRoute(target, established, plan, dispatchPlan, alternative);
                     command.FirstTickCarrierIssued = carrier => BindFirstTickCarrier(command, carrier);
                     command.FirstTickCarrierPermitted = () => FirstTickCarrierPermitted(command);
                     command.CarrierReleasedForStrike = () => CarrierReleasedForStrike(command);
@@ -1514,7 +1514,7 @@ namespace KingmakerMountedCombat.Integration
             // Review R7-F1: the destination established at planning is re-examined by every revalidation.
             var established = proof.Route.Count >= 2 ? proof.Route[proof.Route.Count - 1] : (Vector3?)null;
             var plan = proof.Plan;
-            command.RouteRevalidator = dispatchPlan => RevalidateAdmittedClickRoute(target, established, plan, dispatchPlan);
+            command.RouteRevalidator = (dispatchPlan, alternative) => RevalidateAdmittedClickRoute(target, established, plan, dispatchPlan, alternative);
             // PR #70 R1-F6 (round 7, R6-F4): a carrier revalidated in the first-tick state is decided at its first tick.
             command.FirstTickCarrierIssued = carrier => BindFirstTickCarrier(command, carrier);
             command.FirstTickCarrierPermitted = () => FirstTickCarrierPermitted(command);
@@ -1965,7 +1965,7 @@ namespace KingmakerMountedCombat.Integration
             var restricted = mode == "single-move-first-tick";
             if (restricted && MountHoldsOtherWork(carrier)) return "mount-holds-live-work";
             var approach = p.Command.ApproachOf(carrier);
-            if (p.Command.RestrictedAlternativeQueued) return FirstTickAwaitingAlternative;
+            if (p.Command.AlternativeQueued) return FirstTickAwaitingAlternative;
             if (!PairedAttackClickProbe.InitialCarrierPlaneAdmits(approach?.NativeRoute, agentPath, cursor, waypoint))
                 return "delivered-initial-plane-reversed";
             // Restricted movement only owns its exact stop. Ordinary and step
@@ -1983,6 +1983,8 @@ namespace KingmakerMountedCombat.Integration
                 route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, p.Target, agentPath, cursor, carrier.ApproachRadius,
                     approach?.NativeRoute, approach?.DestinationMetres ?? float.NaN, waypoint, approach?.CarrierStart ?? default(Vector3));
                 if (p.Command.ClickPlan.Valid && !route.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
+                if (route.DeliveryMatches && !route.RouteProven && !route.ArrivalNeedsExactStop &&
+                    approach?.Provisional == true && QueueAlternative(p, approach, grant, false, allowedTick, speed, heading, steering, stepTravelLeft)) return FirstTickAwaitingAlternative;
                 if (!route.DeliveryMatches || !route.RouteProven && !route.ArrivalNeedsExactStop)
                     return (finalTick ? "final-ordinary-tick-" : finalStep ? "final-step-counter-" : "") + "route-arrival-not-admitted(" + route.Detail + ")";
             }
@@ -1998,13 +2000,12 @@ namespace KingmakerMountedCombat.Integration
                 if (steering.ForceMode || !rule.DirectDirection && (!steering.InCombat || !SteeringAngularModelled(steering.CombatAngularSpeed)))
                     return "agent-steering-unsupported(force=" + steering.ForceMode + ";combat=" + steering.InCombat + ";combatAngular=" + steering.CombatAngularSpeed.ToString("R") + ")";
                 var probe = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, rule, stepTravelLeft, waypoint);
+                    steering.AgentSpeed, rule, stepTravelLeft, waypoint, approach);
                 if (p.Command.ClickPlan.Valid && !probe.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 var executable = probe.RouteProven && (!(restricted || exactTerrainStop) ||
                     PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, probe.RouteMetres, grant));
-                if (restricted && !executable && approach?.RestrictedAlternatives != null &&
-                    QueueRestrictedAlternative(p, approach, allowedTick, speed, heading, steering, rule, stepTravelLeft, grant))
-                    return FirstTickAwaitingAlternative;
+                if (!executable && (restricted || exactTerrainStop && approach?.Provisional == true) &&
+                    QueueAlternative(p, approach, grant, restricted, allowedTick, speed, heading, steering, stepTravelLeft)) return FirstTickAwaitingAlternative;
                 var label = finalTick ? "final-ordinary-tick" : finalStep ? "final-step-counter" : exactTerrainStop ? "exact-terrain-stop" : null;
                 if (!executable) return (label != null ? label + "-" : "") + "no-affordable-strike-position(" + probe.Detail + ";grant=" + grant.ToString("R") + ")";
                 granted = probe.Duration;
@@ -2022,7 +2023,7 @@ namespace KingmakerMountedCombat.Integration
             if (allowedTick > 0f && !steering.ForceMode && (shortenedRule.DirectDirection || steering.InCombat && SteeringAngularModelled(steering.CombatAngularSpeed)))
             {
                 var shortened = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, shortenedRule, stepTravelLeft, waypoint);
+                    steering.AgentSpeed, shortenedRule, stepTravelLeft, waypoint, approach);
                 if (shortened.RouteProven && (!p.Command.ClickPlan.Valid || shortened.Plan.Matches(p.Command.ClickPlan)))
                 {
                     granted = shortened.Duration;
@@ -2036,6 +2037,9 @@ namespace KingmakerMountedCombat.Integration
             // remainder executes nothing); a moving order is never committed on a zero tick.
             if (!(allowedTick > 0f))
                 return "no-executable-movement(allowedTick=" + allowedTick.ToString("R") + (float.IsPositiveInfinity(stepTravelLeft) ? "" : ";stepTravelLeft=" + stepTravelLeft.ToString("R")) + ")";
+            if (approach?.ManufacturedTerminal == true && !PairedAttackClickProbe.QualifiedTerminalAdmits(approach, mount.Position,
+                PairedAttackClickProbe.SimulateTick(agentPath, cursor, mount.Position, heading, speed, steering.AgentSpeed,
+                    steering.CombatAngularSpeed, allowedTick, shortenedRule, waypoint))) return "manufactured-terminal-plane";
             granted = allowedTick;
             p.Detail = "ordinary-movement(" + route.Detail + ";grant=" + physicalGrant.ToString("R") + ")";
             return null;
@@ -2047,39 +2051,45 @@ namespace KingmakerMountedCombat.Integration
 
         // The commit of a provisional order: success is read from the actual accepted generation and owner, never from a routing result.
         // A failure before the new order owns its command and carrier restores the previous order exactly (CommitAcceptedProvisional).
-        private bool QueueRestrictedAlternative(FirstTickProposal proposal, PairedAttackClickProbe.Approach current,
-            float duration, float speed, Vector2 heading, MountedSteeringFacts steering, PairedAttackClickProbe.NativeTickRule rule,
-            float physicalStepLeft, float grant)
+        private bool QueueAlternative(FirstTickProposal proposal, PairedAttackClickProbe.Approach current, float grant, bool restricted,
+            float duration, float speed, Vector2 heading, MountedSteeringFacts steering, float stepTravelLeft)
         {
+            if (current?.Alternatives == null || current.RemainingRedeliveries <= 0 || !(duration > 0f)) return false;
             var rider = relationship.Rider;
             var mount = relationship.Mount;
-            var alternatives = current.RestrictedAlternatives;
-            // A forecast may choose which qualified alternative to deliver.
-            // The newly issued carrier still needs its own observed delivery
-            // and a new deciding tick before this proposal can commit.
+            var alternatives = current.Alternatives;
+            var best = -1;
             for (var i = 0; i < alternatives.Count; i++)
             {
-                var next = alternatives[i];
-                if (!next.Plan.Matches(proposal.Command.ClickPlan) ||
-                    Kingmaker.Utility.GeometryUtils.MechanicsDistance(mount.Position, next.NativeRoute[0]) > 0f ||
-                    !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, next.RouteMetres, grant)) continue;
-                var first = next.Route[1];
-                var stop = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, next.Route, 1, duration, speed,
-                    heading, steering.CombatAngularSpeed, steering.AgentSpeed, rule, physicalStepLeft, new Vector2(first.x, first.z));
-                if (!stop.RouteProven || !stop.Plan.Matches(next.Plan) ||
-                    !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, stop.RouteMetres, grant)) continue;
-                if (!proposal.Command.QueueRestrictedApproach(proposal.CarrierMove, next)) return false;
-                // Remove each delivered attempt from the finite pool. A
-                // different deciding tick may still admit an unused choice.
-                if (alternatives.Count > 1)
-                {
-                    var remaining = new List<PairedAttackClickProbe.Approach>(alternatives);
-                    remaining.RemoveAt(i);
-                    next.RestrictedAlternatives = remaining;
-                }
-                return true;
+                var choice = alternatives[i];
+                if ((!restricted && !choice.Provisional) || restricted && PairedAttackClickProbe.SameCarrierGeometry(current.Route, choice.Route) ||
+                    !choice.Plan.Matches(proposal.Command.ClickPlan) ||
+                    Kingmaker.Utility.GeometryUtils.MechanicsDistance(mount.Position, choice.NativeRoute[0]) > 0f ||
+                    !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, choice.RouteMetres, grant)) continue;
+                if (best >= 0 && choice.RouteMetres >= alternatives[best].RouteMetres) continue;
+                var waypoint = choice.Route[1];
+                var cache = new Vector2(waypoint.x, waypoint.z);
+                // The prospective normal delivery can start at rest. The old
+                // path's steering does not rule out that direct first tick.
+                var startAtRest = new PairedAttackClickProbe.NativeTickRule { DirectDirection = true };
+                var preview = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, choice.Route, 1, duration, speed,
+                    heading, steering.CombatAngularSpeed, steering.AgentSpeed, startAtRest, stepTravelLeft, cache, choice);
+                if (!preview.RouteProven)
+                    preview = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, choice.Route, 1, duration, speed,
+                        heading, steering.CombatAngularSpeed, steering.AgentSpeed, PairedAttackClickProbe.RuleOf(steering), stepTravelLeft, cache, choice);
+                if (!PairedAttackClickAdmissionPolicy.RouteWithinGrant(preview.RouteProven, preview.RouteMetres, grant)) continue;
+                best = i;
             }
-            return false;
+            if (best < 0) return false;
+            var next = alternatives[best];
+            // Direction, speed and the installed first-tick rule belong to
+            // the delivered carrier, so the outgoing tick cannot veto a new one.
+            if (!proposal.Command.QueueApproach(proposal.CarrierMove, next)) return false;
+            var remaining = new List<PairedAttackClickProbe.Approach>(alternatives);
+            remaining.RemoveAt(best);
+            next.Alternatives = remaining;
+            next.RemainingRedeliveries = current.RemainingRedeliveries - 1;
+            return true;
         }
 
         private bool CommitProvisionalOrder(FirstTickProposal p, out string failure)
@@ -2327,7 +2337,8 @@ namespace KingmakerMountedCombat.Integration
         // PR #70 R1-F9: prediction, revalidation and dispatch must agree on the plan (executor, ordinary mode, first planned weapon,
         // reach); any difference ends the proof.
         private PairedAttackClickProbe.Approach RevalidateAdmittedClickRoute(UnitEntityData target, Vector3? established,
-            PairedAttackClickProbe.PlanIdentity clickPlan, PairedAttackClickProbe.PlanIdentity dispatchPlan)
+            PairedAttackClickProbe.PlanIdentity clickPlan, PairedAttackClickProbe.PlanIdentity dispatchPlan,
+            PairedAttackClickProbe.Approach alternative = null)
         {
             var rider = relationship.Rider;
             var mount = relationship.Mount;
@@ -2336,6 +2347,14 @@ namespace KingmakerMountedCombat.Integration
             bool step, single;
             string reason;
             var grant = unifiedTurn.PairedMountGrantedMetres(turn, out step, out single, out reason);
+            if (alternative != null)
+            {
+                var qualified = dispatchPlan.Matches(clickPlan) && alternative.Plan.Matches(clickPlan)
+                    ? PairedAttackClickProbe.Requalify(alternative, rider, mount, target, grant) : null;
+                LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
+                    ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R");
+                return qualified;
+            }
             var probe = PairedAttackClickProbe.Evaluate(rider, mount, target, grant, established, firstTickOnly: reason == "single-move-first-tick");
             LastRoutePlans = "click{" + clickPlan + "};revalidation{" + probe.Plan + "};dispatch{" + dispatchPlan + "}";
             if (!probe.Plan.Matches(clickPlan) || !dispatchPlan.Matches(clickPlan))

@@ -442,6 +442,13 @@ Check ($null -eq $patchMethodsType.GetMethod('CarrierForcedPathRequestPrefix', $
     -not $approachPrefixText.Contains('EnterApproach') -and $null -eq $patchMethodsType.GetMethod('MountedAttackApproachPostfix', $any) -and
     $beforeCompletion23.Contains(';call RequestedPathOf;') -and $beforeCompletion23.IndexOf(';call RequestedPathOf;') -lt $beforeCompletion23.IndexOf(';call RecordForcedRequestAtAssignment;') -and
     $recordAtAssignment23.Contains(';call IsAdmittedOn;') -and $recordAtAssignment23.Contains(';call RecordRequest;')) 'PR-2 round 23 (R22-F1): no FollowPrecomputedPath patch remains; the forced request is recorded in the OnPathComplete prefix, after native installed p as m_RequestedPath, for the active forced call with that exact agent and path (an admitted issuer only), so an outstanding request stays outstanding until native replaces it'
+# R33-F2/R33-F4. Releasing a carrier can change the next tick from steering to direct.
+$stopMoving34 = MemberAt 0x06001851
+$stopAgent34 = MemberAt 0x060018C2
+Check ($stopMoving34.Name -ceq 'StopMoving' -and $stopAgent34.Name -ceq 'Stop' -and
+    (IlText $stopMoving34).Contains(';callvirt Stop;') -and (IlText $stopAgent34).Contains(';call get_zero;stfld m_Velocity;') -and
+    (IlText $stopAgent34) -match ';call(?:virt)? set_Path;') 'PR-2 R33-F2/R33-F4: installed StopMoving calls the agent Stop which clears the path and velocity before a new delivery'
+
 # ---- PR-2 round 22 (R19-F5): the exact caller binding at the TickApproaching -> FollowPrecomputedPath call site (installed IL and the product transpiler) ----
 Check (@([regex]::Matches($tickApproachingText, ';callvirt FollowPrecomputedPath;')).Count -eq 1 -and @([regex]::Matches($tickApproachingText, ';call FollowPrecomputedPath;')).Count -eq 0 -and
     @([regex]::Matches($tickApproachingText, ';newobj \.ctor;ldarg\.0;call get_ApproachRadius;callvirt FollowPrecomputedPath;')).Count -eq 1) 'PR-2 round 22 (R19-F5): installed UnitCommand.TickApproaching (060027A6) makes exactly one FollowPrecomputedPath call, with the stack (agent, newobj ForcedPath, ldarg.0; call get_ApproachRadius)'

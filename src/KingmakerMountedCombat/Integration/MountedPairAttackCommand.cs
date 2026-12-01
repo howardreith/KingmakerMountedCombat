@@ -473,14 +473,14 @@ namespace KingmakerMountedCombat.Integration
         private UnitMoveTo carrierApproachMove;
         // Selected during the first-debit callback and consumed by this
         // wrapper's next command tick, outside the native mover's stack.
-        private PairedAttackClickProbe.Approach nextRestrictedApproach;
-        internal bool RestrictedAlternativeQueued => nextRestrictedApproach != null;
+        private PairedAttackClickProbe.Approach nextApproach;
+        internal bool AlternativeQueued => nextApproach != null;
 
-        internal bool QueueRestrictedApproach(UnitMoveTo carrier, PairedAttackClickProbe.Approach approach)
+        internal bool QueueApproach(UnitMoveTo carrier, PairedAttackClickProbe.Approach approach)
         {
-            if (RestrictedAlternativeQueued || IsFinished || carrier == null || !ReferenceEquals(carrier, delegatedMove) ||
+            if (AlternativeQueued || IsFinished || carrier == null || !ReferenceEquals(carrier, delegatedMove) ||
                 !ReferenceEquals(mount.Commands.GetCommand(CommandType.Move), carrier)) return false;
-            nextRestrictedApproach = approach;
+            nextApproach = approach;
             return true;
         }
 
@@ -543,7 +543,7 @@ namespace KingmakerMountedCombat.Integration
         internal System.Collections.Generic.List<Vector3> ValidatedApproachRoute;
         // PR #70 R1-F9: the plan identity the click proved; every revalidation receives this order's own plan at dispatch.
         internal PairedAttackClickProbe.PlanIdentity ClickPlan;
-        internal Func<PairedAttackClickProbe.PlanIdentity, PairedAttackClickProbe.Approach> RouteRevalidator;
+        internal Func<PairedAttackClickProbe.PlanIdentity, PairedAttackClickProbe.Approach, PairedAttackClickProbe.Approach> RouteRevalidator;
         // PR #70 R1-F6 (round 7): a carrier made from a route revalidated in the first-tick state (Approach.FirstTick) is reported once it holds
         // the mount's Move slot; its first movement tick is then decided by the controller (MountedMovementStateAdapter.FirstTickGate).
         internal Action<UnitMoveTo> FirstTickCarrierIssued;
@@ -1773,7 +1773,7 @@ namespace KingmakerMountedCombat.Integration
                 (EndIfAutomaticOrderNotAdmitted() || EndIfMovementForbiddenAtApproach())) return;
             if (nativeAdmission == MountedPairNativeAdmissionState.Admitted)
             {
-                nextRestrictedApproach = null;
+                nextApproach = null;
                 // Review R4-F2: perception is rechecked before arrival commits the strike.
                 if (EndIfAutomaticOrderNotAdmitted()) return;
                 if (delegatedMove == null)
@@ -1866,8 +1866,8 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R13-F3 (round 15): the loss of the issued ordinary turn-based approach is resolved FIRST, before the target-drift re-path
             // below (which could release the ended carrier and issue another): an approach that already ended out of reach takes the installed
             // force-finish disposition, whatever the target did since.
-            var replacingRestrictedCarrier = nextRestrictedApproach != null;
-            if (replacingRestrictedCarrier)
+            var replacingCarrier = nextApproach != null;
+            if (replacingCarrier)
             {
                 // Finish the old exact carrier before normal admission below.
                 // The first-tick gate moves only after the replacement owns Move.
@@ -1875,7 +1875,7 @@ namespace KingmakerMountedCombat.Integration
             }
             else if (EndIfNativeTurnBasedApproachEnded()) return;
             var displacement = HorizontalDistance(targetSnapshot, attackTarget.Position);
-            if (!replacingRestrictedCarrier && displacement > TargetRepathDistance)
+            if (!replacingCarrier && displacement > TargetRepathDistance)
             {
                 // A failed revalidation inside the repath must not be followed by anything this tick:
                 // no second repath, no new carrier, no lease application, no IsFinished dereference.
@@ -1888,7 +1888,7 @@ namespace KingmakerMountedCombat.Integration
 
             if (delegatedMove == null)
             {
-                if (BeginDelegatedMove() || ChargeTransactionStopped() || delegatedMove == null || replacingRestrictedCarrier)
+                if (BeginDelegatedMove() || ChargeTransactionStopped() || delegatedMove == null || replacingCarrier)
                 {
                     return;
                 }
@@ -2076,9 +2076,9 @@ namespace KingmakerMountedCombat.Integration
                     return false;
                 }
                 RouteRevalidationCount++;
-                var approach = nextRestrictedApproach;
-                nextRestrictedApproach = null;
-                if (approach == null) approach = RouteRevalidator?.Invoke(CurrentPlanIdentity());
+                var alternative = nextApproach;
+                nextApproach = null;
+                var approach = RouteRevalidator?.Invoke(CurrentPlanIdentity(), alternative);
                 routeBoundCarrier = true;
                 var route = approach?.Route;
                 var arrived = route != null && route.Count >= 2 && approach.ArrivalRadius > 0f && !route[0].Equals(route[route.Count - 1]) &&

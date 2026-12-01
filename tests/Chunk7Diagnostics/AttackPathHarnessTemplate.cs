@@ -4571,7 +4571,7 @@ namespace Harness
                 controller.unifiedTurn.GrantMetres = 9f;
                 var order = Order(world, MountedCombatActionKind.RiderMelee, false);
                 order.ValidatedApproachRoute = new List<Vector3> { new Vector3(0f, 0f, 0f), turnPoint, new Vector3(2f, 0f, 0.6f) }; // the click-time route
-                order.RouteRevalidator = plan => controller.Revalidate(world.Target, plan);
+                order.RouteRevalidator = (plan, alternative) => controller.Revalidate(world.Target, plan);
                 world.Rider.Commands.Run(order);
                 order.Start();
                 var carrier = order.DelegatedMove;
@@ -4598,7 +4598,7 @@ namespace Harness
             shortController.unifiedTurn.GrantMetres = 2.75f; // covers the unshifted 2.6 m route, not the shifted 2.9 m one
             var expired = Order(short_, MountedCombatActionKind.RiderMelee, false);
             expired.ValidatedApproachRoute = new List<Vector3> { new Vector3(0f, 0f, 0f), turnPoint, new Vector3(2f, 0f, 0.6f) };
-            expired.RouteRevalidator = plan => shortController.Revalidate(short_.Target, plan);
+            expired.RouteRevalidator = (plan, alternative) => shortController.Revalidate(short_.Target, plan);
             short_.Rider.Commands.Run(expired);
             var runsBefore = short_.Horse.Commands.RunCount;
             expired.Start();
@@ -4621,7 +4621,7 @@ namespace Harness
             out MountedPairNativeAdmissionState admissionAtRelease)
         {
             order.ValidatedApproachRoute = new List<Vector3> { world.Horse.Position, world.Horse.Position };
-            order.RouteRevalidator = plan => controller.Revalidate(world.Target, plan);
+            order.RouteRevalidator = (plan, alternative) => controller.Revalidate(world.Target, plan);
             world.Rider.Commands.Run(order);
             order.Start();
             var carrier = order.DelegatedMove;
@@ -5862,6 +5862,7 @@ namespace Harness
             var move = c.World.Horse.Commands.GetCommand(UnitCommand.CommandType.Move);
             if (move != null && move.DontInterruptInTurnBasedMode) return;
             agent.Path = null; agent.RequestedPath = null; c.World.RequestedDestination = null;
+            agent.VelocitySqrForHarness = 0f; // Installed Stop clears m_Velocity.
             c.World.NativeDenials++;
         }
 
@@ -7379,8 +7380,15 @@ namespace Harness
                 var tick = kase.Contains("0.1 s") ? 0.1f : 1f / 60f;
                 var c = FirstTickPair(0.12f, tick);
                 var agent = c.World.Horse.View.AgentASP;
+                agent.Outcome = (from, to) => to.Equals(c.World.Target.Position) ? PathCompleteState.Complete : PathCompleteState.Error;
                 if (kase.StartsWith("agent speed")) agent.SpeedFactor = 6f / 9f;
-                var r = RunProvisional(c, c.World.Target, null, () => { if (kase.Contains("turned")) agent.MoveDirection = new UnityEngine.Vector2(0f, 1f); });
+                var r = RunProvisional(c, c.World.Target, null, () =>
+                {
+                    // Keep the bound endpoint visible. Shorter alternatives
+                    // become blind, isolating the installed speed and turn.
+                    c.Opening[0] = 0.1695f;
+                    if (kase.Contains("turned")) agent.MoveDirection = new UnityEngine.Vector2(0f, 1f);
+                });
                 bool ok;
                 if (kase.Contains("turned")) ok = RefusedKeptPrior(c, r, "no-affordable-strike-position") && r.Decision.Contains("turnToTarget=45");
                 else if (tick < 0.05f) ok = RefusedKeptPrior(c, r, "no-affordable-strike-position") && r.Decision.Contains("travel=0.1") && r.Decision.Contains("allowedMetres=0.1");
@@ -11628,6 +11636,239 @@ namespace Harness
 
 
 
+
+        private static void R34SteeredEndpoints()
+        {
+            foreach (var mode in new[] { "tolerated plane shift", "interior becomes terminal", "flat restricted", "ordinary becomes restricted",
+                "turning lower", "upper and lower" })
+            {
+                var plane = mode.Contains("plane") || mode.Contains("terminal");
+                var bentSource = mode.Contains("terminal");
+                var lower = mode.EndsWith("lower");
+                var perpendicular = mode == "turning lower";
+                var wantRestricted = plane || mode == "flat restricted";
+                var c = FirstTickPair(plane ? 0.1f : 0.145f, plane ? 0.001f : 1f / 60f, false, wantRestricted);
+                var w = c.World;
+                var horse = w.Horse;
+                var prior = PriorSelectionAndHold(c);
+                w.Target.Position = new Vector3(1.16f, 0f, 0f);
+                var agent = horse.View.AgentASP;
+                var listed = new Vector3(bentSource ? 0.149f : plane ? 0.149999f : 0f, lower ? 4f : 0f, bentSource ? -0.4f : 0f);
+                var end = new Vector3(plane ? 1.4f : lower ? 0.18f : 0.4f, listed.y, 0f);
+                agent.Outcome = (from, to) => to.Equals(w.Target.Position) ? PathCompleteState.Complete : PathCompleteState.Error;
+                agent.Route = (from, to) => bentSource ? new List<Vector3> { listed, new Vector3(0.15f, 0f, 0f), end } : new List<Vector3> { listed, end };
+                if (lower) Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (p, fly) =>
+                    new Vector3(p.x, p.y >= 2f ? 4f : 0f, p.z);
+                var sampleNow = false;
+                var eyes = new HashSet<string>();
+                LineOfSightGeometry.Instance.Blocked = (eye, target) =>
+                {
+                    if (lower && sampleNow) eyes.Add(eye.x.ToString("R") + "/" + eye.y.ToString("R") + "/" + eye.z.ToString("R"));
+                    return plane ? eye.x < (bentSource ? 0.0999994f : 0.10f)
+                        : lower ? eye.y >= 2f ? perpendicular || eye.x < 0.17999f : eye.x < 0.04f || eye.x > (perpendicular ? 0.08f : 0.13f)
+                        : eye.x < 0.145f;
+                };
+                var installations = new List<string>();
+                var calculated = default(PairedAttackClickProbe.NativeTick);
+                var radial = float.NaN;
+                var passedDot = float.NaN;
+                var heading = lower ? perpendicular ? new Vector2(0f, 1f) : new Vector2(1f, 0f)
+                    : plane ? new Vector2(0f, 1f) : new Vector2(0.8660254f, 0.5f);
+                var angleInstalled = false;
+                var hold = horse.HoldState;
+                try
+                {
+                    Action observeDelivery = null;
+                    observeDelivery = () =>
+                    {
+                        var p = agent.Path.vectorPath;
+                        installations.Add(p.Count + ":" + p[0].x.ToString("R") + "/" + p[0].z.ToString("R") + " -> " +
+                            p.Last().x.ToString("R") + "/" + p.Last().z.ToString("R"));
+                        CompletionBodyHook = observeDelivery;
+                        // Native fixture's post-callback helper aligns the agent. Set the actual next movement
+                        // input at its ordinary test hook on both the first and replacement deliveries.
+                        c.BeforeMountTick = () =>
+                        {
+                            angleInstalled = true;
+                            sampleNow = true;
+                            agent.MoveDirection = heading;
+                            agent.VelocitySqrForHarness = 81f;
+                            agent.FollowsPrecomputedPath = false;
+                            if (mode == "ordinary becomes restricted") horse.MoveRestricted = true;
+                            calculated = PairedAttackClickProbe.SimulateTick(agent.Path.vectorPath, agent.NextPointIndex,
+                                horse.Position, heading, 9f, agent.CurrentSpeedField, 720f, w.TickSeconds,
+                                default(PairedAttackClickProbe.NativeTickRule), agent.NextWaypoint);
+                            var shifted = horse.Position + new Vector3(calculated.Shift.x, 0f, calculated.Shift.y);
+                            radial = Kingmaker.Utility.GeometryUtils.MechanicsDistance(calculated.SteeringPoint, shifted);
+                            var predecessor = agent.Path.vectorPath[calculated.Selected - 1];
+                            var planeDirection = calculated.SteeringPoint - predecessor;
+                            var distanceAfterShift = calculated.SteeringPoint - shifted;
+                            passedDot = planeDirection.x * distanceAfterShift.x + planeDirection.z * distanceAfterShift.z;
+                        };
+                    };
+                    var before = Observe(c);
+                    var gen = c.Combat.Generation;
+                    var r = RunProvisional(c, w.Target, () =>
+                    {
+                        CompletionBodyHook = observeDelivery;
+                        if (mode == "tolerated plane shift") w.InsideApproachBeforeForcedCall = command =>
+                        {
+                            var list = ((UnitMoveTo)command).ForcedPath.vectorPath;
+                            var p = list.Last();
+                            list[list.Count - 1] = new Vector3(p.x, p.y, p.z + 0.0008f);
+                        };
+                    }, frames: 80, restrictedAtClick: wantRestricted);
+                    var after = Observe(c);
+                    var requirements = plane
+                        ? angleInstalled && calculated.Shift.y > 0.006f && radial > 0.14f && !r.Struck && after.MountMove == before.MountMove &&
+                            before.RiderStandard == after.RiderStandard && gen == c.Combat.Generation && horse.HoldState == hold &&
+                            ReferenceEquals(w.Rider.CombatState.ManualTarget, prior)
+                        : angleInstalled && r.Struck && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
+                            after.MountMove > before.MountMove && (lower ? c.Combat.LastFirstTickDecision.Contains("snapped=False") : c.Combat.LastFirstTickDecision.Contains("snapped=True"));
+                    Check(requirements, "R34 " + mode + ", deliveries " + string.Join("; ", installations) +
+                        ", observed shift " + calculated.Shift.x.ToString("R") + "/" + calculated.Shift.y.ToString("R") +
+                        ", radial at full candidate " + radial.ToString("R") + ", native plane dot " + passedDot.ToString("R") +
+                        ", selected radial " + (installations.Count == 0 ? float.NaN : Kingmaker.Utility.GeometryUtils.MechanicsDistance(calculated.SteeringPoint, horse.Position)).ToString("R") +
+                        ", stop " + horse.Position + " y=" + horse.Position.y.ToString("R") +
+                        ", debit " + (after.MountMove - before.MountMove).ToString("R") + " rules " + UnitAttack.NativeAttackRules +
+                        " Standard " + UnitAttack.StandardSpends + "; " + c.Combat.LastFirstTickDecision);
+                    if (lower) Console.WriteLine("R34 " + mode + " arrival and exact-stop eyes, delivered heading +X: " + string.Join(" ", eyes.OrderBy(x => x)));
+                }
+                finally
+                {
+                    CompletionBodyHook = null;
+                    c.BeforeMountTick = null;
+                    Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null;
+                }
+            }
+        }
+
+        private static void R34ReplacementHandoff()
+        {
+            foreach (var mode in new[] { "ordinary provisional flank", "ordinary flanks closed", "against outgoing heading",
+                "displaced to partial", "native denial rider first", "native denial horse first", "replacement sight closes" })
+            {
+                bool ordinary = mode.StartsWith("ordinary"), closed = mode == "ordinary flanks closed";
+                bool displaced = mode == "displaced to partial", opposed = mode == "against outgoing heading";
+                bool closeAtDelivery = mode == "replacement sight closes", horseFirst = mode.EndsWith("horse first");
+                var c = FirstTickPair(0.12f, 1f / 60f, horseFirst, !ordinary);
+                var w = c.World;
+                w.NativeDenialCompletesMovement = true;
+                var horse = w.Horse;
+                var prior = PriorSelectionAndHold(c);
+                var generation = c.Combat.Generation;
+                var before = Observe(c);
+                w.Target.Position = new Vector3(1.16f, 0f, 0f);
+                var agent = horse.View.AgentASP;
+                var queries = new List<string>();
+                var laterals = 0;
+                var flank = false;
+                var firstFlank = default(Vector3?);
+                agent.Outcome = (from, to) =>
+                {
+                    if (from.z >= 0.299f) { queries.Add("Partial"); return PathCompleteState.Partial; }
+                    if (to.Equals(w.Target.Position))
+                    {
+                        laterals = 0; flank = false; queries.Add("direct"); return PathCompleteState.Complete;
+                    }
+                    laterals++;
+                    if (!firstFlank.HasValue && laterals == 4) firstFlank = to;
+                    flank = !closed && firstFlank.HasValue && firstFlank.Value.Equals(to);
+                    queries.Add(flank ? "complete flank" : "error flank");
+                    return flank ? PathCompleteState.Complete : PathCompleteState.Error;
+                };
+                agent.Route = (from, to) => new List<Vector3> { new Vector3(from.x, 4f, from.z), flank
+                    ? new Vector3(ordinary ? 0.18f : 0.40f, 4f, 0f) : new Vector3(0.40f, 4f, -0.35f) };
+                var sightClosed = false;
+                var moved = false;
+                Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (p, fly) => new Vector3(p.x, p.y >= 2f ? 4f : 0f, p.z);
+                LineOfSightGeometry.Instance.Blocked = (eye, target) => sightClosed || Math.Abs(eye.z) > (moved ? 0.4f : 0.01f) ||
+                    (ordinary ? eye.y >= 2f || eye.x < 0.04f || eye.x > 0.13f : eye.y < 5.5f || eye.x < 0.12f);
+                UnitCommand old = null, replacement = null;
+                var lastHeading = "";
+                var replacementVelocity = float.NaN;
+                var replacementDirect = false;
+                var denied = false;
+                var oldLiveAtPass = false;
+                var ownerThroughReplacement = false;
+                var released = false;
+                var installed = 0;
+                var order = default(MountedPairAttackCommand);
+                try
+                {
+                    var click = ClickTick(c, w.Target);
+                    order = w.Rider.Commands.Standard as MountedPairAttackCommand;
+                    Action deliver = null;
+                    deliver = () =>
+                    {
+                        installed++;
+                        var slot = LiveMountCarrier(c);
+                        if (installed == 1)
+                        {
+                            old = slot;
+                            c.BeforeMountTick = () =>
+                            {
+                                if (opposed) agent.MoveDirection = new Vector2(-1f, 0f);
+                                agent.VelocitySqrForHarness = 81f;
+                                agent.FollowsPrecomputedPath = false;
+                                lastHeading = agent.MoveDirection.x.ToString("R") + "/" + agent.MoveDirection.y.ToString("R") + " velocity^2=" + agent.VelocitySqrForHarness;
+                            };
+                        }
+                        else
+                        {
+                            replacement = slot;
+                            ownerThroughReplacement = c.Combat.Generation == generation && horse.HoldState &&
+                                ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && Observe(c).MountMove == before.MountMove;
+                            replacementVelocity = agent.VelocitySqrForHarness;
+                            replacementDirect = agent.FirstTickForHarness && replacementVelocity < 0.1f && horse.IsInCombat;
+                            if (closeAtDelivery) sightClosed = true;
+                        }
+                        CompletionBodyHook = deliver;
+                    };
+                    CompletionBodyHook = deliver;
+                    for (var i = 0; i < 80 && order != null && !order.IsFinished && UnitAttack.NativeAttackRules == 0; i++)
+                    {
+                        c.ActionStage = () =>
+                        {
+                            if (old == null || denied || !c.Combat.LastFirstTickDeferral.Contains("alternative")) return;
+                            denied = agent.Path == null && agent.RequestedPath == null;
+                            oldLiveAtPass = !old.IsFinished && ReferenceEquals(LiveMountCarrier(c), old);
+                            if (displaced)
+                            {
+                                horse.Position += new Vector3(0f, 0f, 0.3f);
+                                w.Rider.Position += new Vector3(0f, 0f, 0.3f);
+                                moved = true;
+                            }
+                        };
+                        Frame(c);
+                        if (order.Transaction.ChildAttackStartCount > 0 && replacement != null)
+                            released |= replacement.IsFinished && LiveMountCarrier(c) == null;
+                    }
+                    var refusal = closed || displaced || closeAtDelivery;
+                    var after = Observe(c);
+                    Check(click.Admitted && (refusal
+                        ? after.MountMove == before.MountMove && after.MountStepped == before.MountStepped && before.RiderStandard == after.RiderStandard &&
+                            c.Combat.Generation == generation && horse.HoldState && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) &&
+                            UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0 && (!displaced || moved && queries.Contains("Partial"))
+                        : denied && oldLiveAtPass && old.IsFinished && installed == 2 && replacement != old && ownerThroughReplacement && released &&
+                            replacementVelocity == 0f && replacementDirect &&
+                            after.MountMove > before.MountMove && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
+                            order.StruckTargets.Count == 1 && ReferenceEquals(order.StruckTargets[0], w.Target)),
+                        "R34 " + mode + ", old steering " + lastHeading + ", installed " + installed + ", zero cleared " + denied +
+                        ", new first-tick velocity^2 " + replacementVelocity.ToString("R") + ", new direct rule " + replacementDirect +
+                        ", old live at replacement pass " + oldLiveAtPass + ", released " + released + ", prior intact at delivery " + ownerThroughReplacement +
+                        ", queries " + string.Join("/", queries) + ", displacement injected " + moved + ", debit " +
+                        (after.MountMove - before.MountMove).ToString("R") + ", rules " + UnitAttack.NativeAttackRules + ", Standard " + UnitAttack.StandardSpends +
+                        "; " + c.Combat.LastFirstTickDecision);
+                }
+                finally
+                {
+                    CompletionBodyHook = null;
+                    Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null;
+                }
+            }
+        }
+
         private static void R33TerrainSelection()
         {
             foreach (var mode in new[] { "established off-grid", "established blocked", "later lower opening", "later exact flank", "later exact flank closes at delivery", "closed restricted flanks", "bounded lower", "ordinary becomes proven", "ordinary stays blind", "changed restricted delivery" })
@@ -11653,6 +11894,7 @@ namespace Harness
                 var laterals = 0;
                 var maxLaterals = 0;
                 var currentFlank = false;
+                Vector3? qualifiedFlank = null;
                 agent.Outcome = (from, to) =>
                 {
                     if (to.Equals(w.Target.Position))
@@ -11662,9 +11904,15 @@ namespace Harness
                         currentFlank = false;
                         return PathCompleteState.Complete;
                     }
+                    if (flank && laterals >= PairedAttackClickProbe.MaxLateralQueries && qualifiedFlank.HasValue && qualifiedFlank.Value.Equals(to))
+                    {
+                        currentFlank = true;
+                        return PathCompleteState.Complete;
+                    }
                     laterals++;
                     maxLaterals = Math.Max(maxLaterals, laterals);
                     currentFlank = flank && laterals == 4;
+                    if (currentFlank) qualifiedFlank = to;
                     return currentFlank ? PathCompleteState.Complete : PathCompleteState.Error;
                 };
                 agent.Route = (from, to) =>
@@ -11955,7 +12203,7 @@ namespace Harness
                     var stripe = cover && deciding && Math.Abs(eye.x - 0.178f) <= 0.0004f;
                     sample |= stripe;
                     return stripe || eye.y >= 2f || eye.x < 0.04f ||
-                        cover && (deciding ? eye.x >= 0.10f && eye.x < 0.176f : eye.x >= 0.071f);
+                        cover && (deciding ? eye.x >= 0.10f && eye.x < 0.176f : eye.x >= 0.043f);
                 };
                 try
                 {
@@ -13070,6 +13318,8 @@ namespace Harness
                 R31ChangedTail(); R31ExactTerrainStops(); R31OrdinaryIncline();
                 R30FinalSettlement(); R30DeliveredChord(); R30MeasuredClickCost(); R30HeightSensitivePlacement(); }
             catch (Exception exception) { Check(false, "PR-2 round 29 movement findings threw " + exception); }
+            try { R34SteeredEndpoints(); } catch (Exception exception) { Check(false, "PR-2 R34SteeredEndpoints threw " + exception); }
+            try { R34ReplacementHandoff(); } catch (Exception exception) { Check(false, "PR-2 R34ReplacementHandoff threw " + exception); }
             try { R33TurningPlane(); } catch (Exception exception) { Check(false, "PR-2 R33TurningPlane threw " + exception); }
             try { R33TerrainSelection(); } catch (Exception exception) { Check(false, "PR-2 R33TerrainSelection threw " + exception); }
             try { R32ReversedCarrierPlane(); } catch (Exception exception) { Check(false, "PR-2 R32ReversedCarrierPlane threw " + exception); }
