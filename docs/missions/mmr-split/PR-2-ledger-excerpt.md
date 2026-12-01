@@ -859,3 +859,41 @@ SHA-256 `810cc7b784c8a50bb1ffc1ef7e43dea10b84dd27c25d05d3fa0902058e4d28a1`
 ```
 
 SHA-256 `df7961d2ab5924287df07d61209d837246398dd4cdd207f5b6585b7178fd2751`
+
+## Round 33 decision and round 34 developer checkpoint
+
+```json
+{"budget_id": "mounted-alpha2-melee-pose-20261124", "candidate": "50575bc6a80e52cef05c1c00ade9a2cab5be447c", "duration_s": 63.9, "formal_review_used": false, "kind": "gate", "log": "gate-focused-50575bc6a80e-d43d449b6c4-a2f4999e993-20261201T042931721243Z.log", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "df7961d2ab5924287df07d61209d837246398dd4cdd207f5b6585b7178fd2751", "result": "failed unchanged Fast source validation at the existing helper termination-propagation guard", "round": 33, "seq": 321, "utc": "2026-12-01T04:30:17+00:00"}
+```
+
+SHA-256 `b45cb79b8e9dc9aec02e95fad8cb1f230dfd508be528e7e9173a3d23f97713f1`
+
+```json
+{"budget_id": "mounted-alpha2-melee-pose-20261124", "candidate": "70d644f5f76ac563732eddc5a481b12d339acdf3", "duration_s": 436.7, "formal_review_used": false, "kind": "gate", "log": "gate-focused-70d644f5f76a-d43d449b6c4-a2f4999e993-20261201T043810978234Z.log", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "b45cb79b8e9dc9aec02e95fad8cb1f230dfd508be528e7e9173a3d23f97713f1", "result": "failed unchanged focused run on direct call-count assertion after introducing shared route qualifier", "round": 33, "seq": 322, "utc": "2026-12-01T04:38:55+00:00"}
+```
+
+SHA-256 `7bcee5d4854dc74ca5d0561f70d140e756fa63b5f2b5ed8926ef4c6dfd588408`
+
+```json
+{"budget_id": "mounted-alpha2-melee-pose-20261124", "candidate": "417a328c7c76a9dadfac735975acc267d7d51bc0", "dll_mvid": "9573cd4f-aafa-427d-b03c-74e976e402b7", "dll_sha256": "36fbcd9d35a3d1f176104ca874d8f51dba09981f09311568f1f93d5bb8536197", "kind": "gate", "log": "gate-focused-417a328c7c76-d43d449b6c4-a2f4999e993-20261201T045104098693Z.log", "log_sha256": "646de391b2b25d9659fcbef4299ff7c7f09ddf610202b57eab1c9eee61a3debc", "native_proof": false, "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "7bcee5d4854dc74ca5d0561f70d140e756fa63b5f2b5ed8926ef4c6dfd588408", "receipt": "gate-focused-417a328c7c76-d43d449b6c4-a2f4999e993-20261201T045104098693Z.json", "receipt_sha256": "88dd01a5558818fc59d6350db294945a08790cc7dd0e213e8f74375593bca119", "result": "pass, 673.9 seconds, unchanged, Fast 4/0 and 32 of 32 focused children", "round": 33, "seq": 323, "utc": "2026-12-01T04:51:13+00:00"}
+```
+
+SHA-256 `18d645a4e87de4cc4cef5fd87b4ec133f76a8cad84f4ecc0790a11ccbd912042`
+
+```json
+{"candidate": "417a328c7c76a9dadfac735975acc267d7d51bc0", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7301461727", "controller_status": "ACTIVE", "decision": "changes_required", "envelope_sha256": "7a496ec1b9017ee098d5e8cf62bcb99d1e86e3f85e1d7b6dc206a125ff8ec8f9", "executions": "PR-2 33 of 40, product child 77 of 86, lifetime 84 of 93, infrastructure 8 of 8, combined 92 of 101", "findings": ["R32-F1 P1 The delivered terminal plane can still snap a turning mount early", "R32-F2 P1 One preferred arrival radius still hides an executable restricted stop", "R32-F3 P1 Lower-floor discovery assumes the mount travels straight toward the endpoint", "R33-F1 P1 A blind provisional direct route masks an ordinary provisional flank", "R33-F2 P1 The alternative screen uses steering state that replacement changes", "R33-F3 P1 A queued replacement bypasses current-origin route revalidation", "R33-F4 P2 The replacement tests omit native zero-tick cleanup and strike delivery"], "kind": "review", "pending": ["R32-F1", "R32-F2", "R32-F3", "R33-F1", "R33-F2", "R33-F3", "R33-F4"], "pr": "PR-2", "prev_sha256": "18d645a4e87de4cc4cef5fd87b4ec133f76a8cad84f4ecc0790a11ccbd912042", "reason": "resumed: Owner explicitly authorized foreground resume of round-32 no-progress stop on d8253d4d under amendment revision 2 and the unchanged 40-review cap.", "rejected": ["R32-F1", "R32-F2", "R32-F3"], "round": 33, "selected_amendment": 2, "seq": 324, "utc": "2026-12-01T05:08:51+00:00", "verified": ["R30-F1", "R32-F4", "R32-F5"]}
+```
+
+SHA-256 `372c1ee9a6bf644c4ddcbd4cf4826cafccb3750def7925c7f573d967d6b2a0b1`
+
+```json
+{"authorized_minutes": 705, "budget_id": "mounted-alpha2-melee-pose-20261124", "file": "../owner-continuations/owner-continuation-2026-11-30-round32-resume.md", "kind": "budget_adjustment", "pr": "PR-2", "prev_sha256": "372c1ee9a6bf644c4ddcbd4cf4826cafccb3750def7925c7f573d967d6b2a0b1", "prior_minutes": 685, "round": 34, "scope": "The authorized program continuation requires one guarded gate on the materially changed round-34 candidate (last pass 673.9 s) and reserves 20–25 minutes for accepted-source PR-6 composition checks, packaging and its required gate. The balance is below their combined estimate.", "seq": 325, "summary": {"AllowanceMinutes": 705.0, "BudgetId": "mounted-alpha2-melee-pose-20261124", "Entries": 1204, "Exhausted": false, "InterruptedEntries": 0, "RemainingMinutes": 46.45, "RemainingSeconds": 2787, "RunningEntries": 0, "SpentMinutes": 658.54, "UnreconciledEntries": 0}, "utc": "2026-12-01T05:21:30+00:00"}
+```
+
+SHA-256 `ce8b367b370037025e26e2cd1ec04cf390d78fbb87a9f745e7c85022259fe817`
+
+```json
+{"checks": "Matched reviewed baseline 692/9. Corrected connected 701/0. Installed 102/0 preflight. Genuine native execution still pending.", "file": "pr2/round34-local-self-review.json", "file_sha256": "ee06f71b565e79f9850560be2a7867828b94b33375c54fc02d10d06d7d9ae61b", "kind": "pre_review_check", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "ce8b367b370037025e26e2cd1ec04cf390d78fbb87a9f745e7c85022259fe817", "round": 34, "seq": 326, "source": "63089317bd460f5d67c06da137f8348ae92d6a59", "utc": "2026-12-01T05:24:54+00:00"}
+```
+
+SHA-256 `a6a9153020c3d27ca716f08200d0145ec5239e9edd178b752c2b55eb56f60be9`

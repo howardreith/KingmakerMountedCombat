@@ -2097,3 +2097,43 @@ These are connected offline observations and detached installed-contract checks.
 The first guarded gate on `50575bc6a80e52cef05c1c00ade9a2cab5be447c` reached the existing charge helper termination-propagation guard and failed before focused validation. The source correction routes the replacement through the wrapper's same guarded admission block and returns from that wrapper tick. The connected recheck remains 688/0. Both gate outcomes stay in the operator records.
 
 The second guarded gate on `70d644f5f76ac563732eddc5a481b12d339acdf3` passed Fast and all focused children except the lifecycle direct-call assertion. The updated reader traces both native queries through the shared qualifier to the bounded production walker and its diagnostic counterpart. It passes on the existing DLL. The failed receipt remains in ledger sequence 322.
+
+## 32. Round 34 current-geometry and redelivery verification
+
+Source `63089317bd460f5d67c06da137f8348ae92d6a59` follows independently reviewed round-33 candidate `417a328c7c76a9dadfac735975acc267d7d51bc0`. Round 33 verified R30-F1, R32-F4, and R32-F5. The remaining findings below use both owner amendments and the verbatim recorded owner continuation (ledger sequence 318). No separate semantic amendment was selected.
+
+The controlled comparison uses the exact round-33 product sources and the same behavioral fixtures. Three harness-only delegate adapters use the earlier signature in the baseline compilation. The baseline reported 692 passes and 9 counterexample failures. The corrected harness reported 701 passes. Rigorous limitations remain connected offline for combat and detached reflection for the installed contracts. The fixture and harness reader bind by SHA-256 `b0528240a41861a1d2266447b4d6e824cfaef4bccf01db4289639fc44788ac6d` and `274f975d9d361c1c254eb0fe368e1960638ff0363983d073d8039a05c778159a`. The baseline fixture and log bind by `afccc5b0aef553f475d1cc5e69541ec8782c4cae0a94f051c1d53f63ee0b83a4` and `413a734c4f14ead80d41aa1a434b70fbfcb7fd986c19d0676902753b6ee40d81`. The corrected log binds by `981faf5137aa74c38af82aa30831c5b3e0f02d3d500c9f092ea48dda96549700`.
+
+### R32-F1
+
+The 0.8 mm sag in delivered endpoint and cache still gives the installed predictor a negative post-shift dot (-4.20178958e-6) with a 0.149505317 m radial gap. The independent qualified terminal plane denies that completion, with zero debit and strike. An original interior waypoint turned into the carrier's terminal now uses the live preceding connection, with positive post-shift dot +0.0224101655 and zero debit at the blind 0.001 s tick. Genuine radial and native terminal controls pass.
+
+### R32-F2
+
+Existing supported radii contribute separately qualified centres. On the flat route with closed flanks, the first 0.195 m carrier cannot authorize the steered tick. The normally issued 0.148124978 m alternative has a 0.0383803546 m radial gap after its raw shift and lawful native capture for 0.0166666675 s and one delivered strike. It also works when an ordinary accepted order becomes restricted before its first debit. Prior qualified ordinary flank preference remains.
+
+### R32-F3
+
+The bounded 0.04–0.08 m lower opening supplies the 0.0759374648 m centre. Its actual shortened stop reaches X/Z 0.0536959/0.0536959, outside radial capture at 0.058120016 m, with a 0.0119324233 s debit and one Standard spend and attack rule. With upper sight at the 0.18 m queried endpoint, the independent 0.125937417 m lower carrier remains available and gives the unsnapped 0.04 m stop for 0.00444444455 s. The arrival samples under the delivered heading and the retained height-independent cover refusal are in the log.
+
+### R33-F1
+
+Both complete provisional routes participate in the existing bounded search. A blind direct ordinary carrier clears at zero under native-style denial, and the fourth lateral route is independently requalified and delivered, preserving the old target and Hold until its actual 0.00444444455 s shortened tick. It gives one intent transfer and one target-specific rule and Standard spend. Closed flanks refuse with zero debit.
+
+### R33-F2
+
+A heading of -X and velocity squared 81 on the outgoing carrier cannot rule out an established fresh start. The detached installed contract identifies UnitEntityView.StopMoving 06001851 calling UnitMovementAgent.Stop 060018C2, which clears the path and velocity. The actual replacement callback sees zero velocity and the first-tick direct rule, then spends 0.0133333327 s and strikes once. Closing sight at the replacement delivery still refuses with zero debit.
+
+### R33-F3
+
+Normal replacement issuance runs a fresh native query to the selected route's destination, projects the selected centre onto its qualified source, and checks the current grant. When the mount is displaced between selection and issuance, that query returns Partial. The old endpoint remains visible and the reviewed baseline moved after redelivery. The corrected case installs only the first carrier, clears it under denial and preserves both budgets, target, generation and Hold.
+
+### R33-F4
+
+Both actor orderings exercise native-style zero denial with the old path and request cleared. The old carrier remains live at the next command pass and stops before its replacement takes the Move slot. Prior generation, Hold and targets survive both deliveries. The positive ends on exact carrier release, one rule against the intended target and one Standard spend. The blind replacement keeps prior state and spends neither movement nor Standard.
+
+### Combined source review
+
+The longest route is only a qualified opportunity until the carrier is delivered and its current rules allow movement. The chosen ordinary proof keeps priority and smaller bounded centres remain eligible if the current allowance is restricted. An independently screened alternative makes one current native query before it is issued. The existing carrier owner ends before the replacement goes through normal registry and callback delivery. Each redelivery uses the same source correspondence and current target, placement, normalized plane, and spending checks. An early projected direction is never authority to debit. The actual motion check preserves installed completion and both step limits.
+
+The six verified R31 controls and the three round-33 verified findings remain included. The historical speed and heading fixture keeps its bound endpoint visible and excludes other flanks and shorter stops, preserving its original specific steering proposition. The installed stop contract is independently pinned by the native reader (`ce152a23c31491c5a9aa4bcc69c6a718255ae57a7b203431d10e62a8c2be72fe`). The exact gated reader and DLL are bound by the controller receipt. The package and owner playtest still depend on accepted source and PR-6.
