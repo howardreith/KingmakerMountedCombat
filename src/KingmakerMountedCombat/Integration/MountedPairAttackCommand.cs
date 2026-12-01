@@ -2082,8 +2082,7 @@ namespace KingmakerMountedCombat.Integration
                 var approach = RouteRevalidator?.Invoke(CurrentPlanIdentity(), alternative);
                 routeBoundCarrier = true;
                 var route = approach?.Route;
-                var arrived = route != null && route.Count >= 2 && approach.ArrivalRadius > 0f && !route[0].Equals(route[route.Count - 1]) &&
-                    Kingmaker.Utility.GeometryUtils.SqrMechanicsDistance(route[route.Count - 1], mount.Position) <= approach.ArrivalRadius * approach.ArrivalRadius;
+                var arrived = PairedAttackClickProbe.ApproachWouldArrive(approach, mount.Position);
                 if (arrived) RouteArrivalContradictionCount++;
                 if (route == null || route.Count < 2 || !(approach.ArrivalRadius > 0f) || arrived)
                 {

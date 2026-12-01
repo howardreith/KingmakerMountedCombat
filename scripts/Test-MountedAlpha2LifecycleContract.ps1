@@ -219,6 +219,10 @@ Check ($invokeParameters.Count -eq 2 -and $invokeParameters[0].ParameterType -eq
     (Calls $requalify (@(Method $probeType 'MeasuredSearchCeiling')[0])) -eq 1) 'R33-F3/R36-F6: the route revalidator runs one current native query and applies the measured grant per candidate before carrier issuance. A failed candidate can reach a separate revalidation only within the tracked redelivery allowance.'
 $moveCtor = (GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo').GetConstructor([Type[]]@([UnityEngine.Vector3], [single]))
 $moveCtorOffsets = @(Refs (@(Method $pair 'BeginDelegatedMove')[0]) | Where-Object { $_.Member -eq $moveCtor } | ForEach-Object { $_.Offset })
+$wouldArrive = @(Method $probeType 'ApproachWouldArrive')[0]
+Check ((Calls $revalidate $wouldArrive) -eq 1 -and
+    (Calls (@(Method $pair 'BeginDelegatedMove')[0]) $wouldArrive) -eq 1) 'R37-F3: bounded requalification and final native point-command issuance use the same current-origin proximity check.'
+
 # PR-2 reconciliation: on PR-1's accepted source the ordinary carrier is built by NewApproachMove, so the route-bound point command is the
 # last (and only direct) UnitMoveTo(Vector3, float) construction in BeginDelegatedMove.
 Check ($moveCtorOffsets.Count -ge 1 -and $moveCtorOffsets[-1] -gt (FirstOffset (@(Method $pair 'BeginDelegatedMove')[0]) $invoke) -and $moveCtorOffsets[-1] -lt (FirstOffset (@(Method $pair 'BeginDelegatedMove')[0]) $setForced)) 'R6-F1: a route-bound carrier is a new point command to the revalidated endpoint, built after revalidation and before its route is set'

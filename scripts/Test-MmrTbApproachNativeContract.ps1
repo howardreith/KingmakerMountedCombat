@@ -646,8 +646,10 @@ Check ($tickDelegatedText.Contains('call ConstraintOfDelivery;') -and $tickDeleg
     $tickDelegatedText.IndexOf('call ConstraintOfDelivery;') -lt $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -and
     $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -lt $tickDelegatedText.IndexOf('Advance;') -and
     $deliveredGuard.Contains('call SimulateTick;') -and $deliveredGuard.Contains('call QualifiedTerminalAdmits;') -and
+    $deliveredGuard.IndexOf('call MatchesDelivery;') -ge 0 -and
+    $deliveredGuard.IndexOf('call MatchesDelivery;') -lt $deliveredGuard.IndexOf('call PreservesNativePlane;') -and
     $qualifiedTerminal.Contains('call PassedPlane;') -and $qualifiedTerminal.Contains('call PreservesNativePlane;') -and
-    $firstTickNativeText.Contains('call QualifiedTerminalAdmits;')) 'PR-2 R32-F1 (round 35): the adapter retrieves the generated terminal from the exact delivered path and uses the installed current-tick prediction and qualified plane before allocating any later debit'
+    $firstTickNativeText.Contains('call QualifiedTerminalAdmits;')) 'PR-2 R32-F1 (round 35): the adapter retrieves the generated terminal from the exact delivered path and checks its geometry and cursor before the native-plane exemption and installed current-tick prediction, before allocating any later debit'
 $installedMoveType = GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo'
 $shouldMoveApproach = $installedMoveType.GetProperty('ShouldUnitApproach', $any).GetGetMethod($true)
 $moveForceFinish = $installedMoveType.GetMethod('ForceFinishForTurnBased', $any)
