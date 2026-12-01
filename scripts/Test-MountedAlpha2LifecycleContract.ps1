@@ -181,7 +181,15 @@ $query = @(Method $probeType 'Query')[0]
 $tryApproach = @(Method $probeType 'TryApproach')[0]
 $completeState = $findPath.ReturnType.GetProperty('CompleteState').GetGetMethod()
 function WalkCalls([Reflection.MethodBase]$m) { @(Refs $m | Where-Object { $_.Member -and $_.Member.Name -ceq 'WalkSegments' -and $_.Member.DeclaringType -eq $walkerType }).Count }
-$walksRoute = (WalkCalls $tryApproach) -eq 1 -and (WalkCalls (@(Method $probeType 'DiagnosticReach')[0])) -eq 1 -and (Calls $probe $query) -eq 2 -and (Calls $probe $tryApproach) -eq 2 -and (Calls $query $completeState) -ge 2
+# Both native query sites now use the same qualifier. Follow its concrete call
+# from Evaluate to the bounded production walk and its diagnostic counterpart.
+$routeQualifiers = @(Refs $probe | Where-Object { $_.Member -is [Reflection.MethodBase] -and $_.Member.Name -match '^<Evaluate>g__QualifyRoute\|' } | ForEach-Object Member | Sort-Object MetadataToken -Unique)
+$routeQualifier = if ($routeQualifiers.Count -eq 1) { $routeQualifiers[0] } else { $null }
+$diagnosticReach = @(Method $probeType 'DiagnosticReach')[0]
+$walksRoute = $null -ne $routeQualifier -and (Calls $probe $routeQualifier) -eq 2 -and
+    (Calls $routeQualifier $tryApproach) -eq 1 -and (Calls $routeQualifier $diagnosticReach) -eq 1 -and
+    (WalkCalls $tryApproach) -eq 1 -and (WalkCalls $diagnosticReach) -eq 1 -and
+    (Calls $probe $query) -eq 2 -and (Calls $query $completeState) -ge 2
 $admitsAlongRoute = @($probe.DeclaringType.GetNestedTypes($any) | ForEach-Object { $_.GetMethods($any) } | Where-Object { (Calls $_ $evaluateAt) -ge 1 }).Count -ge 1
 Check ((Calls $query $findPath) -eq 1 -and (Calls $probe $evaluate) -eq 1 -and $walksRoute -and $admitsAlongRoute) 'R4-F1/R5-F2: the probe walks the mount agent''s native route with the production walker, bounded by the mount grant (and once unbounded for the diagnostic), until the strike''s production admission passes'
 $offset = (KmcType 'KingmakerMountedCombat.Domain.MountedCombatSpatialPolicy').GetMethod('TryCalculateNativeExecutorAdmissionRadius')

@@ -2095,3 +2095,5 @@ All six verified R31 controls remain in the connected run. The height-independen
 These are connected offline observations and detached installed-contract checks. Native gameplay, visual outcomes, live save/load and rollback remain pending.
 
 The first guarded gate on `50575bc6a80e52cef05c1c00ade9a2cab5be447c` reached the existing charge helper termination-propagation guard and failed before focused validation. The source correction routes the replacement through the wrapper's same guarded admission block and returns from that wrapper tick. The connected recheck remains 688/0. Both gate outcomes stay in the operator records.
+
+The second guarded gate on `70d644f5f76ac563732eddc5a481b12d339acdf3` passed Fast and all focused children except the lifecycle direct-call assertion. The updated reader traces both native queries through the shared qualifier to the bounded production walker and its diagnostic counterpart. It passes on the existing DLL. The failed receipt remains in ledger sequence 322.
