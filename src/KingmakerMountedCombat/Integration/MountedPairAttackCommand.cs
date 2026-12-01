@@ -471,6 +471,19 @@ namespace KingmakerMountedCombat.Integration
         // destination arc length), for that carrier's first-debit revalidation.
         private PairedAttackClickProbe.Approach carrierApproach;
         private UnitMoveTo carrierApproachMove;
+        // Selected during the first-debit callback and consumed by this
+        // wrapper's next command tick, outside the native mover's stack.
+        private PairedAttackClickProbe.Approach nextRestrictedApproach;
+        internal bool RestrictedAlternativeQueued => nextRestrictedApproach != null;
+
+        internal bool QueueRestrictedApproach(UnitMoveTo carrier, PairedAttackClickProbe.Approach approach)
+        {
+            if (RestrictedAlternativeQueued || IsFinished || carrier == null || !ReferenceEquals(carrier, delegatedMove) ||
+                !ReferenceEquals(mount.Commands.GetCommand(CommandType.Move), carrier)) return false;
+            nextRestrictedApproach = approach;
+            return true;
+        }
+
         internal PairedAttackClickProbe.Approach ApproachOf(UnitMoveTo carrier) =>
             carrier != null && ReferenceEquals(carrier, carrierApproachMove) ? carrierApproach : null;
 
@@ -1760,6 +1773,7 @@ namespace KingmakerMountedCombat.Integration
                 (EndIfAutomaticOrderNotAdmitted() || EndIfMovementForbiddenAtApproach())) return;
             if (nativeAdmission == MountedPairNativeAdmissionState.Admitted)
             {
+                nextRestrictedApproach = null;
                 // Review R4-F2: perception is rechecked before arrival commits the strike.
                 if (EndIfAutomaticOrderNotAdmitted()) return;
                 if (delegatedMove == null)
@@ -1852,6 +1866,14 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R13-F3 (round 15): the loss of the issued ordinary turn-based approach is resolved FIRST, before the target-drift re-path
             // below (which could release the ended carrier and issue another): an approach that already ended out of reach takes the installed
             // force-finish disposition, whatever the target did since.
+            if (nextRestrictedApproach != null)
+            {
+                // Finish the old exact carrier before issuing a new normal
+                // command. The first-tick gate moves only after its admission.
+                StopDelegatedMove(false);
+                BeginDelegatedMove();
+                return;
+            }
             if (EndIfNativeTurnBasedApproachEnded()) return;
             var displacement = HorizontalDistance(targetSnapshot, attackTarget.Position);
             if (displacement > TargetRepathDistance)
@@ -2055,7 +2077,9 @@ namespace KingmakerMountedCombat.Integration
                     return false;
                 }
                 RouteRevalidationCount++;
-                var approach = RouteRevalidator?.Invoke(CurrentPlanIdentity());
+                var approach = nextRestrictedApproach;
+                nextRestrictedApproach = null;
+                if (approach == null) approach = RouteRevalidator?.Invoke(CurrentPlanIdentity());
                 routeBoundCarrier = true;
                 var route = approach?.Route;
                 var arrived = route != null && route.Count >= 2 && approach.ArrivalRadius > 0f && !route[0].Equals(route[route.Count - 1]) &&

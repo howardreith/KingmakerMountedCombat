@@ -92,7 +92,8 @@ namespace KingmakerMountedCombat.Integration
             // The carrier's vertex zero is the predecessor used by the native crossing plane.
             public List<Vector3> NativeRoute;
             public Vector3 CarrierStart;
-            public bool ExactStopOnly;
+            public float RouteMetres;
+            public List<Approach> RestrictedAlternatives;
             public float DestinationMetres = float.NaN;
         }
 
@@ -124,6 +125,15 @@ namespace KingmakerMountedCombat.Integration
             public bool ArrivalNeedsExactStop;
             public float DestinationMetres = float.NaN;
             public string Detail = "<none>";
+            public List<Approach> RestrictedAlternatives;
+
+            internal Approach ToApproach(bool firstTick) => new Approach
+            {
+                Route = Route, ArrivalRadius = ArrivalRadius, Plan = Plan, FirstTick = firstTick,
+                NativeRoute = NativeRoute, CarrierStart = CarrierStart, RouteMetres = RouteMetres,
+                DestinationMetres = DestinationMetres, RestrictedAlternatives = RestrictedAlternatives
+            };
+
             public bool RouteComplete => Path == PathOutcome.Complete;
             // A usable executable route: native Complete, a destination within the grant and a proven arrival radius.
             public bool RouteProven => Path == PathOutcome.Complete && Route != null && Route.Count >= 2 && ArrivalRadius > 0f && !float.IsNaN(RouteMetres);
@@ -156,48 +166,77 @@ namespace KingmakerMountedCombat.Integration
             if (outcome == PathOutcome.None) { result.Detail = "agent-busy"; return result; }
             var why = "route-" + outcome.ToString().ToLowerInvariant();
             Result provisional = null;
+            var restricted = firstTickOnly ? new List<Result>() : null;
             if (outcome == PathOutcome.Complete)
             {
-                var listedStart = points[0];
-                var geometry = FromLiveConnection(points, origin);
-                var discovery = RouteAdmission(geometry, admits, firstTickOnly ? liveAdmits : admits);
-                if (TryApproach(geometry, listedStart, budget, discovery, firstTickOnly ? null : settles, established, result, out why))
-                    return result;
-                result.DiagnosticReachMetres = DiagnosticReach(geometry, discovery);
-                provisional = ExactStopCandidate(geometry, listedStart, origin, mount.FlyHeight, budget, established, probe, result);
+                var selected = QualifyRoute(points, false, out why);
+                if (selected != null) return selected;
             }
-            // PR #70 R1-F4: the mount-centred route gives no usable approach; bounded native queries to rider-admissible positions.
-            foreach (var candidate in LateralCandidates(mount.Position, target.Position, result.PairRadius, admits))
+            // An ordinary qualified path can end discovery. Restricted proofs
+            // only establish geometry under the search ceiling, so retain the
+            // choices within the same bounded native query allowance.
+            foreach (var candidate in LateralCandidates(origin, target.Position, result.PairRadius, admits))
             {
                 if (result.LateralQueries >= MaxLateralQueries) break;
                 result.LateralQueries++;
-                List<Vector3> lateral;
-                if (Query(agent, candidate, LateralArrivalMetres, false, 0, out lateral) != PathOutcome.Complete) continue;
-                string lateralWhy;
-                var listedStart = lateral[0];
-                var geometry = FromLiveConnection(lateral, origin);
-                var discovery = RouteAdmission(geometry, admits, firstTickOnly ? liveAdmits : admits);
-                if (!TryApproach(geometry, listedStart, budget, discovery, firstTickOnly ? null : settles, established, result, out lateralWhy))
+                if (Query(agent, candidate, LateralArrivalMetres, false, 0, out var lateral) != PathOutcome.Complete) continue;
+                var selected = QualifyRoute(lateral, true, out _);
+                if (selected != null) return selected;
+            }
+            if (restricted != null && restricted.Count > 0)
+            {
+                provisional = restricted[0];
+                if (restricted.Count > 1)
                 {
-                    if (provisional == null)
-                    {
-                        provisional = ExactStopCandidate(geometry, listedStart, origin, mount.FlyHeight, budget, established, probe, result);
-                        if (provisional != null) provisional.Lateral = true;
-                    }
-                    continue;
+                    provisional.RestrictedAlternatives = new List<Approach>();
+                    for (var i = 1; i < restricted.Count; i++)
+                        provisional.RestrictedAlternatives.Add(restricted[i].ToApproach(true));
                 }
-                result.Path = PathOutcome.Complete;
-                result.Lateral = true;
-                result.Detail = "lateral-" + result.Detail + ";lateralQueries=" + result.LateralQueries +
-                    (provisional == null ? "" : ";bypassed=" + (provisional.Lateral ? "lateral-" : "direct-") + provisional.Detail);
-                return result;
             }
             if (provisional != null)
             {
                 provisional.LateralQueries = result.LateralQueries;
-                provisional.Detail = (provisional.Lateral ? "lateral-" : "") + provisional.Detail + ";lateralQueries=" + result.LateralQueries;
+                provisional.Detail = (provisional.Lateral ? "lateral-" : "") + provisional.Detail + ";lateralQueries=" + result.LateralQueries +
+                    (restricted == null ? "" : ";restrictedAlternatives=" + (restricted.Count - 1));
                 return provisional;
             }
+
+            Result QualifyRoute(List<Vector3> queried, bool lateral, out string failure)
+            {
+                var listedStart = queried[0];
+                var geometry = FromLiveConnection(queried, origin);
+                var discovery = RouteAdmission(geometry, admits, firstTickOnly ? liveAdmits : admits);
+                var route = new Result { Path = PathOutcome.Complete, Plan = result.Plan, PairRadius = result.PairRadius, Lateral = lateral };
+                if (TryApproach(geometry, listedStart, budget, discovery, firstTickOnly ? null : settles, established, route, out failure))
+                {
+                    if (!firstTickOnly)
+                    {
+                        route.LateralQueries = result.LateralQueries;
+                        if (lateral) route.Detail = "lateral-" + route.Detail + ";lateralQueries=" + route.LateralQueries +
+                            (provisional == null ? "" : ";bypassed=" + (provisional.Lateral ? "lateral-" : "direct-") + provisional.Detail);
+                        return route;
+                    }
+                    restricted.Add(route);
+                }
+                else
+                {
+                    route.DiagnosticReachMetres = DiagnosticReach(geometry, discovery);
+                    if (!lateral) result.DiagnosticReachMetres = route.DiagnosticReachMetres;
+                }
+                if (firstTickOnly || provisional == null)
+                {
+                    var exact = ExactStopCandidate(geometry, listedStart, origin, mount.FlyHeight, budget, established, probe, route);
+                    if (exact != null)
+                    {
+                        exact.Lateral = lateral;
+                        if (!firstTickOnly) provisional = exact;
+                        else if (!route.RouteProven || !SameWaypoint(route.Route[route.Route.Count - 1], exact.Route[exact.Route.Count - 1]))
+                            restricted.Add(exact);
+                    }
+                }
+                return null;
+            }
+
             result.Path = outcome;
             result.Detail = why + (float.IsNaN(result.DiagnosticReachMetres) ? "" : "(diagnosticReach=" + result.DiagnosticReachMetres.ToString("R") + ")") +
                 ";lateralQueries=" + result.LateralQueries;
@@ -458,9 +497,11 @@ namespace KingmakerMountedCombat.Integration
         // The navigation route determines horizontal travel and sample spacing. Sight uses the
         // installed physical placement of each hypothetical sample, with the live current pose kept exact.
         private static Func<Vector3, Vector3, Vector3, bool> GroundedRouteAdmission(UnitEntityData mount, MountedPairSingleAttack probe,
-            Vector3? liveOrigin = null)
+            Vector3? liveOrigin = null) => GroundedRouteAdmission(mount.FlyHeight, probe, liveOrigin);
+
+        private static Func<Vector3, Vector3, Vector3, bool> GroundedRouteAdmission(float flyHeight, MountedPairSingleAttack probe,
+            Vector3? liveOrigin)
         {
-            var flyHeight = mount.FlyHeight;
             return (point, from, to) =>
             {
                 // Walk and the disc's start check signal zero progress with a zero-length segment.
@@ -830,14 +871,8 @@ namespace KingmakerMountedCombat.Integration
             probe.Init(rider);
             result.Plan = PlanIdentity.Of(probe);
             result.PairRadius = probe.PairApproachRadius;
-            if (nativeRoute == null || nativeRoute.Count < 2 || float.IsNaN(destinationMetres) || !(arrivalRadius > 0f) ||
-                cursor < 1 || cursor >= agentPath.Count) { result.Detail = "no-revalidated-route"; return result; }
-            var sourceEnds = new List<int>();
-            var centre = PointAt(nativeRoute, destinationMetres, out _, out _, out var truncated, sourceEnds);
-            if (truncated == null || truncated.Count != agentPath.Count) { result.Detail = "agent-path-not-revalidated-route"; return result; }
-            if (!SameWaypoint(agentPath[0], carrierStart)) { result.Detail = "agent-path-not-revalidated-start"; return result; }
-            for (var i = 1; i < truncated.Count; i++)
-                if (GeometryUtils.MechanicsDistance(truncated[i], agentPath[i]) > WaypointPassedMetres) { result.Detail = "agent-path-not-revalidated-route"; return result; }
+            if (!QualifiedDeliveryMatches(agentPath, cursor, arrivalRadius, nativeRoute, destinationMetres,
+                carrierStart, out var centre, out var truncated, out var sourceEnds, out result.Detail)) return result;
             var position = mount.Position;
             var liveEnd = SteeringPoint(agentPath, cursor, cursor, cachedWaypoint);
             result.DeliveryMatches = true;
@@ -921,6 +956,27 @@ namespace KingmakerMountedCombat.Integration
             result.RouteMetres = length;
             result.ArrivalRadius = arrivalRadius;
             return result;
+        }
+
+        internal static bool QualifiedDeliveryMatches(IList<Vector3> delivered, int cursor, float radius,
+            IList<Vector3> source, float destination, Vector3 carrierStart, out Vector3 centre, out List<Vector3> truncated,
+            out List<int> sourceEnds, out string detail)
+        {
+            centre = default(Vector3);
+            truncated = null;
+            sourceEnds = null;
+            detail = "no-revalidated-route";
+            if (source == null || source.Count < 2 || float.IsNaN(destination) || !(radius > 0f) ||
+                delivered == null || cursor < 1 || cursor >= delivered.Count) return false;
+            sourceEnds = new List<int>();
+            centre = PointAt(source, destination, out _, out _, out truncated, sourceEnds);
+            detail = "agent-path-not-revalidated-route";
+            if (truncated == null || truncated.Count != delivered.Count) return false;
+            if (!SameWaypoint(delivered[0], carrierStart)) { detail = "agent-path-not-revalidated-start"; return false; }
+            for (var i = 1; i < truncated.Count; i++)
+                if (!(GeometryUtils.MechanicsDistance(truncated[i], delivered[i]) <= WaypointPassedMetres &&
+                    Math.Abs(truncated[i].y - delivered[i].y) <= WaypointPassedMetres)) return false;
+            return true;
         }
 
         private static Vector3? PreviousHeadingPoint(IList<Vector3> route, int index, Vector3 point)
@@ -1163,12 +1219,17 @@ namespace KingmakerMountedCombat.Integration
             result.RouteMetres = RouteLength(route);
             var liveStart = route[0];
             var waypoint = route[1];
-            // Truncating the initial leg before the queried start can turn the
-            // installed (waypoint - predecessor) plane against the live connection.
-            // Preserve the source vertices. Use the live predecessor on the generated
-            // carrier only when the queried predecessor would give a reversed plane.
-            var reversed = route.Count == 2 && ReversesInitialPlane(liveStart, waypoint, listedStart, waypoint);
-            route[0] = reversed ? liveStart : listedStart;
+            // A generated final plane must be perpendicular to its live
+            // connection. A lateral offset in the queried predecessor can let
+            // steering cross an oblique plane far short of the new endpoint.
+            // Keep an unchanged native endpoint's own plane.
+            var firstSource = 1;
+            while (firstSource < points.Count - 1 && GeometryUtils.MechanicsDistance(points[firstSource - 1], points[firstSource]) <= 0f) firstSource++;
+            var shortenedFirstLeg = route.Count == 2 && GeometryUtils.MechanicsDistance(waypoint, points[firstSource]) > 0f;
+            var normalise = route.Count == 2 &&
+                (ReversesInitialPlane(liveStart, waypoint, listedStart, waypoint) ||
+                    shortenedFirstLeg && ObliquePlane(liveStart, waypoint, listedStart));
+            route[0] = normalise ? liveStart : listedStart;
             result.Route = route;
             result.ArrivalRadius = radius;
             result.NativeRoute = new List<Vector3>(points);
@@ -1182,6 +1243,13 @@ namespace KingmakerMountedCombat.Integration
             // delivery may put the live mount past a legitimate completion plane.
             return delivered.Count != 2 || cursor != 1 || source != null && source.Count >= 2 &&
                 !ReversesInitialPlane(source[0], delivered[1], delivered[0], new Vector3(cache.x, delivered[1].y, cache.y));
+        }
+
+        private static bool ObliquePlane(Vector3 origin, Vector3 endpoint, Vector3 predecessor)
+        {
+            double dx = (double)endpoint.x - origin.x, dz = (double)endpoint.z - origin.z;
+            double px = (double)predecessor.x - origin.x, pz = (double)predecessor.z - origin.z;
+            return dx * pz != dz * px;
         }
 
         private static bool ReversesInitialPlane(Vector3 liveStart, Vector3 planned, Vector3 predecessor, Vector3 cached)
@@ -1208,7 +1276,10 @@ namespace KingmakerMountedCombat.Integration
             if (route == null || route.Count < 2) return null;
             var cost = RouteLength(route);
             if (!(cost > 0f) || cost > budget) return null;
-            if (!DistinctPlacement(origin, end, flyHeight) &&
+            var establishedMetres = established.HasValue ? ArcLengthOf(points, established.Value) : float.NaN;
+            var distinctAtEstablished = establishedMetres > 0f && establishedMetres <= s &&
+                DistinctPlacement(origin, PointAt(points, establishedMetres, out _, out _, out _), flyHeight);
+            if (!distinctAtEstablished && !DistinctPlacement(origin, end, flyHeight) &&
                 !MountedRouteWalker.Walk(new[] { route[0], route[1] }, GeometryUtils.MechanicsDistance, Vector3.Lerp,
                     (point, from, to) => (from.x != to.x || from.z != to.z) && DistinctPlacement(origin, point, flyHeight),
                     cost, out _, out _)) return null;
@@ -1217,7 +1288,6 @@ namespace KingmakerMountedCombat.Integration
             var source = 1;
             while (source < points.Count - 1 && GeometryUtils.MechanicsDistance(points[source - 1], points[source]) <= 0f) source++;
             var firstLeg = GeometryUtils.MechanicsDistance(points[source - 1], points[source]);
-            var establishedMetres = established.HasValue ? ArcLengthOf(points, established.Value) : float.NaN;
             var hasSnapCentre = false;
             foreach (var candidate in Centres(0f, Math.Min(s, firstLeg), radius, budget, establishedMetres))
             {
@@ -1235,13 +1305,41 @@ namespace KingmakerMountedCombat.Integration
                 route = shortened;
                 hasSnapCentre = true;
             }
-            // Keep the full prefix for an unsnapped shortened stop if discovery
-            // supplied no earlier settlement-only centre. No discovery sample sets
-            // the allowed duration or grants a strike.
+            var hasLiveCentre = false;
+            if (!hasSnapCentre)
+            {
+                // A live placement witness can qualify a bounded endpoint
+                // inside a lower-floor window. Leave enough distance from a
+                // visible interior sample to avoid radial capture there.
+                var here = GroundedRouteAdmission(flyHeight, probe, origin);
+                var first = new[] { route[0], route[1] };
+                if (MountedRouteWalker.Walk(first, GeometryUtils.MechanicsDistance, Vector3.Lerp,
+                    (point, from, to) => here(point, from, to), cost, out _, out var firstVisible))
+                {
+                    var best = float.NaN;
+                    foreach (var candidate in Centres(firstVisible, Math.Min(s, firstLeg), radius, budget, establishedMetres))
+                    {
+                        if (!(candidate > firstVisible + NativeLastSegmentArrivalMetres) || !float.IsNaN(best) && candidate <= best) continue;
+                        var centre = PointAt(points, candidate, out _, out _, out var shortened);
+                        if (shortened == null || shortened.Count != 2) continue;
+                        var measured = RouteLength(shortened);
+                        var start = shortened[0];
+                        if (!(measured > radius) || measured > budget || !DistinctPlacement(origin, centre, flyHeight) ||
+                            !DiscAdmits(centre, radius, start, centre, here) ||
+                            !LiveLegAdmits(points, candidate, source, start, centre, centre, radius, here, out _)) continue;
+                        route = shortened;
+                        best = candidate;
+                        hasLiveCentre = true;
+                    }
+                    if (hasLiveCentre) s = best;
+                }
+            }
+            // The full prefix remains a provisional fallback when no specific
+            // centre has a placement witness. No sample grants movement.
             var result = new Result { Path = PathOutcome.Complete, Plan = search.Plan, PairRadius = search.PairRadius,
                 DiagnosticReachMetres = search.DiagnosticReachMetres, Openings = search.Openings, ExactStopOnly = true };
             SetApproachGeometry(result, points, listedStart, route, s, radius);
-            result.Detail = "provisional-terrain-stop(destination=" + s.ToString("R") + ";snapCentre=" + hasSnapCentre + ")" +
+            result.Detail = "provisional-terrain-stop(destination=" + s.ToString("R") + ";snapCentre=" + hasSnapCentre + ";liveCentre=" + hasLiveCentre + ")" +
                 CarrierStartDetail(listedStart, result.CarrierStart);
             return result;
         }
