@@ -1866,17 +1866,16 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R13-F3 (round 15): the loss of the issued ordinary turn-based approach is resolved FIRST, before the target-drift re-path
             // below (which could release the ended carrier and issue another): an approach that already ended out of reach takes the installed
             // force-finish disposition, whatever the target did since.
-            if (nextRestrictedApproach != null)
+            var replacingRestrictedCarrier = nextRestrictedApproach != null;
+            if (replacingRestrictedCarrier)
             {
-                // Finish the old exact carrier before issuing a new normal
-                // command. The first-tick gate moves only after its admission.
+                // Finish the old exact carrier before normal admission below.
+                // The first-tick gate moves only after the replacement owns Move.
                 StopDelegatedMove(false);
-                BeginDelegatedMove();
-                return;
             }
-            if (EndIfNativeTurnBasedApproachEnded()) return;
+            else if (EndIfNativeTurnBasedApproachEnded()) return;
             var displacement = HorizontalDistance(targetSnapshot, attackTarget.Position);
-            if (displacement > TargetRepathDistance)
+            if (!replacingRestrictedCarrier && displacement > TargetRepathDistance)
             {
                 // A failed revalidation inside the repath must not be followed by anything this tick:
                 // no second repath, no new carrier, no lease application, no IsFinished dereference.
@@ -1889,7 +1888,7 @@ namespace KingmakerMountedCombat.Integration
 
             if (delegatedMove == null)
             {
-                if (BeginDelegatedMove() || ChargeTransactionStopped() || delegatedMove == null)
+                if (BeginDelegatedMove() || ChargeTransactionStopped() || delegatedMove == null || replacingRestrictedCarrier)
                 {
                     return;
                 }

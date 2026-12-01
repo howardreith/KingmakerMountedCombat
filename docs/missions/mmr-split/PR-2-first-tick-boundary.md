@@ -2093,3 +2093,5 @@ The source review traced which point was qualified, how each carrier endpoint an
 All six verified R31 controls remain in the connected run. The height-independent cover still reaches the required in-disc sample on the bound carrier. Historical steering controls now qualify their endpoint before normal delivery instead of writing both path copies after delivery. Their native steering durations, planar thresholds, and distinguishing execution assertions remain. Accepted step persistence, ordinary future terrain estimates, cleanup and protected neighbors remain within the guarded validation scope.
 
 These are connected offline observations and detached installed-contract checks. Native gameplay, visual outcomes, live save/load and rollback remain pending.
+
+The first guarded gate on `50575bc6a80e52cef05c1c00ade9a2cab5be447c` reached the existing charge helper termination-propagation guard and failed before focused validation. The source correction routes the replacement through the wrapper's same guarded admission block and returns from that wrapper tick. The connected recheck remains 688/0. Both gate outcomes stay in the operator records.
