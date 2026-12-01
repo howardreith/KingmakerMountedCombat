@@ -214,8 +214,9 @@ $invokeParameters = $invoke.GetParameters()
 $requalify = @(Method $probeType 'Requalify')[0]
 Check ($invokeParameters.Count -eq 2 -and $invokeParameters[0].ParameterType -eq $planType -and
     $invokeParameters[1].ParameterType -eq $approachType -and $invoke.ReturnType -eq $approachType -and
-    (Calls $revalidate $requalify) -eq 1 -and (Calls $requalify $query) -eq 1 -and
-    (Calls $requalify (@(Method $probeType 'MeasuredSearchCeiling')[0])) -eq 1) 'R33-F3: the route revalidator checks a selected replacement through one current native query and the measured grant before ordinary carrier issuance'
+    (Calls $revalidate $requalify) -eq 2 -and (Calls $requalify $query) -eq 1 -and
+    (Calls $revalidate ($approachType.GetField('RemainingRedeliveries', $any))) -ge 2 -and
+    (Calls $requalify (@(Method $probeType 'MeasuredSearchCeiling')[0])) -eq 1) 'R33-F3/R36-F6: the route revalidator runs one current native query and applies the measured grant per candidate before carrier issuance. A failed candidate can reach a separate revalidation only within the tracked redelivery allowance.'
 $moveCtor = (GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo').GetConstructor([Type[]]@([UnityEngine.Vector3], [single]))
 $moveCtorOffsets = @(Refs (@(Method $pair 'BeginDelegatedMove')[0]) | Where-Object { $_.Member -eq $moveCtor } | ForEach-Object { $_.Offset })
 # PR-2 reconciliation: on PR-1's accepted source the ordinary carrier is built by NewApproachMove, so the route-bound point command is the
