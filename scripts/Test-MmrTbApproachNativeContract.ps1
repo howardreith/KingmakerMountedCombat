@@ -640,4 +640,15 @@ Check ($tickDelegatedText.Contains('call ConstraintOfDelivery;') -and $tickDeleg
     $tickDelegatedText.IndexOf('call DeliveredTerminalAdmits;') -lt $tickDelegatedText.IndexOf('Advance;') -and
     $deliveredGuard.Contains('call SimulateTick;') -and $deliveredGuard.Contains('call QualifiedTerminalAdmits;') -and
     $qualifiedTerminal.Contains('call PassedPlane;')) 'PR-2 R32-F1 (round 35): the adapter retrieves the generated terminal from the exact delivered path and uses the installed current-tick prediction and qualified plane before allocating any later debit'
+$installedMoveType = GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo'
+$shouldMoveApproach = $installedMoveType.GetProperty('ShouldUnitApproach', $any).GetGetMethod($true)
+$moveForceFinish = $installedMoveType.GetMethod('ForceFinishForTurnBased', $any)
+$moveEnd = $installedMoveType.GetMethod('OnEnded', $any)
+$moveShouldApproachText = IlText $shouldMoveApproach
+Check ($shouldMoveApproach.MetadataToken -eq 0x06002786 -and
+    $moveShouldApproachText.Contains(';call get_IsMoveUnit;brfalse.s;ldarg.0;callvirt get_AwaitMovementFinish;') -and
+    $moveShouldApproachText.Contains(';callvirt IsMoving;brtrue.s;ldarg.0;call get_IsUnitEnoughClose;ldc.i4.0;ceq;ret;') -and
+    $moveForceFinish.MetadataToken -eq 0x060027AB -and (IlText $moveForceFinish).Contains(';call ForceFinish;') -and
+    $moveEnd.MetadataToken -eq 0x060027B2 -and
+    $tickTbText.Contains(';callvirt ForceFinishForTurnBased;ldarg.1;callvirt get_Executor;callvirt get_Commands;callvirt get_Queue;callvirt Clear;')) 'PR-2 R33-F4 (round 36): installed UnitMoveTo inherits the stop-sensitive approach predicate and success force-finish. The issued, out-of-range carrier no longer wanting movement force-finishes and clears its queue in the horse command pass'
 Write-Host ('Mounted alpha 2 native contract (approach) PASS=' + $script:passed + ' FAIL=0')
