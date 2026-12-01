@@ -207,7 +207,15 @@ $attachProof = @(Method $controller 'AttachClickProof')[0]
 Check ((Calls $admitCore (@(Method $controller 'RememberValidatedClickProof')[0])) -eq 1 -and (Calls $tryExecute $attachProof) -eq 1 -and (Calls $attachProof ($pair.GetField('ValidatedApproachRoute', $any))) -ge 1 -and (Calls $attachProof ($pair.GetField('RouteRevalidator', $any))) -ge 1 -and (Calls $attachProof ($pair.GetField('ClickPlan', $any))) -ge 1) 'R4-F1: an admitted click binds its order as route-bound with a revalidator'
 $revalidate = @(Method $controller 'RevalidateAdmittedClickRoute')[0]
 Check ((Calls $revalidate $probe) -eq 1 -and (Calls $revalidate $grantEntry) -eq 1 -and (Calls $revalidate ((KmcType 'KingmakerMountedCombat.Domain.PairedAttackClickAdmissionPolicy').GetMethod('RouteWithinGrant'))) -eq 1) 'R4-F1: every carrier proof is recomputed from the current origin and grant by the click''s own walk and rule'
-$invoke = [Func`2].MakeGenericType((KmcType 'KingmakerMountedCombat.Integration.PairedAttackClickProbe+PlanIdentity'), (KmcType 'KingmakerMountedCombat.Integration.PairedAttackClickProbe+Approach')).GetMethod('Invoke')
+$invoke = $pair.GetField('RouteRevalidator', $any).FieldType.GetMethod('Invoke')
+$approachType = KmcType 'KingmakerMountedCombat.Integration.PairedAttackClickProbe+Approach'
+$planType = KmcType 'KingmakerMountedCombat.Integration.PairedAttackClickProbe+PlanIdentity'
+$invokeParameters = $invoke.GetParameters()
+$requalify = @(Method $probeType 'Requalify')[0]
+Check ($invokeParameters.Count -eq 2 -and $invokeParameters[0].ParameterType -eq $planType -and
+    $invokeParameters[1].ParameterType -eq $approachType -and $invoke.ReturnType -eq $approachType -and
+    (Calls $revalidate $requalify) -eq 1 -and (Calls $requalify $query) -eq 1 -and
+    (Calls $requalify (@(Method $probeType 'MeasuredSearchCeiling')[0])) -eq 1) 'R33-F3: the route revalidator checks a selected replacement through one current native query and the measured grant before ordinary carrier issuance'
 $moveCtor = (GameType 'Kingmaker.UnitLogic.Commands.UnitMoveTo').GetConstructor([Type[]]@([UnityEngine.Vector3], [single]))
 $moveCtorOffsets = @(Refs (@(Method $pair 'BeginDelegatedMove')[0]) | Where-Object { $_.Member -eq $moveCtor } | ForEach-Object { $_.Offset })
 # PR-2 reconciliation: on PR-1's accepted source the ordinary carrier is built by NewApproachMove, so the route-bound point command is the
