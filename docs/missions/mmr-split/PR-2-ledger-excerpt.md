@@ -827,3 +827,35 @@ SHA-256 `d3d4f3beef9b107f739c64ed2eb2ede2b8744a2cd23eee0e4f852a9c066a0d92`
 ```
 
 SHA-256 `55b5ce39e482daccc16d7b4ee6589c0e5eacbf200c9292f6773b569145aa2829`
+
+## Round 32 decision and round 33 developer checkpoint
+
+```json
+{"budget_id": "mounted-alpha2-melee-pose-20261124", "candidate": "d8253d4d1d5bfb7bff72f3974c124350db9c0b3a", "dll_mvid": "fa0a5925-b364-4107-a6e7-f19cddf04dfb", "dll_sha256": "7d290384afbd89945ae6d11cfc80a191d4094a5e2ce7acb8ceef95fecdc1ba9c", "kind": "gate", "log": "gate-focused-d8253d4d1d5b-d43d449b6c4-a2f4999e993-20261130T182712257275Z.log", "log_sha256": "066f638c9026a916f27bb3e5c08acfa14db0c044c1425b0aab828298ecd1312a", "native_proof": false, "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "55b5ce39e482daccc16d7b4ee6589c0e5eacbf200c9292f6773b569145aa2829", "receipt": "gate-focused-d8253d4d1d5b-d43d449b6c4-a2f4999e993-20261130T182712257275Z.json", "receipt_sha256": "c8b51b38169e69f6b62fc51293ff988e93115af3627e4d605e775758080ff99d", "result": "pass, 571.7 seconds, unchanged, Fast 4/0 and 32 of 32 focused children", "round": 32, "seq": 316, "utc": "2026-11-30T18:27:49+00:00"}
+```
+
+SHA-256 `83ac70c7df19ec46bded789bb7a8bdaa9785cd63856be5c57af9ead0123e03f7`
+
+```json
+{"candidate": "d8253d4d1d5bfb7bff72f3974c124350db9c0b3a", "comment": "https://github.com/howardreith/KingmakerMountedCombat/pull/70#issuecomment-7288315212", "controller_status": "BLOCKED", "decision": "changes_required", "envelope_sha256": "dac34c08e1dffa77c700e3da06eeba852409749017e0214092c510017122f6d9", "executions": "PR-2 32 of 40, product child 76 of 86, lifetime 83 of 93, infrastructure 8 of 8, combined 91 of 101", "findings": ["R30-F1 P1 The terrain precheck can discard an established upper-floor stop", "R32-F1 P1 An oblique carrier plane can snap a turning mount early", "R32-F2 P1 Restricted route selection can prefer an unreachable opening over an executable stop", "R32-F3 P1 Ordinary discovery keeps a blind endpoint beyond a usable lower-floor opening", "R32-F4 P2 A stale exact-stop flag overrides a newly proven ordinary route", "R32-F5 P1 A restricted terrain carrier can lose correspondence with its qualified route"], "kind": "child_stop", "pending": ["R30-F1", "R32-F1", "R32-F2", "R32-F3", "R32-F4", "R32-F5"], "pr": "PR-2", "prev_sha256": "83ac70c7df19ec46bded789bb7a8bdaa9785cd63856be5c57af9ead0123e03f7", "reason": "no progress: R30-F1 open for 3 consecutive reviews", "rejected": ["R30-F1"], "round": 32, "selected_amendment": 2, "seq": 317, "utc": "2026-11-30T18:46:06+00:00", "verified": ["R31-F1", "R31-F2", "R31-F3", "R31-F4", "R31-F5", "R31-F6"]}
+```
+
+SHA-256 `85362c4fb5c83e370011e783bbc52ece846f13c4d5ca808285325231af761e31`
+
+```json
+{"amendment_revision": 2, "amendment_sha256": "05ee06021506b628287a0bb2ce239c61bc79287f29a11bae861fbb44f63358f1", "candidate": "d8253d4d1d5bfb7bff72f3974c124350db9c0b3a", "controller_status": "ACTIVE", "file": "owner-continuations/owner-continuation-2026-11-30-round32-resume.md", "file_sha256": "cde8bc827844d92017bfceaa71910d2320123efdab8d469022ad9e3593ed3c06", "kind": "owner_authorized_resume", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "85362c4fb5c83e370011e783bbc52ece846f13c4d5ca808285325231af761e31", "prior_reason": "no progress: R30-F1 open for 3 consecutive reviews", "reason": "Owner explicitly authorized foreground resume of round-32 no-progress stop on d8253d4d under amendment revision 2 and the unchanged 40-review cap.", "resume_evidence": "pr2/round33-resume-command.json", "resume_sha256": "53efdcb922fc8f2883e6c663484945611d437c28d265b6cd62acd91b16298fa8", "review_cap": 40, "reviews_used": 32, "round": 32, "seq": 318, "utc": "2026-12-01T04:15:19+00:00"}
+```
+
+SHA-256 `d7802a63f502b2a4fc66a062b8d35ca938f5e2b43fcf6c19860731864a11fde2`
+
+```json
+{"authorized_minutes": 685, "budget_id": "mounted-alpha2-melee-pose-20261124", "file": "../owner-continuations/owner-continuation-2026-11-30-round32-resume.md", "kind": "budget_adjustment", "pr": "PR-2", "prev_sha256": "d7802a63f502b2a4fc66a062b8d35ca938f5e2b43fcf6c19860731864a11fde2", "prior_minutes": 665, "round": 33, "scope": "Owner round-32 resume sections 5 and 6 retain the established 20-minute allowance authority. Recent PR-2 gate took 571.7 seconds. Its repeat on the changed source plus 20–25 minutes for accepted-source PR-6 composition checks, package identity and its reserved gate exceeds the 27.1-minute remaining allowance.", "seq": 319, "summary": {"AllowanceMinutes": 685.0, "BudgetId": "mounted-alpha2-melee-pose-20261124", "Entries": 1187, "Exhausted": false, "InterruptedEntries": 0, "RemainingMinutes": 47.02, "RemainingSeconds": 2821, "RunningEntries": 0, "SpentMinutes": 637.99, "UnreconciledEntries": 0}, "utc": "2026-12-01T04:24:18+00:00"}
+```
+
+SHA-256 `810cc7b784c8a50bb1ffc1ef7e43dea10b84dd27c25d05d3fa0902058e4d28a1`
+
+```json
+{"checks": "Same fixture on baseline 680/8. Corrected 688/0. Six findings plus matched controls and live delivery checks.", "file": "pr2/round33-local-self-review.json", "file_sha256": "41fa5e8fd0752c28d59f6553bec066dc793c5fdd09ccb4e45e47a01d496e08d4", "kind": "pre_review_check", "pr": "PR-2", "pr6_reserved": 2, "prev_sha256": "810cc7b784c8a50bb1ffc1ef7e43dea10b84dd27c25d05d3fa0902058e4d28a1", "round": 33, "seq": 320, "source": "a8d306e574c0fe26c4ba45fc8ce3cb2a7a14f860", "utc": "2026-12-01T04:28:16+00:00"}
+```
+
+SHA-256 `df7961d2ab5924287df07d61209d837246398dd4cdd207f5b6585b7178fd2751`

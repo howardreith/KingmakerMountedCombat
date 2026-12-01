@@ -2055,3 +2055,41 @@ A delivered X=0.9800/0.9805 m pair collapsed to 0.9800 m checks the future point
 The lead traced the dropped click and bounded route qualification, carrier truncation and measured price, delivery and cached waypoint, the active or deferred ownership transaction, and the actual deciding tick through commit or refusal. Live arrival sampling uses the delivered heading and source correspondence. A placement witness cannot waive a failed arrival sample. The final physical position and native attack remain subject to actual admission. The two step limits and existing time allowances remain in force. The accepted persistence paths and frozen feature children were outside the source changes and remain in the guarded checks.
 
 The required guarded Fast and focused gate binds the final candidate, fixture, reader and release DLL in the controller evidence. The measurements here come from the connected offline harness. Native gameplay, visual outcomes, live save/load and rollback remain pending for the integrated-alpha playtest.
+
+## 31. Round 33 correction and self-review
+
+Source `a8d306e574c0fe26c4ba45fc8ce3cb2a7a14f860` follows reviewed candidate `d8253d4d1d5bfb7bff72f3974c124350db9c0b3a`. The controller resumed the specific no-progress stop in the same foreground enrollment with 32 reviews used out of 40. The owner’s verbatim resume instruction is at `owner-continuations/owner-continuation-2026-11-30-round32-resume.md` (SHA-256 `cde8bc827844d92017bfceaa71910d2320123efdab8d469022ad9e3593ed3c06`, ledger sequence 318). Both owner amendments apply. Both PR-6 reviews remain reserved.
+
+The same connected fixture on the exact round-32 source returned 680 passes and 8 expected counterexample failures. The corrected source returned 688 passes. The baseline and corrected log SHA-256 values are `b045c8433c5b8d81daeba4989d67bdf2a98c33b6c6b790f27f281a0689881037` and `cf7d8038f22495f067894a8a7bf6883b990b72aedad52262dfc6d8686d54bf12`. The fixture and harness reader SHA-256 values are `009fd7ef13c67351878000930f925a6036334a11729810d9e0de02a851e3ca67` and `274f975d9d361c1c254eb0fe368e1960638ff0363983d073d8039a05c778159a`.
+
+### R30-F1
+
+Placement revalidation now includes the established point projected onto the current affordable route before the bounded walk can rule out a stop. The exact baseline lost the approximately 0.125 m carrier when the route extended to 0.40 m with placement distinct only at X=0.121–0.129 m. The corrected delivery installed and cached X=0.1249999, settled at Y=4, debited 0.0138888778 s and struck once. The blocked control spends zero.
+
+### R32-F1
+
+A manufactured initial-leg endpoint now uses the live predecessor when the listed predecessor would reverse or skew its plane. The raw lateral steering shift was (0.000598899263, 0.006335718) m, with a radial gap of 0.149535984 m. The baseline generated dot -0.00238479627 approved 0.001 s and struck after snapping approximately 0.15 m. The corrected dot +0.0224103462 and original waypoint dot +1.74811637 leave the raw stop blind. No time, movement, attack or prior ownership was changed. Straight reversal, radial capture and original native crossing controls pass.
+
+### R32-F2
+
+Restricted selection retains the existing bounded queries and candidates for a deciding-tick screen. The farther qualified approximately 0.35 m carrier and blind provisional direct carrier both first deferred with no spend. Each alternative arrived on a distinct normal delivery at X=0.12, cursor 1 and cache 0.12, with prior input intact. The delivered replacement spent 0.0133333327 s and struck once. Closed flanks exhaust the six-query allowance. Closing sight in the alternative's delivery callback produces zero debit, proving that the earlier selection is not authority to move.
+
+### R32-F3
+
+The live placement witness found an approximately 0.1259374 m endpoint inside the X=0.04–0.13 m lower opening on the 0.18 m returned route. The selected carrier rechecks its arrival chord and rings with delivered heading +X. The log records the sampled eyes and the actual 0.04 m unsnapped lower stop, 0.00444444455 s debit and one strike. The pre-fix fallback reached a blind disc and spent zero. The height-independent in-disc coverage control still refuses before debit.
+
+### R32-F4
+
+Changing the same blind 0.40 m carrier to proven ordinary sight before the first debit now authorizes gradual movement. The first stop is X=0.15, the same delivery reaches X=0.40, with 0.0500000045 s total debit, one intent transfer and one strike. The still-blind control preserves prior inputs and spends zero. Restricted, final and genuinely uncertain exact stops remain governed by current tick facts.
+
+### R32-F5
+
+A source-derived correspondence check now covers every moving decision separately from future arrival admission. Under normal delivery both the mutable forced copy and cache agreed at X=0.12 and Z=0.02, while the qualified route stayed at Z=0. The baseline committed and struck on the changed carrier. The corrected check refuses before debit, preserving the prior order. The ordinary source-sample and unchanged restricted-snap positives remain selected.
+
+### Cross-stage checks
+
+The source review traced which point was qualified, how each carrier endpoint and predecessor were generated, how the normal delivery was identified, and which current decision a given allowance and arrival check selected. An alternative is screened using observed inputs, leaves the first debit pending, and is issued through the exact carrier lifecycle. Its independently qualified and normally delivered path must pass the next actual decision. Each attempted alternative leaves the bounded set. Current in-place admission retires queued alternatives. An invalid delivery disqualifies the request before selection. No movement or action is spent by the screening call.
+
+All six verified R31 controls remain in the connected run. The height-independent cover still reaches the required in-disc sample on the bound carrier. Historical steering controls now qualify their endpoint before normal delivery instead of writing both path copies after delivery. Their native steering durations, planar thresholds, and distinguishing execution assertions remain. Accepted step persistence, ordinary future terrain estimates, cleanup and protected neighbors remain within the guarded validation scope.
+
+These are connected offline observations and detached installed-contract checks. Native gameplay, visual outcomes, live save/load and rollback remain pending.
