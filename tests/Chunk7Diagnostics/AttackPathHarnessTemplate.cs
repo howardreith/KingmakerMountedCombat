@@ -11746,7 +11746,7 @@ namespace Harness
                 "turning lower", "upper and lower", "displaced plane", "displaced plane long", "interior source almost final plane",
                 "later plane", "later plane endpoint invalidated", "later plane cursor invalidated",
                 "changed native terminal plane", "collapsed native terminal plane", "coincident native terminal plane", "unchanged native terminal crossing",
-                "final ordinary", "final step", "final restart ordinary", "final restart step", "final restart step opposed", "final ordinary stripe",
+                "final ordinary", "final step", "final restart ordinary", "final restart step", "final restart step opposed", "final restart step opposed arrival stripe", "final ordinary stripe",
                 "origin moved", "origin outward", "opposed same source", "two lower", "far lower closes" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -11765,7 +11765,8 @@ namespace Harness
                 var laterPlane = mode.StartsWith("later plane");
                 var invalidateEndpoint = mode.EndsWith("endpoint invalidated");
                 var invalidateCursor = mode.EndsWith("cursor invalidated");
-                var zeroStep = mode == "final restart step opposed";
+                var zeroStep = mode.StartsWith("final restart step opposed");
+                var stepStripe = mode == "final restart step opposed arrival stripe";
                 var finalOrdinary = mode == "final ordinary" || mode == "final restart ordinary" || finalStripe;
                 var finalStep = mode == "final step" || mode.StartsWith("final restart step");
                 var originMoved = mode == "origin moved";
@@ -11859,7 +11860,7 @@ namespace Harness
                     observeDelivery = () =>
                     {
                         var p = agent.Path.vectorPath;
-                        if (plane) priorIntactThroughout &= c.Combat.FirstTickCommitCount > 0 ||
+                        if (plane || stepStripe) priorIntactThroughout &= c.Combat.FirstTickCommitCount > 0 ||
                             c.Combat.Generation == generationBefore && horse.HoldState && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior);
                         installations.Add(p.Count + ":" + p[0].x.ToString("R") + "/" + p[0].z.ToString("R") + " -> " +
                             p.Last().x.ToString("R") + "/" + p.Last().z.ToString("R"));
@@ -11894,7 +11895,7 @@ namespace Harness
                                 }
                             }
                             if (closeFarLower) farClosed = true;
-                            if (finalStripe) stripeClosed = true;
+                            if (finalStripe || stepStripe) stripeClosed = true;
                             if (heldTick > 1 && (restartFinal || finalStripe))
                                 nativeRestartSeen = agent.VelocitySqrForHarness == 0f && agent.FirstTickForHarness;
                             if (heldTick == 1 || !laterPlane && !opposedSameSource && !restartFinal && !finalStripe)
@@ -11998,7 +11999,10 @@ namespace Harness
                             (!(originMoved || originOutward) || queryOrigins.Count == 3 && queryOrigins[2].x == (originOutward ? -0.01f : 0.0005f)) &&
                             (!(restartFinal || finalStripe) || nativeRestartSeen) &&
                             (!zeroStep || executedTicks.Any(x => x.Contains("allowedTick=0;") && x.Contains("frameAllowance=0.0") &&
-                                x.Contains("no-executable-movement")));
+                                x.Contains(stepStripe ? "route-arrival-not-admitted" : "no-executable-movement"))) &&
+                            (!stepStripe || priorIntactThroughout && c.Combat.FirstTickCommitCount == 1 &&
+                                after.MountStepped <= 1.524f && travelAfter <= 1.524f && queryOrigins.Count == 3 &&
+                                r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
                     Check(requirements, "R34/R35 " + mode + ", deliveries " + string.Join("; ", installations) +
                         ", observed shift " + calculated.Shift.x.ToString("R") + "/" + calculated.Shift.y.ToString("R") +
                         ", radial at full candidate " + radial.ToString("R") + ", native plane dot " + passedDot.ToString("R") +
@@ -12010,6 +12014,8 @@ namespace Harness
                         ", actual restart " + nativeRestartSeen + ", query origins " + string.Join("/", queryOrigins.Select(v => v.x.ToString("R") + "," + v.z.ToString("R"))) +
                         ", movement observations " + string.Join(" | ", observations) + ", actual raw " + string.Join("/", actualRaw.Take(4)) +
                         ", returned movement " + string.Join(" | ", executedTicks) +
+                        (stepStripe ? ", prior through delivery=" + priorIntactThroughout + ", commit count=" + c.Combat.FirstTickCommitCount +
+                            ", current-origin " + c.Combat.LastRouteRevalidation : "") +
                         "; " + c.Combat.LastFirstTickDecision);
                     if (lower) Console.WriteLine("R34 " + mode + " arrival and exact-stop eyes, delivered heading +X: " + string.Join(" ", eyes.OrderBy(x => x)));
                 }
@@ -12027,17 +12033,19 @@ namespace Harness
             foreach (var mode in new[] { "ordinary provisional flank", "ordinary flanks closed", "against outgoing heading",
                 "displaced to partial", "native denial rider first", "native denial horse first", "replacement sight closes",
                 "step opposed flank", "step sight closes", "step exhausted", "far ordinary flank", "far ordinary flank closes",
-                "off-grid reissue", "off-grid reissue closed", "off-grid over lower return", "off-grid over lower return closed",
-                "first flank Partial", "all flanks Partial", "first flank already arrived", "first flank Complete single-point" })
+                "off-grid reissue", "off-grid reissue closed", "off-grid over lower return", "off-grid over lower return closed", "off-grid fresh height", "off-grid fresh height closed",
+                "first flank Partial", "all flanks Partial", "first flank already arrived", "first flank Complete single-point", "first flank Complete bent proximity" })
             {
                 bool step = mode.StartsWith("step");
                 bool far = mode.StartsWith("far ordinary");
                 bool exhausted = mode == "step exhausted";
                 bool offGrid = mode.StartsWith("off-grid"), closedOffGrid = offGrid && mode.EndsWith("closed");
                 bool lowerReturn = mode.StartsWith("off-grid over lower return");
+                bool freshHeight = mode.StartsWith("off-grid fresh height");
                 bool retryPartial = mode.EndsWith("Partial") && !mode.StartsWith("displaced"), allPartial = mode == "all flanks Partial";
                 bool alreadyArrived = mode.EndsWith("already arrived"), singlePoint = mode.EndsWith("single-point");
-                bool twoFlanks = retryPartial || alreadyArrived || singlePoint;
+                bool bentClose = mode.EndsWith("bent proximity");
+                bool twoFlanks = retryPartial || alreadyArrived || singlePoint || bentClose;
                 bool ordinary = mode.StartsWith("ordinary") || step || far, closed = mode == "ordinary flanks closed";
                 bool displaced = mode == "displaced to partial", opposed = mode == "against outgoing heading";
                 bool closeAtDelivery = mode == "replacement sight closes" || mode.EndsWith("closes"), horseFirst = mode.EndsWith("horse first");
@@ -12088,6 +12096,7 @@ namespace Harness
                         if (offGrid && number > 2 && closedOffGrid) closeWindow = true;
                         queries.Add(usingSecond ? "second complete flank" :
                             number > 2 && singlePoint ? "first Complete single-point" :
+                            number > 2 && bentClose ? "first Complete bent proximity" :
                             number > 2 && alreadyArrived ? "first Complete proximity" :
                             number > 2 && lowerReturn ? "complete flank with lower return" : "complete flank");
                         return PathCompleteState.Complete;
@@ -12100,12 +12109,14 @@ namespace Harness
                     var start = new Vector3(from.x, 4f, from.z);
                     if (offGrid && flank)
                         return firstFlankQueries > 2
-                            ? new List<Vector3> { start, new Vector3(0.30f, 4f, 0f), lowerReturn
+                            ? new List<Vector3> { start, new Vector3(0.30f, freshHeight ? 4.06f : 4f, 0f), lowerReturn
                                 ? new Vector3(0.04f, 0f, 0f) : new Vector3(0.40f, 4f, 0f) }
                             : new List<Vector3> { start, new Vector3(0.125f, 4f, 0f) };
                     if (flank && !usingSecond && singlePoint && firstFlankQueries > 2)
                         return new List<Vector3> { start };
-                    var firstEnd = singlePoint ? 0.14f : alreadyArrived && firstFlankQueries > 2 ? 0.125f : 0.12f;
+                    if (flank && !usingSecond && bentClose && firstFlankQueries > 2)
+                        return new List<Vector3> { start, start + new Vector3(0.0025f, 0f, 0f), start + new Vector3(-0.0025f, 0f, 0f) };
+                    var firstEnd = singlePoint || bentClose ? 0.14f : alreadyArrived && firstFlankQueries > 2 ? 0.125f : 0.12f;
                     return new List<Vector3> { start, flank
                         ? new Vector3(twoFlanks ? (usingSecond ? 0.14f : firstEnd) : ordinary && !far ? 0.18f : 0.40f, 4f,
                             usingSecond ? 0.008f : 0f)
@@ -12235,9 +12246,10 @@ namespace Harness
                             (!far || after.MountMove - before.MountMove > 1f / 60f) &&
                             (!offGrid || firstFlankQueries == 3 && Math.Abs(horse.Position.x - 0.125f) < 0.00005f && horse.Position.y == 4f) &&
                             (!retryPartial || queries.Contains("first Partial") && secondFlankQueries == 3 && horse.Position.x >= 0.135f) &&
-                            (!(alreadyArrived || singlePoint) || firstFlankQueries == 3 && secondFlankQueries == 3 && horse.Position.x >= 0.135f &&
-                                queries.Contains(singlePoint ? "first Complete single-point" : "first Complete proximity") &&
-                                Field(c.Combat.LastRouteRevalidation, singlePoint ? "failedQueries" : "arrivedChoices") == "1") &&
+                            (!(alreadyArrived || singlePoint || bentClose) || firstFlankQueries == 3 && secondFlankQueries == 3 && horse.Position.x >= 0.135f &&
+                                queries.Contains(singlePoint ? "first Complete single-point" : bentClose ? "first Complete bent proximity" : "first Complete proximity") &&
+                                Field(c.Combat.LastRouteRevalidation, alreadyArrived ? "arrivedChoices" : "failedQueries") == "1") &&
+                            (!freshHeight || deliveries[1].Contains("/4.025")) &&
                             transfers == 1 && generationAtFirstCommit > generation && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
                             order.StruckTargets.Count == 1 && ReferenceEquals(order.StruckTargets[0], w.Target)),
                         "R34/R35 " + mode + ", old steering " + lastHeading + ", installed " + installed + " [" + string.Join(" | ", deliveries) + "], zero cleared " + denied +
@@ -12397,15 +12409,20 @@ namespace Harness
         private static void R36UpperChoices()
         {
             foreach (var mode in new[] { "farther turning eye sees", "both actual eyes blind", "farther forward blind", "broadened near planning window", "equal placement turning", "equal placement closed",
-                "replacement lower interior", "replacement lower closed" })
+                "replacement lower interior", "replacement lower closed", "flat turning", "flat becomes restricted", "flat turning closed",
+                "lower before selection", "lower before selection closed", "lower becomes ordinary", "lower becomes ordinary closed" })
             {
                 var blind = mode == "both actual eyes blind";
                 var equalPlacement = mode.StartsWith("equal placement");
-                var onDeliveryLower = mode.StartsWith("replacement lower");
+                var flat = mode.StartsWith("flat");
+                var flatChanges = mode == "flat becomes restricted";
+                var beforeSelectionLower = mode.StartsWith("lower before selection");
+                var ordinaryLower = mode.StartsWith("lower becomes ordinary");
+                var onDeliveryLower = mode.StartsWith("replacement lower") || ordinaryLower;
                 var closed = mode.EndsWith("closed");
-                var farForwardBlind = mode == "farther forward blind" || equalPlacement || onDeliveryLower;
+                var farForwardBlind = mode == "farther forward blind" || equalPlacement || onDeliveryLower || flat || beforeSelectionLower;
                 var nearBroad = mode == "broadened near planning window";
-                var c = FirstTickPair(0.12f, 1f / 60f);
+                var c = FirstTickPair(0.12f, 1f / 60f, restricted: !flatChanges);
                 var w = c.World;
                 var horse = w.Horse;
                 var agent = horse.View.AgentASP;
@@ -12416,34 +12433,40 @@ namespace Harness
                 w.RotateConnectedRider = true;
                 w.NativeDenialCompletesMovement = true;
                 agent.Outcome = (from, to) => to.Equals(w.Target.Position) ? PathCompleteState.Complete : PathCompleteState.Error;
-                agent.Route = (from, to) => new List<Vector3> { new Vector3(from.x, 4f, from.z), new Vector3(0.40f, 4f, 0f) };
+                agent.Route = (from, to) => new List<Vector3> { new Vector3(from.x, flat ? 0f : 4f, from.z),
+                    new Vector3(flat ? 0.12f : 0.40f, flat ? 0f : 4f, 0f) };
+                agent.MoveDirection = new Vector2(0.8660254f, 0.5f);
+                agent.VelocitySqrForHarness = 81f;
                 Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (p, fly) =>
                     new Vector3(p.x, (p.y >= 2f || equalPlacement && p.x >= 0.10f && p.x <= 0.16f ? 4f : 0f) + fly, p.z);
                 var actualWindowChanged = false;
                 var observedLowerEye = false;
                 var observedPlacements = Kingmaker.View.UnitMovementAgentBase.Move(Vector3.zero, new Vector3(0.12f, 0f, 0f), 0f).y +
-                    "/" + Kingmaker.View.UnitMovementAgentBase.Move(new Vector3(0.12f, 4f, 0f), Vector3.zero, 0f).y;
+                    "/" + Kingmaker.View.UnitMovementAgentBase.Move(new Vector3(0.12f, flat ? 0f : 4f, 0f), Vector3.zero, 0f).y;
                 var planningSeen = new HashSet<int>();
                 var samples = new HashSet<string>();
                 LineOfSightGeometry.Instance.Blocked = (eye, target) =>
                 {
                     if (actualWindowChanged)
                     {
-                        var lowerEye = eye.y < 2f && Math.Abs(eye.x - 0.02263f) < 0.00055f &&
-                            Math.Abs(eye.z - 0.05080f) < 0.00055f;
+                        var lowerEye = eye.y < 2f && Math.Abs(eye.x - 0.022626128f) < 0.000035f &&
+                            Math.Abs(eye.z - 0.0508023463f) < 0.000035f;
                         observedLowerEye |= lowerEye;
-                        return closed || !lowerEye;
+                        var arrivalOnLowerFloor = ordinaryLower && eye.y < 2f && eye.x >= 0.115f && eye.x <= 0.125f;
+                        return !arrivalOnLowerFloor && (closed || !lowerEye);
                     }
-                    if (eye.y < 5.5f) return true;
+                    if (!flat && eye.y < 5.5f) return true;
+                    if (flat && eye.y >= 2f) return true;
                     if (Math.Abs(eye.z - 0.04f) < 0.00005f)
                     {
+                        if (flat) return true;
                         if (nearBroad && eye.x >= 0.06f && eye.x <= 0.09f || Math.Abs(eye.x - 0.08f) < 0.00004f)
                         { planningSeen.Add(8); return false; }
                         if (Math.Abs(eye.x - 0.12f) < 0.00004f && !farForwardBlind) { planningSeen.Add(12); return false; }
                     }
                     if (eye.z > 0.036f && eye.z < 0.0395f && eye.x > 0.06f && eye.x < 0.115f)
                     {
-                        var sees = !blind && !(equalPlacement && closed) && Math.Abs(eye.x - 0.10964723f) < 0.00015f;
+                        var sees = !blind && !((equalPlacement || flat) && closed) && Math.Abs(eye.x - 0.10964723f) < 0.00015f;
                         samples.Add(eye.x.ToString("R") + "/" + eye.y.ToString("R") + "/" + eye.z.ToString("R") + " admitted=" + sees);
                         return !sees;
                     }
@@ -12457,26 +12480,32 @@ namespace Harness
                     {
                         var end = agent.Path.vectorPath.Last();
                         installed.Add(end.x.ToString("R") + " waypoint=" + agent.NextPointIndex + " cache=" + agent.NextWaypoint.x.ToString("R"));
-                        if (onDeliveryLower && Math.Abs(end.x - 0.12f) < 0.00010f) actualWindowChanged = true;
+                        if (onDeliveryLower && Math.Abs(end.x - 0.12f) < 0.00010f ||
+                            beforeSelectionLower && Math.Abs(end.x - 0.08f) < 0.00010f) actualWindowChanged = true;
                         c.BeforeMountTick = () =>
                         {
+                            if (flatChanges) horse.MoveRestricted = true;
+                            if (ordinaryLower && actualWindowChanged) horse.MoveRestricted = false;
                             agent.MoveDirection = new Vector2(0.8660254f, 0.5f);
                             agent.VelocitySqrForHarness = 81f;
                         };
                         CompletionBodyHook = deliver;
                     };
-                    var r = RunProvisional(c, w.Target, () => CompletionBodyHook = deliver, frames: 55);
+                    var r = RunProvisional(c, w.Target, () => CompletionBodyHook = deliver, frames: 55, restrictedAtClick: !flatChanges);
                     var debit = r.AtStrike.MountMove - r.Before.MountMove;
-                    var ok = r.PendingOk && planningSeen.Count == (farForwardBlind ? 1 : 2) && installed.Count > 0 &&
-                        (nearBroad ? !installed[0].StartsWith("0.12") : installed[0].StartsWith("0.08")) &&
-                        (!equalPlacement || observedPlacements == "4/4") && (!onDeliveryLower || actualWindowChanged) &&
+                    var ok = (flat && closed
+                        ? installed.Count == 0 && observedPlacements == "0/0"
+                        : r.PendingOk && planningSeen.Count == (flat ? 0 : farForwardBlind ? 1 : 2) && installed.Count > 0 &&
+                            (flat ? installed[0].StartsWith("0.12") : nearBroad ? !installed[0].StartsWith("0.12") : installed[0].StartsWith("0.08"))) &&
+                        (!equalPlacement || observedPlacements == "4/4") && (!(onDeliveryLower || beforeSelectionLower) || actualWindowChanged) &&
                         (blind || closed
                             ? debit == 0f && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0 &&
                                 c.Combat.Generation == r.GenBefore && ReferenceEquals(r.TargetBefore, r.TargetAfter) && r.HoldAfter == r.HoldBefore
-                            : installed.Count == 2 && installed[1].StartsWith("0.12") &&
-                                (onDeliveryLower ? observedLowerEye && horse.Position.y == 0f && Math.Abs(horse.Position.x - 0.03631f) < 0.001f &&
-                                    Math.Abs(horse.Position.z - 0.01321f) < 0.001f && r.Decision.Contains("snapped=False")
-                                    : horse.Position.y == 4f && Math.Abs(horse.Position.x - 0.12f) < 0.001f) &&
+                            : installed.Count == (flat ? 1 : 2) && installed.Last().StartsWith("0.12") &&
+                                (onDeliveryLower || beforeSelectionLower ? observedLowerEye && horse.Position.y == 0f && Math.Abs(horse.Position.x - 0.03631f) < 0.001f &&
+                                    Math.Abs(horse.Position.z - 0.01321f) < 0.001f && r.Decision.Contains("snapped=False") &&
+                                    (!ordinaryLower || r.Decision.Contains("arrivalNeedsExactStop=True"))
+                                    : horse.Position.y == (flat ? 0f : 4f) && Math.Abs(horse.Position.x - 0.12f) < 0.001f) &&
                                 c.Combat.FirstTickCommitCount == 1 &&
                                 UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 && debit > 0f &&
                                 r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
@@ -12495,6 +12524,189 @@ namespace Harness
                     Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null;
                 }
             }
+        }
+
+        private static void R39InitialCarrierChoice()
+        {
+            foreach (var closed in new[] { false, true })
+            {
+                var c = FirstTickPair(0.12f, 1f / 60f);
+                var w = c.World;
+                var prior = PriorSelectionAndHold(c);
+                w.Target.Position = new Vector3(1.16f, 0f, 0f);
+                var agent = w.Horse.View.AgentASP;
+                var queries = new List<string>();
+                var lateralCount = 0;
+                agent.Outcome = (from, to) =>
+                {
+                    if (to.Equals(w.Target.Position))
+                    {
+                        lateralCount = 0;
+                        queries.Add("direct Complete 0.002");
+                        return PathCompleteState.Complete;
+                    }
+                    queries.Add("flank " + ++lateralCount);
+                    return !closed && lateralCount == 4 ? PathCompleteState.Complete : PathCompleteState.Error;
+                };
+                agent.Route = (from, to) => new List<Vector3> { new Vector3(from.x, 4f, from.z),
+                    new Vector3(to.Equals(w.Target.Position) ? 0.002f : 0.12f, 4f, 0f) };
+                Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (p, fly) =>
+                    new Vector3(p.x, p.y >= 2f ? 4f : 0f, p.z);
+                LineOfSightGeometry.Instance.Blocked = (eye, to) => eye.y < 5.5f || eye.x < 0.12f;
+                var normalDeliveries = new List<string>();
+                var initialRange = false;
+                var priorThroughDelivery = false;
+                var generation = c.Combat.Generation;
+                try
+                {
+                    Action delivered = null;
+                    delivered = () =>
+                    {
+                        var path = agent.Path.vectorPath;
+                        normalDeliveries.Add(path.Last().x.ToString("R") + "/" + path.Last().y.ToString("R") +
+                            " cursor=" + agent.NextPointIndex);
+                        priorThroughDelivery = c.Combat.Generation == generation && w.Horse.HoldState &&
+                            ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && Observe(c).MountMove == 0f;
+                        CompletionBodyHook = delivered;
+                    };
+                    var start = PairedAttackClickProbe.EvaluateFirstTick(w.Rider, w.Horse, w.Target, null, -1, 0f, 0f);
+                    initialRange = start.AdmissibleNow;
+                    var r = RunProvisional(c, w.Target, () => CompletionBodyHook = delivered);
+                    var debit = Observe(c).MountMove - r.Before.MountMove;
+                    Check(!initialRange && queries.Contains("direct Complete 0.002") && queries.Contains("flank 4") &&
+                        (closed ? normalDeliveries.Count == 0 && debit == 0f && UnitAttack.NativeAttackRules == 0 &&
+                            UnitAttack.StandardSpends == 0 && c.Combat.Generation == generation && w.Horse.HoldState &&
+                            ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) :
+                            r.PendingOk && normalDeliveries.Count == 1 && normalDeliveries[0].StartsWith("0.12/4 cursor=1") &&
+                            priorThroughDelivery && w.Horse.Position.y == 4f && debit > 0f &&
+                            c.Combat.FirstTickCommitCount == 1 && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
+                            r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target)),
+                        "R39 initial carrier " + (closed ? "flank closed" : "unusable direct yields to flank") +
+                        ", independent current pose admitted=" + initialRange + ", queries " + string.Join("/", queries) +
+                        ", deliveries " + string.Join("/", normalDeliveries) + ", prior at delivery " + priorThroughDelivery +
+                        ", debit " + debit.ToString("R") + ", rules " + UnitAttack.NativeAttackRules + ", Standard " + UnitAttack.StandardSpends +
+                        "; " + r.Click.Decision + "; " + c.Combat.LastRouteRevalidation + "; " + r.Decision);
+                }
+                finally
+                {
+                    CompletionBodyHook = null;
+                    Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null;
+                }
+            }
+        }
+
+        private static void R39PassedDuplicate()
+        {
+            var a = new Vector3(0.149999f, 0f, -0.40f);
+            var e = new Vector3(0.15f, 0f, 0f);
+            var source = new List<Vector3> { Vector3.zero, Vector3.zero, a, e };
+            var along = new Vector2(0.3511211f, -0.9363294f);
+            var control = FirstTickPair(0.1f, 1f / 60f, restricted: false);
+            var sourceHorse = control.World.Horse;
+            var rawAgent = sourceHorse.View.AgentASP;
+            var rawMove = new UnitMoveTo(e, 0.003125f);
+            var requested = NativePathTo(control.World, sourceHorse, rawMove, e, source);
+            NativeOnPathComplete(sourceHorse, requested, rawMove);
+            rawAgent.MoveDirection = along;
+            rawAgent.VelocitySqrForHarness = 81f;
+            var sourceCursors = new List<int> { rawAgent.NextPointIndex };
+            for (var j = 0; j < 10 && rawAgent.NextPointIndex < 3; j++)
+            {
+                SteerAgent(control, rawMove, 1f / 60f);
+                sourceCursors.Add(rawAgent.NextPointIndex);
+            }
+            var sourceCursor = rawAgent.NextPointIndex;
+            var sourcePassedA = sourceHorse.Position;
+            var sourceCache = rawAgent.NextWaypoint;
+            var sourceRaw = Vector3.zero;
+            control.World.ObserveRawConnectedMove = (pos, _) => sourceRaw = pos;
+            sourceHorse.Position = control.World.Rider.Position = Vector3.zero;
+            rawAgent.MoveDirection = new Vector2(0f, 1f);
+            rawAgent.VelocitySqrForHarness = 81f;
+            if (sourceCursor == 3) SteerAgent(control, rawMove, 0.001f);
+            var sourceSettled = sourceHorse.Position;
+
+            var c = FirstTickPair(0.1f, 1f / 60f, restricted: false);
+            var w = c.World;
+            var prior = PriorSelectionAndHold(c);
+            var agent = w.Horse.View.AgentASP;
+            w.Target.Position = new Vector3(1.16f, 0f, 0f);
+            agent.Outcome = (from, to) => to.Equals(w.Target.Position) ? PathCompleteState.Complete : PathCompleteState.Error;
+            agent.Route = (from, to) => new List<Vector3>(source);
+            LineOfSightGeometry.Instance.Blocked = (eye, target) => eye.x < 0.1f || Math.Abs(eye.z) > 0.00312504f;
+            var delivered = "";
+            var cursors = new List<int>();
+            var deliveredPassedA = Vector3.zero;
+            var cursor = -1;
+            var cache = default(Vector2);
+            var lastPredecessor = Vector3.zero;
+            var expectedEnd = Vector3.zero;
+            var actualRaw = Vector3.zero;
+            var window = 0f;
+            var before = Observe(c);
+            var click = ClickTick(c, w.Target);
+            try
+            {
+                CompletionBodyHook = () =>
+                {
+                    delivered = string.Join(" -> ", agent.Path.vectorPath.Select(V));
+                    cursors.Add(agent.NextPointIndex);
+                    c.BeforeMountTick = () =>
+                    {
+                        agent.MoveDirection = along;
+                        agent.VelocitySqrForHarness = 81f;
+                    };
+                };
+                for (var j = 0; j < 12 && click.Order != null && !click.Order.IsFinished && agent.NextPointIndex < 2; j++)
+                {
+                    Frame(c);
+                    if (agent.Path != null) cursors.Add(agent.NextPointIndex);
+                }
+                cursor = agent.NextPointIndex;
+                var priorSpent = Observe(c).MountMove - before.MountMove;
+                if (agent.Path != null && cursor == 2 && agent.Path.vectorPath.Count == 3)
+                {
+                    deliveredPassedA = w.Horse.Position;
+                    cache = agent.NextWaypoint;
+                    lastPredecessor = agent.Path.vectorPath[cursor - 1];
+                    expectedEnd = agent.Path.vectorPath[cursor];
+                    w.Horse.Position = w.Rider.Position = Vector3.zero;
+                    w.TickSeconds = 0.001f;
+                    Kingmaker.Game.Instance.TimeController.DeltaTime = w.TickSeconds;
+                    agent.MoveDirection = new Vector2(0f, 1f);
+                    agent.VelocitySqrForHarness = 81f;
+                    w.ObserveRawConnectedMove = (pos, dt) => { actualRaw = pos; window = dt; };
+                    Frame(c);
+                    w.ObserveRawConnectedMove = null;
+                }
+                var after = Observe(c);
+                for (var j = 0; j < 6 && click.Order != null && !click.Order.IsFinished && UnitAttack.NativeAttackRules == 0; j++) Frame(c);
+                float Dot(Vector3 from, Vector3 end, Vector3 raw) =>
+                    (end.x - from.x) * (end.x - raw.x) + (end.z - from.z) * (end.z - raw.z);
+                var disprovingRadialGap = Kingmaker.Utility.GeometryUtils.MechanicsDistance(e, sourceRaw);
+                var executed = after.MountMove - before.MountMove - priorSpent;
+                Check(sourceCursors.Contains(2) && sourceCursor == 3 && sourceSettled.Equals(e) &&
+                    click.Admitted && cursors.Contains(1) && cursor == 2 && priorSpent > 0f &&
+                    lastPredecessor.Equals(a) && expectedEnd.Equals(e) && cache.x == sourceCache.x && cache.y == sourceCache.y &&
+                    Dot(a, e, sourceRaw) < 0f && Dot(Vector3.zero, e, sourceRaw) > 0f && disprovingRadialGap > 0.14f &&
+                    Math.Abs(window - 0.001f) < 1e-7f && Math.Abs(executed - window) < 1e-6f && w.Horse.Position.Equals(e) &&
+                    UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
+                    click.Order.StruckTargets.Count == 1 && ReferenceEquals(click.Order.StruckTargets[0], w.Target),
+                    "R39 passed duplicate, source " + string.Join("/", sourceCursors) + " delivered " + string.Join("/", cursors) +
+                    ", passages " + V(sourcePassedA) + " and " + V(deliveredPassedA) + ", held " + delivered +
+                    ", terminal cursors " + sourceCursor + "/" + cursor + ", predecessors " + V(a) + "/" + V(lastPredecessor) +
+                    ", caches " + sourceCache.x + "/" + sourceCache.y + " and " + cache.x + "/" + cache.y +
+                    ", raw " + V(sourceRaw) + " and " + V(actualRaw) + ", source plane " + Dot(a,e,sourceRaw).ToString("R") +
+                    ", actual plane " + Dot(lastPredecessor,expectedEnd,actualRaw).ToString("R") +
+                    ", live plane " + Dot(Vector3.zero,e,sourceRaw).ToString("R") + ", radial gap " + disprovingRadialGap.ToString("R") +
+                    ", prior target " + Name(prior) + ", lawful prior spend " + priorSpent.ToString("R") +
+                    ", returned " + window.ToString("R") + ", deciding debit " + executed.ToString("R") +
+                    ", target rules " + UnitAttack.NativeAttackRules + ", Standard " + UnitAttack.StandardSpends +
+                    "; " + c.Combat.LastFirstTickDecision + "; " + w.LastMountTick);
+            }
+            finally { CompletionBodyHook = null; }
+
+            string V(Vector3 p) => p.x.ToString("R") + "/" + p.y.ToString("R") + "/" + p.z.ToString("R");
         }
 
         private static void R37StepFloor()
@@ -14008,6 +14220,8 @@ namespace Harness
             try { R34ReplacementHandoff(); } catch (Exception exception) { Check(false, "PR-2 R34ReplacementHandoff threw " + exception); }
             try { R35CrossRouteAlternatives(); } catch (Exception exception) { Check(false, "PR-2 R35CrossRouteAlternatives threw " + exception); }
             try { R36UpperChoices(); } catch (Exception exception) { Check(false, "PR-2 R36UpperChoices threw " + exception); }
+            try { R39InitialCarrierChoice(); } catch (Exception exception) { Check(false, "PR-2 R39InitialCarrierChoice threw " + exception); }
+            try { R39PassedDuplicate(); } catch (Exception exception) { Check(false, "PR-2 R39PassedDuplicate threw " + exception); }
             try { R37StepFloor(); } catch (Exception exception) { Check(false, "PR-2 R37StepFloor threw " + exception); }
             try { R33TurningPlane(); } catch (Exception exception) { Check(false, "PR-2 R33TurningPlane threw " + exception); }
             try { R33TerrainSelection(); } catch (Exception exception) { Check(false, "PR-2 R33TerrainSelection threw " + exception); }

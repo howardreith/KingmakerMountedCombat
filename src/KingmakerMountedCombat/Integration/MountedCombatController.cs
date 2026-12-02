@@ -1966,6 +1966,7 @@ namespace KingmakerMountedCombat.Integration
             var finalTick = ordinaryTime && grant <= deltaTime * speed;
             var finalStep = mode == "granted" && step && unifiedTurn.PairedMountStepCounterFinal(deltaTime);
             var restricted = mode == "single-move-first-tick";
+            var stepCanRetry = step && frameAllowance > 0f && stepTravelLeft >= PairedAttackClickProbe.StepMinimumDisplacementMetres;
             var alternativesRequireStrike = restricted || finalTick || step && unifiedTurn.PairedMountStepCounterFinal(frameAllowance);
             if (restricted && MountHoldsOtherWork(carrier)) return "mount-holds-live-work";
             var approach = p.Command.ApproachOf(carrier);
@@ -1992,7 +1993,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     var failure = (finalTick ? "final-ordinary-tick-" : finalStep ? "final-step-counter-" : "") +
                         "route-arrival-not-admitted(" + route.Detail + ")";
-                    return route.DeliveryMatches && (approach?.Provisional == true || finalTick || finalStep) &&
+                    return route.DeliveryMatches && (approach?.Provisional == true || finalTick || finalStep || stepCanRetry) &&
                         TryAlternative(failure) ? FirstTickAwaitingAlternative : failure;
                 }
             }
@@ -2008,7 +2009,7 @@ namespace KingmakerMountedCombat.Integration
                 if (steering.ForceMode || !rule.DirectDirection && (!steering.InCombat || !SteeringAngularModelled(steering.CombatAngularSpeed)))
                     return "agent-steering-unsupported(force=" + steering.ForceMode + ";combat=" + steering.InCombat + ";combatAngular=" + steering.CombatAngularSpeed.ToString("R") + ")";
                 var probe = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, rule, stepTravelLeft, waypoint, approach, restricted || route?.RouteProven == true);
+                    steering.AgentSpeed, rule, stepTravelLeft, waypoint, approach);
                 if (p.Command.ClickPlan.Valid && !probe.Plan.Matches(p.Command.ClickPlan)) return "plan-changed(forecast)";
                 var executable = probe.RouteProven && (!(restricted || exactTerrainStop) ||
                     PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, probe.RouteMetres, grant));
@@ -2034,7 +2035,7 @@ namespace KingmakerMountedCombat.Integration
             if (allowedTick > 0f && !steering.ForceMode && (shortenedRule.DirectDirection || steering.InCombat && SteeringAngularModelled(steering.CombatAngularSpeed)))
             {
                 var shortened = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, p.Target, agentPath, cursor, allowedTick, speed, heading, steering.CombatAngularSpeed,
-                    steering.AgentSpeed, shortenedRule, stepTravelLeft, waypoint, approach, route.RouteProven);
+                    steering.AgentSpeed, shortenedRule, stepTravelLeft, waypoint, approach);
                 if (shortened.RouteProven && (!p.Command.ClickPlan.Valid || shortened.Plan.Matches(p.Command.ClickPlan)))
                 {
                     granted = shortened.Duration;
@@ -2050,11 +2051,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 var failure = "no-executable-movement(allowedTick=" + allowedTick.ToString("R") +
                     (float.IsPositiveInfinity(stepTravelLeft) ? "" : ";stepTravelLeft=" + stepTravelLeft.ToString("R")) + ")";
-                var canReissue = approach?.Provisional == true || step && frameAllowance > 0f &&
-                    stepTravelLeft >= PairedAttackClickProbe.StepMinimumDisplacementMetres;
-                return canReissue && TryAlternative(failure) ? FirstTickAwaitingAlternative : failure;
+                return (approach?.Provisional == true || stepCanRetry) && TryAlternative(failure) ? FirstTickAwaitingAlternative : failure;
             }
-            if (approach?.Terminal != null && !PairedAttackClickProbe.QualifiedTerminalAdmits(approach.Terminal, agentPath, mount.Position,
+            if (approach?.Terminal != null && !PairedAttackClickProbe.QualifiedTerminalAdmits(approach.Terminal, agentPath, cursor, mount.Position,
                 PairedAttackClickProbe.SimulateTick(agentPath, cursor, mount.Position, heading, speed, steering.AgentSpeed,
                     steering.CombatAngularSpeed, allowedTick, shortenedRule, waypoint)))
             {
@@ -2135,13 +2134,13 @@ namespace KingmakerMountedCombat.Integration
                 {
                     var observed = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, choice.Route, 1, duration, speed,
                         heading, steering.CombatAngularSpeed, steering.AgentSpeed, PairedAttackClickProbe.RuleOf(steering), stepTravelLeft,
-                        cache, choice, routeProven);
+                        cache, choice);
                     if (PairedAttackClickAdmissionPolicy.RouteWithinGrant(observed.RouteProven, observed.RouteMetres, grant)) rank = 2;
                     else
                     {
                         var restart = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, choice.Route, 1, duration, speed,
                             heading, steering.CombatAngularSpeed, steering.AgentSpeed, new PairedAttackClickProbe.NativeTickRule { DirectDirection = true },
-                            stepTravelLeft, cache, choice, routeProven);
+                            stepTravelLeft, cache, choice);
                         if (PairedAttackClickAdmissionPolicy.RouteWithinGrant(restart.RouteProven, restart.RouteMetres, grant)) rank = 1;
                     }
                 }
@@ -2429,12 +2428,13 @@ namespace KingmakerMountedCombat.Integration
                     ? new List<PairedAttackClickProbe.Approach>() : new List<PairedAttackClickProbe.Approach>(alternative.Alternatives);
                 var failedQueries = 0;
                 var arrivedChoices = 0;
-                var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var queryUnusable);
+                var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var requeryFailure);
                 while (qualified == null || PairedAttackClickProbe.ApproachWouldArrive(qualified, mount.Position))
                 {
                     if (qualified != null) arrivedChoices++;
                     qualified = null;
-                    if (queryUnusable)
+                    if (requeryFailure == PairedAttackClickProbe.RequeryFailure.Request) break;
+                    if (requeryFailure == PairedAttackClickProbe.RequeryFailure.Query)
                     {
                         // Identical native queries share the failed response. A
                         // failed stopping choice on a Complete route does not.
@@ -2449,7 +2449,7 @@ namespace KingmakerMountedCombat.Integration
                     selected.Alternatives = remaining;
                     selected.RequiredArrivalSamples = alternative.RequiredArrivalSamples;
                     selected.RemainingRedeliveries = remainingAttempts;
-                    qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out queryUnusable);
+                    qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
                 }
                 LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
                     ";failedQueries=" + failedQueries + ";arrivedChoices=" + arrivedChoices + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
