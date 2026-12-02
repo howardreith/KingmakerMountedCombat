@@ -139,3 +139,22 @@ PASS R47-F4 unused tail refresh replacement tail open, deliveries 2:0/0 -> 0.195
 ~~~text
 PASS R46-F3 live refusal target moving target same flank open, deliveries 2:0/0 -> 0.195/0; 2:0/0 -> 0.148125/0, observed shift 0.15/0, radial at full candidate 0.00187501311, native plane dot -0.0002777363, selected radial 0, stop (0.148,0) y=0, debit 0.0164583325 rules 1 Standard 1, counter 0->0, physical step 0->0, actual restart False, query origins 0,0/0,0/0,0, movement observations live target=1.168 mount cooldown=0 remaining=6 | tick=1 origin=(0,0) raw=(0,0) installedDot=0.0380249955 liveDot=0.0380249955 gap=0.195 queriedDot=0.160000011 | live target=1.176 mount cooldown=0 remaining=5 | tick=2 origin=(0,0) raw=(0.15,0) installedDot=-0.0002777363 liveDot=-0.0002777363 gap=0.00187501311 queriedDot=0.1, actual raw 0.148125/0/0 at 0.0164583325 s, returned movement stop=0/0 mountMove=first-tick-deferred;tick=0.0166666675;allowedTick=0.0166666675;allowedMetres=0.15;frameAllowance=0.0166666675;deferred:awaiting-alternative-delivery(Delivered;requests=1);replacement-preview=restart-only;retained=305;original-carrier=no-affordable-strike-position(first-tick(origin=(0,0);cursor=1;waypoint#1=(0.195,0)(end);segment=0.195;delta=0.0166666675;shift=0;travel=0;snapped=False;stop=(0,0);stopX=0;stopY=0;stopZ=0;turnToTarget=0;turnCapacity=12.000001;baseTurnCapacity=12.000001;direction=(0,0);interior;admitted=False);interiorStopsTried=150;grant=27);allowedTick=0.0166666675;allowedMetres=0.15;tick=0.0166666675 | stop=0.148125/0 mountMove=0->0.0164583325;mountTime=0.0164583325;mountStepMetres=0;mountStepTravelled=0;nativePrepared=True;round=1;physicalDelta=0.0166666675->0.0164583325;approvedTick=True, queries direct goal=1.16/0 target=1.16 Partial | flank goal=-1.64000022/3.428898E-16 target=1.16 Complete | flank goal=-1.42686284/-1.07151365 target=1.16 Partial | flank goal=-1.42686284/1.07151365 target=1.16 Partial | flank goal=1.16/-2.80000019 target=1.16 Partial | flank goal=1.16/2.80000019 target=1.16 Partial | flank goal=2.2315135/-2.5868628 target=1.16 Partial | direct goal=1.16/0 target=1.16 Partial | flank goal=-1.64000022/3.428898E-16 target=1.16 Complete | flank goal=-1.42686284/-1.07151365 target=1.16 Partial | flank goal=-1.42686284/1.07151365 target=1.16 Partial | flank goal=1.16/-2.80000019 target=1.16 Partial | flank goal=1.16/2.80000019 target=1.16 Partial | flank goal=2.2315135/-2.5868628 target=1.16 Partial | flank goal=-1.64000022/3.428898E-16 target=1.168 Complete, prior through delivery=True, replacement queries=1, revalidation=alternative-revalidated=True;mountGrant=single-move-first-tick;failedQueries=0;remainingAttempts=5;arrivedChoices=0;routeMetres=0.148125;selectedSegment=1;selectedArc=0.148125;selectedCentre=0.148125/0/0;reissuedSegment=1;reissuedArc=0.148125;reissuedCentre=0.148125/0/0; committed:replacement:first-tick(origin=(0,0);cursor=1;waypoint#1=(0.148,0)(end);segment=0.148125;delta=0.0164583325;shift=0.148125;travel=0.148125;snapped=True;stop=(0.148,0);stopX=0.148125;stopY=0;stopZ=0;turnToTarget=0;turnCapacity=NaN;baseTurnCapacity=11.8499994;direction=(1,0);reaches-route-end;admitted=True);speed=9;approvedTick=0.0164583325;grantedMetres=0.148125;effects=complete;allowedTick=0.0166666675;allowedMetres=0.15;tick=0.0166666675
 ~~~
+
+## Gate retry after the lifecycle call-site failure
+
+The exact initial candidate 1477b932c0c1f59b738aa00d544178874d616367 completed the connected
+harness during the guarded gate. The lifecycle contract rejected the call
+count after the two current-origin requalification calls moved behind a
+local function. The 498.5-second failed gate and its unchanged source are
+recorded in ordinary ledger event 384. No formal review was charged.
+The contract reader and its assertions are unchanged.
+
+Source ce79e5401c787a0f0c2f0100b247627a1a93145c puts the initial and bounded retry calls back in the
+revalidator, preserving candidate progression, budgets and query history.
+The production-connected harness rerun passed all 881 assertions in
+148.1 seconds on that source.
+
+- Retry connected log SHA-256 82cb7a5b0ad016c8efc4787b061719124d22c2abd7a11c540b6a46eae4bfd703
+- Retry connected receipt SHA-256 fb9b1c6b25e71992363aa4358b2ef6f9210a0628904f610435e82b82b46ec58d
+- First gate failure log SHA-256 3acb2439f64fee814bebfdeeac4e62cadf678d005a0d6f32645215822387dced
+- First gate failure receipt SHA-256 91e7a0208580d815300be293a89f316f32ed4e3f318e6f5aef831f5ba082d4cc
