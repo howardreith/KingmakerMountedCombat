@@ -2104,11 +2104,15 @@ namespace KingmakerMountedCombat.Integration
         private bool QueueAlternative(FirstTickProposal proposal, PairedAttackClickProbe.Approach current, float grant, bool restricted,
             bool requireStrike, float duration, float speed, Vector2 heading, MountedSteeringFacts steering, float stepTravelLeft, PairedAttackClickProbe.ArrivalSample? refusedArrivalSample)
         {
-            if (current?.Alternatives == null || current.RemainingRedeliveries <= 0 || !(duration > 0f) || !(grant > 0f) ||
+            if (current == null || current.RemainingRedeliveries <= 0 || !(duration > 0f) || !(grant > 0f) ||
                 !(stepTravelLeft >= PairedAttackClickProbe.StepMinimumDisplacementMetres)) return false;
             var rider = relationship.Rider;
             var mount = relationship.Mount;
+            var currentOrigin = mount.View.AgentASP.transform.position;
             var alternatives = current.Alternatives;
+            var outgoingQueryNeeded = !currentOrigin.Equals(current.QueryOrigin) ||
+                !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, current.RouteMetres, grant);
+            if (!outgoingQueryNeeded && (alternatives == null || alternatives.Count == 0)) return false;
             var refusedCarriers = current.RefusedCarriers == null
                 ? new List<PairedAttackClickProbe.Approach>() : new List<PairedAttackClickProbe.Approach>(current.RefusedCarriers);
             refusedCarriers.Add(current);
@@ -2116,7 +2120,11 @@ namespace KingmakerMountedCombat.Integration
                 new List<PairedAttackClickProbe.ArrivalSample>(current.RequiredArrivalSamples);
             RememberFailure(refusedArrivalSample);
             var viable = new List<KeyValuePair<int, PairedAttackClickProbe.Approach>>();
-            PreviewAlternatives();
+            if (outgoingQueryNeeded)
+                // The rejected carrier stays in the refusal history. This
+                // independent choice can only request a fresh native query.
+                viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, current.ForFreshQuery()));
+            if (alternatives != null) PreviewAlternatives();
             if (viable.Count == 0) return false;
             viable.Sort((a, b) =>
             {
@@ -2135,8 +2143,9 @@ namespace KingmakerMountedCombat.Integration
             if (!proposal.Command.QueueApproach(proposal.CarrierMove, next)) return false;
             var remaining = new List<PairedAttackClickProbe.Approach>();
             for (var i = 1; i < viable.Count; i++) remaining.Add(viable[i].Value);
-            foreach (var choice in alternatives)
-                if (!ReferenceEquals(choice, next) && !remaining.Contains(choice)) remaining.Add(choice);
+            if (alternatives != null)
+                foreach (var choice in alternatives)
+                    if (!ReferenceEquals(choice, next) && !remaining.Contains(choice)) remaining.Add(choice);
             next.Alternatives = remaining;
             next.RequiredArrivalSamples = requiredSamples;
             next.RefusedCarriers = refusedCarriers;
@@ -2153,21 +2162,32 @@ namespace KingmakerMountedCombat.Integration
 
             void PreviewAlternatives()
             {
-                var currentOrigin = mount.View.AgentASP.transform.position;
                 var observedRule = PairedAttackClickProbe.RuleOf(steering);
-                var initialSamples = requiredSamples.Count;
-                var eligible = new List<(PairedAttackClickProbe.Approach Choice, bool Displaced, Vector2 Cache, PairedAttackClickProbe.Result Route)>();
+                var eligible = new List<(PairedAttackClickProbe.Approach Choice, bool Displaced, Vector2 Cache,
+                    PairedAttackClickProbe.Result Route, int SamplesSeen)>();
                 foreach (var choice in alternatives)
                 {
-                    if (!choice.Plan.Matches(proposal.Command.ClickPlan) ||
-                        PairedAttackClickProbe.WasRefused(choice, refusedCarriers, proposal.Target.Position)) continue;
+                    if (!choice.Plan.Matches(proposal.Command.ClickPlan)) continue;
+                    if (choice.FreshQueryOnly)
+                    {
+                        viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, choice));
+                        continue;
+                    }
+                    if (PairedAttackClickProbe.WasRefused(choice, refusedCarriers, proposal.Target.Position)) continue;
                     var displaced = !currentOrigin.Equals(choice.QueryOrigin);
-                    if (!displaced && !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, choice.RouteMetres, grant)) continue;
+                    if (!displaced && !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, choice.RouteMetres, grant))
+                    {
+                        // The saved endpoint can be unaffordable while its
+                        // query still contains a shorter legal prefix.
+                        viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, choice.ForFreshQuery()));
+                        continue;
+                    }
                     var waypoint = choice.Route[1];
                     var cache = new Vector2(waypoint.x, waypoint.z);
+                    var samplesSeen = requiredSamples.Count;
                     var route = restricted ? null : PreviewRoute(choice, cache);
                     RememberFailure(route?.FailedArrivalSample);
-                    eligible.Add((choice, displaced, cache, route));
+                    eligible.Add((choice, displaced, cache, route, samplesSeen));
                 }
                 // Every ordinary preview can establish a required failure.
                 // Recheck survivors against the complete set before ranking.
@@ -2181,7 +2201,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!restricted)
                     {
                         var route = entry.Route;
-                        if ((route.RouteProven || route.ArrivalNeedsExactStop) && requiredSamples.Count > initialSamples)
+                        if ((route.RouteProven || route.ArrivalNeedsExactStop) && requiredSamples.Count > entry.SamplesSeen)
                             route = PreviewRoute(choice, cache);
                         routeProven = PairedAttackClickAdmissionPolicy.RouteWithinGrant(route.RouteProven, route.RouteMetres, grant);
                         if (!routeProven && !route.ArrivalNeedsExactStop)
