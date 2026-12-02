@@ -2112,7 +2112,7 @@ namespace KingmakerMountedCombat.Integration
             var alternatives = current.Alternatives;
             var targetPosition = proposal.Target.Position;
             var outgoingQueryNeeded = !currentOrigin.Equals(current.QueryOrigin) ||
-                !current.Lateral && !current.ReissueAtSelectedEndpoint && !current.QueryDestination.Equals(targetPosition) ||
+                !current.QueryTarget.Equals(targetPosition) ||
                 !restricted && refusedArrivalSample.HasValue ||
                 !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, current.RouteMetres, grant);
             if (!outgoingQueryNeeded && (alternatives == null || alternatives.Count == 0)) return false;
@@ -2149,7 +2149,7 @@ namespace KingmakerMountedCombat.Integration
             next.Alternatives = remaining;
             next.RequiredArrivalSamples = requiredSamples;
             next.RefusedCarriers = refusedCarriers;
-            next.RefreshedQueries = current.RefreshedQueries ?? new HashSet<(bool, Vector3, Vector3, float, bool)>();
+            next.RefreshedQueries = current.RefreshedQueries ?? new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
             next.RemainingRedeliveries = current.RemainingRedeliveries - 1;
             proposal.GeometryDeferral = "replacement-preview=" + (selected.Key == 3 ? "ordinary-route" : selected.Key == 2 ? "observed-steering" :
                 selected.Key == 1 ? "restart-only" : "needs-current-origin-query") +
@@ -2182,7 +2182,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var choice in alternatives)
                 {
                     if (!choice.Plan.Matches(proposal.Command.ClickPlan)) continue;
-                    if (choice.FreshQueryOnly)
+                    if (choice.FreshQueryOnly || !choice.QueryTarget.Equals(targetPosition))
                     {
                         AddFreshQuery(choice);
                         continue;

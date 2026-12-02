@@ -98,6 +98,7 @@ namespace KingmakerMountedCombat.Integration
             public bool Lateral;
             public Vector3 QueryDestination;
             public Vector3 QueryOrigin;
+            public Vector3 QueryTarget;
             public List<Approach> Alternatives;
             public int RemainingRedeliveries = MaxLateralQueries;
             public float DestinationMetres = float.NaN;
@@ -109,7 +110,7 @@ namespace KingmakerMountedCombat.Integration
             public bool ReplacedArrivedProjection;
 
             internal bool FreshQueryOnly;
-            internal HashSet<(bool Specific, Vector3 Goal, Vector3 Origin, float Grant, bool Restricted)> RefreshedQueries;
+            internal HashSet<(bool Specific, Vector3 Goal, Vector3 Origin, Vector3 Target, float Grant, bool Restricted)> RefreshedQueries;
 
             internal Approach ForFreshQuery()
             {
@@ -156,6 +157,7 @@ namespace KingmakerMountedCombat.Integration
             public bool Lateral;
             public Vector3 QueryDestination;
             public Vector3 QueryOrigin;
+            public Vector3 QueryTarget;
             public QualifiedTerminal? Terminal;
             public int Openings;
             public int LateralQueries;
@@ -179,7 +181,8 @@ namespace KingmakerMountedCombat.Integration
                 Route = Route, ArrivalRadius = ArrivalRadius, Plan = Plan, FirstTick = firstTick,
                 NativeRoute = NativeRoute, CarrierStart = CarrierStart, RouteMetres = RouteMetres,
                 DestinationMetres = DestinationMetres, SourceSegment = SourceSegment, Alternatives = Alternatives, Provisional = ExactStopOnly,
-                Terminal = Terminal, Lateral = Lateral, QueryDestination = QueryDestination, QueryOrigin = QueryOrigin
+                Terminal = Terminal, Lateral = Lateral, QueryDestination = QueryDestination, QueryOrigin = QueryOrigin,
+                QueryTarget = QueryTarget
             };
 
             public bool RouteComplete => Path == PathOutcome.Complete;
@@ -242,13 +245,13 @@ namespace KingmakerMountedCombat.Integration
 
             IEnumerable<Vector3> CurrentLateralGoals()
             {
-                var seen = new HashSet<Vector3>();
+                Approach saved = null;
                 if (establishedChoice != null)
                 {
                     // Reserve one slot for the established flank. The other
                     // slots follow the current visibility tiers, even if the
                     // earlier click retained a full set of provisional goals.
-                    var saved = CanOffer(establishedChoice) ? establishedChoice : null;
+                    saved = CanOffer(establishedChoice) ? establishedChoice : null;
                     if (saved == null && establishedChoice.Alternatives != null)
                         foreach (var option in establishedChoice.Alternatives)
                         {
@@ -256,11 +259,10 @@ namespace KingmakerMountedCombat.Integration
                             if (saved == null || saved.Provisional && !option.Provisional) saved = option;
                             if (!saved.Provisional) break;
                         }
-                    if (saved != null && seen.Add(saved.QueryDestination)) yield return saved.QueryDestination;
                 }
 
-                foreach (var candidate in LateralCandidates(origin, target.Position, result.PairRadius, admits))
-                    if (seen.Add(candidate)) yield return candidate;
+                foreach (var candidate in LateralCandidates(origin, target.Position, result.PairRadius, admits, saved?.QueryDestination))
+                    yield return candidate;
 
                 bool CanOffer(Approach option) => option.Lateral && option.Plan.Matches(result.Plan);
             }
@@ -318,7 +320,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 var discovery = RouteAdmission(geometry, admits, firstTickOnly ? liveAdmits : admits);
                 var route = new Result { Path = PathOutcome.Complete, Plan = result.Plan, PairRadius = result.PairRadius,
-                    Lateral = lateral, QueryDestination = queryDestination, QueryOrigin = currentQueryOrigin };
+                    Lateral = lateral, QueryDestination = queryDestination, QueryOrigin = currentQueryOrigin, QueryTarget = target.Position };
                 var anchor = established;
                 var occurrence = 0;
                 if (establishedChoice != null)
@@ -430,7 +432,7 @@ namespace KingmakerMountedCombat.Integration
             if (refused == null) return false;
             foreach (var old in refused)
                 if (SameRequery(old, candidate, target) && old.QueryDestination.Equals(candidate.QueryDestination) &&
-                    SameStoppingChoice(old, candidate))
+                    old.QueryTarget.Equals(candidate.QueryTarget) && SameStoppingChoice(old, candidate))
                     return true;
             return false;
         }
@@ -448,9 +450,9 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
-        internal static (bool Specific, Vector3 Goal, Vector3 Origin, float Grant, bool Restricted) QueryContext(
+        internal static (bool Specific, Vector3 Goal, Vector3 Origin, Vector3 Target, float Grant, bool Restricted) QueryContext(
             Approach approach, Vector3 target, Vector3 origin, float grant, bool restricted) =>
-            (approach.Lateral || approach.ReissueAtSelectedEndpoint, RequeryPoint(approach, target), origin, grant, restricted);
+            (approach.Lateral || approach.ReissueAtSelectedEndpoint, RequeryPoint(approach, target), origin, target, grant, restricted);
 
         internal enum RequeryFailure { Choice, Query, Request }
 
@@ -474,7 +476,7 @@ namespace KingmakerMountedCombat.Integration
             if (previous.FreshQueryOnly)
             {
                 if (previous.RefreshedQueries == null)
-                    previous.RefreshedQueries = new HashSet<(bool, Vector3, Vector3, float, bool)>();
+                    previous.RefreshedQueries = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
                 if (!previous.RefreshedQueries.Add(QueryContext(previous, target.Position, queryOrigin, grant, restricted)))
                     return null;
             }
@@ -494,7 +496,7 @@ namespace KingmakerMountedCombat.Integration
             var ceiling = MeasuredSearchCeiling(geometry, grant);
             var refused = previous.RefusedCarriers;
             var primary = new Result { Path = PathOutcome.Complete, Plan = plan, PairRadius = probe.PairApproachRadius,
-                Lateral = specificGoal, QueryDestination = destination, QueryOrigin = queryOrigin };
+                Lateral = specificGoal, QueryDestination = destination, QueryOrigin = queryOrigin, QueryTarget = target.Position };
             var projectedArrived = false;
             var qualified = previous.FreshQueryOnly ? null : Project(previous, out projectedArrived);
             // A projected choice and stopping choices on the new geometry
@@ -581,7 +583,7 @@ namespace KingmakerMountedCombat.Integration
             arrived = EndpointWouldArrive(route, saved.ArrivalRadius, origin);
             if (arrived) return null;
             var projected = new Result { Path = PathOutcome.Complete, Plan = query.Plan, PairRadius = query.PairRadius,
-                Lateral = query.Lateral, QueryDestination = query.QueryDestination, QueryOrigin = query.QueryOrigin,
+                Lateral = query.Lateral, QueryDestination = query.QueryDestination, QueryOrigin = query.QueryOrigin, QueryTarget = query.QueryTarget,
                 ExactStopOnly = true };
             SetApproachGeometry(projected, geometry, listedStart, route, arc, saved.ArrivalRadius);
             projected.Detail = "reprojected-established-stop(destination=" + arc.ToString("R") + ")";
@@ -650,15 +652,23 @@ namespace KingmakerMountedCombat.Integration
         // Centre contact alone cannot associate a side sample with a
         // crossing arrival leg. Verify directed common length independently
         // before applying the ordered occurrence test.
-        private static bool SharesDirectedLength(IList<Vector3> old, int oldEnd, IList<Vector3> current, int currentEnd)
+        private static bool SharesDirectedOccurrence(ArrivalSample sample, IList<Vector3> current, int currentEnd, Vector3 centre)
         {
+            var old = sample.Source;
+            var oldEnd = sample.Segment;
             if (oldEnd < 1 || oldEnd >= old.Count || currentEnd < 1 || currentEnd >= current.Count) return false;
-            var start = old[oldEnd - 1];
+            var oldFirst = DirectedRunFirst(old, oldEnd);
+            var currentFirst = DirectedRunFirst(current, currentEnd);
+            var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor);
+            var reverse = EstablishedSourceLeg(current, currentEnd, old, centre);
+            if (!(forward >= currentFirst && forward <= currentEnd) && !(reverse >= oldFirst && reverse <= oldEnd))
+                return false;
+            var start = old[oldFirst - 1];
             var end = old[oldEnd];
             double x = (double)end.x - start.x, z = (double)end.z - start.z;
             double length = Math.Sqrt(x * x + z * z);
             if (!(length > 0d)) return false;
-            var from = current[currentEnd - 1];
+            var from = current[currentFirst - 1];
             var to = current[currentEnd];
             double u = Project(from), v = Project(to);
             return Math.Min(length, v) > Math.Max(0d, u) && v > u &&
@@ -667,6 +677,30 @@ namespace KingmakerMountedCombat.Integration
 
             double Project(Vector3 point) => (((double)point.x - start.x) * x + ((double)point.z - start.z) * z) / length;
             double Across(Vector3 point) => (((double)point.x - start.x) * z - ((double)point.z - start.z) * x) / length;
+        }
+
+        // Coalesce only a continuous run of same-direction planar
+        // subdivisions. A reversal or a different visit ends the run.
+        private static int DirectedRunFirst(IList<Vector3> route, int last)
+        {
+            var end = route[last];
+            var at = route[last - 1];
+            double x = (double)end.x - at.x, z = (double)end.z - at.z;
+            var length = Math.Sqrt(x * x + z * z);
+            if (!(length > 0d)) return last;
+            while (last > 1)
+            {
+                var previous = route[last - 2];
+                var dx = (double)at.x - previous.x;
+                var dz = (double)at.z - previous.z;
+                var travelled = (dx * x + dz * z) / length;
+                if ((dx != 0d || dz != 0d) ? !(travelled > 0d) ||
+                    Math.Abs(dx * z - dz * x) / length > 1e-5d * travelled : previous.y != at.y)
+                    break;
+                at = previous;
+                last--;
+            }
+            return last;
         }
 
         private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
@@ -1421,10 +1455,7 @@ namespace KingmakerMountedCombat.Integration
                     // not become a final-heading sample after a turn.
                     // Either centre can identify the shared part of an
                     // ordered leg when the other carrier stops earlier.
-                    if (!SharesDirectedLength(sample.Source, sample.Segment, nativeRoute, finalSource) ||
-                        EstablishedSourceLeg(sample.Source, sample.Segment, nativeRoute, sample.Anchor) != finalSource &&
-                        EstablishedSourceLeg(nativeRoute, finalSource, sample.Source, centre) != sample.Segment)
-                        return true;
+                    if (!SharesDirectedOccurrence(sample, nativeRoute, finalSource, centre)) return true;
                     var point = new Vector3(sample.Point.x, discCentre.y, sample.Point.z);
                     return GeometryUtils.SqrMechanicsDistance(point, discCentre) > arrivalRadius * arrivalRadius ||
                         SampleAdmits(point, discFrom, discTo, sample.Role, finalSource, onFinalLeg);
@@ -1671,7 +1702,8 @@ namespace KingmakerMountedCombat.Integration
         // The native mover passes a path point once it is this close to it (the harness mover's rule as well).
         internal const float WaypointPassedMetres = 0.001f;
 
-        private static IEnumerable<Vector3> LateralCandidates(Vector3 mount, Vector3 target, float pairRadius, Func<Vector3, Vector3, Vector3, bool> admits)
+        private static IEnumerable<Vector3> LateralCandidates(Vector3 mount, Vector3 target, float pairRadius,
+            Func<Vector3, Vector3, Vector3, bool> admits, Vector3? reserved)
         {
             var ring = pairRadius - LateralInsetMetres;
             if (!(ring > 0f)) yield break;
@@ -1681,26 +1713,36 @@ namespace KingmakerMountedCombat.Integration
             {
                 var angle = k * 2d * Math.PI / LateralDirections;
                 var point = new Vector3(target.x + ring * (float)Math.Cos(angle), target.y, target.z + ring * (float)Math.Sin(angle));
-                var admitted = false;
-                for (var h = 0; h < LateralDirections && !admitted; h++)
-                {
-                    var heading = h * 2d * Math.PI / LateralDirections;
-                    admitted = admits(point, point, new Vector3(point.x + (float)Math.Sin(heading), point.y, point.z + (float)Math.Cos(heading)));
-                }
-                (admitted ? sampled : unsampled).Add(new KeyValuePair<float, Vector3>(GeometryUtils.MechanicsDistance(mount, point), point));
+                if (reserved.HasValue && SameWaypoint(reserved.Value, point)) continue;
+                (HasSight(point) ? sampled : unsampled).Add(new KeyValuePair<float, Vector3>(GeometryUtils.MechanicsDistance(mount, point), point));
             }
             sampled.Sort((a, b) => a.Key.CompareTo(b.Key));
             unsampled.Sort((a, b) => a.Key.CompareTo(b.Key));
+            bool reservedSampled = reserved.HasValue && HasSight(reserved.Value);
+            int sampledCredit = reservedSampled ? 1 : 0;
+            int unsampledCredit = reserved.HasValue && !reservedSampled ? 1 : 0;
+            if (reserved.HasValue) yield return reserved.Value;
             int s = 0, u = 0;
             while (s < sampled.Count || u < unsampled.Count)
             {
                 bool takeSampled;
                 if (s >= sampled.Count) takeSampled = false;
                 else if (u >= unsampled.Count) takeSampled = true;
-                else if (s >= LateralTierShare && u < LateralTierShare) takeSampled = false;
-                else if (u >= LateralTierShare && s < LateralTierShare) takeSampled = true;
+                else if (s + sampledCredit >= LateralTierShare && u + unsampledCredit < LateralTierShare) takeSampled = false;
+                else if (u + unsampledCredit >= LateralTierShare && s + sampledCredit < LateralTierShare) takeSampled = true;
                 else takeSampled = sampled[s].Key <= unsampled[u].Key;
                 yield return takeSampled ? sampled[s++].Value : unsampled[u++].Value;
+            }
+
+            bool HasSight(Vector3 point)
+            {
+                for (var h = 0; h < LateralDirections; h++)
+                {
+                    var heading = h * 2d * Math.PI / LateralDirections;
+                    if (admits(point, point, new Vector3(point.x + (float)Math.Sin(heading), point.y, point.z + (float)Math.Cos(heading))))
+                        return true;
+                }
+                return false;
             }
         }
 
@@ -1742,7 +1784,7 @@ namespace KingmakerMountedCombat.Integration
                         if (!(otherRadius < radius) || !TryChooseArrival(points, openingStart, Math.Min(openingEnd, searchCeiling),
                             budget, admits, settles, established, out var other, out var otherMetres, out _, otherRadius, establishedSegment)) continue;
                         var choice = new Result { Path = PathOutcome.Complete, Plan = result.Plan, Lateral = result.Lateral,
-                            QueryDestination = result.QueryDestination, QueryOrigin = result.QueryOrigin };
+                            QueryDestination = result.QueryDestination, QueryOrigin = result.QueryOrigin, QueryTarget = result.QueryTarget };
                         SetApproachGeometry(choice, points, listedStart, other, otherMetres, otherRadius);
                         smaller.Add(choice);
                     }
@@ -2130,17 +2172,31 @@ namespace KingmakerMountedCombat.Integration
                     // its own native vertices for the last useful prefix,
                     // without adding a centre grid or changing proximity.
                     var prefixArc = 0f;
+                    var outside = 0;
                     var arc = 0f;
                     for (var i = 1; i < points.Count; i++)
                     {
                         arc += GeometryUtils.MechanicsDistance(points[i - 1], points[i]);
                         if (!(arc < s)) break;
                         if (GeometryUtils.SqrMechanicsDistance(points[i], origin) > radius * radius)
+                        {
+                            outside = i;
                             prefixArc = arc;
+                        }
                     }
                     if (prefixArc > 0f)
                     {
                         PointAt(points, prefixArc, out _, out _, out var prefix);
+                        if (prefix != null && prefix.Count == 2 && outside + 1 < points.Count)
+                        {
+                            // Leave the first waypoint interior by extending
+                            // onto its outgoing leg. Half the starting-disc
+                            // clearance is safely outside for any heading.
+                            var clearance = GeometryUtils.MechanicsDistance(points[outside], origin) - radius;
+                            var available = Math.Min(s - prefixArc, GeometryUtils.MechanicsDistance(points[outside], points[outside + 1]));
+                            prefixArc += 0.5f * Math.Min(clearance, available);
+                            PointAt(points, prefixArc, out _, out _, out prefix);
+                        }
                         if (prefix != null && prefix.Count > 2 && RouteLength(prefix) <= budget &&
                             !EndpointWouldArrive(prefix, radius, origin) && !HasFullChoice(prefix, prefixArc))
                             yield return Make(prefix, prefixArc, false, false);
@@ -2188,7 +2244,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var result = new Result { Path = PathOutcome.Complete, Plan = search.Plan, PairRadius = search.PairRadius,
                     Lateral = search.Lateral, QueryDestination = search.QueryDestination, QueryOrigin = search.QueryOrigin,
-                    DiagnosticReachMetres = search.DiagnosticReachMetres, Openings = search.Openings, ExactStopOnly = true };
+                    QueryTarget = search.QueryTarget, DiagnosticReachMetres = search.DiagnosticReachMetres, Openings = search.Openings, ExactStopOnly = true };
                 SetApproachGeometry(result, points, listedStart, candidate, metres, radius);
                 result.Detail = "provisional-terrain-stop(destination=" + metres.ToString("R") + ";snapCentre=" + snap + ";liveCentre=" + live + ")" +
                     CarrierStartDetail(listedStart, result.CarrierStart);
