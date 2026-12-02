@@ -2549,7 +2549,9 @@ namespace KingmakerMountedCombat.Integration
                     ? PairedAttackClickProbe.CurrentReplacementGoals(rider, mount, target, clickPlan).GetEnumerator() : null;
                 var checkedDirect = false;
                 var preferRetained = true;
-                var qualified = Qualify(selected, out var requeryFailure);
+                var attemptContext = BeginAttempt(selected);
+                var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var requeryFailure);
+                if (refreshGoals) queryHistory.Add(attemptContext);
                 while (qualified == null || PairedAttackClickProbe.ApproachWouldArrive(qualified, mount.Position))
                 {
                     if (qualified != null) arrivedChoices++;
@@ -2573,7 +2575,9 @@ namespace KingmakerMountedCombat.Integration
                     selected.RefusedCarriers = alternative.RefusedCarriers;
                     selected.RefreshedQueries = alternative.RefreshedQueries;
                     selected.RemainingRedeliveries = remainingAttempts;
-                    qualified = Qualify(selected, out requeryFailure);
+                    attemptContext = BeginAttempt(selected);
+                    qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
+                    if (refreshGoals) queryHistory.Add(attemptContext);
                 }
                 LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
                     ";failedQueries=" + failedQueries + ";remainingAttempts=" + remainingAttempts + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
@@ -2587,14 +2591,12 @@ namespace KingmakerMountedCombat.Integration
                 (bool, Vector3, Vector3, Vector3, float, bool) Context(PairedAttackClickProbe.Approach choice) =>
                     PairedAttackClickProbe.QueryContext(choice, liveTarget, liveOrigin, grant, restricted);
 
-                PairedAttackClickProbe.Approach Qualify(PairedAttackClickProbe.Approach choice, out PairedAttackClickProbe.RequeryFailure failure)
+                (bool, Vector3, Vector3, Vector3, float, bool) BeginAttempt(PairedAttackClickProbe.Approach choice)
                 {
                     var context = Context(choice);
                     attempted.Add(context);
                     choice.ExploreLiveGoals = refreshGoals;
-                    var result = PairedAttackClickProbe.Requalify(choice, rider, mount, target, grant, restricted, out failure);
-                    if (refreshGoals) queryHistory.Add(context);
-                    return result;
+                    return context;
                 }
 
                 PairedAttackClickProbe.Approach NextChoice()
