@@ -2153,6 +2153,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var choice in alternatives)
                     if (!ReferenceEquals(choice, next) && !remaining.Contains(choice)) remaining.Add(choice);
             next.Alternatives = remaining;
+            next.ReplacementOriginTarget = current.QueryTarget;
             next.RequiredArrivalSamples = requiredSamples;
             next.RefusedCarriers = refusedCarriers;
             next.RefreshedQueries = current.RefreshedQueries ?? new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
@@ -2529,6 +2530,17 @@ namespace KingmakerMountedCombat.Integration
                     ? new List<PairedAttackClickProbe.Approach>() : new List<PairedAttackClickProbe.Approach>(alternative.Alternatives);
                 var failedQueries = 0;
                 var arrivedChoices = 0;
+                var liveTarget = target.Position;
+                var liveOrigin = mount.View?.AgentASP?.transform.position ?? mount.Position;
+                var attempted = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
+                var queryHistory = alternative.RefreshedQueries;
+                var refreshGoals = alternative.ReplacementOriginTarget.HasValue &&
+                    !alternative.ReplacementOriginTarget.Value.Equals(liveTarget);
+                var currentGoals = refreshGoals
+                    ? PairedAttackClickProbe.CurrentReplacementGoals(rider, mount, target, clickPlan).GetEnumerator() : null;
+                var checkedDirect = false;
+                var preferRetained = true;
+                attempted.Add(Context(selected));
                 var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var requeryFailure);
                 while (qualified == null || PairedAttackClickProbe.ApproachWouldArrive(qualified, mount.Position))
                 {
@@ -2543,9 +2555,11 @@ namespace KingmakerMountedCombat.Integration
                         remaining.RemoveAll(choice => PairedAttackClickProbe.SameRequery(selected, choice, target.Position));
                     }
                     remaining.RemoveAll(choice => !choice.Plan.Matches(clickPlan));
-                    if (remainingAttempts <= 0 || remaining.Count == 0) break;
-                    selected = remaining[0];
-                    remaining.RemoveAt(0);
+                    if (remainingAttempts <= 0) break;
+                    var next = NextChoice();
+                    if (next == null) break;
+                    selected = next;
+                    attempted.Add(Context(selected));
                     remainingAttempts--;
                     selected.Alternatives = remaining;
                     selected.RequiredArrivalSamples = alternative.RequiredArrivalSamples;
@@ -2555,13 +2569,55 @@ namespace KingmakerMountedCombat.Integration
                     qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
                 }
                 LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
-                    ";failedQueries=" + failedQueries + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
+                    ";failedQueries=" + failedQueries + ";remainingAttempts=" + remainingAttempts + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
                     ";selectedSegment=" + selected.SourceSegment + ";selectedArc=" + selected.DestinationMetres.ToString("R") +
                     ";selectedCentre=" + (selected.Route == null ? "<query-only>" : Coordinates(selected.Route[selected.Route.Count - 1])) +
                     ";reissuedSegment=" + qualified?.SourceSegment + ";reissuedArc=" + qualified?.DestinationMetres.ToString("R") +
                     ";reissuedCentre=" + (qualified == null ? "<none>" : Coordinates(qualified.Route[qualified.Route.Count - 1]));
                 string Coordinates(Vector3 point) => point.x.ToString("R") + "/" + point.y.ToString("R") + "/" + point.z.ToString("R");
                 return qualified;
+
+                (bool, Vector3, Vector3, Vector3, float, bool) Context(PairedAttackClickProbe.Approach choice) =>
+                    PairedAttackClickProbe.QueryContext(choice, liveTarget, liveOrigin, grant, restricted);
+
+                PairedAttackClickProbe.Approach NextChoice()
+                {
+                    // A direct response for the live target can replace an
+                    // old Partial. Keep any saved geometry for that query.
+                    if (!checkedDirect && currentGoals != null && currentGoals.MoveNext())
+                    {
+                        checkedDirect = true;
+                        var direct = currentGoals.Current;
+                        if (!attempted.Contains(Context(direct)) && queryHistory?.Contains(Context(direct)) != true)
+                        {
+                            var index = remaining.FindIndex(choice => PairedAttackClickProbe.SameRequery(choice, direct, liveTarget));
+                            if (index < 0) return direct;
+                            var retained = remaining[index];
+                            remaining.RemoveAt(index);
+                            return retained;
+                        }
+                    }
+                    // When target context changes, stale saved goals and
+                    // the fresh ring share the remaining attempts.
+                    if (remaining.Count != 0 && preferRetained) return TakeRetained();
+                    while (currentGoals != null && currentGoals.MoveNext())
+                    {
+                        var candidate = currentGoals.Current;
+                        var context = Context(candidate);
+                        if (attempted.Contains(context) || queryHistory?.Contains(context) == true) continue;
+                        preferRetained = true;
+                        return candidate;
+                    }
+                    return remaining.Count == 0 ? null : TakeRetained();
+                }
+
+                PairedAttackClickProbe.Approach TakeRetained()
+                {
+                    var retained = remaining[0];
+                    remaining.RemoveAt(0);
+                    preferRetained = false;
+                    return retained;
+                }
             }
             var probe = PairedAttackClickProbe.Evaluate(rider, mount, target, grant, established,
                 firstTickOnly: reason == "single-move-first-tick", establishedChoice: establishedChoice);

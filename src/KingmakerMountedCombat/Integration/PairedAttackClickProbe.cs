@@ -110,6 +110,7 @@ namespace KingmakerMountedCombat.Integration
             public bool ReplacedArrivedProjection;
 
             internal bool FreshQueryOnly;
+            internal Vector3? ReplacementOriginTarget;
             internal HashSet<(bool Specific, Vector3 Goal, Vector3 Origin, Vector3 Target, float Grant, bool Restricted)> RefreshedQueries;
 
             internal Approach ForFreshQuery()
@@ -440,7 +441,21 @@ namespace KingmakerMountedCombat.Integration
         private static bool SameStoppingChoice(Approach left, Approach right) =>
             left.ArrivalRadius == right.ArrivalRadius && left.SourceSegment == right.SourceSegment &&
             left.DestinationMetres == right.DestinationMetres &&
-            SameRepresentedRoute(left.NativeRoute, right.NativeRoute) && SameRepresentedRoute(left.Route, right.Route);
+            SameTravelledSource(left, right.NativeRoute) && SameRepresentedRoute(left.Route, right.Route);
+
+        private static bool SameTravelledSource(Approach saved, IList<Vector3> source)
+        {
+            var old = saved.NativeRoute;
+            var segment = saved.SourceSegment;
+            if (segment < 1 || segment >= old.Count || segment >= source.Count) return false;
+            var endpoint = saved.Route[saved.Route.Count - 1];
+            var oldNativeEnd = segment == old.Count - 1 && SameWaypoint(old[segment], endpoint);
+            var newNativeEnd = segment == source.Count - 1 && SameWaypoint(source[segment], endpoint);
+            if (oldNativeEnd != newNativeEnd) return false;
+            for (var i = 0; i <= segment; i++)
+                if (!SameWaypoint(old[i], source[i])) return false;
+            return true;
+        }
 
         private static bool SameRepresentedRoute(IList<Vector3> left, IList<Vector3> right)
         {
@@ -598,7 +613,7 @@ namespace KingmakerMountedCombat.Integration
         private static float ReissueArc(Approach previous, IList<Vector3> source, Vector3 point)
         {
             var old = previous.NativeRoute;
-            if (SameCarrierGeometry(old, source)) return previous.DestinationMetres;
+            if (SameTravelledSource(previous, source)) return previous.DestinationMetres;
             var segment = previous.SourceSegment;
             if (source.Count != old.Count || segment < 1 || segment >= source.Count) return float.NaN;
             var travelled = 0f;
@@ -622,7 +637,7 @@ namespace KingmakerMountedCombat.Integration
             EstablishedSourceLeg(previous.NativeRoute, previous.SourceSegment, source, point);
 
         private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point,
-            int lastSegment = int.MaxValue, Vector3? stop = null)
+            int lastSegment = int.MaxValue, Vector3? stop = null, Func<Vector3, Vector3, bool> candidateLeg = null)
         {
             if (index < 1 || index >= old.Count) return 0;
             var original = old[index] - old[index - 1];
@@ -635,7 +650,8 @@ namespace KingmakerMountedCombat.Integration
                 var start = source[i - 1];
                 var end = i == lastSegment && stop.HasValue ? stop.Value : source[i];
                 var chord = end - start;
-                if (!(chord.x * original.x + chord.z * original.z > 0f)) continue;
+                if (!(chord.x * original.x + chord.z * original.z > 0f) ||
+                    candidateLeg != null && !candidateLeg(start, end)) continue;
                 foreach (var t in OnSegment(point, start, end))
                 {
                     if (i == index && SameSourcePrefix(old, source, i)) return i;
@@ -666,26 +682,14 @@ namespace KingmakerMountedCombat.Integration
             // make a travelled visit ambiguous.
             var oldFirst = DirectedRunFirst(old, oldEnd, sample.Anchor);
             var currentFirst = DirectedRunFirst(current, currentEnd, centre);
-            var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor, currentEnd, centre);
-            var reverse = EstablishedSourceLeg(current, currentEnd, old, centre, oldEnd, sample.Anchor);
-            if (!(forward >= currentFirst && forward <= currentEnd) && !(reverse >= oldFirst && reverse <= oldEnd))
-                return false;
-            var start = old[oldFirst - 1];
-            var end = sample.Anchor;
-            double x = (double)end.x - start.x, z = (double)end.z - start.z;
-            double length = Math.Sqrt(x * x + z * z);
-            if (!(length > 0d)) return false;
-            var from = current[currentFirst - 1];
-            var to = centre;
-            double u = Project(from), v = Project(to);
-            var fromError = PlanarRoundingError(from, start, end, u / length, x, z) / length;
-            var toError = PlanarRoundingError(to, start, end, v / length, x, z) / length;
-            return Math.Min(length, v) > Math.Max(0d, u) && v > u &&
-                Math.Abs(Across(from)) <= 1e-5d + fromError && Math.Abs(Across(to)) <= 1e-5d + toError &&
-                Math.Abs(Across(to) - Across(from)) <= 1e-5d * (v - u) + fromError + toError;
-
-            double Project(Vector3 point) => (((double)point.x - start.x) * x + ((double)point.z - start.z) * z) / length;
-            double Across(Vector3 point) => (((double)point.x - start.x) * z - ((double)point.z - start.z) * x) / length;
+            var oldStart = old[oldFirst - 1];
+            var currentStart = current[currentFirst - 1];
+            if (!SharesRepresentedLine(oldStart, sample.Anchor, currentStart, centre)) return false;
+            var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor, currentEnd, centre,
+                (from, to) => SharesRepresentedLine(oldStart, sample.Anchor, from, to));
+            var reverse = EstablishedSourceLeg(current, currentEnd, old, centre, oldEnd, sample.Anchor,
+                (from, to) => SharesRepresentedLine(currentStart, centre, from, to));
+            return forward >= currentFirst && forward <= currentEnd || reverse >= oldFirst && reverse <= oldEnd;
         }
 
         // Coalesce only a continuous run of same-direction planar
@@ -707,9 +711,7 @@ namespace KingmakerMountedCombat.Integration
                     double x = (double)end.x - previous.x, z = (double)end.z - previous.z;
                     var lengthSquared = x * x + z * z;
                     var along = dx * x + dz * z;
-                    if (!(along > 0d && along < lengthSquared) ||
-                        Math.Abs(dx * z - dz * x) > 1e-5d * along +
-                            PlanarRoundingError(at, previous, end, along / lengthSquared, x, z))
+                    if (!(along > 0d && along < lengthSquared) || !OnRepresentedLine(at, previous, end))
                         break;
                 }
                 at = previous;
@@ -718,16 +720,49 @@ namespace KingmakerMountedCombat.Integration
             return last;
         }
 
-        // Bound the transverse effect of representing an interpolated point
-        // and its two endpoints in single precision. Scaling by each axis's
-        // world coordinate covers normal round-to-nearest error without
-        // treating a fixed angular difference as a rounded subdivision.
-        private static double PlanarRoundingError(Vector3 point, Vector3 from, Vector3 to, double t, double dx, double dz)
+        private static bool SharesRepresentedLine(Vector3 start, Vector3 end, Vector3 from, Vector3 to)
         {
-            const double unitRoundoff = 1d / 16777216d;
-            double Axis(double p, double a, double b) => unitRoundoff *
-                (Math.Abs(p) + Math.Abs(1d - t) * Math.Abs(a) + Math.Abs(t) * Math.Abs(b)) + float.Epsilon;
-            return Math.Abs(dz) * Axis(point.x, from.x, to.x) + Math.Abs(dx) * Axis(point.z, from.z, to.z);
+            if (GeometryUtils.SqrMechanicsDistance(start, end) < GeometryUtils.SqrMechanicsDistance(from, to))
+            {
+                var longerStart = from;
+                var longerEnd = to;
+                from = start;
+                to = end;
+                start = longerStart;
+                end = longerEnd;
+            }
+            double x = (double)end.x - start.x, z = (double)end.z - start.z;
+            var lengthSquared = x * x + z * z;
+            double u = ((double)from.x - start.x) * x + ((double)from.z - start.z) * z;
+            double v = ((double)to.x - start.x) * x + ((double)to.z - start.z) * z;
+            return v > u && Math.Min(lengthSquared, v) > Math.Max(0d, u) &&
+                OnRepresentedLine(from, start, end) && OnRepresentedLine(to, start, end);
+        }
+
+        // The two represented axis values must be compatible with the same
+        // line parameter. A constant coordinate stays exactly constant,
+        // including on a far-translated line.
+        private static bool OnRepresentedLine(Vector3 point, Vector3 start, Vector3 end)
+        {
+            double low = double.NegativeInfinity, high = double.PositiveInfinity;
+            return MatchAxis(point.x, start.x, end.x) && MatchAxis(point.z, start.z, end.z);
+
+            bool MatchAxis(float value, float from, float to)
+            {
+                if (from == to) return value == from;
+                if (float.IsNaN(value) || float.IsInfinity(value)) return false;
+                var bits = BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
+                var below = value == 0f ? -float.Epsilon :
+                    BitConverter.ToSingle(BitConverter.GetBytes(bits + (value < 0f ? 1 : -1)), 0);
+                var above = value == 0f ? float.Epsilon :
+                    BitConverter.ToSingle(BitConverter.GetBytes(bits + (value < 0f ? -1 : 1)), 0);
+                var delta = (double)to - from;
+                var t0 = ((double)value + below - 2d * from) / (2d * delta);
+                var t1 = ((double)value + above - 2d * from) / (2d * delta);
+                low = Math.Max(low, Math.Min(t0, t1));
+                high = Math.Min(high, Math.Max(t0, t1));
+                return low <= high;
+            }
         }
 
         private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
@@ -1728,6 +1763,20 @@ namespace KingmakerMountedCombat.Integration
 
         // The native mover passes a path point once it is this close to it (the harness mover's rule as well).
         internal const float WaypointPassedMetres = 0.001f;
+
+        internal static IEnumerable<Approach> CurrentReplacementGoals(UnitEntityData rider, UnitEntityData mount,
+            UnitEntityData target, PlanIdentity plan)
+        {
+            var probe = new MountedPairSingleAttack(target, rider, mount, true, false);
+            probe.Init(rider);
+            if (!plan.Matches(PlanIdentity.Of(probe))) yield break;
+            var targetPosition = target.Position;
+            yield return new Approach { Plan = plan, FreshQueryOnly = true, QueryTarget = targetPosition };
+            var admits = GroundedRouteAdmission(mount, probe);
+            foreach (var goal in LateralCandidates(mount.Position, targetPosition, probe.PairApproachRadius, admits, null))
+                yield return new Approach { Plan = plan, Lateral = true, QueryDestination = goal,
+                    FreshQueryOnly = true, QueryTarget = targetPosition };
+        }
 
         private static IEnumerable<Vector3> LateralCandidates(Vector3 mount, Vector3 target, float pairRadius,
             Func<Vector3, Vector3, Vector3, bool> admits, Vector3? reserved)
