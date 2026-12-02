@@ -2390,8 +2390,8 @@ The earlier closed sight controls now wait through the allowed replacement seque
   the same direction share the occurrence for this check. The required disc
   still needs positive overlap and the existing ordered mapping must identify
   the occurrence. Current heading and placement are evaluated at the retained
-  sample. A subdivided overlapping disc remains blind at the retained side eye
-  near X=0.9810102. Clearing that eye permits the approach. The independent
+  sample. The subdivided overlapping disc remains blind at the retained side eye
+  at X/Z 0.906903/0.000432914123. Clearing that eye permits the approach. The independent
   angled crossing remains available.
 - R45-F2. When a returning prefix ends inside minimum start proximity and its
   one remaining outward waypoint would otherwise become the terminal, keep a
@@ -2421,3 +2421,48 @@ delivery and cursor/cache, movement, and refusal and strike outcomes where
 relevant. Owner amendments 1 and 2, independent step limits, pre-debit
 entitlement and ownership, and the scope of offline evidence remain in force.
 [Round 46 matched connected evidence](PR-2-round46-connected-evidence.md)
+
+
+## 45. Round 47 travelled arrival evidence and moved-target recovery
+
+- R45-F1. Directed-run coalescing accounts for the coordinate-dependent
+  rounding of represented vertices and requires the middle vertex to advance
+  along the chord. The disparate heading on a genuine crossing still keeps
+  its side sample independent. At X=10 the represented midpoint is
+  X/Z 10.003/0.004. The side point lies 0.0208545271 m from the smaller
+  centre. The covered control recorded the larger and smaller heading eyes,
+  four side checks, zero debit and no attack. The clear control struck once.
+- R46-F1. Forward and reverse occurrence searches for a disc sample end at
+  each selected centre. A loop already travelled can still make a visit
+  ambiguous. Adding the untravelled return near X=1.006 left both delivered
+  prefixes and the covered refusal unchanged. Clearing the eye allowed the
+  ordinary strike. Route and settlement samples keep their existing
+  occurrence and placement checks.
+- R46-F2. After the target moves, the direct destination can request one
+  fresh bounded qualification even when both original direct responses were
+  Partial. It enters the queue without a prior carrier or sample geometry.
+  At X=1.36 the Complete response issued its own carrier and struck once.
+  The current Partial response kept prior input and spent nothing.
+- R46-F3. Refusal history associates the carrier with the target observed
+  during the refused debit. The qualification target still identifies
+  whether current querying is required. A retained sibling may be ranked by
+  its current preview and then must pass its own Complete requalification
+  and delivery. At targets X=1.168 and X=1.176, the connected test refused the
+  0.195 m stop without spending and delivered the 0.148125 m sibling with
+  five attempts left. That delivery spent 0.0164583325 seconds and one
+  Standard on the named target. The closed control retained prior input and
+  spent zero. The reviewed baseline redelivered 0.195 m after its refusal
+  and struck after that replacement restarted.
+- R46-F4 and R46-F5 are optional. A reserved flank can be queried before
+  fallback ring sight checks. Continued enumeration preserves the actual
+  tier credit, as exercised by the current crowded-tier controls. Live
+  frame time and admission call counts are unmeasured. The preceding
+  section now names the exact disc-side eye from the round-46 gate.
+
+The four blocking findings have matched connected evidence. Both runs used
+the same fixture and reader. The reviewed source passed 853 assertions with
+five distinguishing failures. The correction passed all 858. The checks are
+offline. Owner amendments, independent delivery, the existing query and
+redelivery limits, both step limits and the pre-debit ownership checks remain
+in force.
+[Round 47 matched connected evidence](PR-2-round47-connected-evidence.md)
