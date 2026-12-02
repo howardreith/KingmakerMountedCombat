@@ -2430,8 +2430,9 @@ entitlement and ownership, and the scope of offline evidence remain in force.
   along the chord. The disparate heading on a genuine crossing still keeps
   its side sample independent. At X=10 the represented midpoint is
   X/Z 10.003/0.004. The side point lies 0.0208545271 m from the smaller
-  centre. The covered control recorded the larger and smaller heading eyes,
-  four side checks, zero debit and no attack. The clear control struck once.
+  centre. The fixture calculated both heading-specific eye coordinates. It
+  counted four aggregate hits near either coordinate, with zero debit and no
+  attack under cover. The clear control struck once.
 - R46-F1. Forward and reverse occurrence searches for a disc sample end at
   each selected centre. A loop already travelled can still make a visit
   ambiguous. Adding the untravelled return near X=1.006 left both delivered
@@ -2466,3 +2467,50 @@ offline. Owner amendments, independent delivery, the existing query and
 redelivery limits, both step limits and the pre-debit ownership checks remain
 in force.
 [Round 47 matched connected evidence](PR-2-round47-connected-evidence.md)
+
+
+## 46. Round 48 directed arrival occurrences and live issuance
+
+- R47-F1. Occurrence lookup considers travelled legs that share positive
+  directed length on the final run. A nearby earlier diagonal cannot count
+  merely because its projection lies within the established-point tolerance.
+  Genuine repeated supported visits still use the existing ambiguity checks.
+  Inserting the midpoint on the incoming diagonal leaves the selected final
+  leg and required disc-side check intact. Both covered controls refused
+  without debit. The midpoint clear control struck once.
+- R47-F2. Shared-line support now requires the represented X and Z values to
+  admit a common line parameter. A constant coordinate must match exactly.
+  Positive directed overlap is also required. The independent shallow route
+  starts its final leg at X=500.00006103515625, outside the constant X=500
+  support. After independent delivery at X=500, Z=0.005, it recorded zero
+  inherited side-eye checks and spent one Standard. The covered oblique
+  rounded-subdivision and 45-degree independence controls remain exercised.
+- R47-F3. A queued choice retains the outgoing qualification target so the
+  wrapper can check it against the live target upon issuance. A current
+  direct fallback comes first after the failed issued choice. Saved goals and
+  the current ring then share the unused attempts. Each new query must
+  qualify Complete independently. The fixture moves the target during the
+  action stage after the refused debit and before the actor passes, with
+  prior input and spending observed there. At X=1.36 the direct variant
+  needed two replacement queries, and the current-ring Complete variant
+  needed three, reaching the flank near X=-1.44. Each struck once. The
+  all-Partial control used six queries, kept prior input and spent zero.
+- R47-F4. Exact stopping-choice and refusal identity compare the represented
+  source through the selected occurrence, plus terminal status, selected arc,
+  carrier geometry and radius. A changed suffix does not reinstate the
+  refused 0.195 m stop. This exact match is separate from the existing
+  toleranced projection onto a freshly validated endpoint. With a 0.12 m
+  raw shift and a source suffix change from 0.4/0.6 to 0.4/0.5/0.6, the
+  0.148125 m sibling delivered and spent one 1/75 s window and one Standard.
+  The closed counterpart spent zero. Both old arrived and blind-projection
+  controls remain exercised.
+- R47-F5 is optional. The prior section now attributes the two oblique side
+  eyes to geometry and the count to aggregate observations within the
+  fixture's matching tolerance.
+
+The exact reviewed baseline passed 861 assertions with six distinguishing
+failures. The corrected source passed all 867 with the same fixture and
+reader. Independent delivery, current admission, both movement step balances
+and prior-input preservation retain the existing owner-amended contract.
+These are offline results.
+[Round 48 matched connected evidence](PR-2-round48-connected-evidence.md)
