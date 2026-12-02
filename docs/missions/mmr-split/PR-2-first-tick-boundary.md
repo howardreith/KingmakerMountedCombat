@@ -2514,3 +2514,57 @@ reader. Independent delivery, current admission, both movement step balances
 and prior-input preservation retain the existing owner-amended contract.
 These are offline results.
 [Round 48 matched connected evidence](PR-2-round48-connected-evidence.md)
+
+
+## 47. Round 49 native occurrence, float interpolation and pending goals
+
+- R48-F1. The disc check establishes common support on the ordered native
+  source before comparing positive travelled length. It no longer fits a
+  line through two separately rounded carrier endpoints. The exact 0.150
+  and 0.125 m stops on the unchanged diagonal produced occurrence 1/1.
+  The covered production arrival check rejected both with one recheck of
+  the shorter eye. Clearing cover proved both routes. The companion full
+  click control used a nearby discovered smaller option. The explicit
+  Unity Lerp midpoint separately delivered the 0.025 m shorter carrier,
+  which spent zero under cover. The clear connected control struck once.
+- R47-F2. Rounded subdivisions must be obtainable at one represented
+  Unity Lerp parameter. Finite monotone parameter searches use the actual
+  single-precision multiply and add, including ties. The distinct X=Z
+  crossing at X=500 produced no inherited side-eye check and struck once.
+  The earlier translated constant-X crossing remains exercised.
+- R48-F2. A positive mapping to a different travelled visit excludes the
+  disc sample even if the reverse lookup identifies an earlier point on
+  the same line. The exact production arrival check proved the later
+  route at occurrence 5 with zero inherited eye checks, after occurrence
+  2 rejected its own disc. The same-visit 2/2 counterpart rechecked the
+  point and rejected. This exact pair exercises the route verdict at the
+  pre-debit boundary. The exploratory full click path used a lawful
+  earlier carrier. It does not establish a debit on the specified later
+  carrier.
+- R47-F3. Both replacement queue callers capture the outgoing target.
+  Eligibility for untried live goals and the existing query history survive
+  a provisional Complete delivery. Each normal requery reduces the same
+  allowance. The initial and detour deliveries in the three-carrier control
+  spent zero. The live flank then struck once. The separate displaced
+  endpoint queue began from a flank, with no retained direct route. Its
+  saved endpoint returned Partial, the current direct query returned
+  Complete, and its own delivery spent 0.0111111067 seconds and one
+  Standard. The all-Partial case used six queries and spent zero.
+- R47-F4. If the unused part of the active source leg changes, the new
+  native response must reconstruct the same represented stopping point on
+  the same ordered occurrence. Old and new terminal status must still
+  agree for exact refusal identity. Adding X=0.20 after both stops
+  preserved the 0.148125 m sibling as the immediate next delivery, with
+  one 1/75 s debit and one Standard. Cover closed after it was queued in
+  the refusal control, which used the same delivery and spent zero.
+- R48-F3 is optional. The moving-flank control counts its requery after
+  the first observed deciding tick and now reports the single observed
+  Complete requery at X=1.168.
+
+The same final fixture and reader produced 873 passes with eight
+distinguishing failures on the reviewed source and 881 passes on the
+correction. Both owner amendments, strict measured grants, independent
+delivery checks, both step limits and one-time ownership transfer remain in
+force. Offline movement fixtures and the exact arrival checks do not
+establish live gameplay. The earlier exploratory runs are retained.
+[Round 49 matched connected evidence](PR-2-round49-connected-evidence.md)
