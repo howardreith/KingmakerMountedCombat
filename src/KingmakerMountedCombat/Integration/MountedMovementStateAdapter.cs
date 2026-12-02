@@ -375,8 +375,9 @@ namespace KingmakerMountedCombat.Integration
             var agent = mount.View.AgentASP;
             var forced = (bool)ForceModeField.GetValue(agent);
             var nearEnd = agent.NearTheEnd && !gatedTick;
+            var heldTerminal = MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path);
             if (!gatedTick && !forced && !allocation.Movement.AutoStopPending && deltaTime > 0f &&
-                MountedCarrierApproachLedger.ConstraintOfDelivery(agent, agent.Path) is PairedAttackClickProbe.QualifiedTerminal terminal)
+                heldTerminal is PairedAttackClickProbe.QualifiedTerminal terminal)
             {
                 var remaining = allocation.Movement.Remaining(physicalSpeed, nominalUsed, TurnController.MetersOfFiveFootStep,
                     used, standardUsed, mount.IsMoveActionRestricted(), stepMode, inputTurn.EnabledSingleActionMove);
@@ -408,7 +409,12 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R13-F3 (round 17), R18-F2 (round 19): the positive tick moved the mount along the agent's current path; it is credited only to
             // the carrier whose own delivered request that path is (MountedCarrierApproachLedger), never to the Move-slot occupant, so a
             // predecessor's path moving the mount credits no new carrier. Issuance and delivery are recorded where native issues and delivers.
-            if (deltaTime > 0f) MountedCarrierApproachLedger.RecordMovement(agent, agent.Path);
+            if (deltaTime > 0f)
+            {
+                MountedCarrierApproachLedger.RecordMovement(agent, agent.Path);
+                if (heldTerminal is PairedAttackClickProbe.QualifiedTerminal qualified)
+                    qualified.RecordSourceWindow(agent, mount.Position, deltaTime, physicalSpeed, steering);
+            }
             allocation.MoveUsed = allocation.Prepared ? cooldown.MoveAction : allocation.MoveUsed + debit;
             // Before Prepare only the new debit belongs to this allocation; an
             // old native Standard is not converted into a guessed fresh action.

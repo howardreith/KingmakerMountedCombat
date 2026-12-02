@@ -2044,7 +2044,11 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
             if (!PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, route.RouteMetres, physicalGrant))
-                return "route-beyond-current-grant(routeMetres=" + route.RouteMetres.ToString("R") + ";grant=" + physicalGrant.ToString("R") + ")";
+            {
+                var failure = "route-beyond-current-grant(routeMetres=" + route.RouteMetres.ToString("R") +
+                    ";grant=" + physicalGrant.ToString("R") + ")";
+                return stepCanRetry && TryAlternative(failure) ? FirstTickAwaitingAlternative : failure;
+            }
             // Round 16: the executable current tick must move (a step whose every positive duration would complete the path beyond its physical
             // remainder executes nothing); a moving order is never committed on a zero tick.
             if (!(allowedTick > 0f))
@@ -2452,7 +2456,7 @@ namespace KingmakerMountedCombat.Integration
                     qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
                 }
                 LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
-                    ";failedQueries=" + failedQueries + ";arrivedChoices=" + arrivedChoices + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
+                    ";failedQueries=" + failedQueries + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
                     ";selectedSegment=" + selected.SourceSegment + ";selectedArc=" + selected.DestinationMetres.ToString("R") +
                     ";selectedCentre=" + Coordinates(selected.Route[selected.Route.Count - 1]) +
                     ";reissuedSegment=" + qualified?.SourceSegment + ";reissuedArc=" + qualified?.DestinationMetres.ToString("R") +
@@ -2471,7 +2475,7 @@ namespace KingmakerMountedCombat.Integration
             if (probe.AdmissibleNow)
             {
                 LastRouteRevalidation = "proven=True;in-range;" + LastRoutePlans;
-                return new PairedAttackClickProbe.Approach { Route = new List<Vector3> { mount.Position, mount.Position }, ArrivalRadius = PairedAttackClickProbe.ArrivalRadii[0], Plan = probe.Plan };
+                return new PairedAttackClickProbe.Approach { Route = new List<Vector3> { mount.Position, mount.Position }, ArrivalRadius = PairedAttackClickProbe.ArrivalRadii[0], Plan = probe.Plan, InPlace = true };
             }
             // PR #70 R6-F4 (round 7): in the first-tick state the grant is only the route-search ceiling; the route it proves is executable only
             // through the first-tick decision of the carrier made from it (Approach.FirstTick -> BindFirstTickCarrier), never as a grant.
