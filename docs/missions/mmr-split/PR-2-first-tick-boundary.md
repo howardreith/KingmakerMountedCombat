@@ -2381,3 +2381,43 @@ Both issuance paths use the same bounded selection. Directed final-leg overlap i
 The replacement rank remains provisional. A cancelled stopping choice cannot authorize movement or award an extra query slot. A query-only candidate earns one refresh per native goal, current transform origin, grant and mode within the existing six-redelivery limit. Its failed geometry stays refused for that query destination. Complete qualification and actual replacement delivery precede any spending. Prior paid ordinary movement retains its existing native termination behavior when later sight changes.
 
 The earlier closed sight controls now wait through the allowed replacement sequence. They still require prior input preservation, no native spending or strike, and release of the carrier and its first-tick gate. The offline matched evidence covers the two step responses with the same input source. The loader, live spending, visuals, saves and rollback remain owner playtest observations.
+
+
+## 44. Round 46 ordered overlap and current query context
+
+- R45-F1. Retained arrival evidence follows the ordered, directed leg. When a
+  current or established leg has been subdivided, contiguous collinear edges in
+  the same direction share the occurrence for this check. The required disc
+  still needs positive overlap and the existing ordered mapping must identify
+  the occurrence. Current heading and placement are evaluated at the retained
+  sample. A subdivided overlapping disc remains blind at the retained side eye
+  near X=0.9810102. Clearing that eye permits the approach. The independent
+  angled crossing remains available.
+- R45-F2. When a returning prefix ends inside minimum start proximity and its
+  one remaining outward waypoint would otherwise become the terminal, keep a
+  bounded positive part of the following source segment. The point uses half
+  of the smaller of the available along-segment cost and remaining clearance
+  before minimum proximity. Delivery preserves the interior waypoint and uses
+  measured path cost. The unsplit route now delivers via X=0.114 to
+  X=0.0585625023. Split and unsplit controls both reach the open outward stop.
+  The closed slit refuses in both controls.
+- R45-F3 and R45-F5. Query eligibility now includes the live target pose for the
+  outgoing and retained choices, along with origin, grant and restriction.
+  Fixed flank goals can receive fresh qualification when the target moves.
+  Retained direct choices use the current target for the native query. Existing
+  refusal and query history remains scoped to the tested facts. A fresh
+  Complete query has to produce its own qualified carrier and native delivery
+  before movement. Closed openings and Partial queries still refuse.
+- R45-F4. Initial revalidation charges an already selected flank to the tier it
+  occupies under current sight. The remaining slots use the existing three
+  sampled and three unsampled query bounds. A selected unsampled flank can
+  coexist with the third visible flank. Complete permits one lawful strike
+  upon its own delivery and the Partial counterpart spends nothing.
+
+The matched connected runs use a shared fixture and reader. The exact reviewed
+round-45 source passed 839 assertions with ten distinguishing failures. The
+correction passed all 849. The linked observations include query origins,
+delivery and cursor/cache, movement, and refusal and strike outcomes where
+relevant. Owner amendments 1 and 2, independent step limits, pre-debit
+entitlement and ownership, and the scope of offline evidence remain in force.
+[Round 46 matched connected evidence](PR-2-round46-connected-evidence.md)
