@@ -104,7 +104,7 @@ namespace KingmakerMountedCombat.Integration
             public float DestinationMetres = float.NaN;
             public int SourceSegment;
             public List<ArrivalSample> RequiredArrivalSamples;
-            public List<Approach> RefusedCarriers;
+            public List<(Approach Carrier, Vector3 Target)> RefusedCarriers;
             public bool ReissueAtSelectedEndpoint;
             public bool InPlace;
             public bool ReplacedArrivedProjection;
@@ -427,12 +427,12 @@ namespace KingmakerMountedCombat.Integration
         private static Vector3 RequeryPoint(Approach choice, Vector3 target) =>
             choice.ReissueAtSelectedEndpoint ? choice.Route[choice.Route.Count - 1] : choice.Lateral ? choice.QueryDestination : target;
 
-        internal static bool WasRefused(Approach candidate, IList<Approach> refused, Vector3 target)
+        internal static bool WasRefused(Approach candidate, IList<(Approach Carrier, Vector3 Target)> refused, Vector3 target)
         {
             if (refused == null) return false;
             foreach (var old in refused)
-                if (SameRequery(old, candidate, target) && old.QueryDestination.Equals(candidate.QueryDestination) &&
-                    old.QueryTarget.Equals(candidate.QueryTarget) && SameStoppingChoice(old, candidate))
+                if (old.Target.Equals(target) && SameRequery(old.Carrier, candidate, target) &&
+                    SameStoppingChoice(old.Carrier, candidate))
                     return true;
             return false;
         }
@@ -469,7 +469,7 @@ namespace KingmakerMountedCombat.Integration
             var plan = PlanIdentity.Of(probe);
             if (!plan.Matches(previous.Plan)) return null;
             failure = RequeryFailure.Choice;
-            var selected = previous.Route[previous.Route.Count - 1];
+            var selected = previous.Route == null ? (Vector3?)null : previous.Route[previous.Route.Count - 1];
             var specificGoal = previous.Lateral || previous.ReissueAtSelectedEndpoint;
             var destination = RequeryPoint(previous, target.Position);
             var queryOrigin = agent.transform.position;
@@ -507,8 +507,8 @@ namespace KingmakerMountedCombat.Integration
             var live = GroundedRouteAdmission(mount, probe, mount.Position);
             var discovery = RouteAdmission(geometry, nav, restricted ? live : nav);
             var fresh = new List<Result>();
-            var occurrence = EstablishedSourceLeg(previous, geometry, selected);
-            Vector3? established = occurrence > 0 ? (Vector3?)selected : null;
+            var occurrence = selected.HasValue ? EstablishedSourceLeg(previous, geometry, selected.Value) : 0;
+            var established = occurrence > 0 ? selected : null;
             if (TryApproach(geometry, points[0], grant, discovery, restricted ? null : settles,
                 established, primary, out _, fresh, occurrence))
                 fresh.Insert(0, primary);
@@ -543,6 +543,8 @@ namespace KingmakerMountedCombat.Integration
 
             Approach Project(Approach saved, out bool arrived)
             {
+                arrived = false;
+                if (saved.Route == null) return null; // A query-only goal has no established stop to project.
                 var projected = ProjectStop(saved, geometry, points[0], mount.Position, grant, ceiling, primary,
                     !ReferenceEquals(saved, previous), out arrived);
                 if (projected != null) projected.ExactStopOnly = saved.Provisional;
@@ -619,7 +621,8 @@ namespace KingmakerMountedCombat.Integration
         private static int EstablishedSourceLeg(Approach previous, IList<Vector3> source, Vector3 point) =>
             EstablishedSourceLeg(previous.NativeRoute, previous.SourceSegment, source, point);
 
-        private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point)
+        private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point,
+            int lastSegment = int.MaxValue, Vector3? stop = null)
         {
             if (index < 1 || index >= old.Count) return 0;
             var original = old[index] - old[index - 1];
@@ -627,12 +630,13 @@ namespace KingmakerMountedCombat.Integration
             var matchedAtPriorHeight = 0;
             var ambiguous = false;
             var ambiguousAtPriorHeight = false;
-            for (var i = 1; i < source.Count; i++)
+            for (var i = 1; i < source.Count && i <= lastSegment; i++)
             {
                 var start = source[i - 1];
-                var chord = source[i] - start;
+                var end = i == lastSegment && stop.HasValue ? stop.Value : source[i];
+                var chord = end - start;
                 if (!(chord.x * original.x + chord.z * original.z > 0f)) continue;
-                foreach (var t in OnSegment(point, start, source[i]))
+                foreach (var t in OnSegment(point, start, end))
                 {
                     if (i == index && SameSourcePrefix(old, source, i)) return i;
                     ambiguous |= matched != 0;
@@ -657,23 +661,28 @@ namespace KingmakerMountedCombat.Integration
             var old = sample.Source;
             var oldEnd = sample.Segment;
             if (oldEnd < 1 || oldEnd >= old.Count || currentEnd < 1 || currentEnd >= current.Count) return false;
-            var oldFirst = DirectedRunFirst(old, oldEnd);
-            var currentFirst = DirectedRunFirst(current, currentEnd);
-            var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor);
-            var reverse = EstablishedSourceLeg(current, currentEnd, old, centre);
+            // Only the prefixes through the selected arrival centres can
+            // identify the observed occurrence. An unused return cannot
+            // make a travelled visit ambiguous.
+            var oldFirst = DirectedRunFirst(old, oldEnd, sample.Anchor);
+            var currentFirst = DirectedRunFirst(current, currentEnd, centre);
+            var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor, currentEnd, centre);
+            var reverse = EstablishedSourceLeg(current, currentEnd, old, centre, oldEnd, sample.Anchor);
             if (!(forward >= currentFirst && forward <= currentEnd) && !(reverse >= oldFirst && reverse <= oldEnd))
                 return false;
             var start = old[oldFirst - 1];
-            var end = old[oldEnd];
+            var end = sample.Anchor;
             double x = (double)end.x - start.x, z = (double)end.z - start.z;
             double length = Math.Sqrt(x * x + z * z);
             if (!(length > 0d)) return false;
             var from = current[currentFirst - 1];
-            var to = current[currentEnd];
+            var to = centre;
             double u = Project(from), v = Project(to);
+            var fromError = PlanarRoundingError(from, start, end, u / length, x, z) / length;
+            var toError = PlanarRoundingError(to, start, end, v / length, x, z) / length;
             return Math.Min(length, v) > Math.Max(0d, u) && v > u &&
-                Math.Abs(Across(from)) <= 1e-5d && Math.Abs(Across(to)) <= 1e-5d &&
-                Math.Abs(Across(to) - Across(from)) <= 1e-5d * (v - u);
+                Math.Abs(Across(from)) <= 1e-5d + fromError && Math.Abs(Across(to)) <= 1e-5d + toError &&
+                Math.Abs(Across(to) - Across(from)) <= 1e-5d * (v - u) + fromError + toError;
 
             double Project(Vector3 point) => (((double)point.x - start.x) * x + ((double)point.z - start.z) * z) / length;
             double Across(Vector3 point) => (((double)point.x - start.x) * z - ((double)point.z - start.z) * x) / length;
@@ -681,26 +690,44 @@ namespace KingmakerMountedCombat.Integration
 
         // Coalesce only a continuous run of same-direction planar
         // subdivisions. A reversal or a different visit ends the run.
-        private static int DirectedRunFirst(IList<Vector3> route, int last)
+        private static int DirectedRunFirst(IList<Vector3> route, int last, Vector3 end)
         {
-            var end = route[last];
             var at = route[last - 1];
-            double x = (double)end.x - at.x, z = (double)end.z - at.z;
-            var length = Math.Sqrt(x * x + z * z);
-            if (!(length > 0d)) return last;
+            if (GeometryUtils.MechanicsDistance(at, end) == 0f) return last;
             while (last > 1)
             {
                 var previous = route[last - 2];
-                var dx = (double)at.x - previous.x;
-                var dz = (double)at.z - previous.z;
-                var travelled = (dx * x + dz * z) / length;
-                if ((dx != 0d || dz != 0d) ? !(travelled > 0d) ||
-                    Math.Abs(dx * z - dz * x) / length > 1e-5d * travelled : previous.y != at.y)
-                    break;
+                double dx = (double)at.x - previous.x, dz = (double)at.z - previous.z;
+                if (dx == 0d && dz == 0d)
+                {
+                    if (at.y != previous.y) break;
+                }
+                else
+                {
+                    double x = (double)end.x - previous.x, z = (double)end.z - previous.z;
+                    var lengthSquared = x * x + z * z;
+                    var along = dx * x + dz * z;
+                    if (!(along > 0d && along < lengthSquared) ||
+                        Math.Abs(dx * z - dz * x) > 1e-5d * along +
+                            PlanarRoundingError(at, previous, end, along / lengthSquared, x, z))
+                        break;
+                }
                 at = previous;
                 last--;
             }
             return last;
+        }
+
+        // Bound the transverse effect of representing an interpolated point
+        // and its two endpoints in single precision. Scaling by each axis's
+        // world coordinate covers normal round-to-nearest error without
+        // treating a fixed angular difference as a rounded subdivision.
+        private static double PlanarRoundingError(Vector3 point, Vector3 from, Vector3 to, double t, double dx, double dz)
+        {
+            const double unitRoundoff = 1d / 16777216d;
+            double Axis(double p, double a, double b) => unitRoundoff *
+                (Math.Abs(p) + Math.Abs(1d - t) * Math.Abs(a) + Math.Abs(t) * Math.Abs(b)) + float.Epsilon;
+            return Math.Abs(dz) * Axis(point.x, from.x, to.x) + Math.Abs(dx) * Axis(point.z, from.z, to.z);
         }
 
         private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
@@ -1705,6 +1732,7 @@ namespace KingmakerMountedCombat.Integration
         private static IEnumerable<Vector3> LateralCandidates(Vector3 mount, Vector3 target, float pairRadius,
             Func<Vector3, Vector3, Vector3, bool> admits, Vector3? reserved)
         {
+            if (reserved.HasValue) yield return reserved.Value;
             var ring = pairRadius - LateralInsetMetres;
             if (!(ring > 0f)) yield break;
             var sampled = new List<KeyValuePair<float, Vector3>>();
@@ -1721,7 +1749,6 @@ namespace KingmakerMountedCombat.Integration
             bool reservedSampled = reserved.HasValue && HasSight(reserved.Value);
             int sampledCredit = reservedSampled ? 1 : 0;
             int unsampledCredit = reserved.HasValue && !reservedSampled ? 1 : 0;
-            if (reserved.HasValue) yield return reserved.Value;
             int s = 0, u = 0;
             while (s < sampled.Count || u < unsampled.Count)
             {

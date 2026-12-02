@@ -2111,20 +2111,26 @@ namespace KingmakerMountedCombat.Integration
             var currentOrigin = mount.View.AgentASP.transform.position;
             var alternatives = current.Alternatives;
             var targetPosition = proposal.Target.Position;
+            var targetMoved = !current.QueryTarget.Equals(targetPosition);
             var outgoingQueryNeeded = !currentOrigin.Equals(current.QueryOrigin) ||
-                !current.QueryTarget.Equals(targetPosition) ||
+                targetMoved ||
                 !restricted && refusedArrivalSample.HasValue ||
                 !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, current.RouteMetres, grant);
             if (!outgoingQueryNeeded && (alternatives == null || alternatives.Count == 0)) return false;
             var refusedCarriers = current.RefusedCarriers == null
-                ? new List<PairedAttackClickProbe.Approach>() : new List<PairedAttackClickProbe.Approach>(current.RefusedCarriers);
-            refusedCarriers.Add(current);
+                ? new List<(PairedAttackClickProbe.Approach Carrier, Vector3 Target)>()
+                : new List<(PairedAttackClickProbe.Approach Carrier, Vector3 Target)>(current.RefusedCarriers);
+            refusedCarriers.Add((current, targetPosition));
             var requiredSamples = current.RequiredArrivalSamples == null ? new List<PairedAttackClickProbe.ArrivalSample>() :
                 new List<PairedAttackClickProbe.ArrivalSample>(current.RequiredArrivalSamples);
             RememberFailure(refusedArrivalSample);
             var viable = new List<KeyValuePair<int, PairedAttackClickProbe.Approach>>();
             if (outgoingQueryNeeded) AddFreshQuery(current);
             if (alternatives != null) PreviewAlternatives();
+            if (targetMoved && current.Lateral) AddFreshQuery(new PairedAttackClickProbe.Approach
+            {
+                Plan = current.Plan, FreshQueryOnly = true, QueryTarget = targetPosition
+            });
             if (viable.Count == 0) return false;
             viable.Sort((a, b) =>
             {
@@ -2166,8 +2172,7 @@ namespace KingmakerMountedCombat.Integration
                 var context = PairedAttackClickProbe.QueryContext(choice, targetPosition, currentOrigin, grant, restricted);
                 if (current.RefreshedQueries?.Contains(context) == true) return;
                 foreach (var item in viable)
-                    if (item.Key == 0 && item.Value.FreshQueryOnly &&
-                        PairedAttackClickProbe.SameRequery(item.Value, choice, targetPosition)) return;
+                    if (PairedAttackClickProbe.SameRequery(item.Value, choice, targetPosition)) return;
                 // The old carrier stays refused. This choice can only
                 // request a new response under the current context.
                 viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0,
@@ -2182,7 +2187,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var choice in alternatives)
                 {
                     if (!choice.Plan.Matches(proposal.Command.ClickPlan)) continue;
-                    if (choice.FreshQueryOnly || !choice.QueryTarget.Equals(targetPosition))
+                    if (choice.FreshQueryOnly)
                     {
                         AddFreshQuery(choice);
                         continue;
@@ -2250,6 +2255,7 @@ namespace KingmakerMountedCombat.Integration
                     // geometry. Give the retained goal a fresh bounded query
                     // behind choices supported by current movement evidence.
                     if (rank > 0 || displaced) viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(rank, choice));
+                    else if (!choice.QueryTarget.Equals(targetPosition)) AddFreshQuery(choice);
                 }
 
                 PairedAttackClickProbe.Result PreviewRoute(PairedAttackClickProbe.Approach choice, Vector2 cache) =>
@@ -2551,7 +2557,7 @@ namespace KingmakerMountedCombat.Integration
                 LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
                     ";failedQueries=" + failedQueries + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
                     ";selectedSegment=" + selected.SourceSegment + ";selectedArc=" + selected.DestinationMetres.ToString("R") +
-                    ";selectedCentre=" + Coordinates(selected.Route[selected.Route.Count - 1]) +
+                    ";selectedCentre=" + (selected.Route == null ? "<query-only>" : Coordinates(selected.Route[selected.Route.Count - 1])) +
                     ";reissuedSegment=" + qualified?.SourceSegment + ";reissuedArc=" + qualified?.DestinationMetres.ToString("R") +
                     ";reissuedCentre=" + (qualified == null ? "<none>" : Coordinates(qualified.Route[qualified.Route.Count - 1]));
                 string Coordinates(Vector3 point) => point.x.ToString("R") + "/" + point.y.ToString("R") + "/" + point.z.ToString("R");
