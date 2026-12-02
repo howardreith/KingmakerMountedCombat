@@ -2099,7 +2099,7 @@ namespace KingmakerMountedCombat.Integration
         // The commit of a provisional order: success is read from the actual accepted generation and owner, never from a routing result.
         // A failure before the new order owns its command and carrier restores the previous order exactly (CommitAcceptedProvisional).
         private bool QueueAlternative(FirstTickProposal proposal, PairedAttackClickProbe.Approach current, float grant, bool restricted,
-            bool requireStrike, float duration, float speed, Vector2 heading, MountedSteeringFacts steering, float stepTravelLeft, Vector3? refusedArrivalSample)
+            bool requireStrike, float duration, float speed, Vector2 heading, MountedSteeringFacts steering, float stepTravelLeft, PairedAttackClickProbe.ArrivalSample? refusedArrivalSample)
         {
             if (current?.Alternatives == null || current.RemainingRedeliveries <= 0 || !(duration > 0f) || !(grant > 0f) ||
                 !(stepTravelLeft >= PairedAttackClickProbe.StepMinimumDisplacementMetres)) return false;
@@ -2112,14 +2112,25 @@ namespace KingmakerMountedCombat.Integration
             var requiredSamples = current.RequiredArrivalSamples;
             if (refusedArrivalSample.HasValue)
             {
-                requiredSamples = requiredSamples == null ? new List<Vector3>() : new List<Vector3>(requiredSamples);
+                requiredSamples = requiredSamples == null ? new List<PairedAttackClickProbe.ArrivalSample>() :
+                    new List<PairedAttackClickProbe.ArrivalSample>(requiredSamples);
                 if (!requiredSamples.Contains(refusedArrivalSample.Value)) requiredSamples.Add(refusedArrivalSample.Value);
             }
             var viable = new List<KeyValuePair<int, PairedAttackClickProbe.Approach>>();
-            PreviewAlternatives(false);
-            if (viable.Count == 0) PreviewAlternatives(true);
+            PreviewAlternatives();
             if (viable.Count == 0) return false;
-            viable.Sort((a, b) => a.Key != b.Key ? b.Key.CompareTo(a.Key) : a.Value.RouteMetres.CompareTo(b.Value.RouteMetres));
+            viable.Sort((a, b) =>
+            {
+                if (a.Key != b.Key) return b.Key.CompareTo(a.Key);
+                if (a.Key == 0)
+                {
+                    var sameA = PairedAttackClickProbe.SameRequery(current, a.Value, proposal.Target.Position);
+                    var sameB = PairedAttackClickProbe.SameRequery(current, b.Value, proposal.Target.Position);
+                    if (sameA != sameB) return sameA.CompareTo(sameB);
+                }
+                if (a.Value.Provisional != b.Value.Provisional) return a.Value.Provisional.CompareTo(b.Value.Provisional);
+                return a.Value.RouteMetres.CompareTo(b.Value.RouteMetres);
+            });
             var selected = viable[0];
             var next = selected.Value;
             if (!proposal.Command.QueueApproach(proposal.CarrierMove, next)) return false;
@@ -2131,18 +2142,17 @@ namespace KingmakerMountedCombat.Integration
             next.RequiredArrivalSamples = requiredSamples;
             next.RefusedCarriers = refusedCarriers;
             next.RemainingRedeliveries = current.RemainingRedeliveries - 1;
-            proposal.GeometryDeferral = "replacement-preview=" + (selected.Key == 3 ? "ordinary-route" : selected.Key == 2 ? "observed-steering" : "restart-only") +
+            proposal.GeometryDeferral = "replacement-preview=" + (selected.Key == 3 ? "ordinary-route" : selected.Key == 2 ? "observed-steering" :
+                selected.Key == 1 ? "restart-only" : "needs-current-origin-query") +
                 ";retained=" + remaining.Count;
             return true;
 
-            void PreviewAlternatives(bool unresolvedTurning)
+            void PreviewAlternatives()
             {
                 foreach (var choice in alternatives)
                 {
-                    if (choice.UnresolvedTurning != unresolvedTurning || !choice.Plan.Matches(proposal.Command.ClickPlan) ||
-                        PairedAttackClickProbe.WasRefused(choice, refusedCarriers, proposal.Target.Position) ||
-                        PairedAttackClickProbe.SameCarrierGeometry(current.Route, choice.Route) &&
-                        (restricted || choice.ArrivalRadius == current.ArrivalRadius)) continue;
+                    if (!choice.Plan.Matches(proposal.Command.ClickPlan) ||
+                        PairedAttackClickProbe.WasRefused(choice, refusedCarriers, proposal.Target.Position)) continue;
                     var displaced = Kingmaker.Utility.GeometryUtils.MechanicsDistance(mount.Position, choice.NativeRoute[0]) > 0f;
                     if (!displaced && !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, choice.RouteMetres, grant)) continue;
                     var waypoint = choice.Route[1];
@@ -2153,19 +2163,23 @@ namespace KingmakerMountedCombat.Integration
                         var route = PairedAttackClickProbe.EvaluateRemainingRoute(rider, mount, proposal.Target, choice.Route, 1,
                             choice.ArrivalRadius, choice.NativeRoute, choice.DestinationMetres, cache, choice.CarrierStart, requiredSamples);
                         routeProven = PairedAttackClickAdmissionPolicy.RouteWithinGrant(route.RouteProven, route.RouteMetres, grant);
-                        if (!routeProven && !route.ArrivalNeedsExactStop) continue;
+                        if (!routeProven && !route.ArrivalNeedsExactStop)
+                        {
+                            if (displaced) viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, choice));
+                            continue;
+                        }
                     }
                     // The preview orders candidates. Displacement may require a new complete
                     // route even when the old geometry gives no proof. Only the freshly
                     // qualified carrier's observed delivery can commit or debit.
-                    var rank = routeProven && !requireStrike && !unresolvedTurning ? 3 : 0;
+                    var rank = routeProven && !requireStrike ? 3 : 0;
                     if (rank == 0)
                     {
                         var observed = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, choice.Route, 1, duration, speed,
                             heading, steering.CombatAngularSpeed, steering.AgentSpeed, PairedAttackClickProbe.RuleOf(steering), stepTravelLeft,
                             cache, choice);
                         if (PairedAttackClickAdmissionPolicy.RouteWithinGrant(observed.RouteProven, observed.RouteMetres, grant)) rank = 2;
-                        else if (!unresolvedTurning)
+                        else
                         {
                             var restart = PairedAttackClickProbe.EvaluateFirstTickNative(rider, mount, proposal.Target, choice.Route, 1, duration, speed,
                                 heading, steering.CombatAngularSpeed, steering.AgentSpeed, new PairedAttackClickProbe.NativeTickRule { DirectDirection = true },
@@ -2173,7 +2187,10 @@ namespace KingmakerMountedCombat.Integration
                             if (PairedAttackClickAdmissionPolicy.RouteWithinGrant(restart.RouteProven, restart.RouteMetres, grant)) rank = 1;
                         }
                     }
-                    if (rank > 0) viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(rank, choice));
+                    // Displacement may invalidate a preview of the saved
+                    // geometry. Give the retained goal a fresh bounded query
+                    // behind choices supported by current movement evidence.
+                    if (rank > 0 || displaced) viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(rank, choice));
                 }
             }
         }
