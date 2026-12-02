@@ -2110,7 +2110,10 @@ namespace KingmakerMountedCombat.Integration
             var mount = relationship.Mount;
             var currentOrigin = mount.View.AgentASP.transform.position;
             var alternatives = current.Alternatives;
+            var targetPosition = proposal.Target.Position;
             var outgoingQueryNeeded = !currentOrigin.Equals(current.QueryOrigin) ||
+                !current.Lateral && !current.ReissueAtSelectedEndpoint && !current.QueryDestination.Equals(targetPosition) ||
+                !restricted && refusedArrivalSample.HasValue ||
                 !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, current.RouteMetres, grant);
             if (!outgoingQueryNeeded && (alternatives == null || alternatives.Count == 0)) return false;
             var refusedCarriers = current.RefusedCarriers == null
@@ -2120,10 +2123,7 @@ namespace KingmakerMountedCombat.Integration
                 new List<PairedAttackClickProbe.ArrivalSample>(current.RequiredArrivalSamples);
             RememberFailure(refusedArrivalSample);
             var viable = new List<KeyValuePair<int, PairedAttackClickProbe.Approach>>();
-            if (outgoingQueryNeeded)
-                // The rejected carrier stays in the refusal history. This
-                // independent choice can only request a fresh native query.
-                viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, current.ForFreshQuery()));
+            if (outgoingQueryNeeded) AddFreshQuery(current);
             if (alternatives != null) PreviewAlternatives();
             if (viable.Count == 0) return false;
             viable.Sort((a, b) =>
@@ -2149,6 +2149,7 @@ namespace KingmakerMountedCombat.Integration
             next.Alternatives = remaining;
             next.RequiredArrivalSamples = requiredSamples;
             next.RefusedCarriers = refusedCarriers;
+            next.RefreshedQueries = current.RefreshedQueries ?? new HashSet<(bool, Vector3, Vector3, float, bool)>();
             next.RemainingRedeliveries = current.RemainingRedeliveries - 1;
             proposal.GeometryDeferral = "replacement-preview=" + (selected.Key == 3 ? "ordinary-route" : selected.Key == 2 ? "observed-steering" :
                 selected.Key == 1 ? "restart-only" : "needs-current-origin-query") +
@@ -2158,6 +2159,19 @@ namespace KingmakerMountedCombat.Integration
             void RememberFailure(PairedAttackClickProbe.ArrivalSample? sample)
             {
                 if (sample.HasValue && !requiredSamples.Contains(sample.Value)) requiredSamples.Add(sample.Value);
+            }
+
+            void AddFreshQuery(PairedAttackClickProbe.Approach choice)
+            {
+                var context = PairedAttackClickProbe.QueryContext(choice, targetPosition, currentOrigin, grant, restricted);
+                if (current.RefreshedQueries?.Contains(context) == true) return;
+                foreach (var item in viable)
+                    if (item.Key == 0 && item.Value.FreshQueryOnly &&
+                        PairedAttackClickProbe.SameRequery(item.Value, choice, targetPosition)) return;
+                // The old carrier stays refused. This choice can only
+                // request a new response under the current context.
+                viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0,
+                    choice.FreshQueryOnly ? choice : choice.ForFreshQuery()));
             }
 
             void PreviewAlternatives()
@@ -2170,7 +2184,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!choice.Plan.Matches(proposal.Command.ClickPlan)) continue;
                     if (choice.FreshQueryOnly)
                     {
-                        viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, choice));
+                        AddFreshQuery(choice);
                         continue;
                     }
                     if (PairedAttackClickProbe.WasRefused(choice, refusedCarriers, proposal.Target.Position)) continue;
@@ -2179,7 +2193,7 @@ namespace KingmakerMountedCombat.Integration
                     {
                         // The saved endpoint can be unaffordable while its
                         // query still contains a shorter legal prefix.
-                        viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, choice.ForFreshQuery()));
+                        AddFreshQuery(choice);
                         continue;
                     }
                     var waypoint = choice.Route[1];
@@ -2206,7 +2220,11 @@ namespace KingmakerMountedCombat.Integration
                         routeProven = PairedAttackClickAdmissionPolicy.RouteWithinGrant(route.RouteProven, route.RouteMetres, grant);
                         if (!routeProven && !route.ArrivalNeedsExactStop)
                         {
+                            // Sight belongs to the saved arrival region. A
+                            // blind endpoint cannot settle a fresh shorter
+                            // prefix of this native goal at the same origin.
                             if (displaced) viable.Add(new KeyValuePair<int, PairedAttackClickProbe.Approach>(0, choice));
+                            else AddFreshQuery(choice);
                             continue;
                         }
                     }
@@ -2526,6 +2544,7 @@ namespace KingmakerMountedCombat.Integration
                     selected.Alternatives = remaining;
                     selected.RequiredArrivalSamples = alternative.RequiredArrivalSamples;
                     selected.RefusedCarriers = alternative.RefusedCarriers;
+                    selected.RefreshedQueries = alternative.RefreshedQueries;
                     selected.RemainingRedeliveries = remainingAttempts;
                     qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
                 }

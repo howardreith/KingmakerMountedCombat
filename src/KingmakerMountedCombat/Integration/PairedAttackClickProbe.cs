@@ -109,6 +109,7 @@ namespace KingmakerMountedCombat.Integration
             public bool ReplacedArrivedProjection;
 
             internal bool FreshQueryOnly;
+            internal HashSet<(bool Specific, Vector3 Goal, Vector3 Origin, float Grant, bool Restricted)> RefreshedQueries;
 
             internal Approach ForFreshQuery()
             {
@@ -244,15 +245,24 @@ namespace KingmakerMountedCombat.Integration
                 var seen = new HashSet<Vector3>();
                 if (establishedChoice != null)
                 {
-                    if (establishedChoice.Lateral && establishedChoice.Plan.Matches(result.Plan) &&
-                        seen.Add(establishedChoice.QueryDestination)) yield return establishedChoice.QueryDestination;
-                    if (establishedChoice.Alternatives != null)
-                        foreach (var saved in establishedChoice.Alternatives)
-                            if (saved.Lateral && saved.Plan.Matches(result.Plan) && seen.Add(saved.QueryDestination))
-                                yield return saved.QueryDestination;
+                    // Reserve one slot for the established flank. The other
+                    // slots follow the current visibility tiers, even if the
+                    // earlier click retained a full set of provisional goals.
+                    var saved = CanOffer(establishedChoice) ? establishedChoice : null;
+                    if (saved == null && establishedChoice.Alternatives != null)
+                        foreach (var option in establishedChoice.Alternatives)
+                        {
+                            if (!CanOffer(option)) continue;
+                            if (saved == null || saved.Provisional && !option.Provisional) saved = option;
+                            if (!saved.Provisional) break;
+                        }
+                    if (saved != null && seen.Add(saved.QueryDestination)) yield return saved.QueryDestination;
                 }
+
                 foreach (var candidate in LateralCandidates(origin, target.Position, result.PairRadius, admits))
                     if (seen.Add(candidate)) yield return candidate;
+
+                bool CanOffer(Approach option) => option.Lateral && option.Plan.Matches(result.Plan);
             }
 
             Result WithAlternatives(Result selected)
@@ -419,7 +429,8 @@ namespace KingmakerMountedCombat.Integration
         {
             if (refused == null) return false;
             foreach (var old in refused)
-                if (SameRequery(old, candidate, target) && SameStoppingChoice(old, candidate))
+                if (SameRequery(old, candidate, target) && old.QueryDestination.Equals(candidate.QueryDestination) &&
+                    SameStoppingChoice(old, candidate))
                     return true;
             return false;
         }
@@ -436,6 +447,10 @@ namespace KingmakerMountedCombat.Integration
                 if (!SameWaypoint(left[i], right[i])) return false;
             return true;
         }
+
+        internal static (bool Specific, Vector3 Goal, Vector3 Origin, float Grant, bool Restricted) QueryContext(
+            Approach approach, Vector3 target, Vector3 origin, float grant, bool restricted) =>
+            (approach.Lateral || approach.ReissueAtSelectedEndpoint, RequeryPoint(approach, target), origin, grant, restricted);
 
         internal enum RequeryFailure { Choice, Query, Request }
 
@@ -456,6 +471,13 @@ namespace KingmakerMountedCombat.Integration
             var specificGoal = previous.Lateral || previous.ReissueAtSelectedEndpoint;
             var destination = RequeryPoint(previous, target.Position);
             var queryOrigin = agent.transform.position;
+            if (previous.FreshQueryOnly)
+            {
+                if (previous.RefreshedQueries == null)
+                    previous.RefreshedQueries = new HashSet<(bool, Vector3, Vector3, float, bool)>();
+                if (!previous.RefreshedQueries.Add(QueryContext(previous, target.Position, queryOrigin, grant, restricted)))
+                    return null;
+            }
             if (Query(agent, destination, specificGoal ? LateralArrivalMetres : probe.PairApproachRadius, !specificGoal,
                 specificGoal ? 0 : probe.GetTargetLOSObjectId(), out var points) != PathOutcome.Complete)
             {
@@ -512,6 +534,7 @@ namespace KingmakerMountedCombat.Integration
             qualified.ReplacedArrivedProjection = projectedArrived;
             qualified.RequiredArrivalSamples = previous.RequiredArrivalSamples;
             qualified.RefusedCarriers = refused;
+            qualified.RefreshedQueries = previous.RefreshedQueries;
             qualified.Alternatives = alternatives;
             qualified.RemainingRedeliveries = previous.RemainingRedeliveries;
             return qualified;
@@ -622,6 +645,28 @@ namespace KingmakerMountedCombat.Integration
             // Old height disambiguates overlapping occurrences only. An
             // identifiable leg supplies its own fresh projection and height.
             return ambiguous ? (ambiguousAtPriorHeight ? 0 : matchedAtPriorHeight) : matched;
+        }
+
+        // Centre contact alone cannot associate a side sample with a
+        // crossing arrival leg. Verify directed common length independently
+        // before applying the ordered occurrence test.
+        private static bool SharesDirectedLength(IList<Vector3> old, int oldEnd, IList<Vector3> current, int currentEnd)
+        {
+            if (oldEnd < 1 || oldEnd >= old.Count || currentEnd < 1 || currentEnd >= current.Count) return false;
+            var start = old[oldEnd - 1];
+            var end = old[oldEnd];
+            double x = (double)end.x - start.x, z = (double)end.z - start.z;
+            double length = Math.Sqrt(x * x + z * z);
+            if (!(length > 0d)) return false;
+            var from = current[currentEnd - 1];
+            var to = current[currentEnd];
+            double u = Project(from), v = Project(to);
+            return Math.Min(length, v) > Math.Max(0d, u) && v > u &&
+                Math.Abs(Across(from)) <= 1e-5d && Math.Abs(Across(to)) <= 1e-5d &&
+                Math.Abs(Across(to) - Across(from)) <= 1e-5d * (v - u);
+
+            double Project(Vector3 point) => (((double)point.x - start.x) * x + ((double)point.z - start.z) * z) / length;
+            double Across(Vector3 point) => (((double)point.x - start.x) * z - ((double)point.z - start.z) * x) / length;
         }
 
         private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
@@ -1376,7 +1421,8 @@ namespace KingmakerMountedCombat.Integration
                     // not become a final-heading sample after a turn.
                     // Either centre can identify the shared part of an
                     // ordered leg when the other carrier stops earlier.
-                    if (EstablishedSourceLeg(sample.Source, sample.Segment, nativeRoute, sample.Anchor) != finalSource &&
+                    if (!SharesDirectedLength(sample.Source, sample.Segment, nativeRoute, finalSource) ||
+                        EstablishedSourceLeg(sample.Source, sample.Segment, nativeRoute, sample.Anchor) != finalSource &&
                         EstablishedSourceLeg(nativeRoute, finalSource, sample.Source, centre) != sample.Segment)
                         return true;
                     var point = new Vector3(sample.Point.x, discCentre.y, sample.Point.z);
@@ -2071,13 +2117,38 @@ namespace KingmakerMountedCombat.Integration
             // The affordable prefix can acquire an ordinary arrival proof
             // while another carrier is being delivered.
             var retainTerrainPrefix = hasTerrainWitness && (!restricted || snapRoutes.Count == 0 && liveRoutes.Count == 0);
-            if (retainTerrainPrefix) yield return Make(route, s, false, false);
+            if (retainTerrainPrefix && !EndpointWouldArrive(route, radius, origin)) yield return Make(route, s, false, false);
             foreach (var turning in turningRoutes) yield return Make(turning.Value, turning.Key, true, false);
             // Ending at an interior point changes native completion even
             // when that point can issue. Keep the affordable complete prefix
             // so the deciding tick can pass the interior waypoint.
-            if (!retainTerrainPrefix && route.Count > 2 && mayReachFromOrigin && !HasFullChoice())
-                yield return Make(route, s, false, false);
+            if (route.Count > 2 && mayReachFromOrigin)
+            {
+                if (EndpointWouldArrive(route, radius, origin))
+                {
+                    // The full route can return to the starting disc. Search
+                    // its own native vertices for the last useful prefix,
+                    // without adding a centre grid or changing proximity.
+                    var prefixArc = 0f;
+                    var arc = 0f;
+                    for (var i = 1; i < points.Count; i++)
+                    {
+                        arc += GeometryUtils.MechanicsDistance(points[i - 1], points[i]);
+                        if (!(arc < s)) break;
+                        if (GeometryUtils.SqrMechanicsDistance(points[i], origin) > radius * radius)
+                            prefixArc = arc;
+                    }
+                    if (prefixArc > 0f)
+                    {
+                        PointAt(points, prefixArc, out _, out _, out var prefix);
+                        if (prefix != null && prefix.Count > 2 && RouteLength(prefix) <= budget &&
+                            !EndpointWouldArrive(prefix, radius, origin) && !HasFullChoice(prefix, prefixArc))
+                            yield return Make(prefix, prefixArc, false, false);
+                    }
+                }
+                else if (!retainTerrainPrefix && !HasFullChoice(route, s))
+                    yield return Make(route, s, false, false);
+            }
             // At the observed origin the granted travel plus pair reach
             // bounds the possible attack region by the triangle inequality.
             // Forward sight, range and support at a particular centre cannot
@@ -2086,18 +2157,18 @@ namespace KingmakerMountedCombat.Integration
             foreach (var turning in System.Linq.Enumerable.Reverse(unresolved))
                 yield return Make(turning.Value, turning.Key, false, false);
 
-            bool HasFullChoice()
+            bool HasFullChoice(List<Vector3> geometry, float arc)
             {
                 if (CoversFullPrefix(search)) return true;
                 if (ordinaryChoices != null)
                     foreach (var choice in ordinaryChoices)
                         if (CoversFullPrefix(choice)) return true;
                 return false;
-            }
 
-            bool CoversFullPrefix(Result choice) => choice.Route != null &&
-                !EndpointWouldArrive(choice.Route, choice.ArrivalRadius, origin) &&
-                (choice.DestinationMetres == s || SameRepresentedRoute(choice.Route, route));
+                bool CoversFullPrefix(Result choice) => choice.Route != null &&
+                    !EndpointWouldArrive(choice.Route, choice.ArrivalRadius, origin) &&
+                    (choice.DestinationMetres == arc || SameRepresentedRoute(choice.Route, geometry));
+            }
 
             // A steering heading is discovery evidence. The actual duration
             // and heading are read again on the delivered deciding tick.

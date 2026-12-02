@@ -7398,7 +7398,9 @@ namespace Harness
                         var d = new Vector3(0.06f, 0f, 0f); c.World.Horse.Position = d; c.World.Rider.Position = d;
                         agent.NextPointIndex = 2; var p2 = agent.Path.vectorPath[2]; agent.NextWaypoint = new UnityEngine.Vector2(p2.x, p2.z);
                     }
-                }, 40);
+                }, 65);
+                if (kase.StartsWith("destination") && r.Decision.StartsWith("pending"))
+                    r.Decision = c.Combat.LastFirstTickDecision;
                 var ok = kase.StartsWith("affordable")
                     ? r.Decision.StartsWith("committed:replacement:ordinary-movement(remaining-route(cursor=2") && r.Order.StruckTargets.Count == 1 && c.World.Horse.Position.x > 1.19f
                     : RefusedKeptPrior(c, r, kase.StartsWith("destination") ? "route-arrival-not-admitted" : "agent-path-not-carrier");
@@ -7766,23 +7768,59 @@ namespace Harness
                     c.Combat.LastFirstTickDecision.Substring(0, Math.Min(50, c.Combat.LastFirstTickDecision.Length)) + "..., arrived " + w.Horse.Position + ", one strike, mount Move " +
                     w.Horse.CombatState.Cooldown.MoveAction.ToString("0.####") + " s");
             }
+            foreach (var reply in new[] { PathCompleteState.Partial, PathCompleteState.Complete })
             {
-                // a 2 m ordinary route bound, then a fresh 1.524 m step selected on the executing context with a faster agent: refused, nothing spent.
+                // Keep the original Complete response and the isolated Partial control.
                 var c = FirstTickPair(1.95f, 1f / 60f, false, false);
                 var w = c.World;
+                var agent = w.Horse.View.AgentASP;
                 var click = ClickTick(c, w.Target);
                 var order = click.Order;
                 Frame(c);
-                c.Pair.MovementInputContextForHarness(c.Context).EnabledFiveFootStep = true;
-                w.Horse.View.AgentASP.SpeedFactor = 2f;
-                ReturnPartialForReplacementQueries(c);
-                for (var frame = 0; frame < 10 && order != null && !order.IsFinished; frame++) Frame(c);
-                var decision = OriginalCarrierFailure(c, c.Combat.LastFirstTickDecision);
-                Check(click.Admitted && order != null && order.IsFinished && decision.StartsWith("refused:route-beyond-current-grant") &&
-                    decision.Contains("grant=1.524") && w.Horse.CombatState.Cooldown.MoveAction == 0f &&
-                    c.Pair.movementState.AllocationMetresStepped(w.Horse) == 0f &&
-                    c.Pair.movementState.AllocationMetresStepTravelled(w.Horse) == 0f && w.Horse.Position.x == 0f && order.StruckTargets.Count == 0,
-                    "R9-F3 (round 10) 2 m route switched to a fresh 1.524 m step with an 18 m/s agent before the first debit: " + decision + "; mount Move 0 s, stepped 0 m, no movement");
+                var delivered = new List<string>();
+                var original = agent.Path?.vectorPath.Last().x ?? float.NaN;
+                var queries = 0;
+                var raw = new List<float>();
+                w.NativeDenialCompletesMovement = true;
+                w.ObserveRawConnectedMove = (_, duration) => raw.Add(duration);
+                try
+                {
+                    Action delivery = null;
+                    delivery = () =>
+                    {
+                        delivered.Add(string.Join(" -> ", agent.Path.vectorPath));
+                        CompletionBodyHook = delivery;
+                    };
+                    CompletionBodyHook = delivery;
+                    // Set the native player input, so requalification mirrors
+                    // the same step choice after the old carrier is retired.
+                    c.Context.EnabledFiveFootStep = true;
+                    c.Pair.PairedMovementContext(c.Context);
+                    agent.SpeedFactor = 2f;
+                    agent.Outcome = (from, to) => { queries++; return reply; };
+                    string originalDecision = null;
+                    for (var frame = 0; frame < 75 && order != null && !order.IsFinished; frame++)
+                    {
+                        Frame(c);
+                        var observed = OriginalCarrierFailure(c, "<none>");
+                        if (observed.StartsWith("refused:route-beyond-current-grant")) originalDecision = observed;
+                    }
+                    var decision = c.Combat.LastFirstTickDecision;
+                    var native = c.Pair.movementState.AllocationMetresStepped(w.Horse);
+                    var physical = c.Pair.movementState.AllocationMetresStepTravelled(w.Horse);
+                    Check(click.Admitted && original > 1.95f && order != null && order.IsFinished && queries > 0 &&
+                        originalDecision != null && originalDecision.Contains("grant=1.524") &&
+                        (reply != PathCompleteState.Complete || delivered.Count > 0 &&
+                            decision.StartsWith("refused:route-arrival-not-admitted")) &&
+                        w.Horse.CombatState.Cooldown.MoveAction == 0f && native == 0f && physical == 0f &&
+                        w.Horse.Position.x == 0f && raw.Count == 0 && order.StruckTargets.Count == 0 && UnitAttack.StandardSpends == 0,
+                        (reply == PathCompleteState.Complete ? "R44-F5 faster step Complete " : "R9-F3 (round 10) ") +
+                        "2 m route switched to a fresh 1.524 m step with an 18 m/s agent before the first debit: original=" +
+                        original.ToString("R") + " replies=" + queries + "/" + reply + " replacement deliveries [" +
+                        string.Join(" | ", delivered) + "] windows=" + string.Join("/", raw) + " native=" + native + " physical=" + physical +
+                        " strikes=" + (order?.StruckTargets.Count ?? 0) + " original=" + originalDecision + " final=" + decision);
+                }
+                finally { CompletionBodyHook = null; }
             }
             {
                 // an affordable step with an 18 m/s agent: metres travelled equal metres charged to the step ledger, through every debit.
@@ -12397,7 +12435,8 @@ namespace Harness
                             travelAfter == beforeTravel && before.RiderStandard == after.RiderStandard &&
                             c.Combat.Generation == generation && horse.HoldState && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) &&
                             UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0 &&
-                            (!closeAtDelivery || installed == 2 && ownerThroughReplacement) &&
+                            (!closeAtDelivery || installed >= 2 && installed <= (ordinary ? 7 : 2) && ownerThroughReplacement &&
+                                order.IsFinished && LiveMountCarrier(c) == null) &&
                             (!displaced || moved && queries.Contains("Partial")) &&
                             (!allPartial || installed == 1 && queries.Contains("first Partial") && queries.Contains("second Partial"))
                         : denied && oldLiveAtPass && old.IsFinished && installed == 2 && replacement != old && ownerThroughReplacement && released &&
@@ -12788,12 +12827,13 @@ namespace Harness
         {
             foreach (var mode in new[] { "incoming covered", "incoming clear", "independent disc", "moved covered", "moved clear",
                 "preview large first covered", "preview small first covered", "preview clear", "preview independent disc",
-                "disc side covered", "disc side clear" })
+                "disc side covered", "disc side clear", "crossing final legs" })
             {
                 var moved = mode.StartsWith("moved");
                 var preview = mode.StartsWith("preview");
                 var independent = mode.EndsWith("independent disc");
-                var discSide = mode.StartsWith("disc side");
+                var crossing = mode == "crossing final legs";
+                var discSide = mode.StartsWith("disc side") || crossing;
                 var originalClear = mode == "incoming clear" || mode == "preview clear" || discSide;
                 var projectedCovered = mode == "moved covered";
                 var c = FirstTickPair(1f, 1f / 60f);
@@ -12807,6 +12847,9 @@ namespace Harness
                 var corner = new Vector3(1f, 0f, 0f);
                 var big = corner + new Vector3(0f, 0f, 0.010f);
                 var small = corner + new Vector3(0f, 0f, independent ? 0.040f : 0.005f);
+                var bigPred = crossing ? new Vector3(1f, 0f, -0.20f) : corner;
+                var smallPred = crossing ? new Vector3(1.30f, 0f, -0.295f) : corner;
+                var diagonal = new Vector3(-offset / (float)Math.Sqrt(2d), 1.6f, -offset / (float)Math.Sqrt(2d));
                 var failedX = 1f - (float)Math.Sqrt(0.05d * 0.05d - 0.010d * 0.010d) + 0.030f;
                 var failedPoint = new Vector3(failedX, 0f, 0f);
                 var incomingEye = failedPoint + new Vector3(0f, 1.6f, offset);
@@ -12816,6 +12859,7 @@ namespace Harness
                 var sideEye = sidePoint + new Vector3(-offset, 1.6f, 0f);
                 var sideDistance = Kingmaker.Utility.GeometryUtils.MechanicsDistance(sidePoint, small);
                 var sawSide = 0;
+                var sawCrossingSide = 0;
                 var deciding = false;
                 var displaced = false;
                 var movedOrigin = new Vector3(0.96f, 0f, 0.02f);
@@ -12852,8 +12896,8 @@ namespace Harness
                 w.RotateConnectedRider = true;
                 w.NativeDenialCompletesMovement = true;
                 w.ObserveRawConnectedMove = (_, dt) => raw.Add(dt);
-                Ring(big, 0.05f);
-                Ring(small, 0.025f);
+                Ring(big, 0.05f, new Vector3(-offset, 1.6f, 0f));
+                Ring(small, 0.025f, crossing ? diagonal : new Vector3(-offset, 1.6f, 0f));
 
                 agent.Outcome = (from, to) =>
                 {
@@ -12884,7 +12928,7 @@ namespace Harness
                     return PathCompleteState.Error;
                 };
                 agent.Route = (from, to) => useOutgoing ? new List<Vector3> { from, new Vector3(0f, 0f, 0.40f) } :
-                    new List<Vector3> { from, corner, useSmaller ? small : big };
+                    new List<Vector3> { from, useSmaller ? smallPred : bigPred, useSmaller ? small : big };
                 LineOfSightGeometry.Instance.Blocked = (eye, target) =>
                 {
                     if (displaced)
@@ -12898,9 +12942,20 @@ namespace Harness
                     if (discSide && Near(eye, sideEye))
                     {
                         if (deciding) sawSide++;
-                        return deciding && mode.EndsWith("covered");
+                        return deciding && (crossing || mode.EndsWith("covered"));
+                    }
+                    if (crossing && Near(eye, sidePoint + diagonal))
+                    {
+                        if (deciding) sawCrossingSide++;
+                        return deciding;
                     }
                     if (raw.Count > 0 && eye.x >= 0.94f) return false;
+                    if (crossing)
+                    {
+                        return !visibility.Any(point => Near(eye, point)) &&
+                            !OnArrivalLeg(eye, bigPred, big, new Vector3(-offset, 1.6f, 0f)) &&
+                            !OnArrivalLeg(eye, smallPred, small, diagonal);
+                    }
                     if (Near(eye, incomingEye))
                     {
                         if (deciding) sawIncoming++;
@@ -12982,14 +13037,15 @@ namespace Harness
                     var tested = discSide ? sideDistance < 0.025f && sawSide >= (covered ? 2 : 1) :
                         moved ? displaced && sawProjected > 0 && installed.Count == 2 : sawIncoming > 0;
                     Check(r.PendingOk && expectedInitial && hasSmall && hasLarge && tested && priorAtDelivery &&
-                        observedIndependent == (originalClear ? "Admitted/Admitted" : "BlockedLineOfSight/Admitted") &&
+                        (crossing ? sawCrossingSide == 0 && installed.Count >= 2 : observedIndependent ==
+                            (originalClear ? "Admitted/Admitted" : "BlockedLineOfSight/Admitted")) &&
                         (covered
                             ? r.Order.IsFinished && debit == 0f && raw.Count == 0 && c.Combat.Generation == generation &&
                                 ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && horse.HoldState &&
                                 UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0
                             : installed.Count >= (discSide ? 1 : 2) && debit > 0f && c.Combat.FirstTickCommitCount == 1 &&
                                 r.Order.StruckTargets.SequenceEqual(new[] { w.Target }) && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1),
-                        (discSide ? "R43-F1 overlapping final disc " :
+                        (crossing ? "R44-F1 crossing source legs " : discSide ? "R43-F1 overlapping final disc " :
                             moved ? "R42-F2 live source parameter " : preview ? "R42-F3 preview sample " : "R41-F1 retained incoming sample ") + mode + ", exact x " + failedX.ToString("R") +
                         ", incoming eye " + incomingEye.x.ToString("R") + "/" + incomingEye.z.ToString("R") +
                         ", final eye " + finalEye.x.ToString("R") + "/" + finalEye.z.ToString("R") + " admissions " + observedIndependent +
@@ -13000,19 +13056,31 @@ namespace Harness
                         ", nearest live point " + nearestPoint.x.ToString("R") + "/" + nearestPoint.z.ToString("R") +
                         ", projected/nearest eye checks " + sawProjected + "/" + sawNearest +
                         ", final-disc side eye " + sideEye.x.ToString("R") + "/" + sideEye.z.ToString("R") +
-                        " distance to smaller centre " + sideDistance.ToString("R") + " checks " + sawSide + ", debit " + debit.ToString("R") + ", target rules " +
+                        " distance to smaller centre " + sideDistance.ToString("R") + " checks " + sawSide +
+                        (crossing ? ", final chords " + bigPred + "->" + big + " and " + smallPred + "->" + small +
+                            ", inherited 45-degree side checks " + sawCrossingSide : "") + ", debit " + debit.ToString("R") + ", target rules " +
                         UnitAttack.NativeAttackRules + ", Standard " + UnitAttack.StandardSpends + "; " +
                         string.Join(" | ", failures) + "; " + c.Combat.LastFirstTickDecision);
                 }
                 finally { CompletionBodyHook = null; }
 
-                void Ring(Vector3 centre, float radius)
+                bool OnArrivalLeg(Vector3 eye, Vector3 from, Vector3 end, Vector3 shift)
+                {
+                    var d = end - from;
+                    var p = eye - from - shift;
+                    var length = Math.Sqrt(d.x * d.x + d.z * d.z);
+                    var along = (d.x * p.x + d.z * p.z) / length;
+                    return Math.Abs(d.x * p.z - d.z * p.x) / length < eps &&
+                        along > length - 0.055f && along <= length + eps;
+                }
+
+                void Ring(Vector3 centre, float radius, Vector3 shift)
                 {
                     foreach (var size in new[] { radius, radius * 0.5f })
                         for (var i = 0; i < 16; i++)
                         {
                             var angle = i * Math.PI / 8d;
-                            visibility.Add(new Vector3(centre.x - offset + size * (float)Math.Cos(angle), 1.6f, centre.z + size * (float)Math.Sin(angle)));
+                            visibility.Add(centre + shift + new Vector3(size * (float)Math.Cos(angle), 0f, size * (float)Math.Sin(angle)));
                         }
                 }
 
@@ -13334,10 +13402,11 @@ namespace Harness
         private static void R43ShortLegAndIndependentQueries()
         {
             foreach (var mode in new[] { "short leg open", "short leg closed", "short leg 4mm open", "short leg 4mm closed",
-                "equal queries fresh", "equal queries Partial", "equal queries direct fresh" })
+                "short leg returning open", "short leg returning closed", "equal queries fresh", "equal queries Partial", "equal queries direct fresh" })
             {
                 var shortLeg = mode.StartsWith("short leg");
-                var fartherWaypoint = mode.Contains("4mm");
+                var returning = mode.Contains("returning");
+                var fartherWaypoint = mode.Contains("4mm") || returning;
                 var firstWaypoint = fartherWaypoint ? 0.004f : 0.002f;
                 var directFresh = mode.EndsWith("direct fresh");
                 var closed = mode.EndsWith("closed") || mode.EndsWith("Partial");
@@ -13379,9 +13448,13 @@ namespace Harness
                     queries.Add("flank goal=" + V(to) + " from=" + V(from) + " " + result);
                     return result;
                 };
-                agent.Route = (from, to) => shortLeg
-                    ? new List<Vector3> { from, new Vector3(firstWaypoint, 0f, 0f), new Vector3(0.12f, 0f, 0f) }
-                    : new List<Vector3> { from, new Vector3(deciding && (directFresh == to.Equals(w.Target.Position)) ? 0.12f : 0.004f, 0f, 0f) };
+                agent.Route = (from, to) =>
+                {
+                    if (!shortLeg) return new List<Vector3> { from, new Vector3(deciding && (directFresh == to.Equals(w.Target.Position)) ? 0.12f : 0.004f, 0f, 0f) };
+                    var points = new List<Vector3> { from, new Vector3(firstWaypoint, 0f, 0f), new Vector3(0.12f, 0f, 0f) };
+                    if (returning) points.Add(new Vector3(0f, 0f, 0.002f));
+                    return points;
+                };
                 LineOfSightGeometry.Instance.Blocked = (eye, target) =>
                 {
                     if (Math.Abs(eye.z) > 0.0001f) return true;
@@ -13441,7 +13514,7 @@ namespace Harness
                     Check(validFixture && (closed ? refusal : accepted && (shortLeg
                         ? lastWaypoint >= 2 && horse.Position.x >= 0.1149f && horse.Position.x <= 0.1201f && r.Decision.Contains("passesWaypoint=True")
                         : deliveries.Count == 2 && secondEnd.x >= 0.112f && secondEnd.x <= 0.121f)),
-                        (shortLeg ? (fartherWaypoint ? "R43-F2 issuable interior waypoint " : "R42-F5 short initial waypoint ") :
+                        (shortLeg ? (returning ? "R44-F2 returning native route " : fartherWaypoint ? "R43-F2 issuable interior waypoint " : "R42-F5 short initial waypoint ") :
                             (directFresh ? "R43-F3 outgoing native goal " : "R42-F6 independent equal queries ")) + mode +
                         ", saved independent equal delivery " + hadIndependentIdentical + ", queries [" + string.Join(" | ", queries) +
                         "], deliveries [" + string.Join(" | ", deliveries) + "], final cursor " + lastWaypoint + ", stop " + V(horse.Position) +
@@ -13458,9 +13531,14 @@ namespace Harness
 
         private static void R44FreshQueryQualification()
         {
-            foreach (var mode in new[] { "reduced open", "reduced closed", "reordered Complete", "reordered Partial" })
+            foreach (var mode in new[] { "reduced open", "reduced closed", "reordered Complete", "reordered Partial",
+                "affordable blind open", "affordable blind closed", "moving target open", "moving target Partial",
+                "crowded Complete", "crowded Partial" })
             {
-                var reduced = mode.StartsWith("reduced");
+                var affordable = mode.StartsWith("affordable");
+                var movingTarget = mode.StartsWith("moving");
+                var crowded = mode.StartsWith("crowded");
+                var reduced = mode.StartsWith("reduced") || affordable || movingTarget;
                 var closed = mode.EndsWith("closed") || mode.EndsWith("Partial");
                 var c = FirstTickPair(0.12f, 1f / 60f);
                 var w = c.World;
@@ -13469,7 +13547,8 @@ namespace Harness
                 var prior = PriorSelectionAndHold(c);
                 var generation = c.Combat.Generation;
                 var changed = false;
-                var cooldown = 3f - 0.20f / 9f;
+                var grant = affordable || movingTarget ? 0.50f : 0.20f;
+                var cooldown = 3f - grant / 9f;
                 var raw = new List<float>();
                 var queries = new List<string>();
                 var discovery = new List<Vector3>();
@@ -13481,6 +13560,7 @@ namespace Harness
                 var freshComplete = false;
                 var endpoint = Vector3.zero;
                 Vector3? savedGoal = null;
+                Vector3? newVisible = null;
                 w.Target.Position = new Vector3(1.16f, 0f, 0f);
                 w.NativeDenialCompletesMovement = true;
                 w.ObserveRawConnectedMove = (_, dt) => raw.Add(dt);
@@ -13494,7 +13574,16 @@ namespace Harness
                     }
                     if (!direct && changed) issuance.Add(to);
                     var known = !direct && savedGoal.HasValue && savedGoal.Value.Equals(to);
-                    var complete = direct ? reduced && !changed : known && (!changed || reduced || !closed);
+                    if (crowded && changed && !direct && !discovery.Contains(to) && to.x > 2.30f && !newVisible.HasValue)
+                        newVisible = to;
+                    var complete = movingTarget ? direct && (!changed || !closed) :
+                        crowded ? !direct && (!changed || !closed && newVisible.HasValue && newVisible.Value.Equals(to)) :
+                        direct ? reduced && !changed : known && (!changed || reduced || !closed);
+                    if (movingTarget && changed && direct)
+                    {
+                        sawSaved = true;
+                        freshComplete = complete;
+                    }
                     if (known && changed)
                     {
                         sawSaved = true;
@@ -13505,10 +13594,13 @@ namespace Harness
                             " at " + V(from) + " to " + V(to) + " " + (complete ? "Complete" : "Partial"));
                     return complete ? PathCompleteState.Complete : PathCompleteState.Partial;
                 };
-                agent.Route = (from, to) => reduced
-                    ? to.Equals(w.Target.Position) ? new List<Vector3> { from, new Vector3(0f, 0f, 0.45f) } :
-                        new List<Vector3> { from, new Vector3(0.002f, 0f, 0f), new Vector3(0.30f, 0f, 0f) }
-                    : new List<Vector3> { from, new Vector3(0.12f, 0f, 0f) };
+                agent.Route = (from, to) => movingTarget && changed
+                    ? new List<Vector3> { from, new Vector3(0.12f, 0f, 0f) }
+                    : reduced
+                        ? to.Equals(w.Target.Position) ? new List<Vector3> { from, new Vector3(0f, 0f, 0.45f) } :
+                            new List<Vector3> { from, new Vector3(0.002f, 0f, 0f), new Vector3(0.30f, 0f, 0f) }
+                        : new List<Vector3> { from, new Vector3(crowded && !changed && (!savedGoal.HasValue || !savedGoal.Value.Equals(to)) ?
+                            0.004f : 0.12f, 0f, 0f) };
                 LineOfSightGeometry.Instance.Blocked = (eye, target) =>
                 {
                     var flankWindow = eye.x >= 0.10f && eye.x <= 0.14f && Math.Abs(eye.z) <= 0.035f;
@@ -13531,6 +13623,7 @@ namespace Harness
                             c.BeforeMountTick = () =>
                             {
                                 changed = true;
+                                if (movingTarget) w.Target.Position += new Vector3(0.20f, 0f, 0f);
                                 horse.MoveRestricted = false;
                                 horse.CombatState.Cooldown.MoveAction = cooldown;
                             };
@@ -13539,7 +13632,9 @@ namespace Harness
                     var r = RunProvisional(c, w.Target, () =>
                     {
                         var probe = c.Combat.LastAttackClickProbe;
-                        if (reduced && probe?.Alternatives != null)
+                        if (movingTarget)
+                            retainedCost = probe?.RouteMetres ?? float.NaN;
+                        else if (reduced && probe?.Alternatives != null)
                         {
                             var saved = probe.Alternatives.FirstOrDefault(choice => choice.Lateral && choice.Route.Count == 3 &&
                                 Math.Abs(choice.Route.Last().x - 0.30f) < 1e-6f);
@@ -13553,9 +13648,11 @@ namespace Harness
                         CompletionBodyHook = delivery;
                     }, frames: 75);
                     var debit = r.AtStrike.MountMove - (reduced ? cooldown : r.Before.MountMove);
-                    var preserved = priorAtDelivery && r.PendingOk && savedGoal.HasValue && sawSaved && issuance.Count <= 6 &&
-                        (reduced ? Math.Abs(retainedCost - 0.30f) < 1e-5f && deliveries[0].Contains("0/0/0 ->") :
-                            discovery.Count >= 5 && discovery[4].Equals(savedGoal.Value) && issuance[0].Equals(savedGoal.Value));
+                    var preserved = priorAtDelivery && r.PendingOk && sawSaved && issuance.Count <= 6 &&
+                        (movingTarget ? Math.Abs(w.Target.Position.x - 1.36f) < 1e-5f && deliveries[0].Contains("0/0/0 ->") :
+                        savedGoal.HasValue && (reduced ? Math.Abs(retainedCost - 0.30f) < 1e-5f && deliveries[0].Contains("0/0/0 ->") :
+                            discovery.Count >= (crowded ? 6 : 5) && discovery[4].Equals(savedGoal.Value) &&
+                            issuance[0].Equals(savedGoal.Value) && (!crowded || newVisible.HasValue)));
                     var refused = r.Order != null && r.Order.IsFinished && debit == 0f && raw.Count == 0 &&
                         c.Combat.Generation == generation && horse.HoldState && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) &&
                         UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0;
@@ -13563,10 +13660,13 @@ namespace Harness
                         raw.Count >= 1 && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1 &&
                         c.Combat.FirstTickCommitCount == 1 && deliveries.Count == (reduced ? 2 : 1) &&
                         endpoint.x >= 0.10f && endpoint.x <= 0.14f;
-                    Check(preserved && (reduced ? freshComplete : freshComplete == !closed) && (closed ? refused : accepted),
-                        (reduced ? "R43-F4 unchanged-origin smaller grant " : "R43-F5 reordered initial search ") + mode +
+                    Check(preserved && (affordable || reduced && !movingTarget ? freshComplete : crowded ? !freshComplete : freshComplete == !closed) &&
+                        (closed ? refused : accepted),
+                        (movingTarget || affordable ? "R44-F3 current sight and target " : crowded ? "R44-F4 current visible tier " :
+                            reduced ? "R43-F4 unchanged-origin smaller grant " : "R43-F5 reordered initial search ") + mode +
                         ", saved goal " + (savedGoal.HasValue ? V(savedGoal.Value) : "<none>") + ", click cost " + retainedCost.ToString("R") +
-                        ", current grant " + (reduced ? "0.20" : "restricted search ceiling") + ", current queries " + issuance.Count +
+                        ", click lateral goals " + string.Join("/", discovery.Select(V)) +
+                        ", current grant " + (reduced ? grant.ToString("R") : "restricted search ceiling") + ", current queries " + issuance.Count +
                         ", full queries [" + string.Join(" | ", queries) + "], deliveries [" + string.Join(" | ", deliveries) +
                         "], prior through delivery " + priorAtDelivery + ", actual windows " + string.Join("/", raw.Select(dt => dt.ToString("R"))) +
                         ", debit " + debit.ToString("R") + ", target rules " + UnitAttack.NativeAttackRules + ", Standard " +
