@@ -2116,7 +2116,8 @@ namespace KingmakerMountedCombat.Integration
                 targetMoved ||
                 !restricted && refusedArrivalSample.HasValue ||
                 !PairedAttackClickAdmissionPolicy.RouteWithinGrant(true, current.RouteMetres, grant);
-            if (!outgoingQueryNeeded && (alternatives == null || alternatives.Count == 0)) return false;
+            var exploreLiveGoals = targetMoved || current.ExploreLiveGoals;
+            if (!exploreLiveGoals && !outgoingQueryNeeded && (alternatives == null || alternatives.Count == 0)) return false;
             var refusedCarriers = current.RefusedCarriers == null
                 ? new List<(PairedAttackClickProbe.Approach Carrier, Vector3 Target)>()
                 : new List<(PairedAttackClickProbe.Approach Carrier, Vector3 Target)>(current.RefusedCarriers);
@@ -2131,6 +2132,12 @@ namespace KingmakerMountedCombat.Integration
             {
                 Plan = current.Plan, FreshQueryOnly = true, QueryTarget = targetPosition
             });
+            if (viable.Count == 0 && exploreLiveGoals)
+                foreach (var goal in PairedAttackClickProbe.CurrentReplacementGoals(rider, mount, proposal.Target, current.Plan))
+                {
+                    AddFreshQuery(goal);
+                    if (viable.Count != 0) break;
+                }
             if (viable.Count == 0) return false;
             viable.Sort((a, b) =>
             {
@@ -2153,7 +2160,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var choice in alternatives)
                     if (!ReferenceEquals(choice, next) && !remaining.Contains(choice)) remaining.Add(choice);
             next.Alternatives = remaining;
-            next.ReplacementOriginTarget = current.QueryTarget;
+            next.ExploreLiveGoals = exploreLiveGoals;
             next.RequiredArrivalSamples = requiredSamples;
             next.RefusedCarriers = refusedCarriers;
             next.RefreshedQueries = current.RefreshedQueries ?? new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
@@ -2533,15 +2540,16 @@ namespace KingmakerMountedCombat.Integration
                 var liveTarget = target.Position;
                 var liveOrigin = mount.View?.AgentASP?.transform.position ?? mount.Position;
                 var attempted = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
-                var queryHistory = alternative.RefreshedQueries;
-                var refreshGoals = alternative.ReplacementOriginTarget.HasValue &&
+                var refreshGoals = alternative.ExploreLiveGoals || alternative.ReplacementOriginTarget.HasValue &&
                     !alternative.ReplacementOriginTarget.Value.Equals(liveTarget);
+                var queryHistory = alternative.RefreshedQueries;
+                if (refreshGoals && queryHistory == null)
+                    alternative.RefreshedQueries = queryHistory = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
                 var currentGoals = refreshGoals
                     ? PairedAttackClickProbe.CurrentReplacementGoals(rider, mount, target, clickPlan).GetEnumerator() : null;
                 var checkedDirect = false;
                 var preferRetained = true;
-                attempted.Add(Context(selected));
-                var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var requeryFailure);
+                var qualified = Qualify(selected, out var requeryFailure);
                 while (qualified == null || PairedAttackClickProbe.ApproachWouldArrive(qualified, mount.Position))
                 {
                     if (qualified != null) arrivedChoices++;
@@ -2559,14 +2567,13 @@ namespace KingmakerMountedCombat.Integration
                     var next = NextChoice();
                     if (next == null) break;
                     selected = next;
-                    attempted.Add(Context(selected));
                     remainingAttempts--;
                     selected.Alternatives = remaining;
                     selected.RequiredArrivalSamples = alternative.RequiredArrivalSamples;
                     selected.RefusedCarriers = alternative.RefusedCarriers;
                     selected.RefreshedQueries = alternative.RefreshedQueries;
                     selected.RemainingRedeliveries = remainingAttempts;
-                    qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
+                    qualified = Qualify(selected, out requeryFailure);
                 }
                 LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
                     ";failedQueries=" + failedQueries + ";remainingAttempts=" + remainingAttempts + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
@@ -2579,6 +2586,16 @@ namespace KingmakerMountedCombat.Integration
 
                 (bool, Vector3, Vector3, Vector3, float, bool) Context(PairedAttackClickProbe.Approach choice) =>
                     PairedAttackClickProbe.QueryContext(choice, liveTarget, liveOrigin, grant, restricted);
+
+                PairedAttackClickProbe.Approach Qualify(PairedAttackClickProbe.Approach choice, out PairedAttackClickProbe.RequeryFailure failure)
+                {
+                    var context = Context(choice);
+                    attempted.Add(context);
+                    choice.ExploreLiveGoals = refreshGoals;
+                    var result = PairedAttackClickProbe.Requalify(choice, rider, mount, target, grant, restricted, out failure);
+                    if (refreshGoals) queryHistory.Add(context);
+                    return result;
+                }
 
                 PairedAttackClickProbe.Approach NextChoice()
                 {

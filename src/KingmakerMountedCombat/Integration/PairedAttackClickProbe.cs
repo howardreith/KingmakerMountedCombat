@@ -111,6 +111,7 @@ namespace KingmakerMountedCombat.Integration
 
             internal bool FreshQueryOnly;
             internal Vector3? ReplacementOriginTarget;
+            internal bool ExploreLiveGoals;
             internal HashSet<(bool Specific, Vector3 Goal, Vector3 Origin, Vector3 Target, float Grant, bool Restricted)> RefreshedQueries;
 
             internal Approach ForFreshQuery()
@@ -441,7 +442,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool SameStoppingChoice(Approach left, Approach right) =>
             left.ArrivalRadius == right.ArrivalRadius && left.SourceSegment == right.SourceSegment &&
             left.DestinationMetres == right.DestinationMetres &&
-            SameTravelledSource(left, right.NativeRoute) && SameRepresentedRoute(left.Route, right.Route);
+            SameRepresentedRoute(left.Route, right.Route) && SameTravelledSource(left, right.NativeRoute);
 
         private static bool SameTravelledSource(Approach saved, IList<Vector3> source)
         {
@@ -452,9 +453,15 @@ namespace KingmakerMountedCombat.Integration
             var oldNativeEnd = segment == old.Count - 1 && SameWaypoint(old[segment], endpoint);
             var newNativeEnd = segment == source.Count - 1 && SameWaypoint(source[segment], endpoint);
             if (oldNativeEnd != newNativeEnd) return false;
-            for (var i = 0; i <= segment; i++)
+            for (var i = 0; i < segment; i++)
                 if (!SameWaypoint(old[i], source[i])) return false;
-            return true;
+            if (SameWaypoint(old[segment], source[segment])) return true;
+            // The source vertex can change beyond the stop on the active
+            // segment. Reconstruct the exact represented stop on this same
+            // ordered occurrence before preserving that geometry.
+            var occurrence = new List<int>();
+            var representedStop = PointAt(source, saved.DestinationMetres, out _, out _, out var route, occurrence);
+            return route != null && occurrence[occurrence.Count - 1] == segment && SameWaypoint(representedStop, endpoint);
         }
 
         private static bool SameRepresentedRoute(IList<Vector3> left, IList<Vector3> right)
@@ -552,6 +559,7 @@ namespace KingmakerMountedCombat.Integration
             qualified.RequiredArrivalSamples = previous.RequiredArrivalSamples;
             qualified.RefusedCarriers = refused;
             qualified.RefreshedQueries = previous.RefreshedQueries;
+            qualified.ExploreLiveGoals = previous.ExploreLiveGoals;
             qualified.Alternatives = alternatives;
             qualified.RemainingRedeliveries = previous.RemainingRedeliveries;
             return qualified;
@@ -651,10 +659,10 @@ namespace KingmakerMountedCombat.Integration
                 var end = i == lastSegment && stop.HasValue ? stop.Value : source[i];
                 var chord = end - start;
                 if (!(chord.x * original.x + chord.z * original.z > 0f) ||
-                    candidateLeg != null && !candidateLeg(start, end)) continue;
+                    candidateLeg != null && !candidateLeg(start, source[i])) continue;
                 foreach (var t in OnSegment(point, start, end))
                 {
-                    if (i == index && SameSourcePrefix(old, source, i)) return i;
+                    if (i == index && SameSourcePrefix(old, source, i, candidateLeg != null)) return i;
                     ambiguous |= matched != 0;
                     matched = i;
                     if (Math.Abs(point.y - (start.y + chord.y * t)) <= EstablishedToleranceMetres)
@@ -680,22 +688,29 @@ namespace KingmakerMountedCombat.Integration
             // Only the prefixes through the selected arrival centres can
             // identify the observed occurrence. An unused return cannot
             // make a travelled visit ambiguous.
-            var oldFirst = DirectedRunFirst(old, oldEnd, sample.Anchor);
-            var currentFirst = DirectedRunFirst(current, currentEnd, centre);
+            var oldFirst = DirectedRunFirst(old, oldEnd);
+            var currentFirst = DirectedRunFirst(current, currentEnd);
             var oldStart = old[oldFirst - 1];
             var currentStart = current[currentFirst - 1];
-            if (!SharesRepresentedLine(oldStart, sample.Anchor, currentStart, centre)) return false;
+            if (!SharesRepresentedLine(oldStart, old[oldEnd], currentStart, current[currentEnd]) ||
+                !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, old[oldEnd] - oldStart)) return false;
+            if (oldEnd == currentEnd && SameWaypoint(old[oldEnd], current[currentEnd]) &&
+                SameSourcePrefix(old, current, oldEnd, true)) return true;
             var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor, currentEnd, centre,
-                (from, to) => SharesRepresentedLine(oldStart, sample.Anchor, from, to));
+                (from, to) => SharesRepresentedLine(oldStart, old[oldEnd], from, to));
             var reverse = EstablishedSourceLeg(current, currentEnd, old, centre, oldEnd, sample.Anchor,
-                (from, to) => SharesRepresentedLine(currentStart, centre, from, to));
-            return forward >= currentFirst && forward <= currentEnd || reverse >= oldFirst && reverse <= oldEnd;
+                (from, to) => SharesRepresentedLine(currentStart, current[currentEnd], from, to));
+            // A match on a different travelled visit takes precedence over
+            // the opposite lookup of an earlier endpoint on the same line.
+            return (forward > 0 || reverse > 0) && (forward == 0 || forward >= currentFirst) &&
+                (reverse == 0 || reverse >= oldFirst);
         }
 
         // Coalesce only a continuous run of same-direction planar
         // subdivisions. A reversal or a different visit ends the run.
-        private static int DirectedRunFirst(IList<Vector3> route, int last, Vector3 end)
+        private static int DirectedRunFirst(IList<Vector3> route, int last)
         {
+            var end = route[last];
             var at = route[last - 1];
             if (GeometryUtils.MechanicsDistance(at, end) == 0f) return last;
             while (last > 1)
@@ -711,7 +726,7 @@ namespace KingmakerMountedCombat.Integration
                     double x = (double)end.x - previous.x, z = (double)end.z - previous.z;
                     var lengthSquared = x * x + z * z;
                     var along = dx * x + dz * z;
-                    if (!(along > 0d && along < lengthSquared) || !OnRepresentedLine(at, previous, end))
+                    if (!(along > 0d && along < lengthSquared) || !IsRepresentedInterpolation(at, previous, end))
                         break;
                 }
                 at = previous;
@@ -731,44 +746,78 @@ namespace KingmakerMountedCombat.Integration
                 start = longerStart;
                 end = longerEnd;
             }
+            var direction = end - start;
+            if (!OverlapsForward(start, end, from, to, direction)) return false;
             double x = (double)end.x - start.x, z = (double)end.z - start.z;
-            var lengthSquared = x * x + z * z;
-            double u = ((double)from.x - start.x) * x + ((double)from.z - start.z) * z;
-            double v = ((double)to.x - start.x) * x + ((double)to.z - start.z) * z;
-            return v > u && Math.Min(lengthSquared, v) > Math.Max(0d, u) &&
-                OnRepresentedLine(from, start, end) && OnRepresentedLine(to, start, end);
+            bool ExactlyOnLine(Vector3 p) => ((double)p.x - start.x) * z == ((double)p.z - start.z) * x;
+            return ExactlyOnLine(from) && ExactlyOnLine(to) ||
+                IsRepresentedInterpolation(from, start, end) && IsRepresentedInterpolation(to, start, end);
         }
 
-        // The two represented axis values must be compatible with the same
-        // line parameter. A constant coordinate stays exactly constant,
-        // including on a far-translated line.
-        private static bool OnRepresentedLine(Vector3 point, Vector3 start, Vector3 end)
+        private static bool OverlapsForward(Vector3 start, Vector3 end, Vector3 from, Vector3 to, Vector3 direction)
         {
-            double low = double.NegativeInfinity, high = double.PositiveInfinity;
+            double Along(Vector3 p) => ((double)p.x - start.x) * direction.x + ((double)p.z - start.z) * direction.z;
+            var u = Along(from);
+            var v = Along(to);
+            return v > u && Math.Min(Along(end), v) > Math.Max(0d, u);
+        }
+
+        // Unity evaluates each axis of Lerp with single-precision subtraction,
+        // multiplication and addition. The matching parameter bits form a
+        // monotone interval on each axis. Intersect those discrete intervals
+        // so rounding ties and intermediate rounding use the actual operation.
+        private static bool IsRepresentedInterpolation(Vector3 point, Vector3 start, Vector3 end)
+        {
+            if (SamePlanar(point, start) || SamePlanar(point, end)) return true;
+            if ((start.x == end.x && point.x != start.x) || (start.z == end.z && point.z != start.z)) return false;
+            var dx = end.x - start.x;
+            var dz = end.z - start.z;
+            var t = Math.Abs(dx) >= Math.Abs(dz) ? (point.x - start.x) / dx : (point.z - start.z) / dz;
+            if (t >= 0f && t <= 1f && SamePlanar(point, Vector3.Lerp(start, end, t))) return true;
+
+            const int onePastOne = 0x3f800001;
+            var low = 0;
+            var high = onePastOne;
             return MatchAxis(point.x, start.x, end.x) && MatchAxis(point.z, start.z, end.z);
 
             bool MatchAxis(float value, float from, float to)
             {
                 if (from == to) return value == from;
-                if (float.IsNaN(value) || float.IsInfinity(value)) return false;
-                var bits = BitConverter.ToInt32(BitConverter.GetBytes(value), 0);
-                var below = value == 0f ? -float.Epsilon :
-                    BitConverter.ToSingle(BitConverter.GetBytes(bits + (value < 0f ? 1 : -1)), 0);
-                var above = value == 0f ? float.Epsilon :
-                    BitConverter.ToSingle(BitConverter.GetBytes(bits + (value < 0f ? -1 : 1)), 0);
-                var delta = (double)to - from;
-                var t0 = ((double)value + below - 2d * from) / (2d * delta);
-                var t1 = ((double)value + above - 2d * from) / (2d * delta);
-                low = Math.Max(low, Math.Min(t0, t1));
-                high = Math.Min(high, Math.Max(t0, t1));
-                return low <= high;
+                var delta = to - from;
+                var ascending = delta > 0f;
+                int CompareAt(int bits)
+                {
+                    var fraction = BitConverter.ToSingle(BitConverter.GetBytes(bits), 0);
+                    var interpolated = from + delta * fraction;
+                    return ascending ? interpolated.CompareTo(value) : value.CompareTo(interpolated);
+                }
+
+                int Bound(bool strict)
+                {
+                    var a = low;
+                    var b = high;
+                    while (a < b)
+                    {
+                        var mid = a + (b - a) / 2;
+                        var compare = CompareAt(mid);
+                        if (compare < 0 || strict && compare == 0) a = mid + 1;
+                        else b = mid;
+                    }
+                    return a;
+                }
+
+                low = Bound(false);
+                high = Bound(true);
+                return low < high;
             }
+
+            bool SamePlanar(Vector3 left, Vector3 right) => left.x == right.x && left.z == right.z;
         }
 
-        private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
+        private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end, bool exact = false)
         {
             for (var i = 0; i < end; i++)
-                if (GeometryUtils.MechanicsDistance(old[i], source[i]) > EstablishedToleranceMetres ||
+                if (exact ? !SameWaypoint(old[i], source[i]) : GeometryUtils.MechanicsDistance(old[i], source[i]) > EstablishedToleranceMetres ||
                     Math.Abs(old[i].y - source[i].y) > EstablishedToleranceMetres) return false;
             return true;
         }

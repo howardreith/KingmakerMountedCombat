@@ -481,6 +481,9 @@ namespace KingmakerMountedCombat.Integration
         {
             if (AlternativeQueued || IsFinished || carrier == null || !ReferenceEquals(carrier, delegatedMove) ||
                 !ReferenceEquals(mount.Commands.GetCommand(CommandType.Move), carrier)) return false;
+            var outgoing = ApproachOf(carrier);
+            approach.ReplacementOriginTarget = outgoing?.QueryTarget;
+            approach.ExploreLiveGoals |= outgoing?.ExploreLiveGoals == true;
             nextApproach = approach;
             return true;
         }
