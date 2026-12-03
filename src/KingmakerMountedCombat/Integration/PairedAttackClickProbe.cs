@@ -610,10 +610,12 @@ namespace KingmakerMountedCombat.Integration
                 occurrence = selected ? SelectedStopOccurrence(saved, geometry, point) : EstablishedSourceLeg(saved, geometry, point);
                 if (occurrence > 0) arc = ArcLengthOf(geometry, point, occurrence);
             }
-            if (!(arc > 0f) || arc > ceiling) return null;
             var segments = selected ? new List<int>() : null;
-            var endpoint = PointAt(geometry, arc, out _, out _, out var route, segments);
-            if (selected && (route == null || endpoint.x != point.x || endpoint.z != point.z))
+            List<Vector3> route = null;
+            var endpoint = arc > 0f && arc <= ceiling
+                ? PointAt(geometry, arc, out _, out _, out route, segments) : default;
+            if (selected && (route == null || endpoint.x != point.x || endpoint.z != point.z ||
+                projectedSelected && (segments.Count == 0 || segments[segments.Count - 1] != occurrence)))
             {
                 if (occurrence == 0) occurrence = SelectedStopOccurrence(saved, geometry, point);
                 var exactArc = ExactPlanarStopArc(geometry, occurrence, point, ceiling);
@@ -699,9 +701,36 @@ namespace KingmakerMountedCombat.Integration
             var segment = saved.SourceSegment;
             if (segment < 1 || segment >= old.Count) return 0;
             var first = DirectedRunFirst(old, segment, preserveElevation: true);
-            return EstablishedSourceLeg(old, segment, source, point, index =>
+            var ordered = EstablishedSourceLeg(old, segment, source, point, index =>
                 SameArrivalPrefix(old, first - 1, source, DirectedRunFirst(source, index, preserveElevation: true) - 1,
                     allowLiveOrigin: true));
+            if (ordered != 0) return ordered;
+
+            // The fresh route may start at an already reached waypoint.
+            // Without its travelled prefix, only an independently unique
+            // directed occurrence on each route can retain the saved stop.
+            if (first == 1 || !SameWaypoint(old[first - 1], source[0])) return 0;
+            var direction = old[segment] - old[segment - 1];
+            if (UniqueDirectedStopLeg(old, point, direction) != segment) return 0;
+            var fresh = UniqueDirectedStopLeg(source, point, direction);
+            return fresh > 0 && DirectedRunFirst(source, fresh, preserveElevation: true) == 1 &&
+                SharesRepresentedLine(old[first - 1], old[segment], source[0], source[fresh]) ? fresh : 0;
+        }
+
+        private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, Vector3 direction)
+        {
+            var selected = 0;
+            for (var i = 1; i < source.Count; i++)
+            {
+                var chord = source[i] - source[i - 1];
+                if (!(chord.x * direction.x + chord.z * direction.z > 0f)) continue;
+                foreach (var unused in OnSegment(point, source[i - 1], source[i]))
+                {
+                    if (selected != 0) return 0;
+                    selected = i;
+                }
+            }
+            return selected;
         }
 
         private static int EstablishedSourceLeg(Approach previous, IList<Vector3> source, Vector3 point) =>
@@ -818,7 +847,17 @@ namespace KingmakerMountedCombat.Integration
             for (var k = marks.Count - 1; k >= 0; k--)
             {
                 var mark = marks[k];
-                if (!FollowsChord(left, mark.Left, i) || !FollowsChord(right, mark.Right, j)) continue;
+                var leftPoint = left[mark.Left];
+                var rightPoint = right[mark.Right];
+                if (!SameWaypoint(leftPoint, rightPoint))
+                {
+                    // With a shortened first chord, even an intermediate
+                    // vertex can have been rounded against the old origin.
+                    if (SubdivisionOfChord(leftPoint, rightPoint, end)) leftPoint = rightPoint;
+                    else if (SubdivisionOfChord(rightPoint, leftPoint, end)) rightPoint = leftPoint;
+                }
+                if (!FollowsChord(left, mark.Left, i, leftPoint, end, true) ||
+                    !FollowsChord(right, mark.Right, j, rightPoint, end, true)) continue;
                 leftStart = mark.Left;
                 rightStart = mark.Right;
                 return true;
@@ -834,32 +873,32 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private static bool FollowsChord(IList<Vector3> route, int start, int end)
+        private static bool FollowsChord(IList<Vector3> route, int start, int end, Vector3 from, Vector3 to,
+            bool preserveElevation)
         {
-            var from = route[start];
-            var to = route[end];
-            double x = (double)to.x - from.x, y = (double)to.y - from.y, z = (double)to.z - from.z;
+            double x = (double)to.x - from.x, y = preserveElevation ? (double)to.y - from.y : 0d, z = (double)to.z - from.z;
             var lengthSquared = x * x + y * y + z * z;
             double progress = 0d;
-            for (var i = start + 1; i < end; i++)
+            for (var i = start; i < end; i++)
             {
-                if (SameWaypoint(route[i], route[i - 1])) continue;
                 var point = route[i];
+                if (i == start ? SameWaypoint(point, from) : SameWaypoint(point, route[i - 1])) continue;
                 var along = ((double)point.x - from.x) * x + ((double)point.y - from.y) * y + ((double)point.z - from.z) * z;
-                if (!(along > progress && along < lengthSquared) || !SubdivisionOfChord(point, from, to)) return false;
+                if (!(along > progress && along < lengthSquared) ||
+                    !SubdivisionOfChord(point, from, to, preserveElevation)) return false;
                 progress = along;
             }
             return true;
         }
 
-        private static bool SubdivisionOfChord(Vector3 point, Vector3 from, Vector3 to)
+        private static bool SubdivisionOfChord(Vector3 point, Vector3 from, Vector3 to, bool preserveElevation = true)
         {
-            double x = (double)to.x - from.x, y = (double)to.y - from.y, z = (double)to.z - from.z;
-            double dx = (double)point.x - from.x, dy = (double)point.y - from.y, dz = (double)point.z - from.z;
+            double x = (double)to.x - from.x, y = preserveElevation ? (double)to.y - from.y : 0d, z = (double)to.z - from.z;
+            double dx = (double)point.x - from.x, dy = preserveElevation ? (double)point.y - from.y : 0d, dz = (double)point.z - from.z;
             var along = dx * x + dy * y + dz * z;
             return along > 0d && along < x * x + y * y + z * z &&
                 (dx * y == dy * x && dx * z == dz * x && dy * z == dz * y ||
-                    IsRepresentedInterpolation(point, from, to, includeElevation: true));
+                    IsRepresentedInterpolation(point, from, to, preserveElevation));
         }
 
         private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, int last, Vector3 selectedStop,
@@ -913,36 +952,24 @@ namespace KingmakerMountedCombat.Integration
                 Math.Abs(Difference(high, selectedStart.y, selectedStop.y, c, d)) > EstablishedToleranceMetres;
         }
 
-        // Coalesce only a continuous run of same-direction planar
-        // subdivisions. A reversal or a different visit ends the run.
+        // Compare the ordered run against one chord. Adjacent rounded
+        // waypoints may fail to interpolate against each other while both
+        // are representable on the travelled chord.
         private static int DirectedRunFirst(IList<Vector3> route, int last, bool preserveElevation = false)
         {
             var end = route[last];
-            var at = route[last - 1];
-            if (GeometryUtils.MechanicsDistance(at, end) == 0f) return last;
-            while (last > 1)
+            var direction = end - route[last - 1];
+            if (direction.x == 0f && direction.z == 0f) return last;
+            var earliest = last - 1;
+            while (earliest > 0)
             {
-                var previous = route[last - 2];
-                double dx = (double)at.x - previous.x, dz = (double)at.z - previous.z;
-                if (dx == 0d && dz == 0d)
-                {
-                    if (at.y != previous.y) break;
-                }
-                else
-                {
-                    double x = (double)end.x - previous.x, z = (double)end.z - previous.z;
-                    var lengthSquared = x * x + z * z;
-                    var along = dx * x + dz * z;
-                    double y = (double)end.y - previous.y;
-                    double dy = (double)at.y - previous.y;
-                    var straight = dx * z == dz * x && (!preserveElevation || dy * x == dx * y && dy * z == dz * y);
-                    if (!(along > 0d && along < lengthSquared) ||
-                        !straight && !IsRepresentedInterpolation(at, previous, end, preserveElevation))
-                        break;
-                }
-                at = previous;
-                last--;
+                var edge = route[earliest] - route[earliest - 1];
+                if (!SameWaypoint(route[earliest], route[earliest - 1]) &&
+                    !((double)edge.x * direction.x + (double)edge.z * direction.z > 0d)) break;
+                earliest--;
             }
+            for (var i = earliest; i < last - 1; i++)
+                if (FollowsChord(route, i, last, route[i], end, preserveElevation)) return i + 1;
             return last;
         }
 

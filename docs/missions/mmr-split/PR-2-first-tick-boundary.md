@@ -2696,8 +2696,9 @@ the exact recorded X=0.148125 m stop needs the next representable arc after
 the initial projection. The selected carrier uses the last delivery. Open
 controls spend one 0.0133333337 s movement tick and one Standard, and strike
 once. Closed controls deliver the same endpoint with zero spend, preserve
-prior input and do not strike. The baseline delivered an endpoint one ULP
-short in all four cases. Its open controls could still strike. The prior
+prior input and do not strike. On the baseline, inserting the tail led to X=0.195000261 m and zero
+spend in both controls. With the same vertex count the baseline delivered
+X=0.148124978 m, one ULP short. Only that open control struck. The prior
 X=0.0004 m and exact terminal, duplicate passage, false-snap, ownership
 and amendment controls remain selected.
 
