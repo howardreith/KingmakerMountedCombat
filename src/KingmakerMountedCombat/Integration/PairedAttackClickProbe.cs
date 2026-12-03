@@ -726,13 +726,10 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var left in remainingRuns)
                 foreach (var right in freshRuns)
                 {
-                    var remainingStart = remaining[left.First - 1];
-                    var freshStart = source[right.First - 1];
-                    var remainingEnd = remaining[left.Witness];
-                    var freshEnd = source[right.Witness];
-                    if (SharesRepresentedLine(remainingStart, remainingEnd, freshStart, freshEnd) &&
-                        OverlapsForward(remainingStart, point, freshStart, point, remainingEnd - remainingStart) &&
-                        SameArrivalPrefix(remaining, left.First - 1, source, right.First - 1)) return fresh;
+                    if (!MatchArrivalRun(remaining, last, left, source, fresh, right, true,
+                        out var leftFirst, out var rightFirst, out var leftChord, out var rightChord)) continue;
+                    if (OverlapsForward(leftChord.Start, point, rightChord.Start, point, leftChord.End - leftChord.Start) &&
+                        SameArrivalPrefix(remaining, leftFirst - 1, source, rightFirst - 1)) return fresh;
                 }
             }
             return 0;
@@ -842,37 +839,48 @@ namespace KingmakerMountedCombat.Integration
             foreach (var oldRun in oldRuns)
             foreach (var currentRun in currentRuns)
             {
-                var oldStart = old[oldRun.First - 1];
-                var currentStart = current[currentRun.First - 1];
-                var oldChordEnd = old[oldRun.Witness];
-                var currentChordEnd = current[currentRun.Witness];
-                var oldFirst = MatchArrivalAnchor(old, oldEnd, oldRun.First, currentStart, currentChordEnd);
-                var currentFirst = MatchArrivalAnchor(current, currentEnd, currentRun.First, oldStart, oldChordEnd);
-                if (oldFirst < oldRun.First) { oldStart = old[oldFirst - 1]; oldChordEnd = current[currentRun.Witness]; }
-                if (currentFirst < currentRun.First) { currentStart = current[currentFirst - 1]; currentChordEnd = old[oldRun.Witness]; }
-                if (!SharesRepresentedLine(oldStart, oldChordEnd, currentStart, currentChordEnd) ||
-                    !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, oldChordEnd - oldStart)) continue;
+                if (!MatchArrivalRun(old, oldEnd, oldRun, current, currentEnd, currentRun, false,
+                    out var oldFirst, out var currentFirst, out var oldChord, out var currentChord) ||
+                    !OverlapsForward(oldChord.Start, sample.Anchor, currentChord.Start, centre, oldChord.End - oldChord.Start))
+                    continue;
                 // A common ordered prefix identifies the shared visit.
                 // Unused forward witnesses cannot displace that evidence.
                 if (SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
                 shared = true;
                 if (!earlierOverlap)
                     earlierOverlap = HasEarlierArrivalOverlap(current, currentFirst, currentEnd, centre,
-                            old, oldFirst, oldEnd, sample.Anchor, oldChordEnd) ||
+                            old, oldFirst, oldEnd, sample.Anchor, oldChord, currentChord) ||
                         HasEarlierArrivalOverlap(old, oldFirst, oldEnd, sample.Anchor,
-                            current, currentFirst, currentEnd, centre, currentChordEnd);
+                            current, currentFirst, currentEnd, centre, oldChord, currentChord);
             }
             return shared && !earlierOverlap;
         }
 
-        // An independently witnessed chord can also establish the common
-        // anchor when the shorter response ends at a rounded subdivision.
-        private static int MatchArrivalAnchor(IList<Vector3> route, int activeEnd, int first, Vector3 start, Vector3 chordEnd)
+        // Each complete source may witness the other one's subdivisions.
+        // The caller still chooses the occurrence and clips its own interval.
+        private static bool MatchArrivalRun(IList<Vector3> left, int leftEnd, (int First, int Witness) leftRun,
+            IList<Vector3> right, int rightEnd, (int First, int Witness) rightRun, bool preserveElevation,
+            out int leftFirst, out int rightFirst, out (Vector3 Start, Vector3 End) leftChord,
+            out (Vector3 Start, Vector3 End) rightChord)
+        {
+            var originalLeft = (Start: left[leftRun.First - 1], End: left[leftRun.Witness]);
+            var originalRight = (Start: right[rightRun.First - 1], End: right[rightRun.Witness]);
+            leftFirst = MatchArrivalAnchor(left, leftEnd, leftRun.First, originalRight.Start, originalRight.End, preserveElevation);
+            rightFirst = MatchArrivalAnchor(right, rightEnd, rightRun.First, originalLeft.Start, originalLeft.End, preserveElevation);
+            leftChord = leftFirst < leftRun.First ? (left[leftFirst - 1], originalRight.End) : originalLeft;
+            rightChord = rightFirst < rightRun.First ? (right[rightFirst - 1], originalLeft.End) : originalRight;
+            return SharesRepresentedLine(leftChord.Start, leftChord.End, rightChord.Start, rightChord.End);
+        }
+
+        private static int MatchArrivalAnchor(IList<Vector3> route, int activeEnd, int first, Vector3 start, Vector3 chordEnd,
+            bool preserveElevation)
         {
             var vertex = route[activeEnd];
-            var end = vertex.x == chordEnd.x && vertex.z == chordEnd.z ? activeEnd : activeEnd + 1;
+            var endsAtWitness = vertex.x == chordEnd.x && vertex.z == chordEnd.z &&
+                (!preserveElevation || vertex.y == chordEnd.y);
+            var end = endsAtWitness ? activeEnd : activeEnd + 1;
             for (var anchor = first - 2; anchor >= 0; anchor--)
-                if (SameWaypoint(route[anchor], start) && FollowsChord(route, anchor, end, start, chordEnd, false))
+                if (SameWaypoint(route[anchor], start) && FollowsChord(route, anchor, end, start, chordEnd, preserveElevation))
                     return anchor + 1;
             return first;
         }
@@ -981,13 +989,17 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, int last, Vector3 selectedStop,
-            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop, Vector3 otherChordEnd)
+            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop,
+            (Vector3 Start, Vector3 End) leftChord, (Vector3 Start, Vector3 End) rightChord)
         {
             for (var i = 1; i < first; i++)
             {
                 var from = travelled[i - 1];
                 var to = travelled[i];
-                if (!SharesRepresentedLine(from, to, other[otherFirst - 1], otherChordEnd)) continue;
+                // The clipped other leg may end at a rounded point. Its
+                // shared source chord establishes this earlier travel.
+                if (!SharesRepresentedLine(from, to, leftChord.Start, leftChord.End) &&
+                    !SharesRepresentedLine(from, to, rightChord.Start, rightChord.End)) continue;
                 for (var j = otherFirst; j <= otherLast; j++)
                 {
                     var start = other[j - 1];
@@ -1911,9 +1923,9 @@ namespace KingmakerMountedCombat.Integration
                     // not become a final-heading sample after a turn.
                     // Either centre can identify the shared part of an
                     // ordered leg when the other carrier stops earlier.
-                    if (!SharesDirectedOccurrence(sample, nativeRoute, finalSource, centre)) return true;
                     var point = new Vector3(sample.Point.x, discCentre.y, sample.Point.z);
                     return GeometryUtils.SqrMechanicsDistance(point, discCentre) > arrivalRadius * arrivalRadius ||
+                        !SharesDirectedOccurrence(sample, nativeRoute, finalSource, centre) ||
                         SampleAdmits(point, discFrom, discTo, sample.Role, finalSource, onFinalLeg);
                 }
                 // The current settlement point was already checked. A former

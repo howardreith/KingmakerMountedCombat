@@ -11959,6 +11959,7 @@ namespace Harness
                 "replacement tail reached corner oblique open", "replacement tail reached corner oblique closed",
                 "replacement tail reached corner raised return open", "replacement tail reached corner raised return closed",
                 "replacement tail reached corner rounded suffix open", "replacement tail reached corner rounded suffix closed",
+                "replacement tail reached corner rounded suffix turn open", "replacement tail reached corner rounded suffix turn closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -11996,6 +11997,7 @@ namespace Harness
                 var obliqueStop = reachedCorner && mode.Contains("oblique");
                 var reachedRaised = reachedCorner && mode.Contains("raised return");
                 var reachedRounded = reachedCorner && mode.Contains("rounded suffix");
+                var turnsAfterStop = reachedRounded && mode.Contains("turn");
                 var translate = listedStop || obliqueStop || reachedRounded ? 1f : 0f;
                 var listedCorner = new Vector3(translate, 0f, 0f);
                 var reachedPoint = new Vector3(translate + (reachedInner || reachedInside ? 0.0002f : 0f),
@@ -12157,7 +12159,9 @@ namespace Harness
                         if (reachedOffset || reachedRepeated || reachedRaised)
                             return new List<Vector3> { from, end, new Vector3(0.10f, reachedRaised ? 4f : 0f, reachedOffset ? 0.005f : 0f),
                                 new Vector3(0.20f, reachedRaised ? 4f : 0f, reachedOffset ? 0.005f : 0f), tail };
-                        if (reachedRounded) return new List<Vector3> { from, roundedSubdivision, queuedPoint, end, tail };
+                        if (reachedRounded)
+                            return new List<Vector3> { from, roundedSubdivision, queuedPoint,
+                                turnsAfterStop ? new Vector3(1.10f, 0f, 0.085f) : end, tail };
                         if (reachedBend) return new List<Vector3> { from, listedCorner, end, new Vector3(0.50f, 0f, 0f), tail };
                         if (listedStop) return new List<Vector3> { from, new Vector3(queuedEndpoint, 0f, 0f), end, tail };
                         if (obliqueStop) return new List<Vector3> { from, end, new Vector3(translate + 0.10f, 0f, 0.02f),
@@ -13515,7 +13519,8 @@ namespace Harness
                 "rounded truncated witness covered", "rounded truncated witness clear",
                 "rounded truncated witness without tail covered", "rounded truncated witness without tail clear",
                 "rounded truncated witness extended covered", "rounded truncated witness extended clear",
-                "rounded listed return covered", "rounded listed return clear" })
+                "rounded listed return covered", "rounded listed return clear",
+                "rounded listed return independent covered", "rounded listed return independent clear" })
             {
                 var rounded = mode == "rounded covered" || mode == "rounded clear";
                 var returning = mode == "second visit covered";
@@ -13537,6 +13542,7 @@ namespace Harness
                 var truncatedNoTail = truncatedWitness && mode.Contains("without tail");
                 var differentWitnessTails = truncatedWitness && mode.Contains("extended");
                 var listedReturn = mode.StartsWith("rounded listed return");
+                var independentListed = listedReturn && mode.Contains("independent");
                 var shortenedStopGap = 0.005f;
                 var finalRounded = mode.StartsWith("rounded final run") || truncatedWitness;
                 var firstRounded = mode.StartsWith("rounded first origin");
@@ -13610,8 +13616,11 @@ namespace Harness
                     var a = new Vector3(1.5f, 0f, 0.25f);
                     var b = new Vector3(1.25f, 0f, 0.125f);
                     var e = new Vector3(1f, 0f, 0f);
-                    longSource = new List<Vector3> { origin, a, b, e, origin, a, b, e };
-                    shortSource = new List<Vector3> { origin, a, b, e, origin, a, b, Vector3.Lerp(b, e, 0.96f) };
+                    var stop = Vector3.Lerp(b, e, 0.96f);
+                    longSource = independentListed ? new List<Vector3> { origin, a, e, origin, a, b, e }
+                        : new List<Vector3> { origin, a, b, e, origin, a, b, e };
+                    shortSource = independentListed ? new List<Vector3> { origin, a, b, stop }
+                        : new List<Vector3> { origin, a, b, e, origin, a, b, stop };
                     w.Target.Position = origin + new Vector3(1.16f, 0f, 0f);
                 }
                 var longArc = rounded ? 0.15f : SourceLength(longSource);
@@ -13647,8 +13656,10 @@ namespace Harness
                         ? new[] { largerProof.FailedArrivalSample.Value } : null;
                     var shorterProof = CheckRoute(shortRoute, shortSource, shortArc, 0.025f, required);
                     var sideInBoth = Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small) < 0.025f;
-                    var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend && !overlapsEarlier && !bothRaised;
-                    var expectedOccurrences = listedReturn ? longEnds.Last() == 7 && shortEnds.Last() == 7 : finalRounded ? longEnds.Last() == 5 && shortEnds.Last() == (truncatedWitness ? 6 : 7) :
+                    var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend &&
+                        !overlapsEarlier && !bothRaised && !independentListed;
+                    var expectedOccurrences = independentListed ? longEnds.Last() == 6 && shortEnds.Last() == 3 :
+                        listedReturn ? longEnds.Last() == 7 && shortEnds.Last() == 7 : finalRounded ? longEnds.Last() == 5 && shortEnds.Last() == (truncatedWitness ? 6 : 7) :
                         firstRounded ? longEnds.Last() == 6 && shortEnds.Last() == 7 :
                         commonMidpoint ? longEnds.Last() == 6 && shortEnds.Last() == 8 :
                         successive ? longEnds.Last() == 5 && shortEnds.Last() == 7 :
