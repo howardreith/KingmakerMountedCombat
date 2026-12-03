@@ -3144,3 +3144,47 @@ under the final fixture. All 983 assertions passed in the correction.
 The required guard also selects earlier distinct return, ownership,
 two-step, lifecycle and protected-neighbor controls. Evidence is offline.
 [Round 62 matched connected evidence](PR-2-round62-connected-evidence.md)
+
+## 61. Round 63 exact suffixes, symmetric chord evidence and reached-stop selection
+
+An actual entry bend can precede a qualified straight arrival passage
+without revisiting it. The exact-path shortcut establishes the directed
+suffix on both routes, checks the actual arrival centres, and rules out
+any positive projection of earlier edges onto the clipped interval.
+Possible earlier overlap uses the general directed and height-aware
+checks. A primary-coordinate plateau with real lateral travel is still
+outside the strict forward proof. The perpendicular and diagonal
+perpendicular 64-edge controls exercise this distinction and preserve
+the independent-return and plateau verdicts.
+
+The general comparison indexes exact earlier vertices once per route
+and keeps witnessed chord endpoints with their occurrences. A witness
+pair looks up the possible earlier anchors by their exact position.
+Each matching anchor decision can be reused for the same witness and
+selected occurrence. An absent point requires no scan of preceding
+vertices. Actual clipped intervals, established sight, source order
+and visit height continue to govern when a failure carries across.
+
+Either qualified chord may establish both other endpoints, with exact
+collinearity and represented membership still judged per endpoint.
+Use the supplying chord's directed overlap test. Rounded scalar chord
+length cannot choose the only direction of proof. The tied-length
+fixtures run both orders, with two refusals under cover and two proofs
+when clear. Rounded crossing coincidences and independent return
+controls remain distinct.
+
+An exact fresh stop remains a candidate while the reached-anchor
+comparison can establish its ordered suffix. Direct witness evidence
+and fresh chord evidence still participate in ambiguity detection.
+An exact passage can also qualify from its reached suffix. The unique
+eligible occurrence must pass the complete suffix before delivery.
+The fresh Complete route still supplies the actual arc, cost, carrier
+and observed native terminal behavior. The interior restart reissues
+the exact queued world point from occurrence 3 to 2 on the last
+redelivery. Open commits once with the recorded move and Standard.
+Cover preserves the prior target and Hold and spends zero.
+
+The matched round-62 baseline produced 988 passing and five
+distinguishing failures; all 993 passed on the correction. The optional
+Lerp-count label now distinguishes measured and unmeasured rows.
+[Round 63 matched connected evidence](PR-2-round63-connected-evidence.md)
