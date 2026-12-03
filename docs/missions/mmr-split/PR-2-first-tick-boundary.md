@@ -2892,3 +2892,43 @@ distinguishing failures on the exact round-55 source and 944 passes on
 the correction. Earlier diagnostic runs remain preserved. This evidence
 is offline.
 [Round 56 matched connected evidence](PR-2-round56-connected-evidence.md)
+
+## 55. Round 57 clipped intervals on an established common chord
+
+Carry both established chord representations through earlier-visit
+comparison. A clipped endpoint can be represented on one witness and
+miss the single-precision interpolation of a different pair of
+vertices. In the independent 6/3 return, the old A–E visit includes the
+shared B–E leg even though its direct parameter cannot reconstruct
+the shorter P. The earlier visit is compared only within the actual
+overlapping arrival intervals and at their sampled heights. The
+larger carrier refuses the covered eye. The smaller carrier takes
+its own first visit and proves with zero inherited checks. Both routes
+prove in the clear control. The actual shared 7/7 return still inherits
+the covered eye on the correct delivered heading and refuses.
+
+A selected stop can use the original qualified chord to establish
+the fresh ordered subdivisions through the stop. A subsequent turn
+supplies no travel or terminal authority to that comparison. In the
+rounded-suffix control the fresh source turns immediately after P.
+The original A–E chord identifies U and P. The last delivery remeasures
+the queued point X=1.13248718 m, Z=0.0662436038 m at 0.148125172 m.
+The deciding precomputed tick uses waypoint 2. The open case spends
+one movement tick and one Standard and strikes the selected target
+once. Cover keeps the prior input and spends zero. The reviewed
+baseline redelivers the earlier temporary opening and refuses when
+that opening closes.
+
+The existing squared-radius check now runs before chord comparison
+for a retained disc sample. An outside-disc sample reaches zero pairs
+in the comparison by this branch. The in-disc shared and independent
+outcomes remain selected. This is a source-level ordering check and
+live input latency remains unmeasured.
+
+The exact round-56 source produced 945 passing and three
+distinguishing failing assertions. The corrected product passed all
+948 on the same fixture and reader. The strict grant, both step limits,
+height-separated and same-plane visits, the native terminal passage
+and exact retained fixture assertions remain selected. This evidence
+is offline.
+[Round 57 matched connected evidence](PR-2-round57-connected-evidence.md)
