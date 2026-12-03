@@ -3101,3 +3101,46 @@ The exact round-60 source reproduced the five distinguishing failed
 assertions under the same fixture and member reader. All 971 passed
 after correction. This evidence is offline.
 [Round 61 matched connected evidence](PR-2-round61-connected-evidence.md)
+
+## 60. Round 62 forward travel and fresh chord evidence
+
+For routes that strictly advance on the same projected primary axis,
+a qualified shared chord with positive clipped travel identifies the
+single passage. Earlier positive travel cannot revisit that interval.
+A planar duplicate is harmless. Travel along the other coordinate while
+the primary coordinate is unchanged is outside this proof. The plateau
+return keeps its own earlier and selected passages. The arrival code
+dispatches both the straight and the bent 64-edge advance through the
+single-passage proof and rechecks the retained covered eye.
+
+In the general comparison, exact source intervals and height are tested
+before expensive enclosing witnesses. Earlier-edge eligibility and the
+ordered-prefix check are reused by source occurrence. Enclosing witnesses
+are built only for candidates with possible earlier overlap and cached by
+qualified chord. Deduplication uses exact source vertices. Sorted route
+witnesses and fixed-size interpolation comparisons bound the lookup work
+without enumerating float-coordinate values.
+
+A qualified source chord accepts each endpoint independently as exactly
+collinear or as an output of its represented interpolation. Both
+conditions can apply on different endpoints of one leg. This preserves
+the shared mixed route's required blind eye and the separate mixed
+return's independent proof. Ordered prefixes, clipped travel and
+height still apply. The transverse and shifted-B cases remain selected.
+
+An exact stop occurrence is tested on the fresh Complete geometry.
+If a fresh local edge has no direct match to older chords, a longer
+qualified chord on the fresh source can establish its relationship to
+the original occurrence. The existing entire suffix comparison and
+unique directed visit checks still apply. The old selection has no
+authority over executable cost, command installation or terminal
+passage. In the one-retry control the queued and delivered world point
+matches exactly on fresh occurrence 2 at 0.148125172 m. The open
+deciding tick captures with one native-model move and one Standard.
+Cover preserves the prior target and Hold and spends zero.
+
+The exact round-61 baseline reproduced six distinguishing failures
+under the final fixture. All 983 assertions passed in the correction.
+The required guard also selects earlier distinct return, ownership,
+two-step, lifecycle and protected-neighbor controls. Evidence is offline.
+[Round 62 matched connected evidence](PR-2-round62-connected-evidence.md)
