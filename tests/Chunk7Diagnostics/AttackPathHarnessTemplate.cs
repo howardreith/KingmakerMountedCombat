@@ -11946,6 +11946,8 @@ namespace Harness
                 "queued target detour", "replacement tail early open", "replacement tail early closed",
                 "replacement tail duplicate open", "replacement tail duplicate closed",
                 "replacement tail shifted open", "replacement tail shifted closed",
+                "replacement tail rounded origin open", "replacement tail rounded origin closed",
+                "replacement tail rounded origin same count open", "replacement tail rounded origin same count closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -11969,7 +11971,10 @@ namespace Harness
                 var tailOnly = mode.StartsWith("replacement tail");
                 var earlyTail = tailOnly && mode.Contains("early");
                 var duplicateStart = tailOnly && mode.Contains("duplicate");
-                var shiftedStart = tailOnly && mode.Contains("shifted");
+                var roundedOrigin = tailOnly && mode.Contains("rounded origin");
+                var sameCount = roundedOrigin && mode.Contains("same count");
+                var shiftedStart = tailOnly && (mode.Contains("shifted") || roundedOrigin);
+                var originShift = roundedOrigin ? 0.0002f : 0.0004f;
                 var lastRetry = duplicateStart || shiftedStart;
                 var lastRedelivery = -1;
                 var deliveredRetryArc = float.NaN;
@@ -12078,7 +12083,8 @@ namespace Harness
                         ? new List<Vector3> { from, from, end, new Vector3(0.60f, 0f, 0f) }
                         : earlyTail
                             ? new List<Vector3> { from, new Vector3(0.20f, 0f, 0f), end, new Vector3(0.60f, 0f, 0f) }
-                            : new List<Vector3> { from, end, new Vector3(0.50f, 0f, 0f), new Vector3(0.60f, 0f, 0f) } :
+                            : sameCount ? new List<Vector3> { from, end, new Vector3(0.60f, 0f, 0f) } :
+                                new List<Vector3> { from, end, new Vector3(0.50f, 0f, 0f), new Vector3(0.60f, 0f, 0f) } :
                         new List<Vector3> { from, end, new Vector3(0.60f, 0f, 0f) };
                 if (directDetour)
                     agent.Route = (from, to) => new List<Vector3> { from,
@@ -12149,7 +12155,7 @@ namespace Harness
                                     switchedQuery = true;
                                     if (shiftedStart)
                                     {
-                                        var shift = new Vector3(0.0004f, 0f, 0f);
+                                        var shift = new Vector3(originShift, 0f, 0f);
                                         horse.Position += shift;
                                         w.Rider.Position += shift;
                                         observations.Add("shifted queued origin=" + horse.Position.x.ToString("R"));
@@ -12158,7 +12164,8 @@ namespace Harness
                                     observations.Add("queued=" + (command?.AlternativeQueued == true) + " prior=" + queuedWithPrior +
                                         " at wrapper target=" + w.Target.Position.x.ToString("R") +
                                         (tailOnly ? " source changed from 0/0.4/0.6 to " +
-                                            (duplicateStart ? "0/0/0.4/0.6" : shiftedStart ? "0.0004/0.4/0.5/0.6" :
+                                            (duplicateStart ? "0/0/0.4/0.6" : shiftedStart ?
+                                                originShift.ToString("R") + (sameCount ? "/0.4/0.6" : "/0.4/0.5/0.6") :
                                                 earlyTail ? "0/0.2/0.4/0.6" : "0/0.4/0.5/0.6") : ""));
                                 };
                             }
@@ -12292,9 +12299,9 @@ namespace Harness
                         ? r.PendingOk && priorIntactThroughout && heldTick >= 1 && installations.Count >= 1 &&
                             Math.Abs(ParseFloat(installations[0].Split(' ').Last().Split('/')[0]) - 0.195f) < 0.0002f &&
                             (!lastRetry || lastRedelivery == 1 && replacementQueries == 1 && c.Combat.LastRouteRevalidation.Contains("remainingAttempts=0")) &&
-                            (!shiftedStart || queryOrigins.Last().x == 0.0004f &&
-                                Math.Abs(deliveredRetryArc - 0.147725f) < 0.000002f &&
-                                Math.Abs(deliveredRetryEnd - 0.148125f) < 0.000002f) &&
+                            (!shiftedStart || queryOrigins.Last().x == originShift &&
+                                Math.Abs(deliveredRetryArc - (0.148125f - originShift)) < 0.000002f &&
+                                deliveredRetryEnd == 0.148125f) &&
                             (tailOnly && mode.EndsWith("closed") || mode.EndsWith("Partial")
                                 ? !r.Struck && after.MountMove == before.MountMove && gen == c.Combat.Generation &&
                                     horse.HoldState && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) &&
@@ -12355,7 +12362,8 @@ namespace Harness
                             (!recoveredStep || priorIntactThroughout && c.Combat.FirstTickCommitCount == 1 &&
                                 after.MountStepped <= 1.524f && travelAfter <= 1.524f && queryOrigins.Count == 3 &&
                                 r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
-                    Check(requirements, (queuedTarget ? "R47-F3 live issuance " : shiftedStart ? "R50-F1 shifted last redelivery " :
+                    Check(requirements, (queuedTarget ? "R47-F3 live issuance " :
+                        roundedOrigin ? "R50-F1 exact rounded last redelivery " : shiftedStart ? "R50-F1 shifted last redelivery " :
                         duplicateStart ? "R49-F2 duplicate source start " :
                         tailOnly ? "R47-F4 unused tail refresh " :
                         movingFlankTarget ? "R46-F3 live refusal target " : "R34/R35 ") + mode + ", deliveries " + string.Join("; ", installations) +
@@ -13363,7 +13371,10 @@ namespace Harness
                 "third visit covered", "shared return covered", "straight waypoint covered", "straight waypoint clear",
                 "short earlier visit covered", "short earlier visit clear", "shared sloped return covered", "shared sloped return clear",
                 "shared sloped reverse subdivision covered", "distinct elevation bend covered",
-                "disjoint earlier interval covered", "touching earlier interval covered", "overlapping earlier interval covered" })
+                "disjoint earlier interval covered", "touching earlier interval covered", "overlapping earlier interval covered",
+                "successive subdivision covered", "successive subdivision clear", "successive with common midpoint covered",
+                "shortened shared origin covered", "shortened shared origin clear",
+                "both visits raised covered", "both visits raised clear", "earlier visit raised covered" })
             {
                 var rounded = mode.StartsWith("rounded");
                 var returning = mode == "second visit covered";
@@ -13376,6 +13387,11 @@ namespace Harness
                 var elevationBend = mode.StartsWith("distinct elevation bend");
                 var slope = sharedSlope || elevationBend;
                 var splitInterval = mode.Contains("earlier interval");
+                var successive = mode.StartsWith("successive");
+                var commonMidpoint = mode.StartsWith("successive with");
+                var originShortened = mode.StartsWith("shortened shared origin");
+                var bothRaised = mode.StartsWith("both visits raised");
+                var earlierRaised = mode.StartsWith("earlier visit raised");
                 var overlapsEarlier = mode.StartsWith("overlapping earlier");
                 var covered = mode.EndsWith("covered");
                 var c = FirstTickPair(1f, 1f / 60f);
@@ -13392,20 +13408,28 @@ namespace Harness
                 var earlierEnd = new Vector3(1f, 0f, overlapsEarlier ? 0.006f :
                     mode.StartsWith("touching earlier") ? 0.004f : 0.003f);
                 var laterStart = new Vector3(1f, 0f, 0.004f);
-                var lip = slope ? new Vector3(1.25f, 0.125f, 0.01f) : new Vector3(1.2f, 0f, 0.01f);
+                var lip = slope || successive ? new Vector3(1.25f, 0.125f, 0.01f) : new Vector3(1.2f, 0f, 0.01f);
+                var raise = new Vector3(0f, 0.02f, 0f);
                 var midpoint = new Vector3(1.125f, elevationBend ? 0.075f : 0.0625f, 0.01f);
                 var longSource = rounded ? new List<Vector3> { origin, new Vector3(10.12f, 0f, 0.5f) } :
                     straight ? new List<Vector3> { origin, new Vector3(1f, 0f, -0.100f), smaller, larger } :
                     reverseSubdivision ? new List<Vector3> { origin, corner, larger, midpoint, lip, corner, larger } :
-                    sharedReturn || slope ? new List<Vector3> { origin, corner, larger, lip, corner, larger } :
+                    commonMidpoint ? new List<Vector3> { origin, corner, larger, Vector3.Lerp(larger, lip, 0.5f), lip, corner, larger } :
+                    sharedReturn || slope || successive || originShortened ? new List<Vector3> { origin, corner, larger, lip, corner, larger } :
                     new List<Vector3> { origin, corner, larger };
                 var shortSource = rounded || straight ? longSource :
+                    bothRaised || earlierRaised ? new List<Vector3> { origin, corner + raise, smaller + raise, lip + raise,
+                        corner + (bothRaised ? raise : Vector3.zero), smaller + (bothRaised ? raise : Vector3.zero) } :
+                    originShortened ? new List<Vector3> { origin + new Vector3(0.0004f, 0f, 0f), corner, larger, lip, corner, smaller } :
+                    successive ? new List<Vector3> { origin, corner, larger, Vector3.Lerp(larger, lip, 0.2f),
+                        Vector3.Lerp(larger, lip, 0.3f), lip, corner, smaller } :
                     shortEarlier ? new List<Vector3> { origin, corner, smaller, lip, corner, smaller } :
                     splitInterval ? new List<Vector3> { origin, corner, earlierEnd, lip, laterStart, smaller } :
                     slope && !reverseSubdivision ? new List<Vector3> { origin, corner, larger, midpoint, lip, corner, smaller } :
                     thirdVisit ? new List<Vector3> { origin, new Vector3(0.5f, 0f, 0f), corner, larger, lip, corner, larger, lip, corner, smaller } :
                     returning || sharedReturn || reverseSubdivision ? new List<Vector3> { origin, corner, larger, lip, corner, smaller } :
                     new List<Vector3> { origin, corner, smaller };
+                if (commonMidpoint) shortSource.Insert(5, Vector3.Lerp(larger, lip, 0.5f));
                 var longArc = rounded ? 0.15f : SourceLength(longSource);
                 var shortArc = rounded ? 0.125f : straight ? SourceLength(new List<Vector3> { origin, longSource[1], smaller }) :
                     SourceLength(shortSource);
@@ -13433,8 +13457,11 @@ namespace Harness
                         ? new[] { largerProof.FailedArrivalSample.Value } : null;
                     var shorterProof = CheckRoute(shortRoute, shortSource, shortArc, 0.025f, required);
                     var sideInBoth = Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small) < 0.025f;
-                    var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend && !overlapsEarlier;
-                    var expectedOccurrences = shortEarlier || splitInterval ? longEnds.Last() == 2 && shortEnds.Last() == 5 :
+                    var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend && !overlapsEarlier && !bothRaised;
+                    var expectedOccurrences = commonMidpoint ? longEnds.Last() == 6 && shortEnds.Last() == 8 :
+                        successive ? longEnds.Last() == 5 && shortEnds.Last() == 7 :
+                        originShortened ? longEnds.Last() == 5 && shortEnds.Last() == 5 :
+                        shortEarlier || splitInterval || bothRaised || earlierRaised ? longEnds.Last() == 2 && shortEnds.Last() == 5 :
                         reverseSubdivision ? longEnds.Last() == 6 && shortEnds.Last() == 5 :
                         slope ? longEnds.Last() == 5 && shortEnds.Last() == 6 :
                         thirdVisit ? longEnds.Last() == 2 && shortEnds.Last() == 9 :
@@ -13442,21 +13469,26 @@ namespace Harness
                         !straight || longEnds.Last() == 3 && shortEnds.Last() == 2;
                     Check(sideInBoth && expectedOccurrences && longChecks > 0 && largerProof.RouteProven != covered &&
                         shorterProof.RouteProven != applicable && (applicable ? count > 0 : count == 0),
-                        (shortEarlier || slope || splitInterval ? "R48-F2 travelled arrival occurrence " : "R49 exact arrival boundary ") +
+                        (successive || originShortened || bothRaised || earlierRaised ? "R48-F2 refreshed arrival occurrence " :
+                            shortEarlier || slope || splitInterval ? "R48-F2 travelled arrival occurrence " : "R49 exact arrival boundary ") +
                         mode + ", selected source occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
                         ", centres " + V(big) + "/" + V(small) + ", larger/smaller expected eyes " + V(bigEye) + "/" + V(smallEye) +
                         ", eye checks " + longChecks + "/" + count + ", ordinary route proof " +
                         largerProof.RouteProven + "/" + shorterProof.RouteProven + ", role " + largerProof.FailedArrivalSample?.Role +
                         ", delivered headings " + V(longRoute.Last() - longRoute[longRoute.Count - 2]) + "/" +
                         V(shortRoute.Last() - shortRoute[shortRoute.Count - 2]) +
-                        ", route " + string.Join(" -> ", shortRoute.Select(V)));
+                        ", route " + string.Join(" -> ", shortRoute.Select(point => V(point) + "@" + point.y.ToString("R"))));
                 }
                 finally { LineOfSightGeometry.Instance.Blocked = null; }
 
                 PairedAttackClickProbe.Result CheckRoute(List<Vector3> delivered, List<Vector3> source, float arc,
-                    float radius, IList<PairedAttackClickProbe.ArrivalSample> required) =>
-                    PairedAttackClickProbe.EvaluateRemainingRoute(w.Rider, horse, w.Target, delivered, 1, radius, source, arc,
-                        new Vector2(delivered[1].x, delivered[1].z), origin, required);
+                    float radius, IList<PairedAttackClickProbe.ArrivalSample> required)
+                {
+                    horse.Position = source[0];
+                    w.Rider.Position = source[0] + new Vector3(0f, 0f, 0.07f);
+                    return PairedAttackClickProbe.EvaluateRemainingRoute(w.Rider, horse, w.Target, delivered, 1, radius, source, arc,
+                        new Vector2(delivered[1].x, delivered[1].z), source[0], required);
+                }
 
                 float SourceLength(List<Vector3> route)
                 {
