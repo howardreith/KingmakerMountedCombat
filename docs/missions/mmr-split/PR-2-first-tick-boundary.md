@@ -2932,3 +2932,45 @@ height-separated and same-plane visits, the native terminal passage
 and exact retained fixture assertions remain selected. This evidence
 is offline.
 [Round 57 matched connected evidence](PR-2-round57-connected-evidence.md)
+
+## 56. Round 58 source anchors for partial representations
+
+The earlier-visit check first compares the actual earlier edge against
+the established chord. A rounded edge can also use a verified chord
+within its earlier travelled prefix. This qualifies its representation.
+Overlap and height still use the actual earlier edge and the two clipped
+arrival intervals. A later untravelled return supplies no earlier
+occurrence.
+
+On the independent 7/3 routes, the larger route lists Q at 0.995 on
+its first A–E traversal. Its second arrival refuses the covered eye.
+The independent shorter arrival completes its own proof with zero
+inherited checks. Both clear controls prove. The genuine shared 7/7
+arrival still rechecks the covered eye and refuses. The independent
+6/3 comparison with no Q remains selected.
+
+When the fresh origin is a represented interior point on the qualified
+source, keep the original start available as a chord witness for that
+origin and the fresh subdivisions. The original start participates in
+correspondence only. It supplies no distance, movement or terminal
+authority to the real fresh carrier. The positive overlap starts at
+the live origin when it is on that first matched run. The fresh active
+vertices and ordered suffix still have to match the qualified geometry.
+
+The reached-origin control starts the fresh query at X=1.00025 m and
+Z=0.000125 m, where the post-stop turn remains in the native response.
+The last delivery keeps actual P at X=1.13248718 m, Z=0.0662436038 m.
+The freshly measured R–U–P arc is 0.147845685 m. Actual deciding
+waypoint 2 strikes once in the open control with one movement tick
+and one Standard. Cover spends zero and keeps prior input. The
+reviewed baseline uses its last delivery on a temporary earlier
+opening, which closes before a strike.
+
+The exact round-57 source produced 949 passes and three distinguishing
+failures. The corrected product produced 952 passes under the same
+fixture and reader. The previous radius-ordering change was verified
+independently. Live frame time remains unmeasured. The exact prior
+assertions, height-separated visits, strict grants, both step limits,
+native terminal checks and protected controls remain selected. This
+evidence is offline.
+[Round 58 matched connected evidence](PR-2-round58-connected-evidence.md)
