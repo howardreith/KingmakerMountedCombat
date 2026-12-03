@@ -709,12 +709,14 @@ namespace KingmakerMountedCombat.Integration
             // The fresh route may start at an already reached waypoint.
             // Without its travelled prefix, only an independently unique
             // directed occurrence on each route can retain the saved stop.
-            if (first == 1 || !SameWaypoint(old[first - 1], source[0])) return 0;
+            var reached = first - 1;
+            while (reached < segment && !SameWaypoint(old[reached], source[0])) reached++;
+            if (reached == segment) return 0;
             var direction = old[segment] - old[segment - 1];
             if (UniqueDirectedStopLeg(old, point, direction) != segment) return 0;
             var fresh = UniqueDirectedStopLeg(source, point, direction);
             return fresh > 0 && DirectedRunFirst(source, fresh, preserveElevation: true) == 1 &&
-                SharesRepresentedLine(old[first - 1], old[segment], source[0], source[fresh]) ? fresh : 0;
+                SharesRepresentedLine(old[reached], old[segment], source[0], source[fresh]) ? fresh : 0;
         }
 
         private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, Vector3 direction)
@@ -724,11 +726,15 @@ namespace KingmakerMountedCombat.Integration
             {
                 var chord = source[i] - source[i - 1];
                 if (!(chord.x * direction.x + chord.z * direction.z > 0f)) continue;
-                foreach (var unused in OnSegment(point, source[i - 1], source[i]))
-                {
-                    if (selected != 0) return 0;
-                    selected = i;
-                }
+                var start = source[i - 1];
+                var end = source[i];
+                if (point.x < Math.Min(start.x, end.x) || point.x > Math.Max(start.x, end.x) ||
+                    point.z < Math.Min(start.z, end.z) || point.z > Math.Max(start.z, end.z)) continue;
+                // A nearby projection may nominate a different leg for a
+                // fresh sample. It is not another exact world stop.
+                if (!(ExactPlanarStopArc(source, i, point, float.PositiveInfinity) > 0f)) continue;
+                if (selected != 0) return 0;
+                selected = i;
             }
             return selected;
         }
@@ -780,12 +786,18 @@ namespace KingmakerMountedCombat.Integration
             // Only the prefixes through the selected arrival centres can
             // identify the observed occurrence. An unused return cannot
             // make a travelled visit ambiguous.
-            var oldFirst = DirectedRunFirst(old, oldEnd);
-            var currentFirst = DirectedRunFirst(current, currentEnd);
-            var oldStart = old[oldFirst - 1];
-            var currentStart = current[currentFirst - 1];
-            if (!SharesRepresentedLine(oldStart, old[oldEnd], currentStart, current[currentEnd]) ||
-                !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, old[oldEnd] - oldStart)) return false;
+            var oldRun = WitnessedArrivalRun(old, oldEnd);
+            var currentRun = WitnessedArrivalRun(current, currentEnd);
+            var oldStart = old[oldRun.First - 1];
+            var currentStart = current[currentRun.First - 1];
+            var oldChordEnd = old[oldRun.Witness];
+            var currentChordEnd = current[currentRun.Witness];
+            var oldFirst = MatchArrivalAnchor(old, oldEnd, oldRun.First, currentStart, currentChordEnd);
+            var currentFirst = MatchArrivalAnchor(current, currentEnd, currentRun.First, oldStart, oldChordEnd);
+            if (oldFirst < oldRun.First) { oldStart = old[oldFirst - 1]; oldChordEnd = current[currentRun.Witness]; }
+            if (currentFirst < currentRun.First) { currentStart = current[currentFirst - 1]; currentChordEnd = old[oldRun.Witness]; }
+            if (!SharesRepresentedLine(oldStart, oldChordEnd, currentStart, currentChordEnd) ||
+                !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, oldChordEnd - oldStart)) return false;
             // Exact ordered travel to the start of the common final run
             // identifies the visit even if one centre lies beyond the
             // shorter stop and also happens to lie on an earlier visit.
@@ -794,8 +806,22 @@ namespace KingmakerMountedCombat.Integration
             // visit only if neither travelled prefix already traversed that
             // overlap. Count common length even when a centre lies beyond
             // the other visit's endpoint.
-            return !HasEarlierArrivalOverlap(current, currentFirst, currentEnd, centre, old, oldFirst, oldEnd, sample.Anchor) &&
-                !HasEarlierArrivalOverlap(old, oldFirst, oldEnd, sample.Anchor, current, currentFirst, currentEnd, centre);
+            return !HasEarlierArrivalOverlap(current, currentFirst, currentEnd, centre,
+                    old, oldFirst, oldEnd, sample.Anchor, oldChordEnd) &&
+                !HasEarlierArrivalOverlap(old, oldFirst, oldEnd, sample.Anchor,
+                    current, currentFirst, currentEnd, centre, currentChordEnd);
+        }
+
+        // An independently witnessed chord can also establish the common
+        // anchor when the shorter response ends at a rounded subdivision.
+        private static int MatchArrivalAnchor(IList<Vector3> route, int activeEnd, int first, Vector3 start, Vector3 chordEnd)
+        {
+            var vertex = route[activeEnd];
+            var end = vertex.x == chordEnd.x && vertex.z == chordEnd.z ? activeEnd : activeEnd + 1;
+            for (var anchor = first - 2; anchor >= 0; anchor--)
+                if (SameWaypoint(route[anchor], start) && FollowsChord(route, anchor, end, start, chordEnd, false))
+                    return anchor + 1;
+            return first;
         }
 
         private static bool SameArrivalPrefix(IList<Vector3> left, int i, IList<Vector3> right, int j,
@@ -902,17 +928,17 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, int last, Vector3 selectedStop,
-            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop)
+            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop, Vector3 otherChordEnd)
         {
             for (var i = 1; i < first; i++)
             {
                 var from = travelled[i - 1];
                 var to = travelled[i];
+                if (!SharesRepresentedLine(from, to, other[otherFirst - 1], otherChordEnd)) continue;
                 for (var j = otherFirst; j <= otherLast; j++)
                 {
                     var start = other[j - 1];
                     var end = j == otherLast ? otherStop : other[j];
-                    if (!SharesRepresentedLine(from, to, start, other[j])) continue;
                     for (var k = first; k <= last; k++)
                     {
                         var selectedStart = travelled[k - 1];
@@ -950,6 +976,27 @@ namespace KingmakerMountedCombat.Integration
                     Math.Max(earlierLow, earlierHigh) >= -EstablishedToleranceMetres) ||
                 Math.Abs(Difference(low, selectedStart.y, selectedStop.y, c, d)) > EstablishedToleranceMetres ||
                 Math.Abs(Difference(high, selectedStart.y, selectedStop.y, c, d)) > EstablishedToleranceMetres;
+        }
+
+        // The next listed vertex may itself be a rounded subdivision.
+        // A connected forward chord can witness its representation without
+        // moving the selected stop or adding an untravelled arrival visit.
+        private static (int First, int Witness) WitnessedArrivalRun(IList<Vector3> route, int segment)
+        {
+            var first = DirectedRunFirst(route, segment);
+            var witness = segment;
+            var direction = route[segment] - route[segment - 1];
+            for (var i = segment + 1; i < route.Count; i++)
+            {
+                if (SameWaypoint(route[i], route[i - 1])) continue;
+                var edge = route[i] - route[i - 1];
+                if (!((double)edge.x * direction.x + (double)edge.z * direction.z > 0d)) break;
+                var start = DirectedRunFirst(route, i);
+                if (start > first) continue;
+                first = start;
+                witness = i;
+            }
+            return (first, witness);
         }
 
         // Compare the ordered run against one chord. Adjacent rounded
