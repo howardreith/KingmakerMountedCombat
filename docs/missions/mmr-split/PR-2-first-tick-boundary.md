@@ -2849,3 +2849,46 @@ fixture run without an available precomputed skip speed is retained.
 The strict grant, both step limits, exact native passage, cleanup and
 ownership checks remain selected. This evidence is offline.
 [Round 55 matched connected evidence](PR-2-round55-connected-evidence.md)
+
+## 54. Round 56 listed chords, rounded suffixes and height-separated stops
+
+An ordered run can have multiple valid chord anchors. Preserve the
+actual listed leg as well as longer represented spans. A rounded point
+may have an exact parameter on the listed leg even when interpolation
+on a longer chord skips that position. In the O–A–B–E return the common
+prefix through B and the B–E leg retain the covered half-radius sample
+at occurrences 7 and 7. Both routes refuse under cover and prove when
+clear. Delivered headings still govern the tested eyes.
+
+The reached-origin suffix comparison also considers each valid chord
+witness. In the diagonal last-redelivery control the selected arc is
+0.1483252 m and the selected point is X=1.13248718 m, Z=0.0662436038 m.
+The 0.385 subdivision is represented on A–E. Its coordinates cannot
+both be reconstructed on the shorter A–P chord for this actually queued
+point. Reissue keeps the exact queued stop and measures 0.148125172 m.
+The deciding tick skips the shorter waypoint and uses waypoint 2. The
+open carrier spends once and strikes the target with one Standard. Cover
+keeps prior input and spends zero. The baseline instead spends the final
+delivery on an earlier temporary opening and refuses when that opening
+closes.
+
+Exact planar hits on a distinct directed passage retain their sampled
+navigation height. When several visits share the stop's X/Z and only
+one matches the saved height, that visit establishes the selected
+occurrence. When there is only one planar visit the fresh route supplies
+its height. Multiple indistinguishable visits remain ambiguous. Raising
+the later return to Y=4 m keeps the earlier Y=0 m passage eligible.
+The open carrier strikes once and the covered control spends zero.
+The same-height return remains ambiguous and spends zero.
+
+The retained corner, interior listed waypoint and offset-tail controls
+again require the original endpoint tolerance and exact fresh arc. The
+translated oblique control records its own exact 0.148125157 m arc and
+exact queued position. Both step limits, strict measured grants, native
+terminal passage and ownership checks remain selected.
+
+The identical final fixture and reader produced 939 passes and five
+distinguishing failures on the exact round-55 source and 944 passes on
+the correction. Earlier diagnostic runs remain preserved. This evidence
+is offline.
+[Round 56 matched connected evidence](PR-2-round56-connected-evidence.md)
