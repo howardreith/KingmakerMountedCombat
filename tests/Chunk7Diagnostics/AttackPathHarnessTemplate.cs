@@ -12058,7 +12058,7 @@ namespace Harness
                 if (reachedRounded)
                 {
                     end = new Vector3(1.25f, 0f, 0.125f);
-                    roundedSubdivision = Vector3.Lerp(listedCorner, end, 0.39f);
+                    roundedSubdivision = Vector3.Lerp(listedCorner, end, 0.385f);
                 }
                 var farClosed = false;
                 var stripeClosed = false;
