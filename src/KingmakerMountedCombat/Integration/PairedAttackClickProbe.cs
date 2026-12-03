@@ -440,28 +440,34 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static bool SameStoppingChoice(Approach left, Approach right) =>
-            left.ArrivalRadius == right.ArrivalRadius && left.SourceSegment == right.SourceSegment &&
-            left.DestinationMetres == right.DestinationMetres &&
+            left.ArrivalRadius == right.ArrivalRadius && left.DestinationMetres == right.DestinationMetres &&
             SameRepresentedRoute(left.Route, right.Route) && SameTravelledSource(left, right.NativeRoute);
 
         private static bool SameTravelledSource(Approach saved, IList<Vector3> source)
         {
             var old = saved.NativeRoute;
-            var segment = saved.SourceSegment;
-            if (segment < 1 || segment >= old.Count || segment >= source.Count) return false;
+            var oldSegment = saved.SourceSegment;
+            if (oldSegment < 1 || oldSegment >= old.Count) return false;
+            if (SameRepresentedRoute(old, source)) return true;
             var endpoint = saved.Route[saved.Route.Count - 1];
-            var oldNativeEnd = segment == old.Count - 1 && SameWaypoint(old[segment], endpoint);
-            var newNativeEnd = segment == source.Count - 1 && SameWaypoint(source[segment], endpoint);
-            if (oldNativeEnd != newNativeEnd) return false;
-            for (var i = 0; i < segment; i++)
-                if (!SameWaypoint(old[i], source[i])) return false;
-            if (SameWaypoint(old[segment], source[segment])) return true;
-            // The source vertex can change beyond the stop on the active
-            // segment. Reconstruct the exact represented stop on this same
-            // ordered occurrence before preserving that geometry.
             var occurrence = new List<int>();
             var representedStop = PointAt(source, saved.DestinationMetres, out _, out _, out var route, occurrence);
-            return route != null && occurrence[occurrence.Count - 1] == segment && SameWaypoint(representedStop, endpoint);
+            if (route == null || !SameWaypoint(representedStop, endpoint)) return false;
+            var segment = occurrence[occurrence.Count - 1];
+            // Native terminals retain their complete waypoint-passage
+            // provenance. Only generated carriers can ignore an identical
+            // repeated source vertex that PointAt omitted.
+            if (oldSegment == old.Count - 1 && SameWaypoint(old[oldSegment], endpoint) ||
+                segment == source.Count - 1 && SameWaypoint(source[segment], endpoint)) return false;
+            var i = 0;
+            var j = 0;
+            while (i < oldSegment && j < segment)
+            {
+                if (!SameWaypoint(old[i], source[j])) return false;
+                do { i++; } while (i < oldSegment && SameWaypoint(old[i], old[i - 1]));
+                do { j++; } while (j < segment && SameWaypoint(source[j], source[j - 1]));
+            }
+            return i == oldSegment && j == segment;
         }
 
         private static bool SameRepresentedRoute(IList<Vector3> left, IList<Vector3> right)
@@ -644,8 +650,7 @@ namespace KingmakerMountedCombat.Integration
         private static int EstablishedSourceLeg(Approach previous, IList<Vector3> source, Vector3 point) =>
             EstablishedSourceLeg(previous.NativeRoute, previous.SourceSegment, source, point);
 
-        private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point,
-            int lastSegment = int.MaxValue, Vector3? stop = null, Func<Vector3, Vector3, bool> candidateLeg = null)
+        private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point)
         {
             if (index < 1 || index >= old.Count) return 0;
             var original = old[index] - old[index - 1];
@@ -653,16 +658,15 @@ namespace KingmakerMountedCombat.Integration
             var matchedAtPriorHeight = 0;
             var ambiguous = false;
             var ambiguousAtPriorHeight = false;
-            for (var i = 1; i < source.Count && i <= lastSegment; i++)
+            for (var i = 1; i < source.Count; i++)
             {
                 var start = source[i - 1];
-                var end = i == lastSegment && stop.HasValue ? stop.Value : source[i];
+                var end = source[i];
                 var chord = end - start;
-                if (!(chord.x * original.x + chord.z * original.z > 0f) ||
-                    candidateLeg != null && !candidateLeg(start, source[i])) continue;
+                if (!(chord.x * original.x + chord.z * original.z > 0f)) continue;
                 foreach (var t in OnSegment(point, start, end))
                 {
-                    if (i == index && SameSourcePrefix(old, source, i, candidateLeg != null)) return i;
+                    if (i == index && SameSourcePrefix(old, source, i)) return i;
                     ambiguous |= matched != 0;
                     matched = i;
                     if (Math.Abs(point.y - (start.y + chord.y * t)) <= EstablishedToleranceMetres)
@@ -694,21 +698,56 @@ namespace KingmakerMountedCombat.Integration
             var currentStart = current[currentFirst - 1];
             if (!SharesRepresentedLine(oldStart, old[oldEnd], currentStart, current[currentEnd]) ||
                 !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, old[oldEnd] - oldStart)) return false;
-            if (oldEnd == currentEnd && SameWaypoint(old[oldEnd], current[currentEnd]) &&
-                SameSourcePrefix(old, current, oldEnd, true)) return true;
-            var forward = EstablishedSourceLeg(old, oldEnd, current, sample.Anchor, currentEnd, centre,
-                (from, to) => SharesRepresentedLine(oldStart, old[oldEnd], from, to));
-            var reverse = EstablishedSourceLeg(current, currentEnd, old, centre, oldEnd, sample.Anchor,
-                (from, to) => SharesRepresentedLine(currentStart, current[currentEnd], from, to));
-            // A match on a different travelled visit takes precedence over
-            // the opposite lookup of an earlier endpoint on the same line.
-            return (forward > 0 || reverse > 0) && (forward == 0 || forward >= currentFirst) &&
-                (reverse == 0 || reverse >= oldFirst);
+            // Exact ordered travel to the start of the common final run
+            // identifies the visit even if one centre lies beyond the
+            // shorter stop and also happens to lie on an earlier visit.
+            if (SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
+            var forward = DiscOccurrenceMatches(current, currentFirst, currentEnd, centre, sample.Anchor, oldStart, old[oldEnd]);
+            var reverse = DiscOccurrenceMatches(old, oldFirst, oldEnd, sample.Anchor, centre, currentStart, current[currentEnd]);
+            return (forward.Selected || reverse.Selected) && !forward.Earlier && !reverse.Earlier;
+        }
+
+        private static bool SameArrivalPrefix(IList<Vector3> left, int i, IList<Vector3> right, int j)
+        {
+            while (true)
+            {
+                while (i > 0 && SameWaypoint(left[i], left[i - 1])) i--;
+                while (j > 0 && SameWaypoint(right[j], right[j - 1])) j--;
+                if (!SameWaypoint(left[i], right[j])) return false;
+                if (i == 0 || j == 0) return i == j;
+                i = DirectedRunFirst(left, i, preserveElevation: true) - 1;
+                j = DirectedRunFirst(right, j, preserveElevation: true) - 1;
+            }
+        }
+
+        private static (bool Earlier, bool Selected) DiscOccurrenceMatches(IList<Vector3> source, int first, int last,
+            Vector3 stop, Vector3 point, Vector3 otherStart, Vector3 otherEnd)
+        {
+            var earlier = false;
+            var selected = false;
+            var earlierAtHeight = false;
+            var selectedAtHeight = false;
+            for (var i = 1; i <= last; i++)
+            {
+                var from = source[i - 1];
+                var to = i == last ? stop : source[i];
+                if (!SharesRepresentedLine(otherStart, otherEnd, from, source[i])) continue;
+                foreach (var t in OnSegment(point, from, to))
+                {
+                    var atHeight = Math.Abs(point.y - (from.y + (to.y - from.y) * t)) <= EstablishedToleranceMetres;
+                    if (i < first) { earlier = true; earlierAtHeight |= atHeight; }
+                    else { selected = true; selectedAtHeight |= atHeight; }
+                }
+            }
+            // As in the general source lookup, height can resolve competing
+            // visits but a unique occurrence supplies its current height.
+            return earlier && selected && (earlierAtHeight || selectedAtHeight)
+                ? (earlierAtHeight, selectedAtHeight) : (earlier, selected);
         }
 
         // Coalesce only a continuous run of same-direction planar
         // subdivisions. A reversal or a different visit ends the run.
-        private static int DirectedRunFirst(IList<Vector3> route, int last)
+        private static int DirectedRunFirst(IList<Vector3> route, int last, bool preserveElevation = false)
         {
             var end = route[last];
             var at = route[last - 1];
@@ -726,7 +765,9 @@ namespace KingmakerMountedCombat.Integration
                     double x = (double)end.x - previous.x, z = (double)end.z - previous.z;
                     var lengthSquared = x * x + z * z;
                     var along = dx * x + dz * z;
-                    if (!(along > 0d && along < lengthSquared) || !IsRepresentedInterpolation(at, previous, end))
+                    if (!(along > 0d && along < lengthSquared) ||
+                        preserveElevation && (previous.y != at.y || at.y != end.y) ||
+                        dx * z != dz * x && !IsRepresentedInterpolation(at, previous, end))
                         break;
                 }
                 at = previous;
@@ -814,10 +855,10 @@ namespace KingmakerMountedCombat.Integration
             bool SamePlanar(Vector3 left, Vector3 right) => left.x == right.x && left.z == right.z;
         }
 
-        private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end, bool exact = false)
+        private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
         {
             for (var i = 0; i < end; i++)
-                if (exact ? !SameWaypoint(old[i], source[i]) : GeometryUtils.MechanicsDistance(old[i], source[i]) > EstablishedToleranceMetres ||
+                if (GeometryUtils.MechanicsDistance(old[i], source[i]) > EstablishedToleranceMetres ||
                     Math.Abs(old[i].y - source[i].y) > EstablishedToleranceMetres) return false;
             return true;
         }
