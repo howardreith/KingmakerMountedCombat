@@ -2612,3 +2612,53 @@ production arrival verdict. The duplicate-start and preserved crossing
 cases exercise normal delivery, decisions and spending. No native gameplay,
 visual or save/load observations are implied.
 [Round 50 matched connected evidence](PR-2-round50-connected-evidence.md)
+
+
+## 49. Round 51 travelled sight evidence and fresh stop measurement
+
+The selected arrival occurrence supplies retained disc sight samples when
+both travelled runs share positive directed length. Matching ordered 3D
+prefixes identify a common visit even when their stops differ. Without
+that correspondence, an earlier visit matters only where it travels the
+actual shared interval at a compatible height. This excludes disjoint
+earlier travel and point contact. Matching a single centre cannot resolve
+which repeated visit reached that portion.
+
+Selected-stop preference is separately qualified from the current origin.
+After a Complete query, an unchanged travelled stop can keep its arc.
+When displacement changes the arc, an identifiable ordered occurrence
+must reconstruct the selected world X/Z before it can retain preference.
+The fresh source, measured cost, live origin and listed start then supply
+the carrier and terminal geometry. Neither that preference nor a retained
+sight sample grants native terminal authority or bypasses the actual
+delivered-carrier decision.
+
+- R48-F2. The documented shorter earlier visit at occurrences 2/5 supplies
+  no inherited check to the independent return. Its own proof passes under
+  cover. On the same shared sloped return at occurrences 5/6, the exact
+  3D subdivision preserves the retained sight check. The shorter route
+  rejects under cover. Swapping which route contains the midpoint gives
+  the same refusal. The clear controls pass. The elevation bend with the
+  same planar midpoint remains a distinct traversal. The disjoint and
+  touching earlier intervals each leave one inherited check in place.
+  A positively overlapping earlier interval excludes inheritance. The
+  exact comparison evaluates the production arrival boundary, including
+  the delivered segment heading, and does not issue a movement command.
+- R50-F1. The fixture queues the sibling while prior input and movement
+  remain intact, with one redelivery left. It moves the rider, mount and
+  query origin to X=0.0004 m before the fresh Complete response inserts
+  X=0.5 beyond both stops. The selected arc was 0.148125 m. The reissued
+  arc is 0.147724986 m and the delivered end remains X=0.148125 m with
+  zero redeliveries. The open deciding tick spends 0.0133333337 seconds,
+  records one Standard and strikes the target once. Closing sight after
+  queueing delivers the same carrier and preserves prior input with zero
+  spend and no strike. On the round-50 source the larger stop consumed
+  that delivery and neither case moved.
+
+The matched fixture and reader produced 892 passes and six distinguishing
+failures on the exact round-50 source and all 898 passes on the correction.
+The existing straight-waypoint, exact-endpoint, translated crossing,
+duplicate passage, false-snap, decision and ownership checks remain
+selected. Both owner mission amendments remain in force. All evidence
+here is offline.
+[Round 51 matched connected evidence](PR-2-round51-connected-evidence.md)
