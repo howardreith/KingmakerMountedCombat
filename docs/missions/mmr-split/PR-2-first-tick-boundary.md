@@ -2974,3 +2974,45 @@ assertions, height-separated visits, strict grants, both step limits,
 native terminal checks and protected controls remain selected. This
 evidence is offline.
 [Round 58 matched connected evidence](PR-2-round58-connected-evidence.md)
+
+## 57. Round 59 partial earlier travel and qualified reached position
+
+Reject zero-length projected overlap and incompatible height before
+constructing witnesses for an earlier edge. When one rounded endpoint
+cannot be reproduced by the other full chord, distinct exact represented
+points inside the clipped interval can establish shared travel. A
+point-only crossing supplies insufficient overlap. Established ordered
+arrival still takes precedence for genuine shared visits.
+
+The independent 6/3 case turns at Q on the earlier A–Q traversal.
+That traversal covers positive shared travel before Q even though
+Q does not include E. Under cover the larger second arrival rechecks
+the eye and refuses. The smaller first arrival proves with no inherited
+eye check and its own delivered heading. Clear proves both. The
+genuinely shared 7/7 cover refusal and subdivided 7/3 case remain selected.
+
+An interior origin is located within its actual listed edge and can be
+witnessed by the original qualified chord across subdivisions. The
+original anchor and its known preceding vertices are correspondence
+evidence. Executable distance, carrier ownership and native terminal
+authority come from the real fresh response. In the final-redelivery
+control the old response lists D beyond P and the live origin reaches
+X=1.0002 m, Z=0.0001 m. The new carrier keeps X=1.13248718 m,
+Z=0.0662436038 m at the exact fresh arc of 0.147901535 m.
+Deciding waypoint 2 spends one movement tick and one Standard to
+strike the target once when open. Cover spends zero and preserves the
+prior input. The exact baseline chooses the temporary earlier opening
+and refuses after it closes.
+
+The perpendicular-prefix optimization moves the positive-overlap test
+ahead of earlier witness construction. The zero-projection case
+constructs zero earlier chord witnesses by control flow. The positive
+rounded overlap still runs the full geometric and height checks.
+Live input latency remains unmeasured.
+
+The exact round-58 source produced 953 passes and three distinguishing
+failures. The correction passed all 956 assertions with the same fixture
+and reader. The earlier compile diagnostic is retained. Strict grants,
+both step balances, exact delivery and the protected controls remain
+selected. This evidence is offline.
+[Round 59 matched connected evidence](PR-2-round59-connected-evidence.md)
