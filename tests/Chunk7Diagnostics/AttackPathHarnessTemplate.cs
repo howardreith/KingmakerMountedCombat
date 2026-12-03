@@ -11962,6 +11962,8 @@ namespace Harness
                 "replacement tail reached corner rounded suffix turn open", "replacement tail reached corner rounded suffix turn closed",
                 "replacement tail reached corner rounded suffix turn from interior open",
                 "replacement tail reached corner rounded suffix turn from interior closed",
+                "replacement tail reached corner rounded suffix turn from interior subdivided open",
+                "replacement tail reached corner rounded suffix turn from interior subdivided closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -12001,6 +12003,7 @@ namespace Harness
                 var reachedRounded = reachedCorner && mode.Contains("rounded suffix");
                 var turnsAfterStop = reachedRounded && mode.Contains("turn");
                 var reachedRoundedInterior = reachedRounded && mode.Contains("from interior");
+                var originalChordSubdivided = reachedRoundedInterior && mode.Contains("subdivided");
                 var translate = listedStop || obliqueStop || reachedRounded ? 1f : 0f;
                 var listedCorner = new Vector3(translate, 0f, 0f);
                 var reachedPoint = new Vector3(translate + (reachedInner || reachedInside ? 0.0002f : 0f),
@@ -12064,7 +12067,8 @@ namespace Harness
                 {
                     end = new Vector3(1.25f, 0f, 0.125f);
                     roundedSubdivision = Vector3.Lerp(listedCorner, end, 0.385f);
-                    if (reachedRoundedInterior) reachedPoint = Vector3.Lerp(listedCorner, end, 0.001f);
+                    if (reachedRoundedInterior)
+                        reachedPoint = Vector3.Lerp(listedCorner, end, originalChordSubdivided ? 0.0008f : 0.001f);
                 }
                 var farClosed = false;
                 var stripeClosed = false;
@@ -12153,6 +12157,7 @@ namespace Harness
                             if (reachedBend) source.Add(reachedPoint);
                             source.Add(listedCorner);
                             if (reachedInner) source.Add(reachedPoint);
+                            if (originalChordSubdivided) source.Add(Vector3.Lerp(listedCorner, end, 0.75f));
                             source.Add(end);
                             source.Add(tail);
                             return source;
@@ -13525,7 +13530,8 @@ namespace Harness
                 "rounded truncated witness extended covered", "rounded truncated witness extended clear",
                 "rounded listed return covered", "rounded listed return clear",
                 "rounded listed return independent covered", "rounded listed return independent clear",
-                "rounded listed return independent subdivided covered", "rounded listed return independent subdivided clear" })
+                "rounded listed return independent subdivided covered", "rounded listed return independent subdivided clear",
+                "rounded listed return independent turn at Q covered", "rounded listed return independent turn at Q clear" })
             {
                 var rounded = mode == "rounded covered" || mode == "rounded clear";
                 var returning = mode == "second visit covered";
@@ -13549,6 +13555,7 @@ namespace Harness
                 var listedReturn = mode.StartsWith("rounded listed return");
                 var independentListed = listedReturn && mode.Contains("independent");
                 var subdividedEarlier = independentListed && mode.Contains("subdivided");
+                var turnsAtQ = independentListed && mode.Contains("turn at Q");
                 var shortenedStopGap = 0.005f;
                 var finalRounded = mode.StartsWith("rounded final run") || truncatedWitness;
                 var firstRounded = mode.StartsWith("rounded first origin");
@@ -13628,6 +13635,7 @@ namespace Harness
                     shortSource = independentListed ? new List<Vector3> { origin, a, b, stop }
                         : new List<Vector3> { origin, a, b, e, origin, a, b, stop };
                     if (subdividedEarlier) longSource.Insert(2, Vector3.Lerp(a, e, 0.995f));
+                    if (turnsAtQ) longSource[2] = Vector3.Lerp(a, e, 0.995f);
                     w.Target.Position = origin + new Vector3(1.16f, 0f, 0f);
                 }
                 var longArc = rounded ? 0.15f : SourceLength(longSource);

@@ -719,23 +719,27 @@ namespace KingmakerMountedCombat.Integration
             for (var i = 0; i < segment; i++)
             {
                 var atWaypoint = SameWaypoint(old[i], reached);
-                if (!atWaypoint && !SubdivisionOfChord(reached, old[i], old[i + 1])) continue;
+                var anchor = atWaypoint ? i : QualifiedInteriorAnchor(old, i + 1, reached);
+                if (anchor < 0) continue;
                 var remaining = new List<Vector3>();
-                for (var j = i; j < old.Count; j++) remaining.Add(old[j]);
-                var last = segment - i;
+                for (var j = anchor; j < old.Count; j++) remaining.Add(old[j]);
+                var last = segment - anchor;
                 var remainingRuns = ArrivalChordWitnesses(remaining, last, preserveElevation: true);
                 IList<Vector3> comparison = source;
                 var end = fresh;
                 var comparisonRuns = freshRuns;
+                var reachedIndex = 0;
                 if (!atWaypoint)
                 {
-                    // Keep the original start as a witness for the rounded
-                    // live origin and fresh subdivisions. Only the real
-                    // response is used for exact projection and delivery.
-                    var withAnchor = new List<Vector3> { old[i] };
+                    // Keep the originally qualified chord through the live
+                    // origin. The prepended vertices are correspondence
+                    // evidence only and are outside the travelled intervals.
+                    var withAnchor = new List<Vector3>();
+                    for (var j = anchor; j <= i; j++) withAnchor.Add(old[j]);
+                    reachedIndex = withAnchor.Count;
                     withAnchor.AddRange(source);
                     comparison = withAnchor;
-                    end = fresh + 1;
+                    end = fresh + reachedIndex;
                     comparisonRuns = ArrivalChordWitnesses(comparison, end, preserveElevation: true);
                 }
                 foreach (var left in remainingRuns)
@@ -743,13 +747,25 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (!MatchArrivalRun(remaining, last, left, comparison, end, right, true,
                         out var leftFirst, out var rightFirst, out var leftChord, out var rightChord)) continue;
-                    var leftStart = leftFirst == 1 ? reached : leftChord.Start;
-                    var rightStart = rightFirst == 1 ? reached : rightChord.Start;
+                    var leftStart = leftFirst - 1 <= i - anchor ? reached : leftChord.Start;
+                    var rightStart = rightFirst - 1 <= reachedIndex ? reached : rightChord.Start;
                     if (OverlapsForward(leftStart, point, rightStart, point, leftChord.End - leftChord.Start) &&
                         SameArrivalPrefix(remaining, leftFirst - 1, comparison, rightFirst - 1)) return fresh;
                 }
             }
             return 0;
+        }
+
+        private static int QualifiedInteriorAnchor(IList<Vector3> source, int edge, Vector3 reached)
+        {
+            var from = source[edge - 1];
+            var to = source[edge];
+            double x = (double)to.x - from.x, z = (double)to.z - from.z;
+            var along = ((double)reached.x - from.x) * x + ((double)reached.z - from.z) * z;
+            if (!(along > 0d && along < x * x + z * z)) return -1;
+            foreach (var run in ArrivalChordWitnesses(source, edge, preserveElevation: true))
+                if (SubdivisionOfChord(reached, source[run.First - 1], source[run.Witness])) return run.First - 1;
+            return -1;
         }
 
         private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, IList<Vector3> original,
@@ -1013,11 +1029,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var from = travelled[i - 1];
                 var to = travelled[i];
-                // A rounded edge on either visit can borrow its qualified
-                // chord. Only the actual edge counts toward overlap or height.
-                if (!SharesEitherChord(from, to) &&
-                    !ArrivalChordWitnesses(travelled, i, lastWitness: first - 1).Exists(run =>
-                        SharesEitherChord(travelled[run.First - 1], travelled[run.Witness]))) continue;
+                bool? sharesWholeChord = null;
                 for (var j = otherFirst; j <= otherLast; j++)
                 {
                     var start = other[j - 1];
@@ -1026,7 +1038,18 @@ namespace KingmakerMountedCombat.Integration
                     {
                         var selectedStart = travelled[k - 1];
                         var selectedEnd = k == last ? selectedStop : travelled[k];
-                        if (EarlierVisitCouldMatch(from, to, start, end, selectedStart, selectedEnd)) return true;
+                        if (!EarlierVisitCouldMatch(from, to, start, end, selectedStart, selectedEnd,
+                            out var low, out var high)) continue;
+                        // Only the travelled intervals and height can make
+                        // an earlier edge relevant. Check those before
+                        // constructing any witnesses for the earlier edge.
+                        if (!sharesWholeChord.HasValue)
+                            sharesWholeChord = SharesEitherChord(from, to) ||
+                                ArrivalChordWitnesses(travelled, i, lastWitness: first - 1).Exists(run =>
+                                    SharesEitherChord(travelled[run.First - 1], travelled[run.Witness]));
+                        if (sharesWholeChord.Value ||
+                            SharesRepresentedInterval(from, to, low, high, leftChord) ||
+                            SharesRepresentedInterval(from, to, low, high, rightChord)) return true;
                     }
                 }
             }
@@ -1037,19 +1060,54 @@ namespace KingmakerMountedCombat.Integration
                 SharesRepresentedLine(from, to, rightChord.Start, rightChord.End);
         }
 
-        private static bool EarlierVisitCouldMatch(Vector3 from, Vector3 to, Vector3 start, Vector3 stop,
-            Vector3 selectedStart, Vector3 selectedStop)
+        // Two distinct represented points establish common travel when
+        // neither complete chord contains the other's rounded endpoint.
+        // Check the actual clipped interval, including canonical samples
+        // on either represented chord. A single crossing is insufficient.
+        private static bool SharesRepresentedInterval(Vector3 from, Vector3 to, double low, double high,
+            (Vector3 Start, Vector3 End) chord)
         {
             double x = (double)to.x - from.x, z = (double)to.z - from.z;
             var lengthSquared = x * x + z * z;
-            if (!(lengthSquared > 0d)) return false;
+            if (((double)chord.End.x - chord.Start.x) * x + ((double)chord.End.z - chord.Start.z) * z <= 0d) return false;
+            Vector3? first = null;
+            for (var i = 0; i <= 4; i++)
+            {
+                var t = i / 4f;
+                if (Common(Vector3.Lerp(chord.Start, chord.End, t)) ||
+                    Common(Vector3.Lerp(from, to, (float)(low + (high - low) * t)))) return true;
+            }
+            return false;
+
+            bool Common(Vector3 point)
+            {
+                var along = (((double)point.x - from.x) * x + ((double)point.z - from.z) * z) / lengthSquared;
+                if (along < low || along > high ||
+                    !IsRepresentedInterpolation(point, from, to) ||
+                    !IsRepresentedInterpolation(point, chord.Start, chord.End)) return false;
+                if (first.HasValue) return first.Value.x != point.x || first.Value.z != point.z;
+                first = point;
+                return false;
+            }
+        }
+
+        private static bool EarlierVisitCouldMatch(Vector3 from, Vector3 to, Vector3 start, Vector3 stop,
+            Vector3 selectedStart, Vector3 selectedStop, out double low, out double high)
+        {
+            double x = (double)to.x - from.x, z = (double)to.z - from.z;
+            var lengthSquared = x * x + z * z;
+            if (!(lengthSquared > 0d))
+            {
+                low = high = 0d;
+                return false;
+            }
             double Project(Vector3 point) => (((double)point.x - from.x) * x + ((double)point.z - from.z) * z) / lengthSquared;
             var a = Project(start);
             var b = Project(stop);
             var c = Project(selectedStart);
             var d = Project(selectedStop);
-            var low = Math.Max(Math.Max(a, 0d), c);
-            var high = Math.Min(Math.Min(b, 1d), d);
+            low = Math.Max(Math.Max(a, 0d), c);
+            high = Math.Min(Math.Min(b, 1d), d);
             if (!(high > low)) return false;
             double Difference(double t, double fromY, double toY, double legStart, double legEnd) =>
                 fromY + (toY - fromY) * ((t - legStart) / (legEnd - legStart)) -
