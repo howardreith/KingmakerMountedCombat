@@ -3016,3 +3016,41 @@ and reader. The earlier compile diagnostic is retained. Strict grants,
 both step balances, exact delivery and the protected controls remain
 selected. This evidence is offline.
 [Round 59 matched connected evidence](PR-2-round59-connected-evidence.md)
+
+## 58. Round 60 exact partial overlap and the listed reached point
+
+The partial-overlap decision searches the co-directed ordered single-precision
+interpolation images inside the clipped interval. It uses exact planar
+agreement and jumps past disjoint values by binary search. A rounding
+bound can exclude disjoint sequences without supplying evidence of a
+match. An overlap must advance along each chord's major axis. Two points
+that share a rounded coordinate at a point contact do not establish
+travel. The ordered-prefix precedence, physical intervals and height
+checks continue to govern occurrence association.
+
+The shifted-B variant uses B=Lerp(A,E,0.814). Under cover the larger
+second arrival refuses and the independent 6/3 first approach proves
+with zero inherited checks. Both routes prove when clear. The
+unshifted turn-at-Q, shared 7/7 and touching-interval checks remain
+selected. The earlier exact-search diagnostic detected a point-contact
+plateau and is retained. The final run requires the original
+touching-interval refusal.
+
+When the reached point is a listed subdivision, preserve the preceding
+qualified chord for occurrence comparison. Its prepended source points
+supply no fresh distance or native movement authority. From the actual
+R=(1.00025,0.000125) origin, original source occurrence 3 reissues on
+fresh occurrence 2. The exact queued X/Z is (1.13248718,0.0662436) in
+this connected fixture. The new measured arc is 0.147845685 m and the
+deciding tick uses waypoint 2. The open case spends one movement tick
+and one Standard and strikes the selected target once. Cover keeps
+prior input and spends zero. The exact baseline uses the last delivery
+for the temporary earlier opening and refuses after it closes.
+
+The identical fixture and reader produced 957 passes and three
+distinguishing failures on the exact round-59 source. The final product
+passed all 960. Strict grants, both step balances, exact protected
+assertions, height disambiguation, native terminal and ownership checks
+remain selected. This evidence is offline and live performance remains
+unmeasured.
+[Round 60 matched connected evidence](PR-2-round60-connected-evidence.md)
