@@ -11960,6 +11960,8 @@ namespace Harness
                 "replacement tail reached corner raised return open", "replacement tail reached corner raised return closed",
                 "replacement tail reached corner rounded suffix open", "replacement tail reached corner rounded suffix closed",
                 "replacement tail reached corner rounded suffix turn open", "replacement tail reached corner rounded suffix turn closed",
+                "replacement tail reached corner rounded suffix turn from interior open",
+                "replacement tail reached corner rounded suffix turn from interior closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -11998,6 +12000,7 @@ namespace Harness
                 var reachedRaised = reachedCorner && mode.Contains("raised return");
                 var reachedRounded = reachedCorner && mode.Contains("rounded suffix");
                 var turnsAfterStop = reachedRounded && mode.Contains("turn");
+                var reachedRoundedInterior = reachedRounded && mode.Contains("from interior");
                 var translate = listedStop || obliqueStop || reachedRounded ? 1f : 0f;
                 var listedCorner = new Vector3(translate, 0f, 0f);
                 var reachedPoint = new Vector3(translate + (reachedInner || reachedInside ? 0.0002f : 0f),
@@ -12061,6 +12064,7 @@ namespace Harness
                 {
                     end = new Vector3(1.25f, 0f, 0.125f);
                     roundedSubdivision = Vector3.Lerp(listedCorner, end, 0.385f);
+                    if (reachedRoundedInterior) reachedPoint = Vector3.Lerp(listedCorner, end, 0.001f);
                 }
                 var farClosed = false;
                 var stripeClosed = false;
@@ -13520,7 +13524,8 @@ namespace Harness
                 "rounded truncated witness without tail covered", "rounded truncated witness without tail clear",
                 "rounded truncated witness extended covered", "rounded truncated witness extended clear",
                 "rounded listed return covered", "rounded listed return clear",
-                "rounded listed return independent covered", "rounded listed return independent clear" })
+                "rounded listed return independent covered", "rounded listed return independent clear",
+                "rounded listed return independent subdivided covered", "rounded listed return independent subdivided clear" })
             {
                 var rounded = mode == "rounded covered" || mode == "rounded clear";
                 var returning = mode == "second visit covered";
@@ -13543,6 +13548,7 @@ namespace Harness
                 var differentWitnessTails = truncatedWitness && mode.Contains("extended");
                 var listedReturn = mode.StartsWith("rounded listed return");
                 var independentListed = listedReturn && mode.Contains("independent");
+                var subdividedEarlier = independentListed && mode.Contains("subdivided");
                 var shortenedStopGap = 0.005f;
                 var finalRounded = mode.StartsWith("rounded final run") || truncatedWitness;
                 var firstRounded = mode.StartsWith("rounded first origin");
@@ -13621,6 +13627,7 @@ namespace Harness
                         : new List<Vector3> { origin, a, b, e, origin, a, b, e };
                     shortSource = independentListed ? new List<Vector3> { origin, a, b, stop }
                         : new List<Vector3> { origin, a, b, e, origin, a, b, stop };
+                    if (subdividedEarlier) longSource.Insert(2, Vector3.Lerp(a, e, 0.995f));
                     w.Target.Position = origin + new Vector3(1.16f, 0f, 0f);
                 }
                 var longArc = rounded ? 0.15f : SourceLength(longSource);
@@ -13658,7 +13665,7 @@ namespace Harness
                     var sideInBoth = Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small) < 0.025f;
                     var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend &&
                         !overlapsEarlier && !bothRaised && !independentListed;
-                    var expectedOccurrences = independentListed ? longEnds.Last() == 6 && shortEnds.Last() == 3 :
+                    var expectedOccurrences = independentListed ? longEnds.Last() == (subdividedEarlier ? 7 : 6) && shortEnds.Last() == 3 :
                         listedReturn ? longEnds.Last() == 7 && shortEnds.Last() == 7 : finalRounded ? longEnds.Last() == 5 && shortEnds.Last() == (truncatedWitness ? 6 : 7) :
                         firstRounded ? longEnds.Last() == 6 && shortEnds.Last() == 7 :
                         commonMidpoint ? longEnds.Last() == 6 && shortEnds.Last() == 8 :

@@ -714,22 +714,39 @@ namespace KingmakerMountedCombat.Integration
             if (oldVisit == 0 || !SameStopPassage(old, oldVisit, segment, point)) return 0;
             var fresh = UniqueDirectedStopLeg(source, point, old, original);
             if (fresh == 0) return 0;
-            var freshRuns = ArrivalChordWitnesses(source, fresh, preserveElevation: true);
             var reached = source[0];
+            var freshRuns = ArrivalChordWitnesses(source, fresh, preserveElevation: true);
             for (var i = 0; i < segment; i++)
             {
-                if (!SameWaypoint(old[i], reached) && !SubdivisionOfChord(reached, old[i], old[i + 1])) continue;
-                var remaining = new List<Vector3> { reached };
-                for (var j = i + 1; j < old.Count; j++) remaining.Add(old[j]);
+                var atWaypoint = SameWaypoint(old[i], reached);
+                if (!atWaypoint && !SubdivisionOfChord(reached, old[i], old[i + 1])) continue;
+                var remaining = new List<Vector3>();
+                for (var j = i; j < old.Count; j++) remaining.Add(old[j]);
                 var last = segment - i;
                 var remainingRuns = ArrivalChordWitnesses(remaining, last, preserveElevation: true);
-                foreach (var left in remainingRuns)
-                foreach (var right in freshRuns)
+                IList<Vector3> comparison = source;
+                var end = fresh;
+                var comparisonRuns = freshRuns;
+                if (!atWaypoint)
                 {
-                    if (!MatchArrivalRun(remaining, last, left, source, fresh, right, true,
+                    // Keep the original start as a witness for the rounded
+                    // live origin and fresh subdivisions. Only the real
+                    // response is used for exact projection and delivery.
+                    var withAnchor = new List<Vector3> { old[i] };
+                    withAnchor.AddRange(source);
+                    comparison = withAnchor;
+                    end = fresh + 1;
+                    comparisonRuns = ArrivalChordWitnesses(comparison, end, preserveElevation: true);
+                }
+                foreach (var left in remainingRuns)
+                foreach (var right in comparisonRuns)
+                {
+                    if (!MatchArrivalRun(remaining, last, left, comparison, end, right, true,
                         out var leftFirst, out var rightFirst, out var leftChord, out var rightChord)) continue;
-                    if (OverlapsForward(leftChord.Start, point, rightChord.Start, point, leftChord.End - leftChord.Start) &&
-                        SameArrivalPrefix(remaining, leftFirst - 1, source, rightFirst - 1)) return fresh;
+                    var leftStart = leftFirst == 1 ? reached : leftChord.Start;
+                    var rightStart = rightFirst == 1 ? reached : rightChord.Start;
+                    if (OverlapsForward(leftStart, point, rightStart, point, leftChord.End - leftChord.Start) &&
+                        SameArrivalPrefix(remaining, leftFirst - 1, comparison, rightFirst - 1)) return fresh;
                 }
             }
             return 0;
@@ -996,10 +1013,11 @@ namespace KingmakerMountedCombat.Integration
             {
                 var from = travelled[i - 1];
                 var to = travelled[i];
-                // The clipped other leg may end at a rounded point. Its
-                // shared source chord establishes this earlier travel.
-                if (!SharesRepresentedLine(from, to, leftChord.Start, leftChord.End) &&
-                    !SharesRepresentedLine(from, to, rightChord.Start, rightChord.End)) continue;
+                // A rounded edge on either visit can borrow its qualified
+                // chord. Only the actual edge counts toward overlap or height.
+                if (!SharesEitherChord(from, to) &&
+                    !ArrivalChordWitnesses(travelled, i, lastWitness: first - 1).Exists(run =>
+                        SharesEitherChord(travelled[run.First - 1], travelled[run.Witness]))) continue;
                 for (var j = otherFirst; j <= otherLast; j++)
                 {
                     var start = other[j - 1];
@@ -1013,6 +1031,10 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
             return false;
+
+            bool SharesEitherChord(Vector3 from, Vector3 to) =>
+                SharesRepresentedLine(from, to, leftChord.Start, leftChord.End) ||
+                SharesRepresentedLine(from, to, rightChord.Start, rightChord.End);
         }
 
         private static bool EarlierVisitCouldMatch(Vector3 from, Vector3 to, Vector3 start, Vector3 stop,
@@ -1047,12 +1069,12 @@ namespace KingmakerMountedCombat.Integration
         // A connected forward chord can witness its representation without
         // moving the selected stop or adding an untravelled arrival visit.
         private static List<(int First, int Witness)> ArrivalChordWitnesses(IList<Vector3> route, int segment,
-            bool preserveElevation = false)
+            bool preserveElevation = false, int lastWitness = int.MaxValue)
         {
             var witnesses = new List<(int First, int Witness)>();
             AddWitnessesEndingAt(segment);
             var direction = route[segment] - route[segment - 1];
-            for (var i = segment + 1; i < route.Count; i++)
+            for (var i = segment + 1; i < route.Count && i <= lastWitness; i++)
             {
                 if (SameWaypoint(route[i], route[i - 1])) continue;
                 var edge = route[i] - route[i - 1];
