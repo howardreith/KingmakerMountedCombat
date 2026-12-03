@@ -11970,6 +11970,8 @@ namespace Harness
                 "replacement tail reached corner rounded suffix turn from interior listed R closed",
                 "replacement tail reached corner rounded suffix turn from interior bracketed open",
                 "replacement tail reached corner rounded suffix turn from interior bracketed closed",
+                "replacement tail reached corner rounded suffix fresh chord open",
+                "replacement tail reached corner rounded suffix fresh chord closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -12012,11 +12014,12 @@ namespace Harness
                 var originalChordSubdivided = reachedRoundedInterior && mode.Contains("subdivided");
                 var reachedListedSubdivision = reachedRoundedInterior && mode.Contains("listed R");
                 var reachedBracketed = reachedRoundedInterior && mode.Contains("bracketed");
+                var freshChord = reachedRounded && mode.Contains("fresh chord");
                 var translate = listedStop || obliqueStop || reachedRounded ? 1f : 0f;
                 var listedCorner = new Vector3(translate, 0f, 0f);
                 var reachedPoint = new Vector3(translate + (reachedInner || reachedInside ? 0.0002f : 0f),
                     0f, reachedBend ? -0.0002f : 0f);
-                var reachedLeg = reachedBracketed ? 4 : reachedInner || reachedBend || reachedListedSubdivision ? 3 : 2;
+                var reachedLeg = reachedBracketed ? 4 : reachedInner || reachedBend || reachedListedSubdivision || freshChord ? 3 : 2;
                 var shiftedStart = tailOnly && (mode.Contains("shifted") || roundedOrigin || strictCeiling);
                 var originShift = strictCeiling ? 0.000026285648345947266f : roundedOrigin ? 0.0002f : 0.0004f;
                 var priorMoveSpend = strictCeiling ? (underCeiling ? 2.9835448265075684f : 2.9835445880889893f) : 0f;
@@ -12158,12 +12161,20 @@ namespace Harness
                 if (tailOnly)
                     agent.Route = (from, to) =>
                     {
-                        var tail = new Vector3(translate + 0.60f, 0f, reachedRounded ? 0.30f : 0f);
+                        var tail = freshChord ? new Vector3(1.10f, 0f, 0.20f) :
+                            new Vector3(translate + 0.60f, 0f, reachedRounded ? 0.30f : 0f);
                         if (reachedCorner && !switchedQuery)
                         {
                             var source = new List<Vector3> { from };
                             if (reachedBend) source.Add(reachedPoint);
                             source.Add(listedCorner);
+                            if (freshChord)
+                            {
+                                source.Add(new Vector3(1.13248718f, 0f, 0.0662436f));
+                                source.Add(Vector3.Lerp(listedCorner, end, 0.85f));
+                                source.Add(tail);
+                                return source;
+                            }
                             if (reachedInner || reachedListedSubdivision) source.Add(reachedPoint);
                             if (originalChordSubdivided) source.Add(Vector3.Lerp(listedCorner, end, 0.75f));
                             if (reachedBracketed)
@@ -12440,6 +12451,9 @@ namespace Harness
                             (!reachedCorner || queuedSource == reachedLeg && deliveredSource == (reachedBend || reachedRounded ? 2 : 1) &&
                                 queryOrigins.Last().Equals(reachedPoint) &&
                                 (!reachedBracketed || queuedPoint.Equals(new Vector3(1.13248718f, 0f, 0.0662436f))) &&
+                                // On this source, the retained planned arc rounds just after
+                                // the listed P onto P–V. Reissue the observed world endpoint.
+                                (!freshChord || queuedPoint.Equals(new Vector3(1.13248718f, 0f, 0.0662436038f))) &&
                                 (reachedRounded ? Math.Abs(queuedArc - 0.14832519f) < 0.000001f :
                                     Math.Abs(queuedEndpoint - (translate + 0.148125f)) < 0.000001f && queuedArc > queuedEndpoint - translate) &&
                                 (reachedRepeated ? deliveredRetryEnd != queuedEndpoint :
@@ -12517,6 +12531,7 @@ namespace Harness
                         reachedRaised ? "R55-F1 height separated visit last redelivery " :
                         listedStop || obliqueStop ? "R54-F1 exact directed visit last redelivery " :
                         reachedOffset || reachedRepeated ? "R53-F1 exact reached occurrence last redelivery " :
+                        freshChord ? "R61-F2 fresh chord last redelivery " :
                         reachedCorner ? "R52-F1 reached waypoint last redelivery " :
                         roundedOrigin ? "R50-F1 exact rounded last redelivery " : shiftedStart ? "R50-F1 shifted last redelivery " :
                         duplicateStart ? "R49-F2 duplicate source start " :
@@ -13551,7 +13566,12 @@ namespace Harness
                 "rounded listed return independent turn at Q shifted B clear",
                 "arrival chord transverse covered", "arrival chord transverse clear",
                 "arrival chord parallel covered", "arrival chord parallel clear",
-                "arrival chord sloped parallel covered", "arrival chord sloped parallel clear" })
+                "arrival chord sloped parallel covered", "arrival chord sloped parallel clear",
+                "arrival mixed shared covered", "arrival mixed shared clear",
+                "arrival mixed independent covered", "arrival mixed independent clear",
+                "arrival subdivided forward covered", "arrival subdivided forward clear",
+                "arrival subdivided forward bent covered", "arrival subdivided forward bent clear",
+                "arrival projected plateau return covered", "arrival projected plateau return clear" })
             {
                 var rounded = mode == "rounded covered" || mode == "rounded clear";
                 var returning = mode == "second visit covered";
@@ -13580,6 +13600,11 @@ namespace Harness
                 var distinctChord = mode.StartsWith("arrival chord");
                 var slopedParallel = distinctChord && mode.Contains("sloped");
                 var transverse = distinctChord && mode.Contains("transverse");
+                var mixed = mode.StartsWith("arrival mixed");
+                var mixedReturn = mixed && mode.Contains("independent");
+                var forwardSubdivided = mode.StartsWith("arrival subdivided");
+                var forwardBent = forwardSubdivided && mode.Contains("bent");
+                var plateauReturn = mode.StartsWith("arrival projected plateau");
                 var shortenedStopGap = 0.005f;
                 var finalRounded = mode.StartsWith("rounded final run") || truncatedWitness;
                 var firstRounded = mode.StartsWith("rounded first origin");
@@ -13673,6 +13698,43 @@ namespace Harness
                     shortSource = new List<Vector3> { origin, b, a, Vector3.Lerp(a, e, 0.984375f) };
                     w.Target.Position = origin + new Vector3(1.16f, 0f, 0f);
                 }
+                if (mixed)
+                {
+                    origin = new Vector3(1f, 0f, 0.65f);
+                    var a = new Vector3(1f, 0f, 0.375f);
+                    var b = new Vector3(0.04f, 0f, 0.015f);
+                    var e = Vector3.zero;
+                    var q = Vector3.Lerp(a, e, 0.995f);
+                    var stop = Vector3.Lerp(b, e, 0.96f);
+                    longSource = mixedReturn ? new List<Vector3> { origin, a, q, origin, a, b, e } :
+                        new List<Vector3> { origin, a, e };
+                    shortSource = mixedReturn ? new List<Vector3> { origin, a, b, stop } :
+                        new List<Vector3> { origin, b, q };
+                    w.Target.Position = new Vector3(0.35f, 0f, 0f);
+                }
+                if (forwardSubdivided)
+                {
+                    longSource = Enumerable.Range(0, 65).Select(i => new Vector3(i / 4f, 0f, 0f)).ToList();
+                    shortSource = Enumerable.Range(0, 65).Select(i => new Vector3(i / 4f + 1f / 128f, 0f, 0f)).ToList();
+                    if (forwardBent)
+                    {
+                        longSource.Insert(0, new Vector3(-0.5f, 0f, -0.25f));
+                        shortSource.Insert(0, new Vector3(-0.5f + 1f / 128f, 0f, 0.25f));
+                    }
+                    w.Target.Position = new Vector3(8.16f, 0f, 0f);
+                }
+                if (plateauReturn)
+                {
+                    // The X axis rounds both A and Q to the same coordinate.
+                    // The earlier A-Q-A visit still travels in Z on the
+                    // qualified A-E chord and overlaps the selected visit.
+                    origin = new Vector3(1048576f, 0f, 0f);
+                    var e = origin + new Vector3(0.125f, 0f, 0.06f);
+                    var q = Vector3.Lerp(origin, e, 0.375f);
+                    longSource = new List<Vector3> { origin, q, origin, e };
+                    shortSource = new List<Vector3> { origin, Vector3.Lerp(origin, e, 0.875f) };
+                    w.Target.Position = e + new Vector3(0f, 0f, 0.16f);
+                }
                 var longArc = rounded ? 0.15f : SourceLength(longSource);
                 var shortArc = rounded ? 0.125f : straight ? SourceLength(new List<Vector3> { origin, longSource[1], smaller }) :
                     SourceLength(shortSource) - (finalRounded || firstRounded ? shortenedStopGap : 0f);
@@ -13681,11 +13743,16 @@ namespace Harness
                     longSource.Add(new Vector3(1.5000001192092896f, 0f, 0.25f));
                     shortSource.Add(new Vector3(1.5f, 0f, 0.25f));
                 }
+                if (forwardSubdivided)
+                {
+                    longArc = 8f + (forwardBent ? SourceLength(longSource.GetRange(0, 2)) : 0f);
+                    shortArc = 7.984375f - 1f / 128f + (forwardBent ? SourceLength(shortSource.GetRange(0, 2)) : 0f);
+                }
                 var longEnds = new List<int>();
                 var shortEnds = new List<int>();
                 var big = PairedAttackClickProbe.PointAt(longSource, longArc, out _, out _, out var longRoute, longEnds);
                 var small = PairedAttackClickProbe.PointAt(shortSource, shortArc, out _, out _, out var shortRoute, shortEnds);
-                var sideAngle = (listedReturn ? 1d : 9d) * Math.PI / 8d;
+                var sideAngle = (listedReturn || mixed || plateauReturn ? 1d : 9d) * Math.PI / 8d;
                 var side = big + new Vector3(0.025f * (float)Math.Cos(sideAngle), 0f,
                     0.025f * (float)Math.Sin(sideAngle));
                 var bigEye = side + EyeShift(longRoute);
@@ -13699,21 +13766,36 @@ namespace Harness
                 };
                 try
                 {
-                    var largerProof = CheckRoute(longRoute, longSource, longArc, 0.05f, null);
+                    var reads = new ArrivalReadCount();
+                    IList<Vector3> largeGeometry = forwardSubdivided ? new CountedArrivalVertices(longSource, reads) : (IList<Vector3>)longSource;
+                    IList<Vector3> smallGeometry = forwardSubdivided ? new CountedArrivalVertices(shortSource, reads) : (IList<Vector3>)shortSource;
+                    var largerProof = CheckRoute(longRoute, largeGeometry, longArc, 0.05f, null);
                     var longChecks = count;
                     count = 0;
                     var required = largerProof.FailedArrivalSample.HasValue
                         ? new[] { largerProof.FailedArrivalSample.Value } : null;
                     Vector3.InterpolationEvaluations = 0;
                     Vector3.CountInterpolations = distinctChord || shiftedB;
+                    reads.Enabled = forwardSubdivided;
                     PairedAttackClickProbe.Result shorterProof;
-                    try { shorterProof = CheckRoute(shortRoute, shortSource, shortArc, 0.025f, required); }
-                    finally { Vector3.CountInterpolations = false; }
+                    try { shorterProof = CheckRoute(shortRoute, smallGeometry, shortArc, 0.025f, required); }
+                    catch (ArrivalReadBudgetExceeded)
+                    {
+                        Check(false, "R61-F1 bounded subdivided correspondence " + mode + ", reached " + reads.Value +
+                            " source vertex reads before smaller verdict, larger verdict=" + largerProof.RouteProven +
+                            ", larger eye checks=" + longChecks + ", smaller eye checks before limit=" + count);
+                        continue;
+                    }
+                    finally { Vector3.CountInterpolations = false; reads.Enabled = false; }
                     var interpolationCount = Vector3.InterpolationEvaluations;
                     var sideInBoth = Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small) < 0.025f;
                     var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend &&
-                        !overlapsEarlier && !bothRaised && !independentListed;
-                    var expectedOccurrences = distinctChord ? longEnds.Last() == 2 && shortEnds.Last() == 3 : independentListed ? longEnds.Last() == (subdividedEarlier ? 7 : 6) && shortEnds.Last() == 3 :
+                        !overlapsEarlier && !bothRaised && !independentListed && !mixedReturn && !plateauReturn;
+                    var expectedOccurrences = forwardSubdivided ?
+                        longEnds.Last() == (forwardBent ? 33 : 32) && shortEnds.Last() == longEnds.Last() :
+                        plateauReturn ? longEnds.Last() == 3 && shortEnds.Last() == 1 :
+                        mixed ? longEnds.Last() == (mixedReturn ? 6 : 2) && shortEnds.Last() == (mixedReturn ? 3 : 2) :
+                        distinctChord ? longEnds.Last() == 2 && shortEnds.Last() == 3 : independentListed ? longEnds.Last() == (subdividedEarlier ? 7 : 6) && shortEnds.Last() == 3 :
                         listedReturn ? longEnds.Last() == 7 && shortEnds.Last() == 7 : finalRounded ? longEnds.Last() == 5 && shortEnds.Last() == (truncatedWitness ? 6 : 7) :
                         firstRounded ? longEnds.Last() == 6 && shortEnds.Last() == 7 :
                         commonMidpoint ? longEnds.Last() == 6 && shortEnds.Last() == 8 :
@@ -13725,26 +13807,37 @@ namespace Harness
                         thirdVisit ? longEnds.Last() == 2 && shortEnds.Last() == 9 :
                         sharedReturn ? longEnds.Last() == 5 && shortEnds.Last() == 5 :
                         !straight || longEnds.Last() == 3 && shortEnds.Last() == 2;
-                    if (distinctChord && covered)
-                        Check(interpolationCount <= 2048, "R60-F1 bounded arrival correspondence " + mode +
-                            ", actual Lerp evaluations " + interpolationCount + ", ordinary route proof " +
-                            largerProof.RouteProven + "/" + shorterProof.RouteProven);
-                    Check(sideInBoth && expectedOccurrences && longChecks > 0 && largerProof.RouteProven != covered &&
-                        shorterProof.RouteProven != applicable && (applicable ? count > 0 : count == 0),
-                        (finalRounded || firstRounded || listedReturn || distinctChord ? "R48-F2 common chord arrival occurrence " :
-                            successive || originShortened || bothRaised || earlierRaised ? "R48-F2 refreshed arrival occurrence " :
-                            shortEarlier || slope || splitInterval ? "R48-F2 travelled arrival occurrence " : "R49 exact arrival boundary ") +
-                        mode + ", selected source occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
-                        ", centres " + V(big) + "/" + V(small) + ", larger/smaller expected eyes " + V(bigEye) + "/" + V(smallEye) +
-                        ", eye checks " + longChecks + "/" + count + ", Lerp evaluations " + interpolationCount + ", ordinary route proof " +
-                        largerProof.RouteProven + "/" + shorterProof.RouteProven + ", role " + largerProof.FailedArrivalSample?.Role +
-                        ", delivered headings " + V(longRoute.Last() - longRoute[longRoute.Count - 2]) + "/" +
-                        V(shortRoute.Last() - shortRoute[shortRoute.Count - 2]) +
-                        ", route " + string.Join(" -> ", shortRoute.Select(point => V(point) + "@" + point.y.ToString("R"))));
+                    if (forwardSubdivided)
+                        Check(expectedOccurrences && sideInBoth && longChecks == 1 && largerProof.RouteProven != covered &&
+                            shorterProof.RouteProven != covered && count == (covered ? 1 : 0) && reads.Value < ArrivalReadCount.Limit / 4,
+                            "R61-F1 bounded subdivided correspondence " + mode + ", source vertex reads " + reads.Value +
+                            ", selected occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
+                            ", centres " + V(big) + "/" + V(small) + ", eye checks " + longChecks + "/" + count +
+                            ", ordinary route proof " + largerProof.RouteProven + "/" + shorterProof.RouteProven);
+                    else
+                    {
+                        if (distinctChord && covered)
+                            Check(interpolationCount <= 2048, "R60-F1 bounded arrival correspondence " + mode +
+                                ", actual Lerp evaluations " + interpolationCount + ", ordinary route proof " +
+                                largerProof.RouteProven + "/" + shorterProof.RouteProven);
+                        Check(sideInBoth && expectedOccurrences && longChecks > 0 && largerProof.RouteProven != covered &&
+                            (!plateauReturn || !covered || largerProof.FailedArrivalSample?.Role == PairedAttackClickProbe.ArrivalSampleRole.Disc) &&
+                            shorterProof.RouteProven != applicable && (applicable ? count > 0 : count == 0),
+                            (finalRounded || firstRounded || listedReturn || distinctChord || mixed || plateauReturn ? "R48-F2 common chord arrival occurrence " :
+                                successive || originShortened || bothRaised || earlierRaised ? "R48-F2 refreshed arrival occurrence " :
+                                shortEarlier || slope || splitInterval ? "R48-F2 travelled arrival occurrence " : "R49 exact arrival boundary ") +
+                            mode + ", selected source occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
+                            ", centres " + V(big) + "/" + V(small) + ", larger/smaller expected eyes " + V(bigEye) + "/" + V(smallEye) +
+                            ", eye checks " + longChecks + "/" + count + ", Lerp evaluations " + interpolationCount + ", ordinary route proof " +
+                            largerProof.RouteProven + "/" + shorterProof.RouteProven + ", role " + largerProof.FailedArrivalSample?.Role +
+                            ", delivered headings " + V(longRoute.Last() - longRoute[longRoute.Count - 2]) + "/" +
+                            V(shortRoute.Last() - shortRoute[shortRoute.Count - 2]) +
+                            ", route " + string.Join(" -> ", shortRoute.Select(point => V(point) + "@" + point.y.ToString("R"))));
+                    }
                 }
                 finally { LineOfSightGeometry.Instance.Blocked = null; }
 
-                PairedAttackClickProbe.Result CheckRoute(List<Vector3> delivered, List<Vector3> source, float arc,
+                PairedAttackClickProbe.Result CheckRoute(List<Vector3> delivered, IList<Vector3> source, float arc,
                     float radius, IList<PairedAttackClickProbe.ArrivalSample> required)
                 {
                     horse.Position = source[0];
@@ -13771,6 +13864,50 @@ namespace Harness
                 bool Near(Vector3 a, Vector3 b) => Math.Abs(a.x - b.x) < 0.000055f && Math.Abs(a.z - b.z) < 0.000055f;
                 string V(Vector3 point) => point.x.ToString("R") + "/" + point.z.ToString("R");
             }
+        }
+
+        // Measure source reads made by the production arrival path. The
+        // fixture exits explicitly if the reviewed implementation reaches its
+        // watchdog. The watchdog is neither a skipped proof nor a route verdict.
+        private sealed class ArrivalReadBudgetExceeded : Exception { }
+
+        private sealed class ArrivalReadCount
+        {
+            internal const int Limit = 100000;
+            internal bool Enabled;
+            internal int Value;
+            internal void Observe()
+            {
+                if (Enabled && ++Value >= Limit) throw new ArrivalReadBudgetExceeded();
+            }
+        }
+
+        private sealed class CountedArrivalVertices : IList<Vector3>
+        {
+            private readonly List<Vector3> vertices;
+            private readonly ArrivalReadCount reads;
+            internal CountedArrivalVertices(List<Vector3> vertices, ArrivalReadCount reads)
+            {
+                this.vertices = vertices;
+                this.reads = reads;
+            }
+            public Vector3 this[int index] { get { reads.Observe(); return vertices[index]; } set { throw new NotSupportedException(); } }
+            public int Count => vertices.Count;
+            public bool IsReadOnly => true;
+            public IEnumerator<Vector3> GetEnumerator() { for (var i = 0; i < Count; i++) yield return this[i]; }
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            public bool Contains(Vector3 vertex) => IndexOf(vertex) >= 0;
+            public int IndexOf(Vector3 vertex)
+            {
+                for (var i = 0; i < Count; i++) if (this[i].Equals(vertex)) return i;
+                return -1;
+            }
+            public void CopyTo(Vector3[] copy, int index) { foreach (var vertex in this) copy[index++] = vertex; }
+            public void Add(Vector3 item) => throw new NotSupportedException();
+            public void Clear() => throw new NotSupportedException();
+            public void Insert(int index, Vector3 item) => throw new NotSupportedException();
+            public bool Remove(Vector3 item) => throw new NotSupportedException();
+            public void RemoveAt(int index) => throw new NotSupportedException();
         }
 
         private static void R42CurrentAlternativeEvidence()

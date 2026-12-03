@@ -712,7 +712,7 @@ namespace KingmakerMountedCombat.Integration
             var original = ArrivalChordWitnesses(old, segment, preserveElevation: true);
             var oldVisit = UniqueDirectedStopLeg(old, point, old, original);
             if (oldVisit == 0 || !SameStopPassage(old, oldVisit, segment, point)) return 0;
-            var fresh = UniqueDirectedStopLeg(source, point, old, original);
+            var fresh = UniqueDirectedStopLeg(source, point, old, original, allowOwnWitness: true);
             if (fresh == 0) return 0;
             var reached = source[0];
             var freshRuns = ArrivalChordWitnesses(source, fresh, preserveElevation: true);
@@ -783,7 +783,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, IList<Vector3> original,
-            List<(int First, int Witness)> originalRuns)
+            List<(int First, int Witness)> originalRuns, bool allowOwnWitness = false)
         {
             var selected = 0;
             var atSavedHeight = 0;
@@ -799,10 +799,18 @@ namespace KingmakerMountedCombat.Integration
                 // A nearby projection or a point-only crossing does not
                 // identify another passage on the selected directed chord.
                 if (point.x < Math.Min(start.x, end.x) || point.x > Math.Max(start.x, end.x) ||
-                    point.z < Math.Min(start.z, end.z) || point.z > Math.Max(start.z, end.z) ||
-                    !originalRuns.Exists(run => SharesRepresentedLine(original[run.First - 1], original[run.Witness], start, end))) continue;
+                    point.z < Math.Min(start.z, end.z) || point.z > Math.Max(start.z, end.z)) continue;
                 var arc = ExactPlanarStopArc(source, i, point, float.PositiveInfinity);
                 if (!(arc > 0f)) continue;
+                bool SharesOriginalChord(Vector3 from, Vector3 to) => originalRuns.Exists(run =>
+                    SharesRepresentedLine(original[run.First - 1], original[run.Witness], from, to));
+
+                // This exact occurrence may use a shorter chord whose endpoints
+                // were rounded against a longer subdivision on the fresh route.
+                // It still needs the ordered suffix proof before retaining the stop.
+                if (!SharesOriginalChord(start, end) &&
+                    (!allowOwnWitness || !ArrivalChordWitnesses(source, i, preserveElevation: true).Exists(run =>
+                        SharesOriginalChord(source[run.First - 1], source[run.Witness])))) continue;
                 var height = PointAt(source, arc, out _, out _, out _).y;
                 if (last == 0 || !SameStopPassage(source, last, i, point) ||
                     Math.Abs(lastHeight - height) > EstablishedToleranceMetres)
@@ -876,11 +884,18 @@ namespace KingmakerMountedCombat.Integration
             var old = sample.Source;
             var oldEnd = sample.Segment;
             if (oldEnd < 1 || oldEnd >= old.Count || currentEnd < 1 || currentEnd >= current.Count) return false;
+            if (SharesSingleForwardVisit(old, oldEnd, sample.Anchor, current, currentEnd, centre)) return true;
+
             // Only the prefixes through the selected arrival centres can
             // identify the observed occurrence. An unused return cannot
             // make a travelled visit ambiguous.
             var oldRuns = ArrivalChordWitnesses(old, oldEnd);
             var currentRuns = ArrivalChordWitnesses(current, currentEnd);
+            var prefixChecks = new HashSet<(int Old, int Current)>();
+            var oldEarlier = new Dictionary<(int First, int OtherFirst), List<int>>();
+            var currentEarlier = new Dictionary<(int First, int OtherFirst), List<int>>();
+            var oldEnclosing = new Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>>();
+            var currentEnclosing = new Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>>();
             var shared = false;
             var earlierOverlap = false;
             foreach (var oldRun in oldRuns)
@@ -892,35 +907,97 @@ namespace KingmakerMountedCombat.Integration
                     continue;
                 // A common ordered prefix identifies the shared visit.
                 // Unused forward witnesses cannot displace that evidence.
-                if (SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
+                if (prefixChecks.Add((oldFirst, currentFirst)) &&
+                    SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
                 shared = true;
                 if (earlierOverlap) continue;
-                var chords = new List<(Vector3 Start, Vector3 End)> { oldChord, currentChord };
-                AddEnclosingChords(old, oldRuns, oldChord);
-                AddEnclosingChords(current, currentRuns, currentChord);
-                earlierOverlap = HasEarlierArrivalOverlap(current, currentFirst, currentEnd, centre,
-                        old, oldFirst, oldEnd, sample.Anchor, chords) ||
-                    HasEarlierArrivalOverlap(old, oldFirst, oldEnd, sample.Anchor,
-                        current, currentFirst, currentEnd, centre, chords);
 
-                void AddEnclosingChords(IList<Vector3> route, List<(int First, int Witness)> runs,
-                    (Vector3 Start, Vector3 End) selected)
+                // Actual edges and height filter the candidate visits before
+                // either source constructs enclosing chord evidence. These
+                // intervals depend on the selected occurrences, not the witness.
+                if (!oldEarlier.TryGetValue((oldFirst, currentFirst), out var oldEdges))
                 {
-                    foreach (var run in runs)
-                    {
-                        var chord = (Start: route[run.First - 1], End: route[run.Witness]);
-                        if (chords.Contains(chord) ||
-                            !OverlapsForward(chord.Start, chord.End, selected.Start, selected.End, chord.End - chord.Start) ||
-                            !IsRepresentedInterpolation(selected.Start, chord.Start, chord.End) ||
-                            !IsRepresentedInterpolation(selected.End, chord.Start, chord.End)) continue;
-                        // The qualified source chord can supply the original interpolation
-                        // even when a selected local subdivision rounded differently.
-                        // Earlier and selected travel are still clipped independently.
-                        chords.Add(chord);
-                    }
+                    oldEdges = EarlierArrivalEdges(old, oldFirst, oldEnd, sample.Anchor,
+                        current, currentFirst, currentEnd, centre);
+                    oldEarlier.Add((oldFirst, currentFirst), oldEdges);
                 }
+                if (!currentEarlier.TryGetValue((currentFirst, oldFirst), out var currentEdges))
+                {
+                    currentEdges = EarlierArrivalEdges(current, currentFirst, currentEnd, centre,
+                        old, oldFirst, oldEnd, sample.Anchor);
+                    currentEarlier.Add((currentFirst, oldFirst), currentEdges);
+                }
+                if (oldEdges.Count == 0 && currentEdges.Count == 0) continue;
+
+                earlierOverlap = HasEarlierArrivalOverlap(old, oldFirst, oldEdges, SharesQualifiedChord) ||
+                    HasEarlierArrivalOverlap(current, currentFirst, currentEdges, SharesQualifiedChord);
+
+                bool SharesQualifiedChord(Vector3 from, Vector3 to) =>
+                    SharesRepresentedLine(from, to, oldChord.Start, oldChord.End) ||
+                    SharesRepresentedLine(from, to, currentChord.Start, currentChord.End) ||
+                    EnclosingChords(old, oldRuns, oldChord, oldEnclosing).Exists(chord =>
+                        SharesRepresentedLine(from, to, chord.Start, chord.End)) ||
+                    EnclosingChords(current, currentRuns, currentChord, currentEnclosing).Exists(chord =>
+                        SharesRepresentedLine(from, to, chord.Start, chord.End));
             }
             return shared && !earlierOverlap;
+        }
+
+        // In a single forward traversal on the common chord's major axis,
+        // earlier edges cannot revisit their own selected arrival interval.
+        // Check the represented vertices and the actual centre, not the
+        // forward continuation of the Complete route beyond that centre.
+        private static bool SharesSingleForwardVisit(IList<Vector3> old, int oldEnd, Vector3 oldStop,
+            IList<Vector3> current, int currentEnd, Vector3 centre)
+        {
+            var heading = old[oldEnd] - old[oldEnd - 1];
+            var alongX = Math.Abs(heading.x) >= Math.Abs(heading.z);
+            var direction = alongX ? heading.x : heading.z;
+            if (direction == 0f || !Advances(old, oldEnd, oldStop) || !Advances(current, currentEnd, centre)) return false;
+
+            var oldStart = old[DirectedRunFirst(old, oldEnd) - 1];
+            var currentStart = current[DirectedRunFirst(current, currentEnd) - 1];
+            return SharesRepresentedLine(oldStart, old[oldEnd], currentStart, current[currentEnd]) &&
+                OverlapsForward(oldStart, oldStop, currentStart, centre, old[oldEnd] - oldStart);
+
+            float Progress(Vector3 p) => (alongX ? p.x : p.z) * Math.Sign(direction);
+            bool Advances(IList<Vector3> route, int end, Vector3 stop)
+            {
+                var previous = route[0];
+                for (var i = 1; i < end; i++)
+                {
+                    var next = route[i];
+                    // Equal projected coordinates can hide travel and a
+                    // return on the other axis. Only planar duplicates
+                    // are harmless in the single-forward proof.
+                    if ((next.x != previous.x || next.z != previous.z) && Progress(next) <= Progress(previous))
+                        return false;
+                    previous = next;
+                }
+                return Progress(stop) > Progress(previous);
+            }
+        }
+
+        private static List<(Vector3 Start, Vector3 End)> EnclosingChords(IList<Vector3> route,
+            List<(int First, int Witness)> runs, (Vector3 Start, Vector3 End) selected,
+            Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>> cache)
+        {
+            if (cache.TryGetValue(selected, out var matches)) return matches;
+            matches = new List<(Vector3 Start, Vector3 End)>();
+            cache.Add(selected, matches);
+            var seen = new HashSet<(Vector3 Start, Vector3 End)> { selected };
+            foreach (var run in runs)
+            {
+                var chord = (Start: route[run.First - 1], End: route[run.Witness]);
+                if (!seen.Add(chord) ||
+                    !OverlapsForward(chord.Start, chord.End, selected.Start, selected.End, chord.End - chord.Start) ||
+                    !OnRepresentedLine(selected.Start, chord.Start, chord.End) ||
+                    !OnRepresentedLine(selected.End, chord.Start, chord.End)) continue;
+                // A longer witnessed chord may supply the interpolation
+                // through a rounded subdivision, without extending the travel.
+                matches.Add(chord);
+            }
+            return matches;
         }
 
         // Each complete source may witness the other one's subdivisions.
@@ -1055,15 +1132,18 @@ namespace KingmakerMountedCombat.Integration
                     IsRepresentedInterpolation(point, from, to, preserveElevation));
         }
 
-        private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, int last, Vector3 selectedStop,
-            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop,
-            List<(Vector3 Start, Vector3 End)> chords)
+        private static List<int> EarlierArrivalEdges(IList<Vector3> travelled, int first, int last, Vector3 selectedStop,
+            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop)
         {
+            var edges = new List<int>();
             for (var i = 1; i < first; i++)
+                if (CouldMatch(i)) edges.Add(i);
+            return edges;
+
+            bool CouldMatch(int i)
             {
                 var from = travelled[i - 1];
                 var to = travelled[i];
-                bool? sharesWholeChord = null;
                 for (var j = otherFirst; j <= otherLast; j++)
                 {
                     var start = other[j - 1];
@@ -1072,25 +1152,21 @@ namespace KingmakerMountedCombat.Integration
                     {
                         var selectedStart = travelled[k - 1];
                         var selectedEnd = k == last ? selectedStop : travelled[k];
-                        if (!EarlierVisitCouldMatch(from, to, start, end, selectedStart, selectedEnd)) continue;
-                        // Only the travelled intervals and height can make
-                        // an earlier edge relevant. Check those before
-                        // constructing any witnesses for the earlier edge.
-                        if (!sharesWholeChord.HasValue)
-                            sharesWholeChord = SharesQualifiedChord(from, to) ||
-                                ArrivalChordWitnesses(travelled, i, lastWitness: first - 1).Exists(run =>
-                                    SharesQualifiedChord(travelled[run.First - 1], travelled[run.Witness]));
-                        if (sharesWholeChord.Value) return true;
+                        if (EarlierVisitCouldMatch(from, to, start, end, selectedStart, selectedEnd)) return true;
                     }
                 }
+                return false;
             }
-            return false;
+        }
 
-            // Positive length on the clipped traversal comes from the route intervals.
-            // Shared direction comes from an exact line or a qualified source chord,
-            // never from isolated equal rounded outputs near a transverse crossing.
-            bool SharesQualifiedChord(Vector3 from, Vector3 to) => chords.Exists(chord =>
-                SharesRepresentedLine(from, to, chord.Start, chord.End));
+        private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, List<int> edges,
+            Func<Vector3, Vector3, bool> sharesQualifiedChord)
+        {
+            foreach (var edge in edges)
+                if (sharesQualifiedChord(travelled[edge - 1], travelled[edge]) ||
+                    ArrivalChordWitnesses(travelled, edge, lastWitness: first - 1).Exists(run =>
+                        sharesQualifiedChord(travelled[run.First - 1], travelled[run.Witness]))) return true;
+            return false;
         }
 
         private static int Bound(int first, int past, Func<int, int> compare, bool strict)
@@ -1198,10 +1274,14 @@ namespace KingmakerMountedCombat.Integration
             }
             var direction = end - start;
             if (!OverlapsForward(start, end, from, to, direction)) return false;
+            return OnRepresentedLine(from, start, end) && OnRepresentedLine(to, start, end);
+        }
+
+        private static bool OnRepresentedLine(Vector3 point, Vector3 start, Vector3 end)
+        {
             double x = (double)end.x - start.x, z = (double)end.z - start.z;
-            bool ExactlyOnLine(Vector3 p) => ((double)p.x - start.x) * z == ((double)p.z - start.z) * x;
-            return ExactlyOnLine(from) && ExactlyOnLine(to) ||
-                IsRepresentedInterpolation(from, start, end) && IsRepresentedInterpolation(to, start, end);
+            return ((double)point.x - start.x) * z == ((double)point.z - start.z) * x ||
+                IsRepresentedInterpolation(point, start, end);
         }
 
         private static bool OverlapsForward(Vector3 start, Vector3 end, Vector3 from, Vector3 to, Vector3 direction)
