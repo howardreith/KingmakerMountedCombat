@@ -2759,3 +2759,47 @@ diagnostic runs remain recorded. Section 50 now states the distinct
 baseline endpoints from its original raw evidence. Repeated-prefix
 comparison cost is optional and live frame time remains unmeasured.
 [Round 53 matched connected evidence](PR-2-round53-connected-evidence.md)
+
+## 52. Round 54 arrival witnesses and exact repeated occurrences
+
+The active listed waypoint can be a rounded subdivision. A connected
+forward source chord can establish the represented arrival run in that
+case. The sight check still clips both visits at their selected centres.
+An unused tail supplies no travelled sight sample and cannot change the
+delivered heading. If the shorter response ends at its rounded waypoint,
+the longer response's independently established chord can supply the
+witness. The shorter path must match the common anchor and its ordered
+interior vertices must follow that chord. A reversal remains a different
+visit. Overlap with earlier travel is tested only within both actual
+selected intervals.
+
+With the listed 0.25 and 0.99 subdivisions on the shorter final visit,
+its stop falls before the 0.99 vertex. The covered controls associate
+the retained side eye with the same arrival at occurrences 5 and 6 both
+with and without the longer tail on the shorter response. Both carriers
+refuse. The clear counterparts prove. Prior rounded, shortened-origin,
+independent return, elevation bend and height-ambiguity controls remain
+selected. These observations are from the production arrival check.
+
+When a fresh route starts at a listed subdivision within the old directed
+run, the selected endpoint can keep its occurrence on the reachable
+portion of that run. The fresh carrier must still reconstruct the actual
+saved world stop and measure the new arc and price. The inner-waypoint
+test reaches X=0.0002 m and retains the exact queued endpoint while the
+source indices change from 3 to 1. The open deciding tick spends once and
+strikes the target with one Standard. Cover retains the endpoint for
+delivery, then refuses with prior input intact and zero spend.
+
+A nearby projection on an unused leg is insufficient to register another
+occurrence of the world stop. The reached-waypoint path counts only legs
+that can reconstruct the exact planar endpoint. The Z=0.005 m offset tail
+allows the earlier stop to retain the last delivery in the open and
+covered trials. A tail that genuinely revisits the same point on the
+same plane stays ambiguous and the fallback spends nothing. The strict
+grant, both step limits, native terminal passage, delivery ownership and
+prior-input checks remain separate from stop preference.
+
+The detailed baseline and corrected observations use the same fixture and
+reader. Prior diagnostic runs and the independently verified round-53
+strict-grant evidence remain preserved. This evidence is offline.
+[Round 54 matched connected evidence](PR-2-round54-connected-evidence.md)
