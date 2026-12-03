@@ -575,7 +575,7 @@ namespace KingmakerMountedCombat.Integration
                 arrived = false;
                 if (saved.Route == null) return null; // A query-only goal has no established stop to project.
                 var projected = ProjectStop(saved, geometry, points[0], mount.Position, grant, ceiling, primary,
-                    !ReferenceEquals(saved, previous), out arrived);
+                    ReferenceEquals(saved, previous), out arrived);
                 if (projected != null) projected.ExactStopOnly = saved.Provisional;
                 var candidate = projected?.ToApproach(true);
                 return candidate == null || WasRefused(candidate, refused, target.Position) ? null : candidate;
@@ -597,20 +597,25 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static Result ProjectStop(Approach saved, IList<Vector3> geometry, Vector3 listedStart, Vector3 origin,
-            float grant, float ceiling, Result query, bool projectOccurrence, out bool arrived)
+            float grant, float ceiling, Result query, bool selected, out bool arrived)
         {
             arrived = false;
             var point = saved.Route[saved.Route.Count - 1];
             var arc = saved.ReissueAtSelectedEndpoint && SameWaypoint(geometry[geometry.Count - 1], point)
                 ? RouteLength(geometry) : ReissueArc(saved, geometry, point);
-            if (!(arc > 0f) && projectOccurrence)
+            var projectedSelected = selected && !(arc > 0f);
+            var occurrence = 0;
+            if (!(arc > 0f))
             {
-                var leg = EstablishedSourceLeg(saved, geometry, point);
-                if (leg > 0) arc = ArcLengthOf(geometry, point, leg);
+                occurrence = selected ? SelectedStopOccurrence(saved, geometry, point) : EstablishedSourceLeg(saved, geometry, point);
+                if (occurrence > 0) arc = ArcLengthOf(geometry, point, occurrence);
             }
             if (!(arc > 0f) || arc > ceiling) return null;
-            PointAt(geometry, arc, out _, out _, out var route);
-            if (route == null || route.Count < 2 || RouteLength(route) > grant) return null;
+            var segments = projectedSelected ? new List<int>() : null;
+            var endpoint = PointAt(geometry, arc, out _, out _, out var route, segments);
+            if (route == null || route.Count < 2 || RouteLength(route) > grant ||
+                projectedSelected && (segments[segments.Count - 1] != occurrence ||
+                    endpoint.x != point.x || endpoint.z != point.z)) return null;
             arrived = EndpointWouldArrive(route, saved.ArrivalRadius, origin);
             if (arrived) return null;
             var projected = new Result { Path = PathOutcome.Complete, Plan = query.Plan, PairRadius = query.PairRadius,
@@ -647,10 +652,25 @@ namespace KingmakerMountedCombat.Integration
             return float.NaN;
         }
 
+        // The selected stop may keep its world endpoint when a new live
+        // connection changes the arc. First identify its ordered arrival run
+        // independently of unused vertices and of native terminal authority.
+        private static int SelectedStopOccurrence(Approach saved, IList<Vector3> source, Vector3 point)
+        {
+            var old = saved.NativeRoute;
+            var segment = saved.SourceSegment;
+            if (segment < 1 || segment >= old.Count) return 0;
+            var first = DirectedRunFirst(old, segment, preserveElevation: true);
+            return EstablishedSourceLeg(old, segment, source, point, index =>
+                SameArrivalPrefix(old, first - 1, source, DirectedRunFirst(source, index, preserveElevation: true) - 1,
+                    allowLiveOrigin: true));
+        }
+
         private static int EstablishedSourceLeg(Approach previous, IList<Vector3> source, Vector3 point) =>
             EstablishedSourceLeg(previous.NativeRoute, previous.SourceSegment, source, point);
 
-        private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point)
+        private static int EstablishedSourceLeg(IList<Vector3> old, int index, IList<Vector3> source, Vector3 point,
+            Func<int, bool> candidateOccurrence = null)
         {
             if (index < 1 || index >= old.Count) return 0;
             var original = old[index] - old[index - 1];
@@ -666,7 +686,8 @@ namespace KingmakerMountedCombat.Integration
                 if (!(chord.x * original.x + chord.z * original.z > 0f)) continue;
                 foreach (var t in OnSegment(point, start, end))
                 {
-                    if (i == index && SameSourcePrefix(old, source, i)) return i;
+                    if (candidateOccurrence != null && !candidateOccurrence(i)) continue;
+                    if (candidateOccurrence == null && i == index && SameSourcePrefix(old, source, i)) return i;
                     ambiguous |= matched != 0;
                     matched = i;
                     if (Math.Abs(point.y - (start.y + chord.y * t)) <= EstablishedToleranceMetres)
@@ -702,17 +723,22 @@ namespace KingmakerMountedCombat.Integration
             // identifies the visit even if one centre lies beyond the
             // shorter stop and also happens to lie on an earlier visit.
             if (SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
-            var forward = DiscOccurrenceMatches(current, currentFirst, currentEnd, centre, sample.Anchor, oldStart, old[oldEnd]);
-            var reverse = DiscOccurrenceMatches(old, oldFirst, oldEnd, sample.Anchor, centre, currentStart, current[currentEnd]);
-            return (forward.Selected || reverse.Selected) && !forward.Earlier && !reverse.Earlier;
+            // Without matching prefixes the shared final runs identify a
+            // visit only if neither travelled prefix already traversed that
+            // overlap. Count common length even when a centre lies beyond
+            // the other visit's endpoint.
+            return !HasEarlierArrivalOverlap(current, currentFirst, centre, old, oldFirst, oldEnd, sample.Anchor) &&
+                !HasEarlierArrivalOverlap(old, oldFirst, sample.Anchor, current, currentFirst, currentEnd, centre);
         }
 
-        private static bool SameArrivalPrefix(IList<Vector3> left, int i, IList<Vector3> right, int j)
+        private static bool SameArrivalPrefix(IList<Vector3> left, int i, IList<Vector3> right, int j,
+            bool allowLiveOrigin = false)
         {
             while (true)
             {
                 while (i > 0 && SameWaypoint(left[i], left[i - 1])) i--;
                 while (j > 0 && SameWaypoint(right[j], right[j - 1])) j--;
+                if (i == 0 && j == 0 && allowLiveOrigin) return true;
                 if (!SameWaypoint(left[i], right[j])) return false;
                 if (i == 0 || j == 0) return i == j;
                 i = DirectedRunFirst(left, i, preserveElevation: true) - 1;
@@ -720,29 +746,46 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private static (bool Earlier, bool Selected) DiscOccurrenceMatches(IList<Vector3> source, int first, int last,
-            Vector3 stop, Vector3 point, Vector3 otherStart, Vector3 otherEnd)
+        private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, Vector3 selectedStop,
+            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop)
         {
-            var earlier = false;
-            var selected = false;
-            var earlierAtHeight = false;
-            var selectedAtHeight = false;
-            for (var i = 1; i <= last; i++)
+            var selectedStart = travelled[first - 1];
+            for (var i = 1; i < first; i++)
             {
-                var from = source[i - 1];
-                var to = i == last ? stop : source[i];
-                if (!SharesRepresentedLine(otherStart, otherEnd, from, source[i])) continue;
-                foreach (var t in OnSegment(point, from, to))
+                var from = travelled[i - 1];
+                var to = travelled[i];
+                for (var j = otherFirst; j <= otherLast; j++)
                 {
-                    var atHeight = Math.Abs(point.y - (from.y + (to.y - from.y) * t)) <= EstablishedToleranceMetres;
-                    if (i < first) { earlier = true; earlierAtHeight |= atHeight; }
-                    else { selected = true; selectedAtHeight |= atHeight; }
+                    var start = other[j - 1];
+                    var end = j == otherLast ? otherStop : other[j];
+                    if (SharesRepresentedLine(from, to, start, other[j]) &&
+                        SharesArrivalOverlapAtHeight(from, to, start, end, selectedStart, selectedStop)) return true;
                 }
             }
-            // As in the general source lookup, height can resolve competing
-            // visits but a unique occurrence supplies its current height.
-            return earlier && selected && (earlierAtHeight || selectedAtHeight)
-                ? (earlierAtHeight, selectedAtHeight) : (earlier, selected);
+            return false;
+        }
+
+        private static bool SharesArrivalOverlapAtHeight(Vector3 from, Vector3 to, Vector3 start, Vector3 stop,
+            Vector3 selectedStart, Vector3 selectedStop)
+        {
+            double x = (double)to.x - from.x, z = (double)to.z - from.z;
+            var lengthSquared = x * x + z * z;
+            if (!(lengthSquared > 0d)) return false;
+            double Project(Vector3 point) => (((double)point.x - from.x) * x + ((double)point.z - from.z) * z) / lengthSquared;
+            var a = Project(start);
+            var b = Project(stop);
+            // Earlier travel is relevant only where both selected runs
+            // travel. Extending either run outside that common interval
+            // cannot turn a separate earlier piece into a shared visit.
+            var low = Math.Max(Math.Max(a, 0d), Project(selectedStart));
+            var high = Math.Min(Math.Min(b, 1d), Project(selectedStop));
+            if (!(high > low)) return false;
+            double HeightDifference(double t) => from.y + ((double)to.y - from.y) * t -
+                (start.y + ((double)stop.y - start.y) * ((t - a) / (b - a)));
+            var lowDifference = HeightDifference(low);
+            var highDifference = HeightDifference(high);
+            return Math.Min(lowDifference, highDifference) <= EstablishedToleranceMetres &&
+                Math.Max(lowDifference, highDifference) >= -EstablishedToleranceMetres;
         }
 
         // Coalesce only a continuous run of same-direction planar
@@ -765,9 +808,11 @@ namespace KingmakerMountedCombat.Integration
                     double x = (double)end.x - previous.x, z = (double)end.z - previous.z;
                     var lengthSquared = x * x + z * z;
                     var along = dx * x + dz * z;
+                    double y = (double)end.y - previous.y;
+                    double dy = (double)at.y - previous.y;
+                    var straight = dx * z == dz * x && (!preserveElevation || dy * x == dx * y && dy * z == dz * y);
                     if (!(along > 0d && along < lengthSquared) ||
-                        preserveElevation && (previous.y != at.y || at.y != end.y) ||
-                        dx * z != dz * x && !IsRepresentedInterpolation(at, previous, end))
+                        !straight && !IsRepresentedInterpolation(at, previous, end, preserveElevation))
                         break;
                 }
                 at = previous;
@@ -807,19 +852,20 @@ namespace KingmakerMountedCombat.Integration
         // multiplication and addition. The matching parameter bits form a
         // monotone interval on each axis. Intersect those discrete intervals
         // so rounding ties and intermediate rounding use the actual operation.
-        private static bool IsRepresentedInterpolation(Vector3 point, Vector3 start, Vector3 end)
+        private static bool IsRepresentedInterpolation(Vector3 point, Vector3 start, Vector3 end, bool includeElevation = false)
         {
-            if (SamePlanar(point, start) || SamePlanar(point, end)) return true;
+            if (SameCoordinates(point, start) || SameCoordinates(point, end)) return true;
             if ((start.x == end.x && point.x != start.x) || (start.z == end.z && point.z != start.z)) return false;
             var dx = end.x - start.x;
             var dz = end.z - start.z;
             var t = Math.Abs(dx) >= Math.Abs(dz) ? (point.x - start.x) / dx : (point.z - start.z) / dz;
-            if (t >= 0f && t <= 1f && SamePlanar(point, Vector3.Lerp(start, end, t))) return true;
+            if (t >= 0f && t <= 1f && SameCoordinates(point, Vector3.Lerp(start, end, t))) return true;
 
             const int onePastOne = 0x3f800001;
             var low = 0;
             var high = onePastOne;
-            return MatchAxis(point.x, start.x, end.x) && MatchAxis(point.z, start.z, end.z);
+            return MatchAxis(point.x, start.x, end.x) && MatchAxis(point.z, start.z, end.z) &&
+                (!includeElevation || MatchAxis(point.y, start.y, end.y));
 
             bool MatchAxis(float value, float from, float to)
             {
@@ -852,7 +898,8 @@ namespace KingmakerMountedCombat.Integration
                 return low < high;
             }
 
-            bool SamePlanar(Vector3 left, Vector3 right) => left.x == right.x && left.z == right.z;
+            bool SameCoordinates(Vector3 left, Vector3 right) => left.x == right.x && left.z == right.z &&
+                (!includeElevation || left.y == right.y);
         }
 
         private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
