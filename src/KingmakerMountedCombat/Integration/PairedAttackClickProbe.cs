@@ -712,26 +712,38 @@ namespace KingmakerMountedCombat.Integration
             var original = ArrivalChordWitnesses(old, segment, preserveElevation: true);
             var oldVisit = UniqueDirectedStopLeg(old, point, old, original);
             if (oldVisit == 0 || !SameStopPassage(old, oldVisit, segment, point)) return 0;
-            var fresh = UniqueDirectedStopLeg(source, point, old, original, allowOwnWitness: true);
-            if (fresh == 0) return 0;
             var reached = source[0];
-            var freshRuns = ArrivalChordWitnesses(source, fresh, preserveElevation: true);
-            for (var i = 0; i < segment; i++)
-            {
-                var atWaypoint = SameWaypoint(old[i], reached);
-                foreach (var anchor in QualifiedArrivalAnchors(old, i, reached, atWaypoint))
-                    if (MatchesReachedSuffix(i, anchor, atWaypoint)) return fresh;
-            }
-            return 0;
+            var reachedSuffixes = new Dictionary<int, bool>();
+            var fresh = UniqueDirectedStopLeg(source, point, old, original, HasReachedSuffix);
+            return fresh != 0 && HasReachedSuffix(fresh) ? fresh : 0;
 
-            bool MatchesReachedSuffix(int i, int anchor, bool atWaypoint)
+            bool HasReachedSuffix(int occurrence)
+            {
+                if (reachedSuffixes.TryGetValue(occurrence, out var matched)) return matched;
+                var freshRuns = ArrivalChordWitnesses(source, occurrence, preserveElevation: true);
+                for (var i = 0; i < segment && !matched; i++)
+                {
+                    var atWaypoint = SameWaypoint(old[i], reached);
+                    foreach (var anchor in QualifiedArrivalAnchors(old, i, reached, atWaypoint))
+                        if (MatchesReachedSuffix(occurrence, freshRuns, i, anchor, atWaypoint))
+                        {
+                            matched = true;
+                            break;
+                        }
+                }
+                reachedSuffixes.Add(occurrence, matched);
+                return matched;
+            }
+
+            bool MatchesReachedSuffix(int occurrence, List<(int First, int Witness)> freshRuns, int i, int anchor,
+                bool atWaypoint)
             {
                 var remaining = new List<Vector3>();
                 for (var j = anchor; j < old.Count; j++) remaining.Add(old[j]);
                 var last = segment - anchor;
                 var remainingRuns = ArrivalChordWitnesses(remaining, last, preserveElevation: true);
                 IList<Vector3> comparison = source;
-                var end = fresh;
+                var end = occurrence;
                 var comparisonRuns = freshRuns;
                 var reachedIndex = 0;
                 if (anchor < i || !atWaypoint)
@@ -745,13 +757,17 @@ namespace KingmakerMountedCombat.Integration
                     reachedIndex = withAnchor.Count;
                     withAnchor.AddRange(source);
                     comparison = withAnchor;
-                    end = fresh + reachedIndex;
+                    end = occurrence + reachedIndex;
                     comparisonRuns = ArrivalChordWitnesses(comparison, end, preserveElevation: true);
                 }
-                foreach (var left in remainingRuns)
-                foreach (var right in comparisonRuns)
+                var leftAnchors = new ArrivalAnchorIndex(remaining, last, preserveElevation: true);
+                var rightAnchors = new ArrivalAnchorIndex(comparison, end, preserveElevation: true);
+                var leftWitnesses = PrepareArrivalWitnesses(remaining, remainingRuns);
+                var rightWitnesses = PrepareArrivalWitnesses(comparison, comparisonRuns);
+                foreach (var left in leftWitnesses)
+                foreach (var right in rightWitnesses)
                 {
-                    if (!MatchArrivalRun(remaining, last, left, comparison, end, right, true,
+                    if (!MatchArrivalRun(leftAnchors, left, rightAnchors, right,
                         out var leftFirst, out var rightFirst, out var leftChord, out var rightChord)) continue;
                     var leftStart = leftFirst - 1 <= i - anchor ? reached : leftChord.Start;
                     var rightStart = rightFirst - 1 <= reachedIndex ? reached : rightChord.Start;
@@ -783,7 +799,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, IList<Vector3> original,
-            List<(int First, int Witness)> originalRuns, bool allowOwnWitness = false)
+            List<(int First, int Witness)> originalRuns, Func<int, bool> reachedSuffix = null)
         {
             var selected = 0;
             var atSavedHeight = 0;
@@ -805,12 +821,15 @@ namespace KingmakerMountedCombat.Integration
                 bool SharesOriginalChord(Vector3 from, Vector3 to) => originalRuns.Exists(run =>
                     SharesRepresentedLine(original[run.First - 1], original[run.Witness], from, to));
 
-                // This exact occurrence may use a shorter chord whose endpoints
-                // were rounded against a longer subdivision on the fresh route.
-                // It still needs the ordered suffix proof before retaining the stop.
+                // A local edge may be rounded against a fresh longer chord,
+                // or it may need to recover the original reached anchor.
+                // Keep every supported passage in the ambiguity check. The
+                // caller still requires the selected passage's ordered suffix.
                 if (!SharesOriginalChord(start, end) &&
-                    (!allowOwnWitness || !ArrivalChordWitnesses(source, i, preserveElevation: true).Exists(run =>
-                        SharesOriginalChord(source[run.First - 1], source[run.Witness])))) continue;
+                    (reachedSuffix == null ||
+                        !ArrivalChordWitnesses(source, i, preserveElevation: true).Exists(run =>
+                            SharesOriginalChord(source[run.First - 1], source[run.Witness])) &&
+                        !reachedSuffix(i))) continue;
                 var height = PointAt(source, arc, out _, out _, out _).y;
                 if (last == 0 || !SameStopPassage(source, last, i, point) ||
                     Math.Abs(lastHeight - height) > EstablishedToleranceMetres)
@@ -891,6 +910,10 @@ namespace KingmakerMountedCombat.Integration
             // make a travelled visit ambiguous.
             var oldRuns = ArrivalChordWitnesses(old, oldEnd);
             var currentRuns = ArrivalChordWitnesses(current, currentEnd);
+            var oldWitnesses = PrepareArrivalWitnesses(old, oldRuns);
+            var currentWitnesses = PrepareArrivalWitnesses(current, currentRuns);
+            var oldAnchors = new ArrivalAnchorIndex(old, oldEnd, preserveElevation: false);
+            var currentAnchors = new ArrivalAnchorIndex(current, currentEnd, preserveElevation: false);
             var prefixChecks = new HashSet<(int Old, int Current)>();
             var oldEarlier = new Dictionary<(int First, int OtherFirst), List<int>>();
             var currentEarlier = new Dictionary<(int First, int OtherFirst), List<int>>();
@@ -898,10 +921,10 @@ namespace KingmakerMountedCombat.Integration
             var currentEnclosing = new Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>>();
             var shared = false;
             var earlierOverlap = false;
-            foreach (var oldRun in oldRuns)
-            foreach (var currentRun in currentRuns)
+            foreach (var oldRun in oldWitnesses)
+            foreach (var currentRun in currentWitnesses)
             {
-                if (!MatchArrivalRun(old, oldEnd, oldRun, current, currentEnd, currentRun, false,
+                if (!MatchArrivalRun(oldAnchors, oldRun, currentAnchors, currentRun,
                     out var oldFirst, out var currentFirst, out var oldChord, out var currentChord) ||
                     !OverlapsForward(oldChord.Start, sample.Anchor, currentChord.Start, centre, oldChord.End - oldChord.Start))
                     continue;
@@ -953,14 +976,26 @@ namespace KingmakerMountedCombat.Integration
             var heading = old[oldEnd] - old[oldEnd - 1];
             var alongX = Math.Abs(heading.x) >= Math.Abs(heading.z);
             var direction = alongX ? heading.x : heading.z;
-            if (direction == 0f || !Advances(old, oldEnd, oldStop) || !Advances(current, currentEnd, centre)) return false;
+            if (!(direction > 0f || direction < 0f)) return false;
 
-            var oldStart = old[DirectedRunFirst(old, oldEnd) - 1];
-            var currentStart = current[DirectedRunFirst(current, currentEnd) - 1];
-            return SharesRepresentedLine(oldStart, old[oldEnd], currentStart, current[currentEnd]) &&
-                OverlapsForward(oldStart, oldStop, currentStart, centre, old[oldEnd] - oldStart);
+            var oldFirst = DirectedRunFirst(old, oldEnd);
+            var currentFirst = DirectedRunFirst(current, currentEnd);
+            var oldStart = old[oldFirst - 1];
+            var currentStart = current[currentFirst - 1];
+            if (!SharesRepresentedLine(oldStart, old[oldEnd], currentStart, current[currentEnd]) ||
+                !OverlapsForward(oldStart, oldStop, currentStart, centre, old[oldEnd] - oldStart)) return false;
+            if (Advances(old, oldEnd, oldStop) && Advances(current, currentEnd, centre)) return true;
 
-            float Progress(Vector3 p) => (alongX ? p.x : p.z) * Math.Sign(direction);
+            // A bend can enter an exact forward chord without revisiting it.
+            // Prove the two straight travelled suffixes and use their actual
+            // projected intervals against each earlier edge. A possible
+            // overlap goes to the general height and occurrence checks.
+            return ExactSuffix(old, oldFirst, oldEnd, oldStop) &&
+                ExactSuffix(current, currentFirst, currentEnd, centre) &&
+                !EarlierProjectsIntoVisit(old, oldFirst, oldStart, oldStop, currentStart, centre) &&
+                !EarlierProjectsIntoVisit(current, currentFirst, currentStart, centre, oldStart, oldStop);
+
+            float Progress(Vector3 p) => (alongX ? p.x : p.z) * (direction > 0f ? 1f : -1f);
             bool Advances(IList<Vector3> route, int end, Vector3 stop)
             {
                 var previous = route[0];
@@ -976,6 +1011,41 @@ namespace KingmakerMountedCombat.Integration
                 }
                 return Progress(stop) > Progress(previous);
             }
+        }
+
+        private static bool ExactSuffix(IList<Vector3> route, int first, int last, Vector3 stop)
+        {
+            var start = route[first - 1];
+            var end = route[last];
+            double x = (double)end.x - start.x, z = (double)end.z - start.z;
+            if (first > 1)
+            {
+                var previous = route[first - 2];
+                // A co-directed incoming edge may be part of a longer
+                // rounded source witness. Resolve that in the general path.
+                if (((double)start.x - previous.x) * x + ((double)start.z - previous.z) * z > 0d) return false;
+            }
+            var previousProgress = 0d;
+            for (var i = first; i <= last; i++)
+            {
+                var point = i == last ? stop : route[i];
+                double dx = (double)point.x - start.x, dz = (double)point.z - start.z;
+                if (dx * z != dz * x) return false;
+                var progress = dx * x + dz * z;
+                if (progress < previousProgress) return false;
+                if (i == last) return progress > previousProgress;
+                previousProgress = progress;
+            }
+            return false;
+        }
+
+        private static bool EarlierProjectsIntoVisit(IList<Vector3> route, int first, Vector3 selectedStart,
+            Vector3 selectedStop, Vector3 otherStart, Vector3 otherStop)
+        {
+            for (var i = 1; i < first; i++)
+                if (EarlierVisitCouldMatch(route[i - 1], route[i], otherStart, otherStop, selectedStart, selectedStop,
+                    checkElevation: false)) return true;
+            return false;
         }
 
         private static List<(Vector3 Start, Vector3 End)> EnclosingChords(IList<Vector3> route,
@@ -1000,33 +1070,74 @@ namespace KingmakerMountedCombat.Integration
             return matches;
         }
 
+        private static List<(int First, Vector3 Start, Vector3 End)> PrepareArrivalWitnesses(IList<Vector3> route,
+            List<(int First, int Witness)> runs)
+        {
+            var witnesses = new List<(int First, Vector3 Start, Vector3 End)>(runs.Count);
+            foreach (var run in runs) witnesses.Add((run.First, route[run.First - 1], route[run.Witness]));
+            return witnesses;
+        }
+
         // Each complete source may witness the other one's subdivisions.
         // The caller still chooses the occurrence and clips its own interval.
-        private static bool MatchArrivalRun(IList<Vector3> left, int leftEnd, (int First, int Witness) leftRun,
-            IList<Vector3> right, int rightEnd, (int First, int Witness) rightRun, bool preserveElevation,
-            out int leftFirst, out int rightFirst, out (Vector3 Start, Vector3 End) leftChord,
-            out (Vector3 Start, Vector3 End) rightChord)
+        private static bool MatchArrivalRun(ArrivalAnchorIndex left, (int First, Vector3 Start, Vector3 End) leftRun,
+            ArrivalAnchorIndex right, (int First, Vector3 Start, Vector3 End) rightRun, out int leftFirst, out int rightFirst,
+            out (Vector3 Start, Vector3 End) leftChord, out (Vector3 Start, Vector3 End) rightChord)
         {
-            var originalLeft = (Start: left[leftRun.First - 1], End: left[leftRun.Witness]);
-            var originalRight = (Start: right[rightRun.First - 1], End: right[rightRun.Witness]);
-            leftFirst = MatchArrivalAnchor(left, leftEnd, leftRun.First, originalRight.Start, originalRight.End, preserveElevation);
-            rightFirst = MatchArrivalAnchor(right, rightEnd, rightRun.First, originalLeft.Start, originalLeft.End, preserveElevation);
-            leftChord = leftFirst < leftRun.First ? (left[leftFirst - 1], originalRight.End) : originalLeft;
-            rightChord = rightFirst < rightRun.First ? (right[rightFirst - 1], originalLeft.End) : originalRight;
+            leftFirst = left.Match(leftRun.First, rightRun.Start, rightRun.End);
+            rightFirst = right.Match(rightRun.First, leftRun.Start, leftRun.End);
+            leftChord = leftFirst < leftRun.First ? (left.Route[leftFirst - 1], rightRun.End) : (leftRun.Start, leftRun.End);
+            rightChord = rightFirst < rightRun.First ? (right.Route[rightFirst - 1], leftRun.End) : (rightRun.Start, rightRun.End);
             return SharesRepresentedLine(leftChord.Start, leftChord.End, rightChord.Start, rightChord.End);
         }
 
-        private static int MatchArrivalAnchor(IList<Vector3> route, int activeEnd, int first, Vector3 start, Vector3 chordEnd,
-            bool preserveElevation)
+        private sealed class ArrivalAnchorIndex
         {
-            var vertex = route[activeEnd];
-            var endsAtWitness = vertex.x == chordEnd.x && vertex.z == chordEnd.z &&
-                (!preserveElevation || vertex.y == chordEnd.y);
-            var end = endsAtWitness ? activeEnd : activeEnd + 1;
-            for (var anchor = first - 2; anchor >= 0; anchor--)
-                if (SameWaypoint(route[anchor], start) && FollowsChord(route, anchor, end, start, chordEnd, preserveElevation))
-                    return anchor + 1;
-            return first;
+            internal readonly IList<Vector3> Route;
+            private readonly int activeEnd;
+            private readonly Vector3 activeVertex;
+            private readonly bool preserveElevation;
+            private readonly Dictionary<Vector3, List<int>> positions = new Dictionary<Vector3, List<int>>();
+            private readonly Dictionary<(int First, Vector3 Start, Vector3 End), int> matches =
+                new Dictionary<(int First, Vector3 Start, Vector3 End), int>();
+
+            internal ArrivalAnchorIndex(IList<Vector3> route, int activeEnd, bool preserveElevation)
+            {
+                Route = route;
+                this.activeEnd = activeEnd;
+                this.preserveElevation = preserveElevation;
+                activeVertex = route[activeEnd];
+                for (var i = 0; i < activeEnd - 1; i++)
+                {
+                    var vertex = route[i];
+                    if (!positions.TryGetValue(vertex, out var indices))
+                    {
+                        indices = new List<int>();
+                        positions.Add(vertex, indices);
+                    }
+                    indices.Add(i);
+                }
+            }
+
+            internal int Match(int first, Vector3 start, Vector3 chordEnd)
+            {
+                if (!positions.TryGetValue(start, out var indices)) return first;
+                var key = (first, start, chordEnd);
+                if (matches.TryGetValue(key, out var matched)) return matched;
+                var endsAtWitness = activeVertex.x == chordEnd.x && activeVertex.z == chordEnd.z &&
+                    (!preserveElevation || activeVertex.y == chordEnd.y);
+                var end = endsAtWitness ? activeEnd : activeEnd + 1;
+                matched = first;
+                for (var i = indices.Count - 1; i >= 0; i--)
+                {
+                    var anchor = indices[i];
+                    if (anchor >= first - 1 || !FollowsChord(Route, anchor, end, start, chordEnd, preserveElevation)) continue;
+                    matched = anchor + 1;
+                    break;
+                }
+                matches.Add(key, matched);
+                return matched;
+            }
         }
 
         private static bool SameArrivalPrefix(IList<Vector3> left, int i, IList<Vector3> right, int j,
@@ -1182,7 +1293,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static bool EarlierVisitCouldMatch(Vector3 from, Vector3 to, Vector3 start, Vector3 stop,
-            Vector3 selectedStart, Vector3 selectedStop)
+            Vector3 selectedStart, Vector3 selectedStop, bool checkElevation = true)
         {
             double x = (double)to.x - from.x, z = (double)to.z - from.z;
             var lengthSquared = x * x + z * z;
@@ -1195,6 +1306,7 @@ namespace KingmakerMountedCombat.Integration
             var low = Math.Max(Math.Max(a, 0d), c);
             var high = Math.Min(Math.Min(b, 1d), d);
             if (!(high > low)) return false;
+            if (!checkElevation) return true;
             double Difference(double t, double fromY, double toY, double legStart, double legEnd) =>
                 fromY + (toY - fromY) * ((t - legStart) / (legEnd - legStart)) -
                 (start.y + ((double)stop.y - start.y) * ((t - a) / (b - a)));
@@ -1261,21 +1373,12 @@ namespace KingmakerMountedCombat.Integration
             return last;
         }
 
-        private static bool SharesRepresentedLine(Vector3 start, Vector3 end, Vector3 from, Vector3 to)
-        {
-            if (GeometryUtils.SqrMechanicsDistance(start, end) < GeometryUtils.SqrMechanicsDistance(from, to))
-            {
-                var longerStart = from;
-                var longerEnd = to;
-                from = start;
-                to = end;
-                start = longerStart;
-                end = longerEnd;
-            }
-            var direction = end - start;
-            if (!OverlapsForward(start, end, from, to, direction)) return false;
-            return OnRepresentedLine(from, start, end) && OnRepresentedLine(to, start, end);
-        }
+        private static bool SharesRepresentedLine(Vector3 start, Vector3 end, Vector3 from, Vector3 to) =>
+            Witnesses(start, end, from, to) || Witnesses(from, to, start, end);
+
+        private static bool Witnesses(Vector3 start, Vector3 end, Vector3 from, Vector3 to) =>
+            OverlapsForward(start, end, from, to, end - start) &&
+            OnRepresentedLine(from, start, end) && OnRepresentedLine(to, start, end);
 
         private static bool OnRepresentedLine(Vector3 point, Vector3 start, Vector3 end)
         {
