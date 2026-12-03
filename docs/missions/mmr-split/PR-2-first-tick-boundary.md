@@ -2707,3 +2707,55 @@ failures. The corrected product produced 910 connected passes. The earlier
 development run with a failed shortened-origin control remains in the
 ledger. This evidence is offline.
 [Round 52 matched connected evidence](PR-2-round52-connected-evidence.md)
+
+## 51. Round 53 common chords, reached waypoints and the strict grant
+
+A directed arrival run uses an ordered sequence of interior waypoints
+represented on one source chord. The comparison considers the full
+continuous run before judging a rounded subdivision. Its prefixes still
+distinguish turns, reversals and repeat visits. A shortened first origin
+and its later subdivisions may both be represented on the same longer
+chord. The common chord supplies correspondence. The actual delivered
+heading still determines the sight check.
+
+The new covered controls use the same side point through a shared final
+return with the 0.2 and 0.3 subdivisions and through a fresh origin at 0.2
+that retains the 0.3 subdivision on the initial chord. The reviewed source
+drops both inherited checks. On the correction the smaller carrier
+rechecks the covered eye and refuses. Both clear comparisons prove.
+Independent visits, distinct elevation bends and raised-visit comparisons
+remain selected.
+
+The scalar projection locates the occurrence. The strict measured grant
+bounds construction of the selected stop. At fresh X=0.0000262856483 m
+the initial projection is 0.148098722 m. The measured grant and usable
+arc are 0.148098707 m. The reconstructed X=0.148125 m stop retains the
+last delivery and fits the grant exactly. The open deciding tick records
+one debit, one Standard and one target-specific rule. Cover at delivery
+refuses without spending or changing prior input. With the slightly lower
+grant the saved endpoint remains unaffordable and the alternative also
+refuses. The reviewed source spends the final delivery on X=0.140125155 m
+after the earlier opening qualifies, then refuses when that opening closes.
+
+When a fresh Complete response starts at an already reached waypoint,
+the projected stop may retain preference if the saved and fresh routes
+each independently identify a unique directed leg reaching the point,
+and their remaining geometry matches at the reached start. That exception
+belongs to selected-stop preference. Arrival-sample correspondence and
+native terminal passage keep their respective checks. In the connected
+test the old stop is queued on occurrence 2 while the live position is
+still at the beginning of a 0.0002 m preceding leg. The rider and mount
+then reach the old listed corner. The fresh response drops that leading
+leg and inserts an unused later vertex. The reissue on occurrence 1
+keeps the actual queued X=0.1481252 m endpoint, and measures a new arc
+from the reached corner. The open control spends one movement tick and
+one Standard, and strikes the target once. The closed control retains
+prior input with no spend. The reviewed source delivers X=0.19500038 m
+and records no strike.
+
+The exact round-52 source produced 913 passes and six distinguishing
+failures. The corrected product produced 919 connected passes. Earlier
+diagnostic runs remain recorded. Section 50 now states the distinct
+baseline endpoints from its original raw evidence. Repeated-prefix
+comparison cost is optional and live frame time remains unmeasured.
+[Round 53 matched connected evidence](PR-2-round53-connected-evidence.md)
