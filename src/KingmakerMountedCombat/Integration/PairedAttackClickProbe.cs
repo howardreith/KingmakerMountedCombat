@@ -706,37 +706,59 @@ namespace KingmakerMountedCombat.Integration
                     allowLiveOrigin: true));
             if (ordered != 0) return ordered;
 
-            // The fresh route may start at an already reached waypoint.
-            // Without its travelled prefix, only an independently unique
-            // directed occurrence on each route can retain the saved stop.
-            var reached = first - 1;
-            while (reached < segment && !SameWaypoint(old[reached], source[0])) reached++;
-            if (reached == segment) return 0;
-            var direction = old[segment] - old[segment - 1];
-            if (UniqueDirectedStopLeg(old, point, direction) != segment) return 0;
-            var fresh = UniqueDirectedStopLeg(source, point, direction);
-            return fresh > 0 && DirectedRunFirst(source, fresh, preserveElevation: true) == 1 &&
-                SharesRepresentedLine(old[reached], old[segment], source[0], source[fresh]) ? fresh : 0;
+            // A fresh route can omit already travelled geometry before
+            // the selected stop. Match its remaining ordered suffix and
+            // require one directed visit to the world stop on each source.
+            var anchor = old[first - 1];
+            var chordEnd = old[segment];
+            var oldVisit = UniqueDirectedStopLeg(old, point, anchor, chordEnd);
+            if (oldVisit == 0 || !SameStopPassage(old, oldVisit, segment, point)) return 0;
+            var fresh = UniqueDirectedStopLeg(source, point, anchor, chordEnd);
+            if (fresh == 0) return 0;
+            var freshFirst = DirectedRunFirst(source, fresh, preserveElevation: true);
+            var reached = source[0];
+            for (var i = 0; i < segment; i++)
+            {
+                if (!SameWaypoint(old[i], reached) && !SubdivisionOfChord(reached, old[i], old[i + 1])) continue;
+                var remaining = new List<Vector3> { reached };
+                for (var j = i + 1; j <= segment; j++) remaining.Add(old[j]);
+                var last = remaining.Count - 1;
+                var remainingFirst = DirectedRunFirst(remaining, last, preserveElevation: true);
+                var remainingStart = remaining[remainingFirst - 1];
+                var freshStart = source[freshFirst - 1];
+                if (SharesRepresentedLine(remainingStart, remaining[last], freshStart, source[fresh]) &&
+                    OverlapsForward(remainingStart, point, freshStart, point, chordEnd - anchor) &&
+                    SameArrivalPrefix(remaining, remainingFirst - 1, source, freshFirst - 1)) return fresh;
+            }
+            return 0;
         }
 
-        private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, Vector3 direction)
+        private static int UniqueDirectedStopLeg(IList<Vector3> source, Vector3 point, Vector3 anchor, Vector3 chordEnd)
         {
             var selected = 0;
             for (var i = 1; i < source.Count; i++)
             {
-                var chord = source[i] - source[i - 1];
-                if (!(chord.x * direction.x + chord.z * direction.z > 0f)) continue;
                 var start = source[i - 1];
                 var end = source[i];
+                // A nearby projection or a point-only crossing does not
+                // identify another passage on the selected directed chord.
                 if (point.x < Math.Min(start.x, end.x) || point.x > Math.Max(start.x, end.x) ||
-                    point.z < Math.Min(start.z, end.z) || point.z > Math.Max(start.z, end.z)) continue;
-                // A nearby projection may nominate a different leg for a
-                // fresh sample. It is not another exact world stop.
-                if (!(ExactPlanarStopArc(source, i, point, float.PositiveInfinity) > 0f)) continue;
-                if (selected != 0) return 0;
-                selected = i;
+                    point.z < Math.Min(start.z, end.z) || point.z > Math.Max(start.z, end.z) ||
+                    !SharesRepresentedLine(anchor, chordEnd, start, end) ||
+                    !(ExactPlanarStopArc(source, i, point, float.PositiveInfinity) > 0f)) continue;
+                if (selected == 0) selected = i;
+                else if (!SameStopPassage(source, selected, i, point)) return 0;
             }
             return selected;
+        }
+
+        private static bool SameStopPassage(IList<Vector3> source, int firstLeg, int secondLeg, Vector3 point)
+        {
+            // Rounding may reproduce a shared waypoint on both sides of
+            // the boundary. A visit separated by actual travel is distinct.
+            for (var i = Math.Min(firstLeg, secondLeg); i < Math.Max(firstLeg, secondLeg); i++)
+                if (source[i].x != point.x || source[i].z != point.z) return false;
+            return true;
         }
 
         private static int EstablishedSourceLeg(Approach previous, IList<Vector3> source, Vector3 point) =>
@@ -786,30 +808,34 @@ namespace KingmakerMountedCombat.Integration
             // Only the prefixes through the selected arrival centres can
             // identify the observed occurrence. An unused return cannot
             // make a travelled visit ambiguous.
-            var oldRun = WitnessedArrivalRun(old, oldEnd);
-            var currentRun = WitnessedArrivalRun(current, currentEnd);
-            var oldStart = old[oldRun.First - 1];
-            var currentStart = current[currentRun.First - 1];
-            var oldChordEnd = old[oldRun.Witness];
-            var currentChordEnd = current[currentRun.Witness];
-            var oldFirst = MatchArrivalAnchor(old, oldEnd, oldRun.First, currentStart, currentChordEnd);
-            var currentFirst = MatchArrivalAnchor(current, currentEnd, currentRun.First, oldStart, oldChordEnd);
-            if (oldFirst < oldRun.First) { oldStart = old[oldFirst - 1]; oldChordEnd = current[currentRun.Witness]; }
-            if (currentFirst < currentRun.First) { currentStart = current[currentFirst - 1]; currentChordEnd = old[oldRun.Witness]; }
-            if (!SharesRepresentedLine(oldStart, oldChordEnd, currentStart, currentChordEnd) ||
-                !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, oldChordEnd - oldStart)) return false;
-            // Exact ordered travel to the start of the common final run
-            // identifies the visit even if one centre lies beyond the
-            // shorter stop and also happens to lie on an earlier visit.
-            if (SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
-            // Without matching prefixes the shared final runs identify a
-            // visit only if neither travelled prefix already traversed that
-            // overlap. Count common length even when a centre lies beyond
-            // the other visit's endpoint.
-            return !HasEarlierArrivalOverlap(current, currentFirst, currentEnd, centre,
-                    old, oldFirst, oldEnd, sample.Anchor, oldChordEnd) &&
-                !HasEarlierArrivalOverlap(old, oldFirst, oldEnd, sample.Anchor,
-                    current, currentFirst, currentEnd, centre, currentChordEnd);
+            var oldRuns = ArrivalChordWitnesses(old, oldEnd);
+            var currentRuns = ArrivalChordWitnesses(current, currentEnd);
+            var shared = false;
+            var earlierOverlap = false;
+            foreach (var oldRun in oldRuns)
+            foreach (var currentRun in currentRuns)
+            {
+                var oldStart = old[oldRun.First - 1];
+                var currentStart = current[currentRun.First - 1];
+                var oldChordEnd = old[oldRun.Witness];
+                var currentChordEnd = current[currentRun.Witness];
+                var oldFirst = MatchArrivalAnchor(old, oldEnd, oldRun.First, currentStart, currentChordEnd);
+                var currentFirst = MatchArrivalAnchor(current, currentEnd, currentRun.First, oldStart, oldChordEnd);
+                if (oldFirst < oldRun.First) { oldStart = old[oldFirst - 1]; oldChordEnd = current[currentRun.Witness]; }
+                if (currentFirst < currentRun.First) { currentStart = current[currentFirst - 1]; currentChordEnd = old[oldRun.Witness]; }
+                if (!SharesRepresentedLine(oldStart, oldChordEnd, currentStart, currentChordEnd) ||
+                    !OverlapsForward(oldStart, sample.Anchor, currentStart, centre, oldChordEnd - oldStart)) continue;
+                // A common ordered prefix identifies the shared visit.
+                // Unused forward witnesses cannot displace that evidence.
+                if (SameArrivalPrefix(old, oldFirst - 1, current, currentFirst - 1)) return true;
+                shared = true;
+                if (!earlierOverlap)
+                    earlierOverlap = HasEarlierArrivalOverlap(current, currentFirst, currentEnd, centre,
+                            old, oldFirst, oldEnd, sample.Anchor, oldChordEnd) ||
+                        HasEarlierArrivalOverlap(old, oldFirst, oldEnd, sample.Anchor,
+                            current, currentFirst, currentEnd, centre, currentChordEnd);
+            }
+            return shared && !earlierOverlap;
         }
 
         // An independently witnessed chord can also establish the common
@@ -981,10 +1007,10 @@ namespace KingmakerMountedCombat.Integration
         // The next listed vertex may itself be a rounded subdivision.
         // A connected forward chord can witness its representation without
         // moving the selected stop or adding an untravelled arrival visit.
-        private static (int First, int Witness) WitnessedArrivalRun(IList<Vector3> route, int segment)
+        private static List<(int First, int Witness)> ArrivalChordWitnesses(IList<Vector3> route, int segment)
         {
             var first = DirectedRunFirst(route, segment);
-            var witness = segment;
+            var witnesses = new List<(int First, int Witness)> { (first, segment) };
             var direction = route[segment] - route[segment - 1];
             for (var i = segment + 1; i < route.Count; i++)
             {
@@ -992,11 +1018,9 @@ namespace KingmakerMountedCombat.Integration
                 var edge = route[i] - route[i - 1];
                 if (!((double)edge.x * direction.x + (double)edge.z * direction.z > 0d)) break;
                 var start = DirectedRunFirst(route, i);
-                if (start > first) continue;
-                first = start;
-                witness = i;
+                if (start <= segment) witnesses.Add((start, i));
             }
-            return (first, witness);
+            return witnesses;
         }
 
         // Compare the ordered run against one chord. Adjacent rounded

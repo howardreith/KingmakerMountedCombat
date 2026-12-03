@@ -11953,6 +11953,10 @@ namespace Harness
                 "replacement tail reached corner inner open", "replacement tail reached corner inner closed",
                 "replacement tail reached corner offset open", "replacement tail reached corner offset closed",
                 "replacement tail reached corner repeated",
+                "replacement tail reached corner before bend open", "replacement tail reached corner before bend closed",
+                "replacement tail reached corner inside open", "replacement tail reached corner inside closed",
+                "replacement tail reached corner listed stop open", "replacement tail reached corner listed stop closed",
+                "replacement tail reached corner oblique open", "replacement tail reached corner oblique closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -11984,8 +11988,15 @@ namespace Harness
                 var reachedInner = reachedCorner && mode.Contains("inner");
                 var reachedOffset = reachedCorner && mode.Contains("offset");
                 var reachedRepeated = reachedCorner && mode.EndsWith("repeated");
-                var reachedX = reachedInner ? 0.0002f : 0f;
-                var reachedLeg = reachedInner ? 3 : 2;
+                var reachedBend = reachedCorner && mode.Contains("before bend");
+                var reachedInside = reachedCorner && mode.Contains("inside");
+                var listedStop = reachedCorner && mode.Contains("listed stop");
+                var obliqueStop = reachedCorner && mode.Contains("oblique");
+                var translate = listedStop || obliqueStop ? 1f : 0f;
+                var listedCorner = new Vector3(translate, 0f, 0f);
+                var reachedPoint = new Vector3(translate + (reachedInner || reachedInside ? 0.0002f : 0f),
+                    0f, reachedBend ? -0.0002f : 0f);
+                var reachedLeg = reachedInner || reachedBend ? 3 : 2;
                 var shiftedStart = tailOnly && (mode.Contains("shifted") || roundedOrigin || strictCeiling);
                 var originShift = strictCeiling ? 0.000026285648345947266f : roundedOrigin ? 0.0002f : 0.0004f;
                 var priorMoveSpend = strictCeiling ? (underCeiling ? 2.9835448265075684f : 2.9835445880889893f) : 0f;
@@ -12027,14 +12038,16 @@ namespace Harness
                 w.NativeDenialCompletesMovement = opposedSameSource || restartFinal || finalStripe || ordinaryRetry;
                 var horse = w.Horse;
                 var prior = PriorSelectionAndHold(c);
-                w.Target.Position = new Vector3(1.16f, 0f, 0f);
+                w.Target.Position = new Vector3(1.16f + translate, 0f, 0f);
                 var agent = horse.View.AgentASP;
-                if (reachedCorner) horse.Position = w.Rider.Position = new Vector3(0f, 0f, -0.0002f);
+                if (reachedCorner)
+                    horse.Position = w.Rider.Position = new Vector3(translate - (reachedBend ? 0.0002f : 0f), 0f, -0.0002f);
                 var listed = new Vector3(bentSource ? 0.149f : plane ? 0.149999f : 0f, lower ? 4f : 0f, bentSource ? -0.4f : 0f);
                 if (laterPlane) listed.x = 0.1497f;
                 if (coincidentSource) listed = Vector3.zero;
                 if (collapsedSource || naturalCrossing) listed.z = -0.4f;
-                var end = new Vector3(nativeEnd ? 0.15f : nearSourceFinal ? 0.1506f : plane ? 1.4f : twoLower || closeFarLower ? 0.84f : lower ? 0.18f : 0.4f, listed.y, 0f);
+                var end = new Vector3(translate + (nativeEnd ? 0.15f : nearSourceFinal ? 0.1506f : plane ? 1.4f :
+                    twoLower || closeFarLower ? 0.84f : lower ? 0.18f : 0.4f), listed.y, 0f);
                 var farClosed = false;
                 var stripeClosed = false;
                 var nativeRestartSeen = false;
@@ -12059,8 +12072,8 @@ namespace Harness
                         : strictCeiling && switchedQuery
                             ? heldFlankTicks < 2 ? eye.x < 0.137f || eye.x >= 0.145f
                                 : eye.x < 0.1448f || mode.EndsWith("closed") || underCeiling
-                        : reachedCorner && heldFlankTicks == 1 && !switchedQuery ? eye.x < 0.145f || eye.x > 0.157f
-                        : eye.x < 0.145f || heldFlankTicks > 0 && (closedFlankTarget || tailOnly && mode.EndsWith("closed") &&
+                        : reachedCorner && heldFlankTicks == 1 && !switchedQuery ? eye.x < translate + 0.145f || eye.x > translate + 0.157f
+                        : eye.x < translate + 0.145f || heldFlankTicks > 0 && (closedFlankTarget || tailOnly && mode.EndsWith("closed") &&
                             (!(earlyTail || lastRetry) || heldFlankTicks > 1));
                 };
                 var installations = new List<string>();
@@ -12105,20 +12118,31 @@ namespace Harness
                     return PathCompleteState.Complete;
                 };
                 if (tailOnly)
-                    agent.Route = (from, to) => switchedQuery ? reachedOffset || reachedRepeated
-                        ? new List<Vector3> { from, end, new Vector3(0.10f, 0f, reachedOffset ? 0.005f : 0f),
-                            new Vector3(0.20f, 0f, reachedOffset ? 0.005f : 0f), new Vector3(0.60f, 0f, 0f) } : duplicateStart
-                        ? new List<Vector3> { from, from, end, new Vector3(0.60f, 0f, 0f) }
-                        : earlyTail
-                            ? new List<Vector3> { from, new Vector3(0.20f, 0f, 0f), end, new Vector3(0.60f, 0f, 0f) }
-                            : sameCount ? new List<Vector3> { from, end, new Vector3(0.60f, 0f, 0f) } :
-                                new List<Vector3> { from, end, new Vector3(0.50f, 0f, 0f), new Vector3(0.60f, 0f, 0f) } :
-                        reachedInner
-                            ? new List<Vector3> { new Vector3(0f, 0f, -0.0002f), Vector3.zero, new Vector3(reachedX, 0f, 0f),
-                                end, new Vector3(0.60f, 0f, 0f) }
-                            : reachedCorner
-                                ? new List<Vector3> { new Vector3(0f, 0f, -0.0002f), Vector3.zero, end, new Vector3(0.60f, 0f, 0f) }
-                                : new List<Vector3> { from, end, new Vector3(0.60f, 0f, 0f) };
+                    agent.Route = (from, to) =>
+                    {
+                        var tail = new Vector3(translate + 0.60f, 0f, 0f);
+                        if (reachedCorner && !switchedQuery)
+                        {
+                            var source = new List<Vector3> { from };
+                            if (reachedBend) source.Add(reachedPoint);
+                            source.Add(listedCorner);
+                            if (reachedInner) source.Add(reachedPoint);
+                            source.Add(end);
+                            source.Add(tail);
+                            return source;
+                        }
+                        if (!switchedQuery || sameCount) return new List<Vector3> { from, end, tail };
+                        if (duplicateStart) return new List<Vector3> { from, from, end, tail };
+                        if (earlyTail) return new List<Vector3> { from, new Vector3(0.20f, 0f, 0f), end, tail };
+                        if (reachedOffset || reachedRepeated)
+                            return new List<Vector3> { from, end, new Vector3(0.10f, 0f, reachedOffset ? 0.005f : 0f),
+                                new Vector3(0.20f, 0f, reachedOffset ? 0.005f : 0f), tail };
+                        if (reachedBend) return new List<Vector3> { from, listedCorner, end, new Vector3(0.50f, 0f, 0f), tail };
+                        if (listedStop) return new List<Vector3> { from, new Vector3(queuedEndpoint, 0f, 0f), end, tail };
+                        if (obliqueStop) return new List<Vector3> { from, end, new Vector3(translate + 0.10f, 0f, 0.02f),
+                            new Vector3(queuedEndpoint, 0f, 0f), new Vector3(tail.x, 0f, 0.03f) };
+                        return new List<Vector3> { from, end, new Vector3(translate + 0.50f, 0f, 0f), tail };
+                    };
                 if (directDetour)
                     agent.Route = (from, to) => new List<Vector3> { from,
                         switchedQuery && to.Equals(w.Target.Position) ? new Vector3(0f, 0f, 0.4f) : end };
@@ -12195,7 +12219,7 @@ namespace Harness
                                         queuedSource = selected?.SourceSegment ?? -1;
                                         queuedArc = selected?.DestinationMetres ?? float.NaN;
                                         queuedEndpoint = selected?.Route.Last().x ?? float.NaN;
-                                        horse.Position = w.Rider.Position = new Vector3(reachedX, 0f, 0f);
+                                        horse.Position = w.Rider.Position = reachedPoint;
                                         horse.MoveRestricted = true;
                                     }
                                     switchedQuery = true;
@@ -12217,8 +12241,8 @@ namespace Harness
                                     observations.Add("queued=" + (command?.AlternativeQueued == true) + " prior=" + queuedWithPrior +
                                         " at wrapper target=" + w.Target.Position.x.ToString("R") +
                                         (tailOnly ? " source changed from 0/0.4/0.6 to " +
-                                            (reachedCorner ? "reached (" + reachedX.ToString("R") + ",0), active end 0.4, tail " +
-                                                (reachedOffset ? "0.1@0.005/0.2@0.005/0.6" : reachedRepeated ? "0.1@0/0.2@0/0.6" : "0.5/0.6") : duplicateStart ? "0/0/0.4/0.6" : shiftedStart ?
+                                            (reachedCorner ? "reached (" + reachedPoint.x.ToString("R") + "," + reachedPoint.z.ToString("R") + "), selected source " +
+                                                queuedSource + " -> queried " + mode : duplicateStart ? "0/0/0.4/0.6" : shiftedStart ?
                                                 originShift.ToString("R") + (sameCount ? "/0.4/0.6" : "/0.4/0.5/0.6") :
                                                 earlyTail ? "0/0.2/0.4/0.6" : "0/0.4/0.5/0.6") : ""));
                                 };
@@ -12271,11 +12295,13 @@ namespace Harness
                                     tailOnly ? new Vector2(1f, 0f) :
                                     opposedSameSource ? new Vector2(-1f, 0f) : heading;
                             if (!opposedSameSource && !restartFinal && !finalStripe && !ordinaryRetry || heldTick == 1) agent.VelocitySqrForHarness = 81f;
-                            agent.FollowsPrecomputedPath = false;
+                            agent.FollowsPrecomputedPath = reachedBend && heldTick > 1;
+                            if (agent.FollowsPrecomputedPath) agent.CurrentSpeedField = agent.MaxSpeed;
                             if (mode == "ordinary becomes restricted") horse.MoveRestricted = true;
                             calculated = PairedAttackClickProbe.SimulateTick(agent.Path.vectorPath, agent.NextPointIndex,
                                 horse.Position, agent.MoveDirection, 9f, agent.CurrentSpeedField, 720f, w.TickSeconds,
-                                new PairedAttackClickProbe.NativeTickRule { DirectDirection = nativeRestartSeen }, agent.NextWaypoint);
+                                new PairedAttackClickProbe.NativeTickRule { DirectDirection = nativeRestartSeen || agent.FollowsPrecomputedPath,
+                                    SkipsWaypoints = agent.FollowsPrecomputedPath }, agent.NextWaypoint);
                             var shifted = horse.Position + new Vector3(calculated.Shift.x, 0f, calculated.Shift.y);
                             radial = Kingmaker.Utility.GeometryUtils.MechanicsDistance(calculated.SteeringPoint, shifted);
                             var predecessor = agent.Path.vectorPath[calculated.Selected - 1];
@@ -12351,16 +12377,17 @@ namespace Harness
                     var travelAfter = c.Pair.movementState.AllocationMetresStepTravelled(horse);
                     var requirements = queuedTarget || tailOnly
                         ? r.PendingOk && priorIntactThroughout && heldTick >= 1 && installations.Count >= 1 &&
-                            Math.Abs(ParseFloat(installations[0].Split(' ').Last().Split('/')[0]) - 0.195f) < 0.0002f &&
+                            Math.Abs(ParseFloat(installations[0].Split(' ').Last().Split('/')[0]) - (translate + 0.195f)) < 0.0002f &&
                             (!lastRetry || lastRedelivery == 1 && replacementQueries == 1 && c.Combat.LastRouteRevalidation.Contains("remainingAttempts=0")) &&
                             (!(shiftedStart && !strictCeiling) || queryOrigins.Last().x == originShift &&
                                 Math.Abs(deliveredRetryArc - (0.148125f - originShift)) < 0.000002f &&
                                 deliveredRetryEnd == 0.148125f) &&
-                            (!reachedCorner || queuedSource == reachedLeg && deliveredSource == 1 &&
-                                queryOrigins.Last().Equals(new Vector3(reachedX, 0f, 0f)) &&
-                                Math.Abs(queuedEndpoint - 0.148125f) < 0.000001f && queuedArc > queuedEndpoint &&
+                            (!reachedCorner || queuedSource == reachedLeg && deliveredSource == (reachedBend ? 2 : 1) &&
+                                queryOrigins.Last().Equals(reachedPoint) &&
+                                Math.Abs(queuedEndpoint - (translate + 0.148125f)) < 0.000002f && queuedArc > queuedEndpoint - translate &&
                                 (reachedRepeated ? deliveredRetryEnd != queuedEndpoint :
-                                    deliveredRetryArc == queuedEndpoint - reachedX && deliveredRetryEnd == queuedEndpoint)) &&
+                                    Math.Abs(deliveredRetryArc - (queuedEndpoint - reachedPoint.x + (reachedBend ? 0.0002f : 0f))) < 0.0000002f &&
+                                    deliveredRetryEnd == queuedEndpoint && (!reachedBend || calculated.Selected == 2))) &&
                             (!strictCeiling || queryOrigins.Last().x == originShift &&
                                 (underCeiling ? deliveredRetryEnd != 0.148125f :
                                     scalarProjection > freshGrant && deliveredRetryCost == freshGrant &&
@@ -12372,11 +12399,11 @@ namespace Harness
                                     (!queuedTarget || queuedWithPrior && replacementQueries >= 3 && replacementQueries <= 6) &&
                                     (!(earlyTail || lastRetry) || queuedWithPrior && installations.Count >= 2 &&
                                         (underCeiling || reachedRepeated ||
-                                            Math.Abs(ParseFloat(installations[1].Split(' ').Last().Split('/')[0]) - 0.148125f) < 0.001f))
+                                            Math.Abs(ParseFloat(installations[1].Split(' ').Last().Split('/')[0]) - (translate + 0.148125f)) < 0.001f))
                                 : queuedWithPrior && replacementQueries <= 6 && installations.Count == (directDetour ? 3 : 2) &&
                                     (!directDetour || installations[1].EndsWith("/0.4") && executedTicks.Count >= 2 &&
                                         executedTicks.Take(2).All(tick => tick.Contains("first-tick-deferred"))) &&
-                                    (!tailOnly || Math.Abs(ParseFloat(installations[1].Split(' ').Last().Split('/')[0]) - 0.148125f) < 0.001f) &&
+                                    (!tailOnly || Math.Abs(ParseFloat(installations[1].Split(' ').Last().Split('/')[0]) - (translate + 0.148125f)) < 0.001f) &&
                                     r.Order.StruckTargets.SequenceEqual(new[] { w.Target }) &&
                                     after.MountMove > (strictCeiling ? priorMoveSpend : before.MountMove) &&
                                     c.Combat.FirstTickCommitCount == 1 && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1)
@@ -12429,6 +12456,7 @@ namespace Harness
                                 r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
                     Check(requirements, (queuedTarget ? "R47-F3 live issuance " :
                         strictCeiling ? "R50-F1 measured ceiling last redelivery " :
+                        listedStop || obliqueStop ? "R54-F1 exact directed visit last redelivery " :
                         reachedOffset || reachedRepeated ? "R53-F1 exact reached occurrence last redelivery " :
                         reachedCorner ? "R52-F1 reached waypoint last redelivery " :
                         roundedOrigin ? "R50-F1 exact rounded last redelivery " : shiftedStart ? "R50-F1 shifted last redelivery " :
@@ -13450,7 +13478,8 @@ namespace Harness
                 "both visits raised covered", "both visits raised clear", "earlier visit raised covered",
                 "rounded final run covered", "rounded final run clear", "rounded first origin covered", "rounded first origin clear",
                 "rounded truncated witness covered", "rounded truncated witness clear",
-                "rounded truncated witness without tail covered", "rounded truncated witness without tail clear" })
+                "rounded truncated witness without tail covered", "rounded truncated witness without tail clear",
+                "rounded truncated witness extended covered", "rounded truncated witness extended clear" })
             {
                 var rounded = mode == "rounded covered" || mode == "rounded clear";
                 var returning = mode == "second visit covered";
@@ -13470,6 +13499,7 @@ namespace Harness
                 var earlierRaised = mode.StartsWith("earlier visit raised");
                 var truncatedWitness = mode.StartsWith("rounded truncated witness");
                 var truncatedNoTail = truncatedWitness && mode.Contains("without tail");
+                var differentWitnessTails = truncatedWitness && mode.Contains("extended");
                 var shortenedStopGap = 0.005f;
                 var finalRounded = mode.StartsWith("rounded final run") || truncatedWitness;
                 var firstRounded = mode.StartsWith("rounded first origin");
@@ -13540,6 +13570,11 @@ namespace Harness
                 var longArc = rounded ? 0.15f : SourceLength(longSource);
                 var shortArc = rounded ? 0.125f : straight ? SourceLength(new List<Vector3> { origin, longSource[1], smaller }) :
                     SourceLength(shortSource) - (finalRounded || firstRounded ? shortenedStopGap : 0f);
+                if (differentWitnessTails)
+                {
+                    longSource.Add(new Vector3(1.5000001192092896f, 0f, 0.25f));
+                    shortSource.Add(new Vector3(1.5f, 0f, 0.25f));
+                }
                 var longEnds = new List<int>();
                 var shortEnds = new List<int>();
                 var big = PairedAttackClickProbe.PointAt(longSource, longArc, out _, out _, out var longRoute, longEnds);
