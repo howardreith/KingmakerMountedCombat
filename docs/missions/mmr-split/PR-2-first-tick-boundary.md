@@ -2803,3 +2803,49 @@ The detailed baseline and corrected observations use the same fixture and
 reader. Prior diagnostic runs and the independently verified round-53
 strict-grant evidence remain preserved. This evidence is offline.
 [Round 54 matched connected evidence](PR-2-round54-connected-evidence.md)
+
+## 53. Round 55 stable arrival witnesses and directed stop passages
+
+A listed point beyond an arrival can help identify a chord. It cannot
+replace an already valid witness. Compare connected chord witnesses
+against each other and require shared ordered travel where the clipped
+arrival intervals overlap. Without a common ordered prefix, an earlier
+overlapping visit remains a reason to withhold that association.
+The deciding sight check uses the delivered heading and the retained eye.
+
+The new return keeps the round-54 stop arcs and changes only the two
+forward extensions past E to X=1.5000001192092896 m and X=1.5 m. The
+common C–E chord remains available. In the covered test both carriers
+refuse with the inherited eye rechecked on occurrences 5 and 6. The clear
+routes both prove. The equivalent shorter response with no E vertex and
+the previous independent-return and elevation controls remain selected.
+
+A fresh Complete response can omit an already travelled piece before the
+queued world stop. The remaining ordered suffix must match from the reached
+position through the selected arrival, including any unchanged intervening
+bend. The position can be a listed point or a represented interior point.
+The reached B–A control retains the 0.0002 m approach to A, then uses the
+installed precomputed-path skip at the deciding tick. The source changes
+from 3 to 2 and the arc from 0.148525387 m to 0.148325384 m. The world
+endpoint stays X=0.14812538 m. The separate inside-leg control reaches
+X=0.0002 m on the old A–E segment and remeasures the exact queued endpoint.
+In both open cases one movement debit and one Standard produce one
+target-specific strike. Their closed deliveries keep prior input and
+spend zero. The baseline used the last retry on a longer carrier.
+
+Two segments that reconstruct the same listed boundary during one
+continuous directed passage count once. A leg touching the endpoint
+obliquely does not establish the same directed passage. A return separated
+by actual travel remains distinct. The translated fixture queues and
+delivers actual X=1.14812517 m both when that stop is a listed waypoint
+and when an unused oblique leg touches it. The open controls strike once
+with one movement tick and one Standard. The covered controls retain
+prior intent and spend zero. The genuine repeated-visit and offset-tail
+controls remain selected.
+
+The exact round-54 source produced 929 passes and nine distinguishing
+failures. The corrected product produced 938 connected passes. The early
+fixture run without an available precomputed skip speed is retained.
+The strict grant, both step limits, exact native passage, cleanup and
+ownership checks remain selected. This evidence is offline.
+[Round 55 matched connected evidence](PR-2-round55-connected-evidence.md)
