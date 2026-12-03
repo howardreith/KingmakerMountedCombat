@@ -2662,3 +2662,47 @@ duplicate passage, false-snap, decision and ownership checks remain
 selected. Both owner mission amendments remain in force. All evidence
 here is offline.
 [Round 51 matched connected evidence](PR-2-round51-connected-evidence.md)
+
+## 50. Round 52 refreshed arrival occurrences and representable stop arcs
+
+The ordinary arrival check compares the two travelled prefixes across common
+anchors. All intermediate vertices must follow the same represented 3D chord
+in order. Two rounded subdivision points may represent one unchanged chord
+even when their immediate neighbours do not interpolate to one another
+exactly. An exact common midpoint does not split the test into unrelated
+short chords. A shortened first chord uses the established common direction
+and end. Earlier start or step probes do not confer native terminal passage.
+
+For each earlier overlapping visit, compare the refreshed selected and
+earlier heights on the same positive interval. Height separates the visits
+only if the original agrees with the refreshed selected height and disagrees
+with the earlier visit over the overlap. Equal height changes to both visits
+supply no association. The covered shared controls recheck the incoming eye
+and refuse. The independent raised pair retains its own ordinary proof and
+performs zero inherited checks. The clear controls pass. These assertions
+exercise the production arrival verdict without issuing a movement command.
+
+When the intended fresh segment is known, project the selected world stop
+and check the point reconstructed by the carrier. If the scalar projection
+rounds to a neighbouring point, look for a representable arc on that same
+segment using the same interpolation as construction. The arc must satisfy
+both planar coordinates, the measured bound and the usual route checks.
+The existing same-count measured projection can still retain a reprojected
+stop when exact reconstruction is unavailable under its applicable checks.
+This clarifies the scope of the exact fallback described in round 51.
+
+At a fresh X=0.0002 m origin, with and without the inserted unused tail,
+the exact recorded X=0.148125 m stop needs the next representable arc after
+the initial projection. The selected carrier uses the last delivery. Open
+controls spend one 0.0133333337 s movement tick and one Standard, and strike
+once. Closed controls deliver the same endpoint with zero spend, preserve
+prior input and do not strike. The baseline delivered an endpoint one ULP
+short in all four cases. Its open controls could still strike. The prior
+X=0.0004 m and exact terminal, duplicate passage, false-snap, ownership
+and amendment controls remain selected.
+
+The exact round-51 source produced 902 passes and eight distinguishing
+failures. The corrected product produced 910 connected passes. The earlier
+development run with a failed shortened-origin control remains in the
+ledger. This evidence is offline.
+[Round 52 matched connected evidence](PR-2-round52-connected-evidence.md)
