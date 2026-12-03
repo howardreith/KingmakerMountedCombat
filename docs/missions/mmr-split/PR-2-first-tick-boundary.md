@@ -2568,3 +2568,47 @@ delivery checks, both step limits and one-time ownership transfer remain in
 force. Offline movement fixtures and the exact arrival checks do not
 establish live gameplay. The earlier exploratory runs are retained.
 [Round 49 matched connected evidence](PR-2-round49-connected-evidence.md)
+
+
+## 48. Round 50 shared visits, straight waypoints and the last redelivery
+
+- R48-F2. The ordered travelled prefix to the start of a common directed run
+  establishes the same selected return independently of a centre match on an
+  earlier leg. Exact coalescing preserves intervening turns and demonstrable
+  elevation changes. If those prefixes differ, each directional lookup keeps
+  the earlier and selected matches separate. Several earlier matches are
+  evidence of earlier travel. At the production arrival boundary, the
+  independent 2/9 visit has zero inherited side checks and proves the
+  shorter route, while the shared 5/5 return rechecks and refuses. The
+  established 2/5 and 2/2 controls have the corresponding outcomes.
+- R49-F1. An exactly collinear, forward listed waypoint stays on the same
+  directed run even when single-precision interpolation cannot reproduce
+  that waypoint. Non-collinear rounded subdivisions still require a
+  representable Lerp parameter. The covered 3/2 straight-waypoint pair
+  rechecks the established point and rejects the shorter ordinary route.
+  In the clear case both route proofs pass. The two translated independent
+  crossings and explicit Lerp covered control still pass their existing
+  connected checks.
+- R49-F2. Exact generated-stop comparison reconstructs the same represented
+  stop at the same arc from the fresh Complete response, then compares its
+  ordered travelled prefix. It ignores only identical consecutive
+  vertices skipped from the generated path. A changed native terminal must
+  independently establish its full passage provenance. The last-attempt
+  fixture sets one available redelivery before the observed refusal and
+  records it consumed by the normal replacement. Inserting the exact
+  duplicate entry changes source segment 1 to 2 while the sibling's two
+  delivered vertices remain the same. The 0.148125 m sibling captures
+  after the 0.12 m raw shift and spends 0.0133333337 seconds and one
+  Standard. Closing sight after queueing still delivers the sibling,
+  preserves prior input and spends zero.
+- R49-F3. The original exact initial X assertion is restored for all
+  retained non-preview arrival controls. Only the separately rounded
+  same-source fixture has its stated position tolerance.
+
+The exact reviewed source passed 882 assertions and failed five
+distinguishing assertions with this fixture and reader. The correction
+passed all 887. The return and straight-waypoint cases exercise the exact
+production arrival verdict. The duplicate-start and preserved crossing
+cases exercise normal delivery, decisions and spending. No native gameplay,
+visual or save/load observations are implied.
+[Round 50 matched connected evidence](PR-2-round50-connected-evidence.md)
