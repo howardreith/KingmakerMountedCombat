@@ -3054,3 +3054,50 @@ assertions, height disambiguation, native terminal and ownership checks
 remain selected. This evidence is offline and live performance remains
 unmeasured.
 [Round 60 matched connected evidence](PR-2-round60-connected-evidence.md)
+
+## 59. Round 61 qualified chords and reached-suffix anchors
+
+An inherited arrival sample belongs to an ordered directed traversal.
+An exact common line or endpoint membership on a qualified source chord
+can establish the direction relationship. The actual earlier, selected,
+and comparison legs still supply their own travelled intervals. Their
+common interval must have positive length and satisfy the visit-height
+rules. An enclosing chord can preserve interpolation evidence across
+listed subdivisions without enlarging the travelled intervals.
+A known ordered common prefix still identifies the same visit directly.
+
+Earlier-arrival overlap no longer walks rounded interpolation output
+values. A transverse crossing can report more than one equal rounded
+point while the actual earlier leg has no qualified common chord.
+One-axis constant separation eliminates exact membership immediately.
+For other axes, two bounds over the fixed single-precision parameter
+domain determine endpoint membership with at most 31 comparisons
+per bound. The witness and interval loops are bounded by listed route
+vertices, independent of the number of representable world coordinates.
+A missing common chord supplies no reason to discard a required eye
+check. The current delivered heading still supplies that check.
+
+The shifted-B return preserves the source's longer qualified chord.
+The earlier A–Q traversal and the selected local subdivision relate
+to that chord, with actual progress clipped to the independently
+travelled portions. The shared 7/7 return, independent 6/3 return,
+touching interval, height and rounded-subdivision controls remain
+selected. The transverse, parallel and sloped-parallel covered
+controls each made one applicable check on both delivered routes.
+Their clear controls proved both routes.
+
+An interior or listed restart keeps each qualifying anchor for full
+ordered suffix comparison. Match the complete remaining occurrence and
+retain the exact queued world point only on success. Prepended original
+vertices describe correspondence. The real fresh Complete route supplies
+the arc, strict measured cost, carrier and normal delivery, with native
+terminal authority and movement adjudicated independently. The bracketed
+interior fixture retains the point on its last redelivery from source
+occurrence 4 to 2 at 0.147845685 m. It captures with one movement tick
+and a target-specific Standard when open. Cover preserves the prior
+selection and Hold with zero movement or Standard.
+
+The exact round-60 source reproduced the five distinguishing failed
+assertions under the same fixture and member reader. All 971 passed
+after correction. This evidence is offline.
+[Round 61 matched connected evidence](PR-2-round61-connected-evidence.md)
