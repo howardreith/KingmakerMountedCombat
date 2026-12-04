@@ -114,12 +114,10 @@ rechecked under the new route's heading.
 - *Code:* it removes the need for `SharesDirectedOccurrence` and its helpers. Some helpers are shared with the queued-stop
   anchor search and would stay.
 - *Performance:* every R60-F1, R61-F1, R62-F1 and R63-F1 blow-up happened in this function, so that class of finding goes with it.
-- *Cost:* the independent-visit controls under cover change from admit to refuse.
+- *Cost:* 19 of the 1,001 connected-harness rows change from admit to refuse (section 8).
 
   Whether that is a loss of approach functionality, which the owner amendments forbid, or a correction, is the decision I'm
-  asking Pro and the owner to make. **An offline experiment is pending.** The one-line removal is ready in a scratch worktree,
-  and the full connected harness will run on it. The result will list exactly which rows change. The run is deferred only
-  because a peer project asked for the shared lane; see section 7.
+  asking Pro and the owner to make. Section 8 has the experiment.
 
 **Proposal B: a fail-closed contract for queued-stop selection on redelivery** (R52-F1, R61-F2, R63-F2).
 - The current failure there is lawful. The queued strike is refused without spending, and the prior input and Hold are kept.
@@ -142,8 +140,53 @@ rechecked under the new route's heading.
 
 ## 7. Next steps
 
-- Run the section 5A experiment once the Kingmaker Gunslinger session releases the shared lane. Its request: no Kingmaker
-  launch, Build-Local or loader-compat work for about 75 minutes from about 12:05 UTC. The experiment is offline, but it
-  was deferred anyway as a courtesy. Record the rows that change.
 - Apply Pro's dispositions. After PR-2 is accepted, compose PR-6 from the four frozen children and PR-2, then build the
   private-alpha ZIP under the 2026-12-03 authorization.
+
+## 8. Experiment 5A: always recheck the retained disc sample (offline, not a candidate)
+
+The single change is one line removed from `RequiredSampleAdmits` at `36f63405`, in the scratch worktree
+`worktrees/mmr-tb-approach-exp-recheck`, which was not committed:
+
+```diff
+                     return GeometryUtils.SqrMechanicsDistance(point, discCentre) > arrivalRadius * arrivalRadius ||
+-                        !SharesDirectedOccurrence(sample, nativeRoute, finalSource, centre) ||
+                         SampleAdmits(point, discFrom, discTo, sample.Role, finalSource, onFinalLeg);
+```
+
+| Item | Value |
+| --- | --- |
+| Run | `scripts/Test-MountedAlpha2AttackPathHarness.ps1 -RepositoryRoot <scratch worktree>`, 200 s, from 12:16:08 UTC; imported into budget `mounted-alpha2-melee-pose-20261124` (1,228.68 of 1,845 minutes afterwards) |
+| Experimental probe source | SHA-256 `d37edae5f611196bc5e7a0eab114d500e97cbc20f8ebb84d66ab91b79a84c235` |
+| Patch | `decomposition/pr2/exp5a-always-recheck.patch`, SHA-256 `d8fc5ecf…` |
+| Log | `decomposition/pr2/exp5a-always-recheck.log`, SHA-256 `242e0df6…` |
+| Result | 982 pass, 19 fail. On the unmodified candidate, the gate's run of the same harness gave 1001 / 0. |
+
+**Every changed row belongs to the same category.** In each one:
+- the earlier route's failed sight sample lies inside the new route's arrival disc;
+- under the **new** route's own final heading, the fixture's own line-of-sight oracle reports the rider's eye **blocked** at
+  that point.
+
+The candidate admits these approaches without checking that point. The experiment checks it and refuses. In the five rows
+that run the movement path, the refusal spends nothing: debit 0, target rules 0, Standard 0.
+
+| Rows | Why the new route's eye is blocked there |
+| --- | --- |
+| 14 "covered" occurrence controls: R49 second and third visit; R48-F2 short earlier visit, distinct elevation bend, overlapping earlier interval, both visits raised, the four rounded listed return independent variants, mixed independent, projected plateau return; R63-F1 parallel in radius, shared earlier revisit | The oracle blocks the eye near either route's side eye. The printed larger and smaller expected eyes are equal to within 1.5 mm, and in most rows to within 10^-8 m. |
+| R41-F1 retained incoming sample incoming clear; R42-F3 preview sample preview clear | The final-disc side eye and the smaller route's side eye are identical (`0.906903/0.000432914123`). The sample is 0.0235 m from the smaller centre, inside its 0.025 m disc. The "clear" in these names refers to the incoming eye, not to this one. |
+| R44-F1 crossing final legs; R47-F2 shallow translated crossing; R47-F2 rounding tie crossing | The new route's eye differs from the old one, but the oracle has an explicit branch for it: `if (crossing && Near(eye, smallerSideEye)) return deciding;` (`AttackPathHarnessTemplate.cs`, about line 13406). |
+
+No row changed where the new route's eye is clear. The other 982 rows are unchanged, including every shared-visit control,
+which already rechecks the sample.
+
+**What this shows.** In the current design, the correspondence engine's only effect on these fixtures is to admit approaches
+whose arrival disc contains a point where the fixture's own oracle says the rider, at the new route's heading, cannot see the
+target. The 33-point disc sampling and the native arrival rule remain the stated limits.
+
+**If Pro and the owner adopt Proposal A**, the implementation would:
+- remove the gate and the code that only it uses;
+- turn these 19 rows into refusal controls, asserting zero spending and preserved prior input;
+- remove the R60-F1 to R63-F1 read-count assertions, which only measure the removed search;
+- keep the queued-stop anchor search (Proposal B) and its shared helpers.
+
+It would then go through the Fast focused gate and come back to Pro for review.
