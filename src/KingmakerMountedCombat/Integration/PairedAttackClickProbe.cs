@@ -596,6 +596,15 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // PR-2 round 65: route correspondence, from here to SameSourcePrefix, runs only inside an admission or redelivery decision
+        // that owns one MountedCorrespondenceWork allowance. Every loop iteration and every bisection step below is one charged
+        // step; exhaustion ends the owning decision, while an undecided search still returns its ordinary ambiguous result.
+        private static bool CorrespondenceStep()
+        {
+            MountedCorrespondenceWork.Charge();
+            return true;
+        }
+
         private static Result ProjectStop(Approach saved, IList<Vector3> geometry, Vector3 listedStart, Vector3 origin,
             float grant, float ceiling, Result query, bool selected, out bool arrived)
         {
@@ -648,7 +657,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (occurrence < 1 || occurrence >= route.Count) return float.NaN;
             var travelled = 0f;
-            for (var i = 1; i < occurrence; i++)
+            for (var i = 1; i < occurrence && CorrespondenceStep(); i++)
                 travelled += GeometryUtils.MechanicsDistance(route[i - 1], route[i]);
             var from = route[occurrence - 1];
             var to = route[occurrence];
@@ -676,7 +685,7 @@ namespace KingmakerMountedCombat.Integration
             var segment = previous.SourceSegment;
             if (source.Count != old.Count || segment < 1 || segment >= source.Count) return float.NaN;
             var travelled = 0f;
-            for (var i = 1; i < source.Count; i++)
+            for (var i = 1; i < source.Count && CorrespondenceStep(); i++)
             {
                 if (GeometryUtils.MechanicsDistance(old[i], source[i]) > EstablishedToleranceMetres ||
                     Math.Abs(old[i].y - source[i].y) > EstablishedToleranceMetres) return float.NaN;
@@ -721,7 +730,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (reachedSuffixes.TryGetValue(occurrence, out var matched)) return matched;
                 var freshRuns = ArrivalChordWitnesses(source, occurrence, preserveElevation: true);
-                for (var i = 0; i < segment && !matched; i++)
+                for (var i = 0; i < segment && !matched && CorrespondenceStep(); i++)
                 {
                     var atWaypoint = SameWaypoint(old[i], reached);
                     foreach (var anchor in QualifiedArrivalAnchors(old, i, reached, atWaypoint))
@@ -739,7 +748,7 @@ namespace KingmakerMountedCombat.Integration
                 bool atWaypoint)
             {
                 var remaining = new List<Vector3>();
-                for (var j = anchor; j < old.Count; j++) remaining.Add(old[j]);
+                for (var j = anchor; j < old.Count && CorrespondenceStep(); j++) remaining.Add(old[j]);
                 var last = segment - anchor;
                 var remainingRuns = ArrivalChordWitnesses(remaining, last, preserveElevation: true);
                 IList<Vector3> comparison = source;
@@ -753,7 +762,7 @@ namespace KingmakerMountedCombat.Integration
                     // evidence only and are outside the travelled intervals.
                     var withAnchor = new List<Vector3>();
                     var preceding = atWaypoint ? i : i + 1;
-                    for (var j = anchor; j < preceding; j++) withAnchor.Add(old[j]);
+                    for (var j = anchor; j < preceding && CorrespondenceStep(); j++) withAnchor.Add(old[j]);
                     reachedIndex = withAnchor.Count;
                     withAnchor.AddRange(source);
                     comparison = withAnchor;
@@ -767,6 +776,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var left in leftWitnesses)
                 foreach (var right in rightWitnesses)
                 {
+                    CorrespondenceStep();
                     if (!MatchArrivalRun(leftAnchors, left, rightAnchors, right,
                         out var leftFirst, out var rightFirst, out var leftChord, out var rightChord)) continue;
                     var leftStart = leftFirst - 1 <= i - anchor ? reached : leftChord.Start;
@@ -802,6 +812,7 @@ namespace KingmakerMountedCombat.Integration
             var seen = new HashSet<int>();
             foreach (var run in ArrivalChordWitnesses(source, before + 1, preserveElevation: true))
             {
+                CorrespondenceStep();
                 var anchor = run.First - 1;
                 if ((atWaypoint || SubdivisionOfChord(reached, source[anchor], source[run.Witness])) &&
                     seen.Add(anchor)) yield return anchor;
@@ -818,7 +829,7 @@ namespace KingmakerMountedCombat.Integration
             var ambiguous = false;
             var ambiguousAtSavedHeight = false;
             var currentVisitMatchesHeight = false;
-            for (var i = 1; i < source.Count; i++)
+            for (var i = 1; i < source.Count && CorrespondenceStep(); i++)
             {
                 var start = source[i - 1];
                 var end = source[i];
@@ -828,7 +839,7 @@ namespace KingmakerMountedCombat.Integration
                     point.z < Math.Min(start.z, end.z) || point.z > Math.Max(start.z, end.z)) continue;
                 var arc = ExactPlanarStopArc(source, i, point, float.PositiveInfinity);
                 if (!(arc > 0f)) continue;
-                bool SharesOriginalChord(Vector3 from, Vector3 to) => originalRuns.Exists(run =>
+                bool SharesOriginalChord(Vector3 from, Vector3 to) => originalRuns.Exists(run => CorrespondenceStep() &&
                     SharesRepresentedLine(original[run.First - 1], original[run.Witness], from, to));
 
                 // A local edge may be rounded against a fresh longer chord,
@@ -837,7 +848,7 @@ namespace KingmakerMountedCombat.Integration
                 // caller still requires the selected passage's ordered suffix.
                 if (!SharesOriginalChord(start, end) &&
                     (reachedSuffix == null ||
-                        !ArrivalChordWitnesses(source, i, preserveElevation: true).Exists(run =>
+                        !ArrivalChordWitnesses(source, i, preserveElevation: true).Exists(run => CorrespondenceStep() &&
                             SharesOriginalChord(source[run.First - 1], source[run.Witness])) &&
                         !reachedSuffix(i))) continue;
                 var height = PointAt(source, arc, out _, out _, out _).y;
@@ -864,7 +875,7 @@ namespace KingmakerMountedCombat.Integration
         {
             // Rounding may reproduce a shared waypoint on both sides of
             // the boundary. A visit separated by actual travel is distinct.
-            for (var i = Math.Min(firstLeg, secondLeg); i < Math.Max(firstLeg, secondLeg); i++)
+            for (var i = Math.Min(firstLeg, secondLeg); i < Math.Max(firstLeg, secondLeg) && CorrespondenceStep(); i++)
                 if (source[i].x != point.x || source[i].z != point.z) return false;
             return true;
         }
@@ -881,7 +892,7 @@ namespace KingmakerMountedCombat.Integration
             var matchedAtPriorHeight = 0;
             var ambiguous = false;
             var ambiguousAtPriorHeight = false;
-            for (var i = 1; i < source.Count; i++)
+            for (var i = 1; i < source.Count && CorrespondenceStep(); i++)
             {
                 var start = source[i - 1];
                 var end = source[i];
@@ -945,8 +956,8 @@ namespace KingmakerMountedCombat.Integration
             if (revisitPossible)
             {
                 var oldWaypoints = new HashSet<(float X, float Y, float Z)>();
-                for (var i = 0; i <= oldEnd; i++) oldWaypoints.Add(WaypointKey(oldPoints[i]));
-                for (var i = 0; i <= currentEnd; i++)
+                for (var i = 0; i <= oldEnd && CorrespondenceStep(); i++) oldWaypoints.Add(WaypointKey(oldPoints[i]));
+                for (var i = 0; i <= currentEnd && CorrespondenceStep(); i++)
                     if (oldWaypoints.Contains(WaypointKey(currentPoints[i]))) sharedWaypoints.Add(WaypointKey(currentPoints[i]));
             }
             var oldEarlierRuns = new Dictionary<(int Edge, int First), List<(int First, int Witness)>>();
@@ -966,8 +977,8 @@ namespace KingmakerMountedCombat.Integration
             var currentEnclosing = new Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>>();
             var shared = false;
             var earlierOverlap = false;
-            for (var a = 0; oldWitnesses.TryGet(a, out var oldRun); a++)
-            for (var b = 0; currentWitnesses.TryGet(b, out var currentRun); b++)
+            for (var a = 0; oldWitnesses.TryGet(a, out var oldRun) && CorrespondenceStep(); a++)
+            for (var b = 0; currentWitnesses.TryGet(b, out var currentRun) && CorrespondenceStep(); b++)
             {
                 if (earlierOverlap && !sharedWaypoints.Contains(WaypointKey(oldRun.Start)) &&
                     !sharedWaypoints.Contains(WaypointKey(currentRun.Start))) continue;
@@ -1007,9 +1018,9 @@ namespace KingmakerMountedCombat.Integration
                 bool SharesQualifiedChord(Vector3 from, Vector3 to) =>
                     SharesRepresentedLine(from, to, oldChord.Start, oldChord.End) ||
                     SharesRepresentedLine(from, to, currentChord.Start, currentChord.End) ||
-                    EnclosingChords(old, oldWitnesses.All, oldChord, oldEnclosing).Exists(chord =>
+                    EnclosingChords(old, oldWitnesses.All, oldChord, oldEnclosing).Exists(chord => CorrespondenceStep() &&
                         SharesRepresentedLine(from, to, chord.Start, chord.End)) ||
-                    EnclosingChords(current, currentWitnesses.All, currentChord, currentEnclosing).Exists(chord =>
+                    EnclosingChords(current, currentWitnesses.All, currentChord, currentEnclosing).Exists(chord => CorrespondenceStep() &&
                         SharesRepresentedLine(from, to, chord.Start, chord.End));
             }
             return shared && !earlierOverlap;
@@ -1033,7 +1044,7 @@ namespace KingmakerMountedCombat.Integration
 
             internal bool TryGet(int index, out (int First, Vector3 Start, Vector3 End) witness)
             {
-                while (index >= prepared.Count && !complete)
+                while (index >= prepared.Count && !complete && CorrespondenceStep())
                 {
                     if (!source.MoveNext())
                     {
@@ -1073,8 +1084,8 @@ namespace KingmakerMountedCombat.Integration
             internal EarlierRevisits(Vector3[] points, int last, Vector3 stop, ArrivalRunEnvelope old, ArrivalRunEnvelope current)
             {
                 lastLeg = new int[Math.Max(last, 1)];
-                for (var i = 1; i < last; i++)
-                    for (var k = last; k > i; k--)
+                for (var i = 1; i < last && CorrespondenceStep(); i++)
+                    for (var k = last; k > i && CorrespondenceStep(); k--)
                         if (OwnLegProjectsInto(points[i - 1], points[i], points[k - 1], k == last ? stop : points[k]))
                         {
                             // The edge and its earlier witnesses form its own
@@ -1125,7 +1136,7 @@ namespace KingmakerMountedCombat.Integration
                 selectedLength = Math.Sqrt(selectedX * selectedX + selectedZ * selectedZ);
                 var direction = to - from;
                 var last = segment;
-                for (var i = segment + 1; i < route.Length; i++)
+                for (var i = segment + 1; i < route.Length && CorrespondenceStep(); i++)
                 {
                     if (SameWaypoint(route[i], route[i - 1]))
                     {
@@ -1142,7 +1153,7 @@ namespace KingmakerMountedCombat.Integration
                 // 30 degrees past perpendicular, which this walk admits.
                 var first = segment - 1;
                 var previous = from;
-                while (first > 0)
+                while (first > 0 && CorrespondenceStep())
                 {
                     var earlier = route[first - 1];
                     double x = (double)previous.x - earlier.x, z = (double)previous.z - earlier.z;
@@ -1154,12 +1165,12 @@ namespace KingmakerMountedCombat.Integration
                 shortestEdge = double.PositiveInfinity;
                 // Any witness endpoint bounds its own rounding by this route's
                 // largest planar coordinate.
-                for (var i = 0; i < route.Length; i++)
+                for (var i = 0; i < route.Length && CorrespondenceStep(); i++)
                 {
                     var point = i >= first && i <= last ? (points[i - first] = route[i]) : route[i];
                     largestCoordinate = Math.Max(largestCoordinate, Math.Max(Math.Abs((double)point.x), Math.Abs((double)point.z)));
                 }
-                for (var i = first; i <= last; i++)
+                for (var i = first; i <= last && CorrespondenceStep(); i++)
                 {
                     var point = points[i - first];
                     if (i == first) continue;
@@ -1193,8 +1204,8 @@ namespace KingmakerMountedCombat.Integration
                 // A shared pair puts a point of one chord within e of the
                 // other. Each chord lies within e of its own travelled run.
                 var separation = 4d * envelope;
-                for (var i = 0; i < left.points.Length; i++)
-                for (var j = 0; j < right.points.Length; j++)
+                for (var i = 0; i < left.points.Length && CorrespondenceStep(); i++)
+                for (var j = 0; j < right.points.Length && CorrespondenceStep(); j++)
                 {
                     var p = left.points[i];
                     var p2 = left.points[i + 1 < left.points.Length ? i + 1 : i];
@@ -1212,7 +1223,7 @@ namespace KingmakerMountedCombat.Integration
         private static Vector3[] ReadRoute(IList<Vector3> route)
         {
             var points = new Vector3[route.Count];
-            for (var i = 0; i < points.Length; i++) points[i] = route[i];
+            for (var i = 0; i < points.Length && CorrespondenceStep(); i++) points[i] = route[i];
             return points;
         }
 
@@ -1272,7 +1283,7 @@ namespace KingmakerMountedCombat.Integration
             bool Advances(IList<Vector3> route, int end, Vector3 stop)
             {
                 var previous = route[0];
-                for (var i = 1; i < end; i++)
+                for (var i = 1; i < end && CorrespondenceStep(); i++)
                 {
                     var next = route[i];
                     // Equal projected coordinates can hide travel and a
@@ -1299,7 +1310,7 @@ namespace KingmakerMountedCombat.Integration
                 if (((double)start.x - previous.x) * x + ((double)start.z - previous.z) * z > 0d) return false;
             }
             var previousProgress = 0d;
-            for (var i = first; i <= last; i++)
+            for (var i = first; i <= last && CorrespondenceStep(); i++)
             {
                 var point = i == last ? stop : route[i];
                 double dx = (double)point.x - start.x, dz = (double)point.z - start.z;
@@ -1315,7 +1326,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool EarlierProjectsIntoVisit(IList<Vector3> route, int first, Vector3 selectedStart,
             Vector3 selectedStop, Vector3 otherStart, Vector3 otherStop)
         {
-            for (var i = 1; i < first; i++)
+            for (var i = 1; i < first && CorrespondenceStep(); i++)
                 if (EarlierVisitCouldMatch(route[i - 1], route[i], otherStart, otherStop, selectedStart, selectedStop,
                     checkElevation: false)) return true;
             return false;
@@ -1331,6 +1342,7 @@ namespace KingmakerMountedCombat.Integration
             var seen = new HashSet<(Vector3 Start, Vector3 End)> { selected };
             foreach (var run in runs)
             {
+                CorrespondenceStep();
                 var chord = (Start: route[run.First - 1], End: route[run.Witness]);
                 if (!seen.Add(chord) ||
                     !OverlapsForward(chord.Start, chord.End, selected.Start, selected.End, chord.End - chord.Start) ||
@@ -1347,7 +1359,11 @@ namespace KingmakerMountedCombat.Integration
             List<(int First, int Witness)> runs)
         {
             var witnesses = new List<(int First, Vector3 Start, Vector3 End)>(runs.Count);
-            foreach (var run in runs) witnesses.Add((run.First, route[run.First - 1], route[run.Witness]));
+            foreach (var run in runs)
+            {
+                CorrespondenceStep();
+                witnesses.Add((run.First, route[run.First - 1], route[run.Witness]));
+            }
             return witnesses;
         }
 
@@ -1380,7 +1396,7 @@ namespace KingmakerMountedCombat.Integration
                 this.activeEnd = activeEnd;
                 this.preserveElevation = preserveElevation;
                 activeVertex = route[activeEnd];
-                for (var i = 0; i < activeEnd - 1; i++)
+                for (var i = 0; i < activeEnd - 1 && CorrespondenceStep(); i++)
                 {
                     var vertex = route[i];
                     if (!positions.TryGetValue(vertex, out var indices))
@@ -1401,7 +1417,7 @@ namespace KingmakerMountedCombat.Integration
                     (!preserveElevation || activeVertex.y == chordEnd.y);
                 var end = endsAtWitness ? activeEnd : activeEnd + 1;
                 matched = first;
-                for (var i = indices.Count - 1; i >= 0; i--)
+                for (var i = indices.Count - 1; i >= 0 && CorrespondenceStep(); i--)
                 {
                     var anchor = indices[i];
                     if (anchor >= first - 1 || !FollowsChord(Route, anchor, end, start, chordEnd, preserveElevation)) continue;
@@ -1418,8 +1434,9 @@ namespace KingmakerMountedCombat.Integration
         {
             while (true)
             {
-                while (i > 0 && SameWaypoint(left[i], left[i - 1])) i--;
-                while (j > 0 && SameWaypoint(right[j], right[j - 1])) j--;
+                CorrespondenceStep();
+                while (i > 0 && SameWaypoint(left[i], left[i - 1]) && CorrespondenceStep()) i--;
+                while (j > 0 && SameWaypoint(right[j], right[j - 1]) && CorrespondenceStep()) j--;
                 if (i == 0 && j == 0) return allowLiveOrigin || SameWaypoint(left[i], right[j]);
                 if (i == 0 || j == 0 || !SameWaypoint(left[i], right[j])) return false;
                 if (!TryEarlierSharedChord(left, i, right, j, allowLiveOrigin, out var a, out var b)) return false;
@@ -1443,6 +1460,7 @@ namespace KingmakerMountedCombat.Integration
             var b = j - 1;
             while (true)
             {
+                CorrespondenceStep();
                 if (SameWaypoint(left[a], right[b])) marks.Add((a, b));
                 if (a == 0 && b == 0)
                 {
@@ -1459,7 +1477,7 @@ namespace KingmakerMountedCombat.Integration
                 if (advanceLeft && !Advance(left, ref a, leftDistance)) break;
                 if (advanceRight && !Advance(right, ref b, rightDistance)) break;
             }
-            for (var k = marks.Count - 1; k >= 0; k--)
+            for (var k = marks.Count - 1; k >= 0 && CorrespondenceStep(); k--)
             {
                 var mark = marks[k];
                 var leftPoint = left[mark.Left];
@@ -1483,7 +1501,7 @@ namespace KingmakerMountedCombat.Integration
                 ((double)end.y - p.y) * heading.y + ((double)end.z - p.z) * heading.z;
             bool Advance(IList<Vector3> route, ref int index, double distance)
             {
-                do { index--; } while (index > 0 && SameWaypoint(route[index], route[index + 1]));
+                do { index--; } while (index > 0 && SameWaypoint(route[index], route[index + 1]) && CorrespondenceStep());
                 return Behind(route[index]) >= distance;
             }
         }
@@ -1494,7 +1512,7 @@ namespace KingmakerMountedCombat.Integration
             double x = (double)to.x - from.x, y = preserveElevation ? (double)to.y - from.y : 0d, z = (double)to.z - from.z;
             var lengthSquared = x * x + y * y + z * z;
             double progress = 0d;
-            for (var i = start; i < end; i++)
+            for (var i = start; i < end && CorrespondenceStep(); i++)
             {
                 var point = route[i];
                 if (i == start ? SameWaypoint(point, from) : SameWaypoint(point, route[i - 1])) continue;
@@ -1520,7 +1538,7 @@ namespace KingmakerMountedCombat.Integration
             IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop, EarlierRevisits revisits)
         {
             var edges = new List<int>();
-            for (var i = 1; i < first; i++)
+            for (var i = 1; i < first && CorrespondenceStep(); i++)
                 if (revisits.MayRevisit(i, first) && CouldMatch(i)) edges.Add(i);
             return edges;
 
@@ -1528,11 +1546,11 @@ namespace KingmakerMountedCombat.Integration
             {
                 var from = travelled[i - 1];
                 var to = travelled[i];
-                for (var j = otherFirst; j <= otherLast; j++)
+                for (var j = otherFirst; j <= otherLast && CorrespondenceStep(); j++)
                 {
                     var start = other[j - 1];
                     var end = j == otherLast ? otherStop : other[j];
-                    for (var k = first; k <= last; k++)
+                    for (var k = first; k <= last && CorrespondenceStep(); k++)
                     {
                         var selectedStart = travelled[k - 1];
                         var selectedEnd = k == last ? selectedStop : travelled[k];
@@ -1548,20 +1566,21 @@ namespace KingmakerMountedCombat.Integration
         {
             foreach (var edge in edges)
             {
+                CorrespondenceStep();
                 if (sharesQualifiedChord(travelled[edge - 1], travelled[edge])) return true;
                 if (!earlierRuns.TryGetValue((edge, first), out var runs))
                 {
                     runs = ArrivalChordWitnesses(travelled, edge, lastWitness: first - 1);
                     earlierRuns.Add((edge, first), runs);
                 }
-                if (runs.Exists(run => sharesQualifiedChord(travelled[run.First - 1], travelled[run.Witness]))) return true;
+                if (runs.Exists(run => CorrespondenceStep() && sharesQualifiedChord(travelled[run.First - 1], travelled[run.Witness]))) return true;
             }
             return false;
         }
 
         private static int Bound(int first, int past, Func<int, int> compare, bool strict)
         {
-            while (first < past)
+            while (first < past && CorrespondenceStep())
             {
                 var middle = first + (past - first) / 2;
                 var order = compare(middle);
@@ -1615,7 +1634,7 @@ namespace KingmakerMountedCombat.Integration
         {
             foreach (var witness in WitnessesEndingAt(route, segment, segment, preserveElevation)) yield return witness;
             var direction = route[segment] - route[segment - 1];
-            for (var i = segment + 1; i < route.Count && i <= lastWitness; i++)
+            for (var i = segment + 1; i < route.Count && i <= lastWitness && CorrespondenceStep(); i++)
             {
                 if (SameWaypoint(route[i], route[i - 1])) continue;
                 if (!CoDirected(route[i] - route[i - 1], direction, preserveElevation)) break;
@@ -1627,7 +1646,7 @@ namespace KingmakerMountedCombat.Integration
             bool preserveElevation)
         {
             var first = DirectedRunFirst(route, end, preserveElevation);
-            for (var i = first; i <= segment; i++)
+            for (var i = first; i <= segment && CorrespondenceStep(); i++)
             {
                 // A shorter listed chord may have its own representable
                 // parameters even when a longer chord also follows the run.
@@ -1655,14 +1674,14 @@ namespace KingmakerMountedCombat.Integration
             var direction = end - route[last - 1];
             if (direction.x == 0f && direction.z == 0f) return last;
             var earliest = last - 1;
-            while (earliest > 0)
+            while (earliest > 0 && CorrespondenceStep())
             {
                 var edge = route[earliest] - route[earliest - 1];
                 if (!SameWaypoint(route[earliest], route[earliest - 1]) &&
                     !CoDirected(edge, direction, preserveElevation)) break;
                 earliest--;
             }
-            for (var i = earliest; i < last - 1; i++)
+            for (var i = earliest; i < last - 1 && CorrespondenceStep(); i++)
                 if (FollowsChord(route, i, last, route[i], end, preserveElevation)) return i + 1;
             return last;
         }
@@ -1745,7 +1764,7 @@ namespace KingmakerMountedCombat.Integration
 
         private static bool SameSourcePrefix(IList<Vector3> old, IList<Vector3> source, int end)
         {
-            for (var i = 0; i < end; i++)
+            for (var i = 0; i < end && CorrespondenceStep(); i++)
                 if (GeometryUtils.MechanicsDistance(old[i], source[i]) > EstablishedToleranceMetres ||
                     Math.Abs(old[i].y - source[i].y) > EstablishedToleranceMetres) return false;
             return true;

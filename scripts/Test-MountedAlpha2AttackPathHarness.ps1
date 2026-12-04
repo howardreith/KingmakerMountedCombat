@@ -60,6 +60,8 @@ $members=[ordered]@{
  'PROBE_CLASS'=(Extract $probe 'internal static class PairedAttackClickProbe')
  'REVALIDATE'=(Extract $controller 'private PairedAttackClickProbe.Approach RevalidateAdmittedClickRoute(UnitEntityData target, Vector3? established,')
  'CONTROLLER_REVALIDATE'=(Extract $controller 'private PairedAttackClickProbe.Approach RevalidateAdmittedClickRoute(UnitEntityData target, Vector3? established,')
+ # PR-2 round 65: the controller's correspondence-exhaustion record, which RevalidateAdmittedClickRoute writes, for the HarnessController copy too.
+ 'CORRESPONDENCE_NOTE'=(ExtractRegion $controller '        // PR-2 round 65: decisions ended because their route-correspondence allowance' '        internal string LastFirstTickDeferral { get; private set; }')
  'CONTROLLER_CLICK_PROOF'=(ExtractRegion $controller '        // MMR-02 (review R4-F1; PR #70 R1-F1, R1-F7, R1-F9): the proof of an overridden turn-based click' '        // Review R4-F1: the proof for a carrier of a click-admitted turn-based order')
  'CONTROLLER_FRESH_LIFE'=(Extract $controller 'private static bool FreshExplicitClickTargetLifeAdmits(UnitEntityData target)')
  'CONTROLLER_RIDER_CLICK_ADMITTED'=(ExtractExpression $controller 'internal bool RiderMeleeClickAdmitted(UnitEntityData target) =>')

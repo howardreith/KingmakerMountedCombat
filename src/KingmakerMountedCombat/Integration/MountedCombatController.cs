@@ -1412,10 +1412,20 @@ namespace KingmakerMountedCombat.Integration
             var grantReason = "<not-read>";
             var granted = riderAttack && readGrant != null ? readGrant(out stepMode, out singleMove, out grantReason, out pricedStepCounterBinds) : 0f;
             PairedAttackClickProbe.Result probe = null;
+            string correspondenceRefusal = null;
             if (riderAttack)
             {
-                try { probe = PairedAttackClickProbe.Evaluate(rider, mount, target, granted, firstTickOnly: grantReason == "single-move-first-tick"); }
-                catch (Exception error) { TryLogException("Turn-based rider attack click probe failed; native decision kept", error); }
+                // PR-2 round 65: the click's admission is one route-correspondence decision with its own allowance.
+                using (var work = MountedCorrespondenceWork.Enter("click-admission"))
+                {
+                    try { probe = PairedAttackClickProbe.Evaluate(rider, mount, target, granted, firstTickOnly: grantReason == "single-move-first-tick"); }
+                    catch (MountedCorrespondenceExhausted exhausted) when (work.Owner)
+                    {
+                        probe = null;
+                        correspondenceRefusal = NoteCorrespondenceExhausted(exhausted);
+                    }
+                    catch (Exception error) { TryLogException("Turn-based rider attack click probe failed; native decision kept", error); }
+                }
             }
             var decision = PairedAttackClickAdmissionPolicy.Decide(true, true, riderAddressable, riderSelected, riderCommandsEmpty,
                 predictionsCurrent, overTerrain, abilitySelected, meleeOnTarget, riderAttack,
@@ -1427,6 +1437,12 @@ namespace KingmakerMountedCombat.Integration
             {
                 decision = PairedAttackClickAdmission.NativeDecision;
                 reason = "prediction-plan-mismatch";
+            }
+            // Exhaustion keeps native's decision (nothing is installed, spent or retargeted) under its own reason.
+            if (correspondenceRefusal != null)
+            {
+                decision = PairedAttackClickAdmission.NativeDecision;
+                reason = correspondenceRefusal;
             }
             LastAttackClickProbe = probe;
             // PR #70 round 13 (owner amendment 2026-11-27g section 3-4): an ordinary click whose route the grant covers is admitted like native's
@@ -1677,6 +1693,16 @@ namespace KingmakerMountedCombat.Integration
         internal string LastFirstTickDecision { get; private set; } = "<none>";
         // PR #70 R18-F2 (round 20): first ticks left undecided because the agent was not steering the exact carrier's own delivered approach.
         internal int FirstTickDeferralCount { get; private set; }
+        // PR-2 round 65: decisions ended because their route-correspondence allowance was exhausted (MountedCorrespondenceWork).
+        internal int CorrespondenceExhaustionCount { get; private set; }
+        internal string LastCorrespondenceExhaustion { get; private set; } = "<none>";
+        private string NoteCorrespondenceExhausted(MountedCorrespondenceExhausted exhausted)
+        {
+            CorrespondenceExhaustionCount++;
+            LastCorrespondenceExhaustion = exhausted.Reason;
+            TryLog(() => "Turn-based approach decision ended on its route-correspondence allowance: " + exhausted.Reason + ".");
+            return exhausted.Reason;
+        }
         internal string LastFirstTickDeferral { get; private set; } = "<none>";
         private const string FirstTickAwaitingOwnPath = "awaiting-own-path";
         private const string FirstTickAwaitingAlternative = "awaiting-alternative-delivery";
@@ -1819,11 +1845,23 @@ namespace KingmakerMountedCombat.Integration
             string refusal;
             bool inPlace = false;
             float granted = 0f;
-            try { refusal = EvaluateFirstTickDecision(p, movementContext, allowedTick, deltaTime, speed, steering, stepTravelLeft, frameAllowance, inPlaceOnly, out inPlace, out granted); }
-            catch (Exception error)
+            // PR-2 round 65: this tick's decision, its retained sight samples, previews and alternatives share one correspondence
+            // allowance. Exhaustion refuses the request through the ordinary refusal below: the provisional attempt retires, the
+            // prior input and Hold stay, and no movement or Standard is charged on this tick.
+            using (var work = MountedCorrespondenceWork.Enter("first-tick"))
             {
-                TryLogException("Turn-based first-tick decision failed; the request is refused", error);
-                refusal = "decision-failed(" + error.GetType().Name + ")";
+                try { refusal = EvaluateFirstTickDecision(p, movementContext, allowedTick, deltaTime, speed, steering, stepTravelLeft, frameAllowance, inPlaceOnly, out inPlace, out granted); }
+                catch (MountedCorrespondenceExhausted exhausted) when (work.Owner)
+                {
+                    inPlace = false;
+                    granted = 0f;
+                    refusal = NoteCorrespondenceExhausted(exhausted);
+                }
+                catch (Exception error)
+                {
+                    TryLogException("Turn-based first-tick decision failed; the request is refused", error);
+                    refusal = "decision-failed(" + error.GetType().Name + ")";
+                }
             }
             // R18-F2 (round 20): the agent is not steering the exact carrier's own delivered approach (a predecessor's path, matching coordinates
             // included, or the carrier's first request not yet delivered): the request stays pending; nothing is decided, debited or refused.
@@ -2520,148 +2558,162 @@ namespace KingmakerMountedCombat.Integration
             PairedAttackClickProbe.PlanIdentity clickPlan, PairedAttackClickProbe.PlanIdentity dispatchPlan,
             PairedAttackClickProbe.Approach alternative = null, PairedAttackClickProbe.Approach establishedChoice = null)
         {
-            var rider = relationship.Rider;
-            var mount = relationship.Mount;
-            var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
-            if (disposed || rider == null || mount == null || target == null || turn == null) return null;
-            bool step, single;
-            string reason;
-            var grant = unifiedTurn.PairedMountGrantedMetres(turn, out step, out single, out reason);
-            if (alternative != null)
+            // PR-2 round 65: the carrier's revalidation and every redelivery retry it runs share one correspondence allowance.
+            // Exhaustion returns no route: the carrier is not issued and its command ends as an expired approach.
+            using (var work = MountedCorrespondenceWork.Enter(alternative != null ? "redelivery" : "carrier-revalidation"))
             {
-                if (!dispatchPlan.Matches(clickPlan) || !alternative.Plan.Matches(clickPlan)) return null;
-                var restricted = reason == "single-move-first-tick";
-                var selected = alternative;
-                var remainingAttempts = alternative.RemainingRedeliveries;
-                var remaining = alternative.Alternatives == null
-                    ? new List<PairedAttackClickProbe.Approach>() : new List<PairedAttackClickProbe.Approach>(alternative.Alternatives);
-                var failedQueries = 0;
-                var arrivedChoices = 0;
-                var liveTarget = target.Position;
-                var liveOrigin = mount.View?.AgentASP?.transform.position ?? mount.Position;
-                var attempted = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
-                var refreshGoals = alternative.ExploreLiveGoals || alternative.ReplacementOriginTarget.HasValue &&
-                    !alternative.ReplacementOriginTarget.Value.Equals(liveTarget);
-                var queryHistory = alternative.RefreshedQueries;
-                if (refreshGoals && queryHistory == null)
-                    alternative.RefreshedQueries = queryHistory = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
-                var currentGoals = refreshGoals
-                    ? PairedAttackClickProbe.CurrentReplacementGoals(rider, mount, target, clickPlan).GetEnumerator() : null;
-                var checkedDirect = false;
-                var preferRetained = true;
-                var attemptContext = BeginAttempt(selected);
-                var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var requeryFailure);
-                if (refreshGoals) queryHistory.Add(attemptContext);
-                while (qualified == null || PairedAttackClickProbe.ApproachWouldArrive(qualified, mount.Position))
+                try
                 {
-                    if (qualified != null) arrivedChoices++;
-                    qualified = null;
-                    if (requeryFailure == PairedAttackClickProbe.RequeryFailure.Request) break;
-                    if (requeryFailure == PairedAttackClickProbe.RequeryFailure.Query)
+                    var rider = relationship.Rider;
+                    var mount = relationship.Mount;
+                    var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+                    if (disposed || rider == null || mount == null || target == null || turn == null) return null;
+                    bool step, single;
+                    string reason;
+                    var grant = unifiedTurn.PairedMountGrantedMetres(turn, out step, out single, out reason);
+                    if (alternative != null)
                     {
-                        // Identical native queries share the failed response. A
-                        // failed stopping choice on a Complete route does not.
-                        failedQueries++;
-                        remaining.RemoveAll(choice => PairedAttackClickProbe.SameRequery(selected, choice, target.Position));
-                    }
-                    remaining.RemoveAll(choice => !choice.Plan.Matches(clickPlan));
-                    if (remainingAttempts <= 0) break;
-                    var next = NextChoice();
-                    if (next == null) break;
-                    selected = next;
-                    remainingAttempts--;
-                    selected.Alternatives = remaining;
-                    selected.RequiredArrivalSamples = alternative.RequiredArrivalSamples;
-                    selected.RefusedCarriers = alternative.RefusedCarriers;
-                    selected.RefreshedQueries = alternative.RefreshedQueries;
-                    selected.RemainingRedeliveries = remainingAttempts;
-                    attemptContext = BeginAttempt(selected);
-                    qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
-                    if (refreshGoals) queryHistory.Add(attemptContext);
-                }
-                LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
-                    ";failedQueries=" + failedQueries + ";remainingAttempts=" + remainingAttempts + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
-                    ";selectedSegment=" + selected.SourceSegment + ";selectedArc=" + selected.DestinationMetres.ToString("R") +
-                    ";selectedCentre=" + (selected.Route == null ? "<query-only>" : Coordinates(selected.Route[selected.Route.Count - 1])) +
-                    ";reissuedSegment=" + qualified?.SourceSegment + ";reissuedArc=" + qualified?.DestinationMetres.ToString("R") +
-                    ";reissuedCentre=" + (qualified == null ? "<none>" : Coordinates(qualified.Route[qualified.Route.Count - 1]));
-                string Coordinates(Vector3 point) => point.x.ToString("R") + "/" + point.y.ToString("R") + "/" + point.z.ToString("R");
-                return qualified;
-
-                (bool, Vector3, Vector3, Vector3, float, bool) Context(PairedAttackClickProbe.Approach choice) =>
-                    PairedAttackClickProbe.QueryContext(choice, liveTarget, liveOrigin, grant, restricted);
-
-                (bool, Vector3, Vector3, Vector3, float, bool) BeginAttempt(PairedAttackClickProbe.Approach choice)
-                {
-                    var context = Context(choice);
-                    attempted.Add(context);
-                    choice.ExploreLiveGoals = refreshGoals;
-                    return context;
-                }
-
-                PairedAttackClickProbe.Approach NextChoice()
-                {
-                    // A direct response for the live target can replace an
-                    // old Partial. Keep any saved geometry for that query.
-                    if (!checkedDirect && currentGoals != null && currentGoals.MoveNext())
-                    {
-                        checkedDirect = true;
-                        var direct = currentGoals.Current;
-                        if (!attempted.Contains(Context(direct)) && queryHistory?.Contains(Context(direct)) != true)
+                        if (!dispatchPlan.Matches(clickPlan) || !alternative.Plan.Matches(clickPlan)) return null;
+                        var restricted = reason == "single-move-first-tick";
+                        var selected = alternative;
+                        var remainingAttempts = alternative.RemainingRedeliveries;
+                        var remaining = alternative.Alternatives == null
+                            ? new List<PairedAttackClickProbe.Approach>() : new List<PairedAttackClickProbe.Approach>(alternative.Alternatives);
+                        var failedQueries = 0;
+                        var arrivedChoices = 0;
+                        var liveTarget = target.Position;
+                        var liveOrigin = mount.View?.AgentASP?.transform.position ?? mount.Position;
+                        var attempted = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
+                        var refreshGoals = alternative.ExploreLiveGoals || alternative.ReplacementOriginTarget.HasValue &&
+                            !alternative.ReplacementOriginTarget.Value.Equals(liveTarget);
+                        var queryHistory = alternative.RefreshedQueries;
+                        if (refreshGoals && queryHistory == null)
+                            alternative.RefreshedQueries = queryHistory = new HashSet<(bool, Vector3, Vector3, Vector3, float, bool)>();
+                        var currentGoals = refreshGoals
+                            ? PairedAttackClickProbe.CurrentReplacementGoals(rider, mount, target, clickPlan).GetEnumerator() : null;
+                        var checkedDirect = false;
+                        var preferRetained = true;
+                        var attemptContext = BeginAttempt(selected);
+                        var qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out var requeryFailure);
+                        if (refreshGoals) queryHistory.Add(attemptContext);
+                        while (qualified == null || PairedAttackClickProbe.ApproachWouldArrive(qualified, mount.Position))
                         {
-                            var index = remaining.FindIndex(choice => PairedAttackClickProbe.SameRequery(choice, direct, liveTarget));
-                            if (index < 0) return direct;
-                            var retained = remaining[index];
-                            remaining.RemoveAt(index);
+                            if (qualified != null) arrivedChoices++;
+                            qualified = null;
+                            if (requeryFailure == PairedAttackClickProbe.RequeryFailure.Request) break;
+                            if (requeryFailure == PairedAttackClickProbe.RequeryFailure.Query)
+                            {
+                                // Identical native queries share the failed response. A
+                                // failed stopping choice on a Complete route does not.
+                                failedQueries++;
+                                remaining.RemoveAll(choice => PairedAttackClickProbe.SameRequery(selected, choice, target.Position));
+                            }
+                            remaining.RemoveAll(choice => !choice.Plan.Matches(clickPlan));
+                            if (remainingAttempts <= 0) break;
+                            var next = NextChoice();
+                            if (next == null) break;
+                            selected = next;
+                            remainingAttempts--;
+                            selected.Alternatives = remaining;
+                            selected.RequiredArrivalSamples = alternative.RequiredArrivalSamples;
+                            selected.RefusedCarriers = alternative.RefusedCarriers;
+                            selected.RefreshedQueries = alternative.RefreshedQueries;
+                            selected.RemainingRedeliveries = remainingAttempts;
+                            attemptContext = BeginAttempt(selected);
+                            qualified = PairedAttackClickProbe.Requalify(selected, rider, mount, target, grant, restricted, out requeryFailure);
+                            if (refreshGoals) queryHistory.Add(attemptContext);
+                        }
+                        LastRouteRevalidation = "alternative-revalidated=" + (qualified != null) + ";mountGrant=" + reason +
+                            ";failedQueries=" + failedQueries + ";remainingAttempts=" + remainingAttempts + ";arrivedChoices=" + (arrivedChoices + (qualified?.ReplacedArrivedProjection == true ? 1 : 0)) + ";routeMetres=" + (qualified?.RouteMetres ?? float.NaN).ToString("R") +
+                            ";selectedSegment=" + selected.SourceSegment + ";selectedArc=" + selected.DestinationMetres.ToString("R") +
+                            ";selectedCentre=" + (selected.Route == null ? "<query-only>" : Coordinates(selected.Route[selected.Route.Count - 1])) +
+                            ";reissuedSegment=" + qualified?.SourceSegment + ";reissuedArc=" + qualified?.DestinationMetres.ToString("R") +
+                            ";reissuedCentre=" + (qualified == null ? "<none>" : Coordinates(qualified.Route[qualified.Route.Count - 1]));
+                        string Coordinates(Vector3 point) => point.x.ToString("R") + "/" + point.y.ToString("R") + "/" + point.z.ToString("R");
+                        return qualified;
+
+                        (bool, Vector3, Vector3, Vector3, float, bool) Context(PairedAttackClickProbe.Approach choice) =>
+                            PairedAttackClickProbe.QueryContext(choice, liveTarget, liveOrigin, grant, restricted);
+
+                        (bool, Vector3, Vector3, Vector3, float, bool) BeginAttempt(PairedAttackClickProbe.Approach choice)
+                        {
+                            var context = Context(choice);
+                            attempted.Add(context);
+                            choice.ExploreLiveGoals = refreshGoals;
+                            return context;
+                        }
+
+                        PairedAttackClickProbe.Approach NextChoice()
+                        {
+                            // A direct response for the live target can replace an
+                            // old Partial. Keep any saved geometry for that query.
+                            if (!checkedDirect && currentGoals != null && currentGoals.MoveNext())
+                            {
+                                checkedDirect = true;
+                                var direct = currentGoals.Current;
+                                if (!attempted.Contains(Context(direct)) && queryHistory?.Contains(Context(direct)) != true)
+                                {
+                                    var index = remaining.FindIndex(choice => PairedAttackClickProbe.SameRequery(choice, direct, liveTarget));
+                                    if (index < 0) return direct;
+                                    var retained = remaining[index];
+                                    remaining.RemoveAt(index);
+                                    return retained;
+                                }
+                            }
+                            // When target context changes, stale saved goals and
+                            // the fresh ring share the remaining attempts.
+                            if (remaining.Count != 0 && preferRetained) return TakeRetained();
+                            while (currentGoals != null && currentGoals.MoveNext())
+                            {
+                                var candidate = currentGoals.Current;
+                                var context = Context(candidate);
+                                if (attempted.Contains(context) || queryHistory?.Contains(context) == true) continue;
+                                preferRetained = true;
+                                return candidate;
+                            }
+                            return remaining.Count == 0 ? null : TakeRetained();
+                        }
+
+                        PairedAttackClickProbe.Approach TakeRetained()
+                        {
+                            var retained = remaining[0];
+                            remaining.RemoveAt(0);
+                            preferRetained = false;
                             return retained;
                         }
                     }
-                    // When target context changes, stale saved goals and
-                    // the fresh ring share the remaining attempts.
-                    if (remaining.Count != 0 && preferRetained) return TakeRetained();
-                    while (currentGoals != null && currentGoals.MoveNext())
+                    var probe = PairedAttackClickProbe.Evaluate(rider, mount, target, grant, established,
+                        firstTickOnly: reason == "single-move-first-tick", establishedChoice: establishedChoice);
+                    LastRoutePlans = "click{" + clickPlan + "};revalidation{" + probe.Plan + "};dispatch{" + dispatchPlan + "}";
+                    if (!probe.Plan.Matches(clickPlan) || !dispatchPlan.Matches(clickPlan))
                     {
-                        var candidate = currentGoals.Current;
-                        var context = Context(candidate);
-                        if (attempted.Contains(context) || queryHistory?.Contains(context) == true) continue;
-                        preferRetained = true;
-                        return candidate;
+                        LastRouteRevalidation = "proven=False;plan-changed;" + LastRoutePlans;
+                        TryLog(() => "Turn-based admitted approach refused at revalidation: " + LastRouteRevalidation + ".");
+                        return null;
                     }
-                    return remaining.Count == 0 ? null : TakeRetained();
+                    if (probe.AdmissibleNow)
+                    {
+                        LastRouteRevalidation = "proven=True;in-range;" + LastRoutePlans;
+                        return new PairedAttackClickProbe.Approach { Route = new List<Vector3> { mount.Position, mount.Position }, ArrivalRadius = PairedAttackClickProbe.ArrivalRadii[0], Plan = probe.Plan, InPlace = true };
+                    }
+                    // PR #70 R6-F4 (round 7): in the first-tick state the grant is only the route-search ceiling; the route it proves is executable only
+                    // through the first-tick decision of the carrier made from it (Approach.FirstTick -> BindFirstTickCarrier), never as a grant.
+                    var firstTick = reason == "single-move-first-tick" || probe.ExactStopOnly;
+                    var proven = PairedAttackClickAdmissionPolicy.RouteWithinGrant(probe.RouteProven, probe.RouteMetres, grant);
+                    LastRouteRevalidation = "proven=" + proven + ";routeMetres=" + probe.RouteMetres.ToString("R") + ";grant=" + grant.ToString("R") +
+                        ";mountGrant=" + reason + ";firstTick=" + firstTick + ";probe=" + probe.Detail + ";" + LastRoutePlans;
+                    TryLog(() => "Turn-based admitted approach revalidated from the current origin: " + LastRouteRevalidation + ".");
+                    // PR #70 R8-F1 (round 11): the untruncated native route and the destination's arc length on it go with the carrier, for its
+                    // first-debit revalidation on these same points.
+                    return proven ? probe.ToApproach(firstTick) : null;
                 }
-
-                PairedAttackClickProbe.Approach TakeRetained()
+                catch (MountedCorrespondenceExhausted exhausted) when (work.Owner)
                 {
-                    var retained = remaining[0];
-                    remaining.RemoveAt(0);
-                    preferRetained = false;
-                    return retained;
+                    LastRouteRevalidation = NoteCorrespondenceExhausted(exhausted);
+                    TryLog(() => "Turn-based admitted approach refused at revalidation: " + LastRouteRevalidation + ".");
+                    return null;
                 }
             }
-            var probe = PairedAttackClickProbe.Evaluate(rider, mount, target, grant, established,
-                firstTickOnly: reason == "single-move-first-tick", establishedChoice: establishedChoice);
-            LastRoutePlans = "click{" + clickPlan + "};revalidation{" + probe.Plan + "};dispatch{" + dispatchPlan + "}";
-            if (!probe.Plan.Matches(clickPlan) || !dispatchPlan.Matches(clickPlan))
-            {
-                LastRouteRevalidation = "proven=False;plan-changed;" + LastRoutePlans;
-                TryLog(() => "Turn-based admitted approach refused at revalidation: " + LastRouteRevalidation + ".");
-                return null;
-            }
-            if (probe.AdmissibleNow)
-            {
-                LastRouteRevalidation = "proven=True;in-range;" + LastRoutePlans;
-                return new PairedAttackClickProbe.Approach { Route = new List<Vector3> { mount.Position, mount.Position }, ArrivalRadius = PairedAttackClickProbe.ArrivalRadii[0], Plan = probe.Plan, InPlace = true };
-            }
-            // PR #70 R6-F4 (round 7): in the first-tick state the grant is only the route-search ceiling; the route it proves is executable only
-            // through the first-tick decision of the carrier made from it (Approach.FirstTick -> BindFirstTickCarrier), never as a grant.
-            var firstTick = reason == "single-move-first-tick" || probe.ExactStopOnly;
-            var proven = PairedAttackClickAdmissionPolicy.RouteWithinGrant(probe.RouteProven, probe.RouteMetres, grant);
-            LastRouteRevalidation = "proven=" + proven + ";routeMetres=" + probe.RouteMetres.ToString("R") + ";grant=" + grant.ToString("R") +
-                ";mountGrant=" + reason + ";firstTick=" + firstTick + ";probe=" + probe.Detail + ";" + LastRoutePlans;
-            TryLog(() => "Turn-based admitted approach revalidated from the current origin: " + LastRouteRevalidation + ".");
-            // PR #70 R8-F1 (round 11): the untruncated native route and the destination's arc length on it go with the carrier, for its
-            // first-debit revalidation on these same points.
-            return proven ? probe.ToApproach(firstTick) : null;
         }
 
         internal string LastRouteRevalidation { get; private set; }

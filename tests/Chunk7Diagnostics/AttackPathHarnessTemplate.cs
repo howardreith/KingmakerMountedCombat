@@ -1146,6 +1146,7 @@ namespace KingmakerMountedCombat.Integration
         internal PairedAttackClickProbe.Approach Revalidate(UnitEntityData target, PairedAttackClickProbe.PlanIdentity dispatch) =>
             RevalidateAdmittedClickRoute(target, Established, ClickPlan ?? dispatch, dispatch);
         /* REVALIDATE */
+        /* CORRESPONDENCE_NOTE */
         internal string LastRouteRevalidation { get; private set; }
         internal string LastRoutePlans { get; private set; }
     }
@@ -11975,6 +11976,7 @@ namespace Harness
                 "replacement tail reached corner rounded suffix fresh chord from interior open",
                 "replacement tail reached corner rounded suffix fresh chord from interior closed",
                 "replacement tail reached corner raised plateau open", "replacement tail reached corner raised plateau closed",
+                "replacement tail reached corner raised plateau exhausted",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -12022,6 +12024,9 @@ namespace Harness
                 // last retry starts at R = Lerp(A, E, 2^-23), which keeps A's
                 // X/Z and is 2^-26 higher, and lists [R, P, E, T].
                 var raisedPlateau = reachedCorner && mode.Contains("raised plateau");
+                // Round 65 (Pro): the open R63-F2 case with a forced one-step allowance on its redelivery. The queued-stop search
+                // of that revalidation exhausts it before any replacement carrier is issued.
+                var exhaustRedelivery = raisedPlateau && mode.EndsWith("exhausted");
                 var plateauP = new Vector3(1.125f, 0.0625f, 0f);
                 var plateauE = new Vector3(1.25f, 0.125f, 0f);
                 var plateauTail = new Vector3(1.6f, 0.125f, 0f);
@@ -12323,6 +12328,7 @@ namespace Harness
                                         horse.MoveRestricted = true;
                                     }
                                     switchedQuery = true;
+                                    if (exhaustRedelivery) MountedCorrespondenceWork.AllowanceOverride = 1;
                                     if (strictCeiling)
                                     {
                                         var length = end.x - originShift;
@@ -12481,7 +12487,15 @@ namespace Harness
                         : obliqueStop ? 0.148125157f : queuedEndpoint - reachedPoint.x + (reachedBend ? 0.0002f : 0f);
                     var expectedPrimary = translate + (reachedRounded ? 0.195f * 2f / (float)Math.Sqrt(5d) :
                         raisedPlateau ? 0.195f - plateauShift : 0.195f);
-                    var requirements = queuedTarget || tailOnly
+                    MountedCorrespondenceWork.AllowanceOverride = 0;
+                    var requirements = exhaustRedelivery
+                        ? r.PendingOk && priorIntactThroughout && queuedWithPrior && installations.Count == 1 && !r.Struck &&
+                            after.MountMove == before.MountMove && gen == c.Combat.Generation && horse.HoldState &&
+                            ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && UnitAttack.NativeAttackRules == 0 &&
+                            UnitAttack.StandardSpends == 0 && c.Combat.FirstTickCommitCount == 0 && c.Combat.CorrespondenceExhaustionCount == 1 &&
+                            c.Combat.LastCorrespondenceExhaustion == "correspondence-work-exhausted(decision=redelivery;used=2;allowance=1)" &&
+                            c.Combat.LastRouteRevalidation == c.Combat.LastCorrespondenceExhaustion
+                        : queuedTarget || tailOnly
                         ? r.PendingOk && priorIntactThroughout && heldTick >= 1 && installations.Count >= 1 &&
                             Math.Abs(ParseFloat(installations[0].Split(' ').Last().Split('/')[0]) - expectedPrimary) < 0.0002f &&
                             (!lastRetry || lastRedelivery == 1 && replacementQueries == 1 && c.Combat.LastRouteRevalidation.Contains("remainingAttempts=0")) &&
@@ -12570,7 +12584,10 @@ namespace Harness
                             (!recoveredStep || priorIntactThroughout && c.Combat.FirstTickCommitCount == 1 &&
                                 after.MountStepped <= 1.524f && travelAfter <= 1.524f && queryOrigins.Count == 3 &&
                                 r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
-                    Check(requirements, (queuedTarget ? "R47-F3 live issuance " :
+                    Check(requirements, (exhaustRedelivery ? "R65 correspondence allowance redelivery exhaustion (" +
+                            c.Combat.LastCorrespondenceExhaustion + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount +
+                            ", commits " + c.Combat.FirstTickCommitCount + ") " :
+                        queuedTarget ? "R47-F3 live issuance " :
                         strictCeiling ? "R50-F1 measured ceiling last redelivery " :
                         reachedRaised ? "R55-F1 height separated visit last redelivery " :
                         listedStop || obliqueStop ? "R54-F1 exact directed visit last redelivery " :
@@ -12615,6 +12632,7 @@ namespace Harness
                     CompletionBodyHook = null;
                     c.BeforeMountTick = null;
                     Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = null;
+                    MountedCorrespondenceWork.AllowanceOverride = 0;
                 }
             }
         }
@@ -13232,10 +13250,20 @@ namespace Harness
             }
         }
 
+        // Round 65 (Pro): the translated parallel decision is bounded. It completes within the allowance with the untranslated
+        // verdicts, or it ends on the allowance with no route proof (the owning decision's lawful refusal).
+        private static bool R65TranslatedParallelVerdict(bool occurrences, bool sideInBoth, int largerChecks, bool covered,
+            bool largerProven, bool smallerProven, int smallerChecks, MountedCorrespondenceExhausted exhausted, long work)
+        {
+            if (!occurrences || !sideInBoth || largerChecks != 1 || largerProven == covered) return false;
+            if (exhausted != null) return !smallerProven && work == MountedCorrespondenceWork.DecisionAllowance + 1;
+            return work <= MountedCorrespondenceWork.DecisionAllowance && smallerProven && smallerChecks == 0;
+        }
+
         private static void R42RetainedArrivalHeading()
         {
             R49ExactArrivalOccurrence();
-            foreach (var mode in new[] { "incoming covered", "incoming clear", "independent disc", "moved covered", "moved clear",
+            foreach (var mode in new[] { "incoming covered", "incoming clear", "incoming clear exhausted", "independent disc", "moved covered", "moved clear",
                 "preview large first covered", "preview small first covered", "preview clear", "preview independent disc",
                 "disc side covered", "disc side clear", "disc side subdivided covered", "disc side subdivided clear", "crossing final legs",
                 "disc side oblique covered", "disc side oblique clear", "disc side prefix covered", "disc side tail covered", "disc side tail clear",
@@ -13258,7 +13286,10 @@ namespace Harness
                 var unusedTail = mode.Contains("tail");
                 var subdivided = mode.Contains("subdivided") || oblique || explicitLerp;
                 var discSide = mode.StartsWith("disc side") || crossing;
-                var originalClear = mode == "incoming clear" || mode == "preview clear" || discSide;
+                var originalClear = mode.StartsWith("incoming clear") || mode == "preview clear" || discSide;
+                // Round 65 (Pro): the same clear case with a forced one-step allowance on its first-tick decision. That decision
+                // previews the alternative against the retained failed sample, so the sight-sample search exhausts it.
+                var exhaustFirstTick = mode.EndsWith(" exhausted");
                 var projectedCovered = mode == "moved covered";
                 var c = FirstTickPair(1f, 1f / 60f);
                 var w = c.World;
@@ -13473,6 +13504,7 @@ namespace Harness
                             {
                                 horse.MoveRestricted = false;
                                 deciding = true;
+                                if (exhaustFirstTick) MountedCorrespondenceWork.AllowanceOverride = 1;
                                 var child = new MountedPairSingleAttack(w.Target, w.Rider, horse, true);
                                 child.Init(w.Rider);
                                 var incoming = child.EvaluateNativeAdmissionAtMountPosition(failedPoint, corner);
@@ -13509,6 +13541,7 @@ namespace Harness
                                 .Select(option => option.Route.Last().z.ToString("R") + "/" + option.ArrivalRadius.ToString("R")));
                         CompletionBodyHook = delivery;
                     }, frames: 85);
+                    MountedCorrespondenceWork.AllowanceOverride = 0;
                     var debit = r.AtStrike.MountMove - r.Before.MountMove;
                     var expectedInitial = preview ? initialEnd.x == 0f && initialEnd.z > 0.19f :
                         (roundedSameLeg ? Math.Abs(initialEnd.x - big.x) < eps : initialEnd.x == big.x) &&
@@ -13520,7 +13553,14 @@ namespace Harness
                         Math.Abs(ParseFloat(desc.Split('/')[0]) - big.z) < 0.00015f);
                     var tested = discSide ? sideDistance < 0.025f && sawSide >= (covered ? 2 : 1) :
                         moved ? displaced && sawProjected > 0 && installed.Count == 2 : sawIncoming > 0;
-                    Check(r.PendingOk && expectedInitial && hasSmall && hasLarge && tested && priorAtDelivery &&
+                    Check(exhaustFirstTick
+                        ? r.PendingOk && expectedInitial && priorAtDelivery && installed.Count == 1 && r.Order.IsFinished && debit == 0f &&
+                            raw.Count == 0 && c.Combat.Generation == generation && ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) &&
+                            horse.HoldState && UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0 &&
+                            c.Combat.FirstTickCommitCount == 0 && c.Combat.CorrespondenceExhaustionCount == 1 &&
+                            c.Combat.LastCorrespondenceExhaustion == "correspondence-work-exhausted(decision=first-tick;used=2;allowance=1)" &&
+                            c.Combat.LastFirstTickDecision.Contains(c.Combat.LastCorrespondenceExhaustion)
+                        : r.PendingOk && expectedInitial && hasSmall && hasLarge && tested && priorAtDelivery &&
                         (crossing ? sawCrossingSide == 0 && installed.Count >= 2 :
                             (roundedSameLeg || explicitLerp || observedIndependent ==
                                 (originalClear ? "Admitted/Admitted" : "BlockedLineOfSight/Admitted"))) &&
@@ -13530,7 +13570,9 @@ namespace Harness
                                 UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0
                             : installed.Count >= (discSide ? 1 : 2) && debit > 0f && c.Combat.FirstTickCommitCount == 1 &&
                                 r.Order.StruckTargets.SequenceEqual(new[] { w.Target }) && UnitAttack.NativeAttackRules == 1 && UnitAttack.StandardSpends == 1),
-                        (tie ? "R47-F2 unattainable rounding tie " : roundedSameLeg ? "R48-F1 rounded shared stop " :
+                        (exhaustFirstTick ? "R65 correspondence allowance first-tick exhaustion (" + c.Combat.LastCorrespondenceExhaustion +
+                            ", exhaustions " + c.Combat.CorrespondenceExhaustionCount + ", commits " + c.Combat.FirstTickCommitCount + ") " :
+                            tie ? "R47-F2 unattainable rounding tie " : roundedSameLeg ? "R48-F1 rounded shared stop " :
                             explicitLerp ? "R48-F1 explicit Lerp midpoint " :
                             nearDiagonal ? "R47-F1 travelled diagonal " : shallow ? "R47-F2 independent shallow legs " :
                             oblique ? "R45-F1 represented midpoint " : extraPrefix ? "R46-F1 stopped prefix " :
@@ -13554,7 +13596,11 @@ namespace Harness
                         UnitAttack.NativeAttackRules + ", Standard " + UnitAttack.StandardSpends + "; " +
                         string.Join(" | ", failures) + "; " + c.Combat.LastFirstTickDecision);
                 }
-                finally { CompletionBodyHook = null; }
+                finally
+                {
+                    CompletionBodyHook = null;
+                    MountedCorrespondenceWork.AllowanceOverride = 0;
+                }
 
                 bool OnArrivalLeg(Vector3 eye, Vector3 from, Vector3 end, Vector3 shift)
                 {
@@ -13622,6 +13668,7 @@ namespace Harness
                 "arrival chord length tie covered", "arrival chord length tie clear",
                 "arrival chord length tie reversed covered", "arrival chord length tie reversed clear",
                 "arrival subdivided parallel in radius covered", "arrival subdivided parallel in radius clear",
+                "arrival subdivided parallel in radius at 128 covered", "arrival subdivided parallel in radius at 128 clear",
                 "arrival subdivided shared two bends covered", "arrival subdivided shared two bends clear",
                 "arrival subdivided shared earlier revisit covered", "arrival subdivided shared earlier revisit clear" })
             {
@@ -13663,6 +13710,9 @@ namespace Harness
                 // contains the covered sample, and a shared route entered
                 // after two bends that defeat the earlier fast proofs.
                 var parallelOffset = forwardSubdivided && mode.Contains("parallel in radius");
+                // Round 65 (Pro): the same 64-edge parallel routes translated to X=128, where the planar rounding envelope
+                // (2^-19 of the largest coordinate, times four) exceeds their 1/1024 offset and the general search runs.
+                var translatedParallel = parallelOffset && mode.Contains("at 128");
                 var twoBends = forwardSubdivided && mode.Contains("two bends");
                 // The general comparison: each route first travels part of
                 // the same line, leaves it and returns. That earlier visit
@@ -13800,6 +13850,13 @@ namespace Harness
                         shortSource.Insert(0, shortSource[0] + new Vector3(entryX, 0f, rightAngle ? -0.25f : 0.25f));
                     }
                     w.Target.Position = new Vector3(8.16f, 0f, 8f * slopeFactor);
+                    if (translatedParallel)
+                    {
+                        var by = new Vector3(128f, 0f, 0f);
+                        longSource = longSource.Select(point => point + by).ToList();
+                        shortSource = shortSource.Select(point => point + by).ToList();
+                        w.Target.Position += by;
+                    }
                 }
                 if (plateauReturn)
                 {
@@ -13839,7 +13896,7 @@ namespace Harness
                         longArc = SourceLength(longSource.GetRange(0, 33));
                         shortArc = SourceLength(shortSource.GetRange(0, 32)) +
                             Kingmaker.Utility.GeometryUtils.MechanicsDistance(shortSource[31],
-                                new Vector3(7.984375f, 0f, 3.9921875f + 1f / 1024f));
+                                new Vector3(7.984375f + (translatedParallel ? 128f : 0f), 0f, 3.9921875f + 1f / 1024f));
                     }
                     else if (earlierRevisit)
                     {
@@ -13884,7 +13941,7 @@ namespace Harness
                 };
                 try
                 {
-                    var reads = new ArrivalReadCount();
+                    var reads = new ArrivalReadCount { Watchdog = translatedParallel ? int.MaxValue : ArrivalReadCount.Limit };
                     IList<Vector3> largeGeometry = forwardSubdivided ? new CountedArrivalVertices(longSource, reads) : (IList<Vector3>)longSource;
                     IList<Vector3> smallGeometry = forwardSubdivided ? new CountedArrivalVertices(shortSource, reads) : (IList<Vector3>)shortSource;
                     var largerProof = CheckRoute(longRoute, largeGeometry, longArc, 0.05f, null);
@@ -13897,7 +13954,14 @@ namespace Harness
                     Vector3.CountInterpolations = countInterpolations;
                     reads.Enabled = forwardSubdivided;
                     PairedAttackClickProbe.Result shorterProof;
+                    MountedCorrespondenceExhausted plannerExhausted = null;
                     try { shorterProof = CheckRoute(shortRoute, smallGeometry, shortArc, 0.025f, required); }
+                    catch (MountedCorrespondenceExhausted exhausted)
+                    {
+                        // A bounded, lawful end of the decision: no route proof.
+                        plannerExhausted = exhausted;
+                        shorterProof = new PairedAttackClickProbe.Result { Detail = exhausted.Reason };
+                    }
                     catch (ArrivalReadBudgetExceeded)
                     {
                         Check(false, (parallelOffset || twoBends || earlierRevisit ? "R63-F1 bounded witness correspondence " :
@@ -13907,6 +13971,7 @@ namespace Harness
                         continue;
                     }
                     finally { Vector3.CountInterpolations = false; reads.Enabled = false; }
+                    var smallerWork = MountedCorrespondenceWork.LastUsed;
                     var interpolationCount = Vector3.InterpolationEvaluations;
                     var sideInBoth = Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small) < 0.025f;
                     var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend &&
@@ -13931,11 +13996,21 @@ namespace Harness
                     // The independent parallel route keeps its own proof and
                     // inherits no eye check. Shared routes recheck the eye.
                     var inherits = covered && !parallelOffset && !earlierRevisit;
-                    if (forwardSubdivided)
+                    if (translatedParallel)
+                        Check(R65TranslatedParallelVerdict(expectedOccurrences, sideInBoth, longChecks, covered, largerProof.RouteProven,
+                                shorterProof.RouteProven, count, plannerExhausted, smallerWork),
+                            "R65 correspondence allowance " + mode + ", correspondence work " + smallerWork + " of " +
+                            MountedCorrespondenceWork.DecisionAllowance + (plannerExhausted != null ? " (exhausted: " + plannerExhausted.Reason + ")" : "") +
+                            ", source vertex reads " + reads.Value + ", selected occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
+                            ", centres " + V(big) + "/" + V(small) + ", eye checks " + longChecks + "/" + count +
+                            ", ordinary route proof " + largerProof.RouteProven + "/" + shorterProof.RouteProven + ", Lerp evaluations " + interpolationCount +
+                            ", side to smaller centre " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small).ToString("R"));
+                    else if (forwardSubdivided)
                         Check(expectedOccurrences && sideInBoth && longChecks == 1 && largerProof.RouteProven != covered &&
-                            shorterProof.RouteProven != inherits && count == (inherits ? 1 : 0) && reads.Value < ArrivalReadCount.Limit / 4,
+                            shorterProof.RouteProven != inherits && count == (inherits ? 1 : 0) && reads.Value < ArrivalReadCount.Limit / 4 &&
+                            plannerExhausted == null && smallerWork <= MountedCorrespondenceWork.DecisionAllowance,
                             (parallelOffset || twoBends || earlierRevisit ? "R63-F1 bounded witness correspondence " : "R61-F1 bounded subdivided correspondence ") +
-                            mode + ", source vertex reads " + reads.Value +
+                            mode + ", correspondence work " + smallerWork + ", source vertex reads " + reads.Value +
                             ", selected occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
                             ", centres " + V(big) + "/" + V(small) + ", eye checks " + longChecks + "/" + count +
                             ", ordinary route proof " + largerProof.RouteProven + "/" + shorterProof.RouteProven +
@@ -13971,8 +14046,10 @@ namespace Harness
                 {
                     horse.Position = source[0];
                     w.Rider.Position = source[0] + new Vector3(0f, 0f, 0.07f);
-                    return PairedAttackClickProbe.EvaluateRemainingRoute(w.Rider, horse, w.Target, delivered, 1, radius, source, arc,
-                        new Vector2(delivered[1].x, delivered[1].z), source[0], required);
+                    // Round 65: a direct planner call is its own correspondence decision (production callers own theirs).
+                    using (MountedCorrespondenceWork.Enter("planner-route"))
+                        return PairedAttackClickProbe.EvaluateRemainingRoute(w.Rider, horse, w.Target, delivered, 1, radius, source, arc,
+                            new Vector2(delivered[1].x, delivered[1].z), source[0], required);
                 }
 
                 float SourceLength(List<Vector3> route)
@@ -14003,11 +14080,13 @@ namespace Harness
         private sealed class ArrivalReadCount
         {
             internal const int Limit = 100000;
+            // Round 65: where the product's own correspondence allowance governs, the fixture only counts.
+            internal int Watchdog = Limit;
             internal bool Enabled;
             internal int Value;
             internal void Observe()
             {
-                if (Enabled && ++Value >= Limit) throw new ArrivalReadBudgetExceeded();
+                if (Enabled && ++Value >= Watchdog) throw new ArrivalReadBudgetExceeded();
             }
         }
 

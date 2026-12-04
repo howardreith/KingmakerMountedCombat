@@ -97,20 +97,24 @@ route's own final heading (`discFrom` to `discTo`). The correspondence result ca
 direction: it can skip a sight check that would fail, under the new route's delivered heading, at a point where native
 arrival can complete. It can never cause a refusal that the recheck would not also cause.
 
-**What the controls require.** The "independent" controls require that skip:
-- R48-F2 "rounded listed return independent", R63-F1 "parallel in radius" and "earlier revisit".
-- The fixture's sight oracle blocks the eye position wherever it occurs. The R48-F2 row prints identical larger and smaller
-  expected eyes, `1.054402/-0.0530428179` and `1.054402/-0.0530428253`.
-- The controls still require the smaller route to prove under cover with **zero** eye checks. Its arrival disc thus contains
-  a point where, by the fixture's own oracle, the rider would arrive blind.
+**What the controls require.** The "independent" controls require that skip. They include R48-F2 "rounded listed return
+independent", R63-F1 "parallel in radius" and "earlier revisit". Under cover, the smaller route keeps its own proof with zero
+rechecks of the retained sample.
 
-The round-7 design (R6-F1) was that every position native can accept as arrival admits the strike. The 33-point disc sampling
-is already a stated limit of that design. Ignoring a point that is *known* to fail is a further and different relaxation.
+> **Correction (after Pro's review, 2026-12-04).** An earlier version of this note said these controls admit an arrival disc
+> "where the rider would arrive blind". That was wrong for the connected cases. The retained disc sample is a conservative
+> proxy for where native may complete arrival. It is not the attack event.
+>
+> Pro reproduced the 19 changed assertions on Windows:
+> - 14 are planner-only: probe verdicts, with no movement and no strike;
+> - in the 5 connected cases, Pro traced clear sight at the actual attack event on round 64, with one strike and one Standard.
+>
+> Proposal A refused all five, so it would remove lawful, successful attacks. Pro did not adopt it (section 9).
 
-**Proposal A: always recheck.** Remove the occurrence gate, so that a retained failed disc sample inside the new disc is always
+**Proposal A: always recheck** (not adopted; see the correction above and section 9). Remove the occurrence gate, so that a retained failed disc sample inside the new disc is always
 rechecked under the new route's heading.
-- *Safety:* the change can only turn an admission into a refusal, and only where a known sample genuinely fails under the
-  new heading.
+- *Effect:* the change can only turn an admission into a refusal, and only where the retained sample fails under the new
+  heading. As the correction above records, that sample is not the attack event, so these refusals include lawful strikes.
 - *Code:* it removes the need for `SharesDirectedOccurrence` and its helpers. Some helpers are shared with the queued-stop
   anchor search and would stay.
 - *Performance:* every R60-F1, R61-F1, R62-F1 and R63-F1 blow-up happened in this function, so that class of finding goes with it.
@@ -138,6 +142,8 @@ rechecked under the new route's heading.
    scale, with a hard work bound that takes the same path?
 4. What does Pro consider the acceptance bar for PR-2, so that PR-6 integration and the private-alpha ZIP can proceed?
 
+Pro answered on 2026-12-04 (section 9).
+
 ## 7. Next steps
 
 - Apply Pro's dispositions. After PR-2 is accepted, compose PR-6 from the four frozen children and PR-2, then build the
@@ -162,13 +168,15 @@ The single change is one line removed from `RequiredSampleAdmits` at `36f63405`,
 | Log | `decomposition/pr2/exp5a-always-recheck.log`, SHA-256 `242e0df6…` |
 | Result | 982 pass, 19 fail. On the unmodified candidate, the gate's run of the same harness gave 1001 / 0. |
 
-**Every changed row belongs to the same category.** In each one:
+**Every changed row has the same property at its retained sample point** (not at the attack event; see the correction in
+section 5). In each one:
 - the earlier route's failed sight sample lies inside the new route's arrival disc;
 - under the **new** route's own final heading, the fixture's own line-of-sight oracle reports the rider's eye **blocked** at
   that point.
 
 The candidate admits these approaches without checking that point. The experiment checks it and refuses. In the five rows
-that run the movement path, the refusal spends nothing: debit 0, target rules 0, Standard 0.
+that run the movement path, the refusal spends nothing: debit 0, target rules 0, Standard 0. On round 64, those same five rows
+strike once with one Standard, with clear sight at the actual attack event (Pro's trace).
 
 | Rows | Why the new route's eye is blocked there |
 | --- | --- |
@@ -179,14 +187,28 @@ that run the movement path, the refusal spends nothing: debit 0, target rules 0,
 No row changed where the new route's eye is clear. The other 982 rows are unchanged, including every shared-visit control,
 which already rechecks the sample.
 
-**What this shows.** In the current design, the correspondence engine's only effect on these fixtures is to admit approaches
-whose arrival disc contains a point where the fixture's own oracle says the rider, at the new route's heading, cannot see the
-target. The 33-point disc sampling and the native arrival rule remain the stated limits.
+**What this shows** (corrected). In the 14 planner-only rows, the correspondence result lets the planner keep a proof whose
+disc contains the blocked retained sample. In the 5 connected rows, that same result leads to a lawful strike with clear sight
+at the actual attack event. Always rechecking (Proposal A) refuses those five strikes. The experiment therefore argues against
+Proposal A, not for it.
 
-**If Pro and the owner adopt Proposal A**, the implementation would:
-- remove the gate and the code that only it uses;
-- turn these 19 rows into refusal controls, asserting zero spending and preserved prior input;
-- remove the R60-F1 to R63-F1 read-count assertions, which only measure the removed search;
-- keep the queued-stop anchor search (Proposal B) and its shared helpers.
+## 9. Pro's ruling (2026-12-04) and what followed
 
-It would then go through the Fast focused gate and come back to Pro for review.
+- **Proposal A** is not adopted. The existing successful attack behavior and its success expectations are kept.
+- **R63-F2** is closed.
+- **Proposal B** is adopted: one deterministic correspondence-work budget for each admission or redelivery decision.
+  - It covers the sight-sample search, the queued-stop search, expensive witness construction and nested comparisons.
+  - It is shared across candidates and retries.
+  - Ambiguity stays distinct from exhaustion: an independently qualified alternative may proceed while the budget remains.
+  - Once the budget is exhausted, the provisional attempt retires cleanly. The prior input and Hold are kept, and no new
+    movement or Standard is charged. Previously authorized movement keeps its native cost.
+- **Evidence Pro asked for:**
+  - the 64-edge parallel routes at X=0 and X=128, with recorded work counts;
+  - exhaustion forced through the connected path;
+  - the five clear-sight strikes, the exact 0.125 m redelivery and the covered refusal controls, all preserved;
+  - Fast plus focused on the exact final commit.
+- **Stopping point:** no further sweep of floating-point variants is required.
+- **Next:** after Pro accepts, archive PR-2, then continue through PR-6 composition and the private-alpha ZIP with the four
+  frozen children. N02 and N03 remain owner playtest observations.
+
+The implementation and its evidence are in [PR-2-round65-handoff.md](PR-2-round65-handoff.md).

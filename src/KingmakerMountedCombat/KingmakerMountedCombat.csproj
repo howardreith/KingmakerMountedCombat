@@ -575,6 +575,7 @@
     <Compile Include="Domain\MountedPreStartApproachPolicy.cs" />
     <Compile Include="Domain\MountedRouteWalker.cs" />
     <Compile Include="Domain\MountedHeading.cs" />
+    <Compile Include="Domain\MountedCorrespondenceWork.cs" />
     <Compile Include="Domain\MountedRetainedOrderLedger.cs" />
     <Compile Include="Domain\MountedHoldProvenance.cs" />
     <Compile Include="Integration\NativeBrainRankingReader.cs" />

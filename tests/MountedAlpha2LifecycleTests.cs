@@ -22,6 +22,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("R5-F5: promotion of older queued work is not a new override; insertion after the order is", PromotionIsNotAcceptance);
             runner.Run("R6-F3/R7-F4: the click's order allowance (a dry run of the executor) equals execution across the conversion, with single-move and a spent Standard; limits hold", OrderAllowanceMatchesExecution);
             runner.Run("R5-F2/R4-F1/R6-F2/R7-F1: the budgeted route walk's 1 cm grid, grant point and established position find the stated openings, never pass the grant, and recost a shifted start", RouteWalkerBoundaries);
+            runner.Run("PR-2 round 65: one correspondence allowance per decision is shared by joined callers, ends on exhaustion with its own reason, and refuses work outside a decision", CorrespondenceAllowancePerDecision);
             runner.Run("R4-F8: a sustained order releases finished command identities and keeps the live carrier", LedgerReleasesFinished);
             runner.Run("PR-1 R1-F1: turn-based follow-through is offered only while the horse's strike is in its current reach; explicit mount orders keep their approach", FollowThroughNeedsReach);
             runner.Run("PR-1 R1-F3: an actor-specific rider end is remembered for its generation only; the rider is not redispatched", RiderEndedLedger);
@@ -127,6 +128,57 @@ namespace KingmakerMountedCombat.Tests
         // MountedMovementState grants when the mount's turn accounting advances it tick by tick (Advance), across the Standard
         // conversion; single-move, step, auto-stop and a spent Standard keep their limits. The mount pays every debit (its
         // native Move cooldown passes 3 into the conversion); the rider's own actions are not involved.
+        // PR-2 round 65 (Pro, 2026-12-04): the decision that opens the allowance owns it; every candidate or retry it evaluates
+        // joins it; exhaustion is a distinct, sticky end of that decision only; the next decision starts with a fresh allowance.
+        private static void CorrespondenceAllowancePerDecision()
+        {
+            var outside = false;
+            try { MountedCorrespondenceWork.Charge(); }
+            catch (InvalidOperationException) { outside = true; }
+            TestRunner.True(outside && !MountedCorrespondenceWork.Active, "correspondence work outside a decision is refused");
+
+            using (var decision = MountedCorrespondenceWork.Enter("first-tick"))
+            {
+                TestRunner.True(decision.Owner && decision.Allowance == MountedCorrespondenceWork.DecisionAllowance, "the decision owns the production allowance");
+                MountedCorrespondenceWork.Charge();
+                using (var candidate = MountedCorrespondenceWork.Enter("planner-route"))
+                {
+                    TestRunner.True(!candidate.Owner, "a candidate evaluated inside the decision joins its allowance");
+                    MountedCorrespondenceWork.Charge();
+                    MountedCorrespondenceWork.Charge();
+                }
+                TestRunner.True(MountedCorrespondenceWork.Active && decision.Used == 3, "the joined work is the decision's own; closing the candidate keeps the decision open");
+            }
+            TestRunner.True(!MountedCorrespondenceWork.Active && MountedCorrespondenceWork.LastDecision == "first-tick" &&
+                MountedCorrespondenceWork.LastUsed == 3 && !MountedCorrespondenceWork.LastExhausted, "the owner closes the decision and records its work");
+
+            MountedCorrespondenceWork.AllowanceOverride = 2;
+            try
+            {
+                MountedCorrespondenceExhausted ended = null, again = null;
+                using (MountedCorrespondenceWork.Enter("redelivery"))
+                {
+                    MountedCorrespondenceWork.Charge();
+                    MountedCorrespondenceWork.Charge();
+                    try { MountedCorrespondenceWork.Charge(); }
+                    catch (MountedCorrespondenceExhausted exhausted) { ended = exhausted; }
+                    try { MountedCorrespondenceWork.Charge(); }
+                    catch (MountedCorrespondenceExhausted exhausted) { again = exhausted; }
+                }
+                TestRunner.True(ended != null && ended.Reason == "correspondence-work-exhausted(decision=redelivery;used=3;allowance=2)" &&
+                    again != null && MountedCorrespondenceWork.LastExhausted && !MountedCorrespondenceWork.Active,
+                    "exhaustion ends the decision with its own reason and stays exhausted for the rest of it");
+            }
+            finally { MountedCorrespondenceWork.AllowanceOverride = 0; }
+
+            using (var next = MountedCorrespondenceWork.Enter("click-admission"))
+            {
+                MountedCorrespondenceWork.Charge();
+                TestRunner.True(next.Owner && next.Used == 1 && next.Allowance == MountedCorrespondenceWork.DecisionAllowance,
+                    "the next decision starts with a fresh production allowance");
+            }
+        }
+
         private static void OrderAllowanceMatchesExecution()
         {
             const float speed = 9f, step = 1.524f, dt = 0.05f;
