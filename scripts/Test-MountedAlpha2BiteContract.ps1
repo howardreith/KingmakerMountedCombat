@@ -409,7 +409,9 @@ $minimal = Deliver $horseUnitGuid $registeredHandle 'stock-created' $registeredH
 $detailed = Deliver $horseUnitGuid $registeredHandle 'stock-created' $registeredHandle $true
 $nonHorse = Deliver 'not-the-horse' $registeredHandle 'stock-created' $registeredHandle $false
 Write-Host ('  R2-F3 delivery: minimal=' + $minimal.Count + ' actor=' + $minimal[0].ActorId + ' bite=' + $minimal[0].HorseBiteTerminal + ' | detailed=' + $detailed.Count + ' actor=' + $detailed[0].ActorId + ' bite=' + $detailed[0].HorseBiteTerminal + ' | nonHorse bite=' + [string]$nonHorse[0].HorseBiteTerminal)
-Check ($minimal.Count -eq 1 -and $null -eq $minimal[0].ActorId -and [string]$minimal[0].HorseBiteTerminal -like '{observed=handle,action=HorseAnimationSet_Bite,source=stock-created*' -and
+# PR-6 integration: PR-1 review R4-F6 attributes the actor to the delivered outcome on both paths (AttachActorCharges), so the
+# minimal path is recognised by TargetId, which only the detailed description sets; the minimal outcome still names its actor.
+Check ($minimal.Count -eq 1 -and $null -eq $minimal[0].TargetId -and $minimal[0].ActorId -ceq 'horse-1' -and $detailed[0].TargetId -ceq 'kobold-1' -and [string]$minimal[0].HorseBiteTerminal -like '{observed=handle,action=HorseAnimationSet_Bite,source=stock-created*' -and
     $minimal[0].AttackAnimationObservation -ceq 'handle' -and $minimal[0].AttackAnimationHandleCreated -and $minimal[0].AttackAnimationHandleSource -ceq 'stock-created' -and (Accepted $minimal[0]) -and
     $detailed.Count -eq 1 -and $detailed[0].ActorId -ceq 'horse-1' -and [string]$detailed[0].HorseBiteTerminal -ceq [string]$minimal[0].HorseBiteTerminal -and (Accepted $detailed[0]) -and
     $nonHorse.Count -eq 1 -and $null -eq $nonHorse[0].HorseBiteTerminal -and $null -eq $nonHorse[0].AttackAnimationObservation -and -not $nonHorse[0].AttackAnimationHandleCreated -and $nonHorse[0].AttackAnimationHandleRegistered) 'PR-5 R2-F3: the command''s ReportTerminalOnce delivers one outcome carrying the observed Bite on the minimal path (detailed read failed) and on the detailed path; the non-Horse control carries none'
