@@ -614,8 +614,6 @@ namespace KingmakerMountedCombat.Tests
                 line.Contains("frames=46") && line.Contains("animationSeconds=2.500"), "The seat line lost a field: " + line);
         }
 
-        private sealed class LoadedUnit { public LoadedUnit(string id) { Id = id; } public string Id { get; } public int Stale = 1; }
-
         private static void SavedHorseRepairLedger()
         {
             var ledger = new LoadedInstanceRepairLedger<LoadedUnit>();
