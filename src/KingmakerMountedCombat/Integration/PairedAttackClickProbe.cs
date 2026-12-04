@@ -787,7 +787,17 @@ namespace KingmakerMountedCombat.Integration
                 var to = source[before + 1];
                 double x = (double)to.x - from.x, z = (double)to.z - from.z;
                 var along = ((double)reached.x - from.x) * x + ((double)reached.z - from.z) * z;
-                if (!(along > 0d && along < x * x + z * z)) yield break;
+                if (!(along > 0d && along < x * x + z * z))
+                {
+                    // A represented reached point can round to a waypoint's
+                    // X/Z while advancing in height along the original 3D
+                    // chord. Its directed 3D progress may identify the edge.
+                    // The 3D subdivision test below still decides membership,
+                    // so a separate floor at the same X/Z is not an anchor.
+                    double y = (double)to.y - from.y;
+                    var along3 = along + ((double)reached.y - from.y) * y;
+                    if (!(along3 > 0d && along3 < x * x + y * y + z * z)) yield break;
+                }
             }
             var seen = new HashSet<int>();
             foreach (var run in ArrivalChordWitnesses(source, before + 1, preserveElevation: true))
@@ -905,13 +915,48 @@ namespace KingmakerMountedCombat.Integration
             if (oldEnd < 1 || oldEnd >= old.Count || currentEnd < 1 || currentEnd >= current.Count) return false;
             if (SharesSingleForwardVisit(old, oldEnd, sample.Anchor, current, currentEnd, centre)) return true;
 
+            // Decide what holds for every witness pair before constructing
+            // any. Each witness chord contains its route's selected edge and
+            // stays within single-precision interpolation rounding of the
+            // vertices it travels. Runs that stay farther apart than that
+            // envelope, or whose selected edges diverge beyond it, share no
+            // represented line under any witness or anchor substitution.
+            var oldPoints = ReadRoute(old);
+            var currentPoints = ReadRoute(current);
+            var oldEnvelope = new ArrivalRunEnvelope(oldPoints, oldEnd);
+            var currentEnvelope = new ArrivalRunEnvelope(currentPoints, currentEnd);
+            if (ArrivalRunEnvelope.Disjoint(oldEnvelope, currentEnvelope)) return false;
+
+            // An earlier edge can revisit an arrival interval only where the
+            // same route's later travel projects positively into that edge,
+            // and it can share a qualified chord only if its own run is not
+            // disjoint from an arrival run. These facts belong to the routes,
+            // not to a witness. With no such edge on either route no pair can
+            // find an earlier overlap, so the first shared pair decides.
+            var oldRevisits = new EarlierRevisits(oldPoints, oldEnd, sample.Anchor, oldEnvelope, currentEnvelope);
+            var currentRevisits = new EarlierRevisits(currentPoints, currentEnd, centre, oldEnvelope, currentEnvelope);
+            var revisitPossible = oldRevisits.Any || currentRevisits.Any;
+
+            // A common prefix and an anchor substitution both start from a
+            // waypoint that both routes list exactly. Without one, an earlier
+            // overlap decides; with some, only pairs through them can still
+            // establish a prefix once an overlap is known.
+            var sharedWaypoints = new HashSet<(float X, float Y, float Z)>();
+            if (revisitPossible)
+            {
+                var oldWaypoints = new HashSet<(float X, float Y, float Z)>();
+                for (var i = 0; i <= oldEnd; i++) oldWaypoints.Add(WaypointKey(oldPoints[i]));
+                for (var i = 0; i <= currentEnd; i++)
+                    if (oldWaypoints.Contains(WaypointKey(currentPoints[i]))) sharedWaypoints.Add(WaypointKey(currentPoints[i]));
+            }
+            var oldEarlierRuns = new Dictionary<(int Edge, int First), List<(int First, int Witness)>>();
+            var currentEarlierRuns = new Dictionary<(int Edge, int First), List<(int First, int Witness)>>();
+
             // Only the prefixes through the selected arrival centres can
             // identify the observed occurrence. An unused return cannot
             // make a travelled visit ambiguous.
-            var oldRuns = ArrivalChordWitnesses(old, oldEnd);
-            var currentRuns = ArrivalChordWitnesses(current, currentEnd);
-            var oldWitnesses = PrepareArrivalWitnesses(old, oldRuns);
-            var currentWitnesses = PrepareArrivalWitnesses(current, currentRuns);
+            var oldWitnesses = new ArrivalWitnessSequence(old, oldEnd);
+            var currentWitnesses = new ArrivalWitnessSequence(current, currentEnd);
             var oldAnchors = new ArrivalAnchorIndex(old, oldEnd, preserveElevation: false);
             var currentAnchors = new ArrivalAnchorIndex(current, currentEnd, preserveElevation: false);
             var prefixChecks = new HashSet<(int Old, int Current)>();
@@ -921,13 +966,16 @@ namespace KingmakerMountedCombat.Integration
             var currentEnclosing = new Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>>();
             var shared = false;
             var earlierOverlap = false;
-            foreach (var oldRun in oldWitnesses)
-            foreach (var currentRun in currentWitnesses)
+            for (var a = 0; oldWitnesses.TryGet(a, out var oldRun); a++)
+            for (var b = 0; currentWitnesses.TryGet(b, out var currentRun); b++)
             {
+                if (earlierOverlap && !sharedWaypoints.Contains(WaypointKey(oldRun.Start)) &&
+                    !sharedWaypoints.Contains(WaypointKey(currentRun.Start))) continue;
                 if (!MatchArrivalRun(oldAnchors, oldRun, currentAnchors, currentRun,
                     out var oldFirst, out var currentFirst, out var oldChord, out var currentChord) ||
                     !OverlapsForward(oldChord.Start, sample.Anchor, currentChord.Start, centre, oldChord.End - oldChord.Start))
                     continue;
+                if (!revisitPossible) return true;
                 // A common ordered prefix identifies the shared visit.
                 // Unused forward witnesses cannot displace that evidence.
                 if (prefixChecks.Add((oldFirst, currentFirst)) &&
@@ -941,29 +989,254 @@ namespace KingmakerMountedCombat.Integration
                 if (!oldEarlier.TryGetValue((oldFirst, currentFirst), out var oldEdges))
                 {
                     oldEdges = EarlierArrivalEdges(old, oldFirst, oldEnd, sample.Anchor,
-                        current, currentFirst, currentEnd, centre);
+                        current, currentFirst, currentEnd, centre, oldRevisits);
                     oldEarlier.Add((oldFirst, currentFirst), oldEdges);
                 }
                 if (!currentEarlier.TryGetValue((currentFirst, oldFirst), out var currentEdges))
                 {
                     currentEdges = EarlierArrivalEdges(current, currentFirst, currentEnd, centre,
-                        old, oldFirst, oldEnd, sample.Anchor);
+                        old, oldFirst, oldEnd, sample.Anchor, currentRevisits);
                     currentEarlier.Add((currentFirst, oldFirst), currentEdges);
                 }
                 if (oldEdges.Count == 0 && currentEdges.Count == 0) continue;
 
-                earlierOverlap = HasEarlierArrivalOverlap(old, oldFirst, oldEdges, SharesQualifiedChord) ||
-                    HasEarlierArrivalOverlap(current, currentFirst, currentEdges, SharesQualifiedChord);
+                earlierOverlap = HasEarlierArrivalOverlap(old, oldFirst, oldEdges, SharesQualifiedChord, oldEarlierRuns) ||
+                    HasEarlierArrivalOverlap(current, currentFirst, currentEdges, SharesQualifiedChord, currentEarlierRuns);
+                if (earlierOverlap && sharedWaypoints.Count == 0) return false;
 
                 bool SharesQualifiedChord(Vector3 from, Vector3 to) =>
                     SharesRepresentedLine(from, to, oldChord.Start, oldChord.End) ||
                     SharesRepresentedLine(from, to, currentChord.Start, currentChord.End) ||
-                    EnclosingChords(old, oldRuns, oldChord, oldEnclosing).Exists(chord =>
+                    EnclosingChords(old, oldWitnesses.All, oldChord, oldEnclosing).Exists(chord =>
                         SharesRepresentedLine(from, to, chord.Start, chord.End)) ||
-                    EnclosingChords(current, currentRuns, currentChord, currentEnclosing).Exists(chord =>
+                    EnclosingChords(current, currentWitnesses.All, currentChord, currentEnclosing).Exists(chord =>
                         SharesRepresentedLine(from, to, chord.Start, chord.End));
             }
             return shared && !earlierOverlap;
+        }
+
+        // Witnesses of one arrival run, built in their usual order only as
+        // far as a comparison reads them.
+        private sealed class ArrivalWitnessSequence
+        {
+            private readonly IList<Vector3> route;
+            private readonly IEnumerator<(int First, int Witness)> source;
+            private readonly List<(int First, int Witness)> runs = new List<(int First, int Witness)>();
+            private readonly List<(int First, Vector3 Start, Vector3 End)> prepared = new List<(int First, Vector3 Start, Vector3 End)>();
+            private bool complete;
+
+            internal ArrivalWitnessSequence(IList<Vector3> route, int segment)
+            {
+                this.route = route;
+                source = EnumerateArrivalChordWitnesses(route, segment, false, int.MaxValue).GetEnumerator();
+            }
+
+            internal bool TryGet(int index, out (int First, Vector3 Start, Vector3 End) witness)
+            {
+                while (index >= prepared.Count && !complete)
+                {
+                    if (!source.MoveNext())
+                    {
+                        complete = true;
+                        break;
+                    }
+                    var run = source.Current;
+                    runs.Add(run);
+                    prepared.Add((run.First, route[run.First - 1], route[run.Witness]));
+                }
+                witness = index < prepared.Count ? prepared[index] : default((int, Vector3, Vector3));
+                return index < prepared.Count;
+            }
+
+            internal List<(int First, int Witness)> All
+            {
+                get
+                {
+                    TryGet(int.MaxValue, out _);
+                    return runs;
+                }
+            }
+        }
+
+        // Per earlier edge, the last own arrival leg whose projection into
+        // that edge is positive. An edge without one cannot satisfy the
+        // interval test in EarlierVisitCouldMatch for any witness or for
+        // either route's intervals, so EarlierArrivalEdges need not visit it.
+        // An edge whose run cannot share a qualified chord is recorded as
+        // having none: it could enter EarlierArrivalEdges but never make
+        // HasEarlierArrivalOverlap true.
+        private sealed class EarlierRevisits
+        {
+            private readonly int[] lastLeg;
+            internal readonly bool Any;
+
+            internal EarlierRevisits(Vector3[] points, int last, Vector3 stop, ArrivalRunEnvelope old, ArrivalRunEnvelope current)
+            {
+                lastLeg = new int[Math.Max(last, 1)];
+                for (var i = 1; i < last; i++)
+                    for (var k = last; k > i; k--)
+                        if (OwnLegProjectsInto(points[i - 1], points[i], points[k - 1], k == last ? stop : points[k]))
+                        {
+                            // The edge and its earlier witnesses form its own
+                            // arrival run. Disjoint from both arrival runs, it
+                            // shares no represented line with a qualified chord.
+                            var earlier = new ArrivalRunEnvelope(points, i);
+                            if (ArrivalRunEnvelope.Disjoint(earlier, old) && ArrivalRunEnvelope.Disjoint(earlier, current)) break;
+                            lastLeg[i] = k;
+                            Any = true;
+                            break;
+                        }
+            }
+
+            internal bool MayRevisit(int edge, int first) => lastLeg[edge] >= first;
+        }
+
+        // The selected-leg factor of EarlierVisitCouldMatch, computed with
+        // the same projection. Its positive overlap with [0, 1] is necessary
+        // for that test to pass.
+        private static bool OwnLegProjectsInto(Vector3 from, Vector3 to, Vector3 selectedStart, Vector3 selectedStop)
+        {
+            double x = (double)to.x - from.x, z = (double)to.z - from.z;
+            var lengthSquared = x * x + z * z;
+            if (!(lengthSquared > 0d)) return false;
+            var c = ProjectOnEdge(selectedStart, from, x, z, lengthSquared);
+            var d = ProjectOnEdge(selectedStop, from, x, z, lengthSquared);
+            return Math.Min(1d, d) > Math.Max(0d, c);
+        }
+
+        private static double ProjectOnEdge(Vector3 point, Vector3 from, double x, double z, double lengthSquared) =>
+            (((double)point.x - from.x) * x + ((double)point.z - from.z) * z) / lengthSquared;
+
+        // The planar region that every witness chord of one arrival run can
+        // occupy. Every witness starts no earlier than the backward run of
+        // edges that are not opposed to the selected edge, and ends no later
+        // than the forward run that ArrivalChordWitnesses follows.
+        private sealed class ArrivalRunEnvelope
+        {
+            private readonly Vector3[] points;
+            private readonly double selectedX, selectedZ, selectedLength, shortestEdge, largestCoordinate;
+
+            internal ArrivalRunEnvelope(Vector3[] route, int segment)
+            {
+                var from = route[segment - 1];
+                var to = route[segment];
+                selectedX = (double)to.x - from.x;
+                selectedZ = (double)to.z - from.z;
+                selectedLength = Math.Sqrt(selectedX * selectedX + selectedZ * selectedZ);
+                var direction = to - from;
+                var last = segment;
+                for (var i = segment + 1; i < route.Length; i++)
+                {
+                    if (SameWaypoint(route[i], route[i - 1]))
+                    {
+                        last = i;
+                        continue;
+                    }
+                    if (!CoDirected(route[i] - route[i - 1], direction, false)) break;
+                    last = i;
+                }
+                // A witness edge advances along its chord, and that chord
+                // contains the selected edge within rounding. Disjoint uses
+                // this envelope only when that angle is below 12 degrees, so
+                // such an edge is opposed to the selected edge by less than
+                // 30 degrees past perpendicular, which this walk admits.
+                var first = segment - 1;
+                var previous = from;
+                while (first > 0)
+                {
+                    var earlier = route[first - 1];
+                    double x = (double)previous.x - earlier.x, z = (double)previous.z - earlier.z;
+                    if ((x != 0d || z != 0d) && x * selectedX + z * selectedZ <= -0.5d * Math.Sqrt(x * x + z * z) * selectedLength) break;
+                    first--;
+                    previous = earlier;
+                }
+                points = new Vector3[last - first + 1];
+                shortestEdge = double.PositiveInfinity;
+                // Any witness endpoint bounds its own rounding by this route's
+                // largest planar coordinate.
+                for (var i = 0; i < route.Length; i++)
+                {
+                    var point = i >= first && i <= last ? (points[i - first] = route[i]) : route[i];
+                    largestCoordinate = Math.Max(largestCoordinate, Math.Max(Math.Abs((double)point.x), Math.Abs((double)point.z)));
+                }
+                for (var i = first; i <= last; i++)
+                {
+                    var point = points[i - first];
+                    if (i == first) continue;
+                    var before = points[i - first - 1];
+                    double ex = (double)point.x - before.x, ez = (double)point.z - before.z;
+                    if (ex != 0d || ez != 0d) shortestEdge = Math.Min(shortestEdge, Math.Sqrt(ex * ex + ez * ez));
+                }
+            }
+
+            internal static bool Disjoint(ArrivalRunEnvelope left, ArrivalRunEnvelope right)
+            {
+                // Unity's Lerp rounds each axis within 2^-20 of the larger
+                // endpoint coordinate, so a represented point lies within
+                // 2^-19 of its chord in the plane. Short edges would let the
+                // double-precision collinearity test drift by comparison.
+                var envelope = Math.Max(left.largestCoordinate, right.largestCoordinate) / 524288d;
+                if (!(envelope > 0d) || !(left.shortestEdge >= 16d * envelope) || !(right.shortestEdge >= 16d * envelope) ||
+                    !(left.selectedLength >= 16d * envelope) || !(right.selectedLength >= 16d * envelope)) return false;
+
+                // A witness chord and a selected edge differ by at most
+                // asin(2e/|edge|). Two chords that share a represented line
+                // differ by at most asin(2e/|chord|). Each angle is at most
+                // pi/2 times its sine bound.
+                var shorter = Math.Min(left.selectedLength, right.selectedLength);
+                var angle = 4d * envelope * (1d / left.selectedLength + 1d / right.selectedLength + 2d / shorter) + 1d / 262144d;
+                var scale = left.selectedLength * right.selectedLength;
+                var cosine = (left.selectedX * right.selectedX + left.selectedZ * right.selectedZ) / scale;
+                var sine = Math.Abs(left.selectedX * right.selectedZ - left.selectedZ * right.selectedX) / scale;
+                if (angle < 1d && (cosine <= 0d || sine > angle)) return true;
+
+                // A shared pair puts a point of one chord within e of the
+                // other. Each chord lies within e of its own travelled run.
+                var separation = 4d * envelope;
+                for (var i = 0; i < left.points.Length; i++)
+                for (var j = 0; j < right.points.Length; j++)
+                {
+                    var p = left.points[i];
+                    var p2 = left.points[i + 1 < left.points.Length ? i + 1 : i];
+                    var q = right.points[j];
+                    var q2 = right.points[j + 1 < right.points.Length ? j + 1 : j];
+                    if (PlanarSegmentDistance(p, p2, q, q2) <= separation) return false;
+                }
+                return true;
+            }
+        }
+
+        // SameWaypoint equality as a hash key: negative zero hashes as zero.
+        private static (float X, float Y, float Z) WaypointKey(Vector3 point) => (point.x + 0f, point.y + 0f, point.z + 0f);
+
+        private static Vector3[] ReadRoute(IList<Vector3> route)
+        {
+            var points = new Vector3[route.Count];
+            for (var i = 0; i < points.Length; i++) points[i] = route[i];
+            return points;
+        }
+
+        private static double PlanarSegmentDistance(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            double Orientation(Vector3 o, Vector3 p, Vector3 q) =>
+                ((double)p.x - o.x) * ((double)q.z - o.z) - ((double)p.z - o.z) * ((double)q.x - o.x);
+            var abC = Orientation(a, b, c);
+            var abD = Orientation(a, b, d);
+            var cdA = Orientation(c, d, a);
+            var cdB = Orientation(c, d, b);
+            if ((abC > 0d && abD < 0d || abC < 0d && abD > 0d) && (cdA > 0d && cdB < 0d || cdA < 0d && cdB > 0d)) return 0d;
+            return Math.Min(Math.Min(PointSegmentDistance(a, c, d), PointSegmentDistance(b, c, d)),
+                Math.Min(PointSegmentDistance(c, a, b), PointSegmentDistance(d, a, b)));
+        }
+
+        private static double PointSegmentDistance(Vector3 point, Vector3 from, Vector3 to)
+        {
+            double x = (double)to.x - from.x, z = (double)to.z - from.z;
+            double px = (double)point.x - from.x, pz = (double)point.z - from.z;
+            var lengthSquared = x * x + z * z;
+            var t = lengthSquared > 0d ? Math.Max(0d, Math.Min(1d, (px * x + pz * z) / lengthSquared)) : 0d;
+            double dx = px - x * t, dz = pz - z * t;
+            return Math.Sqrt(dx * dx + dz * dz);
         }
 
         // In a single forward traversal on the common chord's major axis,
@@ -1244,11 +1517,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static List<int> EarlierArrivalEdges(IList<Vector3> travelled, int first, int last, Vector3 selectedStop,
-            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop)
+            IList<Vector3> other, int otherFirst, int otherLast, Vector3 otherStop, EarlierRevisits revisits)
         {
             var edges = new List<int>();
             for (var i = 1; i < first; i++)
-                if (CouldMatch(i)) edges.Add(i);
+                if (revisits.MayRevisit(i, first) && CouldMatch(i)) edges.Add(i);
             return edges;
 
             bool CouldMatch(int i)
@@ -1271,12 +1544,18 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static bool HasEarlierArrivalOverlap(IList<Vector3> travelled, int first, List<int> edges,
-            Func<Vector3, Vector3, bool> sharesQualifiedChord)
+            Func<Vector3, Vector3, bool> sharesQualifiedChord, Dictionary<(int Edge, int First), List<(int First, int Witness)>> earlierRuns)
         {
             foreach (var edge in edges)
-                if (sharesQualifiedChord(travelled[edge - 1], travelled[edge]) ||
-                    ArrivalChordWitnesses(travelled, edge, lastWitness: first - 1).Exists(run =>
-                        sharesQualifiedChord(travelled[run.First - 1], travelled[run.Witness]))) return true;
+            {
+                if (sharesQualifiedChord(travelled[edge - 1], travelled[edge])) return true;
+                if (!earlierRuns.TryGetValue((edge, first), out var runs))
+                {
+                    runs = ArrivalChordWitnesses(travelled, edge, lastWitness: first - 1);
+                    earlierRuns.Add((edge, first), runs);
+                }
+                if (runs.Exists(run => sharesQualifiedChord(travelled[run.First - 1], travelled[run.Witness]))) return true;
+            }
             return false;
         }
 
@@ -1298,7 +1577,7 @@ namespace KingmakerMountedCombat.Integration
             double x = (double)to.x - from.x, z = (double)to.z - from.z;
             var lengthSquared = x * x + z * z;
             if (!(lengthSquared > 0d)) return false;
-            double Project(Vector3 point) => (((double)point.x - from.x) * x + ((double)point.z - from.z) * z) / lengthSquared;
+            double Project(Vector3 point) => ProjectOnEdge(point, from, x, z, lengthSquared);
             var a = Project(start);
             var b = Project(stop);
             var c = Project(selectedStart);
@@ -1325,31 +1604,46 @@ namespace KingmakerMountedCombat.Integration
         // A connected forward chord can witness its representation without
         // moving the selected stop or adding an untravelled arrival visit.
         private static List<(int First, int Witness)> ArrivalChordWitnesses(IList<Vector3> route, int segment,
-            bool preserveElevation = false, int lastWitness = int.MaxValue)
+            bool preserveElevation = false, int lastWitness = int.MaxValue) =>
+            new List<(int First, int Witness)>(EnumerateArrivalChordWitnesses(route, segment, preserveElevation, lastWitness));
+
+        // The same witnesses in the same order, produced on demand. A
+        // comparison that is decided by its first witnesses does not build
+        // the rest.
+        private static IEnumerable<(int First, int Witness)> EnumerateArrivalChordWitnesses(IList<Vector3> route, int segment,
+            bool preserveElevation, int lastWitness)
         {
-            var witnesses = new List<(int First, int Witness)>();
-            AddWitnessesEndingAt(segment);
+            foreach (var witness in WitnessesEndingAt(route, segment, segment, preserveElevation)) yield return witness;
             var direction = route[segment] - route[segment - 1];
             for (var i = segment + 1; i < route.Count && i <= lastWitness; i++)
             {
                 if (SameWaypoint(route[i], route[i - 1])) continue;
-                var edge = route[i] - route[i - 1];
-                if (!((double)edge.x * direction.x + (double)edge.z * direction.z > 0d)) break;
-                AddWitnessesEndingAt(i);
+                if (!CoDirected(route[i] - route[i - 1], direction, preserveElevation)) break;
+                foreach (var witness in WitnessesEndingAt(route, segment, i, preserveElevation)) yield return witness;
             }
-            return witnesses;
+        }
 
-            void AddWitnessesEndingAt(int end)
+        private static IEnumerable<(int First, int Witness)> WitnessesEndingAt(IList<Vector3> route, int segment, int end,
+            bool preserveElevation)
+        {
+            var first = DirectedRunFirst(route, end, preserveElevation);
+            for (var i = first; i <= segment; i++)
             {
-                var first = DirectedRunFirst(route, end, preserveElevation);
-                for (var i = first; i <= segment; i++)
-                {
-                    // A shorter listed chord may have its own representable
-                    // parameters even when a longer chord also follows the run.
-                    if (i == first || FollowsChord(route, i - 1, end, route[i - 1], route[end], preserveElevation))
-                        witnesses.Add((i, end));
-                }
+                // A shorter listed chord may have its own representable
+                // parameters even when a longer chord also follows the run.
+                if (i == first || FollowsChord(route, i - 1, end, route[i - 1], route[end], preserveElevation))
+                    yield return (i, end);
             }
+        }
+
+        // Planar progress decides direction. In a 3D run an edge that keeps
+        // its X/Z and changes only height still advances along a rising or
+        // falling chord. FollowsChord verifies every such vertex in 3D.
+        private static bool CoDirected(Vector3 edge, Vector3 direction, bool preserveElevation)
+        {
+            var planar = (double)edge.x * direction.x + (double)edge.z * direction.z;
+            if (planar > 0d) return true;
+            return preserveElevation && edge.x == 0f && edge.z == 0f && planar + (double)edge.y * direction.y > 0d;
         }
 
         // Compare the ordered run against one chord. Adjacent rounded
@@ -1365,7 +1659,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var edge = route[earliest] - route[earliest - 1];
                 if (!SameWaypoint(route[earliest], route[earliest - 1]) &&
-                    !((double)edge.x * direction.x + (double)edge.z * direction.z > 0d)) break;
+                    !CoDirected(edge, direction, preserveElevation)) break;
                 earliest--;
             }
             for (var i = earliest; i < last - 1; i++)
@@ -1384,7 +1678,19 @@ namespace KingmakerMountedCombat.Integration
         {
             double x = (double)end.x - start.x, z = (double)end.z - start.z;
             return ((double)point.x - start.x) * z == ((double)point.z - start.z) * x ||
-                IsRepresentedInterpolation(point, start, end);
+                WithinInterpolationEnvelope(point, start, end) && IsRepresentedInterpolation(point, start, end);
+        }
+
+        // Unity's Lerp computes each axis as start + (end - start) * t in
+        // single precision, with t at most one unit past 1. Each rounding is
+        // within 2^-24 of its operand, so every represented point lies within
+        // 2^-19 of the larger endpoint coordinate of the chord in the plane.
+        // A farther point cannot pass the parameter search.
+        private static bool WithinInterpolationEnvelope(Vector3 point, Vector3 start, Vector3 end)
+        {
+            var largest = Math.Max(Math.Max(Math.Abs((double)start.x), Math.Abs((double)start.z)),
+                Math.Max(Math.Abs((double)end.x), Math.Abs((double)end.z)));
+            return PointSegmentDistance(point, start, end) <= largest / 524288d + 1e-30d;
         }
 
         private static bool OverlapsForward(Vector3 start, Vector3 end, Vector3 from, Vector3 to, Vector3 direction)

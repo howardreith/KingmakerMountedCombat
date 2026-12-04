@@ -11974,6 +11974,7 @@ namespace Harness
                 "replacement tail reached corner rounded suffix fresh chord closed",
                 "replacement tail reached corner rounded suffix fresh chord from interior open",
                 "replacement tail reached corner rounded suffix fresh chord from interior closed",
+                "replacement tail reached corner raised plateau open", "replacement tail reached corner raised plateau closed",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
                 var coincidentSource = mode == "coincident native terminal plane";
@@ -12017,7 +12018,16 @@ namespace Harness
                 var reachedListedSubdivision = reachedRoundedInterior && mode.Contains("listed R");
                 var reachedBracketed = reachedRoundedInterior && mode.Contains("bracketed");
                 var freshChord = reachedRounded && mode.Contains("fresh chord");
-                var translate = listedStop || obliqueStop || reachedRounded ? 1f : 0f;
+                // R63-F2: the original 3D route O-A-P-E-T rises from A. The
+                // last retry starts at R = Lerp(A, E, 2^-23), which keeps A's
+                // X/Z and is 2^-26 higher, and lists [R, P, E, T].
+                var raisedPlateau = reachedCorner && mode.Contains("raised plateau");
+                var plateauP = new Vector3(1.125f, 0.0625f, 0f);
+                var plateauE = new Vector3(1.25f, 0.125f, 0f);
+                var plateauTail = new Vector3(1.6f, 0.125f, 0f);
+                // The fresh-chord primary stop, moved with the windows to P.
+                const float plateauShift = 0.148125f - 0.125f;
+                var translate = listedStop || obliqueStop || reachedRounded || raisedPlateau ? 1f : 0f;
                 var listedCorner = new Vector3(translate, 0f, 0f);
                 var reachedPoint = new Vector3(translate + (reachedInner || reachedInside ? 0.0002f : 0f),
                     0f, reachedBend ? -0.0002f : 0f);
@@ -12068,14 +12078,22 @@ namespace Harness
                 var prior = PriorSelectionAndHold(c);
                 w.Target.Position = new Vector3(1.16f + translate, 0f, 0f);
                 var agent = horse.View.AgentASP;
+                // The raised plateau's O lies 0.00125 before A, so the
+                // walk's first bisection on A-P is exactly t = 0.975.
                 if (reachedCorner)
-                    horse.Position = w.Rider.Position = new Vector3(translate - (reachedBend ? 0.0002f : 0f), 0f, -0.0002f);
+                    horse.Position = w.Rider.Position = new Vector3(translate - (reachedBend ? 0.0002f : 0f), 0f,
+                        raisedPlateau ? -0.00125f : -0.0002f);
                 var listed = new Vector3(bentSource ? 0.149f : plane ? 0.149999f : 0f, lower ? 4f : 0f, bentSource ? -0.4f : 0f);
                 if (laterPlane) listed.x = 0.1497f;
                 if (coincidentSource) listed = Vector3.zero;
                 if (collapsedSource || naturalCrossing) listed.z = -0.4f;
                 var end = new Vector3(translate + (nativeEnd ? 0.15f : nearSourceFinal ? 0.1506f : plane ? 1.4f :
                     twoLower || closeFarLower ? 0.84f : lower ? 0.18f : 0.4f), listed.y, 0f);
+                if (raisedPlateau)
+                {
+                    end = plateauE;
+                    reachedPoint = Vector3.Lerp(listedCorner, plateauE, 1f / 8388608f);
+                }
                 if (reachedRounded)
                 {
                     end = new Vector3(1.25f, 0f, 0.125f);
@@ -12098,6 +12116,17 @@ namespace Harness
                 LineOfSightGeometry.Instance.Blocked = (eye, target) =>
                 {
                     if (lower && sampleNow) eyes.Add(eye.x.ToString("R") + "/" + eye.y.ToString("R") + "/" + eye.z.ToString("R"));
+                    if (raisedPlateau)
+                    {
+                        // The fresh-chord windows. The opening edge lies just
+                        // below the walk's first bisection point on A-P, so the
+                        // smallest disc's opening centre is P itself.
+                        var low = plateauP.x - 0.003125f - 0.00000015f;
+                        if (switchedQuery && heldFlankTicks == 1) return eye.x < low - 0.008f || eye.x >= low;
+                        return eye.x < (switchedQuery ? low - 0.0002f : low) ||
+                            heldFlankTicks == 1 && !switchedQuery && eye.x > low + 0.012f ||
+                            heldFlankTicks > 1 && mode.EndsWith("closed");
+                    }
                     if (reachedRounded)
                     {
                         var distance = ((eye.x - translate) * 2f + eye.z) / (float)Math.Sqrt(5d);
@@ -12170,6 +12199,13 @@ namespace Harness
                             var source = new List<Vector3> { from };
                             if (reachedBend) source.Add(reachedPoint);
                             source.Add(listedCorner);
+                            if (raisedPlateau)
+                            {
+                                source.Add(plateauP);
+                                source.Add(plateauE);
+                                source.Add(plateauTail);
+                                return source;
+                            }
                             if (freshChord)
                             {
                                 source.Add(new Vector3(1.13248718f, 0f, 0.0662436f));
@@ -12190,6 +12226,7 @@ namespace Harness
                             return source;
                         }
                         if (!switchedQuery || sameCount) return new List<Vector3> { from, end, tail };
+                        if (raisedPlateau) return new List<Vector3> { from, plateauP, plateauE, plateauTail };
                         if (duplicateStart) return new List<Vector3> { from, from, end, tail };
                         if (earlyTail) return new List<Vector3> { from, new Vector3(0.20f, 0f, 0f), end, tail };
                         if (reachedOffset || reachedRepeated || reachedRaised)
@@ -12442,7 +12479,8 @@ namespace Harness
                         Kingmaker.Utility.GeometryUtils.MechanicsDistance(reachedPoint, roundedSubdivision) +
                             Kingmaker.Utility.GeometryUtils.MechanicsDistance(roundedSubdivision, queuedPoint)
                         : obliqueStop ? 0.148125157f : queuedEndpoint - reachedPoint.x + (reachedBend ? 0.0002f : 0f);
-                    var expectedPrimary = translate + (reachedRounded ? 0.195f * 2f / (float)Math.Sqrt(5d) : 0.195f);
+                    var expectedPrimary = translate + (reachedRounded ? 0.195f * 2f / (float)Math.Sqrt(5d) :
+                        raisedPlateau ? 0.195f - plateauShift : 0.195f);
                     var requirements = queuedTarget || tailOnly
                         ? r.PendingOk && priorIntactThroughout && heldTick >= 1 && installations.Count >= 1 &&
                             Math.Abs(ParseFloat(installations[0].Split(' ').Last().Split('/')[0]) - expectedPrimary) < 0.0002f &&
@@ -12456,11 +12494,15 @@ namespace Harness
                                 // On this source, the retained planned arc rounds just after
                                 // the listed P onto P–V. Reissue the observed world endpoint.
                                 (!freshChord || queuedPoint.Equals(new Vector3(1.13248718f, 0f, 0.0662436038f))) &&
+                                (!raisedPlateau || queuedPoint.Equals(plateauP) && reachedPoint.x == listedCorner.x &&
+                                    reachedPoint.z == listedCorner.z && reachedPoint.y == 1f / 67108864f) &&
                                 (reachedRounded ? Math.Abs(queuedArc - 0.14832519f) < 0.000001f :
+                                    raisedPlateau ? Math.Abs(queuedArc - 0.12625f) < 0.000001f :
                                     Math.Abs(queuedEndpoint - (translate + 0.148125f)) < 0.000001f && queuedArc > queuedEndpoint - translate) &&
                                 (reachedRepeated ? deliveredRetryEnd != queuedEndpoint :
                                     deliveredRetryArc == freshReachedArc && deliveredRetryPoint.Equals(queuedPoint) &&
-                                    (!(reachedBend || reachedRounded) || calculated.Selected == 2))) &&
+                                    (!(reachedBend || reachedRounded) || calculated.Selected == 2) &&
+                                    (!raisedPlateau || calculated.Selected == 1))) &&
                             (!strictCeiling || queryOrigins.Last().x == originShift &&
                                 (underCeiling ? deliveredRetryEnd != 0.148125f :
                                     scalarProjection > freshGrant && deliveredRetryCost == freshGrant &&
@@ -12471,12 +12513,12 @@ namespace Harness
                                     UnitAttack.NativeAttackRules == 0 && UnitAttack.StandardSpends == 0 &&
                                     (!queuedTarget || queuedWithPrior && replacementQueries >= 3 && replacementQueries <= 6) &&
                                     (!(earlyTail || lastRetry) || queuedWithPrior && installations.Count >= 2 &&
-                                        (underCeiling || reachedRepeated || reachedRounded ||
+                                        (underCeiling || reachedRepeated || reachedRounded || raisedPlateau ||
                                             Math.Abs(ParseFloat(installations[1].Split(' ').Last().Split('/')[0]) - (translate + 0.148125f)) < 0.001f))
                                 : queuedWithPrior && replacementQueries <= 6 && installations.Count == (directDetour ? 3 : 2) &&
                                     (!directDetour || installations[1].EndsWith("/0.4") && executedTicks.Count >= 2 &&
                                         executedTicks.Take(2).All(tick => tick.Contains("first-tick-deferred"))) &&
-                                    (!tailOnly || reachedRounded ||
+                                    (!tailOnly || reachedRounded || raisedPlateau ||
                                         Math.Abs(ParseFloat(installations[1].Split(' ').Last().Split('/')[0]) - (translate + 0.148125f)) < 0.001f) &&
                                     r.Order.StruckTargets.SequenceEqual(new[] { w.Target }) &&
                                     after.MountMove > (strictCeiling ? priorMoveSpend : before.MountMove) &&
@@ -12534,6 +12576,7 @@ namespace Harness
                         listedStop || obliqueStop ? "R54-F1 exact directed visit last redelivery " :
                         reachedOffset || reachedRepeated ? "R53-F1 exact reached occurrence last redelivery " :
                         freshChord ? "R61-F2 fresh chord last redelivery " :
+                        raisedPlateau ? "R63-F2 raised plateau last redelivery " :
                         reachedCorner ? "R52-F1 reached waypoint last redelivery " :
                         roundedOrigin ? "R50-F1 exact rounded last redelivery " : shiftedStart ? "R50-F1 shifted last redelivery " :
                         duplicateStart ? "R49-F2 duplicate source start " :
@@ -12560,7 +12603,7 @@ namespace Harness
                             ", delivered cost=" + deliveredRetryCost.ToString("R") : "") +
                         (reachedCorner ? ", selected and delivered occurrence=" + queuedSource + "/" + deliveredSource +
                             ", queued arc/end=" + queuedArc.ToString("R") + "/" + queuedEndpoint.ToString("R") : "") +
-                        (reachedRaised || reachedRounded ? ", queued X/Y/Z=" + queuedPoint.x.ToString("R") + "/" + queuedPoint.y.ToString("R") +
+                        (reachedRaised || reachedRounded || raisedPlateau ? ", queued X/Y/Z=" + queuedPoint.x.ToString("R") + "/" + queuedPoint.y.ToString("R") +
                             "/" + queuedPoint.z.ToString("R") + ", delivered X/Y/Z=" + deliveredRetryPoint.x.ToString("R") + "/" +
                             deliveredRetryPoint.y.ToString("R") + "/" + deliveredRetryPoint.z.ToString("R") +
                             ", fixture fresh arc=" + freshReachedArc.ToString("R") + ", deciding waypoint=" + calculated.Selected : "") +
@@ -13577,7 +13620,10 @@ namespace Harness
                 "arrival subdivided forward right angle covered", "arrival subdivided forward right angle clear",
                 "arrival subdivided forward diagonal right angle covered", "arrival subdivided forward diagonal right angle clear",
                 "arrival chord length tie covered", "arrival chord length tie clear",
-                "arrival chord length tie reversed covered", "arrival chord length tie reversed clear" })
+                "arrival chord length tie reversed covered", "arrival chord length tie reversed clear",
+                "arrival subdivided parallel in radius covered", "arrival subdivided parallel in radius clear",
+                "arrival subdivided shared two bends covered", "arrival subdivided shared two bends clear",
+                "arrival subdivided shared earlier revisit covered", "arrival subdivided shared earlier revisit clear" })
             {
                 var rounded = mode == "rounded covered" || mode == "rounded clear";
                 var returning = mode == "second visit covered";
@@ -13613,6 +13659,15 @@ namespace Harness
                 var rightAngle = forwardSubdivided && mode.Contains("right angle");
                 var diagonal = rightAngle && mode.Contains("diagonal");
                 var forwardBent = forwardSubdivided && (rightAngle || mode.Contains("bent"));
+                // R63-F1: an independent parallel route whose disc still
+                // contains the covered sample, and a shared route entered
+                // after two bends that defeat the earlier fast proofs.
+                var parallelOffset = forwardSubdivided && mode.Contains("parallel in radius");
+                var twoBends = forwardSubdivided && mode.Contains("two bends");
+                // The general comparison: each route first travels part of
+                // the same line, leaves it and returns. That earlier visit
+                // overlaps the selected run, so no common occurrence exists.
+                var earlierRevisit = forwardSubdivided && mode.Contains("earlier revisit");
                 var plateauReturn = mode.StartsWith("arrival projected plateau");
                 var shortenedStopGap = 0.005f;
                 var finalRounded = mode.StartsWith("rounded final run") || truncatedWitness;
@@ -13723,10 +13778,21 @@ namespace Harness
                 }
                 if (forwardSubdivided)
                 {
-                    var slopeFactor = diagonal ? 0.5f : 0f;
+                    var slopeFactor = diagonal || parallelOffset ? 0.5f : 0f;
+                    var parallelShift = parallelOffset ? 1f / 1024f : 0f;
                     longSource = Enumerable.Range(0, 65).Select(i => new Vector3(i / 4f, 0f, i / 4f * slopeFactor)).ToList();
                     shortSource = Enumerable.Range(0, 65).Select(i => new Vector3(i / 4f + 1f / 128f, 0f,
-                        (i / 4f + 1f / 128f) * slopeFactor)).ToList();
+                        (i / 4f + 1f / 128f) * slopeFactor + parallelShift)).ToList();
+                    if (twoBends)
+                        foreach (var (entryRoute, offset) in new[] { (longSource, 0f), (shortSource, 1f / 128f) })
+                        {
+                            entryRoute.Insert(0, new Vector3(-0.5f + offset, 0f, -0.375f));
+                            entryRoute.Insert(0, new Vector3(-0.5f + offset, 0f, -0.625f));
+                        }
+                    if (earlierRevisit)
+                        foreach (var (entryRoute, offset) in new[] { (longSource, 0f), (shortSource, 1f / 128f) })
+                            entryRoute.InsertRange(0, new[] { new Vector3(2f + offset, 0f, 0f), new Vector3(4f + offset, 0f, 0f),
+                                new Vector3(4f + offset, 0f, 1f), new Vector3(offset, 0f, 1f) });
                     if (forwardBent)
                     {
                         var entryX = diagonal ? 0.125f : rightAngle ? 0f : -0.5f;
@@ -13768,7 +13834,26 @@ namespace Harness
                 }
                 if (forwardSubdivided)
                 {
-                    if (diagonal)
+                    if (parallelOffset)
+                    {
+                        longArc = SourceLength(longSource.GetRange(0, 33));
+                        shortArc = SourceLength(shortSource.GetRange(0, 32)) +
+                            Kingmaker.Utility.GeometryUtils.MechanicsDistance(shortSource[31],
+                                new Vector3(7.984375f, 0f, 3.9921875f + 1f / 1024f));
+                    }
+                    else if (earlierRevisit)
+                    {
+                        longArc = SourceLength(longSource.GetRange(0, 37));
+                        shortArc = SourceLength(shortSource.GetRange(0, 36)) +
+                            Kingmaker.Utility.GeometryUtils.MechanicsDistance(shortSource[35], new Vector3(7.984375f, 0f, 0f));
+                    }
+                    else if (twoBends)
+                    {
+                        longArc = SourceLength(longSource.GetRange(0, 35));
+                        shortArc = SourceLength(shortSource.GetRange(0, 34)) +
+                            Kingmaker.Utility.GeometryUtils.MechanicsDistance(shortSource[33], new Vector3(7.984375f, 0f, 0f));
+                    }
+                    else if (diagonal)
                     {
                         longArc = SourceLength(longSource.GetRange(0, 34));
                         shortArc = SourceLength(shortSource.GetRange(0, 33)) +
@@ -13808,14 +13893,15 @@ namespace Harness
                     var required = largerProof.FailedArrivalSample.HasValue
                         ? new[] { largerProof.FailedArrivalSample.Value } : null;
                     Vector3.InterpolationEvaluations = 0;
-                    var countInterpolations = distinctChord || shiftedB;
+                    var countInterpolations = distinctChord || shiftedB || parallelOffset || twoBends || earlierRevisit;
                     Vector3.CountInterpolations = countInterpolations;
                     reads.Enabled = forwardSubdivided;
                     PairedAttackClickProbe.Result shorterProof;
                     try { shorterProof = CheckRoute(shortRoute, smallGeometry, shortArc, 0.025f, required); }
                     catch (ArrivalReadBudgetExceeded)
                     {
-                        Check(false, "R61-F1 bounded subdivided correspondence " + mode + ", reached " + reads.Value +
+                        Check(false, (parallelOffset || twoBends || earlierRevisit ? "R63-F1 bounded witness correspondence " :
+                            "R61-F1 bounded subdivided correspondence ") + mode + ", reached " + reads.Value +
                             " source vertex reads before smaller verdict, larger verdict=" + largerProof.RouteProven +
                             ", larger eye checks=" + longChecks + ", smaller eye checks before limit=" + count);
                         continue;
@@ -13826,7 +13912,7 @@ namespace Harness
                     var applicable = covered && !returning && !thirdVisit && !shortEarlier && !elevationBend &&
                         !overlapsEarlier && !bothRaised && !independentListed && !mixedReturn && !plateauReturn;
                     var expectedOccurrences = forwardSubdivided ?
-                        longEnds.Last() == (forwardBent ? 33 : 32) && shortEnds.Last() == longEnds.Last() :
+                        longEnds.Last() == (earlierRevisit ? 36 : twoBends ? 34 : forwardBent ? 33 : 32) && shortEnds.Last() == longEnds.Last() :
                         tieLength ? longEnds.Last() == 2 && shortEnds.Last() == 2 :
                         plateauReturn ? longEnds.Last() == 3 && shortEnds.Last() == 1 :
                         mixed ? longEnds.Last() == (mixedReturn ? 6 : 2) && shortEnds.Last() == (mixedReturn ? 3 : 2) :
@@ -13842,13 +13928,19 @@ namespace Harness
                         thirdVisit ? longEnds.Last() == 2 && shortEnds.Last() == 9 :
                         sharedReturn ? longEnds.Last() == 5 && shortEnds.Last() == 5 :
                         !straight || longEnds.Last() == 3 && shortEnds.Last() == 2;
+                    // The independent parallel route keeps its own proof and
+                    // inherits no eye check. Shared routes recheck the eye.
+                    var inherits = covered && !parallelOffset && !earlierRevisit;
                     if (forwardSubdivided)
                         Check(expectedOccurrences && sideInBoth && longChecks == 1 && largerProof.RouteProven != covered &&
-                            shorterProof.RouteProven != covered && count == (covered ? 1 : 0) && reads.Value < ArrivalReadCount.Limit / 4,
-                            "R61-F1 bounded subdivided correspondence " + mode + ", source vertex reads " + reads.Value +
+                            shorterProof.RouteProven != inherits && count == (inherits ? 1 : 0) && reads.Value < ArrivalReadCount.Limit / 4,
+                            (parallelOffset || twoBends || earlierRevisit ? "R63-F1 bounded witness correspondence " : "R61-F1 bounded subdivided correspondence ") +
+                            mode + ", source vertex reads " + reads.Value +
                             ", selected occurrences " + longEnds.Last() + "/" + shortEnds.Last() +
                             ", centres " + V(big) + "/" + V(small) + ", eye checks " + longChecks + "/" + count +
-                            ", ordinary route proof " + largerProof.RouteProven + "/" + shorterProof.RouteProven);
+                            ", ordinary route proof " + largerProof.RouteProven + "/" + shorterProof.RouteProven +
+                            (parallelOffset || twoBends || earlierRevisit ? ", Lerp evaluations " + interpolationCount +
+                                ", side to smaller centre " + Kingmaker.Utility.GeometryUtils.MechanicsDistance(side, small).ToString("R") : ""));
                     else
                     {
                         if (distinctChord && covered)
