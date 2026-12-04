@@ -1475,7 +1475,9 @@ public static class KmcContinuousDriveProbe
                 var observe=Body(Required(relationship,"ObserveContinuousDriveRun",1));
                 var order=Body(Required(relationship,"ObserveOrderDuringContinuousDrive",2));
                 var runPostfix=Body(Required(patchMethods,"UnitCommandRunPostfix",3));
-                var internalPostfix=Body(Required(patchMethods,"InternalRunPostfix",2));
+                // PR-6 integration: PR-2 (review R5-F5) added native's fromQueue to the postfix (UnitCommands, UnitCommand, bool); the
+                // observation counts asserted below are unchanged.
+                var internalPostfix=Body(Required(patchMethods,"InternalRunPostfix",3));
                 return One(validate,"GameMountedRelationshipService","SettleContinuousDrive")<One(validate,"KingmakerMountedPairRuntime","ValidateMountedInvariants") &&
                     Count(Body(Required(relationship,"SettleContinuousDrive",0)),"MountedContinuousDriveOwner","Settle")==1 &&
                     One(dismount,"GameMountedRelationshipService","ReleaseContinuousDrive")<One(dismount,"MountedRelationshipCoordinator","Dismount") &&
