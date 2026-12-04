@@ -3188,3 +3188,62 @@ The matched round-62 baseline produced 988 passing and five
 distinguishing failures; all 993 passed on the correction. The optional
 Lerp-count label now distinguishes measured and unmeasured rows.
 [Round 63 matched connected evidence](PR-2-round63-connected-evidence.md)
+
+## 62. Round 64 route-level arrival proofs and 3D plateau origins
+
+Sight association across two arrival routes is decided first from
+facts that hold for every witness pair. Every witness chord contains
+its route's selected edge, and its travelled vertices lie within
+single-precision Lerp rounding of it. In the plane that rounding is at
+most 2^-19 of the largest coordinate. The run that any witness can
+occupy is bounded backward by edges no more than 30 degrees past
+perpendicular to the selected edge, and forward by the co-directed
+continuation that the witness search itself follows. Two such runs
+cannot share a represented line, through any witness or exact-anchor
+substitution, in two cases. One is selected edges that diverge beyond
+the combined angular envelope. The other is planar distance between
+the runs beyond four envelopes. Very short edges disable both proofs,
+so rounding of the double-precision collinearity test cannot exceed
+the envelope. The independent parallel route is decided this way. No
+eye check is inherited, and the route keeps its own proof.
+
+An earlier edge can enter EarlierArrivalEdges only where the same
+route's later travel projects positively into it. That is the
+selected-leg factor of EarlierVisitCouldMatch, computed with the same
+projection. An edge whose own witness run is disjoint from both
+arrival runs cannot share a qualified chord. Each route records its
+remaining revisit edges once. Without any revisit edge on either
+route, the first shared pair decides the occurrence. The two-bend
+shared route rechecks the retained eye on each route and refuses.
+A common prefix and an anchor substitution both need an exactly shared
+waypoint. Without one, a found earlier overlap decides at once. With
+shared waypoints, only pairs through them are compared after an
+overlap. Witnesses are produced in their usual order only as far as
+they are read. Earlier-run witnesses are cached per edge and first
+index. A point farther than the rounding envelope from a chord skips
+the parameter-bit search. Headings, height, native terminals and
+movement authority are unchanged.
+
+The work before any witness pair is linear in source reads. Beyond
+that, the envelope proofs cost the product of the two runs' edge
+counts, and the revisit table is quadratic in the route's edges. A
+witness product remains only when a revisit edge lies within the
+envelope of an arrival run. Then it ends at the first earlier overlap,
+unless shared waypoints can still supply a prefix. The 64-edge control
+with an actual earlier visit on the same line completes in 2,317
+source reads.
+
+A reached origin can round to a waypoint's X/Z while advancing only in
+height along the original 3D chord. Its directed 3D progress may now
+identify the edge that follows, and a 3D directed run may cross that
+planar-zero edge. The 3D subdivision test still decides membership,
+so a separate floor at the same X/Z is not an anchor. On the last
+redelivery from R = Lerp(A, E, 2^-23), the exact queued P is reissued
+from occurrence 2 to 1 at a fresh planar arc of 0.125 m. With the
+sight open, the deciding tick commits once with the recorded move and
+Standard. Under cover, the prior target and Hold are kept and nothing
+is spent. The height-separated return control is unchanged.
+
+The matched round-63 baseline produced 996 passing and five
+distinguishing failures. All 1,001 passed on the correction.
+[Round 64 matched connected evidence](PR-2-round64-connected-evidence.md)
