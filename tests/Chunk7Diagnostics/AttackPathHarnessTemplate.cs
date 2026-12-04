@@ -1588,6 +1588,21 @@ namespace Harness
     using Kingmaker.UnitLogic.Commands.Base;
     using Kingmaker.Visual.FogOfWar;
     using KingmakerMountedCombat.Integration;
+    using KingmakerMountedCombat.Domain;
+
+    // PR-2 round 66: a direct click-probe call made by the harness, outside the controller's own decisions, is its own
+    // correspondence decision (production callers own theirs).
+    internal static class HarnessDecision
+    {
+        internal static PairedAttackClickProbe.Result Evaluate(UnitEntityData rider, UnitEntityData mount, UnitEntityData target,
+            float budgetMetres, UnityEngine.Vector3? established = null, bool singleAttack = false, bool firstTickOnly = false,
+            PairedAttackClickProbe.Approach establishedChoice = null)
+        {
+            using (MountedCorrespondenceWork.Enter("harness-probe"))
+                return PairedAttackClickProbe.Evaluate(rider, mount, target, budgetMetres, established, singleAttack, firstTickOnly,
+                    establishedChoice);
+        }
+    }
 
     // PR-1 round 4: the controller's lifecycle members (retirement, promotion admission, accepted-work and selection observation,
     // intent cleanup, the planned-strike probe) are spliced from the ACTUAL MountedCombatController source into this facade, whose
@@ -4610,7 +4625,7 @@ namespace Harness
             shortController.unifiedTurn.GrantMetres = 2.75f; // covers the unshifted 2.6 m route, not the shifted 2.9 m one
             var expired = Order(short_, MountedCombatActionKind.RiderMelee, false);
             expired.ValidatedApproachRoute = new List<Vector3> { new Vector3(0f, 0f, 0f), turnPoint, new Vector3(2f, 0f, 0.6f) };
-            var expiredProbe = PairedAttackClickProbe.Evaluate(short_.Rider, short_.Horse, short_.Target, 2.75f);
+            var expiredProbe = HarnessDecision.Evaluate(short_.Rider, short_.Horse, short_.Target, 2.75f);
             expired.RouteRevalidator = (plan, alternative) =>
             {
                 // This isolated command case supplies ordinary route authority
@@ -4670,7 +4685,7 @@ namespace Harness
             foreach (var grant in new[] { 1.42f, 1.40f })
             {
                 var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3f, 0f, 0f), slot, true);
-                var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, grant);
+                var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, grant);
                 string reason;
                 var decision = PairedAttackClickAdmissionPolicy.Decide(true, true, true, true, true, true, false, false, true, true,
                     probe.AdmissibleNow, probe.RouteComplete, probe.RouteProven, probe.RouteMetres, grant, out reason);
@@ -4781,7 +4796,7 @@ namespace Harness
                 var lo = spec.Lo; var hi = spec.Hi;
                 Func<Vector3, Vector3, bool> opening = (from, to) => !(from.x >= lo && from.x <= hi);
                 var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3f, 0f, 0f), opening, true);
-                var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, spec.Grant);
+                var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, spec.Grant);
                 string reason;
                 var decision = PairedAttackClickAdmissionPolicy.Decide(true, true, true, true, true, true, false, false, true, true,
                     probe.AdmissibleNow, probe.RouteComplete, probe.RouteProven, probe.RouteMetres, spec.Grant, out reason);
@@ -5065,7 +5080,7 @@ namespace Harness
                 var click = ClickTick(c, world.Target);
                 var established = c.Combat.LastAttackClickProbe?.Route?.Last();
                 c.Context.EnabledFiveFootStep = false;
-                var without = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 54f);
+                var without = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 54f);
                 Spend atRelease, atStrike; MountedPairNativeAdmissionState admission;
                 RunToStrike(c, click.Order, out atRelease, out atStrike, out admission);
                 Check(click.Admitted && established.HasValue && c.Combat.LastRouteRevalidation != null &&
@@ -5280,7 +5295,7 @@ namespace Harness
                 var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.2f, 0f, 0f), null, true);
                 var state = outcome;
                 world.Horse.View.AgentASP.Outcome = (from, to) => state;
-                var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 9f);
+                var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 9f);
                 string reason;
                 var decision = PairedAttackClickAdmissionPolicy.Decide(true, true, true, true, true, true, false, false, true, true,
                     probe.AdmissibleNow, probe.RouteComplete, probe.RouteProven, probe.RouteMetres, 9f, out reason);
@@ -5302,7 +5317,7 @@ namespace Harness
         {
             Func<Vector3, Vector3, bool> twoOpenings = (from, to) => !(from.x >= 1.218f && from.x <= 1.222f || from.x >= 1.40f && from.x <= 1.50f);
             var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3f, 0f, 0f), twoOpenings, true);
-            var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 3f);
+            var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 3f);
             var end = probe.Route == null ? default(Vector3) : probe.Route.Last();
             Check(probe.RouteProven && probe.Openings == 2 && end.x >= 1.40f + probe.ArrivalRadius && end.x <= 1.50f,
                 "R1-F3 two openings: discovery passed the 4 mm opening and chose destination " + end + ", cost " + probe.RouteMetres.ToString("R") + ", radius " + probe.ArrivalRadius.ToString("R") + " (" + probe.Detail + ")");
@@ -5316,7 +5331,7 @@ namespace Harness
             // The 7 mm window (1.4115..1.4185 m, no 1 cm grid point): found at a 1.418 m grant through its grant point.
             Func<Vector3, Vector3, bool> window = (from, to) => !(from.x >= 1.4115f && from.x <= 1.4185f);
             var w7 = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3f, 0f, 0f), window, true);
-            var click = PairedAttackClickProbe.Evaluate(w7.Rider, w7.Horse, w7.Target, 1.418f);
+            var click = HarnessDecision.Evaluate(w7.Rider, w7.Horse, w7.Target, 1.418f);
             string reason;
             var decision = PairedAttackClickAdmissionPolicy.Decide(true, true, true, true, true, true, false, false, true, true,
                 click.AdmissibleNow, click.RouteComplete, click.RouteProven, click.RouteMetres, 1.418f, out reason);
@@ -5324,7 +5339,7 @@ namespace Harness
             Check(decision == PairedAttackClickAdmission.AdmitRoute && click.ArrivalRadius <= 0.003125f + 1e-6f && established.Value.x >= 1.4115f && established.Value.x <= 1.4185f,
                 "R1-F3 7 mm window: click admitted at a 1.418 m grant (" + decision + ":" + reason + ", destination " + established + ", cost " + click.RouteMetres.ToString("R") + ", radius " + click.ArrivalRadius.ToString("R") + ")");
             // The grant changes to 1.50 m before the carrier: the established destination keeps the window; without it the walk misses it.
-            var without = PairedAttackClickProbe.Evaluate(w7.Rider, w7.Horse, w7.Target, 1.50f);
+            var without = HarnessDecision.Evaluate(w7.Rider, w7.Horse, w7.Target, 1.50f);
             var revalidator = new HarnessController(w7.Rider, w7.Horse) { Established = established };
             revalidator.unifiedTurn.GrantMetres = 1.50f;
             var o7 = Order(w7, MountedCombatActionKind.RiderMelee, false);
@@ -5336,7 +5351,7 @@ namespace Harness
             // Refusal control: a 5 mm window holds no supported arrival disc.
             Func<Vector3, Vector3, bool> narrow = (from, to) => !(from.x >= 1.4175f && from.x <= 1.4225f);
             var w5 = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3f, 0f, 0f), narrow, true);
-            var refused = PairedAttackClickProbe.Evaluate(w5.Rider, w5.Horse, w5.Target, 3f);
+            var refused = HarnessDecision.Evaluate(w5.Rider, w5.Horse, w5.Target, 3f);
             Check(NoOrdinaryRoute(refused),
                 "R1-F3 5 mm window control: no ordinary arrival proof (" + refused.Detail + ")");
         }
@@ -5356,7 +5371,7 @@ namespace Harness
                 return w;
             };
             var world = make();
-            var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 9f);
+            var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 9f);
             var points = new List<Vector3> { world.Horse.Position, vertex, outgoing };
             var destination = probe.Route == null ? default(Vector3) : probe.Route.Last();
             var beyondVertex = Kingmaker.Utility.GeometryUtils.MechanicsDistance(vertex, destination);
@@ -5399,7 +5414,7 @@ namespace Harness
                 world.Rider.Position = world.Horse.Position + new Vector3(-0.4f, 0f, 0f);
                 var target = world.Target.Position;
                 if (closed) world.Horse.View.AgentASP.Outcome = (from, to) => Kingmaker.Utility.GeometryUtils.MechanicsDistance(to, target) < 1e-4f ? PathCompleteState.Complete : PathCompleteState.Error;
-                var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 9f);
+                var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 9f);
                 if (closed)
                 {
                     Check(!probe.AdmissibleNow && (!probe.RouteProven || probe.ExactStopOnly && !probe.Lateral) &&
@@ -5430,7 +5445,7 @@ namespace Harness
                 var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.6f, 0f, 1.6f), wall, true);
                 world.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { from, turnPoint, new Vector3(2f, 0f, 1.5f) };
                 world.Rider.AttackCount = attacks;
-                var predicted = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 9f);
+                var predicted = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 9f);
                 var controller = new HarnessController(world.Rider, world.Horse) { ClickPlan = predicted.Plan };
                 controller.unifiedTurn.GrantMetres = 9f;
                 var order = Order(world, MountedCombatActionKind.RiderMelee, false);
@@ -5443,10 +5458,10 @@ namespace Harness
             // Changed plan: the ordinary routine's first attack uses another weapon after the click (same reach).
             var w = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.6f, 0f, 1.6f), wall, true);
             w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { from, turnPoint, new Vector3(2f, 0f, 1.5f) };
-            var atClick = PairedAttackClickProbe.Evaluate(w.Rider, w.Horse, w.Target, 9f);
+            var atClick = HarnessDecision.Evaluate(w.Rider, w.Horse, w.Target, 9f);
             w.Rider.FullAttackFirstWeapon = new ItemWeaponFacade();
-            var single = PairedAttackClickProbe.Evaluate(w.Rider, w.Horse, w.Target, 9f, null, true);
-            var ordinary = PairedAttackClickProbe.Evaluate(w.Rider, w.Horse, w.Target, 9f);
+            var single = HarnessDecision.Evaluate(w.Rider, w.Horse, w.Target, 9f, null, true);
+            var ordinary = HarnessDecision.Evaluate(w.Rider, w.Horse, w.Target, 9f);
             var changed = new HarnessController(w.Rider, w.Horse) { ClickPlan = atClick.Plan };
             changed.unifiedTurn.GrantMetres = 9f;
             var expired = Order(w, MountedCombatActionKind.RiderMelee, false);
@@ -5549,7 +5564,7 @@ namespace Harness
             var startStrike = new MountedPairSingleAttack(world.Target, world.Rider, world.Horse, true, false);
             startStrike.Init(world.Rider);
             var startState = startStrike.EvaluateCurrentNativeAdmission();
-            var probe = PairedAttackClickProbe.Evaluate(world.Rider, world.Horse, world.Target, 9f);
+            var probe = HarnessDecision.Evaluate(world.Rider, world.Horse, world.Target, 9f);
             var destination = probe.Route == null ? default(Vector3) : probe.Route.Last();
             var startToDestination = Kingmaker.Utility.GeometryUtils.MechanicsDistance(world.Horse.Position, destination);
             var controller = new HarnessController(world.Rider, world.Horse);
@@ -6896,7 +6911,7 @@ namespace Harness
                 var c = FirstTickPair(0.12f, 1f / 60f, false, acting: acting);
                 bool stepMode, single; string reason;
                 var grant = c.Pair.PairedMountGrantedMetres(c.Context, out stepMode, out single, out reason);
-                var probe = PairedAttackClickProbe.Evaluate(c.World.Rider, c.World.Horse, c.World.Target, grant);
+                var probe = HarnessDecision.Evaluate(c.World.Rider, c.World.Horse, c.World.Target, grant);
                 var bare = new UnitMoveTo(probe.Route[probe.Route.Count - 1], probe.ArrivalRadius) { CreatedByPlayer = true };
                 bare.ForcedPath = new Pathfinding.ForcedPath(new List<Vector3>(probe.Route));
                 c.World.Horse.Commands.Run(bare);
@@ -11942,7 +11957,7 @@ namespace Harness
                 "turning lower", "upper and lower", "displaced plane", "displaced plane long", "interior source almost final plane",
                 "later plane", "later plane endpoint invalidated", "later plane cursor invalidated",
                 "changed native terminal plane", "collapsed native terminal plane", "coincident native terminal plane", "unchanged native terminal crossing",
-                "final ordinary", "final step", "final restart ordinary", "final restart step", "final restart step opposed", "final restart step opposed arrival stripe", "final restart step opposed beyond grant", "final ordinary stripe",
+                "final ordinary", "final ordinary duplicate tail", "final ordinary duplicate tail exhausted", "final step", "final restart ordinary", "final restart step", "final restart step opposed", "final restart step opposed arrival stripe", "final restart step opposed beyond grant", "final ordinary stripe",
                 "origin moved", "origin outward", "opposed same source", "two lower", "far lower closes",
                 "moving target same flank open", "moving target same flank closed",
                 "queued target direct", "queued target flank", "queued target Partial", "replacement tail open", "replacement tail closed",
@@ -11979,6 +11994,7 @@ namespace Harness
                 "replacement tail reached corner raised plateau exhausted",
                 "non-final ordinary beyond grant", "non-final ordinary arrival stripe", "non-final ordinary all covered" })
             {
+                MountedCorrespondenceWork.ResetPeak();
                 var coincidentSource = mode == "coincident native terminal plane";
                 var displacedPlane = mode.StartsWith("displaced plane") || mode == "interior source almost final plane" || coincidentSource;
                 var longPlane = mode == "displaced plane long";
@@ -12066,7 +12082,11 @@ namespace Harness
                 var stepStripe = mode == "final restart step opposed arrival stripe";
                 var stepBeyondGrant = mode == "final restart step opposed beyond grant";
                 var recoveredStep = stepStripe || stepBeyondGrant;
-                var finalOrdinary = mode == "final ordinary" || mode == "final restart ordinary" || finalStripe;
+                // Round 66 (Pro): the final ordinary case with 63 duplicate waypoints appended to the unused route tail, at the
+                // production allowance and with a small allowance on its first decision.
+                var duplicateTail = mode.StartsWith("final ordinary duplicate tail");
+                var duplicateTailExhausted = duplicateTail && mode.EndsWith("exhausted");
+                var finalOrdinary = mode == "final ordinary" || mode == "final restart ordinary" || finalStripe || duplicateTail;
                 var finalStep = mode == "final step" || mode.StartsWith("final restart step");
                 var originMoved = mode == "origin moved";
                 var twoLower = mode == "two lower";
@@ -12110,7 +12130,8 @@ namespace Harness
                 var stripeClosed = false;
                 var nativeRestartSeen = false;
                 agent.Outcome = (from, to) => to.Equals(w.Target.Position) ? PathCompleteState.Complete : PathCompleteState.Error;
-                agent.Route = (from, to) => collapsedSource || coincidentSource ? new List<Vector3> { listed, Vector3.zero, end } :
+                agent.Route = (from, to) => duplicateTail ? new List<Vector3> { listed, end }.Concat(Enumerable.Repeat(end, 63)).ToList() :
+                    collapsedSource || coincidentSource ? new List<Vector3> { listed, Vector3.zero, end } :
                     nearSourceFinal ? new List<Vector3> { listed, new Vector3(0.1502f, 0f, 0f), end } :
                     bentSource ? new List<Vector3> { listed, new Vector3(0.15f, 0f, 0f), end } : new List<Vector3> { listed, end };
                 if (lower) Kingmaker.View.UnitMovementAgentBase.PlaceOnGround = (p, fly) =>
@@ -12267,6 +12288,9 @@ namespace Harness
                     c.Pair.movementState.SetStepLedger(horse, 1.524f - 0.20f, 1.20f);
                 }
                 var travelBefore = c.Pair.movementState.AllocationMetresStepTravelled(horse);
+                // The duplicate-tail comparison first runs when the click's carrier is revalidated, so the small allowance is in
+                // place from the click on (click admission itself does no correspondence work here).
+                if (duplicateTailExhausted) MountedCorrespondenceWork.AllowanceOverride = R66DuplicateTailAllowance;
                 try
                 {
                     Action observeDelivery = null;
@@ -12488,12 +12512,18 @@ namespace Harness
                     var expectedPrimary = translate + (reachedRounded ? 0.195f * 2f / (float)Math.Sqrt(5d) :
                         raisedPlateau ? 0.195f - plateauShift : 0.195f);
                     MountedCorrespondenceWork.AllowanceOverride = 0;
-                    var requirements = exhaustRedelivery
+                    var requirements = duplicateTailExhausted
+                        ? !r.Struck && after.MountMove == before.MountMove && gen == c.Combat.Generation && horse.HoldState &&
+                            ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && UnitAttack.NativeAttackRules == 0 &&
+                            UnitAttack.StandardSpends == 0 && c.Combat.FirstTickCommitCount == 0 && c.Combat.CorrespondenceExhaustionCount == 1 &&
+                            c.Combat.LastCorrespondenceExhaustion == R66DuplicateTailReason
+                        : duplicateTail && (c.Combat.CorrespondenceExhaustionCount != 0 || !(MountedCorrespondenceWork.PeakUsed > R66DuplicateTailAllowance)) ? false
+                        : exhaustRedelivery
                         ? r.PendingOk && priorIntactThroughout && queuedWithPrior && installations.Count == 1 && !r.Struck &&
                             after.MountMove == before.MountMove && gen == c.Combat.Generation && horse.HoldState &&
                             ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && UnitAttack.NativeAttackRules == 0 &&
                             UnitAttack.StandardSpends == 0 && c.Combat.FirstTickCommitCount == 0 && c.Combat.CorrespondenceExhaustionCount == 1 &&
-                            c.Combat.LastCorrespondenceExhaustion == "correspondence-work-exhausted(decision=redelivery;used=2;allowance=1)" &&
+                            c.Combat.LastCorrespondenceExhaustion == "correspondence-work-exhausted(decision=redelivery;used=4;allowance=1)" &&
                             c.Combat.LastRouteRevalidation == c.Combat.LastCorrespondenceExhaustion
                         : queuedTarget || tailOnly
                         ? r.PendingOk && priorIntactThroughout && heldTick >= 1 && installations.Count >= 1 &&
@@ -12584,7 +12614,11 @@ namespace Harness
                             (!recoveredStep || priorIntactThroughout && c.Combat.FirstTickCommitCount == 1 &&
                                 after.MountStepped <= 1.524f && travelAfter <= 1.524f && queryOrigins.Count == 3 &&
                                 r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
-                    Check(requirements, (exhaustRedelivery ? "R65 correspondence allowance redelivery exhaustion (" +
+                    Check(requirements, (duplicateTail ? "R66 duplicate tail comparison " + (duplicateTailExhausted ? "with a small allowance (" +
+                            c.Combat.LastCorrespondenceExhaustion + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount + ", commits " +
+                            c.Combat.FirstTickCommitCount + ") " : "at the production allowance (largest decision " + MountedCorrespondenceWork.PeakUsed +
+                            " of " + MountedCorrespondenceWork.DecisionAllowance + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount + ") ") :
+                        exhaustRedelivery ? "R65 correspondence allowance redelivery exhaustion (" +
                             c.Combat.LastCorrespondenceExhaustion + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount +
                             ", commits " + c.Combat.FirstTickCommitCount + ") " :
                         queuedTarget ? "R47-F3 live issuance " :
@@ -13250,13 +13284,18 @@ namespace Harness
             }
         }
 
-        // Round 65 (Pro): the translated parallel decision is bounded. It completes within the allowance with the untranslated
-        // verdicts, or it ends on the allowance with no route proof (the owning decision's lawful refusal).
+        // Round 65 (Pro): the translated parallel decision completes within the production allowance with the untranslated
+        // verdicts.
+        // Round 66: chosen from the measured decision work so that the small allowance runs out inside the duplicate-tail
+        // comparison (round-66 evidence), and the exact refusal reason it must produce.
+        private const long R66DuplicateTailAllowance = 4096;
+        private const string R66DuplicateTailReason = "correspondence-work-exhausted(decision=carrier-revalidation;used=4122;allowance=4096)";
+
         private static bool R65TranslatedParallelVerdict(bool occurrences, bool sideInBoth, int largerChecks, bool covered,
             bool largerProven, bool smallerProven, int smallerChecks, MountedCorrespondenceExhausted exhausted, long work)
         {
-            if (!occurrences || !sideInBoth || largerChecks != 1 || largerProven == covered) return false;
-            if (exhausted != null) return !smallerProven && work == MountedCorrespondenceWork.DecisionAllowance + 1;
+            // Round 66 (Pro): at the production allowance the independent smaller route must qualify; exhaustion fails the row.
+            if (!occurrences || !sideInBoth || largerChecks != 1 || largerProven == covered || exhausted != null) return false;
             return work <= MountedCorrespondenceWork.DecisionAllowance && smallerProven && smallerChecks == 0;
         }
 
@@ -15617,7 +15656,7 @@ namespace Harness
                 PriorSelectionAndHold(c);
                 w.Horse.View.AgentASP.Route = (from, to) => new List<Vector3> { a, b };
                 LineOfSightGeometry.Instance.Blocked = (eye, target) => eye.x < a.x + 0.123f;
-                var original = PairedAttackClickProbe.Evaluate(w.Rider, w.Horse, w.Target, 1f);
+                var original = HarnessDecision.Evaluate(w.Rider, w.Horse, w.Target, 1f);
                 var position = Vector3.zero;
                 var plannedEnd = Vector3.zero;
                 var oldClear = false;

@@ -433,7 +433,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (refused == null) return false;
             foreach (var old in refused)
-                if (old.Target.Equals(target) && SameRequery(old.Carrier, candidate, target) &&
+                if (CorrespondenceStep() && old.Target.Equals(target) && SameRequery(old.Carrier, candidate, target) &&
                     SameStoppingChoice(old.Carrier, candidate))
                     return true;
             return false;
@@ -451,6 +451,7 @@ namespace KingmakerMountedCombat.Integration
             if (SameRepresentedRoute(old, source)) return true;
             var endpoint = saved.Route[saved.Route.Count - 1];
             var occurrence = new List<int>();
+            ChargeRouteWork(source);
             var representedStop = PointAt(source, saved.DestinationMetres, out _, out _, out var route, occurrence);
             if (route == null || !SameWaypoint(representedStop, endpoint)) return false;
             var segment = occurrence[occurrence.Count - 1];
@@ -461,11 +462,11 @@ namespace KingmakerMountedCombat.Integration
                 segment == source.Count - 1 && SameWaypoint(source[segment], endpoint)) return false;
             var i = 0;
             var j = 0;
-            while (i < oldSegment && j < segment)
+            while (i < oldSegment && j < segment && CorrespondenceStep())
             {
                 if (!SameWaypoint(old[i], source[j])) return false;
-                do { i++; } while (i < oldSegment && SameWaypoint(old[i], old[i - 1]));
-                do { j++; } while (j < segment && SameWaypoint(source[j], source[j - 1]));
+                do { i++; } while (i < oldSegment && CorrespondenceStep() && SameWaypoint(old[i], old[i - 1]));
+                do { j++; } while (j < segment && CorrespondenceStep() && SameWaypoint(source[j], source[j - 1]));
             }
             return i == oldSegment && j == segment;
         }
@@ -473,7 +474,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool SameRepresentedRoute(IList<Vector3> left, IList<Vector3> right)
         {
             if (left.Count != right.Count) return false;
-            for (var i = 0; i < left.Count; i++)
+            for (var i = 0; i < left.Count && CorrespondenceStep(); i++)
                 if (!SameWaypoint(left[i], right[i])) return false;
             return true;
         }
@@ -599,30 +600,42 @@ namespace KingmakerMountedCombat.Integration
         // PR-2 round 65: route correspondence, from here to SameSourcePrefix, runs only inside an admission or redelivery decision
         // that owns one MountedCorrespondenceWork allowance. Every loop iteration and every bisection step below is one charged
         // step; exhaustion ends the owning decision, while an undecided search still returns its ordinary ambiguous result.
+        // Round 66: the saved-choice comparisons above (WasRefused, SameTravelledSource, SameRepresentedRoute) are charged the
+        // same way, and each route-sized scan or copy that matches the saved stop pays its vertex count first. Every charge
+        // precedes the work it pays for.
         private static bool CorrespondenceStep()
         {
             MountedCorrespondenceWork.Charge();
             return true;
         }
 
+        // Round 66 (Pro): a route-sized scan or copy pays its vertex count before it runs.
+        private static void ChargeRouteWork(IList<Vector3> route) => MountedCorrespondenceWork.Charge(route?.Count ?? 0);
+
         private static Result ProjectStop(Approach saved, IList<Vector3> geometry, Vector3 listedStart, Vector3 origin,
             float grant, float ceiling, Result query, bool selected, out bool arrived)
         {
             arrived = false;
             var point = saved.Route[saved.Route.Count - 1];
-            var arc = saved.ReissueAtSelectedEndpoint && SameWaypoint(geometry[geometry.Count - 1], point)
-                ? RouteLength(geometry) : ReissueArc(saved, geometry, point);
+            var reissueAtEndpoint = saved.ReissueAtSelectedEndpoint && SameWaypoint(geometry[geometry.Count - 1], point);
+            if (reissueAtEndpoint) ChargeRouteWork(geometry);
+            var arc = reissueAtEndpoint ? RouteLength(geometry) : ReissueArc(saved, geometry, point);
             var projectedSelected = selected && !(arc > 0f);
             var occurrence = 0;
             if (!(arc > 0f))
             {
                 occurrence = selected ? SelectedStopOccurrence(saved, geometry, point) : EstablishedSourceLeg(saved, geometry, point);
-                if (occurrence > 0) arc = ArcLengthOf(geometry, point, occurrence);
+                if (occurrence > 0)
+                {
+                    ChargeRouteWork(geometry);
+                    arc = ArcLengthOf(geometry, point, occurrence);
+                }
             }
             var segments = selected ? new List<int>() : null;
             List<Vector3> route = null;
-            var endpoint = arc > 0f && arc <= ceiling
-                ? PointAt(geometry, arc, out _, out _, out route, segments) : default;
+            var inCeiling = arc > 0f && arc <= ceiling;
+            if (inCeiling) ChargeRouteWork(geometry);
+            var endpoint = inCeiling ? PointAt(geometry, arc, out _, out _, out route, segments) : default;
             if (selected && (route == null || endpoint.x != point.x || endpoint.z != point.z ||
                 projectedSelected && (segments.Count == 0 || segments[segments.Count - 1] != occurrence)))
             {
@@ -632,11 +645,13 @@ namespace KingmakerMountedCombat.Integration
                 {
                     arc = exactArc;
                     segments.Clear();
+                    ChargeRouteWork(geometry);
                     endpoint = PointAt(geometry, arc, out _, out _, out route, segments);
                     if (route == null || segments[segments.Count - 1] != occurrence ||
                         endpoint.x != point.x || endpoint.z != point.z) return null;
                 }
             }
+            if (route != null) ChargeRouteWork(route);
             if (route == null || route.Count < 2 || RouteLength(route) > grant ||
                 projectedSelected && (segments[segments.Count - 1] != occurrence ||
                     endpoint.x != point.x || endpoint.z != point.z)) return null;
@@ -645,6 +660,8 @@ namespace KingmakerMountedCombat.Integration
             var projected = new Result { Path = PathOutcome.Complete, Plan = query.Plan, PairRadius = query.PairRadius,
                 Lateral = query.Lateral, QueryDestination = query.QueryDestination, QueryOrigin = query.QueryOrigin, QueryTarget = query.QueryTarget,
                 ExactStopOnly = true };
+            ChargeRouteWork(route);
+            ChargeRouteWork(geometry);
             SetApproachGeometry(projected, geometry, listedStart, route, arc, saved.ArrivalRadius);
             projected.Detail = "reprojected-established-stop(destination=" + arc.ToString("R") + ")";
             return projected;
@@ -764,6 +781,7 @@ namespace KingmakerMountedCombat.Integration
                     var preceding = atWaypoint ? i : i + 1;
                     for (var j = anchor; j < preceding && CorrespondenceStep(); j++) withAnchor.Add(old[j]);
                     reachedIndex = withAnchor.Count;
+                    ChargeRouteWork(source);
                     withAnchor.AddRange(source);
                     comparison = withAnchor;
                     end = occurrence + reachedIndex;
@@ -851,6 +869,7 @@ namespace KingmakerMountedCombat.Integration
                         !ArrivalChordWitnesses(source, i, preserveElevation: true).Exists(run => CorrespondenceStep() &&
                             SharesOriginalChord(source[run.First - 1], source[run.Witness])) &&
                         !reachedSuffix(i))) continue;
+                ChargeRouteWork(source);
                 var height = PointAt(source, arc, out _, out _, out _).y;
                 if (last == 0 || !SameStopPassage(source, last, i, point) ||
                     Math.Abs(lastHeight - height) > EstablishedToleranceMetres)
@@ -977,8 +996,8 @@ namespace KingmakerMountedCombat.Integration
             var currentEnclosing = new Dictionary<(Vector3 Start, Vector3 End), List<(Vector3 Start, Vector3 End)>>();
             var shared = false;
             var earlierOverlap = false;
-            for (var a = 0; oldWitnesses.TryGet(a, out var oldRun) && CorrespondenceStep(); a++)
-            for (var b = 0; currentWitnesses.TryGet(b, out var currentRun) && CorrespondenceStep(); b++)
+            for (var a = 0; CorrespondenceStep() && oldWitnesses.TryGet(a, out var oldRun); a++)
+            for (var b = 0; CorrespondenceStep() && currentWitnesses.TryGet(b, out var currentRun); b++)
             {
                 if (earlierOverlap && !sharedWaypoints.Contains(WaypointKey(oldRun.Start)) &&
                     !sharedWaypoints.Contains(WaypointKey(currentRun.Start))) continue;
@@ -1435,8 +1454,8 @@ namespace KingmakerMountedCombat.Integration
             while (true)
             {
                 CorrespondenceStep();
-                while (i > 0 && SameWaypoint(left[i], left[i - 1]) && CorrespondenceStep()) i--;
-                while (j > 0 && SameWaypoint(right[j], right[j - 1]) && CorrespondenceStep()) j--;
+                while (i > 0 && CorrespondenceStep() && SameWaypoint(left[i], left[i - 1])) i--;
+                while (j > 0 && CorrespondenceStep() && SameWaypoint(right[j], right[j - 1])) j--;
                 if (i == 0 && j == 0) return allowLiveOrigin || SameWaypoint(left[i], right[j]);
                 if (i == 0 || j == 0 || !SameWaypoint(left[i], right[j])) return false;
                 if (!TryEarlierSharedChord(left, i, right, j, allowLiveOrigin, out var a, out var b)) return false;
@@ -1501,7 +1520,7 @@ namespace KingmakerMountedCombat.Integration
                 ((double)end.y - p.y) * heading.y + ((double)end.z - p.z) * heading.z;
             bool Advance(IList<Vector3> route, ref int index, double distance)
             {
-                do { index--; } while (index > 0 && SameWaypoint(route[index], route[index + 1]) && CorrespondenceStep());
+                do { index--; } while (index > 0 && CorrespondenceStep() && SameWaypoint(route[index], route[index + 1]));
                 return Behind(route[index]) >= distance;
             }
         }

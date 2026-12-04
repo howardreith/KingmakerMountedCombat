@@ -64,11 +64,16 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // One unit of correspondence work. Outside a decision this is a programming error: every entry point opens or joins one.
-        internal static void Charge()
+        internal static void Charge() => Charge(1);
+
+        // Units charged before the work they pay for: a route-sized scan or copy pays its vertex count first.
+        internal static void Charge(long units)
         {
             var work = current;
             if (work == null) throw new InvalidOperationException("Route correspondence work outside an admission or redelivery decision.");
-            if (++work.Used > work.Allowance) throw new MountedCorrespondenceExhausted(work.Decision, work.Used, work.Allowance);
+            if (units < 0) throw new ArgumentOutOfRangeException(nameof(units));
+            work.Used += units;
+            if (work.Used > work.Allowance) throw new MountedCorrespondenceExhausted(work.Decision, work.Used, work.Allowance);
         }
 
         internal struct Scope : IDisposable
