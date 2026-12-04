@@ -1,9 +1,10 @@
-# Mr. Bard's Kingmaker Mounted Combat 0.2.16-alpha.3 (alpha)
+# Mr. Bard's Kingmaker Mounted Combat 0.2.16-alpha.7 (alpha)
 
 **Alpha prerelease.** 0.2.15 remains the latest stable release. **Nothing in this alpha was run in the game before
 release, not even startup.** Use a separate save (see Install).
 
-This alpha is the Mounted Melee Repair (MMR-01 to MMR-07). It builds on
+This alpha is the Mounted Melee Repair (MMR-01 to MMR-07). Versions 0.2.16-alpha.3 to alpha.6 were earlier private
+test builds of this work (PR #64) and were never published; this is the first published build of it. It builds on
 [0.2.16-alpha.2](https://github.com/howardreith/KingmakerMountedCombat/releases/tag/v0.2.16-alpha.2) (Mounted Shield and
 the UMM 0.31.1 loader baseline), which it includes unchanged.
 
@@ -67,8 +68,8 @@ N02 and N03 were the open turn-based observations when this alpha was cut.
    `<Kingmaker>\Mods\KingmakerMountedCombat` folder.
 2. Use a **separate save** (or a copy) for alpha testing. Saves made with this alpha may not load cleanly in 0.2.15.
 3. Close the game. Unzip the `KingmakerMountedCombat` folder from
-   `KingmakerMountedCombat-0.2.16-alpha.3-release-diagnostic.zip` into `<Kingmaker>\Mods\`, replacing the earlier version.
-4. UMM lists **Mr. Bard's Kingmaker Mounted Combat** with version `0.2.16-alpha.3`.
+   `KingmakerMountedCombat-0.2.16-alpha.7-release-diagnostic.zip` into `<Kingmaker>\Mods\`, replacing the earlier version.
+4. UMM lists **Mr. Bard's Kingmaker Mounted Combat** with version `0.2.16-alpha.7`.
 
 The second asset, `KmcRemovalObserver-0.1.0-observer.8-release-diagnostic.zip`, is the separately shipped **KMC Removal
 Observer** (unchanged from 0.2.16-alpha.2). It is a diagnostic mod that does nothing unless started with its own

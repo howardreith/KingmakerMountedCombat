@@ -1,4 +1,4 @@
-# MOUNTED MELEE REPAIR INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.3 (2026-12-04, OWNER AUTHORIZATION)
+# MOUNTED MELEE REPAIR INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.7 (2026-12-04, OWNER AUTHORIZATION)
 
 Start here. On 2026-12-04 the owner reported that PR-2 (#70) passed review and authorized merging every Mounted Melee
 Repair PR and cutting a new release with an incremented version. This is the PR-6 integration (`codex/mounted-alpha2-integration`).
@@ -23,13 +23,30 @@ Repair PR and cutting a new release with an incremented version. This is the PR-
     `Test-MountedAlpha2LifecycleContract.ps1` check the composed path (SetEnabled → ServiceLifecycleSequence.Disable →
     LifecycleBoundary.BeginTeardown → BeginDisable, before the Shield stop) instead of PR-2's direct call.
   - The Horse Trip repair text now says "0.2.16-alpha.2 and earlier" (alpha.2 also granted the fact).
-- **Version:** 0.2.16-alpha.3 in `version.json`, `Info.json` and `BuildIdentity.cs`; assembly version stays 0.1.0.0. The
-  removal observer keeps `0.1.0-observer.8`. Notes and the owner playtest checklist (N01-N10):
-  [docs/RELEASE-NOTES-0.2.16-alpha.3.md](docs/RELEASE-NOTES-0.2.16-alpha.3.md).
+  - Found by the integration gate and fixed in their own commits (each failed log kept under
+    `analysis-cache/.../decomposition/pr6/`):
+    - `d1cfac89`: PR-1 and PR-4 each added the same `LoadedUnit` test helper; one copy kept (CS0102).
+    - `20debf70`: the five MMR focused suites still ran `Test-UmmBuildReference.ps1` and read
+      `obj\references\umm-0.31.1`, both removed by main's UMM 0.31.1 baseline (#62); they now use the pinned
+      `obj\loader-references` input, as main's Mounted Shield suite does. The attack-path harness command defines PR-5's
+      read-only Horse Bite observation members (`ObserveHorseStrike`, `AttachHorseBite`) as inert; the Horse Bite suite
+      covers them.
+    - `40d9eb1c`: PR-5's terminal-delivery check recognised the minimal outcome by a null `ActorId`; PR-1 review R4-F6
+      attributes the actor on both paths, so it now uses `TargetId` (set only by the detailed description) and also
+      requires the minimal outcome's actor.
+    - `eff4e495`: the continuous-drive contract (run by the Mounted Shield suite) reads PR-2's three-parameter
+      `InternalRunPostfix` (native `fromQueue`, PR #70 review R5-F5); the observations it asserts are unchanged.
+  - **Version 0.2.16-alpha.7, not alpha.3:** PR #64's unpublished private test builds already used 0.2.16-alpha.3 to
+    alpha.6 (`artifacts/KingmakerMountedCombat-0.2.16-alpha.3-mounted-alpha3-bd63035e-diagnostic.zip` and later), so
+    alpha.7 is the next unused version. The first release commit `fc5fb331` said alpha.3; the rename is its own commit.
+- **Version:** 0.2.16-alpha.7 in `version.json`, `Info.json` and `BuildIdentity.cs`; assembly version stays 0.1.0.0. The
+  removal observer keeps `0.1.0-observer.8` and is unchanged since 0.2.16-alpha.2: the release reuses its frozen ZIP
+  (`KmcRemovalObserver-0.1.0-observer.8-release-diagnostic.zip`, SHA-256 `2c0fe382…`), which the packager will not rebuild. Notes and the owner playtest checklist (N01-N10):
+  [docs/RELEASE-NOTES-0.2.16-alpha.7.md](docs/RELEASE-NOTES-0.2.16-alpha.7.md).
 - **Budget:** `mounted-alpha2-melee-pose-20261124` (the program budget that covers PR-6 delivery).
 - **Gate and packages:** recorded by the records-only commit that follows the release commit.
 - **Publication plan:** the integration PR merges to main (merge commit), which also records #65, #66, #67, #68 and #70 as
-  merged; the annotated tag `v0.2.16-alpha.3` points to the release commit that built the packages; a GitHub prerelease,
+  merged; the annotated tag `v0.2.16-alpha.7` points to the release commit that built the packages; a GitHub prerelease,
   not Latest, with the packages and their manifests.
 - **Native:** NOT RUN, startup included; no installation, launch or save change.
 
