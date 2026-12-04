@@ -1,3 +1,38 @@
+# MOUNTED MELEE REPAIR INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.3 (2026-12-04, OWNER AUTHORIZATION)
+
+Start here. On 2026-12-04 the owner reported that PR-2 (#70) passed review and authorized merging every Mounted Melee
+Repair PR and cutting a new release with an incremented version. This is the PR-6 integration (`codex/mounted-alpha2-integration`).
+
+- **Merged into main `11e8e22b` (0.2.16-alpha.2), in this order:**
+
+  | PR | Branch | Head merged | Reviewed source | Requirement |
+  | --- | --- | --- | --- | --- |
+  | #70 PR-2 (contains #65 PR-1) | `codex/mmr-tb-approach` | `cc2d6972` | `b970fdba` (PR-1 `aa15e1f2`, head `f7edd298`) | MMR-02 (MMR-03/04/05) |
+  | #68 PR-3 | `codex/mmr-horse-seat` | `54311f1d` | `8bfe701d` | MMR-01 |
+  | #66 PR-4 | `codex/mmr-horse-trip` | `78c9bae4` | `d615d1d5` | MMR-06 |
+  | #67 PR-5 | `codex/mmr-horse-bite` | `dc5ef19d` | `1253836a` | MMR-07 |
+
+- **Integration edits** (the only changes not in a reviewed child):
+  - Additive conflicts (project files, test registrations, runtime-script parameters, `OnAction`) keep both sides.
+    `Test-Harness.ps1` keeps PR-5's stricter exit (`-or $passed -eq 0`).
+  - The disable path is composed as `docs/missions/mmr-split/PR-2-PR-4-lifecycle-composition.md` specifies:
+    PR-4's `ServiceLifecycleSequence.Disable` starts with one boundary call, `BeginTeardown()`, which runs PR-2's
+    `MountedServiceTeardownSequence.BeginDisable` over the root's `TeardownSteps` and maps its verdict to PR-4's refusal
+    messages. `IServiceLifecycleBoundary` replaces `SaveOrTeardownBusy` and `HandleModDisable` with `BeginTeardown`
+    (new enum `ServiceTeardownStart`); PR-4's test fake keeps the same order. `Validate-Source.ps1` and
+    `Test-MountedAlpha2LifecycleContract.ps1` check the composed path (SetEnabled → ServiceLifecycleSequence.Disable →
+    LifecycleBoundary.BeginTeardown → BeginDisable, before the Shield stop) instead of PR-2's direct call.
+  - The Horse Trip repair text now says "0.2.16-alpha.2 and earlier" (alpha.2 also granted the fact).
+- **Version:** 0.2.16-alpha.3 in `version.json`, `Info.json` and `BuildIdentity.cs`; assembly version stays 0.1.0.0. The
+  removal observer keeps `0.1.0-observer.8`. Notes and the owner playtest checklist (N01-N10):
+  [docs/RELEASE-NOTES-0.2.16-alpha.3.md](docs/RELEASE-NOTES-0.2.16-alpha.3.md).
+- **Budget:** `mounted-alpha2-melee-pose-20261124` (the program budget that covers PR-6 delivery).
+- **Gate and packages:** recorded by the records-only commit that follows the release commit.
+- **Publication plan:** the integration PR merges to main (merge commit), which also records #65, #66, #67, #68 and #70 as
+  merged; the annotated tag `v0.2.16-alpha.3` points to the release commit that built the packages; a GitHub prerelease,
+  not Latest, with the packages and their manifests.
+- **Native:** NOT RUN, startup included; no installation, launch or save change.
+
 # INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.2 (2026-11-26, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #62 (UMM 0.31.1 baseline; reviewed source `060d21c1`, archive `20bf1351`, 10/10

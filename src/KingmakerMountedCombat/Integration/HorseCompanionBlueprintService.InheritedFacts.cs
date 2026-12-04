@@ -105,7 +105,7 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("KMC Horse Trip repair candidate (MMR-06; not removed automatically): horse=" + horse.UniqueId +
                 "; name=" + horse.CharacterName + "; fact=TrippingBite " + StockTrippingBiteGuid + " (sourceless, Bite->Trip); count=" + candidates +
                 (candidates == 1 ? string.Empty : " (more than one: the inherited copy cannot be singled out, so no repair is offered)") +
-                ". KMC 0.2.16-alpha.1 and earlier granted exactly this fact; if you did not grant it yourself, back up your save and use the " +
+                ". KMC 0.2.16-alpha.2 and earlier granted exactly this fact; if you did not grant it yourself, back up your save and use the " +
                 "Horse Trip repair section of Kingmaker Mounted Combat in the Unity Mod Manager window (Ctrl+F10) to remove exactly that fact " +
                 "from that horse. Bite and hoof attacks stay.");
         }
@@ -189,7 +189,7 @@ namespace KingmakerMountedCombat.Integration
         internal void DrawTripRepairGui()
         {
             tripRepair.RequestPresentation();   // intent: the next update rebuilds the snapshots (none are built while the panel is closed)
-            UnityEngine.GUILayout.Label("Horse Trip repair (MMR-06). KMC 0.2.16-alpha.1 and earlier gave the KMC Horse the stock 'Tripping Bite' " +
+            UnityEngine.GUILayout.Label("Horse Trip repair (MMR-06). KMC 0.2.16-alpha.2 and earlier gave the KMC Horse the stock 'Tripping Bite' " +
                 "fact (a bite hit can trip). New horses no longer receive it.");
             var offers = tripRepair.Offers;
             if (offers.Count == 0) UnityEngine.GUILayout.Label("No loaded party Horse carries a sourceless stock Tripping Bite fact.");
