@@ -50,9 +50,10 @@ Assert-Kmc ($info.DisplayName -ceq "Mr. Bard's Kingmaker Mounted Combat") 'UMM s
 # The UMM entry has no options page, and nothing outside explicit lab scenarios can switch Mounted Charge off.
 $ordinaryChargeWriters = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat') -Recurse -Filter '*.cs' |
     Where-Object { $_.FullName -notmatch '\\Diagnostics\\' -and [IO.File]::ReadAllText($_.FullName) -match 'EnableMountedCharge\s*=[^=]' })
-Assert-Kmc ($mainText -notmatch 'OnGUI\s*=' -and $ordinaryChargeWriters.Count -eq 0 -and
+# PR-4 round 12 (OWNER AMENDMENT revision 1): the only OnGUI binding is the repair-only Horse Trip maintenance section.
+Assert-Kmc (([regex]::Matches($mainText, 'OnGUI\s*=')).Count -eq 1 -and $mainText -match 'modEntry\.OnGUI\s*=\s*OnMaintenanceGui;' -and $ordinaryChargeWriters.Count -eq 0 -and
     (Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\DiagnosticSettings.cs')) -match 'EnableMountedCharge = true;') `
-    'the UMM entry has no options panel and Mounted Charge has no ordinary switch'
+    'the UMM entry has no options panel (only the repair-only maintenance section) and Mounted Charge has no ordinary switch'
 Assert-Kmc ($typeMap.authority.kingmakerMvid -ceq '07fa1e4d-8618-41b3-9b8d-faa17d3b26f7') 'type map binds exact Kingmaker MVID'
 Assert-Kmc ($fingerprint.kingmaker.displayVersion -ceq '2.1.7b') 'fingerprint binds Kingmaker 2.1.7b'
 
@@ -137,7 +138,11 @@ $stepsBound = $teardownSteps -match 'SaveSuspended => root\.persistence\.SaveSus
 $beginDisable = Get-KmcBody $teardownSequence 'internal static Verdict BeginDisable(ISteps steps)'
 $disableCleanupAt = $beginDisable.IndexOf('steps.HandleModDisable()', [StringComparison]::Ordinal)
 $setEnabledBody = Get-KmcBody $compositionRoot 'public bool SetEnabled(bool enabled)'
-Assert-Kmc ($stepsBound -and $setEnabledBody -match 'MountedServiceTeardownSequence\.BeginDisable\(teardownSteps\)' -and $setEnabledBody -notmatch 'lifecycle\.HandleModDisable\(\)' -and
+# PR-6 composition (PR-2/PR-4 lifecycle composition record): SetEnabled delegates to PR-4's ServiceLifecycleSequence, whose disable starts
+# with the root boundary's BeginTeardown, which runs PR-2's BeginDisable over the same TeardownSteps.
+$beginTeardownBody = Get-KmcBody $compositionRoot 'public ServiceTeardownStart BeginTeardown()'
+Assert-Kmc ($stepsBound -and $beginTeardownBody -match 'MountedServiceTeardownSequence\.BeginDisable\(root\.teardownSteps\)' -and
+    $setEnabledBody -notmatch 'HandleModDisable\(\)' -and $beginTeardownBody -notmatch 'lifecycle\.HandleModDisable\(\)' -and
     $disableCleanupAt -gt 0 -and $beginDisable.Substring(0, $disableCleanupAt) -match 'steps\.SaveSuspended' -and
     $beginDisable.Substring(0, $disableCleanupAt) -match 'if \(steps\.LoadInFlight\) return Verdict\.RefusedLoad;') 'disable refuses both live persistence operations before cleanup'
 $unloadSequence = Get-KmcBody $teardownSequence 'internal static Verdict Unload(ISteps steps)'
@@ -146,6 +151,21 @@ $unloadWorkerAt = $unloadSequence.IndexOf('if (steps.OwnedWorkerCanStillCommit()
 $unloadCleanupAt = $unloadSequence.IndexOf('steps.HandleModDisable()', [StringComparison]::Ordinal)
 $unloadUnpatchAt = $unloadSequence.IndexOf('steps.RemoveHooksAndServices();', [StringComparison]::Ordinal)
 Assert-Kmc ($stepsBound -and $unloadLoadAt -ge 0 -and $unloadWorkerAt -gt $unloadLoadAt -and $unloadCleanupAt -gt $unloadWorkerAt -and $unloadUnpatchAt -gt $unloadCleanupAt) 'disposal drains an owned archive worker before unpatching (and the owned-load fence precedes it, R14-F5)'
+# PR-4 round 15 (R12-F1), composed at PR-6: the disable branch is ServiceLifecycleSequence.Disable (CompositionRoot.SetEnabled delegates to
+# it). Its teardown start (the save/owner and owned-load refusals and the cleanup, checked above in BeginDisable) must come before any
+# service change there, and each refusal kind keeps its message.
+$lifecycleSequence = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\ServiceLifecycleSequence.cs')
+$disableMethod = Get-KmcBody $lifecycleSequence 'public static bool Disable(IServiceLifecycleBoundary b)'
+$teardownStartAt = $disableMethod.IndexOf('switch (b.BeginTeardown())', [StringComparison]::Ordinal)
+$shieldStopAt = $disableMethod.IndexOf('b.DisableShield(', [StringComparison]::Ordinal)
+$teardownStart = if ($teardownStartAt -ge 0 -and $shieldStopAt -gt $teardownStartAt) { $disableMethod.Substring($teardownStartAt, $shieldStopAt - $teardownStartAt) } else { '' }
+Assert-Kmc ($teardownStart -match '(?s)case ServiceTeardownStart\.Ready:\s*break;' -and
+    $teardownStart -match '(?s)case ServiceTeardownStart\.RefusedSaveOrOwners:.*?still being written.*?return false;' -and
+    $teardownStart -match '(?s)case ServiceTeardownStart\.RefusedLoad:.*?still being loaded.*?return false;' -and
+    $teardownStart -match '(?s)default:.*?retained residue.*?return false;' -and
+    $disableMethod.Substring(0, $teardownStartAt) -notmatch 'b\.(DisableShield|DisableSelection|DisableServices|StopRepair|IsEnabled)' -and
+    $compositionRoot -match 'public bool LoadInFlight => root\.persistence\.LoadInFlight;' -and
+    $compositionRoot -match 'return enabled \? ServiceLifecycleSequence\.Enable\(lifecycleBoundary\) : ServiceLifecycleSequence\.Disable\(lifecycleBoundary\);') 'disable refuses both live persistence operations before cleanup'
 
 # The archive is committed the moment the native replacement returns. Recording
 # that must happen before descriptor rebinding and ownership completion, either

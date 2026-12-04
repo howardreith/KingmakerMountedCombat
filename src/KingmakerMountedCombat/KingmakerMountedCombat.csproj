@@ -556,6 +556,10 @@
     <Compile Include="Integration\PairedAttackClickProbe.cs" />
     <Compile Include="Domain\MountedEngagementDiagnostic.cs" />
     <Compile Include="Domain\AnimatedSaddleCalibration.cs" />
+    <Compile Include="Domain\HorseInheritedFactRepairPolicy.cs" />
+    <Compile Include="Domain\HorseTripRepairPolicy.cs" />
+    <Compile Include="Domain\ServiceLifecycleSequence.cs" />
+    <Compile Include="Domain\MountedWorldWriteGate.cs" />
     <Compile Include="Domain\OptionalPublicPropertyReader.cs" />
     <Compile Include="Domain\PairedCommandScheduler.cs" />
     <Compile Include="Domain\UnifiedMountedTurn.cs" />
@@ -624,6 +628,7 @@
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedArcheryFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedShieldFeat.cs" />
+    <Compile Include="Integration\HorseCompanionBlueprintService.InheritedFacts.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.DivineMount.cs" />
     <Compile Include="Integration\DivineMountComponents.cs" />
     <Compile Include="Domain\DivineMountPolicy.cs" />

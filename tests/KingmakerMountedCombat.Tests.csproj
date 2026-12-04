@@ -221,6 +221,11 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedHoldProvenance.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedEngagementDiagnostic.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\AnimatedSaddleCalibration.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\HorseInheritedFactRepairPolicy.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\HorseTripRepairPolicy.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\ServiceLifecycleSequence.cs" />
+    <Compile Include="HorseTripRepairPolicyTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedWorldWriteGate.cs" />
     <Compile Include="OptionalPublicPropertyReaderTests.cs" />
     <Compile Include="ReactiveBooleanValueReaderTests.cs" />
     <Compile Include="PresentationOverlayEvidenceTests.cs" />

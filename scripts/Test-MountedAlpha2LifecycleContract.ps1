@@ -466,11 +466,22 @@ Check ($null -ne $rootSteps -and (Calls (@(Method $rootSteps 'DrainOutstandingPa
     (Calls (@(Method $rootSteps 'get_LoadInFlight')[0]) $loadInFlight) -eq 1 -and (Calls (@(Method $rootSteps 'get_SaveSuspended')[0]) $saveSuspended) -eq 1 -and
     (Calls (@(Method $rootSteps 'get_IsEnabled')[0]) $enabledGetter) -eq 1 -and (Calls (@(Method $rootSteps 'OwnedWorkerCanStillCommit')[0]) $drainForTeardown) -eq 1 -and
     (Calls (@(Method $rootSteps 'HandleModDisable')[0]) $handleDisable) -eq 1 -and (Calls (@(Method $rootSteps 'RemoveHooksAndServices')[0]) $patchDispose) -eq 1) 'PR-2 R12-F4/R14-F5 (round 15): CompositionRoot.TeardownSteps binds the sequence''s steps to the services the root called before the extraction (MountedWorldService.SettleOutstandingPairCleanup, AllTeardownOwnersReady, the persistence fences, IsEnabled, DrainForTeardown, MountedLifecycleSubscriber.HandleModDisable, patches.Dispose)'
-Check ((Calls $setEnabled $seqBeginDisable) -eq 1 -and (Calls $setEnabled $settlePairs) -eq 0 -and (Calls $setEnabled $handleDisable) -eq 0 -and
+# PR-6 composition (PR-2/PR-4 lifecycle composition record): SetEnabled(false) is PR-4's ServiceLifecycleSequence.Disable, whose first step is
+# the root boundary's BeginTeardown; that boundary member runs BeginDisable over the same TeardownSteps, exactly once.
+$serviceSequence = KmcType 'KingmakerMountedCombat.Domain.ServiceLifecycleSequence'
+$serviceDisable = @(Method $serviceSequence 'Disable')[0]
+$boundaryContract = KmcType 'KingmakerMountedCombat.Domain.IServiceLifecycleBoundary'
+$contractBegin = @(Method $boundaryContract 'BeginTeardown')[0]; $contractShield = @(Method $boundaryContract 'DisableShield')[0]
+$rootBoundary = $root.GetNestedType('LifecycleBoundary', $any)
+$boundaryBegin = @(Method $rootBoundary 'BeginTeardown')[0]
+Check ($null -ne $boundaryBegin -and (Calls $setEnabled $serviceDisable) -eq 1 -and (Calls $serviceDisable $contractBegin) -eq 1 -and
+    (FirstOffset $serviceDisable $contractBegin) -lt (FirstOffset $serviceDisable $contractShield) -and
+    (Calls $boundaryBegin $seqBeginDisable) -eq 1 -and (Calls $boundaryBegin $settlePairs) -eq 0 -and (Calls $boundaryBegin $handleDisable) -eq 0 -and
+    (Calls $setEnabled $seqBeginDisable) -eq 0 -and (Calls $setEnabled $settlePairs) -eq 0 -and (Calls $setEnabled $handleDisable) -eq 0 -and
     (FirstOffset $seqBeginDisable $sDrain) -lt (FirstOffset $seqBeginDisable $sReady) -and
     (FirstOffset $seqBeginDisable $sSave) -lt (FirstOffset $seqBeginDisable $sDrain) -and (FirstOffset $seqBeginDisable $sLoad) -lt (FirstOffset $seqBeginDisable $sDrain) -and
     (FirstOffset $seqBeginDisable $sWorker) -lt (FirstOffset $seqBeginDisable $sDrain) -and
-    @(Refs $seqBeginDisable | Where-Object { $_.Member -eq $sLoad } | Select-Object -Last 1)[0].Offset -lt (FirstOffset $seqBeginDisable $sHandle)) 'PR-2 R12-F4 (round 14; round 15 sequence): CompositionRoot.SetEnabled(false) runs MountedServiceTeardownSequence.BeginDisable: outstanding owned pair cleanup is drained once, outside the save/load fences, BEFORE the AllTeardownOwnersReady check, and HandleModDisable runs only after the owned-load refusal (a refusal leaves everything patched and retryable)'
+    @(Refs $seqBeginDisable | Where-Object { $_.Member -eq $sLoad } | Select-Object -Last 1)[0].Offset -lt (FirstOffset $seqBeginDisable $sHandle)) 'PR-2 R12-F4 (round 14; round 15 sequence; composed with PR-4 at PR-6): CompositionRoot.SetEnabled(false) runs ServiceLifecycleSequence.Disable, whose first step (LifecycleBoundary.BeginTeardown, before the Shield stop) runs MountedServiceTeardownSequence.BeginDisable: outstanding owned pair cleanup is drained once, outside the save/load fences, BEFORE the AllTeardownOwnersReady check, and HandleModDisable runs only after the owned-load refusal (a refusal leaves everything patched and retryable)'
 Check ((Calls $updateCore $seqRetry) -eq 1 -and (Calls $updateCore $settlePairs) -eq 0 -and (FirstOffset $updateCore $seqRetry) -lt (FirstOffset $updateCore $updatePairs) -and
     (FirstOffset $seqRetry $sEnabled) -lt (FirstOffset $seqRetry $sDrain) -and (FirstOffset $seqRetry $sLoad) -lt (FirstOffset $seqRetry $sDrain) -and (FirstOffset $seqRetry $sSave) -lt (FirstOffset $seqRetry $sDrain) -and
     (FirstOffset $seqRetry $sWorker) -lt (FirstOffset $seqRetry $sDrain) -and (FirstOffset $seqRetry $sArea) -lt (FirstOffset $seqRetry $sDrain) -and
