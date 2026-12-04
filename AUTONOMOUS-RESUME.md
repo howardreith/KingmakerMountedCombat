@@ -1,3 +1,9 @@
+# Mounted Melee Repair integration and alpha prerelease 0.2.16-alpha.7 (2026-12-04, owner authorization)
+
+Read CURRENT.md's first section. `codex/mounted-alpha2-integration` (PR-6) merges PR-1 #65, PR-2 #70, PR-3 #68, PR-4 #66
+and PR-5 #67 into main (0.2.16-alpha.2). The alpha is a GitHub prerelease, never Latest; 0.2.15 stays stable. Native:
+NOT RUN. Owner playtest rows N01-N10 are in docs/RELEASE-NOTES-0.2.16-alpha.7.md.
+
 # Integration and alpha prerelease 0.2.16-alpha.2 (2026-11-26, owner authorization)
 
 Read CURRENT.md's first section. PR #62's branch, fast-forwarded to the integrated candidate (first prepared on

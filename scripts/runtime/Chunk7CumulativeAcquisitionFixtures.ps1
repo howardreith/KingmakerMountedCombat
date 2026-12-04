@@ -7,7 +7,7 @@ function Read-KmcChunk7CumulativeSelectionFile([string]$Path,[string]$RunId){
  if((Get-KmcSha256 $path)-cne$sha-or(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks-ne$file.LastWriteTimeUtc.Ticks){throw 'Manual-derived selection changed during intake.'}
  [pscustomobject]@{path=$path;sha256=$sha;selection=$selection}
 }
-function Get-KmcChunk7CumulativeSource($Selection,$Fixture,$Candidate){
+function Get-KmcChunk7CumulativeSource($Selection,$Fixture,$Candidate,$CandidateArtifact=$null){
  if(Test-KmcAssistedCumulativeMode $Selection){return Get-KmcAssistedCumulativeSource $Selection $Fixture $Candidate}
  Assert-KmcChunk7CumulativeSelection ([pscustomobject]@{scenario='chunk7-cumulative-acquisition';runId='unassigned-cumulative';cumulativeAcquisition=$Selection})
  $lab=Get-KmcLabRoot;$profile=Assert-KmcChildPath (Join-Path $lab ('runtime-staging/persistence-'+$Selection.sourceRunId)) (Join-Path $lab 'runtime-staging') 'qualified Manual profile'
@@ -26,7 +26,7 @@ function Get-KmcChunk7CumulativeSource($Selection,$Fixture,$Candidate){
  foreach($key in @('commit','dllSha256','dllMvid')){Assert-KmcBootstrapInventoryString $request.$key $Candidate.$key}
  # Complete bootstrap and cold source qualification is repeated unchanged. Decoded
  # metadata gives no load/write/restore authority; the separate runtime owns that.
- $lineage=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate
+ $lineage=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $lineage.descriptor)){throw 'Manual source did not load the exact qualified bootstrap descriptor.'}
  foreach($key in @('runId','scenario','transactionToken')){Assert-KmcBootstrapInventoryString $owner.$key $request.$key}
  Assert-KmcBootstrapInventoryString $owner.sourceSha256 $request.acquiredManual.sourceArchiveSha256;Assert-KmcBootstrapInventoryString $owner.saveRoot (Join-Path $profile 'Saved Games')

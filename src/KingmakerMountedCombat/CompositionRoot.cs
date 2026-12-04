@@ -16,6 +16,8 @@ namespace KingmakerMountedCombat
         private readonly RuntimeSaveAuthorization saveAuthorization;
         private readonly DiagnosticSettings settings;
         private readonly HorseCompanionBlueprintService horseCompanion;
+        // PR-4 round 12 (OWNER AMENDMENT revision 1): the repair-only maintenance surface drawn in the Unity Mod Manager window.
+        internal void DrawMaintenanceGui() => horseCompanion?.DrawTripRepairGui();
         private readonly MountedWorldService world;
         private readonly GameMountedRelationshipService relationship;
         private readonly MountedLifecycleSubscriber lifecycle;
@@ -73,6 +75,10 @@ namespace KingmakerMountedCombat
                     horseCompanion, settings, lifecycleLedger, logger);
                 world.BindControls(nativeControls);
                 persistence = new MountedPersistenceService(world, settings, logger);
+                // MMR-06: the owner's confirmed saved-Horse Trip repair (PR-4 round 12) uses the same update-time write gate as Mounted
+                // Shield's writes. No repair file is read or written.
+                horseCompanion.InheritedFactRepairAllowed = () => MountedWorldWriteGate.Allows(IsEnabled, persistence.SaveSuspended,
+                    persistence.AreaTransitionPending, persistence.CombatRestorationPending, persistence.ActiveSaveWorkerRunning, persistence.LoadInFlight);
                 world.ArchiveWorkerRunning = () => persistence.ActiveSaveWorkerRunning;
                 world.AdmissionFenced = () => persistence.HasSaveAdmissionFence;
                 explorationObserver = new MountedExplorationObserver(world, logger);
@@ -85,8 +91,8 @@ namespace KingmakerMountedCombat
                 // Event-time writes follow the ordinary update gates; event-time removals only stay clear of an archive
                 // worker serializing the live graphs and of an owned load replacing the world.
                 mountedShield = new MountedShieldService(horseCompanion, world,
-                    () => IsEnabled && !persistence.SaveSuspended && !persistence.AreaTransitionPending && !persistence.CombatRestorationPending &&
-                        !persistence.ActiveSaveWorkerRunning && !persistence.LoadInFlight,
+                    () => MountedWorldWriteGate.Allows(IsEnabled, persistence.SaveSuspended, persistence.AreaTransitionPending,
+                        persistence.CombatRestorationPending, persistence.ActiveSaveWorkerRunning, persistence.LoadInFlight),
                     () => !persistence.ActiveSaveWorkerRunning && !persistence.LoadInFlight, logger);
                 // Mounted Shield is selectable only while both its benefits can apply (services on, the service enabled).
                 var shieldService = mountedShield;
@@ -171,6 +177,8 @@ namespace KingmakerMountedCombat
         // A native archive worker writes a few megabytes; this is generous for
         // that and still short enough that a stuck one cannot hang an unload.
         private const int TeardownDrainMilliseconds = 15000;
+        private TeardownSteps teardownStepsInstance;
+        private TeardownSteps teardownSteps => teardownStepsInstance ?? (teardownStepsInstance = new TeardownSteps(this));
 
         public bool IsEnabled { get; private set; }
 
@@ -202,80 +210,33 @@ namespace KingmakerMountedCombat
 
         internal MountedPersistenceService Persistence => persistence;
 
+        // PR-4 round 15 (R12-F1): the enable, successful-disable and failure-cleanup transitions are ServiceLifecycleSequence (moved there
+        // unchanged); this root supplies its live services through LifecycleBoundary, the offline tests supply a substitute engine side.
         public bool SetEnabled(bool enabled)
         {
             ThrowIfDisposed();
-            if (enabled)
-            {
-                if (IsEnabled) { return true; }
-                if (!horseCompanion.SetSelectionEnabled(true))
-                {
-                    logger.Error("Mounted combat services could not enable the exact Ranger horse selection transaction.");
-                    return false;
-                }
-                IsEnabled = true;
-                mountedCombatDefense.Enabled = true;
-                mountedRangedMovement.Enabled = true;
-                mountedShield.Enable();
-                horseCompanion.ResumeMountedShieldOffers();
-                pairPresentation.Enabled = true;
-                persistence.Enabled = true;
-                nativeControls.SetEnabled(true);
-                var overlayEnabled = settings.EnableDiagnosticOverlay ||
-                    (runtimeAutomation != null && runtimeAutomation.RequiresLegacyDiagnosticOverlay);
-                playerAction.SetOverlayEnabled(overlayEnabled);
-                logger.Info("Mounted combat services and native mounted abilities enabled; diagnostic overlay=" +
-                    overlayEnabled + ".");
-                return true;
-            }
+            return enabled ? ServiceLifecycleSequence.Enable(lifecycleBoundary) : ServiceLifecycleSequence.Disable(lifecycleBoundary);
+        }
 
-            // Disabling runs a full mounted cleanup over the exact live Player
-            // and cross-scene graphs an owned archive worker serializes on its
-            // own thread. Nothing can cancel a started worker, so refuse the
-            // disable instead of mutating the write in flight; the save always
-            // settles, and its drain keeps running because persistence.Update
-            // is deliberately not gated on IsEnabled.
-            if (persistence.SaveSuspended || world.AnyChargeFenced || !relationship.AllTeardownOwnersReady)
-            {
-                logger.Error("Diagnostic services cannot be disabled while a mounted save is still being written; " +
-                    "retry once it finishes.");
-                return false;
-            }
+        // The rest of the enable and successful-disable bodies, unchanged, run by ServiceLifecycleSequence after the repair action starts or stops.
+        private void EnableRemainingServices()
+        {
+            mountedCombatDefense.Enabled = true;
+            mountedRangedMovement.Enabled = true;
+            mountedShield.Enable();
+            horseCompanion.ResumeMountedShieldOffers();
+            pairPresentation.Enabled = true;
+            persistence.Enabled = true;
+            nativeControls.SetEnabled(true);
+            var overlayEnabled = settings.EnableDiagnosticOverlay ||
+                (runtimeAutomation != null && runtimeAutomation.RequiresLegacyDiagnosticOverlay);
+            playerAction.SetOverlayEnabled(overlayEnabled);
+            logger.Info("Mounted combat services and native mounted abilities enabled; diagnostic overlay=" +
+                overlayEnabled + ".");
+        }
 
-            // The same argument for the other live operation: cleanup during an
-            // owned world replacement would tear the pair down across a world
-            // being replaced underneath it. Bounded by the load finishing.
-            if (persistence.LoadInFlight)
-            {
-                logger.Error("Diagnostic services cannot be disabled while a mounted save is still being loaded; " +
-                    "retry once the area has finished loading.");
-                return false;
-            }
-
-            // Always execute idempotent cleanup on a disable request. A prior
-            // update failure may already have cleared IsEnabled while a partial
-            // runtime operation still needs best-effort cleanup.
-            if (!lifecycle.HandleModDisable())
-            {
-                logger.Error("Diagnostic services could not be disabled because mounted cleanup retained residue.");
-                return false;
-            }
-            // Releases every Mounted Shield mount contribution (recorded and swept); the pairs are already dismounted. A
-            // contribution that could not be removed keeps the services enabled, as other retained residue does. A refused
-            // disable below restores the service exactly as it was before this call (enabled or not).
-            var shieldWasEnabled = mountedShield.Enabled;
-            if (!mountedShield.Disable("services disabled"))
-            {
-                logger.Error("Diagnostic services could not be disabled because a Mounted Shield contribution remained on a mount.");
-                return false;
-            }
-            if (!horseCompanion.SetSelectionEnabled(false))
-            {
-                if (shieldWasEnabled) mountedShield.Enable();
-                logger.Error("Mounted combat services could not disable without overwriting an externally changed Ranger selection.");
-                return false;
-            }
-            IsEnabled = false;
+        private void DisableRemainingServices()
+        {
             mountedCombatDefense.Enabled = false;
             mountedRangedMovement.Enabled = false;
             pairPresentation.Enabled = false;
@@ -288,7 +249,62 @@ namespace KingmakerMountedCombat
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
             logger.Info("Mounted combat services disabled; native control facts and transient UI removed with no mounted state retained.");
-            return true;
+        }
+
+        private LifecycleBoundary lifecycleBoundaryInstance;
+        private LifecycleBoundary lifecycleBoundary => lifecycleBoundaryInstance ?? (lifecycleBoundaryInstance = new LifecycleBoundary(this));
+
+        private sealed class LifecycleBoundary : IServiceLifecycleBoundary
+        {
+            private readonly CompositionRoot root;
+            internal LifecycleBoundary(CompositionRoot root) { this.root = root; }
+            public bool IsEnabled { get => root.IsEnabled; set => root.IsEnabled = value; }
+            public bool FailureCleanupPending { set => root.failureCleanupPending = value; }
+            public bool EnableSelection() => root.horseCompanion.SetSelectionEnabled(true);
+            public void StartRepair() => root.horseCompanion.OnServicesStarted();
+            public void EnableServices() => root.EnableRemainingServices();
+            // PR-6 composition (PR-2/PR-4 lifecycle composition record): the disable's first steps are PR-2's
+            // MountedServiceTeardownSequence.BeginDisable (safe pre-drain, readiness, owned-load refusal, HandleModDisable), mapped to
+            // the refusal kinds ServiceLifecycleSequence.Disable reports with PR-4's messages.
+            public ServiceTeardownStart BeginTeardown()
+            {
+                switch (MountedServiceTeardownSequence.BeginDisable(root.teardownSteps))
+                {
+                    case MountedServiceTeardownSequence.Verdict.Ready: return ServiceTeardownStart.Ready;
+                    case MountedServiceTeardownSequence.Verdict.RefusedSaveOrOwners: return ServiceTeardownStart.RefusedSaveOrOwners;
+                    case MountedServiceTeardownSequence.Verdict.RefusedLoad: return ServiceTeardownStart.RefusedLoad;
+                    default: return ServiceTeardownStart.RetainedResidue;
+                }
+            }
+            public bool LoadInFlight => root.persistence.LoadInFlight;
+            public bool ShieldEnabled => root.mountedShield.Enabled;
+            public bool DisableShield(string reason) => root.mountedShield.Disable(reason);
+            public void EnableShield() => root.mountedShield.Enable();
+            public bool DisableSelection() => root.horseCompanion.SetSelectionEnabled(false);
+            public void StopRepair() => root.horseCompanion.OnServicesStopped();
+            public void DisableServices() => root.DisableRemainingServices();
+            public void Error(string message) => root.logger.Error(message);
+            public Exception[] VisitPairsForFailureCleanup(out int awaitingStickMovement)
+            {
+                var awaiting = 0;
+                var errors = root.world.Visit(pair =>
+                {
+                    pair.Combat.Cancel("world update failure");
+                    var cleanup = pair.Relationship.Dismount(CleanupTrigger.Exception);
+                    // Ordinary updates are stopped only when every pair's cleanup left nothing behind; a retained obligation keeps them,
+                    // and with them its recovery, running.
+                    if (!MountedCleanupCompletionPolicy.IsWithoutResidue(cleanup))
+                    {
+                        if (pair.Relationship.LastCleanupHeldOnlyByStickMovement) awaiting++;
+                        throw new InvalidOperationException("Update-failure cleanup retained mounted runtime residue.");
+                    }
+                });
+                awaitingStickMovement = awaiting;
+                return errors;
+            }
+            public void SuspendShieldOffers() => root.horseCompanion.SuspendMountedShieldOffers();
+            public void ReleaseRetainedPendingReentry() => root.persistence.ReleaseRetainedPendingReentry();
+            public void DropRetainedIntent(string reason) => root.persistence.DropRetainedIntent(reason);
         }
 
         public void HandleUpdateFailure(Exception exception)
@@ -334,40 +350,7 @@ namespace KingmakerMountedCombat
             }
         }
 
-        private void PerformFailureCleanup()
-        {
-            var awaitingStickMovement = 0;
-            var errors = world.Visit(pair =>
-            {
-                pair.Combat.Cancel("world update failure");
-                var cleanup = pair.Relationship.Dismount(CleanupTrigger.Exception);
-                // Ordinary updates are stopped below only when every pair's cleanup left nothing behind; a retained
-                // obligation keeps them, and with them its recovery, running.
-                if (!MountedCleanupCompletionPolicy.IsWithoutResidue(cleanup))
-                {
-                    if (pair.Relationship.LastCleanupHeldOnlyByStickMovement) awaitingStickMovement++;
-                    throw new InvalidOperationException("Update-failure cleanup retained mounted runtime residue.");
-                }
-            });
-            // The Mounted Shield stop closes its selection and both benefits together and releases every contribution,
-            // verified. It never runs while an owned load replaces the world (the outgoing world's stats are not touched).
-            var shieldStopped = errors.Length == 0 && !persistence.LoadInFlight && mountedShield.Disable("update failure cleanup");
-            if (errors.Length != 0 || !shieldStopped)
-            {
-                // Held back by retained stick-movement cleanup alone, or by a Mounted Shield stop that must wait (a
-                // contribution not yet removed, or an owned load in progress), the stop is not abandoned: Update takes it
-                // again once that is settled.
-                if (awaitingStickMovement == errors.Length) failureCleanupPending = true;
-                if (errors.Length != 0) throw new AggregateException("World update cleanup retained owners.", errors);
-                throw new InvalidOperationException("Update-failure cleanup is waiting for the Mounted Shield stop (retained contribution or owned load); it is retried.");
-            }
-            // With its benefits stopped, Mounted Shield's offers close too (reopened by an explicit enable).
-            horseCompanion.SuspendMountedShieldOffers();
-            persistence.ReleaseRetainedPendingReentry();
-            // Review finding 1: a failed runtime never re-attaches a pair it can no longer validate or synchronize.
-            persistence.DropRetainedIntent("the mounted runtime stopped after an update failure");
-            IsEnabled = false;
-        }
+        private void PerformFailureCleanup() => ServiceLifecycleSequence.FailureCleanup(lifecycleBoundary);
 
         internal void ObserveStartupCallbackEntry() => runtimeAutomation?.ObserveStartupCallbackEntry();
         internal void ObserveStartupCallbackExit() => runtimeAutomation?.ObserveStartupCallbackExit();
@@ -398,6 +381,11 @@ namespace KingmakerMountedCombat
             // Known issues sprint 3 (review of 25cbdbe2): retained stick-movement cleanup is retried here too, so its
             // recovery does not depend on the ordinary pair update below, which stops when the services are disabled.
             if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Relationship.RecoverContinuousDriveCleanup());
+            // PR #70 R12-F4 (round 14): the lifecycle-owned retry of outstanding owned pair cleanup once ordinary pair updates have stopped
+            // (an update failure's PerformFailureCleanup or a refused disable leaves IsEnabled false, and the pair update below no longer runs
+            // the controllers' per-frame drive). One bounded attempt per frame, never inside the save/load/area/restoration fences.
+            // Round 15: MountedServiceTeardownSequence.RetryWhileDisabled (the same gates; executed offline by the harness).
+            MountedServiceTeardownSequence.RetryWhileDisabled(teardownSteps);
             // Mounted Shield: stale mount contributions are removed here, ahead of the ordinary gates, so a changed shield,
             // feat or pair never keeps its bonus while a save, area transition or restoration suspends ordinary updates. New
             // contributions are written only by the ordinary pass below. Not while an archive worker serializes the live
@@ -453,37 +441,34 @@ namespace KingmakerMountedCombat
                 return;
             }
 
-            // Unload is the one place a bounded wait for an owned archive worker
-            // is right: patches.Dispose below removes the commit transpiler the
-            // worker is still running through. The verdict is CONSUMED, never
-            // assumed. A wait that expires, or ownership that could not be
-            // established, refuses the unload: nothing has been released, the
-            // root, its hooks and its per-frame drain stay intact, and the throw
-            // reaches Main.OnUnload, which reports false to UMM. The installed
-            // UMM honours that: ModEntry.Reload aborts on a false OnUnload before
-            // any cache, assembly or hook teardown (IL_007D brfalse IL_0335).
-            var verdict = persistence.DrainForTeardown(TeardownDrainMilliseconds);
-            if (verdict == OwnedWorkerTeardownVerdict.Refused)
+            // PR #70 R14-F5 (round 15): an owned load in flight refuses the unload FIRST: nothing waits, drains or cancels pair work while
+            // the world is being replaced; the root, its hooks, observers, per-frame drain and outstanding obligations stay, and the throw
+            // reaches Main.OnUnload, which reports false to UMM (a later unload request settles through the same sequence).
+            // Unload is the one place a bounded wait for an owned archive worker is right: patches.Dispose removes the commit transpiler the
+            // worker is still running through. The verdict is CONSUMED, never assumed. A wait that expires, or ownership that could not be
+            // established, refuses the unload: nothing has been released, the root, its hooks and its per-frame drain stay intact. The
+            // installed UMM honours a false OnUnload: ModEntry.Reload aborts before any cache, assembly or hook teardown (IL_007D brfalse
+            // IL_0335). The order is the production sequence MountedServiceTeardownSequence.Unload (executed offline by the harness).
+            switch (MountedServiceTeardownSequence.Unload(teardownSteps))
             {
-                logger.Error("Unload refused: an owned archive worker can still commit, or its ownership could not " +
-                    "be established, within the bounded teardown wait. Nothing was unpatched or cleaned up; retry " +
-                    "once the save settles.");
-                throw new InvalidOperationException(
-                    "Composition root refuses to dispose while an owned archive worker can still commit.");
+                case MountedServiceTeardownSequence.Verdict.Ready:
+                    break;
+                case MountedServiceTeardownSequence.Verdict.RefusedLoad:
+                    logger.Error("Unload refused: an owned load is replacing the world. Nothing was drained, cancelled, unpatched or " +
+                        "cleaned up; retry once the area has finished loading.");
+                    throw new InvalidOperationException("Composition root refuses to dispose while an owned load is in flight.");
+                case MountedServiceTeardownSequence.Verdict.RefusedOwnedWorker:
+                    logger.Error("Unload refused: an owned archive worker can still commit, or its ownership could not " +
+                        "be established, within the bounded teardown wait. Nothing was unpatched or cleaned up; retry " +
+                        "once the save settles.");
+                    throw new InvalidOperationException(
+                        "Composition root refuses to dispose while an owned archive worker can still commit.");
+                case MountedServiceTeardownSequence.Verdict.RefusedContribution:
+                    throw new InvalidOperationException("Composition root cannot dispose while a Mounted Shield contribution remains on a mount.");
+                default:
+                    throw new InvalidOperationException("Composition root cannot dispose while mounted cleanup residue remains.");
             }
 
-            if (!lifecycle.HandleModDisable())
-            {
-                throw new InvalidOperationException("Composition root cannot dispose while mounted cleanup residue remains.");
-            }
-            if (!mountedShield.Disable("unload"))
-            {
-                throw new InvalidOperationException("Composition root cannot dispose while a Mounted Shield contribution remains on a mount.");
-            }
-
-            movementTelemetry?.Dispose();
-            runtimeAutomation?.Dispose();
-            patches.Dispose();
             explorationObserver.Reset();
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
@@ -501,6 +486,33 @@ namespace KingmakerMountedCombat
             IsEnabled = false;
             disposed = true;
             logger.Info("Composition root disposed; transient mounted references released.");
+        }
+
+        // PR #70 R12-F4 / R14-F5 (round 15): the services MountedServiceTeardownSequence orders, exactly as SetEnabled, UpdateCore and Dispose
+        // called them before the extraction.
+        private sealed class TeardownSteps : MountedServiceTeardownSequence.ISteps
+        {
+            private readonly CompositionRoot root;
+            internal TeardownSteps(CompositionRoot root) { this.root = root; }
+            public bool IsEnabled => root.IsEnabled;
+            public bool SaveSuspended => root.persistence.SaveSuspended;
+            public bool LoadInFlight => root.persistence.LoadInFlight;
+            public bool ActiveSaveWorkerRunning => root.persistence.ActiveSaveWorkerRunning;
+            public bool AreaTransitionPending => root.persistence.AreaTransitionPending;
+            public bool CombatRestorationPending => root.persistence.CombatRestorationPending;
+            public bool ChargeFenced => root.world.AnyChargeFenced;
+            public bool TeardownOwnersReady => root.relationship.AllTeardownOwnersReady;
+            public bool DrainOutstandingPairCleanup() => root.world.SettleOutstandingPairCleanup();
+            public bool OwnedWorkerCanStillCommit() =>
+                root.persistence.DrainForTeardown(TeardownDrainMilliseconds) == OwnedWorkerTeardownVerdict.Refused;
+            public bool HandleModDisable() => root.lifecycle.HandleModDisable();
+            public bool ReleaseForUnload() => root.mountedShield.Disable("unload");
+            public void RemoveHooksAndServices()
+            {
+                root.movementTelemetry?.Dispose();
+                root.runtimeAutomation?.Dispose();
+                root.patches.Dispose();
+            }
         }
 
         private void ThrowIfDisposed()

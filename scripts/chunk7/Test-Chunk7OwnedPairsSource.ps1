@@ -22,6 +22,14 @@ $script:realMetadata=@{}
 function Get-Item([string]$LiteralPath){if(-not$script:hashes.ContainsKey($LiteralPath)){throw 'unknown virtual metadata'};if($script:realMetadata.ContainsKey($LiteralPath)){return $script:realMetadata[$LiteralPath]};[pscustomobject]@{Length=[long]100;LastWriteTimeUtc=[DateTime]::new(638960000000000000,[DateTimeKind]::Utc)}}
 function Get-KmcChunk7AcquiredManualSource($Selection,$Fixture,$Candidate){Boundary 'complete-same-candidate-lineage';[pscustomobject]@{descriptor=$script:parentInput;bootstrapRunId='bootstrap';coldInventoryRunId='cold';manualRunId='manual'}}
 function Assert-KmcReadOnlyArtifactManifest($Request,$Hash,[switch]$GameResult){Boundary 'strict-manifest';if($Hash-cne('b'*64)-or-not$GameResult){throw 'manifest bound incorrectly'}}
+# This source-selection suite uses virtual OS observations. The actual ZIP and codec
+# boundary below it is exercised by Test-Chunk7CurrentWriterReaders.ps1.
+function Read-KmcChunk7MountedArchiveMember($Path,$Sha256,$Length,$Label){
+ Boundary 'selected-checkpoint-archive-member'
+ if((Get-KmcSha256 $Path)-cne$Sha256-or$Length-ne4096){throw 'The selected virtual checkpoint archive differs.'}
+ [pscustomobject]@{sourceSchema=3}
+}
+function Assert-KmcChunk7ArchiveMemberSnapshot($Member,$Snapshot,$Label){Boundary 'selected-checkpoint-snapshot';$Member.sourceSchema}
 function Assert-KmcChunk7AcquiredManualArtifact($Request,$Manifest,$Status){Boundary 'strict-two-owner-artifact';if($Status-cne'PASS'){throw 'source failure misclassified'}}
 function Assert-KmcChunk7AcquiredManualOutput($Request,$Artifact){Boundary 'settled-native-manual-output'}
 function Assert-KmcChunk7PersistenceArtifact($Request,$Manifest,$Status){Boundary 'strict-checkpoint-artifact';if($Status-cne'PASS'){throw 'source failure misclassified'}}
@@ -343,7 +351,8 @@ function New-SeedCheckpointLoadSource([string]$Checkpoint='multi-exploration-qui
  $number=if($type-ceq'Manual'){304}else{1};$name=if($type-ceq'Manual'){'KMC_C7_SEED_CHECKPOINT'}else{$type+' save'};$leaf=if($type-ceq'Manual'){'Manual_304_KMC_C7_SEED_CHECKPOINT.zks'}else{$type+'_1.zks'}
  $pr=[ordered]@{scenario='chunk7-owned-two-pair-campaign';runId='synthetic-owner-seed-checkpoint';evidenceRoot='';fixture=$p.fixture;ownedPairs=($p.selection|ConvertTo-Json -Depth 20|ConvertFrom-Json);persistenceCase=$sourceCase;persistenceLoad=($manual.descriptor|ConvertTo-Json -Depth 5|ConvertFrom-Json)}
  foreach($key in @('branch','commit','productVersion','dllSha256','dllMvid','transactionToken')){$pr[$key]=$p.producer.request.$key};$pr=[pscustomobject]$pr
- $script:checkpointArtifact=[pscustomobject]@{status='PASS';observations=[pscustomobject]@{ownedOutputAdmission=[pscustomobject]@{number=$number;leaf=$leaf};nativeWrite=[pscustomobject]@{path='';nativeName=$name;nativeType=$type;sha256=('3'*64);length=4096;archive=[pscustomobject]@{AreaId=$manual.descriptor.area}}}}
+ $script:checkpointArtifact=[pscustomobject]@{status='PASS';observations=[pscustomobject]@{nativeSchema=3;ownedOutputAdmission=[pscustomobject]@{number=$number;leaf=$leaf};nativeWrite=[pscustomobject]@{path='';nativeName=$name;nativeType=$type;sha256=('3'*64);length=4096;archive=[pscustomobject]@{AreaId=$manual.descriptor.area}}}}
+ if(Test-KmcChunk7OwnerSeedCombatCheckpoint $sourceCase){$script:checkpointArtifact.observations.nativeWrite|Add-Member sourceSchema 3}
  $parentSet=Add-Set $pr $script:checkpointArtifact 'chunk7-persistence-evidence.json' ('2'*64) $p.selection.sourceArchiveSha256 $sourceCase
  $script:checkpointArtifact.observations.nativeWrite.path=Join-Path (Join-Path $parentSet.profile 'Saved Games') $leaf;$script:hashes[$script:checkpointArtifact.observations.nativeWrite.path]='3'*64
  $s=$p.selection|ConvertTo-Json -Depth 20|ConvertFrom-Json;$s.case='owner-seed-checkpoint-load';$s.expectedNativeWriteCount=if($Checkpoint-cin@('legacy-mounted-pending-tb-manual','owned-schema1-resave-manual')){1}else{0};$s.checkpointSourceRunId=$pr.runId;$s.checkpointSourceArtifactSha256='2'*64
@@ -356,7 +365,7 @@ foreach($checkpointCase in @('multi-exploration-quick','multi-exploration-auto')
  Check ('owner-seed checkpoint consumer qualifies exactly its producer checkpoint '+$checkpointCase) {$c=New-SeedCheckpointLoadSource $checkpointCase;$v=Qualify-Combat $c;$type=if($checkpointCase-ceq'multi-exploration-quick'){'Quick'}else{'Auto'}
   if($v.ownerSeedDerived-ne$true-or$v.descriptor.fileName-cne($type+'_1.zks')-or$v.descriptor.internalName-cne($type+' save')-or$v.descriptor.sha256-cne('3'*64)-or$v.descriptor.length-ne4096-or$v.descriptor.gameId-cne$script:seedDescriptor.gameId-or$v.descriptor.area-cne$script:seedDescriptor.area-or
      $v.artifactSha256-cne('6'*64)-or$v.checkpointRunId-cne'synthetic-owner-seed-checkpoint'-or$v.checkpointArtifactSha256-cne('2'*64)-or$v.manual.consumerRunId-cne'synthetic-owner-seed-cold'-or$v.manual.descriptor.sha256-cne('5'*64)){throw 'Checkpoint consumer substituted the producer checkpoint, its evidence or the Manual lineage'}
-  foreach($gate in @('owner-seed-registry-master-intake-header','strict-producer-world-artifact','strict-checkpoint-artifact','consumer-cold-proof')){if(-not$script:calls.Contains($gate)){throw ('checkpoint consumer omitted required gate '+$gate)}}}
+  foreach($gate in @('owner-seed-registry-master-intake-header','strict-producer-world-artifact','strict-checkpoint-artifact','consumer-cold-proof','selected-checkpoint-archive-member','selected-checkpoint-snapshot')){if(-not$script:calls.Contains($gate)){throw ('checkpoint consumer omitted required gate '+$gate)}}}
 }
 # Sprint 1 slot rotation: the consumer's producer gate uses the producer's own selected write count (three
 # Quick writes), never the ordinary one; a plain Quick producer that wrote three times is still refused.
@@ -506,7 +515,7 @@ function New-CurrentSource([string]$Case){
  else{$pr.persistenceLoad.sha256='1'*64;$pr|Add-Member schema2DerivationSha256 ('a'*64)}
  $name=if($historical-ceq'owned-schema1-resave-manual'){'KMC_C7_SCHEMA1'}else{'KMC_C7_SCHEMA2'};$leaf='Manual_305_'+$name+'.zks'
  $graph=[pscustomobject]@{SchemaVersion=3;AreaId=$original.descriptor.area;syntheticSourceOnly=$true}
- $artifact=[pscustomobject]@{runId=$pr.runId;status='PASS';observations=[pscustomobject]@{checkpoint=$historical;cold=$true;processId=700;ownedOutputAdmission=[pscustomobject]@{number=305;leaf=$leaf};nativeWrite=[pscustomobject]@{path='';nativeName=$name;nativeType='Manual';sourceSchema=3;sha256='';length=0;archive=$graph}}}
+ $artifact=[pscustomobject]@{runId=$pr.runId;status='PASS';observations=[pscustomobject]@{checkpoint=$historical;cold=$true;processId=700;nativeSchema=[int]$graph.SchemaVersion;ownedOutputAdmission=[pscustomobject]@{number=305;leaf=$leaf};nativeWrite=[pscustomobject]@{path='';nativeName=$name;nativeType='Manual';sourceSchema=3;sha256='';length=0;archive=$graph}}}
  $set=Add-Set $pr $artifact 'chunk7-persistence-evidence.json' ('4'*64) $pr.persistenceLoad.sha256 $historical
  $saveDir=Join-Path $set.profile 'Saved Games';[void][IO.Directory]::CreateDirectory($saveDir);$path=Join-Path $saveDir $leaf
  Add-Type -AssemblyName System.IO.Compression
@@ -528,6 +537,10 @@ foreach($case in @('owned-schema1-current-manual','owned-schema2-pending-current
  }
 }
 $copyPrototypes=@(foreach($case in @('owned-schema1-current-manual','owned-schema2-pending-current-manual')){$c=New-CurrentSource $case;$source=Qualify-Combat $c;[pscustomobject]@{case=$case;selection=$c.selection;source=$source;parent=$c.parent.artifact;request=$c.parent.request}})
+$combatCopy=New-SeedCheckpointLoadSource 'multi-tb-debt-manual'
+$combatCopySource=Qualify-Combat $combatCopy
+$copyPrototypes+=@([pscustomobject]@{case=$combatCopy.persistenceCase;selection=$combatCopy.selection;source=$combatCopySource;
+ parent=$combatCopy.checkpoint.artifact;request=$combatCopy.checkpoint.request})
 # The parent-copy checks use real generated files and hashes. Only the already
 # tested lock owner and link/directory observations remain external facades.
 function Read-KmcJson($Path){[IO.File]::ReadAllText($Path)|ConvertFrom-Json}
@@ -543,21 +556,26 @@ function New-CurrentParentCopyRig($Prototype){
  $lock=[pscustomobject]@{RunId=$request.runId;Token=('1'*64)};$profile=Join-Path $script:virtualLab ('runtime-staging/persistence-'+$request.runId);[void][IO.Directory]::CreateDirectory((Join-Path $profile 'Saved Games'))
  $owner=[pscustomobject]@{runId=$request.runId;scenario=$request.scenario;transactionToken=$lock.Token;persistenceCase=$request.persistenceCase;sourceSha256=$request.persistenceLoad.sha256;saveRoot=(Join-Path $profile 'Saved Games')}
  $ownerPath=Join-Path $profile 'owner.json';[IO.File]::WriteAllText($ownerPath,($owner|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
- [pscustomobject]@{source=$source;request=$request;lock=$lock;profile=$profile;owner=$owner;ownerPath=$ownerPath;destination=(Join-Path $profile 'owner-seed-current-parent.json')}
+ $leaf=if($Prototype.case-ceq'multi-tb-debt-manual'){'owner-seed-combat-checkpoint-parent.json'}else{'owner-seed-current-parent.json'}
+ [pscustomobject]@{source=$source;request=$request;lock=$lock;profile=$profile;owner=$owner;ownerPath=$ownerPath;destination=(Join-Path $profile $leaf)}
 }
 foreach($prototype in $copyPrototypes){
  $rig=New-CurrentParentCopyRig $prototype
- Check ('guarded current parent CREATE_NEW and byte hashes '+$prototype.case){Copy-KmcChunk7OwnerSeedCurrentParent $rig.source $rig.profile $rig.lock $rig.request;if((Get-KmcSha256 $rig.destination)-cne$rig.source.checkpointArtifactSha256-or(Get-KmcSha256 $rig.source.checkpointArtifactPath)-cne$rig.source.checkpointArtifactSha256){throw 'Guarded parent copy changed source or destination bytes.'}}
- Check ('guarded current parent refuses existing destination '+$prototype.case){Copy-KmcChunk7OwnerSeedCurrentParent $rig.source $rig.profile $rig.lock $rig.request} $true
+ Check ('guarded checkpoint parent CREATE_NEW and byte hashes '+$prototype.case){Copy-KmcChunk7OwnerSeedCheckpointParent $rig.source $rig.profile $rig.lock $rig.request;if((Get-KmcSha256 $rig.destination)-cne$rig.source.checkpointArtifactSha256-or(Get-KmcSha256 $rig.source.checkpointArtifactPath)-cne$rig.source.checkpointArtifactSha256){throw 'Guarded parent copy changed source or destination bytes.'}}
+ Check ('guarded checkpoint parent refuses existing destination '+$prototype.case){Copy-KmcChunk7OwnerSeedCheckpointParent $rig.source $rig.profile $rig.lock $rig.request} $true
  foreach($fault in @('owner-token','foreign-profile','unselected-current-case','wrong-parent-pin','changed-parent-bytes')){
-  Check ('guarded current parent refuses '+$fault+' '+$prototype.case){$bad=New-CurrentParentCopyRig $prototype;$originalBytes=[IO.File]::ReadAllBytes($bad.source.checkpointArtifactPath)
+  Check ('guarded checkpoint parent refuses '+$fault+' '+$prototype.case){$bad=New-CurrentParentCopyRig $prototype;$originalBytes=[IO.File]::ReadAllBytes($bad.source.checkpointArtifactPath)
    try{
     switch($fault){'owner-token'{$bad.owner.transactionToken='0'*64;[IO.File]::WriteAllText($bad.ownerPath,($bad.owner|ConvertTo-Json),[Text.UTF8Encoding]::new($false))}'foreign-profile'{$bad.profile=Join-Path $script:virtualLab 'runtime-staging/persistence-foreign';[void][IO.Directory]::CreateDirectory($bad.profile)}'unselected-current-case'{$bad.request.ownedPairs.case='owner-seed-checkpoint-save';$bad.request.ownedPairs.expectedNativeWriteCount=1}'wrong-parent-pin'{$bad.request.ownedPairs.checkpointSourceArtifactSha256='f'*64}'changed-parent-bytes'{[IO.File]::AppendAllText($bad.source.checkpointArtifactPath,' ',[Text.UTF8Encoding]::new($false))}}
-    $errorText=$null;try{Copy-KmcChunk7OwnerSeedCurrentParent $bad.source $bad.profile $bad.lock $bad.request}catch{$errorText=$_.Exception.Message}
+    $errorText=$null;try{Copy-KmcChunk7OwnerSeedCheckpointParent $bad.source $bad.profile $bad.lock $bad.request}catch{$errorText=$_.Exception.Message}
     if($null-eq$errorText-or[IO.File]::Exists($bad.destination)){throw 'Guarded parent copy accepted an invalid authority or wrote before refusal.'}
    }finally{[IO.File]::WriteAllBytes($bad.source.checkpointArtifactPath,$originalBytes)}
   }
  }
 }
+foreach($result in $results){
+ if($result.pass-and$result.name-cmatch'owned-schema(?:1-current|2-pending-current)-manual'){Write-Output ('PASS '+$result.name)}
+}
+Write-Output ('Owned source receipt: '+(Join-Path $testOutput 'receipt.json'))
 $clock.Stop();$passed=@($results|Where-Object pass).Count;$failed=$results.Count-$passed
 [IO.File]::WriteAllText((Join-Path $testOutput 'receipt.json'),([pscustomobject]@{passed=$passed;failed=$failed;elapsedSeconds=$clock.Elapsed.TotalSeconds;nativeInvoked=$false;archiveRead=$true;scope='actual public owned qualifier; generated current-format ZIPs only; established lineage/artifact validators and remaining OS observations substituted';results=@($results)}|ConvertTo-Json -Depth 12),[Text.UTF8Encoding]::new($false));Write-Output ('Owned source: '+$passed+' PASS / '+$failed+' FAIL');if($failed){exit 1}

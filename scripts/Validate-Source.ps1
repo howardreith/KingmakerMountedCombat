@@ -50,9 +50,10 @@ Assert-Kmc ($info.DisplayName -ceq "Mr. Bard's Kingmaker Mounted Combat") 'UMM s
 # The UMM entry has no options page, and nothing outside explicit lab scenarios can switch Mounted Charge off.
 $ordinaryChargeWriters = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat') -Recurse -Filter '*.cs' |
     Where-Object { $_.FullName -notmatch '\\Diagnostics\\' -and [IO.File]::ReadAllText($_.FullName) -match 'EnableMountedCharge\s*=[^=]' })
-Assert-Kmc ($mainText -notmatch 'OnGUI\s*=' -and $ordinaryChargeWriters.Count -eq 0 -and
+# PR-4 round 12 (OWNER AMENDMENT revision 1): the only OnGUI binding is the repair-only Horse Trip maintenance section.
+Assert-Kmc (([regex]::Matches($mainText, 'OnGUI\s*=')).Count -eq 1 -and $mainText -match 'modEntry\.OnGUI\s*=\s*OnMaintenanceGui;' -and $ordinaryChargeWriters.Count -eq 0 -and
     (Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\DiagnosticSettings.cs')) -match 'EnableMountedCharge = true;') `
-    'the UMM entry has no options panel and Mounted Charge has no ordinary switch'
+    'the UMM entry has no options panel (only the repair-only maintenance section) and Mounted Charge has no ordinary switch'
 Assert-Kmc ($typeMap.authority.kingmakerMvid -ceq '07fa1e4d-8618-41b3-9b8d-faa17d3b26f7') 'type map binds exact Kingmaker MVID'
 Assert-Kmc ($fingerprint.kingmaker.displayVersion -ceq '2.1.7b') 'fingerprint binds Kingmaker 2.1.7b'
 
@@ -126,13 +127,45 @@ Assert-Kmc ($productionText -notmatch '[A-Za-z]:\\') 'production source contains
 # of the cleanup call in the disable branch, and disposal must take its one
 # bounded drain before unpatching anything.
 $compositionRoot = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs')
-$disableBranch = [Regex]::Match($compositionRoot, '(?s)// Always execute idempotent cleanup.*?lifecycle\.HandleModDisable\(\)')
-$beforeCleanup = if ($disableBranch.Success) { $compositionRoot.Substring(0, $disableBranch.Index) } else { '' }
-Assert-Kmc ($disableBranch.Success -and
-    $beforeCleanup -match 'persistence\.SaveSuspended' -and
-    $beforeCleanup -match 'persistence\.LoadInFlight') 'disable refuses both live persistence operations before cleanup'
-$disposeBody = [Regex]::Match($compositionRoot, '(?s)public void Dispose\(\).*?patches\.Dispose\(\)')
-Assert-Kmc ($disposeBody.Success -and $disposeBody.Value -match 'persistence\.DrainForTeardown\(') 'disposal drains an owned archive worker before unpatching'
+# PR #70 R12-F4/R14-F5 (round 15): the order lives in the production MountedServiceTeardownSequence that SetEnabled(false) and Dispose
+# delegate to; CompositionRoot.TeardownSteps binds each step to the same service the root called before the extraction.
+$teardownSequence = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedServiceTeardownSequence.cs')
+function Get-KmcBody([string]$Text, [string]$Signature) { $at = $Text.IndexOf($Signature, [StringComparison]::Ordinal); if ($at -lt 0) { return '' }; $brace = $Text.IndexOf('{', $at); $depth = 0; for ($i = $brace; $i -lt $Text.Length; $i++) { if ($Text[$i] -eq '{') { $depth++ } elseif ($Text[$i] -eq '}') { $depth--; if ($depth -eq 0) { return $Text.Substring($at, $i - $at + 1) } } }; '' }
+$teardownSteps = Get-KmcBody $compositionRoot 'private sealed class TeardownSteps : MountedServiceTeardownSequence.ISteps'
+$stepsBound = $teardownSteps -match 'SaveSuspended => root\.persistence\.SaveSuspended;' -and $teardownSteps -match 'LoadInFlight => root\.persistence\.LoadInFlight;' -and
+    $teardownSteps -match 'HandleModDisable\(\) => root\.lifecycle\.HandleModDisable\(\);' -and $teardownSteps -match 'root\.persistence\.DrainForTeardown\(TeardownDrainMilliseconds\) == OwnedWorkerTeardownVerdict\.Refused' -and
+    $teardownSteps -match 'root\.patches\.Dispose\(\);'
+$beginDisable = Get-KmcBody $teardownSequence 'internal static Verdict BeginDisable(ISteps steps)'
+$disableCleanupAt = $beginDisable.IndexOf('steps.HandleModDisable()', [StringComparison]::Ordinal)
+$setEnabledBody = Get-KmcBody $compositionRoot 'public bool SetEnabled(bool enabled)'
+# PR-6 composition (PR-2/PR-4 lifecycle composition record): SetEnabled delegates to PR-4's ServiceLifecycleSequence, whose disable starts
+# with the root boundary's BeginTeardown, which runs PR-2's BeginDisable over the same TeardownSteps.
+$beginTeardownBody = Get-KmcBody $compositionRoot 'public ServiceTeardownStart BeginTeardown()'
+Assert-Kmc ($stepsBound -and $beginTeardownBody -match 'MountedServiceTeardownSequence\.BeginDisable\(root\.teardownSteps\)' -and
+    $setEnabledBody -notmatch 'HandleModDisable\(\)' -and $beginTeardownBody -notmatch 'lifecycle\.HandleModDisable\(\)' -and
+    $disableCleanupAt -gt 0 -and $beginDisable.Substring(0, $disableCleanupAt) -match 'steps\.SaveSuspended' -and
+    $beginDisable.Substring(0, $disableCleanupAt) -match 'if \(steps\.LoadInFlight\) return Verdict\.RefusedLoad;') 'disable refuses both live persistence operations before cleanup'
+$unloadSequence = Get-KmcBody $teardownSequence 'internal static Verdict Unload(ISteps steps)'
+$unloadLoadAt = $unloadSequence.IndexOf('if (steps.LoadInFlight) return Verdict.RefusedLoad;', [StringComparison]::Ordinal)
+$unloadWorkerAt = $unloadSequence.IndexOf('if (steps.OwnedWorkerCanStillCommit()) return Verdict.RefusedOwnedWorker;', [StringComparison]::Ordinal)
+$unloadCleanupAt = $unloadSequence.IndexOf('steps.HandleModDisable()', [StringComparison]::Ordinal)
+$unloadUnpatchAt = $unloadSequence.IndexOf('steps.RemoveHooksAndServices();', [StringComparison]::Ordinal)
+Assert-Kmc ($stepsBound -and $unloadLoadAt -ge 0 -and $unloadWorkerAt -gt $unloadLoadAt -and $unloadCleanupAt -gt $unloadWorkerAt -and $unloadUnpatchAt -gt $unloadCleanupAt) 'disposal drains an owned archive worker before unpatching (and the owned-load fence precedes it, R14-F5)'
+# PR-4 round 15 (R12-F1), composed at PR-6: the disable branch is ServiceLifecycleSequence.Disable (CompositionRoot.SetEnabled delegates to
+# it). Its teardown start (the save/owner and owned-load refusals and the cleanup, checked above in BeginDisable) must come before any
+# service change there, and each refusal kind keeps its message.
+$lifecycleSequence = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\ServiceLifecycleSequence.cs')
+$disableMethod = Get-KmcBody $lifecycleSequence 'public static bool Disable(IServiceLifecycleBoundary b)'
+$teardownStartAt = $disableMethod.IndexOf('switch (b.BeginTeardown())', [StringComparison]::Ordinal)
+$shieldStopAt = $disableMethod.IndexOf('b.DisableShield(', [StringComparison]::Ordinal)
+$teardownStart = if ($teardownStartAt -ge 0 -and $shieldStopAt -gt $teardownStartAt) { $disableMethod.Substring($teardownStartAt, $shieldStopAt - $teardownStartAt) } else { '' }
+Assert-Kmc ($teardownStart -match '(?s)case ServiceTeardownStart\.Ready:\s*break;' -and
+    $teardownStart -match '(?s)case ServiceTeardownStart\.RefusedSaveOrOwners:.*?still being written.*?return false;' -and
+    $teardownStart -match '(?s)case ServiceTeardownStart\.RefusedLoad:.*?still being loaded.*?return false;' -and
+    $teardownStart -match '(?s)default:.*?retained residue.*?return false;' -and
+    $disableMethod.Substring(0, $teardownStartAt) -notmatch 'b\.(DisableShield|DisableSelection|DisableServices|StopRepair|IsEnabled)' -and
+    $compositionRoot -match 'public bool LoadInFlight => root\.persistence\.LoadInFlight;' -and
+    $compositionRoot -match 'return enabled \? ServiceLifecycleSequence\.Enable\(lifecycleBoundary\) : ServiceLifecycleSequence\.Disable\(lifecycleBoundary\);') 'disable refuses both live persistence operations before cleanup'
 
 # The archive is committed the moment the native replacement returns. Recording
 # that must happen before descriptor rebinding and ownership completion, either
@@ -169,14 +202,17 @@ Assert-Kmc ($isolationText.Contains('PatchWriteSeam(harmony, typeof(SaveManager)
 # Teardown must CONSUME the ownership verdict: a Refused verdict throws before
 # any lifecycle cleanup or unpatching, and Main.OnUnload turns that throw into
 # the false return the installed UMM honours (ModEntry.Reload aborts on it).
-$disposeAll = [Regex]::Match($compositionRoot, '(?s)public void Dispose\(\).*?logger\.Info\("Composition root disposed')
-$verdictAt = if ($disposeAll.Success) { $disposeAll.Value.IndexOf('var verdict = persistence.DrainForTeardown(', [StringComparison]::Ordinal) } else { -1 }
-$refuseAt = if ($verdictAt -ge 0) { $disposeAll.Value.IndexOf('OwnedWorkerTeardownVerdict.Refused', $verdictAt, [StringComparison]::Ordinal) } else { -1 }
-$throwAt = if ($refuseAt -ge 0) { $disposeAll.Value.IndexOf('throw new InvalidOperationException(', $refuseAt, [StringComparison]::Ordinal) } else { -1 }
-$cleanupAt = if ($disposeAll.Success) { $disposeAll.Value.IndexOf('lifecycle.HandleModDisable()', [StringComparison]::Ordinal) } else { -1 }
-$unpatchAt = if ($disposeAll.Success) { $disposeAll.Value.IndexOf('patches.Dispose()', [StringComparison]::Ordinal) } else { -1 }
-Assert-Kmc ($verdictAt -ge 0 -and $refuseAt -gt $verdictAt -and $throwAt -gt $refuseAt -and
-    $cleanupAt -gt $throwAt -and $unpatchAt -gt $cleanupAt) 'disposal consumes the teardown verdict and refuses before cleanup or unpatching'
+$disposeAll = Get-KmcBody $compositionRoot 'public void Dispose()'
+$verdictAt = $disposeAll.IndexOf('switch (MountedServiceTeardownSequence.Unload(teardownSteps))', [StringComparison]::Ordinal)
+$readyAt = if ($verdictAt -ge 0) { $disposeAll.IndexOf('case MountedServiceTeardownSequence.Verdict.Ready:', $verdictAt, [StringComparison]::Ordinal) } else { -1 }
+$refuseAt = if ($verdictAt -ge 0) { $disposeAll.IndexOf('case MountedServiceTeardownSequence.Verdict.RefusedOwnedWorker:', $verdictAt, [StringComparison]::Ordinal) } else { -1 }
+$throwAt = if ($refuseAt -ge 0) { $disposeAll.IndexOf('throw new InvalidOperationException(', $refuseAt, [StringComparison]::Ordinal) } else { -1 }
+$loadRefuseAt = if ($verdictAt -ge 0) { $disposeAll.IndexOf('case MountedServiceTeardownSequence.Verdict.RefusedLoad:', $verdictAt, [StringComparison]::Ordinal) } else { -1 }
+$loadThrowAt = if ($loadRefuseAt -ge 0) { $disposeAll.IndexOf('throw new InvalidOperationException(', $loadRefuseAt, [StringComparison]::Ordinal) } else { -1 }
+$releaseAt = $disposeAll.IndexOf('explorationObserver.Reset();', [StringComparison]::Ordinal)
+Assert-Kmc ($verdictAt -ge 0 -and $readyAt -gt $verdictAt -and $refuseAt -gt $verdictAt -and $throwAt -gt $refuseAt -and $loadThrowAt -gt $loadRefuseAt -and
+    $releaseAt -gt $throwAt -and $disposeAll -notmatch 'persistence\.DrainForTeardown\(|lifecycle\.HandleModDisable\(\)|patches\.Dispose\(\)' -and
+    $unloadWorkerAt -ge 0 -and $unloadCleanupAt -gt $unloadWorkerAt -and $unloadUnpatchAt -gt $unloadCleanupAt) 'disposal consumes the teardown verdict and refuses before cleanup or unpatching'
 $mainText2 = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Main.cs')
 $onUnload = [Regex]::Match($mainText2, '(?s)private static bool OnUnload\(.*?\n        \}')
 Assert-Kmc ($onUnload.Success -and $onUnload.Value -match 'root\?\.Dispose\(\);' -and

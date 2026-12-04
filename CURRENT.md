@@ -1,3 +1,73 @@
+# MOUNTED MELEE REPAIR INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.7 (2026-12-04, OWNER AUTHORIZATION)
+
+Start here. On 2026-12-04 the owner reported that PR-2 (#70) passed review and authorized merging every Mounted Melee
+Repair PR and cutting a new release with an incremented version. This is the PR-6 integration (`codex/mounted-alpha2-integration`).
+
+- **Merged into main `11e8e22b` (0.2.16-alpha.2), in this order:**
+
+  | PR | Branch | Head merged | Reviewed source | Requirement |
+  | --- | --- | --- | --- | --- |
+  | #70 PR-2 (contains #65 PR-1) | `codex/mmr-tb-approach` | `cc2d6972` | `b970fdba` (PR-1 `aa15e1f2`, head `f7edd298`) | MMR-02 (MMR-03/04/05) |
+  | #68 PR-3 | `codex/mmr-horse-seat` | `54311f1d` | `8bfe701d` | MMR-01 |
+  | #66 PR-4 | `codex/mmr-horse-trip` | `78c9bae4` | `d615d1d5` | MMR-06 |
+  | #67 PR-5 | `codex/mmr-horse-bite` | `dc5ef19d` | `1253836a` | MMR-07 |
+
+- **Integration edits** (the only changes not in a reviewed child):
+  - Additive conflicts (project files, test registrations, runtime-script parameters, `OnAction`) keep both sides.
+    `Test-Harness.ps1` keeps PR-5's stricter exit (`-or $passed -eq 0`).
+  - The disable path is composed as `docs/missions/mmr-split/PR-2-PR-4-lifecycle-composition.md` specifies:
+    PR-4's `ServiceLifecycleSequence.Disable` starts with one boundary call, `BeginTeardown()`, which runs PR-2's
+    `MountedServiceTeardownSequence.BeginDisable` over the root's `TeardownSteps` and maps its verdict to PR-4's refusal
+    messages. `IServiceLifecycleBoundary` replaces `SaveOrTeardownBusy` and `HandleModDisable` with `BeginTeardown`
+    (new enum `ServiceTeardownStart`); PR-4's test fake keeps the same order. `Validate-Source.ps1` and
+    `Test-MountedAlpha2LifecycleContract.ps1` check the composed path (SetEnabled → ServiceLifecycleSequence.Disable →
+    LifecycleBoundary.BeginTeardown → BeginDisable, before the Shield stop) instead of PR-2's direct call.
+  - The Horse Trip repair text now says "0.2.16-alpha.2 and earlier" (alpha.2 also granted the fact).
+  - Found by the integration gate and fixed in their own commits (each failed log kept under
+    `analysis-cache/.../decomposition/pr6/`):
+    - `d1cfac89`: PR-1 and PR-4 each added the same `LoadedUnit` test helper; one copy kept (CS0102).
+    - `20debf70`: the five MMR focused suites still ran `Test-UmmBuildReference.ps1` and read
+      `obj\references\umm-0.31.1`, both removed by main's UMM 0.31.1 baseline (#62); they now use the pinned
+      `obj\loader-references` input, as main's Mounted Shield suite does. The attack-path harness command defines PR-5's
+      read-only Horse Bite observation members (`ObserveHorseStrike`, `AttachHorseBite`) as inert; the Horse Bite suite
+      covers them.
+    - `40d9eb1c`: PR-5's terminal-delivery check recognised the minimal outcome by a null `ActorId`; PR-1 review R4-F6
+      attributes the actor on both paths, so it now uses `TargetId` (set only by the detailed description) and also
+      requires the minimal outcome's actor.
+    - `eff4e495`: the continuous-drive contract (run by the Mounted Shield suite) reads PR-2's three-parameter
+      `InternalRunPostfix` (native `fromQueue`, PR #70 review R5-F5); the observations it asserts are unchanged.
+  - **Version 0.2.16-alpha.7, not alpha.3:** PR #64's unpublished private test builds already used 0.2.16-alpha.3 to
+    alpha.6 (`artifacts/KingmakerMountedCombat-0.2.16-alpha.3-mounted-alpha3-bd63035e-diagnostic.zip` and later), so
+    alpha.7 is the next unused version. The first release commit `fc5fb331` said alpha.3; the rename is its own commit.
+- **Version:** 0.2.16-alpha.7 in `version.json`, `Info.json` and `BuildIdentity.cs`; assembly version stays 0.1.0.0. The
+  removal observer keeps `0.1.0-observer.8` and is unchanged since 0.2.16-alpha.2: the release reuses its frozen ZIP
+  (`KmcRemovalObserver-0.1.0-observer.8-release-diagnostic.zip`, SHA-256 `2c0fe382…`), which the packager will not rebuild. Notes and the owner playtest checklist (N01-N10):
+  [docs/RELEASE-NOTES-0.2.16-alpha.7.md](docs/RELEASE-NOTES-0.2.16-alpha.7.md).
+- **Budget:** `mounted-alpha2-melee-pose-20261124` (the program budget that covers PR-6 delivery).
+- **Gate on the release commit `d175735e` (budget `mounted-alpha2-melee-pose-20261124`): PASS in 17.25 min.** Command:
+  `scripts/Test-Tiers.ps1 -Tier Fast -Focused` with the five MMR focused suites, `Test-MountedShieldFocused.ps1` and
+  `Test-PackageAdmissionAndReuse.ps1`, run by `decomposition/pr6/Gate-Alpha3-Direct.ps1` on the exact clean commit with the
+  shared lane checked first. Build PASS; components 1593/0; Validate-Source 154/0; MMR-03/04/05 14/14 children; MMR-02
+  31/31 (attack-path harness 1009/0); MMR-01 13/13; MMR-06 12/12; MMR-07 14/14; Mounted Shield 17/17; package admission
+  and reuse 65/0. Log `alpha7-gate-d175735e.log`, SHA-256 `78deb619062de128eeb47c19b20911172a9376ca7eee6f7b50d5ca0b0f76972d`.
+  - Earlier attempts, all kept: `fc5fb331` refused (lane held by another session), then build failure (CS0102);
+    `d1cfac89` and `20debf70` and `40d9eb1c` failed one focused child each (fixed as listed above); `eff4e495` passed
+    in 16.48 min but carried version alpha.3 and was not packaged.
+- **Packages** (`scripts/Package.ps1 -ArtifactQualifier release` at `d175735e` under Windows PowerShell 5.1, clean rebuild):
+  - `KingmakerMountedCombat-0.2.16-alpha.7-release-diagnostic.zip`, SHA-256
+    `0c02e1c3029ff81f4d641df5a53dc5d427fd7f5467d6ff7f68c670e34c026040`; DLL
+    `f6e457ea7809043bbb89bd20144940c286dc04f86a9f80e40dec32460a679e58`, MVID `94b4b8cd-71ad-4586-9b8e-c6c2c22ebce0` (the MVID
+    the gate's contracts read; the build is deterministic); validator 12/0.
+  - `KmcRemovalObserver-0.1.0-observer.8-release-diagnostic.zip`, SHA-256
+    `2c0fe38225adbffccec2fe2e31dff82d6a93eeaac9a1d470b065110e5350b1d7`, reused from 0.2.16-alpha.2; validator 8/0.
+  - Records: [docs/evidence/release-0.2.16-alpha.7/INDEX.md](docs/evidence/release-0.2.16-alpha.7/INDEX.md). A first
+    packaging attempt under PowerShell 7 failed before packaging (the packager starts `$PSHOME\powershell.exe`); a second
+    at the alpha.3 commit stopped on the immutable observer ZIP. Both logs are kept.
+- **Publication plan:** the integration PR merges to main (merge commit), which also records #65, #66, #67, #68 and #70 as
+  merged; the annotated tag `v0.2.16-alpha.7` points to `d175735e`, the release commit that built the mod package; a GitHub prerelease,
+  not Latest, with the packages and their manifests.
+- **Native:** NOT RUN, startup included; no installation, launch or save change.
+
 # INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.2 (2026-11-26, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #62 (UMM 0.31.1 baseline; reviewed source `060d21c1`, archive `20bf1351`, 10/10

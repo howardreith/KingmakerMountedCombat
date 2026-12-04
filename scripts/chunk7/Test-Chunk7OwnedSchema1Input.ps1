@@ -18,7 +18,7 @@ $script:virtualLab=Join-Path $OutputDirectory 'lab';[void][IO.Directory]::Create
 # Facades: the virtual lab root, the completed-run qualifier result, lock ownership and process absence.
 function Get-KmcLabRoot{$script:virtualLab}
 $script:qualifierResult=$null
-function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){if($PersistenceCase-cne'owned-schema1-resave-manual'){throw 'Facade qualifier selected for another case.'};$script:qualifierResult}
+function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null,$CandidateArtifact=$null){if($PersistenceCase-cne'owned-schema1-resave-manual'){throw 'Facade qualifier selected for another case.'};$script:qualifierResult}
 function Assert-KmcRuntimeLockOwner($Lock){if($null-eq$Lock-or[string]::IsNullOrEmpty($Lock.RunId)){throw 'Facade lock requires a run.'};$true}
 function Assert-KmcNoGameProcesses{}
 $timer=[Diagnostics.Stopwatch]::StartNew();$results=[Collections.Generic.List[object]]::new()

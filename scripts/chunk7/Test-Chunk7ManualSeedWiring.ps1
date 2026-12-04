@@ -100,10 +100,10 @@ function ManifestFixture([bool]$Pending=$false){
  $f|Add-Member -NotePropertyName manifest -NotePropertyValue $m;return $f
 }
 function Manifest($F){$path=Join-Path $F.request.evidenceRoot 'runtime-artifacts.json';[IO.File]::WriteAllText($path,(ConvertTo-KmcChunk7Canonical $F.manifest),[Text.UTF8Encoding]::new($false));Assert-KmcReadOnlyArtifactManifest $F.request (Get-KmcSha256 $path) -GameResult|Out-Null}
-Good 'strict native cold artifact and manifest' {$f=ManifestFixture;Manifest $f;Assert-KmcChunk7ManualSeedArtifact $f.request $f.manifest 'PASS'}
+Good 'strict native cold artifact and manifest' {$f=ManifestFixture;Manifest $f;Assert-KmcChunk7ManualSeedArtifact $f.request $f.manifest 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture' -WriterSchema 3)}
 Bad 'arbitrary cold kind' {$f=ManifestFixture;$f.manifest.artifacts[0].kind='cold-any';Manifest $f}
 Bad 'arbitrary cold leaf' {$f=ManifestFixture;$f.manifest.artifacts[0].relativePath='cold-any.json';Manifest $f}
-Bad 'foreign scenario borrows native evidence' {$f=ManifestFixture;$f.request.scenario='fixture-intake';Assert-KmcChunk7ManualSeedArtifact $f.request $f.manifest 'PASS'}
+Bad 'foreign scenario borrows native evidence' {$f=ManifestFixture;$f.request.scenario='fixture-intake';Assert-KmcChunk7ManualSeedArtifact $f.request $f.manifest 'PASS' -CandidateArtifact (New-KmcChunk7HistoricalProducer @('33333333-3333-4333-8333-333333333333') 'synthetic earlier-build fixture' -WriterSchema 3)}
 Good 'pending native custody stays FAIL-only' {$f=ManifestFixture $true;Manifest $f;Assert-KmcChunk7CleanupArtifacts $f.request $f.manifest 'FAIL'}
 Bad 'pending cannot become PASS' {$f=ManifestFixture $true;Assert-KmcChunk7CleanupArtifacts $f.request $f.manifest 'PASS'}
 Bad 'foreign pending custody' {$f=ManifestFixture $true;$f.request.scenario='fixture-intake';Assert-KmcChunk7CleanupArtifacts $f.request $f.manifest 'FAIL'}

@@ -68,9 +68,9 @@ function Assert-KmcOwnedSchema1Derivation($Receipt,$Request,$Source){
  Assert-KmcOrdinaryInteger $Receipt.nativeMembersVerified ($Receipt.members.Count-1) ($Receipt.members.Count-1)
  foreach($leaf in @('header.json','kmc-mounted-state')){if(@($Receipt.members|Where-Object name -CEQ $leaf).Count-ne1){throw 'Required exact member receipt is absent.'}}
 }
-function New-KmcOwnedSchema1Input($Source,$Selection,$Fixture,$Candidate,$Lock){
+function New-KmcOwnedSchema1Input($Source,$Selection,$Fixture,$Candidate,$Lock,$CandidateArtifact=$null){
  [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcNoGameProcesses
- $fresh=Get-KmcChunk7OwnedPairsSource $Selection 'owned-schema1-resave-manual' $Fixture $Candidate
+ $fresh=Get-KmcChunk7OwnedPairsSource $Selection 'owned-schema1-resave-manual' $Fixture $Candidate -CandidateArtifact $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $fresh)-cne(ConvertTo-KmcChunk7Canonical $Source)){throw 'Owned historical source changed after full qualification.'}
  # The qualified native source path is derived by the existing completed-run
  # qualifier. No arbitrary/human archive path is admitted by this entry point.

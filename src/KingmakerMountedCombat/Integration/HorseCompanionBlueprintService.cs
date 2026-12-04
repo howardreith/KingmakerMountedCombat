@@ -191,6 +191,10 @@ namespace KingmakerMountedCombat.Integration
         private ExactAppendOnlyArrayLease<BlueprintFeature> selectionLease;
         private List<BlueprintScriptableObject> blueprintList;
         private string biteGuid;
+
+        // PR-5 review R3-F5: the registration-time Bite identity (the stock Bite1d4 GUID this service registered on the Horse body),
+        // read by the Bite-limb proof; null until registration.
+        internal static string RegisteredBiteGuid { get; private set; }
         private string biteName;
         private string hoofName;
         private BlueprintCharacterClass companionClass;
@@ -315,10 +319,13 @@ namespace KingmakerMountedCombat.Integration
         {
             var player = Game.Instance?.Player;
             var party = player?.PartyCharacters;
-            if (party == null || horseFeature == null) { return; }
+            // PR-4 round 13 (R12-F2): no party (a world discard or unload) drops every repair offer and consent.
+            if (party == null) { ProcessTripRepairConsole(false); return; }
+            if (horseFeature == null) { return; }
 
             observedOwnersThisUpdate.Clear();
             expiredObservationOwners.Clear();
+            loadedHorsesThisUpdate.Clear();
             try
             {
                 foreach (var reference in party)
@@ -334,6 +341,14 @@ namespace KingmakerMountedCombat.Integration
                     {
                         observedOwnersThisUpdate.Add(owner.UniqueId);
                         var pet = owner.Descriptor.Pet;
+                        // MMR-06: reports a saved Horse's sourceless stock TrippingBite; nothing is removed without the owner's request.
+                        try { ObserveInheritedTripCandidates(pet); }
+                        catch (Exception exception)
+                        {
+                            // The object stays pending (LoadedInstanceRepairLedger) and is examined again on a later settled update.
+                            if (!inheritedFactRepairFailureReported) logger.Exception("KMC Horse Trip repair candidate report (retried later)", exception);
+                            inheritedFactRepairFailureReported = true;
+                        }
                         var rank = fact.GetRank();
                         // Int32 default formatting only varies by the negative sign.
                         // Retain that value, not a culture or native object.
@@ -384,6 +399,9 @@ namespace KingmakerMountedCombat.Integration
                     }
                 }
 
+                // MMR-06 (PR-4 round 12): the owner's confirmed in-game Horse Trip repair, against the horses loaded in this enumeration.
+                ProcessTripRepairConsole();
+
                 // This cache contains observation values only, never native progression
                 // or cleanup obligations. Retire absence only after a complete
                 // authoritative PartyCharacters enumeration, not a partial read.
@@ -395,6 +413,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 observedOwnersThisUpdate.Clear();
                 expiredObservationOwners.Clear();
+                loadedHorsesThisUpdate.Clear();
             }
         }
 
@@ -518,6 +537,7 @@ namespace KingmakerMountedCombat.Integration
             expiredObservationOwners.Clear();
             divineMountPetByOwner.Clear();
             disposed = true;
+            InvalidateTripRepair();
             state = HorseCompanionBlueprintState.Disposed;
         }
 
@@ -633,7 +653,8 @@ namespace KingmakerMountedCombat.Integration
             horseUnit.Skills = CopySkills(nativeHorse.Skills);
             horseUnit.MaxHP = nativeHorse.MaxHP;
             horseUnit.AdditionalTemplates = CloneArray(mammothUnit.AdditionalTemplates);
-            horseUnit.AddFacts = CloneArray(mammothUnit.AddFacts);
+            // The Mammoth's facts without its inert TrippingBite (MMR-06): HorseCompanionBlueprintService.InheritedFacts.cs.
+            horseUnit.AddFacts = HorseInheritedFacts(mammothUnit.AddFacts);
             horseUnit.ComponentsArray = new BlueprintComponent[]
             {
                 CopyAddClassLevels(classLevels, "KMC_Horse_AddClassLevels"),
@@ -651,6 +672,9 @@ namespace KingmakerMountedCombat.Integration
             addPet.UpgradeLevel = 4;
             upgradeLevel = addPet.UpgradeLevel;
             horseFeature.ComponentsArray = new BlueprintComponent[] { addPet, CreateNoCompanionPrerequisite("KMC_Horse_NoCompanion") };
+
+            logger.Info("Horse registered from the stock Mammoth: stockFacts=" + string.Join(",", CloneArray(mammothUnit.AddFacts).Select(fact => fact?.name)) +
+                "; droppedStockTrippingBite=" + CloneArray(mammothUnit.AddFacts).Count(IsStockTrippingBite) + ".");
 
             AddExactBlueprintRegistration(library, horsePortrait);
             AddExactBlueprintRegistration(library, horseUnit);
@@ -690,12 +714,18 @@ namespace KingmakerMountedCombat.Integration
             // After the Ranger selection exists: the bond reads its group and mode.
             RegisterDivineMountReported(library);
             logger.Info("Riding Dog selections: Ranger + " + string.Join(",", ridingDogSelections.Select(pair => pair.Key.name)) + "; failure=" + (ridingDogFailure ?? "none") + ".");
-            string error;
-            if (!ApplySelectionDesired(out error))
-            {
-                throw new InvalidOperationException(error);
-            }
-            ValidateRegisteredContract(library);
+            CompleteRegistration(bite, () => { string error; return ApplySelectionDesired(out error) ? null : error; }, () => ValidateRegisteredContract(library));
+        }
+
+        // PR-5 review R4-F3: the registration's finalization step. The selection transaction and the registered-contract check run
+        // first; only when both succeed is the captured Bite's identity published for the classifier. A late failure throws before
+        // publication (Register's caller then rolls back), so the classifier never sees an identity of a failed registration.
+        internal void CompleteRegistration(BlueprintItemWeapon capturedBite, Func<string> applySelection, Action validateContract)
+        {
+            var error = applySelection();
+            if (!string.IsNullOrEmpty(error)) throw new InvalidOperationException(error);
+            validateContract();
+            RegisteredBiteGuid = capturedBite.AssetGuid;
         }
 
         private void RemoveRidingDog(LibraryScriptableObject library)
@@ -1300,8 +1330,22 @@ namespace KingmakerMountedCombat.Integration
                 string.Equals(item.AssetGuid, expected.AssetGuid, StringComparison.Ordinal));
         }
 
+        // PR-5 review R4-F3: the owned Unity objects are destroyed in their own non-inlined method, so the rollback itself (and its
+        // identity withdrawal) never depends on an engine call being compiled into its body.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void DestroyOwnedObjects()
+        {
+            for (var index = ownedObjects.Count - 1; index >= 0; index--)
+            {
+                if (ownedObjects[index] != null) { UnityEngine.Object.Destroy(ownedObjects[index]); }
+            }
+            ownedObjects.Clear();
+        }
+
         private void RollBackPartialRegistration(LibraryScriptableObject library)
         {
+            // PR-5 review R4-F3: no registered Bite identity survives a rolled-back registration (withdrawn first, before any removal).
+            RegisteredBiteGuid = null;
             if (selectionLease != null && rangerSelection != null)
             {
                 string ignored;
@@ -1316,11 +1360,7 @@ namespace KingmakerMountedCombat.Integration
             RemoveExact(library, blueprintList, UpgradeGuid, horseUpgrade);
             RemoveExact(library, blueprintList, UnitGuid, horseUnit);
             RemoveExact(library, blueprintList, PortraitGuid, horsePortrait);
-            for (var index = ownedObjects.Count - 1; index >= 0; index--)
-            {
-                if (ownedObjects[index] != null) { UnityEngine.Object.Destroy(ownedObjects[index]); }
-            }
-            ownedObjects.Clear();
+            DestroyOwnedObjects();
             horseUnit = null;
             horsePortrait = null;
             horseIcon = null;
