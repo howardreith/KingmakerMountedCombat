@@ -226,6 +226,9 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\ServiceLifecycleSequence.cs" />
     <Compile Include="HorseTripRepairPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedWorldWriteGate.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\HorseStrikeDiagnostic.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\HorseStrikeHandleBinding.cs" />
+    <Compile Include="HorseStrikeHandleBindingTests.cs" />
     <Compile Include="OptionalPublicPropertyReaderTests.cs" />
     <Compile Include="ReactiveBooleanValueReaderTests.cs" />
     <Compile Include="PresentationOverlayEvidenceTests.cs" />

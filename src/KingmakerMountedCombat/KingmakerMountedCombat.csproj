@@ -560,6 +560,8 @@
     <Compile Include="Domain\HorseTripRepairPolicy.cs" />
     <Compile Include="Domain\ServiceLifecycleSequence.cs" />
     <Compile Include="Domain\MountedWorldWriteGate.cs" />
+    <Compile Include="Domain\HorseStrikeDiagnostic.cs" />
+    <Compile Include="Domain\HorseStrikeHandleBinding.cs" />
     <Compile Include="Domain\OptionalPublicPropertyReader.cs" />
     <Compile Include="Domain\PairedCommandScheduler.cs" />
     <Compile Include="Domain\UnifiedMountedTurn.cs" />
@@ -643,6 +645,7 @@
     <Compile Include="Integration\MountedLifecycleSubscriber.cs" />
     <Compile Include="Integration\MountedServiceTeardownSequence.cs" />
     <Compile Include="Integration\HorsePrimaryAttackAnimationAdapter.cs" />
+    <Compile Include="Integration\HorseAnimationActionMetadata.cs" />
     <Compile Include="Integration\MountedAnimationAdapter.cs" />
     <Compile Include="Integration\MountedDollRoomIkAdapter.cs" />
     <Compile Include="Integration\ExactTurnMovementAdapter.cs" />

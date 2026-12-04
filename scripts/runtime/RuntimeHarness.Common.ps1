@@ -8402,6 +8402,20 @@ function Assert-KmcPhase3dHorseScenarioEvidence {
                 $outcome.attackWeaponIsRanged -ne $false -or [string]$outcome.attackWeaponSlot -cne 'AdditionalLimb' -or
                 $outcome.attackAnimationHandleCreated -ne $true -or $outcome.attackAnimationActed -ne $true -or
                 $outcome.attackAnimationFinished -ne $true -or $outcome.attackAnimationInterrupted -ne $false -or
+                # PR-5 review R3-F2: the observed handle's source must be the exact stock adoption or KMC supply, and its facts readable.
+                # Round 6: the supported historical field sets are identified explicitly. An outcome carrying none of the current-only
+                # fields (attackAnimationObservation, attackAnimationHandleRegistered, attackAnimationRegisteredSource,
+                # attackAnimationFactsUnreadable, horseBiteTerminal) is historical (with or without its source) and judged on the fields
+                # it has; any other shape, including a partially stripped current one, must carry both the observed source and the
+                # readability field.
+                (@(@('attackAnimationObservation','attackAnimationHandleRegistered','attackAnimationRegisteredSource','attackAnimationFactsUnreadable','horseBiteTerminal') |
+                    Where-Object { $null -ne $outcome.PSObject.Properties[$_] }).Count -gt 0 -and
+                    ($null -eq $outcome.PSObject.Properties['attackAnimationHandleSource'] -or
+                    $null -eq $outcome.PSObject.Properties['attackAnimationFactsUnreadable'])) -or
+                ($null -ne $outcome.PSObject.Properties['attackAnimationHandleSource'] -and
+                    $null -eq (ConvertTo-KmcHandleSource $outcome.attackAnimationHandleSource)) -or
+                ($null -ne $outcome.PSObject.Properties['attackAnimationFactsUnreadable'] -and
+                    -not [string]::IsNullOrEmpty([string]$outcome.attackAnimationFactsUnreadable)) -or
                 [long]$rules.riderAttackRules -ne 0L -or [long]$rules.mountAttackRules -ne 1L -or
                 [long]$rules.pairNonOpportunityAttackRules -ne 1L -or
                 [long]$rules.pairOpportunityAttackRules -ne 0L -or
@@ -8805,6 +8819,62 @@ function Assert-KmcMountPreambleEvidence {
         throw 'Narrow Mount preamble evidence changed while being validated.'
     }
 }
+# PR-5 round 7 (R6-F2): a raw handle counter the schema-8 reader consumes, validated before any numeric conversion: an integral JSON
+# number (an integer type as the serializer wrote it), not negative. Anything else (a string, a boolean, a fractional or floating
+# value, a negative count, a missing value) is $null, which every caller rejects.
+function ConvertTo-KmcHandleCount($Value) {
+    if ($null -eq $Value) { return $null }
+    if (-not ($Value -is [int] -or $Value -is [long] -or $Value -is [int16] -or $Value -is [byte] -or $Value -is [sbyte] -or $Value -is [uint16] -or $Value -is [uint32])) { return $null }
+    $count = [long]$Value
+    if ($count -lt 0) { return $null }
+    return $count
+}
+
+# PR-5 rounds 6-7 (R5-F1, R6-F1, R6-F2): one command's Horse Bite binding. Its own (created, adopted) pair must be exactly (1,0), an
+# initial KMC supply, or (0,1), an initial stock adoption (a correct total does not establish valid components). The source observed
+# at the strike and the latest registration are then judged by that initial binding:
+#   supply   kmc-supplied/kmc-supplied accept; kmc-supplied/stock-created accept (refresh after the strike);
+#            stock-created/stock-created accept (same-action stock refresh before the strike); stock-created/kmc-supplied reject
+#   adoption stock-created/stock-created accept; every other combination reject
+# Unregistered (unrecorded) and unknown sources are rejected.
+# PR-5 round 9 (R8-F1): a raw handle source the schema-8 reader consumes, validated BEFORE any string conversion or typed binding: a
+# scalar JSON string ordinally equal (as the product compares it, StringComparison.Ordinal) to "stock-created" or "kmc-supplied". An
+# array, an object, a number, a boolean, a missing value or an ordinally different string (for example one with an inserted U+0000) is
+# $null, which every caller rejects.
+function ConvertTo-KmcHandleSource($Value) {
+    if ($null -eq $Value -or -not ($Value -is [string])) { return $null }
+    foreach ($label in @('stock-created','kmc-supplied')) { if ([string]::Equals($Value, $label, [StringComparison]::Ordinal)) { return $label } }
+    return $null
+}
+
+function Test-KmcHorseHandleTransition($Observed, $Last, $Created, $Adopted) {
+    if ($null -eq $Created -or $null -eq $Adopted) { return $false }
+    $observedSource = ConvertTo-KmcHandleSource $Observed; $lastSource = ConvertTo-KmcHandleSource $Last
+    if ($null -eq $observedSource -or $null -eq $lastSource) { return $false }
+    $observedStock = [string]::Equals($observedSource, 'stock-created', [StringComparison]::Ordinal)
+    $lastStock = [string]::Equals($lastSource, 'stock-created', [StringComparison]::Ordinal)
+    if ($Created -eq 1 -and $Adopted -eq 0) { return -not ($observedStock -and -not $lastStock) }
+    if ($Created -eq 0 -and $Adopted -eq 1) { return $observedStock -and $lastStock }
+    return $false
+}
+
+# PR-5 round 7 (R6-F2): the TB and RT Horse primary bindings of a schema-8 native-controls artifact. Every raw counter is validated
+# first (ConvertTo-KmcHandleCount) and both rejection counters must be zero. TB is judged on the TB snapshot's own pair; RT on the
+# component-wise difference of the cumulative RT and TB snapshots (an invalid decrease gives a negative component, which no binding
+# admits).
+function Test-KmcHorseSchema8Bindings($Observations) {
+    $tb = $Observations.mountedTurnHorseAnimation; $rt = $Observations.mountedHorseAnimation
+    $tbCreated = ConvertTo-KmcHandleCount $tb.horsePrimaryHandleCreateCount; $tbAdopted = ConvertTo-KmcHandleCount $tb.horsePrimaryHandleAdoptCount
+    $tbRejected = ConvertTo-KmcHandleCount $tb.horsePrimaryHandleRejectCount
+    $rtCreated = ConvertTo-KmcHandleCount $rt.horsePrimaryHandleCreateCount; $rtAdopted = ConvertTo-KmcHandleCount $rt.horsePrimaryHandleAdoptCount
+    $rtRejected = ConvertTo-KmcHandleCount $rt.horsePrimaryHandleRejectCount
+    if ($null -eq $tbCreated -or $null -eq $tbAdopted -or $null -eq $tbRejected -or $null -eq $rtCreated -or $null -eq $rtAdopted -or $null -eq $rtRejected) { return $false }
+    if ($tbRejected -ne 0 -or $rtRejected -ne 0) { return $false }
+    # PR-5 round 9 (R8-F1): the four raw sources are passed unconverted; ConvertTo-KmcHandleSource validates each.
+    return (Test-KmcHorseHandleTransition $Observations.mountedTurnHorseOutcome.attackAnimationHandleSource $tb.lastHorsePrimaryHandleSource $tbCreated $tbAdopted) -and
+        (Test-KmcHorseHandleTransition $Observations.mountedHorseOutcome.attackAnimationHandleSource $rt.lastHorsePrimaryHandleSource ($rtCreated - $tbCreated) ($rtAdopted - $tbAdopted))
+}
+
 function Assert-KmcHorseNativeControlsUxEvidence {
     param(
         [Parameter(Mandatory = $true)]$Request,
@@ -9073,18 +9143,13 @@ function Assert-KmcHorseNativeControlsUxEvidence {
             )
             Assert-KmcExactProperties $o.mountedTurnHorseAnimation $animationNames 'Horse native controls mountedTurnHorseAnimation'
             Assert-KmcExactProperties $o.mountedHorseAnimation $animationNames 'Horse native controls mountedHorseAnimation'
-            if ([string]$o.mountedTurnHorseOutcome.attackAnimationHandleSource -cnotin @('stock-created','kmc-supplied') -or
-                [string]$o.mountedHorseOutcome.attackAnimationHandleSource -cnotin @('stock-created','kmc-supplied') -or
-                [long]$o.mountedTurnHorseAnimation.horsePrimaryHandleCreateCount +
-                    [long]$o.mountedTurnHorseAnimation.horsePrimaryHandleAdoptCount -ne 1 -or
-                [long]$o.mountedHorseAnimation.horsePrimaryHandleCreateCount +
-                    [long]$o.mountedHorseAnimation.horsePrimaryHandleAdoptCount -ne 2 -or
-                [long]$o.mountedTurnHorseAnimation.horsePrimaryHandleRejectCount -ne 0 -or
-                [long]$o.mountedHorseAnimation.horsePrimaryHandleRejectCount -ne 0 -or
-                [string]$o.mountedTurnHorseAnimation.lastHorsePrimaryHandleSource -cne
-                    [string]$o.mountedTurnHorseOutcome.attackAnimationHandleSource -or
-                [string]$o.mountedHorseAnimation.lastHorsePrimaryHandleSource -cne
-                    [string]$o.mountedHorseOutcome.attackAnimationHandleSource) {
+            if ($null -eq (ConvertTo-KmcHandleSource $o.mountedTurnHorseOutcome.attackAnimationHandleSource) -or
+                $null -eq (ConvertTo-KmcHandleSource $o.mountedHorseOutcome.attackAnimationHandleSource) -or
+                # PR-5 reviews R4-F2/R5-F1/R6-F1/R6-F2: the outcome's source is the handle observed at its own strike, the snapshot's the latest
+                # registration. Each command's raw counters are validated first; its (created, adopted) pair must be exactly one initial
+                # supply or one initial adoption (TB from its snapshot, RT from the difference of the cumulative RT and TB snapshots), with
+                # zero rejections; the source pair is then judged by that initial binding (Test-KmcHorseSchema8Bindings).
+                -not (Test-KmcHorseSchema8Bindings $o)) {
                 throw 'PASS Horse native animation did not prove one exact TB and one exact RT stock-adopted or KMC-supplied handle.'
             }
         }

@@ -191,6 +191,10 @@ namespace KingmakerMountedCombat.Integration
         private ExactAppendOnlyArrayLease<BlueprintFeature> selectionLease;
         private List<BlueprintScriptableObject> blueprintList;
         private string biteGuid;
+
+        // PR-5 review R3-F5: the registration-time Bite identity (the stock Bite1d4 GUID this service registered on the Horse body),
+        // read by the Bite-limb proof; null until registration.
+        internal static string RegisteredBiteGuid { get; private set; }
         private string biteName;
         private string hoofName;
         private BlueprintCharacterClass companionClass;
@@ -710,12 +714,18 @@ namespace KingmakerMountedCombat.Integration
             // After the Ranger selection exists: the bond reads its group and mode.
             RegisterDivineMountReported(library);
             logger.Info("Riding Dog selections: Ranger + " + string.Join(",", ridingDogSelections.Select(pair => pair.Key.name)) + "; failure=" + (ridingDogFailure ?? "none") + ".");
-            string error;
-            if (!ApplySelectionDesired(out error))
-            {
-                throw new InvalidOperationException(error);
-            }
-            ValidateRegisteredContract(library);
+            CompleteRegistration(bite, () => { string error; return ApplySelectionDesired(out error) ? null : error; }, () => ValidateRegisteredContract(library));
+        }
+
+        // PR-5 review R4-F3: the registration's finalization step. The selection transaction and the registered-contract check run
+        // first; only when both succeed is the captured Bite's identity published for the classifier. A late failure throws before
+        // publication (Register's caller then rolls back), so the classifier never sees an identity of a failed registration.
+        internal void CompleteRegistration(BlueprintItemWeapon capturedBite, Func<string> applySelection, Action validateContract)
+        {
+            var error = applySelection();
+            if (!string.IsNullOrEmpty(error)) throw new InvalidOperationException(error);
+            validateContract();
+            RegisteredBiteGuid = capturedBite.AssetGuid;
         }
 
         private void RemoveRidingDog(LibraryScriptableObject library)
@@ -1320,8 +1330,22 @@ namespace KingmakerMountedCombat.Integration
                 string.Equals(item.AssetGuid, expected.AssetGuid, StringComparison.Ordinal));
         }
 
+        // PR-5 review R4-F3: the owned Unity objects are destroyed in their own non-inlined method, so the rollback itself (and its
+        // identity withdrawal) never depends on an engine call being compiled into its body.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void DestroyOwnedObjects()
+        {
+            for (var index = ownedObjects.Count - 1; index >= 0; index--)
+            {
+                if (ownedObjects[index] != null) { UnityEngine.Object.Destroy(ownedObjects[index]); }
+            }
+            ownedObjects.Clear();
+        }
+
         private void RollBackPartialRegistration(LibraryScriptableObject library)
         {
+            // PR-5 review R4-F3: no registered Bite identity survives a rolled-back registration (withdrawn first, before any removal).
+            RegisteredBiteGuid = null;
             if (selectionLease != null && rangerSelection != null)
             {
                 string ignored;
@@ -1336,11 +1360,7 @@ namespace KingmakerMountedCombat.Integration
             RemoveExact(library, blueprintList, UpgradeGuid, horseUpgrade);
             RemoveExact(library, blueprintList, UnitGuid, horseUnit);
             RemoveExact(library, blueprintList, PortraitGuid, horsePortrait);
-            for (var index = ownedObjects.Count - 1; index >= 0; index--)
-            {
-                if (ownedObjects[index] != null) { UnityEngine.Object.Destroy(ownedObjects[index]); }
-            }
-            ownedObjects.Clear();
+            DestroyOwnedObjects();
             horseUnit = null;
             horsePortrait = null;
             horseIcon = null;

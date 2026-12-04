@@ -1,9 +1,19 @@
 [CmdletBinding()]
-param()
+# PR-5 review R4-F1: -Only runs exactly one named case (invocation-scoped; see scripts/HarnessDispatch.ps1). Without it every case runs.
+# PR-5 review R5-F2: -Configuration selects the product the compiled checks read (Release by default, as standalone use expects).
+param([string]$Only, [ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 
+# PR-5 review R5-F3: a supplied but empty -Only is refused at the script boundary, before any setup or case.
+if ($PSBoundParameters.ContainsKey('Only') -and [string]::IsNullOrEmpty($Only)) {
+    Write-Host 'FAIL harness selection: -Only was supplied without a case name (omit it to run every case)'
+    Write-Host 'TOTAL PASS=0 FAIL=1'
+    exit 1
+}
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime\RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'HarnessDispatch.ps1')
+Initialize-HarnessSelection $Only -Supplied:($PSBoundParameters.ContainsKey('Only'))
 
 $repoRoot = Get-KmcRepositoryRoot
 $currentProductVersion = [string]((Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'version.json') | ConvertFrom-Json).productVersion)
@@ -33,19 +43,6 @@ function New-TestChildEntryPreamble([string]$Scenario,[string]$RunId) {
         actors=[ordered]@{rider=(& $actor 'rider' 101);mount=(& $actor 'horse' 102)}
         party=[ordered]@{playerInCombat=$false;members=6;membersInCombat=0;idle=$true;memberIds=@('rider','horse','a','b','c','d')}
         turnBased=$false;currentTurnActor=$null;paused=$false
-    }
-}
-
-function Invoke-HarnessTest {
-    param([string]$Name, [scriptblock]$Body)
-    try {
-        & $Body
-        $script:passed++
-        Write-Host "PASS $Name"
-    }
-    catch {
-        $script:failed++
-        Write-Host "FAIL $Name`: $($_.Exception.Message)"
     }
 }
 
@@ -10517,6 +10514,22 @@ try {
         $horseBlueprintSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\HorseCompanionBlueprintService.cs'))
         $nativeControlSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\NativeMountedControlService.cs'))
         $horseScenarioSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\HorseCompanionUnmountedScenarioEngine.cs'))
+        # PR-5 review R3-F6 (round 5): the exact-action, ownership and idempotence rules are judged by behavior, not spelling: the
+        # compiled HorseStrikeHandleBinding decision on genuine Kingmaker handle/action/manager objects (the production-backed cases of
+        # scripts/Test-MountedAlpha2BiteContract.ps1, run here on the built product). Two eligible Bite actions write nothing, a repeated
+        # handle is registered once, and a handle of another animation manager is refused.
+        $bindingContract = Join-Path $PSScriptRoot 'Test-MountedAlpha2BiteContract.ps1'
+        # A PowerShell 7 parent's module path breaks a Windows PowerShell child's autoload (as in the focused wrappers).
+        $savedModulePath = $env:PSModulePath; $env:PSModulePath = $null
+        $bindingArguments = Get-HarnessBindingContractArguments $bindingContract $Configuration
+        try { $bindingLines = @(& powershell.exe @bindingArguments 2>&1 | ForEach-Object { [string]$_ }); $bindingExit = $LASTEXITCODE }
+        finally { $env:PSModulePath = $savedModulePath }
+        foreach ($required in @('PASS two Bite actions: the fallback assigns nothing', 'PASS the same genuine handle is recorded exactly once',
+                'PASS a genuine handle from another animation manager is refused')) {
+            Assert-Test ($bindingExit -eq 0 -and @($bindingLines | Where-Object { $_ -ceq $required }).Count -eq 1) `
+                ('Horse primary binding behavior not established by the compiled decision (exit ' + $bindingExit + '): ' + $required)
+        }
+
         $runtimeLauncherSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\runtime\Invoke-KingmakerRuntimeScenario.ps1'))
         $runtimeRequestValidatorSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\runtime\Test-RuntimeRequest.ps1'))
         $runtimeGameResultValidatorSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1'))
@@ -10540,8 +10553,7 @@ try {
             $horsePrimaryAnimationSource.Contains('command.Action == MountedCombatActionKind.MountPrimaryNatural') -and
             $horsePrimaryAnimationSource.Contains('HorseCompanionBlueprintService.UnitGuid') -and
             $horsePrimaryAnimationSource.Contains('.OfType<UnitAnimationActionSpecialAttack>()') -and
-            $horsePrimaryAnimationSource.Contains('if (actions.Length != 1)') -and
-            $horsePrimaryAnimationSource.Contains('attack.AnimationHandle = handle;') -and
+            $horsePrimaryAnimationSource.Contains('handle => attack.AnimationHandle = handle') -and
             $projectSource.Contains('Compile Include="Integration\HorsePrimaryAttackAnimationAdapter.cs"') -and
             -not $animationSource.Contains('catch') -and
             -not $horsePrimaryAnimationSource.Contains('catch')) `
@@ -10554,12 +10566,8 @@ try {
             $directAnimationIndex -gt $childInitIndex -and
             $childValidationIndex -gt $directAnimationIndex -and
             $attackCommandSource.Contains('if (action == MountedCombatActionKind.MountPrimaryNatural)') -and
-            $horsePrimaryAnimationSource.Contains('if (!IsExactHorsePrimaryContext(command, attack, horse))') -and
-            $horsePrimaryAnimationSource.Contains('command.HasRecordedHorsePrimaryAnimation(attack.AnimationHandle)') -and
-            $horsePrimaryAnimationSource.Contains('if (command.HasAnyRecordedHorsePrimaryAnimation)') -and
-            $horsePrimaryAnimationSource.Contains('command.RefreshStockCreatedHorsePrimaryAnimation(attack.AnimationHandle, stockAction);') -and
+            $horsePrimaryAnimationSource.Contains('var exact = IsExactHorsePrimaryContext(command, attack, horse) && IsHorseBiteSlot(horse, attack);') -and
             $horsePrimaryAnimationSource.Contains('HandleRefreshCount++;') -and
-            $horsePrimaryAnimationSource.Contains('command.RecordHorsePrimaryAnimation(attack.AnimationHandle, stockAction, "stock-created");') -and
             $horsePrimaryAnimationSource.Contains('HandleAdoptCount++;') -and
             $attackCommandSource.Contains('!ReferenceEquals(horsePrimaryAnimationAction, animationAction)') -and
             $attackCommandSource.Contains('horsePrimaryAnimationHandleSource = "stock-created";')) `
@@ -11267,154 +11275,13 @@ try {
     Invoke-HarnessTest 'horse native-controls UX validator binds physical targeting animation pose and cleanup' {
         $nativeRoot = Join-Path $runtimeEvidenceTestRoot 'horse-native-controls-ux-validator'
         New-Item -ItemType Directory -Path $nativeRoot -Force | Out-Null
-        $nativeRequest = [pscustomobject]@{
-            runId='horse-native-controls-ux-validator';scenario='horse-native-controls-ux-suite'
-            branch='codex/mounted-combat-phase3c-native-controls';commit=('c'*40)
-            productVersion=$currentProductVersion;dllSha256=('d'*64)
-            dllMvid='33333333-4444-5555-6666-777777777777';evidenceRoot=$nativeRoot
-        }
-        $nativeRequired = @(
-            'original-horse-portrait-and-icon','legacy-overlay-default-hidden','legacy-overlay-debug-fallback',
-            'native-mount-ability-present-no-slot-overwrite',
-            'native-control-disable-reenable','native-control-save-load-presence',
-            'native-saddle-up-invalid-target',
-            'native-saddle-up-exact-ability-fact','native-saddle-up-handler-holds-exact-ability',
-            'native-saddle-up-priority-admits-horse','native-saddle-up-resolved-target-is-exact-horse',
-            'native-saddle-up-click-accepted','native-saddle-up-native-command-created',
-            'native-saddle-up-command-ability-is-exact','native-saddle-up-command-executor-is-exact-rider',
-            'native-saddle-up-command-target-is-exact-horse','native-saddle-up-single-command-no-duplicate',
-            'native-saddle-up-native-provenance','native-saddle-up-shell-registered-once',
-            'native-saddle-up-shell-identity-exact','native-saddle-up-one-cast-request-no-refusal',
-            'native-saddle-up-transition-not-yet-delivered','native-saddle-up-drop-ability-preserves-command',
-            'native-mounted-control-surface','inventory-horse-preview-no-ik-exception',
-            'mounted-turn-based-rider-movement','human-input-tb-rider-primary-rider-turn',
-            'human-input-tb-target-click-admitted','human-input-tb-horse-primary-horse-turn',
-            'horse-primary-animation-tb','human-input-rt-rider-primary','human-input-rt-horse-primary',
-            'mounted-rider-primary-outcome','mounted-horse-primary-outcome','native-dismount-ability',
-            'entity-and-target-restoration','mode-pause-selection-restoration','non-horse-isolation'
-        )
-        $nativeAssertions = @($nativeRequired | ForEach-Object {
-            [ordered]@{name=$_;status='PASS';detail="Synthetic exact native UX contract for $_."}
-        })
-        $newControlSnapshot = {
-            param([bool]$Suspended,[int]$FactCount)
-            [ordered]@{
-                registered=$true;enabled=$true;serializationSuspended=$Suspended;exactFactCount=$FactCount
-                duplicateFactCount=0;managedHotbarSlotCount=0;targetSelectionStartCount=1
-                targetSelectionEndCount=1;nativeCastRequestCount=1;nativeRefusalCount=0
-                dispatchAcceptedCount=1;dispatchRejectedCount=0
-            }
-        }
-        $newClick = {
-            param([string]$Ability,[string]$Caster,[string]$Clicked,[string]$Resolved,[bool]$Accepted)
-            [ordered]@{
-                abilityGuid=$Ability;casterId=$Caster;clickedTargetId=$Clicked;resolvedTargetId=$Resolved
-                priority='Ability';clicked=$Accepted;targetSelectionStartDelta=1;targetSelectionEndDelta=1
-                nativeCastRequestDelta=$(if($Accepted){1}else{0});nativeRefusalDelta=$(if($Accepted){0}else{1})
-                dispatchAcceptedDelta=$(if($Accepted){1}else{0});dispatchRejectedDelta=0
-            }
-        }
-        $newOutcome = {
-            param([string]$Action,[string]$Actor,[bool]$Natural,[bool]$Animation)
-            [ordered]@{
-                action=$Action;actorId=$Actor;commandOwnerId=$Actor;resourceOwnerId=$Actor
-                targetId='target';result='Success';childAttackStartCount=1;repathCount=0
-                attackWeaponBlueprintId=('7'*32);attackWeaponIsNatural=$Natural;attackWeaponIsRanged=$false
-                attackWeaponSlot=$(if($Natural){'AdditionalLimb'}else{'EquippedMelee'})
-                delegatedMoveExecutorId='horse';delegatedMoveExecutorIsExactMount=$true
-                riderStandardCharged=(-not $Natural);actionStandardCharged=$true;terminalReason=$null
-                attackAnimationHandleCreated=$Animation
-                attackAnimationHandleSource=$(if($Animation){'stock-created'}else{$null})
-                attackAnimationActionName=$(if($Animation){'SpecialAttack'}else{$null})
-                attackAnimationActionType=$(if($Animation){'SpecialAttack'}else{$null})
-                attackAnimationActed=$Animation;attackAnimationFinished=$Animation;attackAnimationInterrupted=$false
-            }
-        }
-        $nativeObservations = [ordered]@{
-            ownerId='owner';horseId='horse'
-            legacyOverlay=[ordered]@{
-                automationPresentBeforeExplicitPolicy=$true;automationObjectCountBeforeExplicitPolicy=1
-                defaultHiddenPresent=$false;defaultHiddenObjectCount=0
-                debugFallbackPresent=$true;debugFallbackObjectCount=1
-                finalHiddenPresent=$false;finalHiddenObjectCount=0
-            }
-            mountedRiderDollRoomIk=[ordered]@{
-                exactBindingCount=0;exactSetupStartCount=1;exactSetupCompleteCount=1
-                lastUnitId='<none>';lastUnitRole='<none>'
-            }
-            mountedHorseDollRoomExpectedPath='simple-unit-view'
-            mountedHorseDollRoomIk=[ordered]@{
-                exactBindingCount=0;exactSetupStartCount=1;exactSetupCompleteCount=1
-                lastUnitId='<none>';lastUnitRole='<none>'
-            }
-            mountedHorseDollRoomPreview=[ordered]@{
-                mode='simple-unit-view';sourceCharacterAvatarPresent=$false
-                simpleAvatarFieldToken='0x04002F58';simpleAvatarPresent=$true
-                simpleAvatarActiveInHierarchy=$true;dollRoomVisible=$true
-                dollRoomPublicAvatarPresent=$false;dollRoomPublicUnitPresent=$false
-                setupStartDelta=0;setupCompleteDelta=0;bindingDelta=0;stableFrameCount=3
-            }
-            nativeControlsBeforeMount=(& $newControlSnapshot $false 1)
-            nativeControlsDuringSaveScope=(& $newControlSnapshot $true 0)
-            nativeControlsAfterSaveScope=(& $newControlSnapshot $false 1)
-            nativeControlsMounted=(& $newControlSnapshot $false 5)
-            nativeControlsAfterDismount=(& $newControlSnapshot $false 1)
-            nativeMountInvalidTarget=(& $newClick ('1'*32) 'owner' 'owner' 'owner' $false)
-            nativeMountValidHorse=(& $newClick ('1'*32) 'owner' 'horse' 'horse' $true)
-            nativeTbRiderPrimaryClick=(& $newClick ('2'*32) 'owner' 'target' 'target' $true)
-            nativeTbHorsePrimaryClick=(& $newClick ('3'*32) 'horse' 'target' 'target' $true)
-            nativeRtRiderPrimaryClick=(& $newClick ('2'*32) 'owner' 'target' 'target' $true)
-            nativeRtHorsePrimaryClick=(& $newClick ('3'*32) 'owner' 'target' 'target' $true)
-            nativeDismountClick=(& $newClick ('4'*32) 'owner' 'owner' 'owner' $true)
-            mountedTurnRiderOutcome=(& $newOutcome 'RiderMelee' 'owner' $false $false)
-            mountedTurnHorseOutcome=(& $newOutcome 'MountPrimaryNatural' 'horse' $true $true)
-            mountedTurnHorseAnimation=[ordered]@{
-                delegatedLocomotionRestoreCount=1;lastDelegatedLocomotionSource='attack-approach';lastDelegatedLocomotionSpeed=1.0
-                horsePrimaryHandleCreateCount=0;horsePrimaryHandleAdoptCount=1;horsePrimaryHandleRejectCount=0
-                lastHorsePrimaryHandleSource='stock-created';lastHorsePrimaryActionName='SpecialAttack';lastHorsePrimaryActionType='SpecialAttack'
-            }
-            mountedRiderOutcome=(& $newOutcome 'RiderMelee' 'owner' $false $false)
-            mountedHorseOutcome=(& $newOutcome 'MountPrimaryNatural' 'horse' $true $true)
-            mountedHorseAnimation=[ordered]@{
-                delegatedLocomotionRestoreCount=1;lastDelegatedLocomotionSource='attack-approach';lastDelegatedLocomotionSpeed=1.0
-                horsePrimaryHandleCreateCount=0;horsePrimaryHandleAdoptCount=2;horsePrimaryHandleRejectCount=0
-                lastHorsePrimaryHandleSource='stock-created';lastHorsePrimaryActionName='SpecialAttack';lastHorsePrimaryActionType='SpecialAttack'
-            }
-            unmountedHorseBlueprintSpeedFeet=50;mountedHorseBlueprintSpeedFeet=50
-            unmountedHorseAgentMaxSpeed=4.0;mountedHorseAgentMaxSpeed=4.0
-            unmountedHorseAverageWorldSpeed=3.5;mountedRealTimeAverageWorldSpeed=3.4
-            horseProfileId='medium-humanoid-horse-v1';horsePoseProfileId='medium-humanoid-horse-v1'
-            horseSourceAnchor='Chest';relationshipState='Unmounted';horseRemoved=$true;targetRemoved=$true
-            unrelatedPartyPetsPreserved=$true
-            horsePoseCalibration=[ordered]@{
-                candidateCount=3;candidateId='phase3d-horse-root-minus-0.08'
-                selectedPelvisPositionOffset=[ordered]@{x=0.0;y=-0.17;z=-0.02}
-                selectedMountRootPositionOffset=[ordered]@{x=0.0;y=-0.08;z=0.0}
-                selectedLeftFootTargetFromThigh=[ordered]@{x=-0.15;y=-0.62;z=0.11}
-                selectedRightFootTargetFromThigh=[ordered]@{x=0.15;y=-0.62;z=0.11}
-                leftFootToAssignedStirrup=0.2;rightFootToAssignedStirrup=0.2
-            }
-        }
-        $nativeArtifact = [ordered]@{
-            schemaVersion=8;evidenceKind='horse-native-controls-ux';runId=$nativeRequest.runId
-            scenario=$nativeRequest.scenario;branch=$nativeRequest.branch;commit=$nativeRequest.commit
-            productVersion=$nativeRequest.productVersion;dllSha256=$nativeRequest.dllSha256
-            dllMvid=$nativeRequest.dllMvid;createdAtUtc=[DateTimeOffset]::UtcNow.ToString('o')
-            status='PASS';assertions=$nativeAssertions;observations=$nativeObservations
-            assertionPassCount=$nativeAssertions.Count;assertionFailCount=0;errors=@()
-        }
-        $nativePath = Join-Path $nativeRoot 'horse-native-controls-ux.json'
-        Write-KmcJsonDurable -Path $nativePath -Value $nativeArtifact
-        $nativeRecord = [ordered]@{
-            relativePath='horse-native-controls-ux.json';kind='horse-native-controls-ux'
-            length=(Get-Item -LiteralPath $nativePath).Length;sha256=(Get-KmcSha256 $nativePath)
-        }
+        # The complete fixture is shared with the PR-5 bite contract (scripts/HorseNativeControlsUxFixture.ps1, PR-5 review R4-F2 round 7).
+        . (Join-Path $PSScriptRoot 'HorseNativeControlsUxFixture.ps1')
+        $nativeFixture = New-KmcHorseNativeControlsUxFixture -EvidenceRoot $nativeRoot -ProductVersion $currentProductVersion
+        $nativeRequest = $nativeFixture.Request; $nativeArtifact = $nativeFixture.Artifact; $nativePath = $nativeFixture.Path
+        $nativeRecord = $nativeFixture.Record; $nativeSubresult = $nativeFixture.Subresult
         [void](New-TestArtifactManifest -EvidenceRoot $nativeRoot -RunId $nativeRequest.runId -Scenario $nativeRequest.scenario -Artifacts @($nativeRecord))
         $nativeManifest = Read-KmcJson (Join-Path $nativeRoot 'runtime-artifacts.json')
-        $nativeSubresult = [pscustomobject]@{
-            name='horse-native-controls-ux-suite';status='PASS'
-            assertionPassCount=$nativeAssertions.Count;assertionFailCount=0;errors=@()
-        }
         Assert-KmcHorseNativeControlsUxEvidence -Request $nativeRequest -Manifest $nativeManifest -Status PASS -SubscenarioResults @($nativeSubresult)
 
         $nativeArtifact.observations.legacyOverlay.debugFallbackObjectCount = 2
@@ -11439,6 +11306,66 @@ try {
         try { Assert-KmcHorseNativeControlsUxEvidence -Request $nativeRequest -Manifest $nativeManifest -Status PASS -SubscenarioResults @($nativeSubresult) }
         catch { $threw = $true }
         Assert-Test $threw 'Horse native-controls UX validator accepted a missing TB Horse animation handle'
+        $nativeArtifact.observations.mountedTurnHorseOutcome.attackAnimationHandleCreated = $true
+
+        # PR-5 reviews R4-F2/R5-F1: the complete reader on the handle-source transitions. A KMC-supplied Bite observed at its strike
+        # whose registration then refreshed to the stock handle of the same action (one supply for that command, latest registration
+        # stock) passes, for TB and for RT (RT counts are the difference of the cumulative snapshots). A stock adoption reported as a
+        # later supply (stock-to-supplied) and a claimed supply with zero creations for the command are rejected.
+        # PR-5 round 7 (R6-F1, R6-F2): TB and RT may carry their own observed and latest sources; counters are passed raw (untyped).
+        $setTransition = { param([string]$Observed, [string]$Last, $Created, $Adopted, $RtCreated, $RtAdopted, [string]$RtObserved = $null, [string]$RtLast = $null)
+            if (-not $RtObserved) { $RtObserved = $Observed }; if (-not $RtLast) { $RtLast = $Last }
+            $nativeArtifact.observations.mountedTurnHorseOutcome.attackAnimationHandleSource = $Observed
+            $nativeArtifact.observations.mountedHorseOutcome.attackAnimationHandleSource = $RtObserved
+            $nativeArtifact.observations.mountedTurnHorseAnimation.horsePrimaryHandleCreateCount = $Created
+            $nativeArtifact.observations.mountedTurnHorseAnimation.horsePrimaryHandleAdoptCount = $Adopted
+            $nativeArtifact.observations.mountedTurnHorseAnimation.lastHorsePrimaryHandleSource = $Last
+            $nativeArtifact.observations.mountedHorseAnimation.horsePrimaryHandleCreateCount = $RtCreated
+            $nativeArtifact.observations.mountedHorseAnimation.horsePrimaryHandleAdoptCount = $RtAdopted
+            $nativeArtifact.observations.mountedHorseAnimation.lastHorsePrimaryHandleSource = $RtLast
+            Write-KmcJsonAtomic -Path $nativePath -Value $nativeArtifact
+            $nativeRecord.length=(Get-Item -LiteralPath $nativePath).Length
+            $nativeRecord.sha256=(Get-KmcSha256 $nativePath)
+            [void](New-TestArtifactManifest -EvidenceRoot $nativeRoot -RunId $nativeRequest.runId -Scenario $nativeRequest.scenario -Artifacts @($nativeRecord))
+            $script:nativeManifestNow = Read-KmcJson (Join-Path $nativeRoot 'runtime-artifacts.json')
+        }
+        $readerAccepts = { $ok = $true; try { Assert-KmcHorseNativeControlsUxEvidence -Request $nativeRequest -Manifest $script:nativeManifestNow -Status PASS -SubscenarioResults @($nativeSubresult) } catch { $ok = $false }; $ok }
+        & $setTransition 'kmc-supplied' 'stock-created' 1 0 2 0
+        Assert-Test (& $readerAccepts) 'Horse native-controls UX validator rejected a KMC-supplied Bite whose registration refreshed to the stock handle of the same action'
+        & $setTransition 'stock-created' 'stock-created' 0 1 0 2
+        Assert-Test (& $readerAccepts) 'Horse native-controls UX validator rejected the historical stock adoption'
+        & $setTransition 'stock-created' 'kmc-supplied' 0 1 0 2
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted a stock adoption that became a supply'
+        & $setTransition 'kmc-supplied' 'stock-created' 0 1 0 2
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted a claimed supply with zero creations for the command'
+        & $setTransition 'unrecorded' 'stock-created' 0 1 0 2
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted an unrecorded observation'
+        # PR-5 round 7 (R6-F1): an initial supply whose same-action stock refresh came before the strike (observed and latest stock).
+        & $setTransition 'stock-created' 'stock-created' 1 0 2 0
+        Assert-Test (& $readerAccepts) 'Horse native-controls UX validator rejected a supply refreshed to the stock handle before the Bite strike'
+        & $setTransition 'kmc-supplied' 'kmc-supplied' 1 0 2 0
+        Assert-Test (& $readerAccepts) 'Horse native-controls UX validator rejected an unrefreshed KMC supply'
+        & $setTransition 'stock-created' 'kmc-supplied' 1 0 2 0
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted an observed stock handle followed by a supplied registration'
+        & $setTransition 'kmc-supplied' 'kmc-supplied' 0 1 0 2
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted a supplied observation for an adoption'
+        # PR-5 round 7 (R6-F2): the valid mixed cumulative sequence (TB adoption (0,1), then RT supply: cumulative (1,1)); the decreasing
+        # sequences (0,1) -> (2,0) and (1,0) -> (0,2), whose totals look right; fractional, negative and string counters.
+        & $setTransition 'stock-created' 'stock-created' 0 1 1 1 'kmc-supplied' 'kmc-supplied'
+        Assert-Test (& $readerAccepts) 'Horse native-controls UX validator rejected a TB adoption followed by an RT supply (cumulative (0,1) -> (1,1))'
+        & $setTransition 'stock-created' 'stock-created' 0 1 2 0 'kmc-supplied' 'kmc-supplied'
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted the decreasing cumulative sequence (0,1) -> (2,0)'
+        & $setTransition 'kmc-supplied' 'kmc-supplied' 1 0 0 2 'stock-created' 'stock-created'
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted the decreasing cumulative sequence (1,0) -> (0,2)'
+        & $setTransition 'kmc-supplied' 'stock-created' 0.5 0.5 2 0
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted fractional TB counters'
+        & $setTransition 'kmc-supplied' 'stock-created' 1 0 1.5 0.5
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted fractional RT counters'
+        & $setTransition 'kmc-supplied' 'stock-created' '1' 0 2 0
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted a string counter'
+        & $setTransition 'stock-created' 'stock-created' 0 1 -1 3
+        Assert-Test (-not (& $readerAccepts)) 'Horse native-controls UX validator accepted a negative counter'
+        & $setTransition 'stock-created' 'stock-created' 0 1 0 2
     }
 
     Invoke-HarnessTest 'narrow Mount preamble validator binds the staged click and refuses a widened run' {
@@ -13244,5 +13171,8 @@ finally {
     }
 }
 
+$selectionFailure = Get-HarnessSelectionFailure
+if ($null -ne $selectionFailure) { $failed++; Write-Host "FAIL harness selection: $selectionFailure" }
 Write-Host "TOTAL PASS=$passed FAIL=$failed"
-if ($failed -ne 0) { exit 1 }
+if ($failed -ne 0 -or $passed -eq 0) { exit 1 }
+
