@@ -124,23 +124,23 @@ function Assert-KmcCumulativeRetention($Request,$O,$Source,$AssistedProjection=$
  $expectedProgression=[pscustomobject]@{actors=@($sourceValues.afterSaveArrangement.actors|Where-Object{$_.actorId-cin$unrelated})}
  foreach($name in @('progressionBefore','progressionAfter')){if((ConvertTo-KmcChunk7Canonical $c.$name)-cne(ConvertTo-KmcChunk7Canonical $expectedProgression)){throw 'Unrelated native progression changed.'}}
 }
-function Assert-KmcChunk7CumulativeEvidence($Request,$Artifact,$SourceArtifact,[string]$Status='PASS',$AssistedColdArtifact=$null){
+function Assert-KmcChunk7CumulativeEvidence($Request,$Artifact,$SourceArtifact,[string]$Status='PASS',$AssistedColdArtifact=$null,$CandidateArtifact=$null){
  Assert-KmcChunk7CumulativeDescriptor $Request;Assert-KmcChunk7ArtifactEnvelope $Request $Artifact 'chunk7-cumulative-acquisition-evidence'
  if($Status-ceq'PASS'-and$Artifact.status-cne'PASS'){throw 'PASS cumulative result requires its PASS native evidence.'};if($Artifact.status-cne'PASS'){return}
  if(Test-KmcAssistedCumulativeMode $Request.cumulativeAcquisition){
   $projection=Assert-KmcAssistedCumulativeSource $Request $SourceArtifact $AssistedColdArtifact
   Assert-KmcAssistedCumulativeCopiedSource $Request $Artifact.observations $AssistedColdArtifact $projection
-  Assert-KmcNativeAcquisitionProof $Request $Artifact $SourceArtifact $Request.cumulativeAcquisition -Cumulative -AssistedProjection $projection
+  Assert-KmcNativeAcquisitionProof $Request $Artifact $SourceArtifact $Request.cumulativeAcquisition -Cumulative -AssistedProjection $projection -CandidateArtifact $CandidateArtifact
   Assert-KmcCumulativeRetention $Request $Artifact.observations $SourceArtifact $projection
   return
  }
  if($null-ne$AssistedColdArtifact){throw 'Legacy cumulative source cannot borrow assisted cold evidence.'}
  Assert-KmcBootstrapInventoryString $SourceArtifact.scenario 'chunk7-acquired-manual-derivative';Assert-KmcBootstrapInventoryString $SourceArtifact.evidenceKind 'chunk7-acquired-manual-evidence'
  Assert-KmcCumulativePriorSource $Request.cumulativeAcquisition $SourceArtifact.observations
- Assert-KmcNativeAcquisitionProof $Request $Artifact $SourceArtifact $Request.cumulativeAcquisition -Cumulative
+ Assert-KmcNativeAcquisitionProof $Request $Artifact $SourceArtifact $Request.cumulativeAcquisition -Cumulative -CandidateArtifact $CandidateArtifact
  Assert-KmcCumulativeRetention $Request $Artifact.observations $SourceArtifact
 }
-function Assert-KmcChunk7CumulativeArtifact($Request,$Manifest,[string]$Status='PASS'){
+function Assert-KmcChunk7CumulativeArtifact($Request,$Manifest,[string]$Status='PASS',$CandidateArtifact=$null){
  $records=@($Manifest.artifacts|Where-Object{$_.kind-ceq'chunk7-cumulative-acquisition-evidence'-or$_.relativePath-ceq'chunk7-cumulative-acquisition-evidence.json'})
  if(-not(Test-KmcChunk7CumulativeScenario $Request.scenario)){if($records.Count){throw 'Foreign request supplied cumulative evidence.'};return}
  if($Status-ceq'FAIL'-and$records.Count-eq0){return}
@@ -154,5 +154,5 @@ function Assert-KmcChunk7CumulativeArtifact($Request,$Manifest,[string]$Status='
   Assert-KmcManifestJsonMembersUnique $path 'cumulative Manual lineage';$source=Read-KmcJson $path
   if((Get-KmcSha256 $path)-cne$Request.cumulativeAcquisition.sourceArtifactSha256){throw 'Cumulative Manual lineage changed while reading.'}
  }
- Assert-KmcChunk7CumulativeEvidence $Request $artifact $source $Status $cold
+ Assert-KmcChunk7CumulativeEvidence $Request $artifact $source $Status $cold -CandidateArtifact $CandidateArtifact
 }

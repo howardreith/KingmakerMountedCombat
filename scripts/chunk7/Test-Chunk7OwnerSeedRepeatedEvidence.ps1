@@ -20,13 +20,35 @@ function New-SeedRepeat {
  foreach($c in @($o.inheritedFixture,$o.inheritedCleanup)+@($o.repeatedWorlds.worlds|ForEach-Object{$_.ownedField.custody})+@($o.repeatedWorlds.requests|ForEach-Object{$_.before.ownedField.custody})+@($o.repeatedWorlds.settled.ownedField.custody)){$c.contract='owner-seed-derived-two-horse-native-field-v1';$c.sourceCase='owner-seed-persistence-save';$c.sourceRunId=$s.sourceRunId;$c.sourceArtifactSha256=$s.sourceArtifactSha256;$c.sourceArchiveSha256=$s.sourceArchiveSha256}
  foreach($w in @($o.repeatedWorlds.worlds)+@($o.repeatedWorlds.requests|ForEach-Object{$_.before})+@($o.repeatedWorlds.retention.events|ForEach-Object{$_.state})+@($o.repeatedWorlds.settled)){$w.area=$r.persistenceLoad.area;if($null-ne$w.PSObject.Properties['ownedField']){$w.ownedField.area=$w.area}}
  foreach($q in $o.repeatedWorlds.requests){$q.fileName=$r.persistenceLoad.fileName};$o.repeatedWorlds.finalRetention=Copy-Test $o.repeatedWorlds.retention
- $parent=[pscustomobject]@{runId=$s.sourceRunId;status='PASS';commit=('f'*40);dllSha256=('f'*64);dllMvid='ffffffff-ffff-4fff-8fff-ffffffffffff';observations=[pscustomobject]@{nativeWrite=[pscustomobject]@{sha256=$s.sourceArchiveSha256;archive=(Copy-Test $o.loadedArchive)};ownerSeedManual=[pscustomobject]@{ancestry='owner-seed-derived';seedId=$s.seedId;seedSha256=$s.seedSha256;processId=4242;arrangement=(Copy-Test $o.inheritedFixture.arrangement);fieldWorld=[pscustomobject]@{party=@($s.partyIds|ForEach-Object{[pscustomobject]@{id=$_}})}}}}
+ $parent=[pscustomobject]@{runId=$s.sourceRunId;status='PASS';commit=('f'*40);dllSha256=('f'*64);dllMvid='ffffffff-ffff-4fff-8fff-ffffffffffff';observations=[pscustomobject]@{nativeWrite=[pscustomobject]@{sha256=$s.sourceArchiveSha256;sourceSchema=$o.loadedArchive.SchemaVersion;archive=(Copy-Test $o.loadedArchive)};ownerSeedManual=[pscustomobject]@{ancestry='owner-seed-derived';seedId=$s.seedId;seedSha256=$s.seedSha256;processId=4242;arrangement=(Copy-Test $o.inheritedFixture.arrangement);fieldWorld=[pscustomobject]@{party=@($s.partyIds|ForEach-Object{[pscustomobject]@{id=$_}})}}}}
  [pscustomobject]@{request=$r;artifact=$f.artifact;parent=$parent}
 }
 $results=[Collections.Generic.List[object]]::new();$clock=[Diagnostics.Stopwatch]::StartNew()
 function Check([string]$Name,[scriptblock]$Body,[bool]$Refuse=$false,[string]$Reason=''){$errorText=$null;$ok=$false;try{&$Body;$ok=-not$Refuse}catch{$errorText=$_.Exception.Message;$ok=$Refuse-and(-not$Reason-or$errorText-match$Reason)};$results.Add([pscustomobject]@{name=$Name;pass=$ok;expectedRefusal=$Refuse;error=$errorText});if(-not$ok){Write-Output ('FAIL '+$Name+': '+$errorText)}}
 function Read-Repeat($F){Assert-KmcChunk7PersistenceObservation $F.request $F.artifact 'PASS';Assert-KmcChunk7OwnerSeedDerivedColdSource $F.request $F.parent $F.artifact}
 Check 'three native loads preserve original Manual lineage and fresh all-party epochs' {Read-Repeat (New-SeedRepeat)}
+function New-MigratedSeedRepeat {
+ $f=New-SeedRepeat
+ $o=$f.artifact.observations
+ $o.nativeSchema=4
+ $o.loadedArchive.SchemaVersion=4
+ $o.loadedArchive|Add-Member StepTravel @() -Force
+ $f
+}
+Check 'repeated post-run reader accepts normalized writer-4 state from its pinned writer-3 Manual' {Read-Repeat (New-MigratedSeedRepeat)}
+Check 'repeated migration rejects substituted owner generation' {
+ $f=New-MigratedSeedRepeat;$f.parent.observations.nativeWrite.archive.Pairs[1].Generation++
+ Read-Repeat $f
+} $true 'restored graph differs from the codec-normalized producer'
+Check 'repeated migration rejects a different campaign' {
+ $f=New-MigratedSeedRepeat;$f.parent.observations.nativeWrite.archive.CampaignId='99999999-9999-4999-8999-999999999999'
+ Read-Repeat $f
+} $true 'restored graph differs from the codec-normalized producer'
+Check 'repeated migration rejects a same-candidate earlier writer' {
+ $f=New-MigratedSeedRepeat
+ foreach($key in @('commit','dllSha256','dllMvid')){$f.parent.$key=$f.request.$key}
+ Read-Repeat $f
+} $true 'requires an exact same-candidate writer'
 Check 'old acquired repeated source remains accepted' {$f=New-OwnedReplay $false;Assert-KmcChunk7PersistenceObservation $f.request $f.artifact 'PASS'}
 $faults=[ordered]@{
  'one-load quota'={param($f)$f.request.ownedPairs.expectedNativeLoadCount=1}

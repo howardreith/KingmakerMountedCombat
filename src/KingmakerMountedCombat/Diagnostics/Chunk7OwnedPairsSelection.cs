@@ -147,6 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The source Manual already owns SmallFixtureManualName.
         public const string FourthHorseManualName = "KMC_C7_FOUR_HORSE_WORLD";
         public const string FourthHorseSourceRun = "20261021-c7b-world171-b171s1-thirdhorse-manual";
+        internal const int FourthHorseSourceWriterSchema = 3;
         public const string FourthHorseSourceArtifact = "57ab380ae5c4c95fbed1647446b3ca264f7e140c91a3b7ea4bb41037085450b1";
         public const string FourthHorseSourceArchive = "f70a54865c86a599c3b25f6f2574abde2f663cd07b82472eac4bcbe245ea8c84";
         public const string SixPairStressCase = "six-horse-cold-fixture-lifecycle-stress";

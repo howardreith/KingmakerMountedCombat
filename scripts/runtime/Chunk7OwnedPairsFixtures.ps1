@@ -44,7 +44,7 @@ function Assert-KmcChunk7OwnedSourceCompletion($Set,[string]$RunId,[string]$Scen
  Assert-KmcReadOnlyArtifactManifest $r $Set.pins[(Join-Path $Set.root 'runtime-artifacts.json')] -GameResult
 }
 function Assert-KmcChunk7OwnedReceiptPins($Set){foreach($path in $Set.pins.Keys){if((Get-KmcSha256 $path)-cne$Set.pins[$path]){throw 'Inherited qualification receipt changed during intake.'}}}
-function Get-KmcChunk7OwnedPairsManualSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate){
+function Get-KmcChunk7OwnedPairsManualSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$CandidateArtifact=$null){
  $r=[pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-owned-pairs';ownedPairs=$Selection;persistenceCase=$(if([string]::IsNullOrEmpty($PersistenceCase)){$null}else{$PersistenceCase})}
  Assert-KmcChunk7OwnedPairsSelection $r
  $set=Get-KmcChunk7OwnedReceiptSet $Selection.sourceRunId 'chunk7-acquired-manual-evidence.json';$request=$set.request
@@ -52,7 +52,7 @@ function Get-KmcChunk7OwnedPairsManualSource($Selection,[AllowNull()][string]$Pe
  Assert-KmcChunk7AcquiredManualDescriptor $request
  # Reuse the complete cumulative -> first-owner Manual -> acquisition -> seed ->
  # cold -> bootstrap lineage. Receipt decoding grants no native restoration.
- $ancestry=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate
+ $ancestry=Get-KmcChunk7AcquiredManualSource $request.acquiredManual $Fixture $Candidate $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $ancestry.descriptor)){throw 'Two-owner Manual did not load its exact qualified cumulative Auto.'}
  Assert-KmcChunk7OwnedSourceCompletion $set $Selection.sourceRunId 'chunk7-acquired-manual-derivative' $Fixture $Candidate $request.acquiredManual.sourceArchiveSha256
  # The runner serializes an unselected string parameter as "" in owner.json.
@@ -370,6 +370,12 @@ function Get-KmcChunk7ManticoreReturnSource($Selection,[string]$PersistenceCase,
 # re-derived (Manual producer plus accepted consumer) and must be exactly the Manual it loaded; the
 # input is the producer's fresh native slot, described from its nativeWrite. The staged lineage
 # receipt stays the Manual producer's world evidence.
+function Assert-KmcChunk7SelectedCheckpointArchive($Observations,[string]$Checkpoint){
+ $w=$Observations.nativeWrite
+ $writer=Get-KmcChunk7CheckpointProducerWriter $Observations $Checkpoint
+ $member=Read-KmcChunk7MountedArchiveMember $w.path $w.sha256 $w.length 'Selected owner-seed checkpoint'
+ if((Assert-KmcChunk7ArchiveMemberSnapshot $member $w.archive 'Selected owner-seed checkpoint')-ne$writer){throw 'Selected checkpoint bytes disagree with the producer writer.'}
+}
 function Get-KmcChunk7OwnedPairsOwnerSeedCheckpointSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){
  $r=[pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-owned-seed-checkpoint';ownedPairs=$Selection;persistenceCase=$(if([string]::IsNullOrEmpty($PersistenceCase)){$null}else{$PersistenceCase})}
  Assert-KmcChunk7OwnedPairsSelection $r
@@ -405,6 +411,9 @@ function Get-KmcChunk7OwnedPairsOwnerSeedCheckpointSource($Selection,[AllowNull(
  if($w.path-isnot[string]-or$w.path-cne$expected){throw 'Owner-seed checkpoint escaped its producer run root.'}
  Assert-KmcNotReparsePoint $w.path 'owner-seed checkpoint';Assert-KmcNotHardLink $w.path 'owner-seed checkpoint'
  if((Get-KmcSha256 $w.path)-cne$w.sha256){throw 'Owner-seed checkpoint bytes changed after qualification.'}
+ if($PersistenceCase-cnotin@('owned-schema1-resave-manual','legacy-mounted-pending-tb-manual','pending-schema3-control-manual')){
+  Assert-KmcChunk7SelectedCheckpointArchive $artifact.observations $PersistenceCase
+ }
  $descriptor=[pscustomobject]@{internalName=$w.nativeName;fileName=$leaf;sha256=$w.sha256;length=$w.length;lastWriteTimeUtcTicks=[long](Get-Item -LiteralPath $w.path).LastWriteTimeUtc.Ticks;gameId=$manual.descriptor.gameId;gameName=$manual.descriptor.gameName;area=$w.archive.AreaId}
  Assert-KmcChunk7OwnedPairsDescriptor ([pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-owned-seed-checkpoint';ownedPairs=$Selection;persistenceCase=$PersistenceCase;persistenceLoad=$descriptor;fixture=$Fixture;persistenceAreaTarget=$AreaTarget})
  Assert-KmcChunk7OwnedReceiptPins $set
@@ -431,7 +440,9 @@ function Get-KmcChunk7OwnedPairsOwnerSeedCurrentSource($Selection,[string]$Persi
  Assert-KmcChunk7OwnerSeedCheckpointColdSource $request (Read-KmcJson $original.checkpointArtifactPath) $artifact
  if($parentCase-ceq'owned-schema1-resave-manual'){Assert-KmcOwnedSchema1ColdSource $request $original $artifact}
  if($parentCase-ceq'legacy-mounted-pending-tb-manual'){Assert-KmcOwnedSchema2ColdSource $request $original $artifact}
- $w=$artifact.observations.nativeWrite;Assert-KmcOrdinaryInteger $w.sourceSchema 3 3
+ # PR #70 R13-F2 (round 16): the accepted parent's write carries its recorded writer (c); the child loads exactly that version (d).
+ $writer=Assert-KmcChunk7WriterSchema $artifact.observations.nativeSchema 'Current-format parent writer'
+ $w=$artifact.observations.nativeWrite;Assert-KmcOrdinaryInteger $w.sourceSchema $writer $writer
  $leaf=Get-KmcChunk7OwnedOutputLeaf $request $artifact.observations;$expected=Join-Path (Join-Path $set.profile 'Saved Games') $leaf
  Assert-KmcBootstrapInventoryString $w.path $expected
  Assert-KmcNotReparsePoint $w.path 'current-format native resave';Assert-KmcNotHardLink $w.path 'current-format native resave'
@@ -439,21 +450,22 @@ function Get-KmcChunk7OwnedPairsOwnerSeedCurrentSource($Selection,[string]$Persi
  if($output.Length-ne$w.length-or(Get-KmcSha256 $w.path)-cne$w.sha256){throw 'Current-format native resave bytes differ from the accepted parent.'}
  $stream=[IO.File]::Open($w.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
  try{$actual=Get-KmcOwnedSchema1Members $stream}finally{$stream.Dispose()}
- if($actual.metadata.SchemaVersion-ne3-or(ConvertTo-KmcChunk7Canonical $actual.metadata)-cne(ConvertTo-KmcChunk7Canonical $w.archive)-or(Get-KmcSha256 $w.path)-cne$w.sha256-or(Get-Item -LiteralPath $w.path).LastWriteTimeUtc.Ticks-ne$output.LastWriteTimeUtc.Ticks){throw 'Current-format native metadata differs from its accepted readback or changed during qualification.'}
+ if($actual.metadata.SchemaVersion-ne$writer-or(ConvertTo-KmcChunk7Canonical $actual.metadata)-cne(ConvertTo-KmcChunk7Canonical $w.archive)-or(Get-KmcSha256 $w.path)-cne$w.sha256-or(Get-Item -LiteralPath $w.path).LastWriteTimeUtc.Ticks-ne$output.LastWriteTimeUtc.Ticks){throw 'Current-format native metadata differs from its accepted readback or changed during qualification.'}
  $descriptor=[pscustomobject]@{internalName=$w.nativeName;fileName=$leaf;sha256=$w.sha256;length=$w.length;lastWriteTimeUtcTicks=[long]$output.LastWriteTimeUtc.Ticks;gameId=$original.descriptor.gameId;gameName=$original.descriptor.gameName;area=$w.archive.AreaId}
  Assert-KmcChunk7OwnedPairsDescriptor ([pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-owned-seed-current';ownedPairs=$Selection;persistenceCase=$PersistenceCase;persistenceLoad=$descriptor;fixture=$Fixture})
  Assert-KmcChunk7OwnedReceiptPins $set
  [pscustomobject][ordered]@{path=$w.path;descriptor=$descriptor;artifactPath=$original.artifactPath;artifactSha256=$original.artifactSha256;artifactLength=$original.artifactLength;sourceRunId=$original.sourceRunId;ownerSeedDerived=$true;seed=$original.seed;checkpointRunId=$request.runId;checkpointArtifactPath=$path;checkpointArtifactSha256=$Selection.checkpointSourceArtifactSha256;checkpointArtifactLength=[long]$file.Length;checkpointCandidate=$parentCandidate;manual=$original.manual}
 }
-function Copy-KmcChunk7OwnerSeedCurrentParent($Source,[string]$ProfileRoot,$Lock,$Request){
+function Copy-KmcChunk7OwnerSeedCheckpointParent($Source,[string]$ProfileRoot,$Lock,$Request){
  [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcChunk7OwnedPairsDescriptor $Request
- if(-not(Test-KmcChunk7OwnedPairsSeedCheckpointLoad $Request)-or-not(Test-KmcChunk7OwnerSeedCurrentCheckpoint $Request.persistenceCase)){throw 'Current-format parent copy requires its exact load-only selection.'}
+ if(-not(Test-KmcChunk7OwnedPairsSeedCheckpointLoad $Request)-or-not((Test-KmcChunk7OwnerSeedCurrentCheckpoint $Request.persistenceCase)-or(Test-KmcChunk7MigratableCombatCheckpointLoad $Request))){throw 'Checkpoint parent copy requires its exact load-only selection.'}
+ $leaf=if(Test-KmcChunk7OwnerSeedCurrentCheckpoint $Request.persistenceCase){'owner-seed-current-parent.json'}else{'owner-seed-combat-checkpoint-parent.json'}
  $run=Assert-KmcChildPath $ProfileRoot (Join-Path (Get-KmcLabRoot) 'runtime-staging') 'current-format child profile';Assert-KmcDirectoryTreeCloneable $run 'current-format child profile'
  if($run-cne(Join-Path (Get-KmcLabRoot) ('runtime-staging/persistence-'+$Lock.RunId))){throw 'Current-format child profile differs from the current lock.'}
  $owner=Read-KmcJson (Join-Path $run 'owner.json');foreach($spec in @(@('runId',$Request.runId),@('transactionToken',$Lock.Token),@('scenario','chunk7-owned-two-pair-campaign'),@('persistenceCase',$Request.persistenceCase),@('sourceSha256',$Request.persistenceLoad.sha256),@('saveRoot',(Join-Path $run 'Saved Games')))){Assert-KmcBootstrapInventoryString $owner.($spec[0]) $spec[1]}
  $path=$Source.checkpointArtifactPath;$sha=$Request.ownedPairs.checkpointSourceArtifactSha256
  [void](Read-KmcOwnedSchema1PinnedJson $path $sha 16MB)
- $input=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$output=$null;$destination=Join-Path $run 'owner-seed-current-parent.json'
+ $input=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$output=$null;$destination=Join-Path $run $leaf
  try{$output=[IO.File]::Open($destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);$input.CopyTo($output)}finally{if($output){$output.Dispose()};$input.Dispose()}
  if((Get-KmcSha256 $destination)-cne$sha-or(Get-KmcSha256 $path)-cne$sha){throw 'Accepted current-format parent changed during locked copy.'}
 }
@@ -578,7 +590,7 @@ function Get-KmcChunk7OwnedPairsMediumSource($Selection,[string]$PersistenceCase
   checkpointArtifactLength=[long]$checkpointFile.Length;checkpointCandidate=[pscustomobject]@{commit=$request.commit;dllSha256=$request.dllSha256;dllMvid=$request.dllMvid};
   fixtureSetupOnly=$true;nativeAuthorityGranted=$false}
 }
-function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){
+function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null,$CandidateArtifact=$null){
  if($null-ne$Selection-and$Selection.case-ceq'six-horse-cold-fixture-lifecycle-stress'){
   # The runner's unselected string parameter binds as "". Normalize only at
   # this typed source boundary; wire selection still requires JSON null.
@@ -655,8 +667,8 @@ function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$Persiste
  elseif(Test-KmcChunk7CapitalArrivalCase $PersistenceCase){Assert-KmcChunk7CapitalArrivalTarget ([pscustomobject]@{persistenceCase=$PersistenceCase;persistenceAreaTarget=$AreaTarget})}
  elseif($null-ne$AreaTarget){throw 'Only owned area autosave or the scoped capital arrival may carry its exact destination.'}
  # Row 59's checkpoint parent is row 58, itself a cold consumer; it has its own exact source route.
- if(Test-KmcChunk7CapitalColdCase $PersistenceCase){return Get-KmcChunk7CapitalColdSource $Selection $PersistenceCase $Fixture $Candidate $AreaTarget}
- $manual=Get-KmcChunk7OwnedPairsManualSource $Selection $PersistenceCase $Fixture $Candidate
+ if(Test-KmcChunk7CapitalColdCase $PersistenceCase){return Get-KmcChunk7CapitalColdSource $Selection $PersistenceCase $Fixture $Candidate $AreaTarget $CandidateArtifact}
+ $manual=Get-KmcChunk7OwnedPairsManualSource $Selection $PersistenceCase $Fixture $Candidate $CandidateArtifact
  if($Selection.case-cne'persistence-load'){return $manual}
  $sourceCase=Get-KmcChunk7PersistenceSourceCase $PersistenceCase
  $set=Get-KmcChunk7OwnedReceiptSet $Selection.checkpointSourceRunId 'chunk7-persistence-evidence.json';$request=$set.request
@@ -684,7 +696,7 @@ function Get-KmcChunk7OwnedPairsSource($Selection,[AllowNull()][string]$Persiste
 # Row 59: the cold consumer of row 58's capital Manual. Row 58 is itself an owned cold consumer, so its
 # own exact source route (acquired two-owner Manual, x4s-shaped mounted Manual, capital pin) is re-derived
 # first; the input is row 58's fresh native Manual in the capital, described from its own read-back.
-function Get-KmcChunk7CapitalColdSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null){
+function Get-KmcChunk7CapitalColdSource($Selection,[AllowNull()][string]$PersistenceCase,$Fixture,$Candidate,$AreaTarget=$null,$CandidateArtifact=$null){
  if(-not(Test-KmcChunk7CapitalColdCase $PersistenceCase)){throw 'The capital cold source belongs only to row 59.'}
  if($null-ne$AreaTarget){throw 'The capital cold consumer declares no area transfer.'}
  Assert-KmcChunk7OwnedPairsSelection ([pscustomobject]@{scenario='chunk7-owned-two-pair-campaign';runId='unassigned-capital-cold';ownedPairs=$Selection;persistenceCase=$PersistenceCase})
@@ -693,7 +705,7 @@ function Get-KmcChunk7CapitalColdSource($Selection,[AllowNull()][string]$Persist
  Assert-KmcBootstrapInventoryString $request.persistenceCase (Get-KmcChunk7PersistenceSourceCase $PersistenceCase)
  foreach($key in @('sourceRunId','sourceArtifactSha256','sourceArchiveSha256','riderAId','mountAId','riderBId','mountBId')){Assert-KmcBootstrapInventoryString $request.ownedPairs.$key $Selection.$key}
  if((ConvertTo-KmcChunk7Canonical $request.ownedPairs.partyIds)-cne(ConvertTo-KmcChunk7Canonical $Selection.partyIds)){throw 'Capital producer substituted the inherited field roster.'}
- $parent=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $request.persistenceCase $Fixture $Candidate $request.persistenceAreaTarget
+ $parent=Get-KmcChunk7OwnedPairsSource $request.ownedPairs $request.persistenceCase $Fixture $Candidate $request.persistenceAreaTarget $CandidateArtifact
  if((ConvertTo-KmcChunk7Canonical $request.persistenceLoad)-cne(ConvertTo-KmcChunk7Canonical $parent.descriptor)){throw 'Capital producer did not load its exact qualified mounted Manual.'}
  Assert-KmcChunk7OwnedSourceCompletion $set $Selection.checkpointSourceRunId 'chunk7-owned-two-pair-campaign' $Fixture $Candidate $request.persistenceLoad.sha256 1
  Assert-KmcBootstrapInventoryString $set.owner.persistenceCase $request.persistenceCase
@@ -788,8 +800,12 @@ function Assert-KmcChunk7OwnedAreaColdSource($Source,$Request,$ColdArtifact){
  $prior=$parent.observations;$cold=$ColdArtifact.observations
  Assert-KmcBootstrapInventoryString $prior.checkpoint 'multi-area-autosave';Assert-KmcChunk7Boolean $prior.cold $false
  Assert-KmcOrdinaryInteger $prior.processId 1 ([int]::MaxValue);Assert-KmcOrdinaryInteger $cold.processId 1 ([int]::MaxValue)
- if($prior.processId-eq$cold.processId-or$prior.nativeWrite.length-ne$Request.persistenceLoad.length-or(ConvertTo-KmcChunk7Canonical $prior.nativeWrite.archive)-cne(ConvertTo-KmcChunk7Canonical $cold.loadedArchive)){throw 'Owned area cold process did not restore the exact completed destination Auto graph.'}
+ if($prior.processId-eq$cold.processId-or$prior.nativeWrite.length-ne$Request.persistenceLoad.length){throw 'Owned area cold process or completed destination Auto length differs.'}
  Assert-KmcBootstrapInventoryString $prior.nativeWrite.sha256 $Request.persistenceLoad.sha256
+ if(Test-KmcChunk7OwnedPairsSeedCheckpointLoad $Request){
+  $writer=Get-KmcChunk7CheckpointProducerWriter $prior $Request.persistenceCase
+  Assert-KmcChunk7RestoredProducerArchive $Request $parent $prior.nativeWrite.archive $writer $cold.loadedArchive $cold.nativeSchema 'Owner-seed area cold load'
+ }elseif((ConvertTo-KmcChunk7Canonical $prior.nativeWrite.archive)-cne(ConvertTo-KmcChunk7Canonical $cold.loadedArchive)){throw 'Owned area cold process did not restore the exact completed destination Auto graph.'}
  foreach($spec in @(@('enterPoint',$Request.persistenceAreaTarget.enterPoint),@('destinationArea',$Request.persistenceAreaTarget.area),@('mode','AfterEntry'),@('sourceArea',$Request.ownedPairs.sourceArea))){Assert-KmcBootstrapInventoryString $prior.areaTransfer.($spec[0]) $spec[1]}
  foreach($key in @('partyIds','currentCharacterIds','remoteCapturedIds','arrangement')){if((ConvertTo-KmcChunk7Canonical $prior.inheritedCleanup.$key)-cne(ConvertTo-KmcChunk7Canonical $cold.inheritedFixture.$key)){throw 'Owned area cold source changed full-field ancestry or progression.'}}
  for($i=0;$i-lt2;$i++){foreach($key in @('riderId','mountId','sourceGuid','rank','profileId')){if((ConvertTo-KmcChunk7Canonical $prior.inheritedCleanup.pairs[$i].$key)-cne(ConvertTo-KmcChunk7Canonical $cold.inheritedFixture.pairs[$i].$key)){throw 'Owned area cold source changed inherited role/fact provenance.'}}}

@@ -36,6 +36,23 @@ using TurnBased.Controllers;
 
 namespace KingmakerMountedCombat.Integration
 {
+    // PR #70 R11-F8 (round 13): the routing of a command native actually accepted (the private Run overload's postfix). The actor's pair owner
+    // classifies it as before; every other controller of the world that still owes an outstanding deferred operation on this exact actor (a
+    // retired order's target clear after dismount or owner retirement) observes its manual-target assignment until that operation settles.
+    internal static class MountedAcceptedWorkRouting
+    {
+        internal static void Route(MountedCombatController primary, IEnumerable<MountedCombatController> others, UnitCommands container, UnitCommand cmd, bool fromQueue)
+        {
+            var route = MountedAcceptedWorkRoutes.AfterRun(fromQueue, container.Contains(cmd), container.Queue.Contains(cmd));
+            if (!route.HasValue) return;
+            primary?.ObserveAcceptedWork(container, cmd, route.Value);
+            if (others == null) return;
+            foreach (var other in others)
+                if (other != null && !ReferenceEquals(other, primary) && other.ObservesOutstandingActor(container))
+                    other.ObserveOutstandingAssignment(container, cmd, route.Value);
+        }
+    }
+
     internal sealed class MountedPatchController : IDisposable
     {
         private const string HarmonyId = "KingmakerMountedCombat.Feasibility";
@@ -122,8 +139,18 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(UnitCommands), "Run", 0x060026B3,
                     new[] { typeof(UnitCommand), typeof(bool), typeof(bool) }, nameof(PatchMethods.InternalRunPrefix),
                     nameof(PatchMethods.InternalRunPostfix), nameof(PatchMethods.NativeRunHoldTranspiler));
+                // PR-1 review R1-F11: ClickUnitHandler.OnClick assigns the clicked unit as the manual target after its Run; the click is
+                // bracketed so that assignment is attributed (observation only; native behavior unchanged).
+                PatchExact(typeof(Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler), "OnClick", 0x060093ED,
+                    new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) },
+                    nameof(PatchMethods.ClickUnitPrefix), nameof(PatchMethods.ClickUnitPostfix), nameof(PatchMethods.ClickAssignmentTranspiler));
+                // PR #70 R1-F7 (round 4): the input dispatch that evaluates IgnoreClick and runs the click's handler (observation only).
+                PatchExact(typeof(PointerController), "Tick", 0x060093BA, Type.EmptyTypes, null, null, nameof(PatchMethods.PointerTickTranspiler));
                 PatchExact(typeof(UnitCommands), "AddToQueueInternal", 0x060026B8,
-                    new[] { typeof(UnitCommand), typeof(bool) }, nameof(PatchMethods.ChargeEnqueuePrefix));
+                    new[] { typeof(UnitCommand), typeof(bool) }, nameof(PatchMethods.ChargeEnqueuePrefix), nameof(PatchMethods.QueueAcceptedPostfix));
+                // Review R1-F8: the one native Hold write of a completed move (player-faction executor, real-time combat).
+                PatchExact(typeof(UnitMoveTo), "OnAction", 0x06002702, Type.EmptyTypes, nameof(PatchMethods.MoveActionHoldPrefix),
+                    nameof(PatchMethods.MoveActionHoldPostfix));
                 PatchExact(typeof(UnitCommands), "AddToQueueOrRun", 0x060026B9,
                     new[] { typeof(UnitCommand), typeof(bool) }, nameof(PatchMethods.ChargeEnqueueOrRunPrefix));
                 PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.SaveCommandStartPrefix));
@@ -152,8 +179,9 @@ namespace KingmakerMountedCombat.Integration
                     Type.EmptyTypes, nameof(PatchMethods.ChargeReasonPrefix));
                 PatchExact(typeof(UnitCommands), "InterruptAndRemoveCommand", 0x060026BF,
                     new[] { typeof(UnitCommand.CommandType), typeof(bool) }, nameof(PatchMethods.PairedCommandInterruptPrefix));
+                // PR #70 R19-F5 (round 22): the transpiler carries the executing command across the single FollowPrecomputedPath call.
                 PatchExact(typeof(UnitCommand), "TickApproaching", 0x060027A6, Type.EmptyTypes,
-                    nameof(PatchMethods.MountedAttackApproachPrefix));
+                    nameof(PatchMethods.MountedAttackApproachPrefix), null, nameof(PatchMethods.ForcedPathCallerTranspiler));
                 PatchExact(typeof(UnitAttack), "UpdateTarget", 0x06002683, Type.EmptyTypes,
                     nameof(PatchMethods.MountedAttackTargetPrefix));
                 PatchExact(typeof(CombatController), "HandleCombatEnd", 0x06000BE3, Type.EmptyTypes,
@@ -198,7 +226,7 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(List<Kingmaker.EntitySystem.Entities.UnitReference>) },
                     nameof(PatchMethods.PartyReinitPrefix), nameof(PatchMethods.PartyReinitPostfix));
                 PatchExact(typeof(SelectionManagerBase), "Stop", 0x060000B9, Type.EmptyTypes, nameof(PatchMethods.StopPrefix));
-                PatchExact(typeof(SelectionManagerBase), "Hold", 0x060000BA, Type.EmptyTypes, nameof(PatchMethods.StopOrHoldPrefix));
+                PatchExact(typeof(SelectionManagerBase), "Hold", 0x060000BA, Type.EmptyTypes, nameof(PatchMethods.HoldPrefix));
                 PatchExact(typeof(UnitMoveContiniously), "Init", 0x060026F0, new[] { typeof(UnitEntityData) },
                     nameof(PatchMethods.ContinuousMovePrefix), nameof(PatchMethods.ContinuousMovePostfix));
                 // The native end of a continuous command clears the override of its executor's current view; a command
@@ -277,6 +305,15 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.FamiliarTeleportPostfix));
                 PatchUnitClick();
                 PatchExact(typeof(UnitMovementAgent), "CanMoveInTurnBased", 0x060018A9, new[] { typeof(float).MakeByRefType() }, nameof(PatchMethods.MountMovementPrefix));
+                // PR #70 R17-F1/R18-F2 (round 19): the exact carrier's issuance (PathTo 060018A3, the request m_RequestedPath 0400118E) and delivery
+                // (OnPathComplete 060018B9), observed for the issuance/delivery record (MountedCarrierPathObserver); observation only.
+                if (!MountedCarrierPathObserver.RequestedPathContractHolds(0x0400118E))
+                    throw new MissingFieldException(typeof(UnitMovementAgent).FullName, "m_RequestedPath exact token 0400118E (Pathfinding.Path)");
+                PatchExact(typeof(UnitMovementAgent), "PathTo", 0x060018A3,
+                    new[] { typeof(UnitCommand), typeof(UnityEngine.Vector3), typeof(float), typeof(float), typeof(UnitMovementAgentBase) },
+                    nameof(PatchMethods.CarrierPathRequestPrefix), nameof(PatchMethods.CarrierPathRequestPostfix));
+                PatchExact(typeof(UnitMovementAgent), "OnPathComplete", 0x060018B9, new[] { typeof(Pathfinding.Path) },
+                    null, null, nameof(PatchMethods.CarrierPathCompletionTranspiler));
                 PatchExact(typeof(UnitMoveController), "Tick", 0x06009183, Type.EmptyTypes, nameof(PatchMethods.NativeMovementUpdatePrefix));
                 PatchExact(typeof(UnitMovementAgent), "CompleteMovement", 0x060018B0, Type.EmptyTypes, nameof(PatchMethods.CompleteMovementPrefix));
                 PatchExact(typeof(UnitCommand), "get_IsUnitEnoughClose", 0x06002784, Type.EmptyTypes, null, nameof(PatchMethods.IsUnitEnoughClosePostfix));
@@ -337,7 +374,8 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(TurnController), "Prepare", 0x06000C3C, Type.EmptyTypes, nameof(PatchMethods.TurnPreparePrefix), nameof(PatchMethods.TurnPreparePostfix), nameof(PatchMethods.PairedPreparationTranspiler));
                 PatchExact(typeof(TurnController), "Tick", 0x06000C34, Type.EmptyTypes, nameof(PatchMethods.PairedTickPrefix), null, nameof(PatchMethods.PairedActivityTranspiler));
                 PatchExact(typeof(TurnController), "UpdateActionPredictions", 0x06000C6E, Type.EmptyTypes, nameof(PatchMethods.PairedInputPredictionPrefix));
-                PatchExact(typeof(TurnController), "IgnoreClick", 0x06000C2F, Type.EmptyTypes, nameof(PatchMethods.PairedIgnoreClickPrefix));
+                PatchExact(typeof(TurnController), "IgnoreClick", 0x06000C2F, Type.EmptyTypes, nameof(PatchMethods.PairedIgnoreClickPrefix),
+                    nameof(PatchMethods.PairedIgnoreClickPostfix));
                 PatchExact(typeof(UnitCombatState), "get_IsFullAttackRestrictedBecauseOfMoveAction", 0x06009391,
                     Type.EmptyTypes, null, null, nameof(PatchMethods.PairedFullAttackInputTranspiler));
                 PatchExact(typeof(CombatController), "ModifyMovementLimitOn", 0x06000BDF, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
@@ -467,6 +505,16 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.Presentation = null;
             disposed = true;
         }
+
+        // PR #70 R4-F2 (round 5): the admission-aware direct input's scoped dispatch (the same bracket as native PointerController.Tick).
+        // PR #70 R5-F2 (round 6): the scope is bound to the target its handler will receive and to the turn it was opened in, so an override
+        // proven for the highlighted/predicted hostile can only reach a handler call on that same hostile in that same turn.
+        internal static void BeginScopedInputDispatch(UnitEntityData target, object turn)
+        {
+            PatchMethods.PointerTickPrefix();
+            PatchMethods.BindScopedDispatchTarget(target, turn);
+        }
+        internal static void EndScopedInputDispatch() => PatchMethods.PointerTickPostfix();
 
         // Known issues M04 closeout (review of b1a88b4e, R1): only the cannot-attack approach's own submission is guarded.
         // Its own method so the composition regression (Test-GunslingerClickComposition.ps1) runs this exact registration.
@@ -878,7 +926,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (!ChargeAdmissionPrefix(__instance, cmd, fromQueue ? MountedChargeRequestRoute.QueuePromotion : MountedChargeRequestRoute.Run)) return false;
                 var automatic = fromQueue ? cmd as MountedPairSingleAttack : null;
-                if (automatic == null || !automatic.IsAutomaticOrigin) return true;
+                if (automatic == null) return true;
+                if (!automatic.IsAutomaticOrigin) return AdmitExplicitPromotion(automatic, PatchBridge.CombatFor(__instance));
                 var combat = PatchBridge.CombatFor(__instance);
                 if (combat != null) return combat.AdmitQueuedAutomaticRun(automatic);
                 (automatic as MountedPairAttackCommand)?.RecordEndCause(MountedAttackEndCause.Cancelled, "queued automatic command without its pair");
@@ -886,14 +935,176 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
 
+            // PR-1 reviews R1-F2, R3-F1: a retired explicit pair wrapper never promotes, also when its pair can no longer be resolved
+            // (a late callback after detachment); otherwise the pair's controller decides.
+            internal static bool AdmitExplicitPromotion(MountedPairSingleAttack command, MountedCombatController owner)
+            {
+                if (command.OrderRetired)
+                {
+                    if (!command.IsFinished) command.Interrupt();
+                    return false;
+                }
+                return owner == null || owner.AdmitQueuedExplicitRun(command);
+            }
+
             // Known issues sprint 3 continuation (M05). After the native overload that admits commands, reached by the
             // public Run and by queue promotion alike: an order that is now in a slot of the rider's own container ends
             // the pair's stick movement, as native Run ends a unit's own. An enqueued or refused command is in no slot.
-            internal static void InternalRunPostfix(UnitCommands __instance, UnitCommand cmd)
+            internal static void InternalRunPostfix(UnitCommands __instance, UnitCommand cmd, bool fromQueue)
             {
-                if (PointerController.SimulatingClick || cmd == null || cmd is UnitMoveContiniously) return;
+                if (PointerController.SimulatingClick || cmd == null) return;
+                // Reviews R1-F5/R3-F3/R2-F5: what native actually accepted (a slot, or the queue via Run's queue-instead path)
+                // is classified against a retained ordinary order. A refused or merged command is in neither place.
+                try
+                {
+                    // Review R5-F5: native's own fromQueue marks promotion of an already accepted (queued) command.
+                    // PR-1 review R1-F11: a promotion counts only if it actually installed the command (a refused promotion did not).
+                    // PR #70 R11-F8 (round 13): the actor's pair owner observes it, and so does a former owner that still owes an outstanding
+                    // deferred operation on this exact actor (the world's own pair services; no global subscription).
+                    var pairs = PatchBridge.Pairs;
+                    MountedAcceptedWorkRouting.Route(PatchBridge.CombatFor(__instance), pairs == null ? null : pairs.Select(pair => pair?.Combat), __instance, cmd, fromQueue);
+                }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Accepted pair work was not observed", error); }
+                if (cmd is UnitMoveContiniously) return;
                 try { PatchBridge.Owner(__instance)?.ObserveOrderDuringContinuousDrive(__instance, cmd); }
                 catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: an admitted order was not observed", error); }
+            }
+
+            // PR #70 R1-F7 (rounds 4-5): the pointer dispatch bracket. Every pair's controller is told. The transpiler makes the native body
+            // `PointerTickPrefix(); try { <body, each ret -> leave> } finally { PointerTickPostfix(); }` (the WrapRespawn pattern), so the
+            // dispatch ends on a normal return AND when the body throws (Harmony 1.2 has no finalizers; an ordinary postfix would be skipped).
+            internal static void PointerTickPrefix()
+            {
+                try { foreach (var combat in ClickControllers()) combat.BeginPointerDispatch(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Pointer dispatch was not observed", error); }
+            }
+
+            // PR #70 R5-F2 (round 6): the direct input's dispatch target and turn (native PointerController.Tick binds none).
+            internal static void BindScopedDispatchTarget(UnitEntityData target, object turn)
+            {
+                try { foreach (var combat in ClickControllers()) combat.BindDispatchTarget(target, turn); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Scoped input dispatch target was not bound", error); }
+            }
+
+            internal static int PointerDispatchClosures;
+            internal static void PointerTickPostfix()
+            {
+                PointerDispatchClosures++;
+                try { foreach (var combat in ClickControllers()) combat.EndPointerDispatch(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Pointer dispatch end was not observed", error); }
+            }
+
+            internal static IEnumerable<CodeInstruction> PointerTickTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+            {
+                var done = generator.DefineLabel();
+                var output = new List<CodeInstruction> { new CodeInstruction(OpCodes.Call, typeof(PatchMethods).GetMethod(nameof(PointerTickPrefix), BindingFlags.Static | BindingFlags.NonPublic)) };
+                var begin = new CodeInstruction(OpCodes.Nop);
+                begin.blocks.Add(new Harmony12.ILCopying.ExceptionBlock(Harmony12.ILCopying.ExceptionBlockType.BeginExceptionBlock, null));
+                output.Add(begin);
+                foreach (var instruction in instructions)
+                {
+                    if (instruction.opcode != OpCodes.Ret) { output.Add(instruction); continue; }
+                    var leave = new CodeInstruction(OpCodes.Leave, done);
+                    leave.labels.AddRange(instruction.labels); leave.blocks.AddRange(instruction.blocks);
+                    output.Add(leave);
+                }
+                var finish = new CodeInstruction(OpCodes.Call, typeof(PatchMethods).GetMethod(nameof(PointerTickPostfix), BindingFlags.Static | BindingFlags.NonPublic));
+                finish.blocks.Add(new Harmony12.ILCopying.ExceptionBlock(Harmony12.ILCopying.ExceptionBlockType.BeginFinallyBlock, null));
+                output.Add(finish);
+                var end = new CodeInstruction(OpCodes.Nop);
+                end.blocks.Add(new Harmony12.ILCopying.ExceptionBlock(Harmony12.ILCopying.ExceptionBlockType.EndExceptionBlock, null));
+                output.Add(end);
+                var ret = new CodeInstruction(OpCodes.Ret); ret.labels.Add(done); output.Add(ret);
+                return output;
+            }
+
+            // PR-1 review R1-F11: the click bracket. Every pair's controller is told; each attributes only its own actors' selection.
+            internal static void ClickUnitPrefix(bool simulate)
+            {
+                try
+                {
+                    var selected = SelectionManager.Instance?.SelectedUnits;
+                    var simulated = simulate || PointerController.SimulatingClick;
+                    foreach (var combat in ClickControllers()) combat.BeginClickObservation(selected, simulated);
+                }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Manual-target click was not observed", error); }
+            }
+
+            internal static void ClickUnitPostfix(UnityEngine.GameObject gameObject, bool __result)
+            {
+                try
+                {
+                    var clicked = gameObject == null ? null : gameObject.GetComponent<Kingmaker.View.UnitEntityView>()?.EntityData;
+                    foreach (var combat in ClickControllers()) combat.EndClickObservation(clicked, __result);
+                }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Manual-target click was not observed", error); }
+            }
+
+            // PR-1 review R1-F11 (round 8): installed ClickUnitHandler.OnClick has exactly one call to UnitCombatState.set_ManualTarget (IL_0363,
+            // after each non-skipped unit's Run). It is replaced by ClickManualTargetAssignment (same stack: the unit's combat state, the clicked
+            // unit), which performs the identical native assignment and reports it. Any other count leaves OnClick unchanged (no assignment is
+            // then observed, so no ownership transfers) and is reported.
+            internal static IEnumerable<CodeInstruction> ClickAssignmentTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var code = instructions.ToList();
+                var setter = typeof(UnitCombatState).GetProperty(nameof(UnitCombatState.ManualTarget))?.GetSetMethod(true);
+                var hook = AccessTools.Method(typeof(PatchMethods), nameof(ClickManualTargetAssignment));
+                var sites = code.Where(instruction => (instruction.opcode == OpCodes.Callvirt || instruction.opcode == OpCodes.Call) &&
+                    Equals(instruction.operand, setter)).ToList();
+                if (sites.Count != 1 || hook == null)
+                {
+                    PatchBridge.Logger?.Error("Manual-target click assignment site not found exactly once (" + sites.Count + "); click ownership is not transferred.");
+                    return code;
+                }
+                sites[0].opcode = OpCodes.Call;
+                sites[0].operand = hook;
+                return code;
+            }
+
+            // PR #70 R6-F1 (round 7): the assignment for a pending provisional order of this exact click (the rider, its clicked target) is deferred
+            // to that order's acceptance, which applies it once (MountedCombatController.DefersClickTargetAssignment); every other assignment is
+            // native's, unchanged.
+            internal static void ClickManualTargetAssignment(UnitCombatState combatState, UnitEntityData target)
+            {
+                var deferred = false;
+                try { foreach (var combat in ClickControllers()) deferred |= combat.DefersClickTargetAssignment(combatState, target); }
+                catch (Exception error) { deferred = false; PatchBridge.Logger?.Exception("Provisional manual-target deferral failed; the native assignment stands", error); }
+                if (deferred) return;
+                combatState.ManualTarget = target;   // the native assignment, unchanged
+                try { foreach (var combat in ClickControllers()) combat.ObserveClickTargetAssignment(combatState, target); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Manual-target click assignment was not observed", error); }
+            }
+
+            private static IEnumerable<MountedCombatController> ClickControllers()
+            {
+                var pairs = PatchBridge.Pairs;
+                if (pairs != null) { foreach (var pair in pairs) if (pair?.Combat != null) yield return pair.Combat; yield break; }
+                if (PatchBridge.Combat != null) yield return PatchBridge.Combat;
+            }
+
+            // Every native queue insertion (AddToQueue/AddToQueueFirst, Run's queue-instead path, custom handlers). The prefix
+            // may have refused it, so only a command now in the queue is observed.
+            internal static void QueueAcceptedPostfix(UnitCommands __instance, UnitCommand cmd)
+            {
+                if (PointerController.SimulatingClick || cmd == null || __instance == null) return;
+                try
+                {
+                    if (__instance.Queue.Contains(cmd))
+                        PatchBridge.CombatFor(__instance)?.ObserveAcceptedWork(__instance, cmd, MountedAcceptedWorkRoute.Queue);
+                }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Queued pair work was not observed", error); }
+            }
+
+            internal static void MoveActionHoldPrefix(UnitMoveTo __instance, out bool __state)
+            {
+                __state = __instance?.Executor != null && __instance.Executor.HoldState;
+            }
+
+            internal static void MoveActionHoldPostfix(UnitMoveTo __instance, bool __state)
+            {
+                if (PointerController.SimulatingClick || __instance?.Executor == null) return;
+                try { PatchBridge.CombatFor(__instance.Executor)?.RestoreHoldAfterMoveAction(__instance, __state); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Own carrier Hold write was not restored", error); }
             }
 
             internal static IEnumerable<CodeInstruction> NativeRunHoldTranspiler(IEnumerable<CodeInstruction> instructions) =>
@@ -1292,7 +1503,14 @@ namespace KingmakerMountedCombat.Integration
                     door.TickMountedApproach();
                     return false;
                 }
-                if (__instance is MountedPairAttackCommand) return false;
+                var pairAttack = __instance as MountedPairAttackCommand;
+                if (pairAttack != null)
+                {
+                    // MMR-05 (review R3-F1): native ticks an unstarted command's approach while its start waits; the pair
+                    // command's approach is its own delegated mount move.
+                    // The horse striker's own native approach runs only when the command asks for it.
+                    return !pairAttack.IsStarted && pairAttack.TickPreStartApproach();
+                }
                 // Sprint 3 (TRAP-01, SPELL-01): the rider's own unstarted native ability or discovered-trap interaction is
                 // approached by the mount. The driver runs the engine's own OnTickApproaching first and skips only the
                 // native rider approach; in range it returns false and the native code starts the command as usual.
@@ -1423,6 +1641,8 @@ namespace KingmakerMountedCombat.Integration
                 PatchBridge.UnifiedTurn?.PrepareNativeInputPrediction(__instance) ?? true;
             internal static bool PairedIgnoreClickPrefix(TurnController __instance, ref bool __result) =>
                 PatchBridge.UnifiedTurn == null || PatchBridge.UnifiedTurn.ShouldRunNativeIgnoreClick(__instance, ref __result);
+            internal static void PairedIgnoreClickPostfix(TurnController __instance, ref bool __result) =>
+                PatchBridge.UnifiedTurn?.AdmitPairedAttackClick(__instance, ref __result);
             internal static bool PairedPreserveSelection(TurnController turn) => PatchBridge.UnifiedTurn?.PreservePartnerSelection(turn) ?? false;
             internal static TurnController PairedInputContext(TurnController turn) => PatchBridge.UnifiedTurn?.SelectedNativeInputContext(turn) ?? turn;
             internal static UnitEntityData PairedPathInputUnit() =>
@@ -1639,6 +1859,15 @@ namespace KingmakerMountedCombat.Integration
                 else foreach (var pair in PatchBridge.World.Pairs)
                     pair.Relationship.NormalizeMultiSelection(ref views,
                         PatchBridge.UnifiedTurn.MaySelectPairedPartner(pair.Relationship.Mount));
+            }
+
+            // Native Hold: the Stop/Hold cancellation, then the mount's Hold recorded as the player's when it is selected.
+            internal static void HoldPrefix()
+            {
+                StopOrHoldPrefix();
+                if (PointerController.SimulatingClick) return;
+                if (PatchBridge.World == null) PatchBridge.Combat?.ObserveHoldInput();
+                else PatchBridge.World.Visit(pair => pair.Combat.ObserveHoldInput());
             }
 
             internal static void StopOrHoldPrefix()
@@ -1871,9 +2100,121 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
 
+            // PR #70 R17-F1/R18-F2 (round 19): an exact carrier's request and its delivery, recorded where native issues and delivers them
+            // (MountedCarrierPathObserver, MountedCarrierApproachLedger). PathTo passes its pre-request path through Harmony state.
+            internal static void CarrierPathRequestPrefix(UnitMovementAgent __instance, out Pathfinding.Path __state)
+            {
+                __state = MountedCarrierPathObserver.BeforeRequest(__instance);
+            }
+
+            internal static void CarrierPathRequestPostfix(UnitMovementAgent __instance, UnitCommand command, Pathfinding.Path __state)
+            {
+                MountedCarrierPathObserver.AfterRequest(__instance, command, __state);
+            }
+
+            internal static object CaptureCarrierPathCompletion(UnitMovementAgent agent, Pathfinding.Path path) =>
+                MountedCarrierPathObserver.BeforeCompletion(agent, path);
+
+            internal static void FinishCarrierPathCompletion(UnitMovementAgent agent, object capture) =>
+                MountedCarrierPathObserver.AfterCompletion(agent, capture);
+
+            internal static void ObserveCarrierPathInstallation(UnitMovementAgent agent, object capture) =>
+                MountedCarrierPathObserver.AfterPathInstalled(agent, capture);
+
             internal static bool CompleteMovementPrefix(UnitMovementAgent __instance)
             {
                 return PatchBridge.CombatFor(__instance?.Unit?.EntityData)?.TryCompleteNativeMountTurnMoveAtReachedPathEnd(__instance) != true;
+            }
+
+            // Keep the exact request in an invocation-local slot. Observe the native assignment immediately
+            // after its setter and settle non-deliveries at normal returns. A throwing invocation retains no capture.
+            internal static IEnumerable<CodeInstruction> CarrierPathCompletionTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+            {
+                // The callvirt operand is the base accessor. The existing virtual dispatch installs the path on this agent.
+                var setPath = typeof(UnitMovementAgentBase).GetMethod("set_Path", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                    null, new[] { typeof(Pathfinding.Path) }, null);
+                if (setPath == null || setPath.MetadataToken != 0x060018E8)
+                    throw new MissingMethodException(typeof(UnitMovementAgentBase).FullName, "set_Path exact token 060018E8");
+                var code = instructions.ToList();
+                var sites = code.Select((instruction, index) => new { Instruction = instruction, Index = index })
+                    .Where(site => site.Instruction.operand is MethodInfo method && method.Module == setPath.Module &&
+                        method.MetadataToken == setPath.MetadataToken).ToList();
+                if (sites.Count != 1 || sites[0].Index < 2)
+                    throw new InvalidOperationException("OnPathComplete must call the exact set_Path once.");
+                var setter = sites[0].Index;
+                if (code[setter].opcode != OpCodes.Callvirt || code[setter - 2].opcode != OpCodes.Ldarg_0 ||
+                    code[setter - 1].opcode != OpCodes.Ldarg_1 || code[setter].blocks.Count != 0 ||
+                    !code.Any(instruction => instruction.opcode == OpCodes.Ret) ||
+                    code.Any(instruction => instruction.opcode == OpCodes.Ret && instruction.blocks.Count != 0))
+                    throw new InvalidOperationException("OnPathComplete's Path assignment or return shape differs.");
+
+                var capture = generator.DeclareLocal(typeof(object));
+                const BindingFlags helpers = BindingFlags.Static | BindingFlags.NonPublic;
+                var before = typeof(PatchMethods).GetMethod(nameof(CaptureCarrierPathCompletion), helpers);
+                var installed = typeof(PatchMethods).GetMethod(nameof(ObserveCarrierPathInstallation), helpers);
+                var finish = typeof(PatchMethods).GetMethod(nameof(FinishCarrierPathCompletion), helpers);
+                var result = new List<CodeInstruction>
+                {
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Ldarg_1),
+                    new CodeInstruction(OpCodes.Call, before),
+                    new CodeInstruction(OpCodes.Stloc, capture)
+                };
+                for (var i = 0; i < code.Count; i++)
+                {
+                    var instruction = code[i];
+                    if (instruction.opcode == OpCodes.Ret)
+                    {
+                        var loadAgent = new CodeInstruction(OpCodes.Ldarg_0);
+                        loadAgent.labels.AddRange(instruction.labels);
+                        instruction.labels.Clear();
+                        result.Add(loadAgent);
+                        result.Add(new CodeInstruction(OpCodes.Ldloc, capture));
+                        result.Add(new CodeInstruction(OpCodes.Call, finish));
+                    }
+                    result.Add(instruction);
+                    if (i == setter)
+                    {
+                        result.Add(new CodeInstruction(OpCodes.Ldarg_0));
+                        result.Add(new CodeInstruction(OpCodes.Ldloc, capture));
+                        result.Add(new CodeInstruction(OpCodes.Call, installed));
+                    }
+                }
+                return result;
+            }
+
+            // PR #70 R19-F5 (round 22): installed UnitCommand.TickApproaching (060027A6) makes exactly one FollowPrecomputedPath (060018B6) call, with
+            // the stack (agent, new ForcedPath(copy), ApproachRadius): `newobj ForcedPath::.ctor; ldarg.0; call get_ApproachRadius; callvirt
+            // FollowPrecomputedPath`. That one instruction becomes `ldarg.0; call MountedCarrierPathObserver.FollowPrecomputedPathFrom(agent, p,
+            // radius, this)`, which makes the same native call once. Any other occurrence count, argument shape, label on the call or helper
+            // signature refuses the installation (fail closed).
+            internal static IEnumerable<CodeInstruction> ForcedPathCallerTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var follow = typeof(UnitMovementAgent).GetMethod("FollowPrecomputedPath", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null, new[] { typeof(Pathfinding.Path), typeof(float) }, null);
+                if (follow == null || follow.MetadataToken != 0x060018B6) throw new MissingMethodException(typeof(UnitMovementAgent).FullName, "FollowPrecomputedPath exact token 060018B6");
+                var radius = typeof(UnitCommand).GetProperty("ApproachRadius", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetGetMethod(true);
+                var forcedCtor = typeof(Pathfinding.ForcedPath).GetConstructor(new[] { typeof(List<UnityEngine.Vector3>) });
+                var helper = typeof(MountedCarrierPathObserver).GetMethod(nameof(MountedCarrierPathObserver.FollowPrecomputedPathFrom), BindingFlags.Static | BindingFlags.NonPublic);
+                var helperParameters = helper?.GetParameters();
+                if (radius == null || forcedCtor == null || helperParameters == null || helperParameters.Length != 4 || helperParameters[0].ParameterType != typeof(UnitMovementAgent) ||
+                    helperParameters[1].ParameterType != typeof(Pathfinding.Path) || helperParameters[2].ParameterType != typeof(float) || helperParameters[3].ParameterType != typeof(UnitCommand))
+                    throw new InvalidOperationException("TickApproaching forced-path binding: the helper or the native argument members differ.");
+                var code = instructions.ToList();
+                var sites = new List<int>();
+                for (var i = 0; i < code.Count; i++)
+                    if ((code[i].opcode == OpCodes.Callvirt || code[i].opcode == OpCodes.Call) && Equals(code[i].operand, follow)) sites.Add(i);
+                if (sites.Count != 1)
+                    throw new InvalidOperationException("TickApproaching forced-path binding: expected exactly one FollowPrecomputedPath call, found " + sites.Count + ".");
+                var site = sites[0];
+                if (site < 3 || code[site].opcode != OpCodes.Callvirt || code[site].labels.Count != 0 ||
+                    !(code[site - 1].opcode == OpCodes.Call || code[site - 1].opcode == OpCodes.Callvirt) || !Equals(code[site - 1].operand, radius) ||
+                    code[site - 2].opcode != OpCodes.Ldarg_0 || code[site - 3].opcode != OpCodes.Newobj || !Equals(code[site - 3].operand, forcedCtor))
+                    throw new InvalidOperationException("TickApproaching forced-path binding: the call site's argument shape differs (expected newobj ForcedPath, ldarg.0, call get_ApproachRadius, callvirt FollowPrecomputedPath).");
+                code[site].opcode = OpCodes.Call;
+                code[site].operand = helper;
+                code.Insert(site, new CodeInstruction(OpCodes.Ldarg_0));
+                return code;
             }
 
             internal static void IsUnitEnoughClosePostfix(UnitCommand __instance, ref bool __result)

@@ -152,8 +152,8 @@ internal static class Program
         var actors = Enumerable.Range(0, 12).Select(_ => new UnitEntityData { UniqueId = Guid.NewGuid().ToString("N") }).ToArray();
         foreach (var a in actors) a.Native = new SavedNativeActor { Id = a.UniqueId, Standard = 6, Move = 3, Swift = 6 };
         game.Player.AllCharacters = actors; game.State.Units = actors; service.selectedCampaign = game.Player.GameId;
-        service.RestorableArchive = new MountedArchiveData { SchemaVersion = 3, CampaignId = game.Player.GameId, AreaId = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
-            Policy = MountedSaveData.PairedPolicy, RulesId = MountedSaveData.Rules, Participations = new SavedPairParticipation[0],
+        service.RestorableArchive = new MountedArchiveData { SchemaVersion = MountedArchiveData.Schema, CampaignId = game.Player.GameId, AreaId = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
+            Policy = MountedSaveData.PairedPolicy, RulesId = MountedSaveData.Rules, Participations = new SavedPairParticipation[0], StepTravel = Array.Empty<SavedStepTravel>(),
             Pairs = Enumerable.Range(0, 6).Select(i => new SavedMountedPair { PairId = Guid.NewGuid().ToString("N"), Generation = i + 7,
                 ProfileId = "medium-humanoid-horse-v1", Rider = actors[i * 2].Native, Mount = actors[i * 2 + 1].Native }).ToArray(),
             Slots = actors.Select(a => new SavedMountedSlot { ActorId = a.UniqueId, Index = 5, Kind = 1 }).ToArray() };

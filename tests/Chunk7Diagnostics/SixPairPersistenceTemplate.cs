@@ -20,7 +20,7 @@ namespace KingmakerMountedCombat.Integration {
  static class GameMountedRelationshipService { public static int NativePairCapacity=6; }
  class SavedActor { public string Id; } class SavedPair { public string PairId;public long Generation;public string ProfileId;public SavedActor Rider,Mount; }
  class SavedMountedSlot { public string ActorId;public int Index,Kind; }
- class MountedArchiveData { public int SchemaVersion=3;public string CampaignId="campaign",AreaId="area";public SavedPair[] Pairs=new SavedPair[0];public object[] Participations=new object[0];public SavedMountedSlot[] Slots=new SavedMountedSlot[0];public object Combat; }
+ class MountedArchiveData { public const int Schema=4;public int SchemaVersion=Schema;public string CampaignId="campaign",AreaId="area";public SavedPair[] Pairs=new SavedPair[0];public object[] Participations=new object[0];public SavedMountedSlot[] Slots=new SavedMountedSlot[0];public object[] StepTravel=Array.Empty<object>();public object Combat; }
  class Profile { public string Id; }
  static class SupportedMountedProfiles { public static Func<Kingmaker.EntitySystem.Entities.UnitEntityData,Kingmaker.EntitySystem.Entities.UnitEntityData,string> Id=(r,m)=>"profile-"+r.UniqueId.Substring(0,4);
   public static Profile Resolve(Kingmaker.EntitySystem.Entities.UnitEntityData r,Kingmaker.EntitySystem.Entities.UnitEntityData m)=>new Profile{Id=Id(r,m)}; }

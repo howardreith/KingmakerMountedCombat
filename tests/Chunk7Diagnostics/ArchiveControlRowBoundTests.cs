@@ -19,9 +19,9 @@ internal static class ArchiveControlRowBoundTests
 
     private static MountedArchiveData Archive(SavedMountedSlot[] slots) => new MountedArchiveData
     {
-        SchemaVersion = 3, CampaignId = Campaign, AreaId = Area, GameTimeTicks = 10000000,
+        SchemaVersion = MountedArchiveData.Schema, CampaignId = Campaign, AreaId = Area, GameTimeTicks = 10000000,
         Policy = MountedSaveData.PairedPolicy, RulesId = MountedSaveData.Rules,
-        Pairs = new SavedMountedPair[0], Participations = new SavedPairParticipation[0], Slots = slots
+        Pairs = new SavedMountedPair[0], Participations = new SavedPairParticipation[0], Slots = slots, StepTravel = Array.Empty<SavedStepTravel>()
     };
 
     // A reserve rider's bar (labeled fake): 140 slots, its pet link, nothing leased.

@@ -50,7 +50,7 @@ function Read-KmcChunk7ManualDerivedSelectionFile([string]$Path,[string]$RunId){
  if((Get-KmcSha256 $path)-cne$sha-or(Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks-ne$file.LastWriteTimeUtc.Ticks){throw 'Manual-derived selection changed during intake.'}
  [pscustomobject]@{path=$path;sha256=$sha;selection=$selection}
 }
-function Get-KmcChunk7ManualDerivedSource($Selection,$Fixture,$Candidate){
+function Get-KmcChunk7ManualDerivedSource($Selection,$Fixture,$Candidate,$CandidateArtifact=$null){
  Assert-KmcChunk7ManualDerivedSelection ([pscustomobject]@{scenario='chunk7-manual-derived-acquisition';runId='unassigned-manual-derived';manualDerived=$Selection})
  if($Selection.nativeWriteLeaf-ceq'Manual_304_KMC_C7_MANUAL_DERIVED_FIELD.zks'){return Get-KmcChunk7ManualDerivedOwnerSeedSource $Selection $Fixture $Candidate}
  if(Test-KmcManualDerivedSixthHire $Selection){
@@ -118,7 +118,7 @@ function Get-KmcChunk7ManualDerivedSource($Selection,$Fixture,$Candidate){
  Assert-KmcBootstrapInventoryString $isolation.runId $request.runId;Assert-KmcBootstrapInventoryString $isolation.stagingMode 'base-game-only-kmc'
  foreach($key in @('stageVerified','dependenciesUnchanged','processExited','modsRestored','saveProtectionPassed','gameReportedPass','nativeInventoryObserved','nativeCompatibilityQualified')){Assert-KmcChunk7Boolean $isolation.$key $true}
  Assert-KmcReadOnlyArtifactManifest $request $files[(Join-Path $root 'runtime-artifacts.json')] -GameResult
- $manifest=Read-KmcJson (Join-Path $root 'runtime-artifacts.json');Assert-KmcChunk7ManualSeedArtifact $request $manifest 'PASS'
+ $manifest=Read-KmcJson (Join-Path $root 'runtime-artifacts.json');Assert-KmcChunk7ManualSeedArtifact $request $manifest 'PASS' -CandidateArtifact $CandidateArtifact
  $artifact=Read-KmcChunk7ManifestArtifact $request $manifest 'chunk7-manual-seed-evidence.json' 'chunk7-manual-seed-evidence'
  $artifactPath=Join-Path $root 'chunk7-manual-seed-evidence.json';$file=Get-Item -LiteralPath $artifactPath
  if($file.Length-le0-or$file.Length-gt16MB-or$files[$artifactPath]-cne$Selection.sourceArtifactSha256){throw 'Caller-pinned successful Manual seed differs.'}
