@@ -11953,7 +11953,8 @@ namespace Harness
 
         private static void R34SteeredEndpoints()
         {
-            foreach (var mode in new[] { "tolerated plane shift", "interior becomes terminal", "flat restricted", "ordinary becomes restricted",
+            foreach (var mode in new[] { "tolerated plane shift", "interior becomes terminal", "flat restricted", "flat restricted duplicate tail",
+                "flat restricted duplicate tail exhausted", "ordinary becomes restricted",
                 "turning lower", "upper and lower", "displaced plane", "displaced plane long", "interior source almost final plane",
                 "later plane", "later plane endpoint invalidated", "later plane cursor invalidated",
                 "changed native terminal plane", "collapsed native terminal plane", "coincident native terminal plane", "unchanged native terminal crossing",
@@ -12082,11 +12083,15 @@ namespace Harness
                 var stepStripe = mode == "final restart step opposed arrival stripe";
                 var stepBeyondGrant = mode == "final restart step opposed beyond grant";
                 var recoveredStep = stepStripe || stepBeyondGrant;
-                // Round 66 (Pro): the final ordinary case with 63 duplicate waypoints appended to the unused route tail, at the
-                // production allowance and with a small allowance on its first decision.
-                var duplicateTail = mode.StartsWith("final ordinary duplicate tail");
+                // Round 66 (Pro): 63 duplicate waypoints appended to the unused route tail, at the production allowance and with a
+                // small allowance from the click on. The final ordinary click is an accepted order (owner amendment 1); the flat
+                // restricted click is a provisional request, whose refusal keeps the previous order.
+                var duplicateTail = mode.Contains("duplicate tail");
                 var duplicateTailExhausted = duplicateTail && mode.EndsWith("exhausted");
-                var finalOrdinary = mode == "final ordinary" || mode == "final restart ordinary" || finalStripe || duplicateTail;
+                var restrictedDuplicate = duplicateTail && mode.StartsWith("flat restricted");
+                var duplicateAllowance = restrictedDuplicate ? R66RestrictedDuplicateAllowance : R66DuplicateTailAllowance;
+                var finalOrdinary = mode == "final ordinary" || mode == "final restart ordinary" || finalStripe ||
+                    duplicateTail && !restrictedDuplicate;
                 var finalStep = mode == "final step" || mode.StartsWith("final restart step");
                 var originMoved = mode == "origin moved";
                 var twoLower = mode == "two lower";
@@ -12094,7 +12099,7 @@ namespace Harness
                 var bentSource = mode == "interior becomes terminal";
                 var lower = mode.EndsWith("lower") || closeFarLower;
                 var perpendicular = mode == "turning lower" || twoLower || closeFarLower;
-                var wantRestricted = plane && !laterPlane || mode == "flat restricted" || originMoved || originOutward || opposedSameSource || ordinaryRetry;
+                var wantRestricted = plane && !laterPlane || mode.StartsWith("flat restricted") || originMoved || originOutward || opposedSameSource || ordinaryRetry;
                 var c = FirstTickPair(plane ? 0.1f : 0.145f, laterPlane ? 1f / 120f : longPlane ? 0.018f : plane ? 0.001f :
                     finalOrdinary || finalStep ? 0.20f / 9f + 0.000001f : tailOnly ? 1f / 75f : 1f / 60f, false, wantRestricted, finalStep);
                 var w = c.World;
@@ -12290,7 +12295,7 @@ namespace Harness
                 var travelBefore = c.Pair.movementState.AllocationMetresStepTravelled(horse);
                 // The duplicate-tail comparison first runs when the click's carrier is revalidated, so the small allowance is in
                 // place from the click on (click admission itself does no correspondence work here).
-                if (duplicateTailExhausted) MountedCorrespondenceWork.AllowanceOverride = R66DuplicateTailAllowance;
+                if (duplicateTailExhausted) MountedCorrespondenceWork.AllowanceOverride = duplicateAllowance;
                 try
                 {
                     Action observeDelivery = null;
@@ -12512,12 +12517,22 @@ namespace Harness
                     var expectedPrimary = translate + (reachedRounded ? 0.195f * 2f / (float)Math.Sqrt(5d) :
                         raisedPlateau ? 0.195f - plateauShift : 0.195f);
                     MountedCorrespondenceWork.AllowanceOverride = 0;
-                    var requirements = duplicateTailExhausted
+                    var requirements = duplicateTailExhausted && restrictedDuplicate
+                        // The provisional request is refused before acceptance: previous order, target and Hold are kept.
                         ? !r.Struck && after.MountMove == before.MountMove && gen == c.Combat.Generation && horse.HoldState &&
                             ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) && UnitAttack.NativeAttackRules == 0 &&
                             UnitAttack.StandardSpends == 0 && c.Combat.FirstTickCommitCount == 0 && c.Combat.CorrespondenceExhaustionCount == 1 &&
+                            installations.Count == 0 && c.Combat.LastCorrespondenceExhaustion == R66RestrictedDuplicateReason
+                        : duplicateTailExhausted
+                        // The accepted ordinary order (owner amendment 1) replaced the previous target at the click, before any
+                        // correspondence work. Exhaustion ends its approach through the expired-approach path: no carrier, no
+                        // movement, no rule or Standard; Hold kept; the click's accepted target stays selected.
+                        ? !r.Struck && after.MountMove == before.MountMove && horse.HoldState && r.Click.Admitted &&
+                            r.Click.Decision.StartsWith("AdmitRoute") && r.Proposal == null && UnitAttack.NativeAttackRules == 0 &&
+                            UnitAttack.StandardSpends == 0 && c.Combat.FirstTickCommitCount == 0 && c.Combat.CorrespondenceExhaustionCount == 1 &&
+                            installations.Count == 0 && w.Rider.CombatState.ManualTarget == null &&
                             c.Combat.LastCorrespondenceExhaustion == R66DuplicateTailReason
-                        : duplicateTail && (c.Combat.CorrespondenceExhaustionCount != 0 || !(MountedCorrespondenceWork.PeakUsed > R66DuplicateTailAllowance)) ? false
+                        : duplicateTail && (c.Combat.CorrespondenceExhaustionCount != 0 || !(MountedCorrespondenceWork.PeakUsed > duplicateAllowance)) ? false
                         : exhaustRedelivery
                         ? r.PendingOk && priorIntactThroughout && queuedWithPrior && installations.Count == 1 && !r.Struck &&
                             after.MountMove == before.MountMove && gen == c.Combat.Generation && horse.HoldState &&
@@ -12616,7 +12631,13 @@ namespace Harness
                                 r.Order.StruckTargets.Count == 1 && ReferenceEquals(r.Order.StruckTargets[0], w.Target));
                     Check(requirements, (duplicateTail ? "R66 duplicate tail comparison " + (duplicateTailExhausted ? "with a small allowance (" +
                             c.Combat.LastCorrespondenceExhaustion + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount + ", commits " +
-                            c.Combat.FirstTickCommitCount + ") " : "at the production allowance (largest decision " + MountedCorrespondenceWork.PeakUsed +
+                            c.Combat.FirstTickCommitCount + ", generation " + gen + "->" + c.Combat.Generation + ", Hold " + horse.HoldState +
+                            ", prior target kept " + ReferenceEquals(w.Rider.CombatState.ManualTarget, prior) +
+                            ", click target selected " + ReferenceEquals(w.Rider.CombatState.ManualTarget, w.Target) + ", manual target " +
+                            (w.Rider.CombatState.ManualTarget?.UniqueId ?? "none") + ", struck " + r.Struck +
+                            ", Move " + before.MountMove.ToString("R") + "->" + after.MountMove.ToString("R") +
+                            ", click " + r.Click.Admitted + "/" + r.Click.Decision + ", proposal " + (r.Proposal == null ? "none" : r.Proposal.State + ":" + r.Proposal.Detail) +
+                            ", observation " + c.Combat.LastStockAttackObservation + ", revalidation " + c.Combat.LastRouteRevalidation + ") " : "at the production allowance (largest decision " + MountedCorrespondenceWork.PeakUsed +
                             " of " + MountedCorrespondenceWork.DecisionAllowance + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount + ") ") :
                         exhaustRedelivery ? "R65 correspondence allowance redelivery exhaustion (" +
                             c.Combat.LastCorrespondenceExhaustion + ", exhaustions " + c.Combat.CorrespondenceExhaustionCount +
@@ -13289,6 +13310,8 @@ namespace Harness
         // Round 66: chosen from the measured decision work so that the small allowance runs out inside the duplicate-tail
         // comparison (round-66 evidence), and the exact refusal reason it must produce.
         private const long R66DuplicateTailAllowance = 4096;
+        private const long R66RestrictedDuplicateAllowance = 8192;
+        private const string R66RestrictedDuplicateReason = "correspondence-work-exhausted(decision=carrier-revalidation;used=8193;allowance=8192)";
         private const string R66DuplicateTailReason = "correspondence-work-exhausted(decision=carrier-revalidation;used=4122;allowance=4096)";
 
         private static bool R65TranslatedParallelVerdict(bool occurrences, bool sideInBoth, int largerChecks, bool covered,
