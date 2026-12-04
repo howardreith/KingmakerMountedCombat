@@ -122,4 +122,19 @@ MMR-01 to MMR-07 private-alpha ZIP.
 
 ## 6. Gate result
 
-Pending the records-only successor commit.
+- **Reviewed source H:** `78d594b7893bea47a93338844d0114ae4b9d354b`, clean.
+- **Command:** `scripts/Test-Tiers.ps1 -Tier Fast -Focused Test-MmrTbApproachFocused.ps1`, run in-process by
+  `decomposition/pr2/Gate-Round65-Direct.ps1`. The wrapper checks that the commit is exact and clean, refuses while the
+  shared lane is held, and puts the 5.1 module directory first; the takeover note, section 3, explains why.
+- **Result: PASS in 8.2 minutes.**
+  - build: PASS
+  - components: 1546 / 0, including the new allowance test
+  - Validate-Source: 153 / 0
+  - focused `Test-MmrTbApproachFocused.ps1`: 32 of 32 children
+  - connected attack-path harness: 1005 / 0
+- **Log:** `decomposition/pr2/round65-direct-gate-78d594b7.log`, SHA-256
+  `bfdd179ee188b9fdbf5062de322e45ff0d9a3421e2237b7d8d49cbfad2f8db40`.
+- **Budget** `mounted-alpha2-melee-pose-20261124`: 1,249.71 of 1,845 minutes spent after the gate. The direct development
+  runs and two compile checks are imported; the compile checks are entered as upper-bound estimates.
+
+This commit is records only and changes no source.
