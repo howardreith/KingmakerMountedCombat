@@ -13,7 +13,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #   Regression neighbors (preserved behavior): Test-MountedShieldNativeContract.ps1 and Test-MountedShieldSelectionRollback.ps1
 #   (Mounted Shield registration, amounts, AC/check writes, publication, embedded icon identity); Test-MountedArcheryFeatContract.ps1;
 #   chunk7\Test-Chunk7RangerSelectionContract.ps1 (Horse/Riding Dog selection); chunk7\Test-Chunk7ReplaySubscriberContract.ps1
-#   (subscriber inventory and version); Test-FinalizeF1LocalizationKeys.ps1; loader baseline Test-UmmBuildReference.ps1,
+#   (subscriber inventory and version); Test-FinalizeF1LocalizationKeys.ps1; loader baseline (the pinned compile input),
 #   Test-Chunk7NativeLoaderContracts.ps1, Test-FrozenProductSource.ps1, Test-UmmLoaderContracts.ps1 (genuine 0.31.1 reference,
 #   installed 0.33.0 loader).
 # Known baseline failures on main, not selected: Test-MountedAttackStallRepair.ps1 and Test-WorldOwnershipContracts.ps1.
@@ -24,13 +24,15 @@ $failed=New-Object 'System.Collections.Generic.List[string]'
 # cannot autoload its built-in Get-FileHash. Each child computes its own default module path instead.
 $env:PSModulePath=$null
 $repoRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$reference=Join-Path $repoRoot 'obj\references\umm-0.31.1\UnityModManager.dll'
+# Main's UMM 0.31.1 baseline (PR #62, applied at the PR-6 integration): the genuine compile input the build verifies
+# (scripts/loader-reference-pins.json); the separate restore helper Test-UmmBuildReference.ps1 no longer exists.
+$reference=Join-Path $repoRoot 'obj\loader-references\UnityModManager.dll'
 $children=@(
     @('Test-MmrAttackOrdersNativeContract.ps1'),@('Test-MountedAlpha2LifecycleContract.ps1'),@('Test-MountedAlpha2AttackPathHarness.ps1'),@('Test-MountedPresentationContracts.ps1'),
     @('Test-MountedShieldNativeContract.ps1'),@('Test-MountedShieldSelectionRollback.ps1'),@('Test-MountedArcheryFeatContract.ps1'),
     @('chunk7\Test-Chunk7RangerSelectionContract.ps1'),@('chunk7\Test-Chunk7ReplaySubscriberContract.ps1'),
     @('Test-FinalizeF1LocalizationKeys.ps1'),
-    @('Test-UmmBuildReference.ps1'),@('Test-Chunk7NativeLoaderContracts.ps1'),@('Test-FrozenProductSource.ps1'),
+    @('Test-Chunk7NativeLoaderContracts.ps1'),@('Test-FrozenProductSource.ps1'),
     @('Test-UmmLoaderContracts.ps1','-Reference',$reference,'-Profile','umm-0.31.1','-IgnoreLocalProfile'),
     @('Test-UmmLoaderContracts.ps1','-Profile','umm-0.33.0','-IgnoreLocalProfile'))
 # The tier's Configuration reaches every child that declares one (the rule Test-Tiers applies to this wrapper); the forwarding is
