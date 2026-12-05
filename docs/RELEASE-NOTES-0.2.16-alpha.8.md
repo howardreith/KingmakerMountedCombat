@@ -86,6 +86,16 @@ saves made before this alpha.
 
 ## Testing
 
-- **Offline:** the release gate, packages and their identities are recorded on this GitHub release and in the first
-  section of `CURRENT.md` on `main`. The release tag points to the commit that built the packages.
-- **In the game:** startup only (see the GitHub release text). Every row of the playtest checklist is untested.
+- **Offline (Windows, Kingmaker Candidate tier with the seven focused suites):** build, 1,596 component checks, 154
+  source checks, the five Mounted Melee Repair suites (attack orders, turn-based approach, Horse seat, Horse Trip, Horse
+  Bite), Mounted Shield and package admission all pass, as do the paired-activation contracts and 837 Kingmaker assembly
+  contracts. The runtime harness passes 281 of 283; its two failures, and the runtime-artifact manifest contract, need
+  historical files this machine no longer has (an archived 0.1.0 package and an archived run record), the same two
+  failures recorded as baseline for the UMM 0.31.1 milestone. Details, logs and package identities are in the first
+  section of `CURRENT.md` on `main` and in `docs/evidence/release-0.2.16-alpha.8/`.
+- **Package:** `KingmakerMountedCombat-0.2.16-alpha.8-release-diagnostic.zip`, SHA-256
+  `d59535f88a4e674c168d83cfac7302528118318e40e0a3855a84783786eadbc4`, validator 12/0. The release tag points to the commit
+  that built it.
+- **In the game: startup only.** A guarded startup run loaded this exact package in Kingmaker 2.1.7b beside the installed
+  mods (Unity Mod Manager 0.33.0) with no errors, and the installed Mods folder and saves were restored exactly
+  afterwards. No save, area, unit or combat was exercised, so every row of the playtest checklist is untested.

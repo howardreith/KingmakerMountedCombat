@@ -1,3 +1,67 @@
+# ALPHA PRERELEASE 0.2.16-alpha.8: ALPHA.7 PLAYTEST FIXES (PR #73, 2026-12-05, OWNER AUTHORIZATION)
+
+Start here. The owner playtested 0.2.16-alpha.7 and sent the log (`Log(1).txt` in the lab root, SHA-256
+`02d16c675f1671e3fd745ecad45ae7f12d935fba6bf3ccc9a743c8a9fe0fb9a0`) and a continuation; after code review passed on
+`380194bd` the owner authorized merging PR #73 and publishing 0.2.16-alpha.8 once the Windows Candidate gate, ZIP
+validation and guarded startup smoke pass. P01-P07 are post-release owner playtests.
+
+- **PR #73 `codex/mounted-alpha7-playtest`** (from main `07fad022`):
+  - Real-time rider attacks: the rider's first attack command is queued at once while the rider cools down (native
+    readiness still decides the swing); a mounted archer with a legal shot holds position, out of range the pair closes
+    to weapon range and stops (`de9fbea8`). The alpha.7 log recorded six completed automatic rider melee attacks but no
+    timestamp for range entry or the first weapon event.
+  - Group AI enabling the Horse's own AI no longer dismounts a healthy pair in real time; the active relationship update
+    restores the owned lease (`68b7ef0a`; review fix: `Game.Instance` read inside the containment).
+  - Seat on area entry: two agreeing evaluated resting frames correct the displayed seat while final calibration
+    continues (`903eaa15`; review fix: only a change of more than 2 cm re-attaches the saddle).
+  - Horse Bite: all seven alpha.7 Bites had no clip at impact (clip weight 0) while every hoof strike played at full
+    weight. A windup trace and the action's clip inventory are logged per strike (`f56bfb8e`, `d205bed8`). A silent exact
+    Bite gets one visual-only Hoof after its native act (`b0b2927d` through `380194bd`): the native Bite keeps its handle,
+    act timing, attack rule, damage and spending; the Hoof starts at the command's next OnTick or OnEnded once native
+    advanced past the strike, as a plain handle on the Horse's manager, only when it releases or cancels nothing native and
+    both the Horse's Hoof and Bite actions interrupt; it is suppressed when any handle of the strike showed playback or was
+    unreadable, for a clip at the act, after a finished command, and for a Horse that is down, cannot act, prone or
+    stunned. Native facts behind it: a clip's act event sets only its own handle's `IsActed` (AnimationClipEventsCache);
+    native acts a silent special attack 0.1 s after a start without playback. Four review rounds; the event-free-copy and
+    final-strike-only intermediate designs were withdrawn (`2dc453d9`, `2dc456f1` superseded by `7e462fd0`).
+  - Stale `Test-Harness.ps1` assertions repaired with the same meaning (`cf20464b`, `cf10af4d`): they still named forms
+    the PR-1 work merged in alpha.7 had already removed from main (`principal.CombatState.ManualTarget = target;` now
+    `OwnManualTarget`; `!ranged || action != MountPrimaryNatural` now the Domain plan's `AllowApproach`; the delegated
+    point move now built by one factory). The alpha.7 Fast gate never ran this Candidate script.
+- **Version:** 0.2.16-alpha.8 (`version.json`, `Info.json`, `BuildIdentity.cs`). Notes and checklist P01-P07:
+  [docs/RELEASE-NOTES-0.2.16-alpha.8.md](docs/RELEASE-NOTES-0.2.16-alpha.8.md).
+- **Gate (budget `mounted-alpha2-melee-pose-20261124`, wrappers and logs in `analysis-cache/.../decomposition/pr73/`):**
+  - Candidate (`-AssemblyTarget Kingmaker`, seven focused suites) on `15351aef`: build PASS; components 1596/0;
+    Validate-Source 154/0; MMR attack orders 14/14 children; MMR-02 31/31 (attack-path harness 1026/0); Horse seat 13/13;
+    Horse Trip 12/12; Horse Bite 14/14; Mounted Shield 17/17; package admission and reuse PASS; then CANDIDATE
+    `Test-Harness.ps1` 280/3. Log `alpha8-candidate-gate-15351aef.log` (`937659cb…`). The first attempt stopped at build
+    because the fresh worktree lacked the pinned loader references (`…-attempt1-no-loader-pins.log`).
+  - The remaining Candidate steps, admitted as Fast focused runs on `cf20464b`/`cf10af4d` (only `scripts/Test-Harness.ps1`
+    differs from `15351aef`; the DLL is identical): paired-activation contracts PASS; Kingmaker assembly contracts 837/0
+    (the focused run also tried the Wrath child, which this machine has no assemblies for); `Test-Harness.ps1` 281/2 on
+    `cf10af4d` (`alpha8-candidate-harness-cf10af4d.log`, `919b54e3…`).
+  - **Not passing, environment only:** the two `Test-Harness.ps1` cases that read the archived
+    `KingmakerMountedCombat-0.1.0-phase3e-fallback.1-…-manual-review-diagnostic.zip`, and
+    `Test-RuntimeArtifactManifestContract.ps1`, which reads the archived run record `runtime-evidence/final105-p08-mammoth-tb`.
+    Neither file exists on this machine (the run archives were cleared before 2026-11-20). The two harness cases are the
+    baseline failures recorded for the UMM 0.31.1 milestone (`docs/evidence/umm-0311/test-harness-summary.json`).
+- **Package** (`scripts/Package.ps1 -ArtifactQualifier release` at `cf10af4d` under Windows PowerShell 5.1, local alias
+  branch `codex/mounted-combat-alpha8-native` because the guarded launcher admits only that prefix):
+  `KingmakerMountedCombat-0.2.16-alpha.8-release-diagnostic.zip`, SHA-256
+  `d59535f88a4e674c168d83cfac7302528118318e40e0a3855a84783786eadbc4`; DLL
+  `7dea9eeab7313d8e2fdad739ba864216a630d7ed97728866e265b787786cb442`, MVID `97bd8439-a1b9-4d7c-a025-cbc8749fd3c2` (the
+  identity the gate logs record); validator 12/0. The observer ZIP `2c0fe382…` is reused unchanged (validator 8/0).
+- **Native: startup only.** WhatIf `alpha8-smoke-whatif` PASS (purity). Run `alpha8-smoke-1`: game side PASS (Kingmaker
+  2.1.7b, UMM 0.33.0, Harmony12 1.2.0.1, the exact DLL, no errors; the old UMM platform-pin failure is gone). Launcher
+  verdict FAIL, solely `restoration-blocked`: ZFavoredClass rewrote its own `loaded_blueprints.txt` (three Gunslinger
+  archetype lines fewer), which was quarantined while the live Mods tree returned to its pre-run snapshot. Mods
+  `d3ba94b1…` and saves `6a8a8ad1…` identical before and after, independently recomputed after the guarded recovery
+  attempt; the owner reviewed the write and authorized clearing the run's lab lock
+  (`decomposition/pr73/alpha8-smoke-1-lock-review.md`). Records:
+  [docs/evidence/release-0.2.16-alpha.8/INDEX.md](docs/evidence/release-0.2.16-alpha.8/INDEX.md).
+- **Not observed in the game:** every gameplay change above (P01-P07). Combat scenarios still need an owner-supplied
+  disposable save; none exists on this machine.
+
 # MOUNTED MELEE REPAIR INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.7 (2026-12-04, OWNER AUTHORIZATION)
 
 Start here. On 2026-12-04 the owner reported that PR-2 (#70) passed review and authorized merging every Mounted Melee

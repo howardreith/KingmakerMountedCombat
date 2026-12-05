@@ -1,0 +1,20 @@
+{
+    "schemaVersion":  1,
+    "runId":  "alpha8-smoke-1",
+    "scenario":  "mod-load-smoke",
+    "status":  "FAIL",
+    "branch":  "codex/mounted-combat-alpha8-native",
+    "commit":  "cf10af4d8890c56c8bff7ca8b147d72800049309",
+    "productVersion":  "0.2.16-alpha.8",
+    "dllSha256":  "7dea9eeab7313d8e2fdad739ba864216a630d7ed97728866e265b787786cb442",
+    "dllMvid":  "97bd8439-a1b9-4d7c-a025-cbc8749fd3c2",
+    "transactionToken":  "3c889214ac0bdfce048b6cc515772b21d2f8a71df7f72c83d4a4abc89c189c3d",
+    "startedAtUtc":  "2026-12-05T18:30:43.3971616+00:00",
+    "completedAtUtc":  "2026-12-05T18:31:48.2093242+00:00",
+    "modsRestored":  false,
+    "saveProtectionPassed":  true,
+    "gameResultSha256":  "086bc82d04112d56e3ca1ccfe25f5889cf65cfdc4ad4992a9c4663102299e1c1",
+    "errors":  [
+                   "Mods restoration failed: Unexpected runtime writes into the shared Mods tree were preserved byte-exact in quarantine \u0027<lab>\\runtime-staging\\alpha8-smoke-1\\Mods-staged-after\u0027 (1 entries; first: changed ZFavoredClass/loaded_blueprints.txt). The live Mods tree was returned to its pre-run snapshot, so any newer external deployment must be re-applied."
+               ]
+}

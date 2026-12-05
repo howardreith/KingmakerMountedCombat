@@ -1,0 +1,26 @@
+{
+    "schemaVersion":  2,
+    "generator":  "scripts/Package.ps1",
+    "generatedAtUtc":  "2026-12-05T18:29:26.9946144Z",
+    "branch":  "codex/mounted-combat-alpha8-native",
+    "commit":  "cf10af4d8890c56c8bff7ca8b147d72800049309",
+    "worktreeClean":  true,
+    "qualificationEligible":  true,
+    "version":  "0.2.16-alpha.8",
+    "packagePath":  "<lab>\\artifacts\\KingmakerMountedCombat-0.2.16-alpha.8-release-diagnostic.zip",
+    "packageSha256":  "d59535f88a4e674c168d83cfac7302528118318e40e0a3855a84783786eadbc4",
+    "dllSha256":  "7dea9eeab7313d8e2fdad739ba864216a630d7ed97728866e265b787786cb442",
+    "dllMvid":  "97bd8439-a1b9-4d7c-a025-cbc8749fd3c2",
+    "entries":  [
+                    {
+                        "path":  "KingmakerMountedCombat/Info.json",
+                        "length":  330,
+                        "sha256":  "3b4d71bf283175bbad39722caf1cc89ba9a701c4449dda6a6d7271f143011e3c"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/KingmakerMountedCombat.dll",
+                        "length":  9986048,
+                        "sha256":  "7dea9eeab7313d8e2fdad739ba864216a630d7ed97728866e265b787786cb442"
+                    }
+                ]
+}
