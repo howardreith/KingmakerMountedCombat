@@ -1644,7 +1644,7 @@ namespace KingmakerMountedCombat.Integration
         {
             try
             {
-                if (horseBiteHoof.PresentAfterNativeAct(StartHoofPresentation))
+                if (horseBiteHoof.PresentAfterNativeAct(GetAttackIndex(), StartHoofPresentation))
                     TryLogInfo("Horse Bite presentation: horse=" + (mount?.UniqueId ?? "<none>") + "; " + horseBiteHoof.Describe() + ".");
             }
             catch (Exception) { }
@@ -1727,11 +1727,13 @@ namespace KingmakerMountedCombat.Integration
                 ExactBite = HorsePrimaryAttackAnimationAdapter.ClassifyHorseStrike(mount, planned) == HorseBiteClass.Bite,
                 ActedWithoutClip = bite != null && ReferenceEquals(Animation, bite) && bite.IsStarted && bite.IsActed && bite.ActiveAnimation == null,
                 WindupShowedNoPlayback = bite != null && horseStrikeWindup.ShowedNoPlayback(GetAttackIndex(), bite),
+                LastStrikeOfCommand = GetAttackIndex() + 1 >= AllAttacks.Count,
                 SpeedScale = bite?.SpeedScale ?? 1f
             };
         }
 
-        // One Hoof handle executed on the Horse's own manager, never as this command's animation. Only when executing it can release or
+        // One Hoof handle executed on the Horse's own manager, never as this command's animation, after the command's final strike (no later
+        // native strike of the routine can overlap its act event), on a conscious Horse outside prone, stand-up and stun. Only when executing it can release or
         // cancel nothing native: no queued action, and the current action is the released silent Bite or yields to anything (none, or
         // DontReleaseOnInterrupt). The Hoof action itself must interrupt (not additive, not DontReleaseOnInterrupt), so the next native
         // action on the Horse replaces it at once exactly as it would a playing native Bite. Returns null when the clip started.
@@ -1739,6 +1741,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var manager = mount?.View?.AnimationManager;
             if (manager == null) return "no Horse animation manager";
+            if (!mount.Descriptor.State.IsConscious || manager.IsInExclusiveState) return "the Horse is down, prone or stunned";
             if (manager.SequencedActions.Count != 0) return "a native action is queued";
             var current = manager.CurrentAction;
             if (current != null && !current.IsReleased && !current.DontReleaseOnInterrupt) return "a native action is current";
@@ -1751,7 +1754,7 @@ namespace KingmakerMountedCombat.Integration
             hoof.SpecialAttackCount = 0;
             hoof.SpeedScale = speedScale;
             manager.Execute(hoof);
-            return hoof.IsStarted && hoof.ActiveAnimation != null ? null : "the Hoof clip did not start";
+            return hoof.IsStarted && hoof.ActiveAnimation != null ? null : "the Hoof clip did not start (its handle is left to native)";
         }
 
         // The planned special action's authored clips (native UnitAnimationActionSpecialAttack starts no clip when its selected

@@ -93,14 +93,21 @@ namespace KingmakerMountedCombat.Domain
         private TClip peakClip;
         private float peakWeight;
         private bool otherHandlePlayedSameAction, earlierHandleHadWeightedClip;
+        // PR #73 review: an earlier handle of the same strike that showed any playback signal (a weighted clip, an active animation,
+        // another handle playing the action) or could not be read. ShowedNoPlayback never calls such a strike silent.
+        private bool earlierHandleNotSilent;
 
         public void BeginSample(int index, object handle, int frame)
         {
             if (samples == 0 || index != strikeIndex || !ReferenceEquals(nativeHandle, handle))
             {
-                bool earlierPlayback = samples != 0 && index == strikeIndex && (earlierHandleHadWeightedClip || peakWeight > 0f);
+                bool sameStrike = samples != 0 && index == strikeIndex;
+                bool earlierPlayback = sameStrike && (earlierHandleHadWeightedClip || peakWeight > 0f);
+                bool earlierNotSilent = sameStrike && (earlierHandleNotSilent || peakWeight > 0f || peakClip != null || activeSamples != 0 ||
+                    otherHandlePlayedSameAction || unreadable != 0);
                 this = new HorseStrikeWindup<TClip>();
                 earlierHandleHadWeightedClip = earlierPlayback;
+                earlierHandleNotSilent = earlierNotSilent;
                 nativeHandle = handle;
                 strikeIndex = index;
                 firstFrame = frame;
@@ -126,7 +133,7 @@ namespace KingmakerMountedCombat.Domain
         // strike) had an active animation or a weighted clip, and no other handle played the same action.
         public bool ShowedNoPlayback(int index, object handle) =>
             samples != 0 && index == strikeIndex && ReferenceEquals(nativeHandle, handle) && unreadable == 0 && activeSamples == 0 &&
-            !(peakWeight > 0f) && peakClip == null && !otherHandlePlayedSameAction && !earlierHandleHadWeightedClip;
+            !(peakWeight > 0f) && peakClip == null && !otherHandlePlayedSameAction && !earlierHandleHadWeightedClip && !earlierHandleNotSilent;
 
         public string Describe(int index, object handle, Func<TClip, string> clipName)
         {
@@ -147,11 +154,14 @@ namespace KingmakerMountedCombat.Domain
         public bool ActedWithoutClip;
         // HorseStrikeWindup.ShowedNoPlayback for this strike and handle.
         public bool WindupShowedNoPlayback;
+        // No native strike follows it in this command. Native UnitAnimationManager.OnCommandActEvent marks every active action acted,
+        // so a Hoof that overlapped a later native strike of the routine could act that strike early; only a final strike is shown.
+        public bool LastStrikeOfCommand;
         // The Bite handle's native speed scale, given to the Hoof.
         public float SpeedScale;
     }
 
-    public enum HorseBiteHoofOutcome { None, NativePlayback, Presented, Unavailable, Faulted }
+    public enum HorseBiteHoofOutcome { None, NativePlayback, RoutineContinues, Presented, Unavailable, Faulted }
 
     // Owner playtest of 0.2.16-alpha.7 (PR #73 review): seven exact Horse Bites acted with no clip and zero weight while every hoof
     // played; native UnitAnimationActionSpecialAttack acts 0.1 s after a start that produced no playback. After such a silent Bite's
@@ -185,15 +195,22 @@ namespace KingmakerMountedCombat.Domain
                 Record(strikeIndex, HorseBiteHoofOutcome.NativePlayback, facts.ActedWithoutClip ? "playback observed in windup" : "clip at act");
                 return;
             }
+            if (!facts.LastStrikeOfCommand)
+            {
+                Record(strikeIndex, HorseBiteHoofOutcome.RoutineContinues, null);
+                return;
+            }
             Record(strikeIndex, HorseBiteHoofOutcome.None, null);
             pending = true;
             pendingSpeed = facts.SpeedScale > 0f && !float.IsInfinity(facts.SpeedScale) ? facts.SpeedScale : 1f;
         }
 
-        // start returns null when the Hoof clip started, otherwise why it was not shown. True when a silent Bite was handled (logged).
-        public bool PresentAfterNativeAct(Func<float, string> start)
+        // strikeIndexNow is native's attack index now: the Hoof waits until native advanced it past the prepared strike, which it does only
+        // after that strike's attack rule (so a native OnAction that threw, or a call from inside the rule, shows nothing). start returns
+        // null when the Hoof clip started, otherwise why it was not shown. True when a silent Bite was handled (logged).
+        public bool PresentAfterNativeAct(int strikeIndexNow, Func<float, string> start)
         {
-            if (!pending) return false;
+            if (!pending || strikeIndexNow <= StrikeIndex) return false;
             pending = false;
             try
             {

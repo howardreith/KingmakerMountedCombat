@@ -1571,7 +1571,7 @@ namespace KingmakerMountedCombat.Integration
             if (HoofHarness.ReadThrows) throw new InvalidOperationException("harness unreadable facts");
             var bite = GetAttackIndex() == 0;   // the harness Horse routine: Bite, then hoof
             return new HorseSilentBiteFacts { ExactBite = HoofHarness.Enabled && bite, ActedWithoutClip = HoofHarness.ClipAtAct ? false : true,
-                WindupShowedNoPlayback = !HoofHarness.WindupPlayback, SpeedScale = 1.25f };
+                WindupShowedNoPlayback = !HoofHarness.WindupPlayback, LastStrikeOfCommand = GetAttackIndex() + 1 >= AllAttacks.Count, SpeedScale = 1.25f };
         }
         private string StartHoofPresentation(float speedScale)
         {
@@ -3519,24 +3519,29 @@ namespace Harness
         // order on B); the horse's remaining attack is delivered on A by the native routine, whose production OnEnded completes the
         // transaction (index == plan); one Standard spent; then the production drive dispatches once for valid B, zero for invalid B.
         // Control: a hard cancellation ends the routine after one delivery.
-        // PR #73 review: the silent-Bite Hoof through the production OnAction. A two-attack Horse routine (Bite, then hoof) on A, delivered by the
-        // native routine, against the fallback disabled: the same act ticks, one attack rule per strike, one Standard spent and the same following
-        // hoof; the Hoof starts only after the Bite's rule, at most once, and never for the hoof, a Bite with playback, an interrupted strike, or
-        // when its start refuses or throws.
+        // PR #73 review: the silent-Bite Hoof through the production OnAction, OnTick and OnEnded over the real Domain decision, against the
+        // fallback disabled with the same native drive. A single-strike Horse routine (the Bite alone): the same act tick, one attack rule, one
+        // Standard and the same terminal; the Hoof starts once, only after the Bite's rule (from OnEnded, the command ending in the act's
+        // Tick), and never for a Bite with playback or a clip at its act, when its start refuses or throws, for unreadable facts, or for a
+        // strike interrupted before its act. A two-attack routine (Bite, then hoof): no Hoof, because a later native strike could overlap it
+        // (native OnCommandActEvent acts every active action); the following hoof and an interruption after the Bite's act are native.
         private static void Pr73SilentBiteHoof()
         {
-            string baseline = null;
-            foreach (var kase in new[] { "disabled", "silent Bite", "playback in windup (refreshed handle)", "clip at act", "hoof refused", "hoof start throws",
-                "facts unreadable", "interrupted before act" })
+            var baselines = new Dictionary<string, string>();
+            foreach (var kase in new[] { "single: disabled", "single: silent Bite", "single: playback in windup", "single: clip at act", "single: hoof refused",
+                "single: hoof start throws", "single: facts unreadable", "single: disabled, interrupted before act", "single: interrupted before act",
+                "routine: disabled", "routine: silent Bite", "routine: disabled, interrupted after Bite act", "routine: silent Bite, interrupted after Bite act" })
             {
                 HoofHarness.Reset();
-                HoofHarness.Enabled = kase != "disabled";
-                HoofHarness.WindupPlayback = kase.StartsWith("playback", StringComparison.Ordinal);
-                HoofHarness.ClipAtAct = kase == "clip at act";
-                HoofHarness.StartRefusal = kase == "hoof refused" ? "harness refusal" : null;
-                HoofHarness.StartThrows = kase == "hoof start throws";
-                HoofHarness.ReadThrows = kase == "facts unreadable";
+                HoofHarness.Enabled = !kase.Contains("disabled");
+                HoofHarness.WindupPlayback = kase.Contains("playback");
+                HoofHarness.ClipAtAct = kase.Contains("clip at act");
+                HoofHarness.StartRefusal = kase.Contains("hoof refused") ? "harness refusal" : null;
+                HoofHarness.StartThrows = kase.Contains("hoof start throws");
+                HoofHarness.ReadThrows = kase.Contains("facts unreadable");
+                var routine = kase.StartsWith("routine", StringComparison.Ordinal);
                 var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                world.Horse.AttackCount = routine ? 2 : 1;
                 var controller = Controller7(world, false);
                 controller.BeginOrder(world.Target, false);
                 var horse = Wrapper(world, controller, MountedCombatActionKind.MountPrimaryNatural);
@@ -3545,40 +3550,41 @@ namespace Harness
                 HoofHarness.RuleBase = rules;
                 var timeline = new List<string>();
                 for (var tick = 0; tick < 4 && !horse.IsStarted; tick++) NativeTick(world, world.Horse);
-                if (kase == "interrupted before act")
-                {
-                    controller.HardCancel("dismount");
-                    var none = horse.IsFinished && UnitAttack.NativeAttackRules == rules && HoofHarness.Starts.Count == 0 && horse.HorseBiteHoofPresentationCount == 0;
-                    Console.WriteLine("  PR73 hoof (" + kase + "): finished=" + horse.IsFinished + " rules=" + (UnitAttack.NativeAttackRules - rules) + " starts=" + HoofHarness.Starts.Count);
-                    Check(none, "PR #73 silent-Bite Hoof: an interrupted strike (no native act) triggers no rule and shows no Hoof");
-                    continue;
-                }
-                for (var strike = 0; strike < 2; strike++)
+                var strikes = kase.Contains("interrupted before act") ? 0 : kase.Contains("interrupted after Bite act") ? 1 : routine ? 2 : 1;
+                for (var strike = 0; strike < strikes; strike++)
                 {
                     horse.ActEventDue = true;
                     NativeTick(world, world.Horse);
                     timeline.Add("act" + strike + ":rules=" + (UnitAttack.NativeAttackRules - rules) + ",index=" + horse.GetAttackIndex() + ",finished=" + horse.IsFinished +
                         ",result=" + horse.Result);
                 }
-                var native = string.Join("|", timeline.ToArray()) + "|spends=" + (UnitAttack.StandardSpends - spends) + "|struck=" + horse.StruckTargets.Count +
-                    "|transaction=" + horse.Transaction.State;
-                if (kase == "disabled") baseline = native;
+                if (kase.Contains("interrupted")) { controller.HardCancel("dismount"); NativeTick(world, world.Horse); }
+                var native = string.Join("|", timeline.ToArray()) + "|rules=" + (UnitAttack.NativeAttackRules - rules) + "|spends=" + (UnitAttack.StandardSpends - spends) +
+                    "|struck=" + horse.StruckTargets.Count + "|finished=" + horse.IsFinished + "|result=" + horse.Result + "|transaction=" + horse.Transaction.State;
+                var shape = (routine ? "routine" : "single") + (kase.Contains("interrupted before act") ? ":before" : kase.Contains("interrupted after") ? ":after" : string.Empty);
+                if (kase.Contains("disabled")) baselines[shape] = native;
+                string baseline; baselines.TryGetValue(shape, out baseline);
                 Console.WriteLine("  PR73 hoof (" + kase + "): " + native + " starts=" + string.Join(",", HoofHarness.Starts.ToArray()) + " reads=" + HoofHarness.Reads +
                     " presented=" + horse.HorseBiteHoofPresentationCount + " (" + horse.HorseBiteHoofDescription + ")");
-                var sameNative = baseline != null && native == baseline && UnitAttack.NativeAttackRules - rules == 2 && UnitAttack.StandardSpends - spends == 1;
-                if (kase == "disabled")
-                    Check(HoofHarness.Starts.Count == 0 && horse.HorseBiteHoofPresentationCount == 0 && UnitAttack.NativeAttackRules - rules == 2 &&
-                        UnitAttack.StandardSpends - spends == 1 && horse.IsFinished, "PR #73 silent-Bite Hoof disabled: two native rules, one Standard, no Hoof");
-                else if (kase == "silent Bite")
+                var sameNative = baseline != null && native == baseline;
+                if (kase.Contains("disabled"))
+                    Check(HoofHarness.Starts.Count == 0 && horse.HorseBiteHoofPresentationCount == 0 && horse.IsFinished &&
+                        UnitAttack.NativeAttackRules - rules == strikes && UnitAttack.StandardSpends - spends == (strikes > 0 ? 1 : 0),
+                        "PR #73 silent-Bite Hoof (" + kase + "): one native rule per act, one Standard per started routine, no Hoof");
+                else if (kase == "single: silent Bite")
                     Check(sameNative && HoofHarness.Starts.Count == 1 && HoofHarness.Starts[0] == "1@1.25" && horse.HorseBiteHoofPresentationCount == 1,
-                        "PR #73 silent-Bite Hoof: the native routine is unchanged; one Hoof starts after the Bite's rule (not after the hoof's), with the Bite's speed scale");
-                else if (kase == "hoof refused" || kase == "hoof start throws")
+                        "PR #73 silent-Bite Hoof: the native strike is unchanged; one Hoof starts after the Bite's rule, with the Bite's speed scale");
+                else if (kase.Contains("hoof refused") || kase.Contains("hoof start throws"))
                     Check(sameNative && HoofHarness.Starts.Count == 1 && horse.HorseBiteHoofPresentationCount == 0 &&
-                        horse.HorseBiteHoofDescription.Contains(kase == "hoof refused" ? "Unavailable" : "Faulted"),
-                        "PR #73 silent-Bite Hoof (" + kase + "): contained; the native routine, rules and spending are unchanged");
+                        horse.HorseBiteHoofDescription.Contains(kase.Contains("hoof refused") ? "Unavailable" : "Faulted"),
+                        "PR #73 silent-Bite Hoof (" + kase + "): contained after the rule; the native strike, rule and spending are unchanged");
+                else if (routine)
+                    Check(sameNative && HoofHarness.Starts.Count == 0 && horse.HorseBiteHoofPresentationCount == 0 &&
+                        horse.HorseBiteHoofDescription.Contains("RoutineContinues"),
+                        "PR #73 silent-Bite Hoof (" + kase + "): no Hoof while a native strike follows; the routine and its following hoof are native");
                 else
                     Check(sameNative && HoofHarness.Starts.Count == 0 && horse.HorseBiteHoofPresentationCount == 0,
-                        "PR #73 silent-Bite Hoof (" + kase + "): no Hoof; the native routine is unchanged");
+                        "PR #73 silent-Bite Hoof (" + kase + "): no Hoof; the native strike is unchanged");
             }
             HoofHarness.Reset();
         }

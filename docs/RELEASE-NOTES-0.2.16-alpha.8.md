@@ -24,8 +24,8 @@ includes alpha.7 unchanged apart from the items below.
   resting frames agree (and the change is more than 2 cm), instead of showing a too-high pose until the final
   calibration a few seconds later.
 - **Horse Bite animation.** The game's own Bite animation did not play on the KMC Horse: in the alpha.7 log all seven
-  Bites hit with no animation clip while every hoof played. When a Bite lands without any clip having played, the Horse
-  now shows one hoof strike right after it, as a visual only. The Bite itself is unchanged: it lands when the game lands
+  Bites hit with no animation clip while every hoof played. When a Bite that is the Horse's only strike of that attack
+  lands without any clip having played, the Horse now shows one hoof strike right after it, as a visual only. The Bite itself is unchanged: it lands when the game lands
   it, with the same weapon, attack roll, damage and action spending, and the following hoof strikes play as before. A Bite
   whose own animation plays, or that is interrupted before it lands, shows no hoof. The hoof never delays or cancels the
   Horse's next animation.
@@ -43,7 +43,8 @@ includes alpha.7 unchanged apart from the items below.
 - In turn-based combat, turning on the Horse's own AI while mounted still dismounts the rider, as in alpha.7. A Horse AI
   setting you change by hand while mounted is turned back off in real time.
 - The hoof shown for a silent Bite is always the first hoof clip, and it appears just after the Bite lands rather than
-  before it.
+  before it. A silent Bite that opens a full Bite-and-hooves routine still shows no strike of its own (the routine's hooves
+  play as usual): a visual hoof there could overlap the next real hoof and make it land early, so it is not shown.
 - Everything listed as open for 0.2.16-alpha.7 still applies, including turn-based rows N02 and N03.
 
 ## Owner playtest checklist
