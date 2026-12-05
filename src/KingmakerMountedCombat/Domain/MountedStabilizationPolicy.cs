@@ -143,6 +143,18 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    public enum MountedAiLeaseCheck { Observe, SaveSerialization, MaintainRealtime }
+
+    public static class MountedAiLeasePolicy
+    {
+        public static bool TryRestoreRealtime(string exactMode, bool nativeControllerClear, bool inTurnBasedCombat,
+            Func<bool> restoreOwnedLease)
+        {
+            return nativeControllerClear && !inTurnBasedCombat && MountedGameModePolicy.CanQueueMountedAction(exactMode) &&
+                restoreOwnedLease();
+        }
+    }
+
     public enum NativeTurnBasedExitAiLeaseDisposition
     {
         NotPending,

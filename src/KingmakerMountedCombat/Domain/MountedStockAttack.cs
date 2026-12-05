@@ -289,7 +289,7 @@ namespace KingmakerMountedCombat.Domain
         public bool Automatic { get; private set; }
         // The player ordered this attack on a target that was already unconscious (native explicit-order rule).
         public bool TargetUnconsciousWhenOrdered { get; private set; }
-        private bool hasDispatched;
+        public bool HasDispatched { get; private set; }
         private object riderContext;
         private object mountContext;
         private object weaponContext;
@@ -315,7 +315,7 @@ namespace KingmakerMountedCombat.Domain
             Automatic = automatic;
             // Only a player order carries the native explicit-order allowance; the party brain never targets the downed.
             TargetUnconsciousWhenOrdered = !automatic && targetUnconsciousWhenOrdered;
-            hasDispatched = false;
+            HasDispatched = false;
             HasEnteredCombat = inCombat;
             riderContext = rider;
             mountContext = mount;
@@ -336,7 +336,7 @@ namespace KingmakerMountedCombat.Domain
         // generation, its own answer), not continuation of work that already finished. Nothing here is timed or stored.
         public bool IsFreshRequestAfterTerminal(bool dispatchedCommandLive)
         {
-            return Target != null && hasDispatched && !dispatchedCommandLive;
+            return Target != null && HasDispatched && !dispatchedCommandLive;
         }
 
         public MountedStockClick ClassifyClick(TTarget target, TTurn turn, bool mountActor, object rider, object mount, object weapon,
@@ -357,7 +357,7 @@ namespace KingmakerMountedCombat.Domain
             if (Target != null)
             {
                 PreferMount = !mountActor;
-                hasDispatched = true;
+                HasDispatched = true;
             }
         }
 
@@ -366,7 +366,7 @@ namespace KingmakerMountedCombat.Domain
         // never dispatched is answered. Same-target continuation never re-arms feedback.
         public string GetRejectionFeedback(string feedback)
         {
-            return Target != null && !Automatic && !hasDispatched ? feedback : null;
+            return Target != null && !Automatic && !HasDispatched ? feedback : null;
         }
 
         // A refused dispatch answers a player request that never dispatched. After accepted work, a later
@@ -375,7 +375,7 @@ namespace KingmakerMountedCombat.Domain
         public string GetDispatchRejectionFeedback(string feedback, IEnumerable<MountedCombatRejectionCode> codes)
         {
             if (Target == null || Automatic) { return null; }
-            return !hasDispatched || !UnifiedMountedStockAttackPolicy.IsRoutineContinuationRefusal(codes) ? feedback : null;
+            return !HasDispatched || !UnifiedMountedStockAttackPolicy.IsRoutineContinuationRefusal(codes) ? feedback : null;
         }
 
         public bool ObserveCombatEnded(bool inCombat)
@@ -393,7 +393,7 @@ namespace KingmakerMountedCombat.Domain
             PreferMount = false;
             Automatic = false;
             TargetUnconsciousWhenOrdered = false;
-            hasDispatched = false;
+            HasDispatched = false;
             riderContext = mountContext = weaponContext = mountWeaponContext = null;
             actionContext = 0;
             Generation++;

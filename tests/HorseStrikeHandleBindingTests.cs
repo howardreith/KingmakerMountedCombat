@@ -17,6 +17,8 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
+            runner.Run("PR #73 review: a silent exact Bite gets one Hoof only after its native act; playback, a refreshed handle after playback, a hoof, or a failed start stay native", SilentBiteHoofPresentation);
+            runner.Run("Horse windup distinguishes earlier weighted playback from an empty act, a different handle and a later hoof", PlaybackBeforeAct);
             runner.Run("R1-F13: the exact Horse adopts the stock-created Bite handle once", StockAdoptionOnce);
             runner.Run("R1-F13: a later stock handle of the same Bite action refreshes the record; a different action is refused", RefreshSameActionOnly);
             runner.Run("R1-F13: a missing stock handle gets exactly one supplied handle of the single Bite action", MissingHandleSupplied);
@@ -39,6 +41,121 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("PR-5 R2-F2: a missing plan or missing limb evidence after a Bite is an explicit unavailable observation with one line; a known hoof keeps the Bite", MissingInputsAreUnavailable);
             runner.Run("PR-5 R3-F4: a registration refresh before the command ends keeps the source captured with the observed Bite; an unregistered handle stays unrecorded", ObservedSourceSurvivesRefresh);
             runner.Run("PR-5 R3-F3: an unreadable observed handle fact is rejected by the one complete playback decision; the readable positive passes", UnreadableFactsRejected);
+        }
+
+        private static void SilentBiteHoofPresentation()
+        {
+            HorseSilentBiteFacts Silent() => new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = true, WindupShowedNoPlayback = true,
+                SpeedScale = 1.5f };
+            var log = new List<string>();
+            var presentation = new HorseBiteHoofPresentation();
+            presentation.Prepare(0, () => { log.Add("read"); return Silent(); });
+            TestRunner.True(!presentation.PresentAfterNativeAct(0, speed => { log.Add("early hoof"); return null; }),
+                "A Hoof started before native advanced past the strike (inside its rule, or after a native OnAction that threw).");
+            log.Add("native act");
+            TestRunner.True(presentation.PresentAfterNativeAct(1, speed => { log.Add("hoof@" + speed.ToString(CultureInfo.InvariantCulture)); return null; }),
+                "The silent Bite was not handled.");
+            TestRunner.Equal("read|native act|hoof@1.5", string.Join("|", log.ToArray()), "The Hoof did not follow the native act with the Bite's speed.");
+            TestRunner.True(presentation.PresentedCount == 1 && presentation.Outcome == HorseBiteHoofOutcome.Presented, "The Hoof was not recorded once.");
+            TestRunner.True(!presentation.PresentAfterNativeAct(1, speed => { throw new InvalidOperationException("second start"); }),
+                "A second Hoof was started for the same strike without a new act.");
+
+            foreach (var facts in new[]
+            {
+                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = true, WindupShowedNoPlayback = false, SpeedScale = 1f },
+                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = false, WindupShowedNoPlayback = true, SpeedScale = 1f },
+                new HorseSilentBiteFacts { ExactBite = false, ActedWithoutClip = true, WindupShowedNoPlayback = true, SpeedScale = 1f }
+            })
+            {
+                var native = new HorseBiteHoofPresentation();
+                native.Prepare(0, () => facts);
+                var started = 0;
+                native.PresentAfterNativeAct(1, speed => { started++; return null; });
+                TestRunner.True(started == 0 && native.PresentedCount == 0, "A Bite with playback, a clip at its act or a non-Bite got a Hoof.");
+            }
+
+            var discarded = new HorseBiteHoofPresentation();
+            discarded.Prepare(0, Silent);
+            discarded.Discard();
+            TestRunner.True(!discarded.PresentAfterNativeAct(1, speed => "started") && discarded.PresentedCount == 0,
+                "A Hoof discarded by a finished command was still started.");
+            var refused = new HorseBiteHoofPresentation();
+            refused.Prepare(0, Silent);
+            TestRunner.True(refused.PresentAfterNativeAct(1, speed => "a native action is queued") && refused.PresentedCount == 0 &&
+                refused.Outcome == HorseBiteHoofOutcome.Unavailable && refused.Describe().Contains("a native action is queued"), "A refused start was counted.");
+            var faulted = new HorseBiteHoofPresentation();
+            faulted.Prepare(1, Silent);
+            TestRunner.True(faulted.PresentAfterNativeAct(2, speed => { throw new InvalidOperationException("hoof start"); }) && faulted.PresentedCount == 0 &&
+                faulted.Outcome == HorseBiteHoofOutcome.Faulted && faulted.Describe().StartsWith("strike=2;", StringComparison.Ordinal), "A throwing start escaped or was counted.");
+            var unreadable = new HorseBiteHoofPresentation();
+            unreadable.Prepare(0, () => { throw new InvalidOperationException("facts"); });
+            TestRunner.True(!unreadable.PresentAfterNativeAct(1, speed => null) && unreadable.Outcome == HorseBiteHoofOutcome.Faulted, "Unreadable facts escaped or started a Hoof.");
+
+            // The windup query: the same strike's refreshed handle after visible playback on the earlier one, another handle playing the
+            // Bite, an active zero-weight animation, an unreadable sample and an unsampled handle all report playback (or unknown).
+            var bite = new object(); var refreshed = new object();
+            var silent = new HorseStrikeWindup<string>();
+            silent.BeginSample(0, bite, 10); silent.Record(false, null, 0f, false);
+            TestRunner.True(silent.ShowedNoPlayback(0, bite) && !silent.ShowedNoPlayback(0, refreshed) && !silent.ShowedNoPlayback(1, bite),
+                "A silent windup was misread, or an unsampled handle or strike was called silent.");
+            var afterPlayback = new HorseStrikeWindup<string>();
+            afterPlayback.BeginSample(0, bite, 10); afterPlayback.Record(true, "BiteAttack", 0.8f, false);
+            afterPlayback.BeginSample(0, refreshed, 11); afterPlayback.Record(false, null, 0f, false);
+            TestRunner.True(!afterPlayback.ShowedNoPlayback(0, refreshed), "A refreshed handle after visible Bite playback was called silent.");
+            var other = new HorseStrikeWindup<string>();
+            other.BeginSample(0, bite, 10); other.Record(false, null, 0f, true);
+            var blending = new HorseStrikeWindup<string>();
+            blending.BeginSample(0, bite, 10); blending.Record(true, null, 0f, false);
+            var broken = new HorseStrikeWindup<string>();
+            broken.BeginSample(0, bite, 10); broken.MarkUnreadable();
+            TestRunner.True(!other.ShowedNoPlayback(0, bite) && !blending.ShowedNoPlayback(0, bite) && !broken.ShowedNoPlayback(0, bite),
+                "Playback on another handle, an active animation or an unreadable sample was called silent.");
+            // PR #73 review (second round): those signals on an earlier handle survive the stock refresh to a silent later handle.
+            var refreshedAfterOther = new HorseStrikeWindup<string>();
+            refreshedAfterOther.BeginSample(0, bite, 10); refreshedAfterOther.Record(false, null, 0f, true);
+            refreshedAfterOther.BeginSample(0, refreshed, 11); refreshedAfterOther.Record(false, null, 0f, false);
+            var refreshedAfterActive = new HorseStrikeWindup<string>();
+            refreshedAfterActive.BeginSample(0, bite, 10); refreshedAfterActive.Record(true, null, 0f, false);
+            refreshedAfterActive.BeginSample(0, refreshed, 11); refreshedAfterActive.Record(false, null, 0f, false);
+            var refreshedAfterUnreadable = new HorseStrikeWindup<string>();
+            refreshedAfterUnreadable.BeginSample(0, bite, 10); refreshedAfterUnreadable.MarkUnreadable();
+            refreshedAfterUnreadable.BeginSample(0, refreshed, 11); refreshedAfterUnreadable.Record(false, null, 0f, false);
+            var nextStrike = new HorseStrikeWindup<string>();
+            nextStrike.BeginSample(0, bite, 10); nextStrike.Record(true, "BiteAttack", 1f, true);
+            nextStrike.BeginSample(1, refreshed, 11); nextStrike.Record(false, null, 0f, false);
+            TestRunner.True(!refreshedAfterOther.ShowedNoPlayback(0, refreshed) && !refreshedAfterActive.ShowedNoPlayback(0, refreshed) &&
+                !refreshedAfterUnreadable.ShowedNoPlayback(0, refreshed) && nextStrike.ShowedNoPlayback(1, refreshed),
+                "An earlier handle's playback signal was lost at the refresh, or carried into the next strike.");
+        }
+
+        private static void PlaybackBeforeAct()
+        {
+            var bite = new object();
+            var refreshed = new object();
+            var hoof = new object();
+            var window = new HorseStrikeWindup<string>();
+            window.BeginSample(0, bite, 20);
+            window.Record(true, "BiteAttack", 0.75f, false);
+            window.BeginSample(0, bite, 21);
+            window.Record(false, null, 0f, false);
+            var original = window.Describe(0, bite, clip => clip);
+            TestRunner.True(original.Contains("frameSpan=1,activeSamples=1,peakClip=BiteAttack,peakWeight=0.75"),
+                "The bite's empty act must retain evidence of its earlier clip.");
+
+            TestRunner.Equal("unsampled", window.Describe(0, refreshed, clip => clip), "A refreshed handle borrowed the old handle's playback.");
+            window.BeginSample(0, refreshed, 22);
+            window.Record(false, null, 0, true);
+            window.BeginSample(0, refreshed, 22);
+            window.MarkUnreadable();
+            TestRunner.True(window.Describe(0, refreshed, clip => clip).Contains(
+                "frameSpan=0,activeSamples=0,peakClip=<none>,peakWeight=0,otherHandlePlayedSameAction=True,earlierHandleHadWeightedClip=True,unreadable=1"),
+                "A contribution on another handle or a failed read was attributed to the refreshed bite.");
+
+            window.BeginSample(1, hoof, 25);
+            window.Record(true, "Right_Hoof_Attack", 1, false);
+            TestRunner.True(window.Describe(1, hoof, clip => clip).Contains(
+                "frameSpan=0,activeSamples=1,peakClip=Right_Hoof_Attack,peakWeight=1,otherHandlePlayedSameAction=False,earlierHandleHadWeightedClip=False,unreadable=0"),
+                "The hoof did not start a separate comparison window.");
         }
 
         internal sealed class FakeAction

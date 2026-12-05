@@ -3838,7 +3838,7 @@ namespace KingmakerMountedCombat.Integration
                 automaticOrigin ? AutomaticInputSurface : "stock-hostile-click",
                 rider,
                 allowApproach,
-                !turnBased && allowApproach && action != MountedCombatActionKind.RiderRanged,
+                !turnBased && allowApproach,
                 dispatchBeforeReadiness && action == earlyAction);
             if (result != MountedCombatClickResult.HandledAccepted || activeCommand == null)
             {
@@ -3909,26 +3909,29 @@ namespace KingmakerMountedCombat.Integration
             var mountEligible = turnBased
                 ? EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target).IsAllowed
                 : mount != null && mount.HasStandardAction();
-            // MMR-05 (review R3-F1). Real time, neither actor strike-ready, an out-of-reach melee order whose movement is lawful:
-            // the rider's order is dispatched now and waits in its native slot exactly as an unmounted UnitAttack does (native
-            // ShouldStartCommand keeps preparation, the initiative wait, cooldown and busy hands); its own pre-start approach
-            // moves the mount meanwhile. Nothing readies, refunds or spends an action.
-            // Reviews R5-F6, R5-F9: the early striker is the order's own actor under the existing order rules (a rider order is the
-            // rider's, an explicit horse order the horse's); temporary start readiness never converts it into the other actor's
-            // attack. The planned-strike probe runs only for an actual early-dispatch decision (no active command, nobody ready).
+            // Queue the rider's first RT attack even while cooling down, as native does. A distant horse
+            // having a Standard cannot make a rider's bow usable or turn a fresh rider order into a horse chase.
+            // Once either actor has attacked, preserve the existing real-time alternation.
+            var mountInRange = IsMountAlreadyInPrimaryRange(target);
+            var firstRiderOrder = !stockIntent.MountActor && !stockIntent.HasDispatched;
+            var mountReadyToDispatch = mountEligible &&
+                (mountInRange || stockIntent.MountActor || !firstRiderOrder && !ranged && !stationary);
+            // A held or native-unreachable automatic target only admits a stationary attack. Keep the
+            // retained selection until strike readiness, so it can be reconsidered without occupying the slot.
+            var movementForbidden = stationary || mount?.Descriptor.State.CanMove != true ||
+                stockIntent.Automatic && rider?.CombatState?.AIData?.UnreachableUnits?.Contains(target) == true;
             var earlyStriker = MountedEarlyStriker.None;
-            if (!turnBased && rider != null && mount != null && meleeOrder && !HasActiveCommand && !riderEligible && !mountEligible &&
-                !stationary && mount.Descriptor.State.CanMove)
+            if (!turnBased && rider != null && mount != null && !HasActiveCommand && !movementForbidden && !riderEligible && !mountReadyToDispatch)
             {
                 earlyStriker = MountedPreStartApproachPolicy.SelectStriker(stockIntent.MountActor,
-                    riderAction == MountedCombatActionKind.RiderMelee && !rider.IsStandardActionRestricted() && rider.Descriptor.State.CanAct &&
-                        !NativeActorCapability.Read(rider).CanNotAttack,
+                    (riderAction == MountedCombatActionKind.RiderMelee || riderAction == MountedCombatActionKind.RiderRanged) &&
+                        !rider.IsStandardActionRestricted() && rider.Descriptor.State.CanAct && !NativeActorCapability.Read(rider).CanNotAttack,
                     !mount.IsStandardActionRestricted() && mount.Descriptor.State.CanAct && !NativeActorCapability.Read(mount).CanNotAttack);
             }
-            earlyAction = earlyStriker == MountedEarlyStriker.Mount ? MountedCombatActionKind.MountPrimaryNatural : MountedCombatActionKind.RiderMelee;
+            earlyAction = earlyStriker == MountedEarlyStriker.Mount ? MountedCombatActionKind.MountPrimaryNatural : riderAction;
             dispatchBeforeReadiness = earlyStriker != MountedEarlyStriker.None &&
-                MountedPreStartApproachPolicy.DispatchBeforeStrikeReadiness(true, true, false, PlannedStrikeAdmissibleNow(earlyAction, target),
-                    riderEligible, mountEligible);
+                MountedPreStartApproachPolicy.DispatchBeforeStrikeReadiness(true, true, movementForbidden, PlannedStrikeAdmissibleNow(earlyAction, target),
+                    riderEligible, mountReadyToDispatch, firstRiderOrder);
             if (dispatchBeforeReadiness)
             {
                 if (earlyStriker == MountedEarlyStriker.Mount) mountEligible = true; else riderEligible = true;
@@ -3945,7 +3948,7 @@ namespace KingmakerMountedCombat.Integration
                 MountEligible = mountEligible,
                 Ranged = ranged,
                 Stationary = stationary,
-                MountAlreadyInRange = IsMountAlreadyInPrimaryRange(target),
+                MountAlreadyInRange = mountInRange,
                 ExplicitMountOrder = stockIntent.MountActor,
                 LegacyUnifiedTurn = settings.UseLegacyUnifiedTurn,
                 PairedActivation = settings.EnablePairedActivation,

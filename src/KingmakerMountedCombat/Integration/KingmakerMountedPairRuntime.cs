@@ -372,17 +372,17 @@ namespace KingmakerMountedCombat.Integration
 
         public string ValidateMountedInvariants()
         {
-            return ValidateMountedInvariants(false);
+            return ValidateMountedInvariants(MountedAiLeaseCheck.Observe);
         }
 
         // Native save temporarily serializes the mount's pre-lease AI field.
         // Keep every other mounted invariant while that exact save scope owns it.
         internal string ValidateMountedSaveSerializationInvariants()
         {
-            return ValidateMountedInvariants(true);
+            return ValidateMountedInvariants(MountedAiLeaseCheck.SaveSerialization);
         }
 
-        private string ValidateMountedInvariants(bool serializedAiLease)
+        internal string ValidateMountedInvariants(MountedAiLeaseCheck aiCheck)
         {
             if (rider == null || mount == null || riderView == null || mountView == null)
             {
@@ -485,12 +485,6 @@ namespace KingmakerMountedCombat.Integration
                 return "The authoritative mount movement agent changed.";
             }
 
-            if (!mountAiLeaseOwned || (bool)MammothAiBackingField.GetValue(mount) !=
-                (serializedAiLease && mountAiBackingWasEnabled))
-            {
-                return "The scoped mount AI lease changed.";
-            }
-
             if (!presentationConfigured || sourceAnchor == null || positionAnchor == null ||
                 positionAnchor.parent != mountView.transform || !riderAttachmentLease.IsAcquired ||
                 riderView.transform.parent != positionAnchor || !poseComponentOwned || poseAdapter == null ||
@@ -499,6 +493,26 @@ namespace KingmakerMountedCombat.Integration
                 poseAdapter.BoneCount != 7 || !HasExactOwnedPoseComponent())
             {
                 return "The scoped mount position attachment or exact supported rider pose is unavailable or changed.";
+            }
+
+            if (!mountAiLeaseOwned) return "The scoped mount AI lease changed.";
+            var expectedAi = aiCheck == MountedAiLeaseCheck.SaveSerialization && mountAiBackingWasEnabled;
+            if ((bool)MammothAiBackingField.GetValue(mount) != expectedAi)
+            {
+                // Group AI can enable the horse while we still own its movement and its original AI value.
+                // Only the active relationship update may repair it, after every other invariant has passed.
+                if (aiCheck != MountedAiLeaseCheck.MaintainRealtime) return "The scoped mount AI lease changed.";
+                try
+                {
+                    var controller = Game.Instance?.TurnBasedCombatController;
+                    if (!MountedAiLeasePolicy.TryRestoreRealtime(exactMode, controller != null && !controller.Initialized,
+                        TurnBased.Controllers.CombatController.IsInTurnBasedCombat(), ReassertOwnedMountAiLease))
+                        return "The scoped mount AI lease changed.";
+                }
+                catch (Exception e)
+                {
+                    return "The scoped mount AI lease could not be reasserted: " + e.Message;
+                }
             }
 
             return null;
@@ -631,6 +645,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal bool ReassertMountAiLeaseAfterNativeTurnBasedExit()
+        {
+            return ReassertOwnedMountAiLease();
+        }
+
+        private bool ReassertOwnedMountAiLease()
         {
             if (!mountAiLeaseOwned || mount == null)
             {

@@ -740,10 +740,12 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
 
+            var aiCheck = nativeTurnBasedExitAiLeaseReassertionPending
+                ? MountedAiLeaseCheck.Observe : MountedAiLeaseCheck.MaintainRealtime;
             CompleteNativeTurnBasedExitAiLeaseReassertion();
             CompleteNativeTurnBasedExitUiLeaseRestore();
 
-            var error = runtime.ValidateMountedInvariants();
+            var error = runtime.ValidateMountedInvariants(aiCheck);
             if (error != null)
             {
                 logger.Warning("Mounted invariant invalidated: " + error);
