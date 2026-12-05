@@ -155,14 +155,11 @@ namespace KingmakerMountedCombat.Domain
         public bool ActedWithoutClip;
         // HorseStrikeWindup.ShowedNoPlayback for this strike and handle.
         public bool WindupShowedNoPlayback;
-        // No native strike follows it in this command. Native UnitAnimationManager.OnCommandActEvent marks every active action acted,
-        // so a Hoof that overlapped a later native strike of the routine could act that strike early; only a final strike is shown.
-        public bool LastStrikeOfCommand;
         // The Bite handle's native speed scale, given to the Hoof.
         public float SpeedScale;
     }
 
-    public enum HorseBiteHoofOutcome { None, NativePlayback, RoutineContinues, Presented, Unavailable, Faulted }
+    public enum HorseBiteHoofOutcome { None, NativePlayback, Presented, Unavailable, Faulted }
 
     // Owner playtest of 0.2.16-alpha.7 (PR #73 review): seven exact Horse Bites acted with no clip and zero weight while every hoof
     // played; native UnitAnimationActionSpecialAttack acts 0.1 s after a start that produced no playback. After such a silent Bite's
@@ -194,11 +191,6 @@ namespace KingmakerMountedCombat.Domain
             if (!facts.ActedWithoutClip || !facts.WindupShowedNoPlayback)
             {
                 Record(strikeIndex, HorseBiteHoofOutcome.NativePlayback, facts.ActedWithoutClip ? "playback observed in windup" : "clip at act");
-                return;
-            }
-            if (!facts.LastStrikeOfCommand)
-            {
-                Record(strikeIndex, HorseBiteHoofOutcome.RoutineContinues, null);
                 return;
             }
             Record(strikeIndex, HorseBiteHoofOutcome.None, null);

@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Tests
         private static void SilentBiteHoofPresentation()
         {
             HorseSilentBiteFacts Silent() => new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = true, WindupShowedNoPlayback = true,
-                LastStrikeOfCommand = true, SpeedScale = 1.5f };
+                SpeedScale = 1.5f };
             var log = new List<string>();
             var presentation = new HorseBiteHoofPresentation();
             presentation.Prepare(0, () => { log.Add("read"); return Silent(); });
@@ -62,18 +62,16 @@ namespace KingmakerMountedCombat.Tests
 
             foreach (var facts in new[]
             {
-                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = true, WindupShowedNoPlayback = false, LastStrikeOfCommand = true, SpeedScale = 1f },
-                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = false, WindupShowedNoPlayback = true, LastStrikeOfCommand = true, SpeedScale = 1f },
-                new HorseSilentBiteFacts { ExactBite = false, ActedWithoutClip = true, WindupShowedNoPlayback = true, LastStrikeOfCommand = true, SpeedScale = 1f },
-                // A later native strike of the routine follows: a Hoof could overlap it and act it early (native OnCommandActEvent).
-                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = true, WindupShowedNoPlayback = true, LastStrikeOfCommand = false, SpeedScale = 1f }
+                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = true, WindupShowedNoPlayback = false, SpeedScale = 1f },
+                new HorseSilentBiteFacts { ExactBite = true, ActedWithoutClip = false, WindupShowedNoPlayback = true, SpeedScale = 1f },
+                new HorseSilentBiteFacts { ExactBite = false, ActedWithoutClip = true, WindupShowedNoPlayback = true, SpeedScale = 1f }
             })
             {
                 var native = new HorseBiteHoofPresentation();
                 native.Prepare(0, () => facts);
                 var started = 0;
                 native.PresentAfterNativeAct(1, speed => { started++; return null; });
-                TestRunner.True(started == 0 && native.PresentedCount == 0, "A Bite with playback, a clip at its act, a non-Bite or a non-final strike got a Hoof.");
+                TestRunner.True(started == 0 && native.PresentedCount == 0, "A Bite with playback, a clip at its act or a non-Bite got a Hoof.");
             }
 
             var discarded = new HorseBiteHoofPresentation();
