@@ -10,10 +10,13 @@ includes alpha.7 unchanged apart from the items below.
 
 ## Changed
 
-- **Real-time melee: the rider no longer waits a round to attack.** When the mounted pair is given (or its AI picks) a
-  melee target, the rider's first attack is queued at once, even while the rider is still cooling down, as an unmounted
-  character's attack is. The game still decides when the swing may start: cooldown, the Standard action and busy hands
-  are the game's own. Once either member of the pair has attacked, the Horse and rider alternate as before.
+- **Real-time melee: the rider's attack is queued earlier.** You reported that a mounted rider approached and then
+  seemed to wait before attacking. The alpha.7 log recorded six completed automatic rider melee attacks but did not
+  timestamp when the rider reached the target, so it could not show the wait itself; an offline reproduction showed the
+  mounted AI holding back the attack command. Now, when the pair is given (or its AI picks) a melee target, the rider's
+  first attack command is queued at once, even while the rider is still cooling down, as an unmounted character's is.
+  The game still decides when the swing may start: cooldown, the Standard action and busy hands are the game's own.
+  Once either member of the pair has attacked, the Horse and rider alternate as before.
 - **Real-time ranged: a mounted archer stops to shoot.** With a legal shot the pair stays where it is. Out of range, the
   Horse carries the rider to firing range and stops there. Hold, explicit movement orders and the game's own readiness
   still take precedence.
@@ -23,8 +26,9 @@ includes alpha.7 unchanged apart from the items below.
 - **Rider seat on area entry.** After an area transfer or dungeon entry, the rider's seat is corrected as soon as two
   resting frames agree (and the change is more than 2 cm), instead of showing a too-high pose until the final
   calibration a few seconds later.
-- **Horse Bite animation.** The game's own Bite animation did not play on the KMC Horse: in the alpha.7 log all seven
-  Bites hit with no animation clip while every hoof played. When a Bite lands without any clip having played, the Horse
+- **Horse Bite animation.** In the alpha.7 log, all seven Horse Bites had no animation clip playing at the moment of
+  impact (clip weight 0), while every hoof strike had its clip playing at full weight. The log does not show whether a
+  Bite clip played earlier in the windup; this alpha adds that trace. When a Bite lands without any clip having played, the Horse
   now shows one hoof strike right after it, as a visual only. The Bite itself is unchanged: it lands when the game lands
   it, with the same weapon, attack roll, damage and action spending, and the following hoof strikes play as before. A Bite
   whose own animation plays, or that is interrupted before it lands, shows no hoof. The visual hoof cancels none of the
