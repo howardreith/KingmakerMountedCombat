@@ -1,12 +1,28 @@
 # Mr. Bard's Kingmaker Mounted Combat 0.2.16-alpha.8 (alpha)
 
 **Alpha prerelease.** 0.2.15 remains the latest stable release. **No combat, AI toggle, seat or Bite behaviour in this
-alpha was run in the game before release.** The only game run was a startup check (see Testing). Use a separate save
+alpha was run in the game before release.** The only game run was a startup check; see the release record below. Use a separate save
 (see Install).
 
 This alpha answers the owner's playtest of
 [0.2.16-alpha.7](https://github.com/howardreith/KingmakerMountedCombat/releases/tag/v0.2.16-alpha.7) (PR #73). It
 includes alpha.7 unchanged apart from the items below.
+
+## Release record (correction, 2026-12-05)
+
+- **Game startup: passed.** A guarded startup run (`alpha8-smoke-1`) started Kingmaker 2.1.7b with this exact package
+  beside the installed mods (Unity Mod Manager 0.33.0). The mod loaded with no errors.
+- **Launcher verdict: FAIL.** During startup another installed mod, ZFavoredClass, rewrote its own
+  `loaded_blueprints.txt`. The launcher quarantined that write, returned the Mods folder to its pre-run snapshot and
+  returned FAIL (`restoration-blocked`) because it could not prove a clean restoration with the write present.
+- **Afterwards the Mods and save digests matched the pre-run digests** (Mods `d3ba94b1…`, saves `6a8a8ad1…`), checked by the
+  launcher and recomputed independently. The owner reviewed the quarantined write and authorized clearing the lab lock it
+  left; that approval covered the lock only.
+- **Incomplete Candidate checks** are listed separately under Testing below.
+- **Publication occurred before the stated conditions were met.** The owner's conditions for publishing were a passing
+  Windows Candidate gate, ZIP validation and guarded startup smoke. ZIP validation passed; the Candidate gate did not
+  complete and the smoke returned FAIL. The owner did not authorize publication despite those results. The prerelease
+  stays available for the owner's playtest; its tag and ZIP are unchanged.
 
 ## Changed
 
@@ -86,16 +102,22 @@ saves made before this alpha.
 
 ## Testing
 
-- **Offline (Windows, Kingmaker Candidate tier with the seven focused suites):** build, 1,596 component checks, 154
-  source checks, the five Mounted Melee Repair suites (attack orders, turn-based approach, Horse seat, Horse Trip, Horse
-  Bite), Mounted Shield and package admission all pass, as do the paired-activation contracts and 837 Kingmaker assembly
-  contracts. The runtime harness passes 281 of 283; its two failures, and the runtime-artifact manifest contract, need
-  historical files this machine no longer has (an archived 0.1.0 package and an archived run record), the same two
-  failures recorded as baseline for the UMM 0.31.1 milestone. Details, logs and package identities are in the first
-  section of `CURRENT.md` on `main` and in `docs/evidence/release-0.2.16-alpha.8/`.
 - **Package:** `KingmakerMountedCombat-0.2.16-alpha.8-release-diagnostic.zip`, SHA-256
   `d59535f88a4e674c168d83cfac7302528118318e40e0a3855a84783786eadbc4`, validator 12/0. The release tag points to the commit
   that built it.
-- **In the game: startup only.** A guarded startup run loaded this exact package in Kingmaker 2.1.7b beside the installed
-  mods (Unity Mod Manager 0.33.0) with no errors, and the installed Mods folder and saves were restored exactly
-  afterwards. No save, area, unit or combat was exercised, so every row of the playtest checklist is untested.
+- **Offline checks that passed (Windows, Kingmaker):** build, 1,596 component checks, 154 source checks, the five Mounted
+  Melee Repair suites (attack orders, turn-based approach, Horse seat, Horse Trip, Horse Bite), Mounted Shield, package
+  admission, the paired-activation contracts and 837 Kingmaker assembly contracts.
+- **Candidate checks that did not complete:**
+  - The Candidate tier itself did not pass as one run. It stopped at the runtime harness, so its later steps were run
+    afterwards as separate focused runs on commits that differ only in that test script.
+  - Runtime harness: 281 of 283 passed after two stale assertions were corrected. The two failing cases read an archived
+    0.1.0 package that no longer exists on this machine (the same two failures recorded as baseline for the UMM 0.31.1
+    milestone).
+  - Runtime-artifact manifest contract: FAIL. It reads an archived run record (`final105-p08-mammoth-tb`) that no longer
+    exists on this machine, and stops at that read.
+  - Details, logs and package identities are in the first section of `CURRENT.md` on `main` and in
+    `docs/evidence/release-0.2.16-alpha.8/`.
+- **In the game: startup only.** Game startup passed; the launcher returned FAIL on the quarantined ZFavoredClass write; the
+  Mods and save digests matched afterwards (see Release record above). No save, area, unit or combat was exercised, so every
+  row of the playtest checklist is untested.
