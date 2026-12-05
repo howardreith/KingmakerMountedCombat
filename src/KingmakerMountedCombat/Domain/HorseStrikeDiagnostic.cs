@@ -122,6 +122,12 @@ namespace KingmakerMountedCombat.Domain
 
         public void MarkUnreadable() => unreadable++;
 
+        // This strike's windup was sampled on this handle, every sample was readable, no sample (on it or an earlier handle of the
+        // strike) had an active animation or a weighted clip, and no other handle played the same action.
+        public bool ShowedNoPlayback(int index, object handle) =>
+            samples != 0 && index == strikeIndex && ReferenceEquals(nativeHandle, handle) && unreadable == 0 && activeSamples == 0 &&
+            !(peakWeight > 0f) && peakClip == null && !otherHandlePlayedSameAction && !earlierHandleHadWeightedClip;
+
         public string Describe(int index, object handle, Func<TClip, string> clipName)
         {
             if (samples == 0 || index != strikeIndex || !ReferenceEquals(nativeHandle, handle)) return "unsampled";
@@ -132,14 +138,89 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
-    // Owner playtest of 0.2.16-alpha.7: seven exact Horse Bites acted with no clip and zero weight while every hoof played. Native
-    // UnitAnimationActionSpecialAttack acts 0.1 s after a start that produced no playback. Only that silent native Bite, while it is
-    // the command's own current animation and before its act, is presented with the Horse's Hoof clip, at most once per strike.
-    public static class HorseBitePresentationPolicy
+    // The acting Horse strike as HorseBiteHoofPresentation reads it before native OnAction.
+    public struct HorseSilentBiteFacts
     {
-        public static bool UseHoofPresentation(bool exactBite, bool commandAnimation, bool started, bool acted, bool released,
-            bool hasActiveAnimation, bool attemptedForStrike) =>
-            exactBite && commandAnimation && started && !acted && !released && !hasActiveAnimation && !attemptedForStrike;
+        // The exact KMC Horse's Bite (registered weapon and slot), not a hoof or another mount's natural attack.
+        public bool ExactBite;
+        // Its planned native handle is the command's animation and has started and acted with no clip at the act.
+        public bool ActedWithoutClip;
+        // HorseStrikeWindup.ShowedNoPlayback for this strike and handle.
+        public bool WindupShowedNoPlayback;
+        // The Bite handle's native speed scale, given to the Hoof.
+        public float SpeedScale;
+    }
+
+    public enum HorseBiteHoofOutcome { None, NativePlayback, Presented, Unavailable, Faulted }
+
+    // Owner playtest of 0.2.16-alpha.7 (PR #73 review): seven exact Horse Bites acted with no clip and zero weight while every hoof
+    // played; native UnitAnimationActionSpecialAttack acts 0.1 s after a start that produced no playback. After such a silent Bite's
+    // native act, the Horse shows one Hoof clip. Visual only: Prepare runs before native OnAction and only reads, and
+    // PresentAfterNativeAct runs after it returned, so the native Bite keeps its act (impact timing), attack rule, damage and spending,
+    // and an interrupted strike (no act) shows nothing. A strike that showed native Bite playback on any of its handles, or whose
+    // windup was not observed, is never given a Hoof. Every failure is contained and leaves native untouched.
+    public sealed class HorseBiteHoofPresentation
+    {
+        private bool pending;
+        private float pendingSpeed;
+
+        public int PresentedCount { get; private set; }
+        public int StrikeIndex { get; private set; } = -1;
+        public HorseBiteHoofOutcome Outcome { get; private set; }
+        public string Detail { get; private set; }
+
+        public void Prepare(int strikeIndex, Func<HorseSilentBiteFacts> read)
+        {
+            pending = false;
+            HorseSilentBiteFacts facts;
+            try { facts = read(); }
+            catch (Exception exception)
+            {
+                Record(strikeIndex, HorseBiteHoofOutcome.Faulted, "facts unreadable (" + exception.GetType().Name + ")");
+                return;
+            }
+            if (!facts.ExactBite) return;
+            if (!facts.ActedWithoutClip || !facts.WindupShowedNoPlayback)
+            {
+                Record(strikeIndex, HorseBiteHoofOutcome.NativePlayback, facts.ActedWithoutClip ? "playback observed in windup" : "clip at act");
+                return;
+            }
+            Record(strikeIndex, HorseBiteHoofOutcome.None, null);
+            pending = true;
+            pendingSpeed = facts.SpeedScale > 0f && !float.IsInfinity(facts.SpeedScale) ? facts.SpeedScale : 1f;
+        }
+
+        // start returns null when the Hoof clip started, otherwise why it was not shown. True when a silent Bite was handled (logged).
+        public bool PresentAfterNativeAct(Func<float, string> start)
+        {
+            if (!pending) return false;
+            pending = false;
+            try
+            {
+                var refusal = start(pendingSpeed);
+                if (refusal == null)
+                {
+                    PresentedCount++;
+                    Record(StrikeIndex, HorseBiteHoofOutcome.Presented, null);
+                }
+                else Record(StrikeIndex, HorseBiteHoofOutcome.Unavailable, refusal);
+            }
+            catch (Exception exception)
+            {
+                Record(StrikeIndex, HorseBiteHoofOutcome.Faulted, exception.GetType().Name);
+            }
+            return true;
+        }
+
+        public string Describe() =>
+            "strike=" + (StrikeIndex + 1) + "; silentBite=" + Outcome + (Detail == null ? string.Empty : "; detail=" + Detail);
+
+        private void Record(int strikeIndex, HorseBiteHoofOutcome outcome, string detail)
+        {
+            StrikeIndex = strikeIndex;
+            Outcome = outcome;
+            Detail = detail;
+        }
     }
 
     // PR-5 review R2-F2: Unreadable is a recognized Horse strike whose plan, limb or handle could not be read.

@@ -115,6 +115,9 @@ $members=[ordered]@{
  'START_CHILD'=(Extract $command 'private void StartChildAttack()')
  'OBSERVE_ADMISSION'=(Extract $command 'private void ObserveNativeAdmission(MountedPairNativeAdmissionState state)')
  'ON_ACTION'=(Extract $command 'protected override ResultType OnAction()')
+ # PR #73 review: the production silent-Bite Hoof calls OnAction makes (the decision and containment are the real Domain HorseBiteHoofPresentation).
+ 'HOOF_PREPARE'=(ExtractExpression $command 'private void PrepareHoofAfterSilentBite() =>')
+ 'HOOF_PRESENT'=(Extract $command 'private void PresentHoofAfterSilentBite()')
  'CONTROLLER_RETIREMENT'=(ExtractRegion $controller '        private bool RetireSupersededPlayerOrder()' '        // PR-1 review R1-F2/R3-F1: native promotion')
  'CONTROLLER_RETAINED_SUPERSEDED'=(ExtractExpression $controller 'private bool RetainedOrderSuperseded() =>')
  'CONTROLLER_ADMIT_EXPLICIT'=(Extract $controller 'internal bool AdmitQueuedExplicitRun(MountedPairSingleAttack command)')
