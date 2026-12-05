@@ -12710,6 +12710,8 @@ try {
         $attackSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPairAttackCommand.cs'))
         $singleAttackSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPairSingleAttack.cs'))
         $spatialSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedCombatSpatialPolicy.cs'))
+        # PR-1 (alpha.7) moved the stock dispatch's approach rule into the Domain plan and the manual-target write into OwnManualTarget.
+        $orderLedgerSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedRetainedOrderLedger.cs'))
         $optionalPropertySource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\OptionalPublicPropertyReader.cs'))
         $phase3dSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\Phase3dHorseScenarioTranche.cs'))
 
@@ -12738,13 +12740,15 @@ try {
             -not $relationshipSource.Contains('HandleUnexpectedPairCommand')) `
             'continuous mounted movement can still end the relationship as an unexpected command'
         Assert-Test ($combatSource.Contains('UnifiedMountedStockAttackPolicy.IsExactObservedPlayerRequest(') -and
-            $combatSource.Contains('principal.CombatState.ManualTarget = target;') -and
+            $combatSource.Contains('OwnManualTarget(principal, target, stockIntent.Generation);') -and
+            $combatSource.Contains('actor.CombatState.ManualTarget = target;') -and
             $combatSource.Contains('UnifiedMountedStockAttackPolicy.AllowsOrdinaryInput(') -and
             $combatSource.Contains('UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selection, principal)') -and
             $combatSource.Contains('stockIntent.Owns(target, generation)') -and
             $combatSource.Contains('TryDriveStockAttackIntent();') -and
             $combatSource.Contains('ResolveRiderPrimaryAction()') -and
-            $combatSource.Contains('!ranged || action != MountedCombatActionKind.MountPrimaryNatural')) `
+            $combatSource.Contains('var allowApproach = plan.AllowApproach;') -and
+            $orderLedgerSource.Contains('AllowApproach = !facts.Stationary && (!facts.Ranged || !horse) &&')) `
             'stock hostile-click intent lost exact native admission, persistence, or ranged no-melee behavior'
         Assert-Test ($nativeSource.Contains('NativeMountedAbilityActivationLedger') -and
             $nativeSource.Contains('NativeMountedAbilityActivationPhase.RelationshipEnded') -and
