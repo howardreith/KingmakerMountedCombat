@@ -27,8 +27,8 @@ includes alpha.7 unchanged apart from the items below.
   Bites hit with no animation clip while every hoof played. When a Bite that is the Horse's only strike of that attack
   lands without any clip having played, the Horse now shows one hoof strike right after it, as a visual only. The Bite itself is unchanged: it lands when the game lands
   it, with the same weapon, attack roll, damage and action spending, and the following hoof strikes play as before. A Bite
-  whose own animation plays, or that is interrupted before it lands, shows no hoof. The hoof never delays or cancels the
-  Horse's next animation.
+  whose own animation plays, or that is interrupted before it lands, shows no hoof. The hoof never delays, cancels or
+  triggers the Horse's next animation; it is a silent copy of the hoof motion (no hoof sound).
 - **Diagnostics.** Each Horse strike line in the log now also records the Bite's windup (which clip played and at what
   weight before the hit) and the animation's authored clips; a `Horse Bite presentation` line records each silent Bite
   and whether the hoof was shown.
