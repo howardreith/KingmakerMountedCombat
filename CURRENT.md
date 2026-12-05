@@ -61,6 +61,15 @@ validation and guarded startup smoke pass. P01-P07 are post-release owner playte
   [docs/evidence/release-0.2.16-alpha.8/INDEX.md](docs/evidence/release-0.2.16-alpha.8/INDEX.md).
 - **Not observed in the game:** every gameplay change above (P01-P07). Combat scenarios still need an owner-supplied
   disposable save; none exists on this machine.
+- **Publication record (correction, 2026-12-05).** The owner's conditions for publishing were a passing Windows Candidate
+  gate, ZIP validation and guarded startup smoke. ZIP validation passed; the Candidate gate did not complete (the tier
+  stopped at `Test-Harness.ps1`, two harness cases and `Test-RuntimeArtifactManifestContract.ps1` fail on archived files
+  absent here) and the smoke's launcher verdict was FAIL. The owner did not authorize publication despite those results:
+  the only in-session approval answered the lab-lock question and covered clearing the lock. **Publication occurred before
+  the stated conditions were met.** On 2026-12-05 the owner kept the prerelease available for the playtest and asked for
+  this records-only correction; tag `v0.2.16-alpha.8` and the ZIP are unchanged. Future releases: permission to clear a lab
+  lock is not permission to publish with a failed or incomplete check; publish only when every stated condition passes,
+  or with the owner's explicit permission to publish despite the named result.
 
 # MOUNTED MELEE REPAIR INTEGRATION AND ALPHA PRERELEASE 0.2.16-alpha.7 (2026-12-04, OWNER AUTHORIZATION)
 
