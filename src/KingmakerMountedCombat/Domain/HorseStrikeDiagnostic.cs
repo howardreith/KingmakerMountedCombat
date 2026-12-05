@@ -132,6 +132,16 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // Owner playtest of 0.2.16-alpha.7: seven exact Horse Bites acted with no clip and zero weight while every hoof played. Native
+    // UnitAnimationActionSpecialAttack acts 0.1 s after a start that produced no playback. Only that silent native Bite, while it is
+    // the command's own current animation and before its act, is presented with the Horse's Hoof clip, at most once per strike.
+    public static class HorseBitePresentationPolicy
+    {
+        public static bool UseHoofPresentation(bool exactBite, bool commandAnimation, bool started, bool acted, bool released,
+            bool hasActiveAnimation, bool attemptedForStrike) =>
+            exactBite && commandAnimation && started && !acted && !released && !hasActiveAnimation && !attemptedForStrike;
+    }
+
     // PR-5 review R2-F2: Unreadable is a recognized Horse strike whose plan, limb or handle could not be read.
     public enum HorseBiteObservationKind { NotReached, Handle, NoHandle, Unreadable }
 

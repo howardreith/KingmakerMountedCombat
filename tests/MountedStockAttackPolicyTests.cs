@@ -591,6 +591,14 @@ namespace KingmakerMountedCombat.Tests
             for (var k = 0; k < (int)(SettledSeatSampler.StableWindowSeconds / dt) + 4 && !broken.Settled; k++) broken.Observe(nanIdle, dt, true);
             TestRunner.True(!settledHigh && broken.Settled && (broken.SettledSample - nanIdle).Magnitude < 0.0001f,
                 "A non-finite frame did not break the open window (settledHigh " + settledHigh + ", settled " + broken.Settled + ").");
+            // PR #73 review: a resting preview moves the displayed seat only by more than 2 cm (the area-entry bind pose), never for a
+            // window-by-window idle drift, and never to a non-finite sample.
+            var shown = new PoseVector3(0f, 0.95f, 0f);
+            TestRunner.True(SettledSeatSampler.PreviewChangesDisplay(new PoseVector3(0f, 0.95f - 0.382f, 0f), new PoseVector3(0f, 0.95f, 0f)) &&
+                !SettledSeatSampler.PreviewChangesDisplay(new PoseVector3(0f, 0.95f + 0.004f, 0.003f), shown) &&
+                !SettledSeatSampler.PreviewChangesDisplay(new PoseVector3(0f, 0.95f + 0.019f, 0f), shown) &&
+                !SettledSeatSampler.PreviewChangesDisplay(new PoseVector3(float.NaN, 0f, 0f), shown),
+                "A resting preview's display threshold is wrong.");
             // R5-F3: the normalized sample removes the Chest displacement at attachment.
             var anchorRelation = MountedRiderPoseProfiles.MediumHumanoidOnHorseMountRootPositionOffset;
             var riderLocalPelvis = new PoseVector3(0f, 0.95f, 0f);

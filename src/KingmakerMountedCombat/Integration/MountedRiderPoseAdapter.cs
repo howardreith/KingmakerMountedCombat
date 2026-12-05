@@ -258,8 +258,9 @@ namespace KingmakerMountedCombat.Integration
         // MMR-01 (review R1-F12): every seat frame until the rider's resting pose is confirmed: the normalized sample (after native
         // animation and the profile pelvis offset, before this frame's seat write; the frame lease restored the previous write
         // before the animator pass), the frame's fresh-evaluation advance and its rest eligibility (reviews R5-F4, R7-F2, R7-F3).
-        // Display a resting sample as soon as two consecutive eligible frames agree, so that a high area-load bind pose
-        // is not displayed throughout the confirmation window. Once confirmed the resting reference stays fixed.
+        // Display a resting sample as soon as two consecutive eligible frames agree and it moves the displayed seat by more than
+        // PreviewMinimumShiftMetres, so that a high area-load bind pose is not displayed throughout the confirmation window. Once
+        // confirmed the resting reference stays fixed.
         private void ObserveSettlingSeat()
         {
             if (seatSampler == null || !seatSampler.Observing) return;
@@ -273,6 +274,8 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             if (outcome != SeatSampleOutcome.RestingPreview && outcome != SeatSampleOutcome.Settled) return;
+            if (outcome == SeatSampleOutcome.RestingPreview &&
+                !SettledSeatSampler.PreviewChangesDisplay(observed, CalibrationAppliedSeatFromSource)) return;
             var seat = outcome == SeatSampleOutcome.Settled ? seatSampler.SettledSample : observed;
             animatedSaddle.Release();
             animatedSaddle.Acquire(source, source + seat, seatCorrection);

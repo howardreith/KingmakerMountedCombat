@@ -1557,6 +1557,8 @@ namespace KingmakerMountedCombat.Integration
         // AttachHorseBite only fills the outcome's Bite fields. Neither changes the attack path this harness executes. Its own
         // focused suite (Test-MmrHorseBiteFocused.ps1) covers it, so the harness command observes nothing.
         private void SampleHorseStrikeWindup() { }
+        // The silent-Bite Hoof presentation acts only on the exact KMC Horse's animation handles, which this harness has none of.
+        private void PresentSilentHorseBiteWithHoof() { }
         private void ObserveHorseStrike() { }
         private void AttachHorseBite(MountedPairAttackOutcome outcome) { }
         // Harness-only: mark the child attack as delivered (an attack rule raised), the native release evidence.

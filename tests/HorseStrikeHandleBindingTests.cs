@@ -17,6 +17,7 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
+            runner.Run("A silent exact Horse Bite gets one Hoof presentation; a playing, acted, released or non-Bite strike stays native", SilentBiteHoofPresentation);
             runner.Run("Horse windup distinguishes earlier weighted playback from an empty act, a different handle and a later hoof", PlaybackBeforeAct);
             runner.Run("R1-F13: the exact Horse adopts the stock-created Bite handle once", StockAdoptionOnce);
             runner.Run("R1-F13: a later stock handle of the same Bite action refreshes the record; a different action is refused", RefreshSameActionOnly);
@@ -40,6 +41,26 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("PR-5 R2-F2: a missing plan or missing limb evidence after a Bite is an explicit unavailable observation with one line; a known hoof keeps the Bite", MissingInputsAreUnavailable);
             runner.Run("PR-5 R3-F4: a registration refresh before the command ends keeps the source captured with the observed Bite; an unregistered handle stays unrecorded", ObservedSourceSurvivesRefresh);
             runner.Run("PR-5 R3-F3: an unreadable observed handle fact is rejected by the one complete playback decision; the readable positive passes", UnreadableFactsRejected);
+        }
+
+        private static void SilentBiteHoofPresentation()
+        {
+            TestRunner.True(HorseBitePresentationPolicy.UseHoofPresentation(true, true, true, false, false, false, false),
+                "The started, unacted exact Bite with no clip did not get the Hoof presentation.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(true, true, true, false, false, true, false),
+                "A playing native Bite was replaced.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(false, true, true, false, false, false, false),
+                "A hoof or an unproven strike was replaced.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(true, false, true, false, false, false, false),
+                "A Bite handle that is not the command's current animation was replaced.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(true, true, false, false, false, false, false),
+                "A Bite native had not started yet was replaced.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(true, true, true, true, false, false, false),
+                "An acted Bite was replaced after its strike.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(true, true, true, false, true, false, false),
+                "A released Bite was replaced.");
+            TestRunner.True(!HorseBitePresentationPolicy.UseHoofPresentation(true, true, true, false, false, false, true),
+                "The same strike was given a second presentation.");
         }
 
         private static void PlaybackBeforeAct()

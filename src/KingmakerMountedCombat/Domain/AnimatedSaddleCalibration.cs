@@ -67,6 +67,12 @@ namespace KingmakerMountedCombat.Domain
         public const float StableWindowSeconds = 0.5f;
         public const float StableMetres = 0.002f;
         public const float UnsettledNoticeSeconds = 30f;
+        // A resting preview replaces the displayed seat only when it moves it by more than this: the area-entry bind pose is
+        // corrected at once, while an idle that drifts window by window never re-attaches the saddle every few frames.
+        public const float PreviewMinimumShiftMetres = 0.02f;
+
+        public static bool PreviewChangesDisplay(PoseVector3 preview, PoseVector3 displayed) =>
+            preview.IsFinite && (preview - displayed).Magnitude > PreviewMinimumShiftMetres;
 
         private PoseVector3 windowStart, windowSum;
         private bool hasWindow;

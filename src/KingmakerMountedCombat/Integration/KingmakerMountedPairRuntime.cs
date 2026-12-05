@@ -502,9 +502,9 @@ namespace KingmakerMountedCombat.Integration
                 // Group AI can enable the horse while we still own its movement and its original AI value.
                 // Only the active relationship update may repair it, after every other invariant has passed.
                 if (aiCheck != MountedAiLeaseCheck.MaintainRealtime) return "The scoped mount AI lease changed.";
-                var controller = Game.Instance.TurnBasedCombatController;
                 try
                 {
+                    var controller = Game.Instance?.TurnBasedCombatController;
                     if (!MountedAiLeasePolicy.TryRestoreRealtime(exactMode, controller != null && !controller.Initialized,
                         TurnBased.Controllers.CombatController.IsInTurnBasedCombat(), ReassertOwnedMountAiLease))
                         return "The scoped mount AI lease changed.";

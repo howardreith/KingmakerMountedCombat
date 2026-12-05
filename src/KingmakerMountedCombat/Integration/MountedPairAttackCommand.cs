@@ -1356,6 +1356,10 @@ namespace KingmakerMountedCombat.Integration
         // PR-5 review R1-F4: the Bite as observed at its own strike, separate from the registration above.
         private HorseStrikeWindup<UnityEngine.Object> horseStrikeWindup;
         private readonly HorseBiteObservation<UnitAnimationActionHandle> horseBiteObservation = new HorseBiteObservation<UnitAnimationActionHandle>();
+        // The strike index whose silent native Bite was given the Hoof presentation (one attempt per strike) and its outcome.
+        private int horseBiteHoofPresentationIndex = -1;
+        private string horseBiteHoofPresentation;
+        internal int HorseBiteHoofPresentationCount { get; private set; }
 
         private bool IsExactKmcHorseCommand => action == MountedCombatActionKind.MountPrimaryNatural && actionActor == mount && mount != null &&
             string.Equals(mount.Blueprint?.AssetGuid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal);
@@ -1542,6 +1546,7 @@ namespace KingmakerMountedCombat.Integration
                         childAttack.TurnToTarget();
                     }
                     SampleHorseStrikeWindup();
+                    PresentSilentHorseBiteWithHoof();
                     nativeSequenceTick = true;
                     nativeMeleeTailRangeRejected = false;
                     try { base.OnTick(); }
@@ -1647,7 +1652,8 @@ namespace KingmakerMountedCombat.Integration
                 // PR-5 review R3-F4: the source is captured with the observed handle at its strike.
                 handle => ReferenceEquals(handle, horsePrimaryAnimationHandle) ? horsePrimaryAnimationHandleSource : HorseBiteTerminal.Unrecorded,
                 planned => HorseStrikeReader.Read(new HorseStrikeSource(planned, mount), mount.UniqueId, GetAttackIndex() + 1,
-                    AllAttacks.Count, Target?.UniqueId).Format() + " windup={" + DescribeHorseStrikeWindup(planned) + "}",
+                    AllAttacks.Count, Target?.UniqueId).Format() + " windup={" + DescribeHorseStrikeWindup(planned) + "} clips={" +
+                    DescribeHorseStrikeClips(planned) + "} presentation={" + DescribeHorseStrikePresentation(planned) + "}",
                 () => mount?.UniqueId,
                 TryLogInfo);
         }
@@ -1687,6 +1693,84 @@ namespace KingmakerMountedCombat.Integration
         private string DescribeHorseStrikeWindup(AttackHandInfo planned)
         {
             try { return horseStrikeWindup.Describe(GetAttackIndex(), planned?.AnimationHandle, clip => clip.name); }
+            catch (Exception exception) { return "unreadable(" + exception.GetType().Name + ")"; }
+        }
+
+        // The exact Horse Bite whose native start produced no clip (HorseBitePresentationPolicy) is shown with the Horse's own first
+        // Hoof clip. Presentation only: the planned attack keeps its native Bite handle, weapon and attack rule, the attack count
+        // and the later hoof handles stay native, and the act is the hoof clip's own act event. The handle copies the Bite's native
+        // speed scale, target distance and charge flag. A fault or a missing Hoof action leaves native unchanged; native acts a
+        // finished animation that never acted, so a failed replacement cannot hold the strike.
+        private void PresentSilentHorseBiteWithHoof()
+        {
+            try
+            {
+                if (!IsExactKmcHorseCommand) return;
+                var planned = PlannedAttack;
+                var bite = planned?.AnimationHandle;
+                var index = GetAttackIndex();
+                if (bite == null || !HorseBitePresentationPolicy.UseHoofPresentation(
+                    HorsePrimaryAttackAnimationAdapter.ClassifyHorseStrike(mount, planned) == HorseBiteClass.Bite,
+                    ReferenceEquals(Animation, bite), bite.IsStarted, bite.IsActed, bite.IsReleased, bite.ActiveAnimation != null,
+                    horseBiteHoofPresentationIndex == index))
+                    return;
+                horseBiteHoofPresentationIndex = index;
+                horseBiteHoofPresentation = "unavailable";
+                var manager = mount.View?.AnimationManager;
+                // StartAnimation executes on the command executor's manager; a handle of another manager would never start or act.
+                if (manager == null || !ReferenceEquals(Executor?.View?.AnimationManager, manager) || !ReferenceEquals(bite.Manager, manager))
+                    return;
+                var hoof = manager.CreateSpecialAttackHandle(UnitAnimationSpecialAttackType.Hoof);
+                var hoofAction = hoof?.Action as UnitAnimationActionSpecialAttack;
+                if (hoofAction == null || hoofAction.AttackType != UnitAnimationSpecialAttackType.Hoof ||
+                    !ReferenceEquals(hoof.Manager, manager))
+                    return;
+                hoof.SpecialAttackCount = 0;
+                hoof.SpeedScale = bite.SpeedScale;
+                hoof.AttackTargetDistance = bite.AttackTargetDistance;
+                hoof.IsChargeAttack = bite.IsChargeAttack;
+                horseBiteHoofPresentation = "faulted";
+                bite.Release();
+                StartAnimation(hoof);
+                HorseBiteHoofPresentationCount++;
+                horseBiteHoofPresentation = "hoof";
+            }
+            catch (Exception exception)
+            {
+                horseBiteHoofPresentation = (horseBiteHoofPresentation ?? "faulted") + "(" + exception.GetType().Name + ")";
+            }
+        }
+
+        // The command's current presentation at the strike's act: native, or the Hoof presentation of a silent Bite with its clip.
+        private string DescribeHorseStrikePresentation(AttackHandInfo planned)
+        {
+            try
+            {
+                if (horseBiteHoofPresentationIndex != GetAttackIndex()) return "native";
+                var shown = Animation;
+                var active = ReferenceEquals(shown, planned?.AnimationHandle) ? null : shown?.ActiveAnimation;
+                return "silentBite=" + horseBiteHoofPresentation + ",action=" + (shown?.Action?.name ?? "<none>") + ",activeClip=" +
+                    (active?.GetActiveClip()?.name ?? "<none>") + ",clipWeight=" +
+                    (active?.GetWeight() ?? 0f).ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ",acted=" + (shown?.IsActed ?? false);
+            }
+            catch (Exception exception) { return "unreadable(" + exception.GetType().Name + ")"; }
+        }
+
+        // The planned special action's authored clips (native UnitAnimationActionSpecialAttack starts no clip when its selected
+        // variant is missing, and then acts 0.1 s later without playback). Read only: Clips enumerates the asset's entries.
+        private static string DescribeHorseStrikeClips(AttackHandInfo planned)
+        {
+            try
+            {
+                var handle = planned?.AnimationHandle;
+                var action = handle?.Action as UnitAnimationActionSpecialAttack;
+                if (action == null) return "<no special action>";
+                var names = action.Clips.Select(clip => clip == null ? "<null>" :
+                    clip.name + "/" + clip.length.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "s/events=" +
+                    (clip.events?.Length ?? 0)).ToList();
+                return "count=" + names.Count + ",specialAttackCount=" + handle.SpecialAttackCount + ",variant=" + handle.Variant +
+                    ",list=" + string.Join("|", names.ToArray());
+            }
             catch (Exception exception) { return "unreadable(" + exception.GetType().Name + ")"; }
         }
 
@@ -2509,6 +2593,7 @@ namespace KingmakerMountedCombat.Integration
 
             base.OnStart();
             SampleHorseStrikeWindup();
+            PresentSilentHorseBiteWithHoof();
             if (!childAttack.IsRunning || !transaction.TryStartSingleAttack(attackTarget.UniqueId))
             {
                 throw new InvalidOperationException("Native child attack did not start exactly once.");
