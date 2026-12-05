@@ -24,11 +24,14 @@ includes alpha.7 unchanged apart from the items below.
   resting frames agree (and the change is more than 2 cm), instead of showing a too-high pose until the final
   calibration a few seconds later.
 - **Horse Bite animation.** The game's own Bite animation did not play on the KMC Horse: in the alpha.7 log all seven
-  Bites hit with no animation clip while every hoof played. When the Bite's own animation starts without a clip, the
-  Horse now shows its hoof strike for that Bite. The attack stays a Bite: same weapon, attack roll, damage and number of
-  attacks, and the following hoof strikes play as before. A Bite whose own animation does play is left alone.
+  Bites hit with no animation clip while every hoof played. When a Bite lands without any clip having played, the Horse
+  now shows one hoof strike right after it, as a visual only. The Bite itself is unchanged: it lands when the game lands
+  it, with the same weapon, attack roll, damage and action spending, and the following hoof strikes play as before. A Bite
+  whose own animation plays, or that is interrupted before it lands, shows no hoof. The hoof never delays or cancels the
+  Horse's next animation.
 - **Diagnostics.** Each Horse strike line in the log now also records the Bite's windup (which clip played and at what
-  weight before the hit), the animation's authored clips, and which animation was shown.
+  weight before the hit) and the animation's authored clips; a `Horse Bite presentation` line records each silent Bite
+  and whether the hoof was shown.
 
 ## Known limitations (alpha)
 
@@ -39,7 +42,8 @@ includes alpha.7 unchanged apart from the items below.
   (at most the rider's remaining cooldown) and then follows it.
 - In turn-based combat, turning on the Horse's own AI while mounted still dismounts the rider, as in alpha.7. A Horse AI
   setting you change by hand while mounted is turned back off in real time.
-- The hoof shown for a silent Bite is always the first hoof clip.
+- The hoof shown for a silent Bite is always the first hoof clip, and it appears just after the Bite lands rather than
+  before it.
 - Everything listed as open for 0.2.16-alpha.7 still applies, including turn-based rows N02 and N03.
 
 ## Owner playtest checklist
@@ -51,10 +55,12 @@ includes alpha.7 unchanged apart from the items below.
 | P03 | Real time, mounted bow out of range: the Horse closes to firing range and stops; the rider shoots. | An explicit move order still wins. |
 | P04 | Turn AI on and off (party AI button and the Horse's portrait) in play and while paused: the rider stays mounted. | The rider's own AI setting stays as you set it. |
 | P05 | Enter a dungeon or another area mounted: the rider sits normally from the first moments. | No float or sink of more than a moment. |
-| P06 | Horse attack routine: the first strike (Bite) shows a visible strike, then the two hooves. | One roll and one damage entry per strike; log lines read `presentation={silentBite=hoof...}` or `native`. |
+| P06 | Horse attack routine: the first strike (Bite) shows a visible strike, then the two hooves. | One roll and one damage entry per strike; the log's `Horse Bite presentation` line reads `silentBite=Presented`, or there is none when the Bite played itself. |
 | P07 | Mounted save/reload and dismount/remount after the above. | The Horse's AI setting after dismount is what it was before mounting. |
 
-Please send the game log (`output_log.txt`) after the session; the new strike and windup lines are the evidence for P06.
+Please send Unity Mod Manager's log after the session:
+`<Kingmaker>\Kingmaker_Data\Managed\UnityModManager\Log.txt` (the same kind of file as the alpha.7 log you sent). Its Horse
+strike, windup and presentation lines are the evidence for P06.
 
 ## Install
 
