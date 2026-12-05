@@ -54,7 +54,9 @@ namespace KingmakerMountedCombat.Domain
         None,
         Settled,
         // Logged once when no resting window settled within UnsettledNoticeSeconds of evaluated time; observation continues.
-        Unsettled
+        Unsettled,
+        // Two consecutive evaluated resting samples agree. An attachment can display this pose while confirmation continues.
+        RestingPreview
     }
 
     // The settle decision for one attachment (reviews R5-F4, R7-F2, R7-F3).
@@ -136,7 +138,7 @@ namespace KingmakerMountedCombat.Domain
                 UnsettledReported = true;
                 return SeatSampleOutcome.Unsettled;
             }
-            return SeatSampleOutcome.None;
+            return restEligible && windowCount == 2 ? SeatSampleOutcome.RestingPreview : SeatSampleOutcome.None;
         }
     }
 }

@@ -849,6 +849,26 @@ internal static class Program
             return ok;
         });
 
+        Check("area entry with a high bind pose displays the rider's evaluated idle seat before final calibration", () =>
+        {
+            var mount = NewMount("horse-entry", "Chest", mountRoot);
+            var rider = NewRider("rider-entry", MountedRiderPoseProfiles.MediumHumanoidOnHorse, new Vector3(9f, 0f, 4f), 1.25f);
+            var runtime = NewRuntime();
+            runtime.Seed(rider.Unit, mount.Unit, Horse());
+            runtime.AttachPresentation(PairOf(rider, mount));
+            var first = Drive(runtime, rider.Pelvis, mount, Unevaluated(1.25f, ChestLocal.y, 1));
+            var expected = ExpectedSettledSeat(rider.Pelvis, IdleHeight);
+            var early = Drive(runtime, rider.Pelvis, mount, Rig(IdleHeight, ChestLocal.y, 2));
+            var stillObserving = !runtime.PoseAdapter.SeatCalibrationSettled;
+            var duringAction = Drive(runtime, rider.Pelvis, mount, Acting(1.20f, ChestLocal.y, 4));
+            var final = Drive(runtime, rider.Pelvis, mount, Rig(IdleHeight, ChestLocal.y, settleBudget));
+            var ok = first.y - expected.y > 0.2f && stillObserving && NearSeat(early, expected) &&
+                NearSeat(duringAction, expected) && runtime.PoseAdapter.SeatCalibrationSettled && NearSeat(final, expected);
+            runtime.RestorePresentation(PairOf(rider, mount));
+            Engine.EndOfFrame();
+            return ok;
+        });
+
         Check("dismount through the runtime restores the exact pelvis baseline and rider placement and destroys the adapter", () =>
         {
             var mount = NewMount("horse-b", "Chest", mountRoot);

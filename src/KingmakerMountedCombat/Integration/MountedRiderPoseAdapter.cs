@@ -35,7 +35,7 @@ namespace KingmakerMountedCombat.Integration
 
         public long AnimatedSaddleSampleCount { get; private set; }
         // MMR-01 (review R1-F12): the rider pose's own pelvis-to-source vector at attachment, the basis applied now (the
-        // attachment sample until the rider's own pose settles, then the settled sample), and the settle state.
+        // attachment sample, early resting pose, then confirmed resting pose), and the settle state.
         public PoseVector3 CalibrationObservedSeatFromSource { get; private set; }
         public PoseVector3 CalibrationAppliedSeatFromSource { get; private set; }
         public bool SeatCalibrationSettled => seatSampler != null && seatSampler.Settled;
@@ -258,9 +258,8 @@ namespace KingmakerMountedCombat.Integration
         // MMR-01 (review R1-F12): every seat frame until the rider's resting pose is confirmed: the normalized sample (after native
         // animation and the profile pelvis offset, before this frame's seat write; the frame lease restored the previous write
         // before the animator pass), the frame's fresh-evaluation advance and its rest eligibility (reviews R5-F4, R7-F2, R7-F3).
-        // On the frame a resting window settles, the saddle is re-acquired once from it; the confirmed reference is never
-        // replaced afterwards. A pose not settled after the notice interval is logged once (phase=unsettled) and keeps the
-        // attachment sample while sampling continues.
+        // Display a resting sample as soon as two consecutive eligible frames agree, so that a high area-load bind pose
+        // is not displayed throughout the confirmation window. Once confirmed the resting reference stays fixed.
         private void ObserveSettlingSeat()
         {
             if (seatSampler == null || !seatSampler.Observing) return;
@@ -273,12 +272,13 @@ namespace KingmakerMountedCombat.Integration
                 NotifySeatCalibration("unsettled", observed, CalibrationAppliedSeatFromSource, seatSampler.Frames, seatSampler.AnimationSeconds);
                 return;
             }
-            if (outcome != SeatSampleOutcome.Settled) return;
+            if (outcome != SeatSampleOutcome.RestingPreview && outcome != SeatSampleOutcome.Settled) return;
+            var seat = outcome == SeatSampleOutcome.Settled ? seatSampler.SettledSample : observed;
             animatedSaddle.Release();
-            animatedSaddle.Acquire(source, source + seatSampler.SettledSample, seatCorrection);
-            CalibrationAppliedSeatFromSource = seatSampler.SettledSample;
-            NotifySeatCalibration("settled", seatSampler.SettledSample, CalibrationAppliedSeatFromSource, seatSampler.FramesToSettle,
-                seatSampler.AnimationSecondsToSettle);
+            animatedSaddle.Acquire(source, source + seat, seatCorrection);
+            CalibrationAppliedSeatFromSource = seat;
+            if (outcome == SeatSampleOutcome.Settled)
+                NotifySeatCalibration("settled", seat, seat, seatSampler.FramesToSettle, seatSampler.AnimationSecondsToSettle);
         }
 
         // Review R5-F3: the attachment-frame anchor relation plus the rider-local pelvis (pelvis minus the rider root, which
