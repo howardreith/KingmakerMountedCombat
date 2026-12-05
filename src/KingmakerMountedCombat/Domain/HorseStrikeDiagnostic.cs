@@ -84,6 +84,54 @@ namespace KingmakerMountedCombat.Domain
             failures != null && ("," + failures).Contains("," + name + ":");
     }
 
+    // Per-command, read-only samples of the currently planned limb collected before its native act. The act snapshot can
+    // miss a clip which ended earlier. Never credit an earlier handle or limb with playback on the current one.
+    public struct HorseStrikeWindup<TClip> where TClip : class
+    {
+        private object nativeHandle;
+        private int strikeIndex, firstFrame, lastFrame, samples, activeSamples, unreadable;
+        private TClip peakClip;
+        private float peakWeight;
+        private bool otherHandlePlayedSameAction, earlierHandleHadWeightedClip;
+
+        public void BeginSample(int index, object handle, int frame)
+        {
+            if (samples == 0 || index != strikeIndex || !ReferenceEquals(nativeHandle, handle))
+            {
+                bool earlierPlayback = samples != 0 && index == strikeIndex && (earlierHandleHadWeightedClip || peakWeight > 0f);
+                this = new HorseStrikeWindup<TClip>();
+                earlierHandleHadWeightedClip = earlierPlayback;
+                nativeHandle = handle;
+                strikeIndex = index;
+                firstFrame = frame;
+            }
+            lastFrame = frame;
+            samples++;
+        }
+
+        public void Record(bool active, TClip clip, float weight, bool otherHandlePlaying)
+        {
+            if (active) activeSamples++;
+            if (clip != null && weight > peakWeight)
+            {
+                peakWeight = weight;
+                peakClip = clip;
+            }
+            otherHandlePlayedSameAction |= otherHandlePlaying;
+        }
+
+        public void MarkUnreadable() => unreadable++;
+
+        public string Describe(int index, object handle, Func<TClip, string> clipName)
+        {
+            if (samples == 0 || index != strikeIndex || !ReferenceEquals(nativeHandle, handle)) return "unsampled";
+            return "samples=" + samples + ",frameSpan=" + (lastFrame - firstFrame) + ",activeSamples=" + activeSamples +
+                ",peakClip=" + (peakClip == null ? "<none>" : clipName(peakClip)) + ",peakWeight=" +
+                peakWeight.ToString("R", CultureInfo.InvariantCulture) + ",otherHandlePlayedSameAction=" +
+                otherHandlePlayedSameAction + ",earlierHandleHadWeightedClip=" + earlierHandleHadWeightedClip + ",unreadable=" + unreadable;
+        }
+    }
+
     // PR-5 review R2-F2: Unreadable is a recognized Horse strike whose plan, limb or handle could not be read.
     public enum HorseBiteObservationKind { NotReached, Handle, NoHandle, Unreadable }
 

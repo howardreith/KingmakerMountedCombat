@@ -1354,6 +1354,7 @@ namespace KingmakerMountedCombat.Integration
         internal void MarkHorsePrimaryMissingHandleReported() => HorsePrimaryMissingHandleReported = true;
 
         // PR-5 review R1-F4: the Bite as observed at its own strike, separate from the registration above.
+        private HorseStrikeWindup<UnityEngine.Object> horseStrikeWindup;
         private readonly HorseBiteObservation<UnitAnimationActionHandle> horseBiteObservation = new HorseBiteObservation<UnitAnimationActionHandle>();
 
         private bool IsExactKmcHorseCommand => action == MountedCombatActionKind.MountPrimaryNatural && actionActor == mount && mount != null &&
@@ -1540,10 +1541,12 @@ namespace KingmakerMountedCombat.Integration
                     {
                         childAttack.TurnToTarget();
                     }
+                    SampleHorseStrikeWindup();
                     nativeSequenceTick = true;
                     nativeMeleeTailRangeRejected = false;
                     try { base.OnTick(); }
                     finally { nativeSequenceTick = false; }
+                    SampleHorseStrikeWindup();
                 }
             }
             catch (Exception exception)
@@ -1644,9 +1647,47 @@ namespace KingmakerMountedCombat.Integration
                 // PR-5 review R3-F4: the source is captured with the observed handle at its strike.
                 handle => ReferenceEquals(handle, horsePrimaryAnimationHandle) ? horsePrimaryAnimationHandleSource : HorseBiteTerminal.Unrecorded,
                 planned => HorseStrikeReader.Read(new HorseStrikeSource(planned, mount), mount.UniqueId, GetAttackIndex() + 1,
-                    AllAttacks.Count, Target?.UniqueId).Format(),
+                    AllAttacks.Count, Target?.UniqueId).Format() + " windup={" + DescribeHorseStrikeWindup(planned) + "}",
                 () => mount?.UniqueId,
                 TryLogInfo);
+        }
+
+        // Sample the native handle at the end of native start and at the attacking command's ticks before act. A separate
+        // contribution from the same special action in the Horse's graph can explain a stale or detached planned handle.
+        private void SampleHorseStrikeWindup()
+        {
+            bool began = false;
+            try
+            {
+                if (!IsExactKmcHorseCommand) return;
+                var handle = PlannedAttack?.AnimationHandle;
+                if (handle == null) return;
+                horseStrikeWindup.BeginSample(GetAttackIndex(), handle, Time.frameCount);
+                began = true;
+                var active = handle.ActiveAnimation;
+                var weight = active?.GetWeight() ?? 0f;
+                var otherPlaying = false;
+                var graph = mount.View?.AnimationManager?.ActiveAnimations;
+                if (graph != null && !(weight > 0f) && handle.Action != null)
+                {
+                    foreach (var animation in graph)
+                    {
+                        var other = animation?.Handle;
+                        if (other == null || ReferenceEquals(other, handle) || !ReferenceEquals(other.Action, handle.Action) ||
+                            animation.GetWeight() <= 0f || animation.GetActiveClip() == null) continue;
+                        otherPlaying = true;
+                        break;
+                    }
+                }
+                horseStrikeWindup.Record(active != null, active?.GetActiveClip(), weight, otherPlaying);
+            }
+            catch (Exception) { if (began) horseStrikeWindup.MarkUnreadable(); }
+        }
+
+        private string DescribeHorseStrikeWindup(AttackHandInfo planned)
+        {
+            try { return horseStrikeWindup.Describe(GetAttackIndex(), planned?.AnimationHandle, clip => clip.name); }
+            catch (Exception exception) { return "unreadable(" + exception.GetType().Name + ")"; }
         }
 
         // The real-type source of HorseStrikeReader: the planned attack's weapon, its slot on the Horse's body and its current
@@ -2467,6 +2508,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             base.OnStart();
+            SampleHorseStrikeWindup();
             if (!childAttack.IsRunning || !transaction.TryStartSingleAttack(attackTarget.UniqueId))
             {
                 throw new InvalidOperationException("Native child attack did not start exactly once.");

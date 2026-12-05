@@ -1556,6 +1556,7 @@ namespace KingmakerMountedCombat.Integration
         // read-only and total: ObserveHorseStrike returns unless the command is the exact KMC Horse's and never throws, and
         // AttachHorseBite only fills the outcome's Bite fields. Neither changes the attack path this harness executes. Its own
         // focused suite (Test-MmrHorseBiteFocused.ps1) covers it, so the harness command observes nothing.
+        private void SampleHorseStrikeWindup() { }
         private void ObserveHorseStrike() { }
         private void AttachHorseBite(MountedPairAttackOutcome outcome) { }
         // Harness-only: mark the child attack as delivered (an attack rule raised), the native release evidence.

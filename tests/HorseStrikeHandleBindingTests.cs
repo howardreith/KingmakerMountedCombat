@@ -17,6 +17,7 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
+            runner.Run("Horse windup distinguishes earlier weighted playback from an empty act, a different handle and a later hoof", PlaybackBeforeAct);
             runner.Run("R1-F13: the exact Horse adopts the stock-created Bite handle once", StockAdoptionOnce);
             runner.Run("R1-F13: a later stock handle of the same Bite action refreshes the record; a different action is refused", RefreshSameActionOnly);
             runner.Run("R1-F13: a missing stock handle gets exactly one supplied handle of the single Bite action", MissingHandleSupplied);
@@ -39,6 +40,36 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("PR-5 R2-F2: a missing plan or missing limb evidence after a Bite is an explicit unavailable observation with one line; a known hoof keeps the Bite", MissingInputsAreUnavailable);
             runner.Run("PR-5 R3-F4: a registration refresh before the command ends keeps the source captured with the observed Bite; an unregistered handle stays unrecorded", ObservedSourceSurvivesRefresh);
             runner.Run("PR-5 R3-F3: an unreadable observed handle fact is rejected by the one complete playback decision; the readable positive passes", UnreadableFactsRejected);
+        }
+
+        private static void PlaybackBeforeAct()
+        {
+            var bite = new object();
+            var refreshed = new object();
+            var hoof = new object();
+            var window = new HorseStrikeWindup<string>();
+            window.BeginSample(0, bite, 20);
+            window.Record(true, "BiteAttack", 0.75f, false);
+            window.BeginSample(0, bite, 21);
+            window.Record(false, null, 0f, false);
+            var original = window.Describe(0, bite, clip => clip);
+            TestRunner.True(original.Contains("frameSpan=1,activeSamples=1,peakClip=BiteAttack,peakWeight=0.75"),
+                "The bite's empty act must retain evidence of its earlier clip.");
+
+            TestRunner.Equal("unsampled", window.Describe(0, refreshed, clip => clip), "A refreshed handle borrowed the old handle's playback.");
+            window.BeginSample(0, refreshed, 22);
+            window.Record(false, null, 0, true);
+            window.BeginSample(0, refreshed, 22);
+            window.MarkUnreadable();
+            TestRunner.True(window.Describe(0, refreshed, clip => clip).Contains(
+                "frameSpan=0,activeSamples=0,peakClip=<none>,peakWeight=0,otherHandlePlayedSameAction=True,earlierHandleHadWeightedClip=True,unreadable=1"),
+                "A contribution on another handle or a failed read was attributed to the refreshed bite.");
+
+            window.BeginSample(1, hoof, 25);
+            window.Record(true, "Right_Hoof_Attack", 1, false);
+            TestRunner.True(window.Describe(1, hoof, clip => clip).Contains(
+                "frameSpan=0,activeSamples=1,peakClip=Right_Hoof_Attack,peakWeight=1,otherHandlePlayedSameAction=False,earlierHandleHadWeightedClip=False,unreadable=0"),
+                "The hoof did not start a separate comparison window.");
         }
 
         internal sealed class FakeAction
