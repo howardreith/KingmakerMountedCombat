@@ -11,6 +11,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("world-changing modes cleanly dismount", WorldChangingModesDismount);
             runner.Run("same-view attachment observes while replacement attachment cleans", ViewAttachmentClassificationIsExact);
             runner.Run("non-world UI treats stock visibility as transient while world mode remains strict", UiViewActivityIsModeScoped);
+            runner.Run("party AI restored on the horse preserves its owned realtime lease", RestoreRealtimeMountAi);
             runner.Run("native TB exit AI lease repair is exact and boundary-scoped", NativeTurnBasedExitAiLeaseRepairIsExact);
             runner.Run("native combat end retains only the captured owned mount lease", NativeCombatEndOwnsCapturedMount);
             runner.Run("native TB exit UI lease repair is exact and post-boundary", NativeTurnBasedExitUiLeaseRepairIsExact);
@@ -64,6 +65,29 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!MountedViewActivityPolicy.IsAdmissible(MountedGameModeDisposition.PreserveWorldInteraction, false, true, false, true, false), "A hidden rider remained admissible after the native party selector closed.");
             TestRunner.True(!MountedViewActivityPolicy.IsAdmissible(MountedGameModeDisposition.CleanDismount, false, true, false, true, true), "The native party selector escaped a world-changing cleanup boundary.");
             TestRunner.True(!MountedViewActivityPolicy.IsAdmissible(MountedGameModeDisposition.CleanDismount, true, true, true, true), "A true world-changing boundary retained view activity authority.");
+        }
+
+        private static void RestoreRealtimeMountAi()
+        {
+            foreach (var mode in new[] { "Default", "Pause" })
+            {
+                var horseAi = true;
+                TestRunner.True(MountedAiLeasePolicy.TryRestoreRealtime(mode, true, false, () =>
+                {
+                    horseAi = false;
+                    return true;
+                }) && !horseAi, "The mounted horse kept its independent AI in " + mode);
+            }
+            var writes = 0;
+            Func<bool> refusedWrite = () => { writes++; return false; };
+            TestRunner.True(!MountedAiLeasePolicy.TryRestoreRealtime("Default", true, false, refusedWrite) && writes == 1,
+                "A native write that failed verification incorrectly retained the pair.");
+            foreach (var mode in new[] { "Dialog", "Cutscene", "FullScreenUi", "GlobalMap" })
+                TestRunner.True(!MountedAiLeasePolicy.TryRestoreRealtime(mode, true, false, refusedWrite),
+                    "An unrelated mode repaired the mounted AI lease in " + mode);
+            TestRunner.True(!MountedAiLeasePolicy.TryRestoreRealtime("Default", false, false, refusedWrite) &&
+                !MountedAiLeasePolicy.TryRestoreRealtime("Default", true, true, refusedWrite) && writes == 1,
+                "A native turn boundary or non-play mode wrote the mount's AI.");
         }
 
         private static void NativeTurnBasedExitAiLeaseRepairIsExact()
