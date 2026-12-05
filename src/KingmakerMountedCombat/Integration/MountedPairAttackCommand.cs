@@ -621,7 +621,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal void AllowPreStartApproach()
         {
-            if (!chargeMode && (action == MountedCombatActionKind.RiderMelee && actionActor == rider ||
+            if (!chargeMode && ((action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.RiderRanged) && actionActor == rider ||
                 action == MountedCombatActionKind.MountPrimaryNatural && actionActor == mount))
                 preStartApproachAllowed = true;
         }

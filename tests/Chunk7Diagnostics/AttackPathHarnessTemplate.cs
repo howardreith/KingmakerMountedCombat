@@ -1872,7 +1872,8 @@ namespace Harness
         internal UnitMoveTo ActiveRiderTurnGroundMoveForHarness => activeRiderTurnGroundMove;
         internal void HandleDismountingForHarness(CleanupTrigger trigger) => HandleDismounting(trigger);
         internal HarnessRelationship RelationshipForHarness => relationship;
-        private bool IsMountAlreadyInPrimaryRange(UnitEntityData target) => true;
+        internal bool MountInPrimaryRange = true;
+        private bool IsMountAlreadyInPrimaryRange(UnitEntityData target) => MountInPrimaryRange;
         // Native admission of an actor for the order (production EvaluateStockActor reads its Standard, capability and target rules).
         /* CONTROLLER_EVALUATE_ACTOR */
         internal void FullCancel(string reason, bool ordinaryRetarget) => CancelCore(reason, ordinaryRetarget);
@@ -3651,6 +3652,46 @@ namespace Harness
                 else
                     Check(riderActs == 0 && riderResubmissions == 0 && controller.StockAttackMountDispatchCount == 0 && horseActs == 0 && warnings == 1 && !controller.HasStockAttackIntent,
                         "PR-1 R4-F5 " + terminal + " / " + horseState + ": no horse submission or delivery; the production refusal is presented once as a warning and the order ends");
+            }
+        }
+
+        private static void RealTimeFirstRiderOrder()
+        {
+            foreach (var ranged in new[] { false, true })
+            foreach (var outside in new[] { false, true })
+            {
+                var start = outside ? 15f : ranged ? 7f : 2f;
+                var world = NewWorld(new Vector3(), new Vector3(start, 0f, 0f), null, false);
+                var owner = Controller7(world, false);
+                if (ranged) owner.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+                world.Rider.FirstWeapon.Blueprint.IsRanged = ranged;
+                world.Rider.WeaponRange = ranged ? 10f : 1.5f;
+                world.Rider.AttackCount = 1;
+                world.Ready[world.Rider] = false;
+                world.Rider.HasStandard = false;
+                // The close melee case exercises two cooling actors. The other cases distinguish a distant,
+                // ready horse from a rider entitled to submit a native order before the rider can strike.
+                owner.MountInPrimaryRange = start <= 2.4f;
+                world.Horse.HasStandard = !owner.MountInPrimaryRange;
+                owner.Propose(new UnitAttack(world.Target) { AiAction = new Kingmaker.UnitLogic.Commands.AiActionFacade() }, false);
+                var pending = world.Rider.Commands.Standard as MountedPairAttackCommand;
+                for (var tick = 0; tick < 80; tick++)
+                {
+                    NativeTick(world, world.Rider);
+                    NativeTick(world, world.Horse);
+                }
+                var stop = world.Horse.Position;
+                var gap = world.Horse.DistanceTo(world.Target);
+                var waiting = pending != null && !pending.IsStarted && UnitAttack.NativeAttackStarts == 0 && UnitAttack.StandardSpends == 0;
+                var positioned = outside ? stop.x > 0f && gap <= world.Rider.WeaponRange + 1.401f : stop.x == 0f;
+                var holdsRange = !ranged || gap > 2.4f;
+                world.Ready[world.Rider] = true;
+                world.Rider.HasStandard = true;
+                if (pending != null) Deliver(world, pending, world.Rider);
+                Check(waiting && positioned && holdsRange && world.Horse.Position.Equals(stop) &&
+                    UnitAttack.Acts(world.Rider) == 1 && UnitAttack.Acts(world.Horse) == 0 && UnitAttack.StandardSpends == 1,
+                    "RT first " + (ranged ? "bow" : "melee") + (outside ? " approach" : " in range") +
+                    ": queued=" + waiting + ", gap=" + gap + ", strikes=" + UnitAttack.Acts(world.Rider) + ", spend=" + UnitAttack.StandardSpends);
             }
         }
 
@@ -16520,6 +16561,7 @@ namespace Harness
             try { Round14ReleasedStrikeRangeLoss(); } catch (Exception exception) { Check(false, "PR-1 round 14 released range loss threw " + exception); }
             try { Round7DeliveredOutcome(); } catch (Exception exception) { Check(false, "PR-1 round 7 delivered outcome threw " + exception); }
             try { Round7TerminalToDispatch(); } catch (Exception exception) { Check(false, "PR-1 round 7 terminal to dispatch threw " + exception); }
+            try { RealTimeFirstRiderOrder(); } catch (Exception exception) { Check(false, "RT first mounted rider order threw " + exception); }
             try { Round7RestrictedProposal(); } catch (Exception exception) { Check(false, "PR-1 round 7 restricted proposal threw " + exception); }
             try { Round7TieBreak(); } catch (Exception exception) { Check(false, "PR-1 round 7 tie-break threw " + exception); }
             try { Round7InvalidationParity(); } catch (Exception exception) { Check(false, "PR-1 round 7 invalidation parity threw " + exception); }

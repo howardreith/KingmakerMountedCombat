@@ -76,16 +76,18 @@ namespace KingmakerMountedCombat.Domain
             explicitMountOrder ? (mountMayStrike ? MountedEarlyStriker.Mount : MountedEarlyStriker.None) :
             riderMayStrike ? MountedEarlyStriker.Rider : MountedEarlyStriker.None;
 
-        // Real-time dispatch of the selected striker's order while no actor is strike-ready: only when the planned strike is
-        // not admissible where the pair stands and movement is lawful. The order then waits in its native slot exactly as an
-        // unmounted UnitAttack does; native ShouldStartCommand alone decides the start (initiative, cooldown, hands).
+        // The first rider order can occupy its native slot while the rider cools down, even in reach.
+        // After an attack dispatched, leave an in-range slot free for the next ready member of the pair.
+        // Outside strike range, a waiting attack can drive its legal pre-start approach.
         public static bool DispatchBeforeStrikeReadiness(
             bool realTime,
             bool strikerSelected,
             bool movementForbidden,
             bool plannedStrikeAdmissibleNow,
             bool riderStandardReady,
-            bool mountStandardReady) =>
-            realTime && strikerSelected && !movementForbidden && !plannedStrikeAdmissibleNow && !riderStandardReady && !mountStandardReady;
+            bool mountReadyToDispatch,
+            bool firstRiderOrder = false) =>
+            realTime && strikerSelected && !movementForbidden && !riderStandardReady && !mountReadyToDispatch &&
+            (!plannedStrikeAdmissibleNow || firstRiderOrder);
     }
 }
