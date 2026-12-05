@@ -12766,7 +12766,8 @@ try {
             $playerActionSource.Contains('GetNativeDismountAvailability(caster, true)') -and
             $playerActionSource.Contains('context.NativeMoveActionShellAdmitted = nativeMoveActionShellAdmitted;')) `
             'native Mount/Dismount delivery can re-reject the exact Move resource already admitted by Kingmaker'
-        Assert-Test ($attackSource.Contains('delegatedMove = new UnitMoveTo(targetSnapshot, delegatedMoveApproachRadius)') -and
+        # PR-1 (alpha.7) builds the delegated point move in one factory: the target snapshot at the approach radius, NeedLoS from the policy.
+        Assert-Test ($attackSource.Contains('return new UnitMoveTo(targetSnapshot, radius)') -and
             $attackSource.Contains('NeedLoS = MountedCombatSpatialPolicy.DelegatedPointMoveRequiresLineOfSight') -and
             $attackSource.Contains('NeedLoS = true;') -and
             $spatialSource.Contains('public const bool DelegatedPointMoveRequiresLineOfSight = false;') -and
