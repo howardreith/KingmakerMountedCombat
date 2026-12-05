@@ -27,8 +27,8 @@ includes alpha.7 unchanged apart from the items below.
   Bites hit with no animation clip while every hoof played. When a Bite lands without any clip having played, the Horse
   now shows one hoof strike right after it, as a visual only. The Bite itself is unchanged: it lands when the game lands
   it, with the same weapon, attack roll, damage and action spending, and the following hoof strikes play as before. A Bite
-  whose own animation plays, or that is interrupted before it lands, shows no hoof. The visual hoof never delays or
-  cancels the Horse's next animation; the next real strike replaces it at once.
+  whose own animation plays, or that is interrupted before it lands, shows no hoof. The visual hoof cancels none of the
+  Horse's animations, and the Horse's next real strike replaces it at once instead of waiting for it.
 - **Diagnostics.** Each Horse strike line in the log now also records the Bite's windup (which clip played and at what
   weight before the hit) and the animation's authored clips; a `Horse Bite presentation` line records each silent Bite
   and whether the hoof was shown.
@@ -43,7 +43,8 @@ includes alpha.7 unchanged apart from the items below.
 - In turn-based combat, turning on the Horse's own AI while mounted still dismounts the rider, as in alpha.7. A Horse AI
   setting you change by hand while mounted is turned back off in real time.
 - The hoof shown for a silent Bite is always the first hoof clip, and it appears just after the Bite lands rather than
-  before it. In a Bite-and-hooves routine it can be cut short by the routine's next real hoof.
+  before it. In a Bite-and-hooves routine it can be cut short by the routine's next real hoof. While it plays (under a
+  second), the Horse skips idle flourishes such as a dodge animation; the dodge itself and any attack still happen.
 - Everything listed as open for 0.2.16-alpha.7 still applies, including turn-based rows N02 and N03.
 
 ## Owner playtest checklist

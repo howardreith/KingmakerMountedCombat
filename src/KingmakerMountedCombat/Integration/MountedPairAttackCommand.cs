@@ -1358,6 +1358,8 @@ namespace KingmakerMountedCombat.Integration
         private readonly HorseBiteObservation<UnitAnimationActionHandle> horseBiteObservation = new HorseBiteObservation<UnitAnimationActionHandle>();
         // The visual-only Hoof shown after a silent exact Bite's native act (HorseBiteHoofPresentation).
         private readonly HorseBiteHoofPresentation horseBiteHoof = new HorseBiteHoofPresentation();
+        // The presentation Hoof's own handle: the windup sampler never counts it as another handle playing the routine's next hoof.
+        private UnitAnimationActionHandle horseHoofPresentationHandle;
         internal int HorseBiteHoofPresentationCount => horseBiteHoof.PresentedCount;
 
         private bool IsExactKmcHorseCommand => action == MountedCombatActionKind.MountPrimaryNatural && actionActor == mount && mount != null &&
@@ -1699,7 +1701,8 @@ namespace KingmakerMountedCombat.Integration
                     foreach (var animation in graph)
                     {
                         var other = animation?.Handle;
-                        if (other == null || ReferenceEquals(other, handle) || !ReferenceEquals(other.Action, handle.Action) ||
+                        if (other == null || ReferenceEquals(other, handle) || ReferenceEquals(other, horseHoofPresentationHandle) ||
+                            !ReferenceEquals(other.Action, handle.Action) ||
                             animation.GetWeight() <= 0f || animation.GetActiveClip() == null) continue;
                         otherPlaying = true;
                         break;
@@ -1757,6 +1760,7 @@ namespace KingmakerMountedCombat.Integration
             if (!InterruptsAtOnce(action)) return "the Hoof action would not yield to native actions";
             hoof.SpecialAttackCount = 0;
             hoof.SpeedScale = speedScale;
+            horseHoofPresentationHandle = hoof;
             manager.Execute(hoof);
             return hoof.IsStarted && hoof.ActiveAnimation != null ? null : "the Hoof clip did not start (its handle is left to native)";
         }

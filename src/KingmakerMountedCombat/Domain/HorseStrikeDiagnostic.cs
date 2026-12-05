@@ -190,7 +190,8 @@ namespace KingmakerMountedCombat.Domain
             if (!facts.ExactBite) return;
             if (!facts.ActedWithoutClip || !facts.WindupShowedNoPlayback)
             {
-                Record(strikeIndex, HorseBiteHoofOutcome.NativePlayback, facts.ActedWithoutClip ? "playback observed in windup" : "clip at act");
+                Record(strikeIndex, HorseBiteHoofOutcome.NativePlayback, facts.ActedWithoutClip ? "playback observed in windup" :
+                    "not a silent act (a clip at the act, or the handle was not the command's started, acted animation)");
                 return;
             }
             Record(strikeIndex, HorseBiteHoofOutcome.None, null);

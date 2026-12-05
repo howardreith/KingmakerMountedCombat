@@ -3582,9 +3582,8 @@ namespace Harness
                     Check(sameNative && HoofHarness.Starts.Count == 1 && HoofHarness.Starts[0] == "1@1.25" && horse.HorseBiteHoofPresentationCount == 1,
                         "PR #73 silent-Bite Hoof (routine): one Hoof after the Bite's rule and before the hoof's; the routine and its following hoof are native");
                 else if (kase == "routine: silent Bite, interrupted after Bite act")
-                    Check(sameNative && HoofHarness.Starts.Count <= 1 && (HoofHarness.Starts.Count == 0 || HoofHarness.Starts[0] == "1@1.25") &&
-                        horse.HorseBiteHoofPresentationCount == HoofHarness.Starts.Count,
-                        "PR #73 silent-Bite Hoof (routine interrupted after the Bite's act): at most one Hoof, after the Bite's rule; the native routine is unchanged");
+                    Check(sameNative && HoofHarness.Starts.Count == 1 && HoofHarness.Starts[0] == "1@1.25" && horse.HorseBiteHoofPresentationCount == 1,
+                        "PR #73 silent-Bite Hoof (routine interrupted after the Bite's act): one Hoof from OnEnded after the Bite's rule; the native routine is unchanged");
                 else
                     Check(sameNative && HoofHarness.Starts.Count == 0 && horse.HorseBiteHoofPresentationCount == 0,
                         "PR #73 silent-Bite Hoof (" + kase + "): no Hoof; the native strike is unchanged");
