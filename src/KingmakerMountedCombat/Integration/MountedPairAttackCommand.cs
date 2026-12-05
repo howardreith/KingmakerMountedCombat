@@ -1639,11 +1639,13 @@ namespace KingmakerMountedCombat.Integration
         // (Domain); these two members are the command's only calls into it.
         private void PrepareHoofAfterSilentBite() => horseBiteHoof.Prepare(GetAttackIndex(), ReadSilentBiteFacts);
 
-        // Total: OnTick and OnEnded (which must always reach native termination) call it first.
+        // Total: OnTick and OnEnded (which must always reach native termination) call it first. A finished command (a second OnEnded,
+        // after an interruption inside the attack rule) discards a pending Hoof.
         private void PresentHoofAfterSilentBite()
         {
             try
             {
+                if (IsFinished) { horseBiteHoof.Discard(); return; }
                 if (horseBiteHoof.PresentAfterNativeAct(GetAttackIndex(), StartHoofPresentation))
                     TryLogInfo("Horse Bite presentation: horse=" + (mount?.UniqueId ?? "<none>") + "; " + horseBiteHoof.Describe() + ".");
             }
@@ -1732,16 +1734,22 @@ namespace KingmakerMountedCombat.Integration
             };
         }
 
-        // One Hoof handle executed on the Horse's own manager, never as this command's animation, after the command's final strike (no later
-        // native strike of the routine can overlap its act event), on a conscious Horse outside prone, stand-up and stun. Only when executing it can release or
-        // cancel nothing native: no queued action, and the current action is the released silent Bite or yields to anything (none, or
-        // DontReleaseOnInterrupt). The Hoof action itself must interrupt (not additive, not DontReleaseOnInterrupt), so the next native
-        // action on the Horse replaces it at once exactly as it would a playing native Bite. Returns null when the clip started.
+        // One Hoof handle on the Horse's own manager, never this command's animation, after the command's final strike, on a conscious
+        // Horse that can act and is not prone, standing up or stunned. Only when executing it can release or cancel nothing native: no
+        // queued action, and the current action is the released silent Bite or yields (none, or DontReleaseOnInterrupt); the Hoof action
+        // itself interrupts. The Hoof never carries an animation event (PR #73 second review): native UnitAnimationManager.OnCommandActEvent
+        // marks every active action acted, so a Hoof act event could act the Horse's next native strike early. Native starts the Hoof's
+        // authored clip; it is frozen at time 0 (its cached events all lie later, checked before the start) and faded out at once, and
+        // the handle shows an event-free copy of that clip instead. The handle is released, so a later native action never waits for it.
+        private static readonly Dictionary<int, AnimationClip> eventFreeHoofClips = new Dictionary<int, AnimationClip>();
+
         private string StartHoofPresentation(float speedScale)
         {
             var manager = mount?.View?.AnimationManager;
             if (manager == null) return "no Horse animation manager";
-            if (!mount.Descriptor.State.IsConscious || manager.IsInExclusiveState) return "the Horse is down, prone or stunned";
+            var state = mount.Descriptor.State;
+            if (!state.IsConscious || !state.CanAct || manager.IsInExclusiveState || manager.IsProne || manager.IsStunned)
+                return "the Horse is down, cannot act, or is prone or stunned";
             if (manager.SequencedActions.Count != 0) return "a native action is queued";
             var current = manager.CurrentAction;
             if (current != null && !current.IsReleased && !current.DontReleaseOnInterrupt) return "a native action is current";
@@ -1751,14 +1759,37 @@ namespace KingmakerMountedCombat.Integration
                 return "no Hoof action";
             if (action.ExecutionMode != Kingmaker.Visual.Animation.Actions.ExecutionMode.Interrupted || action.IsAdditive || action.DontReleaseOnInterrupt)
                 return "the Hoof action would not yield to native actions";
+            foreach (var authored in action.Clips)
+            {
+                if (authored == null) return "a Hoof clip is missing";
+                // Native's own event table (it moves a clip's Unity events into this cache at its first play, as native would now).
+                foreach (var entry in Kingmaker.Visual.Animation.AnimationClipEventsCache.GetEventsForClip(authored))
+                    if (!(entry.Time > 0f)) return "a Hoof clip has an event at its start";
+            }
             hoof.SpecialAttackCount = 0;
             hoof.SpeedScale = speedScale;
             manager.Execute(hoof);
-            return hoof.IsStarted && hoof.ActiveAnimation != null ? null : "the Hoof clip did not start (its handle is left to native)";
+            var started = hoof.ActiveAnimation;
+            var clip = started?.GetActiveClip();
+            if (!hoof.IsStarted || started == null || clip == null) return "the Hoof clip did not start (its handle is left to native)";
+            started.SetSpeed(0f);
+            hoof.Release(0f);
+            AnimationClip shown;
+            if (!eventFreeHoofClips.TryGetValue(clip.GetInstanceID(), out shown) || shown == null)
+            {
+                shown = UnityEngine.Object.Instantiate(clip);
+                shown.events = new AnimationEvent[0];
+                shown.name = clip.name + " (KMC Bite presentation)";
+                eventFreeHoofClips[clip.GetInstanceID()] = shown;
+            }
+            manager.AddAnimationClip(hoof, shown, action.AvatarMasks, action.UseEmptyAvatarMask, false,
+                Kingmaker.Visual.Animation.ClipDurationType.Oneshot);
+            return ReferenceEquals(hoof.ActiveAnimation?.GetActiveClip(), shown) ? null : "the event-free Hoof clip did not start";
         }
 
         // The planned special action's authored clips (native UnitAnimationActionSpecialAttack starts no clip when its selected
-        // variant is missing, and then acts 0.1 s later without playback). Read only: Clips enumerates the asset's entries.
+        // variant is missing, and then acts 0.1 s later without playback). Read only: Clips enumerates the asset's entries. unityEvents
+        // is the clip's remaining Unity event list; native moves it into AnimationClipEventsCache at the clip's first play.
         private static string DescribeHorseStrikeClips(AttackHandInfo planned)
         {
             try
@@ -1767,7 +1798,7 @@ namespace KingmakerMountedCombat.Integration
                 var action = handle?.Action as UnitAnimationActionSpecialAttack;
                 if (action == null) return "<no special action>";
                 var names = action.Clips.Select(clip => clip == null ? "<null>" :
-                    clip.name + "/" + clip.length.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "s/events=" +
+                    clip.name + "/" + clip.length.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "s/unityEvents=" +
                     (clip.events?.Length ?? 0)).ToList();
                 return "count=" + names.Count + ",specialAttackCount=" + handle.SpecialAttackCount + ",variant=" + handle.Variant +
                     ",list=" + string.Join("|", names.ToArray());

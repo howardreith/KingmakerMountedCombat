@@ -76,6 +76,11 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(started == 0 && native.PresentedCount == 0, "A Bite with playback, a clip at its act, a non-Bite or a non-final strike got a Hoof.");
             }
 
+            var discarded = new HorseBiteHoofPresentation();
+            discarded.Prepare(0, Silent);
+            discarded.Discard();
+            TestRunner.True(!discarded.PresentAfterNativeAct(1, speed => "started") && discarded.PresentedCount == 0,
+                "A Hoof discarded by a finished command was still started.");
             var refused = new HorseBiteHoofPresentation();
             refused.Prepare(0, Silent);
             TestRunner.True(refused.PresentAfterNativeAct(1, speed => "a native action is queued") && refused.PresentedCount == 0 &&

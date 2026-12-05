@@ -141,7 +141,8 @@ namespace KingmakerMountedCombat.Domain
             return "samples=" + samples + ",frameSpan=" + (lastFrame - firstFrame) + ",activeSamples=" + activeSamples +
                 ",peakClip=" + (peakClip == null ? "<none>" : clipName(peakClip)) + ",peakWeight=" +
                 peakWeight.ToString("R", CultureInfo.InvariantCulture) + ",otherHandlePlayedSameAction=" +
-                otherHandlePlayedSameAction + ",earlierHandleHadWeightedClip=" + earlierHandleHadWeightedClip + ",unreadable=" + unreadable;
+                otherHandlePlayedSameAction + ",earlierHandleHadWeightedClip=" + earlierHandleHadWeightedClip + ",unreadable=" + unreadable +
+                ",earlierHandleNotSilent=" + earlierHandleNotSilent;
         }
     }
 
@@ -228,6 +229,9 @@ namespace KingmakerMountedCombat.Domain
             }
             return true;
         }
+
+        // A pending Hoof that can no longer follow its act (the command already finished) is dropped.
+        public void Discard() => pending = false;
 
         public string Describe() =>
             "strike=" + (StrikeIndex + 1) + "; silentBite=" + Outcome + (Detail == null ? string.Empty : "; detail=" + Detail);
