@@ -538,6 +538,13 @@ namespace KingmakerMountedCombat.Domain
             catch (Exception exception) { Record(strikeIndex, HorseBiteClipOutcome.Faulted, "facts unreadable (" + exception.GetType().Name + ")"); return; }
             if (!facts.ExactBite || !facts.HandleIsCommandAnimation || !facts.Started) return;
             var action = HorseBiteClipStartPolicy.DescribeAction(facts);
+            // PR #75 review round 2: identity first, so a playing hoof special on the Bite limb is never logged as native Bite playback.
+            if (!facts.AdapterAcceptedHandle)
+            {
+                Record(strikeIndex, HorseBiteClipOutcome.Unavailable, "the handle or its action is not the exact Bite the adapter accepted" +
+                    (facts.HasActiveAnimation ? " (it is playing)" : string.Empty) + ";" + action);
+                return;
+            }
             if (facts.HasActiveAnimation) { Record(strikeIndex, HorseBiteClipOutcome.NativePlayback, action); return; }
             var refusal = HorseBiteClipStartPolicy.Refusal(facts);
             if (refusal != null) { Record(strikeIndex, HorseBiteClipOutcome.Unavailable, refusal + ";" + action); return; }

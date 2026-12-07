@@ -80,6 +80,8 @@ namespace KingmakerMountedCombat.Tests
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("foreign handle", () => { var f = Gated(); f.HandleIsCommandAnimation = false; return f; }),
                 // PR #75 review F4: a genuine Bite limb whose handle is a mismatched special the adapter rejected.
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("adapter rejected", () => { var f = Gated(); f.AdapterAcceptedHandle = false; return f; }),
+                // PR #75 review round 2: a playing hoof special on the Bite limb is reported as rejected, never as native Bite playback.
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("adapter rejected, playing", () => { var f = Gated(); f.AdapterAcceptedHandle = false; f.HasActiveAnimation = true; return f; }),
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("not started", () => { var f = Gated(); f.Started = false; return f; })
             };
             foreach (var control in controls)

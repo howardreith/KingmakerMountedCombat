@@ -879,6 +879,18 @@ Check ($rejectedHoofStarts -eq 0 -and $rejectedBiteStarts -eq 0 -and $hoofAsReco
     $rejectedBite.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
     $hoofAsRecord.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
     -not $accepted.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted')) 'PR #75 F4: on the genuine Bite limb a mismatched Hoof special, another Bite action and a Hoof record start no clip; the adapter''s exact Bite handle passes the adapter gate'
+# PR #75 review round 2: an already-playing Hoof special on the genuine Bite strike is reported as rejected by the adapter, never as
+# native Bite playback (its ActiveAnimation is a genuine native AnimationComposition object).
+$playingHoof = Started-Handle $hoof
+$composition = New-Native (GameType 'Kingmaker.Visual.Animation.AnimationComposition')
+SetField $playingHoof $baseHandleType '<ActiveAnimation>k__BackingField' $composition
+$playing = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $playingHoof, $playingHoof, $adapterBiteHandle, $bite, $manager)))
+$playingAccepted = Started-Handle $bite
+SetField $playingAccepted $baseHandleType '<ActiveAnimation>k__BackingField' $composition
+$nativeBite = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $playingAccepted, $playingAccepted, $playingAccepted, $bite, $manager)))
+Write-Host ('  round 2: playing hoof ' + $playing.Describe(0) + ' | playing adapter Bite ' + $nativeBite.Describe(0))
+Check ($script:clipStarts -eq 0 -and $playing.Outcome.ToString() -ceq 'Unavailable' -and $playing.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted (it is playing)') -and
+    $nativeBite.Outcome.ToString() -ceq 'NativePlayback') 'PR #75 round 2: a playing Hoof special on the genuine Bite strike is logged as adapter-rejected, not native Bite playback; the adapter''s playing Bite is NativePlayback'
 $startBiteIl = $command.GetMethod('StartBiteClip', $any)
 Check ((Calls $command 'StartBiteClip' ($command.GetMethod('IsAdapterAcceptedBite', $any)) -Count) -eq 1 -and (Calls $command 'ReadBiteClipFacts' ($command.GetMethod('IsAdapterAcceptedBite', $any)))) 'PR #75 F4: the clip start re-checks the adapter''s exact handle and action at the start'
 Write-Host ('Mounted alpha 2 bite contract PASS=' + $script:passed + ' FAIL=0 nativeProof=false')
