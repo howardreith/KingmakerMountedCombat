@@ -916,7 +916,7 @@ try{
     }
     $combinedStatePath=New-KmcRunTransactionState -Lock $lock -Mode $(if($isSaveBacked){'save-backed-v3-suite'}else{'no-save-v1'}) `
         -LiveModsRoot $liveMods -SaveRoot $saveRoot -StateRoot $runtimeState -ModsBefore $beforeMods -SavesBefore $beforeSaves `
-        @suiteBinding
+        -StartupSmoke:($Scenario -ceq 'mod-load-smoke' -and -not $BaseGameOnly) @suiteBinding
     if($isSaveBacked){
         [void](Assert-KmcRuntimeLockOwner $lock)
         Assert-KmcNoGameProcesses
@@ -1647,6 +1647,10 @@ finally{
             $workingRestored=[bool]$restoration.workingRestored
             $saveWriteAllowlistPassed=[bool]$restoration.saveWriteAllowlistPassed
             $restoredSaveInventoryDigest=[string]$restoration.restoredSaveInventoryDigest
+            if ($null -ne $restoration.startupSmokeRewrite) {
+                Write-KmcJsonAtomic (Join-Path $evidenceRoot 'startup-smoke-quarantined-write.json') $restoration.startupSmokeRewrite
+                Write-Host ('Startup smoke preserved the ZFavoredClass blueprint listing at ' + $restoration.startupSmokeRewrite.quarantinedFile)
+            }
             foreach($restorationError in @($restoration.errors)){$errors.Add([string]$restorationError)}
             if($isSaveBacked){
                 try{

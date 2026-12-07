@@ -63,6 +63,12 @@ select a broad campaign for an ordinary checkpoint.
 .\scripts\Test-Tiers.ps1 -Plan -Tier Candidate -Focused chunk7\Test-Chunk7PersistenceEvidence.ps1
 ```
 
+Candidate's installation-continuity and artifact-manifest contract cases create
+their own disposable inputs. Release ZIP admission still validates the actual
+candidate package. To replay the two installation cases against the original
+Phase 3F fallback, pass its ZIP to `Test-Harness.ps1 -HistoricalFallbackPackage`.
+That mode requires the recorded ZIP hash and the registered production file hashes.
+
 Candidate contains Fast; never run both for unchanged inputs. Full forwards the
 assembly target, configuration and build choice through Test.ps1. Unsupported
 combinations are refused before expensive work. Selected scripts are deduplicated
@@ -160,10 +166,14 @@ the pre-run snapshot until verified restoration there is a no-deployment window:
 human game session, no second executor, and no other project installing into those
 paths. Other projects may keep editing and building elsewhere.
 
-An unexpected write that reaches the staged tree during a run is preserved
-byte-exact in that run's quarantine, the live tree is returned to its pre-run
-snapshot so the human installation stays coherent, and the run is reported as
-**not restored and not passed**, naming the quarantine so any newer deployment can
-be re-applied. The only runtime write accepted as expected is UMM's assembly cache
-`<name>.dll.<digits>.cache` that is a byte copy of a `<name>.dll` staged by the run,
-established from three real runs.
+Restore preserves unexpected staged writes byte-for-byte in the run's quarantine
+and returns the live tree to its pre-run snapshot. UMM may produce a
+`<name>.dll.<digits>.cache` when its bytes match a DLL staged by the run.
+
+During the no-save `mod-load-smoke` using the live Mods clone plus the candidate,
+ZFavoredClass may rewrite its existing `ZFavoredClass/loaded_blueprints.txt`.
+The launcher may accept this single changed file once it verifies the quarantined
+bytes, the restored original, and the pre-run Mods and save digests. The transaction
+records the rewrite and its quarantine location. The game-side smoke must also
+pass. Any other unexpected write fails restoration and the launcher reports the
+quarantine location so the owner can recover the changed files.

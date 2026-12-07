@@ -1,7 +1,11 @@
 [CmdletBinding()]
 # PR-5 review R4-F1: -Only runs exactly one named case (invocation-scoped; see scripts/HarnessDispatch.ps1). Without it every case runs.
 # PR-5 review R5-F2: -Configuration selects the product the compiled checks read (Release by default, as standalone use expects).
-param([string]$Only, [ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+param(
+    [string]$Only,
+    [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
+    [ValidateNotNullOrEmpty()][string]$HistoricalFallbackPackage
+)
 
 # PR-5 review R5-F3: a supplied but empty -Only is refused at the script boundary, before any setup or case.
 if ($PSBoundParameters.ContainsKey('Only') -and [string]::IsNullOrEmpty($Only)) {
@@ -14,6 +18,18 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime\RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'HarnessDispatch.ps1')
 Initialize-HarnessSelection $Only -Supplied:($PSBoundParameters.ContainsKey('Only'))
+
+# Explicit archival replay reads only the operator-supplied ZIP. An ordinary run never searches for it.
+function Assert-TestHistoricalFallbackPackage([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or
+        (Get-KmcSha256 $Path) -cne '9451787c08d39ec2164d75f1c36fb4d54245e4228ff12855950fc26798be6698') {
+        throw 'Historical fallback package is missing or differs from the exact Phase 3F ZIP SHA-256.'
+    }
+}
+if ($PSBoundParameters.ContainsKey('HistoricalFallbackPackage')) {
+    Assert-TestHistoricalFallbackPackage $HistoricalFallbackPackage
+    $HistoricalFallbackPackage = (Get-Item -LiteralPath $HistoricalFallbackPackage).FullName
+}
 
 $repoRoot = Get-KmcRepositoryRoot
 $currentProductVersion = [string]((Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'version.json') | ConvertFrom-Json).productVersion)
@@ -54,6 +70,38 @@ function Assert-TestThrows([scriptblock]$Body, [string]$Message) {
     $threw = $false
     try { & $Body | Out-Null } catch { $threw = $true }
     if (-not $threw) { throw $Message }
+}
+
+# Only the two transaction cases shadow the historic pin lookup, in their own scopes.
+# The production validator still inspects names, tree shape and SHA-256 of every file.
+function Get-TestStartingInstallationPins([string]$InfoSha256) {
+    if ($InfoSha256 -cne 'e13533ad03d6b638096a7310c05fd26685bdecd3fbedd5daeac91d28f53c221a') {
+        throw 'Unregistered fixture Info.json.'
+    }
+    return @{
+        'Info.json' = 'e13533ad03d6b638096a7310c05fd26685bdecd3fbedd5daeac91d28f53c221a'
+        'KingmakerMountedCombat.dll' = '0fa0992478cd499a8d941d0d7d80b8692b8f11166ffa44dc12907eca7f566aa9'
+        'KingmakerMountedCombat.dll.65229.cache' = '0fa0992478cd499a8d941d0d7d80b8692b8f11166ffa44dc12907eca7f566aa9'
+    }
+}
+
+function New-TestStartingInstallation([string]$ModsRoot, [string]$ArchivePath) {
+    $root = Join-Path $ModsRoot 'KingmakerMountedCombat'
+    $dll = Join-Path $root 'KingmakerMountedCombat.dll'
+    if ($ArchivePath) {
+        # Hash the private copy that is actually expanded, even if the supplied path changed since preflight.
+        New-Item -ItemType Directory -Path $ModsRoot -Force | Out-Null
+        $copy = Join-Path (Split-Path -Parent $ModsRoot) 'historical-fallback.zip'
+        Copy-Item -LiteralPath $ArchivePath -Destination $copy
+        Assert-TestHistoricalFallbackPackage $copy
+        Expand-Archive -LiteralPath $copy -DestinationPath $ModsRoot
+    } else {
+        New-Item -ItemType Directory -Path $root -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $root 'Info.json'), '{"Id":"KingmakerMountedCombat","Version":"0.0.0-harness"}')
+        [IO.File]::WriteAllText($dll, 'fixture incumbent DLL bytes')
+    }
+    Copy-Item -LiteralPath $dll -Destination ($dll + '.65229.cache')
+    return $root
 }
 
 Invoke-HarnessTest 'runtime scenario orchestrator parses before any transaction' {
@@ -2068,10 +2116,10 @@ try {
         $observerPackage = Join-Path $testRoot 'observer.zip'
         Compress-Archive -LiteralPath $observerSource -DestinationPath $observerPackage
         $observerLive = Join-Path $testRoot 'observer-game\Mods'
-        New-Item -ItemType Directory -Path $observerLive -Force | Out-Null
-        $fallbackPackage = Join-Path (Get-KmcLabRoot) 'artifacts\KingmakerMountedCombat-0.1.0-phase3e-fallback.1-separate-turn-fallback-manual-review-diagnostic.zip'
-        Expand-Archive -LiteralPath $fallbackPackage -DestinationPath $observerLive
-        Copy-Item -LiteralPath (Join-Path $observerLive 'KingmakerMountedCombat\KingmakerMountedCombat.dll') -Destination (Join-Path $observerLive 'KingmakerMountedCombat\KingmakerMountedCombat.dll.65229.cache')
+        [void](New-TestStartingInstallation $observerLive $HistoricalFallbackPackage)
+        if (-not $HistoricalFallbackPackage) {
+            Set-Alias -Name Get-KmcStartingInstallationPins -Value Get-TestStartingInstallationPins -Scope Local
+        }
         New-Item -ItemType Directory -Path (Join-Path $observerLive 'ForeignMod') | Out-Null
         [IO.File]::WriteAllText((Join-Path $observerLive 'ForeignMod\payload.txt'), 'foreign stays')
         $observerOriginal = Get-KmcDirectoryManifest $observerLive
@@ -2133,14 +2181,20 @@ try {
         Assert-Test ($transactionCommonSource.Contains('if ($workingFile.LastWriteTimeUtc.Ticks -ne [long]$state.workingLastWriteTimeUtcTicks)')) 'unchanged Working restoration still rewrites an already exact timestamp'
     }
 
-    Invoke-HarnessTest 'exact Phase 3F fallback and UMM cache restore after transactional replacement' {
+    Invoke-HarnessTest 'pinned starting installation and UMM cache restore after transactional replacement' {
         $installedLive = Join-Path $testRoot 'installed-fallback-game\Mods'
-        New-Item -ItemType Directory -Path $installedLive -Force | Out-Null
-        $fallbackPackage = Join-Path (Get-KmcLabRoot) 'artifacts\KingmakerMountedCombat-0.1.0-phase3e-fallback.1-separate-turn-fallback-manual-review-diagnostic.zip'
-        Assert-Test ((Get-KmcSha256 $fallbackPackage) -ceq '9451787c08d39ec2164d75f1c36fb4d54245e4228ff12855950fc26798be6698') 'frozen fallback package changed'
-        Expand-Archive -LiteralPath $fallbackPackage -DestinationPath $installedLive
-        $installedRoot = Join-Path $installedLive 'KingmakerMountedCombat'
-        Copy-Item -LiteralPath (Join-Path $installedRoot 'KingmakerMountedCombat.dll') -Destination (Join-Path $installedRoot 'KingmakerMountedCombat.dll.65229.cache')
+        Assert-TestThrows { Assert-TestHistoricalFallbackPackage $package } 'a different valid ZIP was admitted as the historic fallback'
+        $installedRoot = New-TestStartingInstallation $installedLive $HistoricalFallbackPackage
+        $historicInfo = 'f137e69d163967c4d5f36e3610be4b9270ac160923b029cc131d56cb32d24018'
+        $historicDll = '5bcc3bc61bb1677ea81037fdc5a8ebd740ff4d0753d5255e37fcc789e6407f2f'
+        $historic = Get-KmcStartingInstallationPins $historicInfo
+        Assert-Test ($historic.Count -eq 3 -and $historic['Info.json'] -ceq $historicInfo -and
+            $historic['KingmakerMountedCombat.dll'] -ceq $historicDll -and
+            $historic['KingmakerMountedCombat.dll.65229.cache'] -ceq $historicDll) 'production Phase 3F fallback pins changed'
+        if (-not $HistoricalFallbackPackage) {
+            Assert-TestThrows { Assert-KmcPhase3fStartingInstallation $installedRoot } 'production admission accepted synthetic bytes'
+            Set-Alias -Name Get-KmcStartingInstallationPins -Value Get-TestStartingInstallationPins -Scope Local
+        }
         New-Item -ItemType Directory -Path (Join-Path $installedLive 'UnrelatedMod') | Out-Null
         [IO.File]::WriteAllText((Join-Path $installedLive 'UnrelatedMod\settings.xml'), 'foreign settings stay byte-exact')
         $installedBefore = Get-KmcDirectoryManifest $installedLive
@@ -2158,10 +2212,15 @@ try {
             Close-KmcRuntimeLock $lock
         }
         Assert-Test ((Get-KmcDirectoryManifest $installedLive).digest -ceq $installedBefore.digest) 'starting installation/cache/foreign settings were not restored exactly'
-        [IO.File]::AppendAllText((Join-Path $installedRoot 'Info.json'), 'changed')
-        $rejected = $false
-        try { [void](Assert-KmcPhase3fStartingInstallation -KmcRoot $installedRoot) } catch { $rejected = $true }
-        Assert-Test $rejected 'modified incumbent was accepted as the exact fallback'
+        foreach ($leaf in @('Info.json','KingmakerMountedCombat.dll','KingmakerMountedCombat.dll.65229.cache')) {
+            $path = Join-Path $installedRoot $leaf
+            $bytes = [IO.File]::ReadAllBytes($path)
+            try {
+                [IO.File]::AppendAllText($path, 'changed')
+                Assert-TestThrows { Assert-KmcPhase3fStartingInstallation $installedRoot } "modified incumbent $leaf was accepted"
+            }
+            finally { [IO.File]::WriteAllBytes($path, $bytes) }
+        }
     }
 
     Invoke-HarnessTest 'case-insensitive existing KMC collision is rejected before live mutation' {
@@ -2260,6 +2319,10 @@ try {
             Assert-Test ([int]$restoredState.schemaVersion -eq 2 -and [string]$restoredState.phase -ceq 'restored') 'schema-2 restoration did not remain historical and durably restored'
         }
         finally { Close-KmcRuntimeLock $lock }
+    }
+
+    Invoke-HarnessTest 'Startup smoke audits only a proven ZFavoredClass rewrite' {
+        & (Join-Path $PSScriptRoot 'Test-StartupSmokeRewrite.ps1') -PackagePath $package
     }
 
     Invoke-HarnessTest 'owned runtime additions are quarantined before exact restore' {
