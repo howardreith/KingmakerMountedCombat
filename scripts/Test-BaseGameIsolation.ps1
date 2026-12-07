@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'runtime/PersistenceProfileProtection.ps1')
+. (Join-Path $PSScriptRoot 'QualificationPackaging.ps1')
 $testRoot=Assert-KmcChildPath (Join-Path (Get-KmcRepositoryRoot) ('obj/base-game-isolation-tests/'+[Guid]::NewGuid().ToString('N'))) (Join-Path (Get-KmcRepositoryRoot) 'obj') 'base-game isolation tests'
 [void][IO.Directory]::CreateDirectory($testRoot)
 $passed=0;$failed=0
@@ -183,7 +184,7 @@ foreach($dir in @($stage,$backups,$state)){[void][IO.Directory]::CreateDirectory
 $packageSource=Join-Path $f.home 'package-source/KingmakerMountedCombat';[void][IO.Directory]::CreateDirectory($packageSource)
 [IO.File]::WriteAllText((Join-Path $packageSource 'Info.json'),'{"Id":"KingmakerMountedCombat"}')
 [IO.File]::WriteAllText((Join-Path $packageSource 'KingmakerMountedCombat.dll'),'original test-only product')
-$package=Join-Path $f.home 'package.zip';Compress-Archive -LiteralPath $packageSource -DestinationPath $package
+$package=Join-Path $f.home 'package.zip';New-KmcModFolderArchive -SourceFolder $packageSource -DestinationPath $package
 $before=Get-KmcDirectoryManifest $f.mods
 $preview=Join-Path $stage 'preview';[void][IO.Directory]::CreateDirectory($preview)
 $previewClone=Join-Path $preview 'Mods-live-clone';[void](Copy-KmcDirectoryTreeExact $f.mods $previewClone)
@@ -333,10 +334,10 @@ Reject 'co-staged authority cannot be used outside base-only mode' {Assert-KmcNa
 $observerSource=Join-Path $f.home 'observer-source/KmcRemovalObserver';[void][IO.Directory]::CreateDirectory($observerSource)
 [IO.File]::WriteAllText((Join-Path $observerSource 'Info.json'),'{"Id":"KmcRemovalObserver"}')
 [IO.File]::WriteAllText((Join-Path $observerSource 'KmcRemovalObserver.dll'),'test-only observer')
-$observerPackage=Join-Path $f.home 'observer.zip';Compress-Archive -LiteralPath $observerSource -DestinationPath $observerPackage
+$observerPackage=Join-Path $f.home 'observer.zip';New-KmcModFolderArchive -SourceFolder $observerSource -DestinationPath $observerPackage
 $foreignObserverSource=Join-Path $f.home 'observer-foreign/KmcRemovalObserver';[void](Copy-KmcDirectoryTreeExact $observerSource $foreignObserverSource)
 [IO.File]::WriteAllText((Join-Path $foreignObserverSource 'Extra.dll'),'foreign')
-$foreignObserverPackage=Join-Path $f.home 'observer-foreign.zip';Compress-Archive -LiteralPath $foreignObserverSource -DestinationPath $foreignObserverPackage
+$foreignObserverPackage=Join-Path $f.home 'observer-foreign.zip';New-KmcModFolderArchive -SourceFolder $foreignObserverSource -DestinationPath $foreignObserverPackage
 $lock=Open-KmcRuntimeLock $state 'co-staged-refusals'
 try{
     Reject 'base-only KMC mode refuses a second observer package' {Enter-KmcModsTransaction -Lock $lock -LiveModsRoot $f.mods -PackagePath $package -StateRoot $state -BackupRoot $backups -StagingRoot $stage -StagingMode base-game-only-kmc -BaseGameDependencies $receipt -ObserverPackagePath $observerPackage|Out-Null}

@@ -1,3 +1,39 @@
+# Writes one mod folder as a UMM package: a single top folder holding the folder's files, each member named
+# '<folder>/<file>' with the ZIP specification's '/' separator. Windows PowerShell 5.1's Compress-Archive names
+# members with '\', which extractors outside Windows keep as part of the file name: the 0.2.16-alpha.9 ZIPs
+# extracted with Python on Linux to one file named 'KingmakerMountedCombat\Info.json' beside the DLL, with no
+# mod folder. Members are written in ordinal name order with each file's own timestamp.
+function New-KmcModFolderArchive {
+    param([Parameter(Mandatory = $true)][string]$SourceFolder, [Parameter(Mandatory = $true)][string]$DestinationPath)
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $source = [IO.Path]::GetFullPath($SourceFolder).TrimEnd([char[]]@([char]92, [char]47))
+    $folder = [IO.Path]::GetFileName($source)
+    if ([string]::IsNullOrEmpty($folder) -or -not (Test-Path -LiteralPath $source -PathType Container)) { throw "Package source folder is missing: $SourceFolder" }
+    $items = @(Get-ChildItem -LiteralPath $source -Force)
+    if ($items.Count -eq 0 -or @($items | Where-Object { $_.PSIsContainer }).Count -ne 0) { throw 'A package source folder must hold files and no subfolders.' }
+    $names = [string[]]@($items | ForEach-Object { $_.Name })
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $destination = [IO.Path]::GetFullPath($DestinationPath)
+    if (Test-Path -LiteralPath $destination) { throw "Package destination already exists: $destination" }
+    $stream = New-Object IO.FileStream($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $zip = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create, $true)
+        try {
+            foreach ($name in $names) {
+                $file = Get-Item -LiteralPath (Join-Path $source $name) -Force
+                $entry = $zip.CreateEntry($folder + '/' + $name, [IO.Compression.CompressionLevel]::Optimal)
+                $entry.LastWriteTime = [DateTimeOffset]$file.LastWriteTime
+                $fileStream = [IO.File]::OpenRead($file.FullName)
+                try { $entryStream = $entry.Open(); try { $fileStream.CopyTo($entryStream) } finally { $entryStream.Dispose() } }
+                finally { $fileStream.Dispose() }
+            }
+        }
+        finally { $zip.Dispose() }
+    }
+    finally { $stream.Dispose() }
+}
+
 # One synchronous clean-source build for the requested qualification package(s).
 # There is no receipt, skip-build mode or loose-DLL entry point.
 function Invoke-KmcQualificationPackaging {
@@ -92,7 +128,8 @@ function Invoke-KmcQualificationPackaging {
         New-Item -ItemType Directory -Path $artifactsRoot -Force | Out-Null
         Copy-Item -LiteralPath $job.info -Destination (Join-Path $job.stageRoot 'Info.json')
         Copy-Item -LiteralPath $job.dll -Destination (Join-Path $job.stageRoot ($job.name+'.dll'))
-        Compress-Archive -LiteralPath $job.stageRoot -DestinationPath $job.packagePath -CompressionLevel Optimal -Force
+        if (Test-Path -LiteralPath $job.packagePath) { Remove-Item -LiteralPath $job.packagePath -Force }
+        New-KmcModFolderArchive -SourceFolder $job.stageRoot -DestinationPath $job.packagePath
         $validated = & (Join-Path $PSScriptRoot $job.validator) -PackagePath $job.packagePath -PassThru
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $job.dll).Hash.ToLowerInvariant() -cne $job.buildDllSha256 -or
             $job.buildDllSha256 -cne [string]$validated.dllSha256) { throw 'Packaged DLL differs from this clean build output.' }

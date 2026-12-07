@@ -1,3 +1,10 @@
+# Stable release 0.2.16 (2026-12-07, owner authorization)
+
+Read CURRENT.md's first section. The owner accepted 0.2.16-alpha.9 in playtest. Stable 0.2.16 adds the ZIP layout fix and
+player docs (Pro review). Release commit `bfc33a1b` was packaged (ZIP `61d477f1…`), qualified (Candidate, ZIP validation,
+startup smoke: all PASS), tagged `v0.2.16` and marked Latest. Open observations: the real-time Horse post-move wait, the
+unreproduced extra turn and X05.
+
 # Alpha prerelease 0.2.16-alpha.9 (2026-12-07, owner authorization)
 
 Read CURRENT.md's first section. PR #75 (alpha.8 playtest repairs) merged as `168bd257`; release commit `94eddd80` packaged

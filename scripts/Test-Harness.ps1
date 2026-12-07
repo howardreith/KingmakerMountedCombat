@@ -17,6 +17,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime\RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'HarnessDispatch.ps1')
+. (Join-Path $PSScriptRoot 'QualificationPackaging.ps1')
 Initialize-HarnessSelection $Only -Supplied:($PSBoundParameters.ContainsKey('Only'))
 
 # Explicit archival replay reads only the operator-supplied ZIP. An ordinary run never searches for it.
@@ -2068,7 +2069,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $packageSource 'Info.json'), '{}')
     [IO.File]::WriteAllText((Join-Path $packageSource 'KingmakerMountedCombat.dll'), 'fixture')
     $package = Join-Path $testRoot 'fixture.zip'
-    Compress-Archive -LiteralPath $packageSource -DestinationPath $package
+    New-KmcModFolderArchive -SourceFolder $packageSource -DestinationPath $package
 
     $live = Join-Path $testRoot 'game\Mods'
     New-Item -ItemType Directory -Path (Join-Path $live 'ExistingMod') -Force | Out-Null
@@ -2114,7 +2115,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $observerSource 'Info.json'), '{}')
         [IO.File]::WriteAllText((Join-Path $observerSource 'KmcRemovalObserver.dll'), 'observer')
         $observerPackage = Join-Path $testRoot 'observer.zip'
-        Compress-Archive -LiteralPath $observerSource -DestinationPath $observerPackage
+        New-KmcModFolderArchive -SourceFolder $observerSource -DestinationPath $observerPackage
         $observerLive = Join-Path $testRoot 'observer-game\Mods'
         [void](New-TestStartingInstallation $observerLive $HistoricalFallbackPackage)
         if (-not $HistoricalFallbackPackage) {
@@ -5374,9 +5375,56 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $validPackageSource 'Info.json')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $validPackageSource 'KingmakerMountedCombat.dll')
     $validPackage = Join-Path $testRoot 'valid-package.zip'
-    Compress-Archive -LiteralPath $validPackageSource -DestinationPath $validPackage
+    New-KmcModFolderArchive -SourceFolder $validPackageSource -DestinationPath $validPackage
     Invoke-HarnessTest 'package validator accepts exact owned payload' {
         & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $validPackage
+    }
+    # Pro review before stable 0.2.16: the 0.2.16-alpha.9 ZIPs named their members with '\', so Python on Linux
+    # extracted one file named 'KingmakerMountedCombat\Info.json' beside the DLL and no mod folder.
+    Invoke-HarnessTest 'package writer separates folders with / so any extractor yields the mod folder' {
+        $names = @()
+        $zip = [IO.Compression.ZipFile]::OpenRead($validPackage)
+        try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
+        Assert-Test ((@($names) -join '|') -ceq 'KingmakerMountedCombat/Info.json|KingmakerMountedCombat/KingmakerMountedCombat.dll') ('package members are not the exact forward-slash pair: ' + ($names -join ', '))
+        # An extractor that splits only on '/' (Python's zipfile, Info-ZIP on POSIX) must produce one KingmakerMountedCombat
+        # folder holding Info.json and its sibling DLL.
+        $folders = @{}
+        foreach ($name in $names) {
+            $parts = @($name.Split([char]'/'))
+            Assert-Test ($parts.Count -eq 2 -and $parts[0].Length -gt 0 -and $parts[1].Length -gt 0 -and $parts[1].IndexOf([char]92) -lt 0) ('member does not extract as folder/file: ' + $name)
+            if (-not $folders.ContainsKey($parts[0])) { $folders[$parts[0]] = @() }
+            $folders[$parts[0]] += $parts[1]
+        }
+        Assert-Test ($folders.Count -eq 1 -and $folders.ContainsKey('KingmakerMountedCombat') -and
+            ((@($folders['KingmakerMountedCombat'] | Sort-Object) -join '|') -ceq 'Info.json|KingmakerMountedCombat.dll')) 'separator-only extraction did not yield KingmakerMountedCombat/Info.json and its sibling DLL'
+        # The platform extractor agrees and writes nothing else.
+        $extractRoot = Join-Path $testRoot 'valid-package-extracted'
+        [IO.Compression.ZipFile]::ExtractToDirectory($validPackage, $extractRoot)
+        $extracted = @(Get-ChildItem -LiteralPath $extractRoot -Recurse -Force | ForEach-Object { $_.FullName.Substring($extractRoot.Length + 1) } | Sort-Object)
+        Assert-Test (($extracted -join '|') -ceq ('KingmakerMountedCombat|' + (Join-Path 'KingmakerMountedCombat' 'Info.json') + '|' + (Join-Path 'KingmakerMountedCombat' 'KingmakerMountedCombat.dll'))) ('extraction produced: ' + ($extracted -join ', '))
+        Assert-Test ((Get-KmcSha256 (Join-Path $extractRoot 'KingmakerMountedCombat\KingmakerMountedCombat.dll')) -ceq (Get-KmcSha256 (Join-Path $validPackageSource 'KingmakerMountedCombat.dll'))) 'extracted DLL differs from its source'
+    }
+    foreach ($separatorCase in @(
+        @{validator='Validate-Package.ps1'; folder='KingmakerMountedCombat'; message="Package entry names must separate folders with '/': "},
+        @{validator='Validate-ObserverPackage.ps1'; folder='KmcRemovalObserver'; message="Observer package entry names must separate folders with '/': "}
+    )) {
+        Invoke-HarnessTest ("{0} refuses members named with a backslash separator" -f $separatorCase.validator) {
+            $backslashPackage = Join-Path $testRoot ($separatorCase.folder + '-backslash.zip')
+            $backslashArchive = [IO.Compression.ZipFile]::Open($backslashPackage, [IO.Compression.ZipArchiveMode]::Create)
+            $sep = [string][char]92
+            try {
+                foreach ($leaf in @('Info.json', ($separatorCase.folder + '.dll'))) {
+                    $entry = $backslashArchive.CreateEntry($separatorCase.folder + $sep + $leaf)
+                    $output = $entry.Open()
+                    try { $output.Write([byte[]](1,2,3), 0, 3) } finally { $output.Dispose() }
+                }
+            }
+            finally { $backslashArchive.Dispose() }
+            $rejection = $null
+            try { & (Join-Path $PSScriptRoot $separatorCase.validator) -PackagePath $backslashPackage } catch { $rejection = $_.Exception.Message }
+            $expectedRejection = $separatorCase.message + $separatorCase.folder + $sep + 'Info.json, ' + $separatorCase.folder + $sep + $separatorCase.folder + '.dll'
+            Assert-Test ($rejection -ceq $expectedRejection) ('backslash-named package was not refused for its separator: ' + $rejection)
+        }
     }
     foreach ($sizeCase in @(
         @{name='DLL';leaf='KingmakerMountedCombat.dll';limit=10MB},
@@ -5421,7 +5469,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $extraSource 'KingmakerMountedCombat.dll')
         [IO.File]::WriteAllText((Join-Path $extraSource 'foreign.dll'), 'not allowed')
         $extraPackage = Join-Path $testRoot 'extra-package.zip'
-        Compress-Archive -LiteralPath $extraSource -DestinationPath $extraPackage
+        New-KmcModFolderArchive -SourceFolder $extraSource -DestinationPath $extraPackage
         $threw=$false
         try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $extraPackage } catch { $threw=$true }
         Assert-Test $threw 'extra package payload passed allowlist'
@@ -5432,7 +5480,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $badSource 'Info.json')
         [IO.File]::WriteAllText((Join-Path $badSource 'KingmakerMountedCombat.dll'), 'arbitrary bytes')
         $badPackage = Join-Path $testRoot 'bad-package.zip'
-        Compress-Archive -LiteralPath $badSource -DestinationPath $badPackage
+        New-KmcModFolderArchive -SourceFolder $badSource -DestinationPath $badPackage
         $threw=$false
         try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $badPackage 2>$null | Out-Null } catch { $threw=$true }
         Assert-Test $threw 'arbitrary DLL bytes passed validation'

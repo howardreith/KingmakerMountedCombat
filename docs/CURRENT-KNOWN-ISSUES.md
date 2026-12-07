@@ -25,6 +25,12 @@ Current material comes first; the detail and the reconciliation history follow i
 - **After release 0.2.14 (2026-11-22):** X05, the post-combat save and door lock, is recorded under
   [After release 0.2.14](#after-release-0214). 0.2.15 releases its diagnostics and accurate save messages; the cause is
   not established and the lock is not repaired.
+- **Release 0.2.16 (2026-12-07):** the Mounted Shield feat, the UMM 0.31.1 floor and the Mounted Melee Repair with its
+  alpha.8 and alpha.9 playtest fixes ([notes](RELEASE-NOTES-0.2.16.md)). The owner playtested 0.2.16-alpha.9, the same game
+  code, and accepted it. Two observations stay open without a repair: in real time a Horse that becomes ready first can
+  wait behind the rider's queued first attack for up to the rider's remaining cooldown, and an extra turn reported in the
+  alpha.8 playtest was not reproduced from its log
+  ([analysis](missions/mmr-split/alpha8-playtest-repairs.md)). X05 is unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)

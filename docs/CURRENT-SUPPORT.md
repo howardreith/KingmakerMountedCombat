@@ -9,9 +9,14 @@ Every statement below comes from current source, an accepted handoff or a releas
 dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epic's final accounting is the
 [epic closeout](KNOWN-ISSUES-REMEDIATION-EPIC-CLOSEOUT.md).
 
-## Two builds to keep apart
+## Telling builds apart
 
-| | Current release `v0.2.12` | Earlier releases (`v0.2.11` and before) |
+The current release is `v0.2.16` (2026-12-07, [notes](RELEASE-NOTES-0.2.16.md)); its package identity (ZIP and DLL
+SHA-256, MVID, commit) is on its GitHub release. Every release from 0.2.0 to 0.2.16 has assembly version 0.1.0.0, and a
+development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
+version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
+
+| | Release `v0.2.12` | Earlier releases (`v0.2.11` and before) |
 |---|---|---|
 | What | Released 2026-11-19 by owner order, from the Known Issues Remediation Epic (PRs #45 to #53, merged into main as `446985b7`). Its package identity (zip and DLL SHA-256, MVID, release-source commit, tagged merge) is on its GitHub release. [Notes](RELEASE-NOTES-0.2.12.md). | `v0.2.11`: tag at historical release merge `7a5cd2c3` on 2026-11-15, built from release-source commit `86ad9cc1`; the mounted-attack-stall repair was merged earlier at `22945394`. [Notes](RELEASE-NOTES-0.2.11.md). |
 | Version label | 0.2.12; assembly version 0.1.0.0 | 0.2.0–0.2.11; assembly version 0.1.0.0. Development builds of main between `v0.2.11` and `v0.2.12` **also said 0.2.11** but are different binaries from the `v0.2.11` package. |
@@ -26,10 +31,12 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 ### Game, loader and dependencies
 
 - **Game:** Pathfinder: Kingmaker, engine build **2.1.7b** only. `Info.json` declares `GameVersion` 2.1.7.
-- **Loader source baseline (alpha prerelease 0.2.16-alpha.2):** `Info.json` and the removal observer declare **0.31.1**. Builds now use
-  exact pinned UMM 0.31.1/Harmony12 references. The baseline build and the bound-member (static API) audit are done
-  for draft PR #62; native checks are not run ([current results](../CURRENT.md), [record](UMM-0311-BASELINE.md)). Released 0.2.15 still advertises 0.28.2; that old floor was not assessed
-  (no genuine 0.28.2 binary was available). Earlier API compatibility passed offline on genuine 0.33.0 and 0.33.2
+- **Loader floor (since 0.2.16):** `Info.json` and the removal observer declare **UMM 0.31.1** (0.2.15 and earlier
+  declared 0.28.2, a floor that was never assessed because no genuine 0.28.2 binary was available). Builds use exact
+  pinned UMM 0.31.1/Harmony12 references, and the bound-member (static API) audit is done
+  ([record](UMM-0311-BASELINE.md)). The 0.2.16 release was started in the game on the installed UMM 0.33.0 (startup
+  smoke) and the owner playtested its game code there ([notes](RELEASE-NOTES-0.2.16.md#testing)); it was not run on
+  0.31.1 itself. Earlier API compatibility passed offline on genuine 0.33.0 and 0.33.2
   binaries; 0.33.0 and 0.33.2 identities are reviewed profiles ([ledger, T03](CURRENT-KNOWN-ISSUES.md#t03--loader-matrix-on-the-development-machine-2026-11-15),
   `planning/UMM-LOADER-PROFILES.json`). Historical native qualification ran on UMM 0.33.2 and keeps that identity.
   No loader was run natively by the known-issues sprints.
@@ -136,8 +143,10 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 
 ### Settings and diagnostics
 
-- No options page; UMM shows only its own controls ([0.2.2](RELEASE-NOTES-0.2.2.md)). The Mounted Combat reaction has
-  its own in-game toggle.
+- No options page ([0.2.2](RELEASE-NOTES-0.2.2.md)). The mod's UMM entry (Ctrl+F10) shows UMM's own controls and,
+  since 0.2.16, one maintenance section, **Horse Trip repair**: it lists each party Horse made before 0.2.16 that still
+  carries the stock "Tripping Bite" fact and removes exactly that fact from the Horse the player chooses, after
+  confirmation ([0.2.16 notes](RELEASE-NOTES-0.2.16.md)). The Mounted Combat reaction has its own in-game toggle.
 - The other configuration values are fixed for the supported preset (`DiagnosticSettings`: paired activation, Mounted
   Charge and transport movement on; the legacy unified turn, the paired command scheduler and the diagnostic overlay
   off).
@@ -229,7 +238,8 @@ present (`MountedRemovalPreparation`):
 - the KMC Divine Bond choice (whether Weapon Bond or Divine Mount was taken through it), the Divine Mount bond, Divine
   Mount benefits on a mount, or a Celestial Smite mark on any unit;
 - the Mounted Combat feat;
-- the Mounted Archery feat.
+- the Mounted Archery feat;
+- the Mounted Shield feat (since 0.2.16).
 
 After writing the cleanup save it also scans every member of that save for any registered KMC blueprint reference and
 refuses if one remains.
@@ -250,19 +260,21 @@ refuses if one remains.
 ### No migration exists for removal
 
 - There is no uninstall migration and no save stripping.
-- The only migrations are in-memory reads of KMC's own older metadata: `kmc-mounted-state` schema 1 or 2 is read and
-  written back as schema 3 on the next save (`MountedArchiveCodec`); `kmc-retained-intent` version 1 is read unchanged.
+- The only migrations are in-memory reads of KMC's own older metadata: `kmc-mounted-state` schema 1, 2 or 3 is read and
+  written back as schema 4 (since 0.2.16; schema 3 before) on the next save (`MountedArchiveCodec`); `kmc-retained-intent` version 1 is read unchanged.
 
 ## Rollback and downgrade
 
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.12 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.16 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
 |---|---|---|
+| A save written by 0.2.16 (or 0.2.16-alpha.7 or later), to 0.2.15 or earlier | The older reader meets `kmc-mounted-state` schema 4, reports "Mounted metadata uses an unsupported schema; original data is preserved." and restores no pair from it. Roll back with the save kept from before the upgrade | `MountedArchiveCodec`; [0.2.16 notes](RELEASE-NOTES-0.2.16.md#saves-and-rollback) |
+| Any save with Mounted Shield, to 0.2.15 or earlier | Unsafe and untested: the feat needs 0.2.16 or later | [Removal](#which-campaigns-need-kmc) |
 | Any save with Mounted Archery, to 0.2.9 or earlier | Unsafe: the save needs 0.2.10 or later | [0.2.10 notes](RELEASE-NOTES-0.2.10.md) |
 | Any save with other KMC content, to a build without it (or to no KMC) | Unsafe and untested | [Removal](#which-campaigns-need-kmc) |
 | A save written by 0.2.12 (or a development build of main after `v0.2.11`) holding a pair deferred at arrival (`KMC-RETAINED-INTENT 2`), to released 0.2.3–0.2.11 | The older reader refuses the version 2 text by its header; every pair in it loads dismounted. Nothing else in the save is affected by this member. | `MountedRetainedIntentRecord`; [Sprint 2](KNOWN-ISSUES-SPRINT2-HANDOFF.md) |

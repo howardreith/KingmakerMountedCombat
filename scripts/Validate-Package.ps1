@@ -24,14 +24,19 @@ $temporaryRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot ('obj\package-valid
 $safeTemporaryParent = [IO.Path]::GetFullPath((Join-Path $repoRoot 'obj\package-validation')).TrimEnd('\')
 $entryRecords = @()
 try {
-    $actual = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
+    # Raw member names. The ZIP specification separates folders with '/'; extractors outside Windows keep a '\'
+    # as part of the file name, so 'KingmakerMountedCombat\Info.json' extracts as one file and no mod folder
+    # (the 0.2.16-alpha.9 ZIPs, written by Windows PowerShell 5.1's Compress-Archive).
+    $actual = @($archive.Entries | ForEach-Object { $_.FullName })
+    $backslashed = @($actual | Where-Object { $_.Contains('\') })
+    if ($backslashed.Count -ne 0) { throw "Package entry names must separate folders with '/': $($backslashed -join ', ')" }
     $expected = @('KingmakerMountedCombat/Info.json','KingmakerMountedCombat/KingmakerMountedCombat.dll')
     if ($actual.Count -ne $expected.Count -or @($actual | Sort-Object -Unique).Count -ne $actual.Count -or
         (($actual | Sort-Object) -join "`n") -cne (($expected | Sort-Object) -join "`n")) {
         throw "Package allowlist/duplicate mismatch. Actual entries: $($actual -join ', ')"
     }
     foreach ($entry in $archive.Entries) {
-        $normalizedEntry = $entry.FullName.Replace('\','/')
+        $normalizedEntry = $entry.FullName
         # The diagnostic assembly carries every qualification scenario and observer until the
         # development-only qualification assembly separates them; 10 MiB bounds that growth (Sprint 3,
         # 2026-10-31: raised once from 8 MiB to 9 MiB for the carried-approach product code and its native rows;
@@ -48,7 +53,7 @@ try {
         $entryRecords += [pscustomobject]@{ path=$normalizedEntry; length=[long]$entry.Length; sha256=$hash }
     }
 
-    $infoEntry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq 'KingmakerMountedCombat/Info.json' })[0]
+    $infoEntry = @($archive.Entries | Where-Object { $_.FullName -ceq 'KingmakerMountedCombat/Info.json' })[0]
     $reader = New-Object IO.StreamReader($infoEntry.Open(), [Text.Encoding]::UTF8, $true)
     try { $info = $reader.ReadToEnd() | ConvertFrom-Json }
     finally { $reader.Dispose() }
@@ -63,7 +68,7 @@ try {
 
     New-Item -ItemType Directory -Path $temporaryRoot -Force | Out-Null
     $dllPath = Join-Path $temporaryRoot 'KingmakerMountedCombat.dll'
-    $dllEntry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq 'KingmakerMountedCombat/KingmakerMountedCombat.dll' })[0]
+    $dllEntry = @($archive.Entries | Where-Object { $_.FullName -ceq 'KingmakerMountedCombat/KingmakerMountedCombat.dll' })[0]
     $dllInput = $dllEntry.Open(); $dllOutput = [IO.File]::Create($dllPath)
     try { $dllInput.CopyTo($dllOutput) }
     finally { $dllOutput.Dispose(); $dllInput.Dispose() }

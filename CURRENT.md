@@ -1,3 +1,53 @@
+# STABLE RELEASE 0.2.16 (2026-12-07, OWNER AUTHORIZATION)
+
+Start here. The owner playtested 0.2.16-alpha.9 and accepted it ("This passes my playtest"), then forwarded Pro's review:
+proceed with stable 0.2.16 after a ZIP layout fix, a documentation update and a fresh qualification of the stable bytes
+with the merged #76 tooling. Asked how far to go, the owner chose "Release stable 0.2.16", meaning tag it and mark it
+Latest only if every check passes. Branch `codex/stable-0.2.16-prep` from main `4353b376`:
+
+- `b12fcd9e` **ZIP layout.** Windows PowerShell 5.1's `Compress-Archive` named members `KingmakerMountedCombat\Info.json`,
+  so Python on Linux extracted the alpha.9 ZIP to one file of that name and no folder. The validators missed it because
+  they converted `\` to `/` first. `New-KmcModFolderArchive` (`scripts/QualificationPackaging.ps1`) writes
+  `<folder>/<file>` members; `Validate-Package.ps1` and `Validate-ObserverPackage.ps1` check raw names and refuse a
+  backslash. Both refuse the published alpha.9 ZIPs. Test fixtures use the same writer. New harness cases cover
+  separator-only and platform extraction plus the two refusals; the packaging test's validator stand-in also refuses
+  backslash names.
+- `ddfaf0a0` **Docs.**
+  - README and CURRENT-SUPPORT now list Mounted Shield as a save-dependent feat (`MountedRemovalPreparation`).
+  - Keep a pre-upgrade save: 0.2.16 writes `kmc-mounted-state` schema 4, and 0.2.15's reader reports "unsupported schema"
+    and restores no pair from it.
+  - The UMM entry offers the Ctrl+F10 Horse Trip repair section.
+  - UMM floor 0.28.2 → 0.31.1; current release links; a new ledger bullet; `docs/RELEASE-NOTES-0.2.16.md`.
+- `bfc33a1b` **Version 0.2.16** (`version.json`, `Info.json`, `BuildIdentity.cs`). Against `v0.2.16-alpha.9`, `src` differs
+  only in `BuildIdentity.cs`.
+- **Package** (`scripts/Package.ps1 -ArtifactQualifier release` at `bfc33a1b`, alias branch
+  `codex/mounted-combat-stable-0216-native`): `KingmakerMountedCombat-0.2.16-release-diagnostic.zip`, SHA-256
+  `61d477f12eb7f284d5d35c27127615339a46aa3617787cb14ccbd8e9b500f4ed`; DLL
+  `f84fbff146ed8368a1f45e39e21aad2a310e77b576342346778b4e04db252ef9`, MVID `0b308d03-9d89-4ba1-bb2a-30e1b062d151`;
+  validator 12/0. Python `zipfile` lists exactly the two forward-slash members and extracts the folder.
+- **Gate (budget `release-0.2.16`; wrappers and logs in `analysis-cache/.../decomposition/stable-0216/`), all on `bfc33a1b`:**
+  - Candidate `-AssemblyTarget Kingmaker -Focused Test-MmrTbApproachFocused.ps1`: build, components 1601/0, Validate-Source
+    154/0, TB approach (801.6 s), CANDIDATE `Test-Harness.ps1` 287/0, paired-activation contracts, runtime-artifact
+    manifest contract, assembly Kingmaker 844/0. `TIER CANDIDATE PASS=8 FAIL=0` in 21.21 min
+    (`stable-candidate-bfc33a1b.log`, `8eb2f756…`).
+  - Fast focused block: attack orders (attack-path harness 1058/0), Horse seat, Horse Trip, Horse Bite, Mounted Shield and
+    package admission and reuse all PASS, as did qualification packaging (22 cases). Then `Test-BaseGameIsolation.ps1` FAIL
+    in 9 s with "Runtime state is ambiguous: Kingmaker=1": the Gunslinger loader-compat game had started at 18:39
+    (`stable-rest-bfc33a1b.log`, `c59e4dde…`).
+  - Rerun after that session released the lane: base-game isolation 121/0 and `Test-StartupSmokeRewrite.ps1` PASS
+    (`stable-rest2-bfc33a1b.log`, `6dd37c41…`).
+- **Native: startup.**
+  - WhatIf `stable0216-smoke-1` purity PASS.
+  - Run `stable0216-smoke-1`: game side PASS (Kingmaker 2.1.7b, UMM 0.33.0, Harmony12 1.2.0.1, 0.2.16, the exact DLL), and
+    launcher PASS with no errors. The #76 launcher verified and recorded the ZFavoredClass listing rewrite.
+  - Mods `d3ba94b1…` and saves `6a8a8ad1…` were identical before and after. No lock was left.
+  - Records: [docs/evidence/release-0.2.16/INDEX.md](docs/evidence/release-0.2.16/INDEX.md).
+- **Gameplay acceptance:** the owner's playtest of alpha.9 (same game code). UMM log `Log.txt` in the lab root, SHA-256
+  `4740ea17fefc6079f0ae9c56b4c956d8a095fff31f2f5fd303c1c2edc4a9a9a9`: `biteClip=Started` 5/5; handoff bindings Partner 3,
+  KillerContinuation 1; one strike-facing line (arrival error -38.3°, windup 0.0°); no mod exception.
+- **Open observations:** the real-time Horse post-move wait behind the rider's queued first attack; the unreproduced extra
+  turn; X05.
+
 # ALPHA PRERELEASE 0.2.16-alpha.9: ALPHA.8 PLAYTEST REPAIRS (PR #75, 2026-12-07, OWNER AUTHORIZATION)
 
 Start here. After five review rounds the owner approved PR #75 and asked for it to be merged and released ("Alright this is
