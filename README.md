@@ -4,7 +4,10 @@ A Unity Mod Manager (UMM) mod for Pathfinder: Kingmaker (engine build 2.1.7b) th
 companion: a Horse or Riding Dog added by the mod, or a supported stock Mammoth. Rider and mount keep their own actions,
 health and defenses. No other mod is required.
 
-Release notes: [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) (alpha prerelease), [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md) (current stable), [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
+Release notes: [0.2.16](docs/RELEASE-NOTES-0.2.16.md) (current), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
+[0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
+[0.2.14](docs/RELEASE-NOTES-0.2.14.md),
 [0.2.13](docs/RELEASE-NOTES-0.2.13.md),
 [0.2.12](docs/RELEASE-NOTES-0.2.12.md),
 [0.2.11](docs/RELEASE-NOTES-0.2.11.md),
@@ -16,20 +19,14 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
-- **Alpha prerelease 0.2.16-alpha.7:** the Mounted Melee Repair (MMR-01 to MMR-07): the Horse follows the pair's
-  attack, turn-based attack approach with legal movement, real-time melee engagement and prompt attack movement, the
-  rider's seat on the Horse, no automatic Trip on the Horse's bite (with a repair section for existing saves) and the
-  Horse's bite animation. It includes 0.2.16-alpha.2. Offline gates only; nothing was run in the game, startup included
-  ([notes and owner playtest checklist](docs/RELEASE-NOTES-0.2.16-alpha.7.md)).
-- **Alpha prerelease 0.2.16-alpha.2:** the Mounted Shield feat (from 0.2.16-alpha.1) and the UMM **0.31.1** loader
-  baseline: the mod declares and builds against UMM 0.31.1, independently of the installed loader. The static API audit
-  is done; native checks have not been run, startup included ([notes](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
-  [compatibility record](docs/UMM-0311-BASELINE.md)). It does not establish runtime support for any loader version.
-- **Release:** 0.2.15 is the current release. A held save now names what it is waiting for and why it stopped, and the
-  log records each held save (X05, the post-combat save and door lock). **It does not fix that lock**, whose cause is
-  not yet known. Nothing in 0.2.15 was run in the game before release ([notes](docs/RELEASE-NOTES-0.2.15.md)).
-- **Previous release:** 0.2.14 (Mount / Dismount shortcut placement, capital companion screens, attacks on an
-  already-unconscious enemy; [notes](docs/RELEASE-NOTES-0.2.14.md)).
+- **Release:** 0.2.16 is the current release. It adds the Mounted Shield feat and the Mounted Melee Repair: the Horse
+  joins the pair's attacks (full routines in turn-based, follow-through across kills), turn-based attack approach,
+  real-time engagement and facing, the rider's seat, the Horse's Bite animation and no automatic Trip on its bite (with a
+  repair section for older saves). The owner playtested the same game code as 0.2.16-alpha.9 and accepted it. **It needs
+  Unity Mod Manager 0.31.1 or later** (0.2.15 declared 0.28.2), and saves made with it cannot go back to 0.2.15 with
+  their mounted pairs ([notes](docs/RELEASE-NOTES-0.2.16.md)).
+- **Previous release:** 0.2.15 (save-wait diagnostics and accurate save messages for X05;
+  [notes](docs/RELEASE-NOTES-0.2.15.md)).
 - **What is supported, the retained limits, removal and rollback:** [docs/CURRENT-SUPPORT.md](docs/CURRENT-SUPPORT.md).
   It replaces the 0.2.0 notes' known-limits list for current status.
 - **Known issues:** [docs/CURRENT-KNOWN-ISSUES.md](docs/CURRENT-KNOWN-ISSUES.md), one current disposition per issue.
@@ -46,9 +43,11 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Install
 
-1. Back up `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
-2. Copy the package's `KingmakerMountedCombat` folder into the game's `Mods` folder, replacing any older copy.
-3. Start the game. UMM lists the mod as **Mr. Bard's Kingmaker Mounted Combat**.
+1. Use Unity Mod Manager **0.31.1 or later**.
+2. Back up `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`, and keep a save from before
+   the upgrade: it is what you roll back with (see [Going back](#before-removing-the-mod)).
+3. Copy the package's `KingmakerMountedCombat` folder into the game's `Mods` folder, replacing any older copy.
+4. Start the game. UMM lists the mod as **Mr. Bard's Kingmaker Mounted Combat**.
 
 The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the displayed name changed.
 
@@ -69,7 +68,11 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
 
 ## Settings
 
-The mod has no options page. Its UMM entry offers only UMM's own controls (enable, disable, version).
+The mod has no options page. Its UMM entry offers UMM's own controls (enable, disable, version) and one maintenance
+section, **Horse Trip repair**: open Unity Mod Manager (**Ctrl+F10**) and find **Mr. Bard's Kingmaker Mounted Combat**.
+A Horse made before 0.2.16 may still carry the stock "Tripping Bite" fact, so its ordinary bite trips by itself. The
+section lists each affected party Horse and removes exactly that fact from the Horse you choose, after you confirm.
+Back up your save first. Bite and hoof attacks stay. New Horses never get the fact.
 
 ## Before removing the mod
 
@@ -79,6 +82,7 @@ any character has:
 - a Horse or Riding Dog from this mod;
 - the Mounted Combat feat;
 - the Mounted Archery feat;
+- the Mounted Shield feat;
 - Divine Bond taken through this mod's Paladin level-five choice, whichever bond was chosen (Weapon Bond or Divine
   Mount);
 - a Celestial Smite mark still active on any creature.
@@ -102,9 +106,11 @@ The check also refuses if the written save still names anything from this mod.
 Turning the mod off in UMM also dismounts every pair, but it does not write or check a save. Use the steps above
 before deleting the mod.
 
-**Going back to an older version** needs the backup you made before upgrading and the matching older package.
+**Going back to an older version** needs the save you kept from before upgrading and the matching older package.
 Every release since 0.2.0 has the same assembly version, so the version number does not show whether an older build
-can read a save. A campaign with Mounted Archery needs 0.2.10 or later. Details:
+can read a save. Saves made with 0.2.16 use a newer mounted-metadata format that 0.2.15 and earlier do not read (they
+restore no mounted pair from it), and a character with Mounted Shield needs 0.2.16 or later. A campaign with Mounted
+Archery needs 0.2.10 or later. Details:
 [docs/CURRENT-SUPPORT.md](docs/CURRENT-SUPPORT.md#rollback-and-downgrade).
 
 ## Logs and problems
