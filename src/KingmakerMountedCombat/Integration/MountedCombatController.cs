@@ -3939,8 +3939,7 @@ namespace KingmakerMountedCombat.Integration
             var carriedMountReach = false;
             if (carried)
             {
-                carriedRiderReach = boundMount != true && PlannedStrikeAdmissibleNow(riderAction, target);
-                carriedMountReach = boundMount != false && FollowThroughStrikeAdmissibleNow(target);
+                CarriedOrderReach(target, riderAction, boundMount, out carriedRiderReach, out carriedMountReach);
                 riderEligible = riderEligible && carriedRiderReach;
                 mountEligible = mountEligible && carriedMountReach;
             }
@@ -4769,6 +4768,13 @@ namespace KingmakerMountedCombat.Integration
         // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).
         private readonly MountedOrderHandoffLedger orderHandoff = new MountedOrderHandoffLedger();
         internal long OrderHandoffCount => orderHandoff.HandoffCount;
+
+        // PR #75 review F1: each permitted actor's strike from where the pair stands (the bound actor alone until it took its attack).
+        private void CarriedOrderReach(UnitEntityData target, MountedCombatActionKind riderAction, bool? boundMount, out bool riderReach, out bool mountReach)
+        {
+            riderReach = boundMount != true && PlannedStrikeAdmissibleNow(riderAction, target);
+            mountReach = boundMount != false && FollowThroughStrikeAdmissibleNow(target);
+        }
 
         private bool TryCarryOrderPastFallenTarget(bool turnBased)
         {
