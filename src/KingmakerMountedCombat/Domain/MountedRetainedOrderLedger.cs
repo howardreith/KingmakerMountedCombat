@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace KingmakerMountedCombat.Domain
@@ -226,7 +227,9 @@ namespace KingmakerMountedCombat.Domain
     }
 
     // The handoff's generation-bound state. A strike delivered on the order; the carries made and the actor the current replacement is
-    // bound to; whether that actor has taken its attack (delivered a strike), which ends the binding and, in real time, further carries.
+    // bound to; whether that actor has taken its attack, which ends the binding and, in real time, further carries. PR #75 review round 2:
+    // only a strike of the bound actor delivered on the replacement after the carry counts (a command live at the carry is credited from
+    // its delivery count at that moment), and the order is complete once that attack's command ends.
     // A carry made at the drive while a strike of the order was still running (delivered, or a windup the fall interrupted) is
     // recognised at that command's own TargetInvalid terminal (its target is no longer the order's), so the order is kept (review F3).
     public sealed class MountedOrderHandoffLedger
@@ -235,6 +238,9 @@ namespace KingmakerMountedCombat.Domain
         private long carryGeneration = -1;
         private bool boundMount;
         private bool partnerTookAttack;
+        private object carriedTarget;
+        private object baselineCommand;
+        private int baselineDeliveries;
         public int Carries { get; private set; }
         public long HandoffCount { get; private set; }
 
@@ -243,11 +249,16 @@ namespace KingmakerMountedCombat.Domain
         public bool Carried(long generation) => carryGeneration == generation;
         public int CarriesFor(long generation) => Carried(generation) ? Carries : 0;
 
-        public void ObserveCarry(long generation, bool mountBound)
+        // target: the replacement; liveCommand and its deliveries: the order's command still running at the carry, whose earlier strikes
+        // (on the fallen target) are never credited to the replacement.
+        public void ObserveCarry(long generation, bool mountBound, object target, object liveCommand, int liveDeliveries)
         {
             if (carryGeneration != generation) { carryGeneration = generation; Carries = 0; }
             boundMount = mountBound;
             partnerTookAttack = false;
+            carriedTarget = target;
+            baselineCommand = liveCommand;
+            baselineDeliveries = liveDeliveries;
             Carries++;
             HandoffCount++;
         }
@@ -255,10 +266,13 @@ namespace KingmakerMountedCombat.Domain
         // True: the mount; false: the rider; null: no binding (not carried, or its actor took its attack).
         public bool? BoundActor(long generation) => Carried(generation) && !partnerTookAttack ? boundMount : (bool?)null;
 
-        // The bound actor's own delivered strike on the carried order is the handoff taken.
-        public void ObserveDelivery(long generation, bool mountActor)
+        // The bound actor's own strike delivered on the replacement after the carry is the handoff taken.
+        public void ObserveDelivery(long generation, bool mountActor, object command, IReadOnlyList<object> deliveredTargets)
         {
-            if (Carried(generation) && !partnerTookAttack && boundMount == mountActor) partnerTookAttack = true;
+            if (!Carried(generation) || partnerTookAttack || boundMount != mountActor || deliveredTargets == null) return;
+            var from = ReferenceEquals(command, baselineCommand) ? baselineDeliveries : 0;
+            for (var index = Math.Max(0, from); index < deliveredTargets.Count; index++)
+                if (ReferenceEquals(deliveredTargets[index], carriedTarget)) { partnerTookAttack = true; return; }
         }
 
         public bool PartnerHandoffTaken(long generation) => Carried(generation) && partnerTookAttack;

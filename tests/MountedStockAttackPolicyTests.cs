@@ -135,20 +135,33 @@ namespace KingmakerMountedCombat.Tests
                 MountedOrderHandoffPolicy.BindActor(true, true, true, true, false) == false, "Two able actors did not follow the order's preference.");
 
             var ledger = new MountedOrderHandoffLedger();
+            object fallen = new object(), replacement = new object(), nextReplacement = new object(), riderCommand = new object(), horseCommand = new object();
             ledger.ObserveStrike(4);
             TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && !ledger.Carried(4) && ledger.BoundActor(4) == null && !ledger.CarriedPast(4, false),
                 "The ledger did not bind the strike to its generation, or reported a carry that never happened.");
-            ledger.ObserveCarry(4, true);
+            // Carried to the replacement while the rider's command (one strike, on the fallen target) is live; bound to the horse.
+            ledger.ObserveCarry(4, true, replacement, riderCommand, 1);
             TestRunner.True(ledger.Carried(4) && ledger.BoundActor(4) == true && ledger.CarriedPast(4, false) && !ledger.CarriedPast(4, true) &&
                 !ledger.CarriedPast(5, false) && !ledger.PartnerHandoffTaken(4), "A carry was not bound to the horse or recognised at a terminal.");
-            ledger.ObserveDelivery(4, false);
+            ledger.ObserveDelivery(4, false, riderCommand, new object[] { fallen, replacement });
             TestRunner.True(ledger.BoundActor(4) == true && !ledger.PartnerHandoffTaken(4), "The rider's delivery took the horse's handoff.");
-            ledger.ObserveCarry(4, true);
-            ledger.ObserveDelivery(4, true);
-            TestRunner.True(ledger.BoundActor(4) == null && ledger.PartnerHandoffTaken(4) && ledger.CarriesFor(4) == 2, "The horse's own delivery did not take its handoff.");
-            ledger.ObserveCarry(5, false);
-            TestRunner.True(ledger.CarriesFor(5) == 1 && ledger.CarriesFor(4) == 0 && ledger.BoundActor(5) == false && !ledger.PartnerHandoffTaken(5) &&
-                ledger.HandoffCount == 3, "Carries or bindings leaked between orders.");
+            ledger.ObserveDelivery(4, true, horseCommand, new object[] { fallen });
+            TestRunner.True(!ledger.PartnerHandoffTaken(4), "A horse strike on another target took the handoff.");
+            ledger.ObserveDelivery(4, true, horseCommand, new object[] { replacement, replacement });
+            TestRunner.True(ledger.BoundActor(4) == null && ledger.PartnerHandoffTaken(4), "The horse's own strike on the replacement did not take its handoff.");
+
+            // PR #75 review round 2: bound to the rider whose live command already struck the fallen target: that earlier strike is never
+            // credited; a strike it delivers on the replacement after the carry is.
+            ledger.ObserveCarry(5, false, replacement, riderCommand, 1);
+            ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen });
+            TestRunner.True(!ledger.PartnerHandoffTaken(5) && ledger.BoundActor(5) == false, "The rider's strike on the fallen target was credited to the replacement.");
+            ledger.ObserveCarry(5, false, nextReplacement, riderCommand, 1);   // the replacement fell to an ally before the rider swung again
+            ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen, nextReplacement });
+            TestRunner.True(ledger.PartnerHandoffTaken(5) && ledger.CarriesFor(5) == 2, "The rider's later strike on the second replacement was not credited.");
+            ledger.ObserveCarry(6, false, replacement, riderCommand, 2);
+            ledger.ObserveDelivery(6, false, riderCommand, new object[] { fallen, replacement });
+            TestRunner.True(!ledger.PartnerHandoffTaken(6), "A strike delivered before the carry (at the live command's baseline) was credited.");
+            TestRunner.True(ledger.CarriesFor(6) == 1 && ledger.CarriesFor(4) == 0 && ledger.HandoffCount == 4, "Carries or bindings leaked between orders.");
 
             var intent = new MountedAttackIntent<object, object>();
             var first = new object(); var turn = new object(); var next = new object();

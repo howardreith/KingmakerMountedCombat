@@ -1237,6 +1237,10 @@ namespace KingmakerMountedCombat.Integration
         // UnitCommand.Tick calls it at the act and sets IsActed only afterwards), an attack rule was raised, or the routine advanced.
         // IsActed alone is not delivery: UnitCommand.ForceFinish (ForceFinishForTurnBased) sets it without calling OnAction.
         private bool strikeDelivered;
+        // PR #75 review round 2: the target of each strike this command delivered, in order (its OnAction), so an order handoff credits only
+        // a strike delivered on its replacement after the handoff, never an earlier strike on the fallen target.
+        private readonly List<UnitEntityData> deliveredStrikeTargets = new List<UnitEntityData>();
+        internal IReadOnlyList<UnitEntityData> DeliveredStrikeTargets => deliveredStrikeTargets;
         internal bool StrikeReleased => strikeDelivered || childAttack != null && (childAttack.LastAttackRule != null || GetAttackIndex() > 0);
 
         // PR-1 round 14 (R13-F1): the released routine has no planned attack left (native UnitAttack.PlannedAttack is null once m_AttackIndex
@@ -1665,6 +1669,7 @@ namespace KingmakerMountedCombat.Integration
         protected override ResultType OnAction()
         {
             strikeDelivered = true;
+            deliveredStrikeTargets.Add(attackTarget);
             ObserveHorseStrike();
             PrepareHoofAfterSilentBite();
             return base.OnAction();

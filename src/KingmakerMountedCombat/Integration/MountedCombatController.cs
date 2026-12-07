@@ -3937,7 +3937,8 @@ namespace KingmakerMountedCombat.Integration
             var boundMount = carried ? orderHandoff.BoundActor(orderGeneration) : null;
             var carriedRiderReach = false;
             var carriedMountReach = false;
-            if (carried)
+            // PR #75 review round 2: the reach probes build native attack commands, so they run only when another attack could dispatch now.
+            if (carried && !HasActiveCommand)
             {
                 CarriedOrderReach(target, riderAction, boundMount, out carriedRiderReach, out carriedMountReach);
                 riderEligible = riderEligible && carriedRiderReach;
@@ -3996,7 +3997,7 @@ namespace KingmakerMountedCombat.Integration
             if (carried)
             {
                 plan.AllowApproach = false;
-                plan.CarriedOutOfReach = !carriedRiderReach && !carriedMountReach;
+                plan.CarriedOutOfReach = !HasActiveCommand && !carriedRiderReach && !carriedMountReach;
             }
             return plan;
         }
@@ -4789,7 +4790,8 @@ namespace KingmakerMountedCombat.Integration
                     !UnifiedMountedStockAttackPolicy.TargetLifeAdmits(state.IsConscious, state.IsDead, state.IsFinallyDead, stockIntent.TargetUnconsciousWhenOrdered);
                 var live = stockIntentCommand;
                 // A live delivered strike of the order counts as the order's strike, and as the bound actor's attack taken when it is its own.
-                if (live != null && live.StrikeReleased) orderHandoff.ObserveDelivery(generation, live.Action == MountedCombatActionKind.MountPrimaryNatural);
+                if (live != null && live.StrikeReleased)
+                    orderHandoff.ObserveDelivery(generation, live.Action == MountedCombatActionKind.MountPrimaryNatural, live, live.DeliveredStrikeTargets);
                 var struck = orderHandoff.Struck(generation) || live != null && live.StrikeReleased;
                 if (!MountedOrderHandoffPolicy.MayCarry(relationship.State == RelationshipState.Mounted && rider != null && mount != null && fallen != null,
                         HasStockAttackIntent && !stockIntent.Automatic, retainedOrder.IsCurrent(generation) && retainedOrder.Melee,
@@ -4801,7 +4803,7 @@ namespace KingmakerMountedCombat.Integration
                 if (replacement == null) return false;
                 stockIntent.CarryTo(replacement);
                 OwnManualTarget(stockIntent.MountActor ? mount : rider, replacement, generation);
-                orderHandoff.ObserveCarry(generation, boundMount);
+                orderHandoff.ObserveCarry(generation, boundMount, replacement, live, live?.DeliveredStrikeTargets.Count ?? 0);
                 LastStockAttackObservation = "order-carried;from=" + fallen.UniqueId + ";to=" + replacement.UniqueId + ";bound=" + (boundMount ? "mount" : "rider");
                 TryLog(() => "Mounted pair order carried past its fallen target: from=" + fallen.UniqueId + "; to=" + replacement.UniqueId +
                     "; bound=" + (boundMount ? "mount" : "rider") + "; generation=" + generation + "; turnBased=" + turnBased +
@@ -4851,11 +4853,12 @@ namespace KingmakerMountedCombat.Integration
         // alpha.8 playtest (section 4): whether hovering this hostile with the rider selected would route the horse's lawful follow-through
         // (UnifiedMountedStockAttackPolicy.PartnerAttackCursor). PR #75 review F5: the hover decides as a fresh explicit click does (the
         // click's own target-life rule, so an enemy already unconscious when clicked qualifies, and each actor's own fresh-click
-        // admission), and a cached answer is reused only while its eligibility inputs are unchanged (PartnerCursorCacheReusable).
+        // admission). PR #75 review round 2: both actors' admission (capability, Standard, addressability) is decided on every hover; only
+        // the reach probe, which builds a native attack command, is cached, and only while its inputs are unchanged.
         private PartnerCursorFacts partnerCursorFacts;
         private bool hasPartnerCursorFacts;
         private int partnerCursorFrame;
-        private bool partnerCursorResult;
+        private bool partnerCursorReach;
         internal long PartnerAttackCursorCount { get; private set; }
         internal long PartnerAttackCursorEvaluations { get; private set; }
 
@@ -4879,24 +4882,22 @@ namespace KingmakerMountedCombat.Integration
                     MountMoveCooldown = mount.CombatState.Cooldown.MoveAction,
                     MountX = mount.Position.x, MountZ = mount.Position.z, TargetX = target.Position.x, TargetZ = target.Position.z
                 };
-                if (UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(hasPartnerCursorFacts, partnerCursorFacts, facts, Time.frameCount - partnerCursorFrame))
-                    return partnerCursorResult;
-                PartnerAttackCursorEvaluations++;
-                var result = false;
-                if (facts.TargetLife && facts.MountAddressable && !facts.PairWorkLive)
+                if (!facts.TargetLife || !facts.MountAddressable || facts.PairWorkLive) return false;
+                var riderAction = ResolveRiderPrimaryAction();
+                var riderMayAttack = EvaluateStockActor(riderAction, target, true).IsAllowed;
+                var mountEligible = !riderMayAttack && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target, true).IsAllowed;
+                if (!mountEligible) return false;
+                if (!UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(hasPartnerCursorFacts, partnerCursorFacts, facts, Time.frameCount - partnerCursorFrame))
                 {
-                    var riderAction = ResolveRiderPrimaryAction();
-                    var riderMayAttack = EvaluateStockActor(riderAction, target, true).IsAllowed;
-                    var mountEligible = !riderMayAttack && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target, true).IsAllowed;
-                    result = UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, relationship.State == RelationshipState.Mounted,
-                        settings.EnablePairedActivation, true, facts.PairWorkLive, riderAction == MountedCombatActionKind.RiderMelee,
-                        riderMayAttack, facts.MountAddressable, mountEligible, mountEligible && FollowThroughStrikeAdmissibleNow(target));
+                    PartnerAttackCursorEvaluations++;
+                    partnerCursorReach = FollowThroughStrikeAdmissibleNow(target);
+                    partnerCursorFacts = facts;
+                    hasPartnerCursorFacts = true;
+                    partnerCursorFrame = Time.frameCount;
                 }
-                partnerCursorFacts = facts;
-                hasPartnerCursorFacts = true;
-                partnerCursorFrame = Time.frameCount;
-                partnerCursorResult = result;
-                return result;
+                return UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, relationship.State == RelationshipState.Mounted,
+                    settings.EnablePairedActivation, true, facts.PairWorkLive, riderAction == MountedCombatActionKind.RiderMelee,
+                    riderMayAttack, facts.MountAddressable, mountEligible, partnerCursorReach);
             }
             catch (Exception exception)
             {
@@ -5042,7 +5043,15 @@ namespace KingmakerMountedCombat.Integration
             if (stockIntentOwned && command.StrikeReleased)
             {
                 orderHandoff.ObserveStrike(generation);
-                orderHandoff.ObserveDelivery(generation, command.Action == MountedCombatActionKind.MountPrimaryNatural);
+                orderHandoff.ObserveDelivery(generation, command.Action == MountedCombatActionKind.MountPrimaryNatural, command, command.DeliveredStrikeTargets);
+            }
+            // PR #75 review round 2: a carried order exists only for its partner's attack; once that attack's command ended (all its native
+            // swings played), the order is complete and starts nothing more on the replacement.
+            if (stockIntentOwned && disposition == MountedOrderTerminalDisposition.Keep && orderHandoff.PartnerHandoffTaken(generation))
+            {
+                ClearStockAttackIntent("carried order complete: its partner took its attack", true);
+                LastStockAttackObservation = "carried-order-complete;action=" + command.Action;
+                return;
             }
             if (disposition == MountedOrderTerminalDisposition.NotOrdersCommand || disposition == MountedOrderTerminalDisposition.Keep)
             {
