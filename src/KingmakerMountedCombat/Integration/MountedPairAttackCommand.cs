@@ -685,7 +685,12 @@ namespace KingmakerMountedCombat.Integration
                 if (EndIfAutomaticOrderNotAdmitted()) return false;
                 // PR-1 review R4-F4: once newer work was accepted, the unreleased generation issues no further destination.
                 if (!chargeMode && EndIfSupersededBeforeDelivery()) return false;
-                if (actionActor == mount) return TickNativePreStartApproach();
+                if (actionActor == mount)
+                {
+                    var native = TickNativePreStartApproach();
+                    FaceTargetWhileWaiting(native && !nativePreStartApproaching);
+                    return native;
+                }
                 var now = Kingmaker.Game.Instance.TimeController.GameTime;
                 var admissible = PreStartStrikeAdmissible();
                 if (delegatedMove != null && delegatedMove.IsFinished)
@@ -732,6 +737,7 @@ namespace KingmakerMountedCombat.Integration
                         if (!BeginPreStartMove()) PreStartRouteRefused(now);
                         break;
                 }
+                FaceTargetWhileWaiting(admissible);
             }
             catch (Exception exception)
             {
@@ -739,6 +745,31 @@ namespace KingmakerMountedCombat.Integration
             }
             return false;
         }
+
+        // alpha.8 playtest (section 3): MountedPreStartApproachPolicy.FacesTargetWhileWaiting. The heading error at the first such tick
+        // (the stop) and at native start are recorded for the strike's facing line.
+        private float? arrivalHeadingError;
+        private double arrivalWaitStartedAt = -1;
+        internal int ArrivalFacingTicks { get; private set; }
+
+        private void FaceTargetWhileWaiting(bool admissible)
+        {
+            if (mount?.View == null || attackTarget == null) return;
+            var carrierLive = delegatedMove != null && !delegatedMove.IsFinished;
+            if (!MountedPreStartApproachPolicy.FacesTargetWhileWaiting(admissible, IsStarted, IsFinished, carrierLive, nativePreStartApproaching,
+                    mount.View.IsMoving(), attackTarget.IsInState && TargetLifeAdmits(attackTarget)))
+                return;
+            if (!arrivalHeadingError.HasValue)
+            {
+                arrivalHeadingError = MountHeadingError();
+                arrivalWaitStartedAt = Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds;
+            }
+            ArrivalFacingTicks++;
+            mount.LookAt(attackTarget.Position);
+        }
+
+        private float MountHeadingError() => MountedPreStartApproachPolicy.HeadingError(mount.Orientation,
+            attackTarget.Position.x - mount.Position.x, attackTarget.Position.z - mount.Position.z);
 
         // The horse is this command's executor: before native start, native's own UnitAttack approach moves it, with the
         // strike's real admission radius and line of sight (EvaluateCurrentNativeAdmission sets them for a horse strike), so
@@ -2676,6 +2707,15 @@ namespace KingmakerMountedCombat.Integration
             mountDisplacementAtAttackStart = HorizontalDistance(mountPositionAtCommandStart, mount.Position);
             targetDisplacementAtAttackStart = HorizontalDistance(targetPositionAtCommandStart, attackTarget.Position);
             StopDelegatedMove(false);
+            if (arrivalHeadingError.HasValue)
+            {
+                var windupError = MountHeadingError();
+                var waited = Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds - arrivalWaitStartedAt;
+                TryLogInfo("Mounted pair strike facing: action=" + action + "; target=" + attackTarget.UniqueId + "; arrivalHeadingError=" +
+                    arrivalHeadingError.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "; windupHeadingError=" +
+                    windupError.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "; waited=" +
+                    waited.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "s; facingTicks=" + ArrivalFacingTicks + ".");
+            }
             mount.ForceLookAt(attackTarget.Position);
             childAttack.TurnToTarget();
             // UnitAttack.OnStart re-evaluates the full attack plan against the

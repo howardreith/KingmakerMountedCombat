@@ -437,6 +437,9 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsEnemy(UnitEntityData other) => other != null && other != this && other.UniqueId.StartsWith("hostile", StringComparison.Ordinal);
         public bool CanAttack(UnitEntityData other) => IsEnemy(other);
         public void ForceLookAt(Vector3 point) { }
+        // alpha.8 section 3: native LookAt sets only the desired heading (the unit's own turn rate applies); counted here.
+        public int LookAtCount;
+        public void LookAt(Vector3 point) { LookAtCount++; }
     }
 }
 
@@ -3198,6 +3201,45 @@ namespace Harness
                 Check(riderCommanded ? selection == world.Target : selection == null,
                     "PR-1 R1-F11 " + (riderCommanded ? "genuine same-target rider click" : "companion click on the pair's target") + ": after retirement the rider's selection is " +
                     (selection == null ? "<none> (the pair's own write was released)" : selection.UniqueId + " (the player's assignment survives)"));
+            }
+        }
+
+        // alpha.8 section 3: a real-time strike queued before readiness, already in reach, faces its target through native LookAt on every
+        // waiting tick (no carrier), then starts once at readiness; out of reach, nothing turns while the carrier travels.
+        private static void Alpha8ArrivalFacing()
+        {
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.2f, 0f, 0f), null, false);
+                world.Ready[world.Rider] = false;
+                var order = Order(world, MountedCombatActionKind.RiderMelee, false);
+                order.AllowPreStartApproach();
+                world.Rider.Commands.Run(order);
+                var carriers = 0;
+                for (var tick = 0; tick < 5; tick++)
+                {
+                    NativeTick(world, world.Rider);
+                    if (world.Horse.Commands.GetCommand(UnitCommand.CommandType.Move) != null) carriers++;
+                    NativeTick(world, world.Horse);
+                    Kingmaker.Game.Instance.TimeController.GameTime += TimeSpan.FromSeconds(0.4);
+                }
+                var waitingLooks = world.Horse.LookAtCount;
+                var startsWhileCooling = UnitAttack.NativeAttackStarts;
+                world.Ready[world.Rider] = true;
+                for (var tick = 0; tick < 5 && UnitAttack.NativeAttackStarts == 0; tick++) { NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                Check(waitingLooks >= 4 && carriers == 0 && startsWhileCooling == 0 && UnitAttack.NativeAttackStarts == 1 && order.ArrivalFacingTicks >= 4,
+                    "alpha.8 arrival facing in reach while the rider cools: LookAt " + waitingLooks + ", carriers " + carriers + ", starts while cooling " +
+                    startsWhileCooling + ", starts " + UnitAttack.NativeAttackStarts + ", facing ticks " + order.ArrivalFacingTicks);
+            }
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(6f, 0f, 0f), null, false);
+                world.Ready[world.Rider] = false;
+                var order = Order(world, MountedCombatActionKind.RiderMelee, false);
+                order.AllowPreStartApproach();
+                world.Rider.Commands.Run(order);
+                NativeTick(world, world.Rider);
+                var carrier = world.Horse.Commands.GetCommand(UnitCommand.CommandType.Move);
+                Check(carrier != null && world.Horse.LookAtCount == 0 && order.ArrivalFacingTicks == 0,
+                    "alpha.8 arrival facing out of reach: carrier " + (carrier != null) + ", LookAt " + world.Horse.LookAtCount + " (nothing turns during travel)");
             }
         }
 
@@ -16702,6 +16744,7 @@ namespace Harness
             try { Round5TerminalAndFeedback(); } catch (Exception exception) { Check(false, "PR-1 round 5 terminal/feedback threw " + exception); }
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
             try { Alpha8OrderHandoffAtTerminal(); } catch (Exception exception) { Check(false, "alpha.8 order handoff threw " + exception); }
+            try { Alpha8ArrivalFacing(); } catch (Exception exception) { Check(false, "alpha.8 arrival facing threw " + exception); }
             try { Round5Cancellation(); } catch (Exception exception) { Check(false, "PR-1 round 5 cancellation threw " + exception); }
             try { Round5ClickAttribution(); } catch (Exception exception) { Check(false, "PR-1 round 5 click attribution threw " + exception); }
             try { Round5Approach(); } catch (Exception exception) { Check(false, "PR-1 round 5 approach threw " + exception); }

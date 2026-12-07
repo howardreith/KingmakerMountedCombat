@@ -552,6 +552,22 @@ namespace KingmakerMountedCombat.Tests
         private static void PreStartApproach()
         {
             // Striker selection: the rider when it may strike, otherwise the horse; an explicit horse order is the horse's.
+            // alpha.8 section 3: facing while a queued strike waits stationary and admitted; never during travel or after start.
+            TestRunner.True(MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, false, false, false, false, false, true),
+                "A stationary admitted wait did not face its target.");
+            TestRunner.True(!MountedPreStartApproachPolicy.FacesTargetWhileWaiting(false, false, false, false, false, false, true) &&
+                !MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, false, false, true, false, false, true) &&
+                !MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, false, false, false, true, false, true) &&
+                !MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, false, false, false, false, true, true) &&
+                !MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, true, false, false, false, false, true) &&
+                !MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, false, true, false, false, false, true) &&
+                !MountedPreStartApproachPolicy.FacesTargetWhileWaiting(true, false, false, false, false, false, false),
+                "Facing ran out of range, during travel, after start or finish, or on an invalid target.");
+            TestRunner.True(Math.Abs(MountedPreStartApproachPolicy.HeadingError(0f, 1f, 0f) - 90f) < 0.01f &&
+                Math.Abs(MountedPreStartApproachPolicy.HeadingError(90f, 0f, 1f) + 90f) < 0.01f &&
+                Math.Abs(MountedPreStartApproachPolicy.HeadingError(350f, 0f, 1f) - 10f) < 0.01f &&
+                Math.Abs(MountedPreStartApproachPolicy.HeadingError(10f, 0f, -1f) - 170f) < 0.01f &&
+                MountedPreStartApproachPolicy.HeadingError(45f, 0f, 0f) == 0f, "The heading error is not the signed smallest angle to the target.");
             TestRunner.Equal(MountedEarlyStriker.Rider, MountedPreStartApproachPolicy.SelectStriker(false, true, true), "The rider was not the striker.");
             // Review R5-F6: a temporarily unable rider (dazed) never converts its order into a horse attack: no early striker.
             TestRunner.Equal(MountedEarlyStriker.None, MountedPreStartApproachPolicy.SelectStriker(false, false, true), "A rider order became a horse attack.");
