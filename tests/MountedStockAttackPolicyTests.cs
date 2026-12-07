@@ -95,83 +95,89 @@ namespace KingmakerMountedCombat.Tests
 
         private static void OrderHandoffPolicy()
         {
-            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck, turnBased, actorOwesAttack
-            foreach (var turnBased in new[] { false, true })
-            {
-                TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, turnBased, true),
-                    "A struck explicit melee order lost its partner handoff.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false, turnBased, true),
-                    "An untouched order (an ally's kill) was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true, turnBased, true),
-                    "An automatic order was carried instead of left to the brain.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true, turnBased, true) &&
-                    !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true, turnBased, true),
-                    "A ranged or charge order was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true, turnBased, true),
-                    "A superseded order was carried over newer player work.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true, turnBased, true),
-                    "An order whose target still stands was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true, turnBased, true),
-                    "A broken pair carried an order.");
-            }
-            // PR #75 review round 3: real time keeps carrying while an actor owes its attack; turn-based stays budget-bound.
-            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, true),
-                "A real-time order whose horse still owes its attack stopped carrying.");
-            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, false),
-                "A real-time order carried again after both actors attacked.");
-            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, true, false),
-                "A turn-based order lost a later handoff inside its activation.");
+            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck
+            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true), "A struck explicit melee order lost its handoff.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false), "An untouched order (an ally's kill) was carried.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true), "An automatic order was carried instead of left to the brain.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true) &&
+                !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true), "A ranged or charge order was carried.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true), "A superseded order was carried over newer player work.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true), "An order whose target still stands was carried.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true), "A broken pair carried an order.");
 
-            // PR #75 review F1 and round 3: bound to an actor with a legal attack that reaches it, preferring the actor that still owes one.
-            // BindActor(riderHasAttack, riderReach, mountHasAttack, mountReach, riderOwes, mountOwes, preferMount)
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, false, false, true, false) == null,
-                "A cooling rider's reach qualified a replacement for a ready horse that cannot reach it.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, true, false, true, false) == true, "A ready horse in reach was not bound.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, false, true, false, true, true) == false,
-                "A ready rider in reach was not bound when the horse cannot attack.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, false, false, false, true, true, true) == null, "Two spent actors bound a replacement.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, true, true, false, true, false) == true &&
-                MountedOrderHandoffPolicy.BindActor(true, true, true, true, true, false, true) == false,
-                "Two able actors did not prefer the one that still owes its attack.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, true, true, true, true, true) == true &&
-                MountedOrderHandoffPolicy.BindActor(true, true, true, true, false, false, false) == false, "Two equally owed actors did not follow the order's preference.");
+            // PR #75 review round 4: the killing command continues only with a planned swing left; its partner owes only a legal attack it has
+            // now and has not played since the order was first carried.
+            // KillerContinues(liveCommandIsKillers, released, finished, planExhausted)
+            TestRunner.True(MountedOrderHandoffPolicy.KillerContinues(true, true, false, false), "A live routine with a swing left did not continue.");
+            TestRunner.True(!MountedOrderHandoffPolicy.KillerContinues(true, true, false, true) && !MountedOrderHandoffPolicy.KillerContinues(true, true, true, false) &&
+                !MountedOrderHandoffPolicy.KillerContinues(false, true, false, false) && !MountedOrderHandoffPolicy.KillerContinues(true, false, false, false),
+                "A finished, exhausted, unreleased or partner's command counted as the killer's continuation.");
+            TestRunner.True(MountedOrderHandoffPolicy.PartnerOwes(true, false) && !MountedOrderHandoffPolicy.PartnerOwes(false, false) &&
+                !MountedOrderHandoffPolicy.PartnerOwes(true, true), "The partner's owed attack ignored its legal attack or its routine since the carry.");
+            // Bind(partnerOwes, partnerReach, killerContinues, killerReach)
+            TestRunner.True(MountedOrderHandoffPolicy.Bind(true, true, false, false) == MountedHandoffBinding.Partner, "A ready horse in reach was not bound.");
+            TestRunner.True(MountedOrderHandoffPolicy.Bind(true, true, true, true) == MountedHandoffBinding.Partner,
+                "The killer's continuation took a replacement the owing partner reaches.");
+            TestRunner.True(MountedOrderHandoffPolicy.Bind(true, false, false, true) == MountedHandoffBinding.None,
+                "The killer's reach without a swing left qualified a replacement (a fresh routine after its full attack).");
+            TestRunner.True(MountedOrderHandoffPolicy.Bind(false, true, false, false) == MountedHandoffBinding.None,
+                "A cooling partner's reach qualified a replacement.");
+            TestRunner.True(MountedOrderHandoffPolicy.Bind(true, false, true, true) == MountedHandoffBinding.KillerContinuation &&
+                MountedOrderHandoffPolicy.Bind(false, false, true, false) == MountedHandoffBinding.None,
+                "The killer's remaining swings were not followed where only they reach, or were followed out of reach.");
 
-            var ledger = new MountedOrderHandoffLedger();
             object fallen = new object(), replacement = new object(), nextReplacement = new object(), riderCommand = new object(), horseCommand = new object();
-            ledger.ObserveStrike(4, false);   // the rider struck the original target
-            TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && !ledger.Owes(4, false) && ledger.Owes(4, true) && ledger.ActorOwesAttack(4) &&
-                !ledger.Carried(4) && ledger.BoundActor(4) == null && !ledger.CarriedPast(4, false), "The ledger did not record who struck on the order.");
-            ledger.ObserveCarry(4, true, replacement, riderCommand, 1);
-            TestRunner.True(ledger.BoundActor(4) == true && ledger.Permits(4, true) && !ledger.Permits(4, false) && ledger.CarriedPast(4, false) &&
-                !ledger.CarriedPast(4, true) && !ledger.Complete(4), "A carry was not bound to the horse alone.");
+            // Durable target (round 4, case 1): both actors struck A on earlier cycles; the rider kills A. Earlier strikes play nothing since
+            // the carry: the horse may be bound, and only it dispatches.
+            var ledger = new MountedOrderHandoffLedger();
+            ledger.ObserveStrike(4, false);
+            ledger.ObserveStrike(4, true);
+            ledger.ObserveStrike(4, false);
+            TestRunner.True(ledger.Struck(4) && ledger.Killer(4) == false && ledger.Killer(5) == null && !ledger.PlayedSinceCarry(4, true) &&
+                !ledger.PlayedSinceCarry(4, false) && !ledger.Carried(4) && ledger.BoundActor(4) == null && !ledger.CarriedPast(4, false),
+                "The ledger did not take the last striker as the killer, or counted earlier cycles against an actor.");
+            ledger.ObserveCarry(4, false, MountedHandoffBinding.Partner, true, replacement, null, 0);
+            TestRunner.True(ledger.BoundActor(4) == true && ledger.Permits(4, true) && !ledger.Permits(4, false) && ledger.PlayedSinceCarry(4, false) &&
+                !ledger.PlayedSinceCarry(4, true) && ledger.CarriedPast(4, false) && !ledger.CarriedPast(4, true) && !ledger.Complete(4),
+                "A carry was not bound to the horse alone, or the killing rider was not marked as having played.");
             ledger.ObserveDelivery(4, false, riderCommand, new object[] { fallen, replacement });
-            TestRunner.True(ledger.BoundActor(4) == true && !ledger.PartnerHandoffTaken(4), "The rider's delivery took the horse's handoff.");
             ledger.ObserveDelivery(4, true, horseCommand, new object[] { fallen });
-            TestRunner.True(!ledger.PartnerHandoffTaken(4), "A horse strike on another target took the handoff.");
+            TestRunner.True(ledger.BoundActor(4) == true && !ledger.Complete(4), "The rider's delivery or a horse strike on another target took the horse's attack.");
             ledger.ObserveDelivery(4, true, horseCommand, new object[] { replacement, replacement });
-            TestRunner.True(ledger.BoundActor(4) == null && ledger.PartnerHandoffTaken(4) && ledger.Complete(4) && !ledger.ActorOwesAttack(4),
-                "The horse's own strike on the replacement did not complete the order.");
+            TestRunner.True(ledger.BoundActor(4) == null && ledger.Complete(4) && !ledger.Permits(4, false) && !ledger.Permits(4, true) &&
+                ledger.PlayedSinceCarry(4, true) && ledger.Killer(4) == true, "The horse's own strike on the replacement did not complete the order.");
 
-            // Round 2: bound to the rider (it already struck), whose live command's earlier strike on the fallen target is never credited.
+            // Round 3 shape: the rider's first swing kills A with a swing left; the ready horse cannot reach B, so the order follows the rider's
+            // continuation (no new command); the horse's owed attack stays pending after the continuation ends, and is taken on C later.
             ledger.ObserveStrike(5, false);
-            ledger.ObserveCarry(5, false, replacement, riderCommand, 1);
+            ledger.ObserveCarry(5, false, MountedHandoffBinding.KillerContinuation, true, replacement, riderCommand, 1);
+            TestRunner.True(ledger.BoundActor(5) == false && ledger.Binding(5) == MountedHandoffBinding.KillerContinuation && !ledger.Permits(5, false) &&
+                !ledger.Permits(5, true) && !ledger.Complete(5), "A continuation binding dispatched a new command or completed early.");
             ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen });
-            TestRunner.True(!ledger.PartnerHandoffTaken(5) && ledger.BoundActor(5) == false && ledger.MayBind(5, false),
-                "The rider's strike on the fallen target was credited to the replacement.");
-            // Round 3: the rider's own later swing on the replacement is credited, but the horse still owes its attack: the order is not
-            // complete, only the horse may dispatch, and the rider (which already struck) is not bound again.
-            ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen, replacement });
-            TestRunner.True(ledger.PartnerHandoffTaken(5) && !ledger.Complete(5) && ledger.ActorOwesAttack(5) && ledger.Permits(5, true) &&
-                !ledger.Permits(5, false) && !ledger.MayBind(5, false) && ledger.MayBind(5, true),
-                "The rider's credited swing ended the horse's owed attack or let the rider be bound again.");
-            ledger.ObserveCarry(5, true, nextReplacement, null, 0);
+            ledger.ObserveCommandEnded(5, horseCommand);
+            TestRunner.True(ledger.BoundActor(5) == false, "Another command's end took the rider's continuation.");
+            ledger.ObserveCommandEnded(5, riderCommand);
+            TestRunner.True(ledger.BoundActor(5) == null && !ledger.Complete(5) && ledger.Permits(5, true) && !ledger.Permits(5, false),
+                "The continuation's end completed the order while the horse still owed its attack, or let the rider dispatch.");
+            ledger.ObserveStrike(5, false);
+            ledger.ObserveCarry(5, false, MountedHandoffBinding.Partner, true, nextReplacement, null, 0);
             ledger.ObserveDelivery(5, true, horseCommand, new object[] { nextReplacement });
             TestRunner.True(ledger.Complete(5) && ledger.CarriesFor(5) == 2, "The horse's attack on the next replacement did not complete the order.");
-            ledger.ObserveStrike(6, false);
-            ledger.ObserveCarry(6, false, replacement, riderCommand, 2);
+
+            // Round 4, case 2 shape: after the bound horse played its routine, a fall it causes finds the rider already played: the rider is
+            // not owed (no fresh routine for an actor whose full attack is spent).
+            ledger.ObserveStrike(7, false);
+            ledger.ObserveCarry(7, false, MountedHandoffBinding.Partner, true, replacement, null, 0);
+            ledger.ObserveDelivery(7, true, horseCommand, new object[] { replacement });
+            TestRunner.True(ledger.Killer(7) == true && ledger.PlayedSinceCarry(7, false) && ledger.PlayedSinceCarry(7, true),
+                "A chain of carries could give an actor a second fresh routine.");
+
+            // A strike delivered before the carry (at the live command's baseline) is never credited.
+            ledger.ObserveStrike(6, true);
+            ledger.ObserveCarry(6, true, MountedHandoffBinding.Partner, true, replacement, riderCommand, 2);
             ledger.ObserveDelivery(6, false, riderCommand, new object[] { fallen, replacement });
-            TestRunner.True(!ledger.PartnerHandoffTaken(6), "A strike delivered before the carry (at the live command's baseline) was credited.");
-            TestRunner.True(ledger.CarriesFor(6) == 1 && ledger.CarriesFor(4) == 0 && ledger.HandoffCount == 4, "Carries or bindings leaked between orders.");
+            TestRunner.True(ledger.BoundActor(6) == false && !ledger.Complete(6), "A strike delivered before the carry was credited.");
+            TestRunner.True(ledger.CarriesFor(6) == 1 && ledger.CarriesFor(4) == 0 && ledger.HandoffCount == 5, "Carries or bindings leaked between orders.");
 
             var intent = new MountedAttackIntent<object, object>();
             var first = new object(); var turn = new object(); var next = new object();
