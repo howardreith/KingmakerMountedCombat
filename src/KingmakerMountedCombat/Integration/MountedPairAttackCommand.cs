@@ -1361,6 +1361,10 @@ namespace KingmakerMountedCombat.Integration
         // The presentation Hoof's own handle: the windup sampler never counts it as another handle playing the routine's next hoof.
         private UnitAnimationActionHandle horseHoofPresentationHandle;
         internal int HorseBiteHoofPresentationCount => horseBiteHoof.PresentedCount;
+        // alpha.8 playtest: the exact Bite's own clip, started on its own handle when native's mask gate added none (HorseBiteClipStart).
+        private readonly HorseBiteClipStart horseBiteClip = new HorseBiteClipStart();
+        internal int HorseBiteClipStartCount => horseBiteClip.StartedCount;
+        private static readonly FieldInfo NativeSpecialAttackEntries = ExactField(typeof(UnitAnimationActionSpecialAttack), "m_Attacks", 0x04001040);
 
         private bool IsExactKmcHorseCommand => action == MountedCombatActionKind.MountPrimaryNatural && actionActor == mount && mount != null &&
             string.Equals(mount.Blueprint?.AssetGuid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal);
@@ -1552,6 +1556,7 @@ namespace KingmakerMountedCombat.Integration
                     nativeMeleeTailRangeRejected = false;
                     try { base.OnTick(); }
                     finally { nativeSequenceTick = false; }
+                    StartSilentBiteClip();
                     SampleHorseStrikeWindup();
                 }
             }
@@ -1675,7 +1680,7 @@ namespace KingmakerMountedCombat.Integration
                 handle => ReferenceEquals(handle, horsePrimaryAnimationHandle) ? horsePrimaryAnimationHandleSource : HorseBiteTerminal.Unrecorded,
                 planned => HorseStrikeReader.Read(new HorseStrikeSource(planned, mount), mount.UniqueId, GetAttackIndex() + 1,
                     AllAttacks.Count, Target?.UniqueId).Format() + " windup={" + DescribeHorseStrikeWindup(planned) + "} clips={" +
-                    DescribeHorseStrikeClips(planned) + "}",
+                    DescribeHorseStrikeClips(planned) + "} biteClip=" + horseBiteClip.Describe(GetAttackIndex()),
                 () => mount?.UniqueId,
                 TryLogInfo);
         }
@@ -1717,6 +1722,92 @@ namespace KingmakerMountedCombat.Integration
         {
             try { return horseStrikeWindup.Describe(GetAttackIndex(), planned?.AnimationHandle, clip => clip.name); }
             catch (Exception exception) { return "unreadable(" + exception.GetType().Name + ")"; }
+        }
+
+        // alpha.8 playtest: right after native started a strike (command start and each native tick), the exact Bite whose start added no
+        // clip only because of native's mask gate plays its own selected clip on its own handle (HorseBiteClipStartPolicy). Contained.
+        private void StartSilentBiteClip()
+        {
+            try { if (!IsExactKmcHorseCommand) return; }
+            catch (Exception) { return; }
+            try { horseBiteClip.Apply(GetAttackIndex(), ReadBiteClipFacts, StartBiteClip); }
+            catch (Exception) { }
+        }
+
+        private HorseBiteClipFacts ReadBiteClipFacts()
+        {
+            var planned = PlannedAttack;
+            var handle = planned?.AnimationHandle;
+            var action = handle?.Action as UnitAnimationActionSpecialAttack;
+            var manager = mount?.View?.AnimationManager;
+            var facts = new HorseBiteClipFacts
+            {
+                ExactBite = HorsePrimaryAttackAnimationAdapter.ClassifyHorseStrike(mount, planned) == HorseBiteClass.Bite,
+                HandleIsCommandAnimation = handle != null && ReferenceEquals(Animation, handle),
+                Started = handle != null && handle.IsStarted
+            };
+            if (!facts.ExactBite || !facts.HandleIsCommandAnimation || !facts.Started || action == null) return facts;
+            facts.Acted = handle.IsActed;
+            facts.Released = handle.IsReleased;
+            facts.HasActiveAnimation = handle.ActiveAnimation != null;
+            facts.IsCurrentAction = manager != null && ReferenceEquals(manager.CurrentAction, handle);
+            facts.Additive = action.IsAdditive;
+            facts.DontReleaseOnInterrupt = handle.DontReleaseOnInterrupt || action.DontReleaseOnInterrupt;
+            facts.UseEmptyAvatarMask = action.UseEmptyAvatarMask;
+            facts.AvatarMaskEntries = action.AvatarMasks?.Count ?? 0;
+            facts.NonNullAvatarMasks = action.AvatarMasks?.Count(mask => mask != null) ?? 0;
+            facts.ExecutionMode = action.ExecutionMode.ToString();
+            var entry = SelectedSpecialAttackEntry(action, handle, out var layout);
+            facts.EntryLayout = layout;
+            facts.BlendedPath = entry != null && entry.HasRangeBlend && entry.BlendRanges != null && entry.Variants != null &&
+                entry.BlendRanges.Length == entry.Variants.Length && !handle.IsRendAttack;
+            facts.VariantClipPresent = SelectedVariantClip(entry, handle) != null;
+            return facts;
+        }
+
+        // Native AnimationActionHandle.StartClip with the empty mask: the public AddAnimationClip(handle, clip, Oneshot) is native's own
+        // overload for (no masks, empty mask, not additive), then the handle's speed as StartClip applies it.
+        private bool StartBiteClip()
+        {
+            var handle = PlannedAttack?.AnimationHandle;
+            var action = handle?.Action as UnitAnimationActionSpecialAttack;
+            var manager = mount?.View?.AnimationManager;
+            var clip = SelectedVariantClip(SelectedSpecialAttackEntry(action, handle, out _), handle);
+            if (manager == null || clip == null || !ReferenceEquals(handle.Manager, manager)) return false;
+            manager.AddAnimationClip(handle, clip, Kingmaker.Visual.Animation.ClipDurationType.Oneshot);
+            handle.ActiveAnimation?.SetSpeed(handle.SpeedScale);
+            return handle.ActiveAnimation != null;
+        }
+
+        // m_Attacks[SpecialAttackCount % length], as native OnStart, GetVariant and GetVariantsCount select it; layout lists every entry.
+        private static UnitAnimationActionSpecialAttack.Entry SelectedSpecialAttackEntry(UnitAnimationActionSpecialAttack action,
+            UnitAnimationActionHandle handle, out string layout)
+        {
+            layout = "<unreadable>";
+            if (action == null || handle == null || NativeSpecialAttackEntries == null) return null;
+            var entries = NativeSpecialAttackEntries.GetValue(action) as UnitAnimationActionSpecialAttack.Entry[];
+            if (entries == null || entries.Length == 0) { layout = "[]"; return null; }
+            layout = "[" + string.Join("|", entries.Select(e => e == null ? "<null>" :
+                "v" + (e.Variants?.Length ?? 0) + "/null" + (e.Variants?.Count(c => c == null) ?? 0) + ",rend" + (e.Rend != null ? 1 : 0) +
+                ",blend" + (e.HasRangeBlend ? 1 : 0) + "/" + (e.BlendRanges?.Length ?? 0)).ToArray()) + "]@" + (handle.SpecialAttackCount % entries.Length);
+            return entries[handle.SpecialAttackCount % entries.Length];
+        }
+
+        // Native GetVariant: the Rend for a rend attack when present, else Variants[Variant], else Variants[0].
+        private static AnimationClip SelectedVariantClip(UnitAnimationActionSpecialAttack.Entry entry, UnitAnimationActionHandle handle)
+        {
+            if (entry == null || handle == null) return null;
+            if (handle.IsRendAttack && entry.Rend != null) return entry.Rend;
+            var variants = entry.Variants;
+            if (variants == null || variants.Length == 0) return null;
+            var variant = handle.Variant >= 0 && handle.Variant < variants.Length ? variants[handle.Variant] : null;
+            return variant != null ? variant : variants[0];
+        }
+
+        private static FieldInfo ExactField(Type type, string name, int token)
+        {
+            var field = type.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            return field != null && field.MetadataToken == token ? field : null;
         }
 
         // The acting strike's facts, read before native OnAction (its plan, handle and windup still describe this strike). Silent
@@ -2618,6 +2709,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             base.OnStart();
+            StartSilentBiteClip();
             SampleHorseStrikeWindup();
             if (!childAttack.IsRunning || !transaction.TryStartSingleAttack(attackTarget.UniqueId))
             {

@@ -1557,6 +1557,8 @@ namespace KingmakerMountedCombat.Integration
         // AttachHorseBite only fills the outcome's Bite fields. Neither changes the attack path this harness executes. Its own
         // focused suite (Test-MmrHorseBiteFocused.ps1) covers it, so the harness command observes nothing.
         private void SampleHorseStrikeWindup() { }
+        // alpha.8: the Bite clip start reads Unity animation state only; its decision is the Domain HorseBiteClipStart (component tests).
+        private void StartSilentBiteClip() { }
         // PR #73 review: the spliced OnAction calls the production PrepareHoofAfterSilentBite / PresentHoofAfterSilentBite over the real
         // Domain HorseBiteHoofPresentation. Only the Unity reads and the Hoof start are harness boundaries (HoofHarness), which record
         // when they ran relative to the native attack rule.

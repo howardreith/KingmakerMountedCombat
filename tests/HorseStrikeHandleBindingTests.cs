@@ -18,6 +18,7 @@ namespace KingmakerMountedCombat.Tests
         public static void Register(TestRunner runner)
         {
             runner.Run("PR #73 review: a silent exact Bite gets one Hoof only after its native act; playback, a refreshed handle after playback, a hoof, or a failed start stay native", SilentBiteHoofPresentation);
+            runner.Run("alpha.8: an exact Bite that native's mask gate left silent starts its own clip once on its own handle; every other case stays native", SilentBiteClipStart);
             runner.Run("Horse windup distinguishes earlier weighted playback from an empty act, a different handle and a later hoof", PlaybackBeforeAct);
             runner.Run("R1-F13: the exact Horse adopts the stock-created Bite handle once", StockAdoptionOnce);
             runner.Run("R1-F13: a later stock handle of the same Bite action refreshes the record; a different action is refused", RefreshSameActionOnly);
@@ -41,6 +42,73 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("PR-5 R2-F2: a missing plan or missing limb evidence after a Bite is an explicit unavailable observation with one line; a known hoof keeps the Bite", MissingInputsAreUnavailable);
             runner.Run("PR-5 R3-F4: a registration refresh before the command ends keeps the source captured with the observed Bite; an unregistered handle stays unrecorded", ObservedSourceSurvivesRefresh);
             runner.Run("PR-5 R3-F3: an unreadable observed handle fact is rejected by the one complete playback decision; the readable positive passes", UnreadableFactsRejected);
+        }
+
+        private static void SilentBiteClipStart()
+        {
+            // The alpha.8 silent Bite: started, current, unacted, no clip, a present variant, and no usable mask.
+            HorseBiteClipFacts Gated() => new HorseBiteClipFacts { ExactBite = true, HandleIsCommandAnimation = true, Started = true,
+                IsCurrentAction = true, VariantClipPresent = true, NonNullAvatarMasks = 0, AvatarMaskEntries = 1, UseEmptyAvatarMask = false,
+                ExecutionMode = "Sequenced", EntryLayout = "[v1/null0,rend0,blend0/0]@0" };
+            TestRunner.True(HorseBiteClipStartPolicy.NativeMaskGateAddsNothing(0, false), "Native's zero-mask gate was not recognized.");
+            TestRunner.True(!HorseBiteClipStartPolicy.NativeMaskGateAddsNothing(0, true) && !HorseBiteClipStartPolicy.NativeMaskGateAddsNothing(1, false),
+                "A usable mask or the empty mask was treated as the gate.");
+
+            var start = new HorseBiteClipStart();
+            var starts = 0;
+            start.Apply(0, Gated, () => { starts++; return true; });
+            TestRunner.True(starts == 1 && start.Outcome == HorseBiteClipOutcome.Started && start.StartedCount == 1 &&
+                start.Describe(0).StartsWith("Started(mode=Sequenced", StringComparison.Ordinal) && start.Describe(0).Contains("masks=0/1"),
+                "The gated silent Bite did not start its clip once: " + start.Describe(0));
+            start.Apply(0, Gated, () => { starts++; return true; });
+            TestRunner.True(starts == 1, "The same strike started its clip twice.");
+            TestRunner.Equal("unobserved", start.Describe(1), "Another strike borrowed this strike's decision.");
+
+            // Each control leaves native alone and starts nothing.
+            var controls = new List<KeyValuePair<string, Func<HorseBiteClipFacts>>>
+            {
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("native playback", () => { var f = Gated(); f.HasActiveAnimation = true; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("already acted", () => { var f = Gated(); f.Acted = true; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("released", () => { var f = Gated(); f.Released = true; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("not current", () => { var f = Gated(); f.IsCurrentAction = false; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("additive", () => { var f = Gated(); f.Additive = true; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("blended path", () => { var f = Gated(); f.BlendedPath = true; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("no clip", () => { var f = Gated(); f.VariantClipPresent = false; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("usable mask", () => { var f = Gated(); f.NonNullAvatarMasks = 1; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("empty mask", () => { var f = Gated(); f.UseEmptyAvatarMask = true; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("hoof", () => { var f = Gated(); f.ExactBite = false; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("foreign handle", () => { var f = Gated(); f.HandleIsCommandAnimation = false; return f; }),
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("not started", () => { var f = Gated(); f.Started = false; return f; })
+            };
+            foreach (var control in controls)
+            {
+                var decision = new HorseBiteClipStart();
+                var calls = 0;
+                decision.Apply(0, control.Value, () => { calls++; return true; });
+                TestRunner.True(calls == 0 && decision.StartedCount == 0, "Control '" + control.Key + "' started a clip.");
+                var silentControl = control.Key == "hoof" || control.Key == "foreign handle" || control.Key == "not started";
+                TestRunner.True(silentControl ? decision.Describe(0) == "unobserved" :
+                    control.Key == "native playback" ? decision.Outcome == HorseBiteClipOutcome.NativePlayback : decision.Outcome == HorseBiteClipOutcome.Unavailable,
+                    "Control '" + control.Key + "' recorded " + decision.Describe(0));
+            }
+
+            // A start that leaves no ActiveAnimation, a throwing start and unreadable facts are reported and contained.
+            var failed = new HorseBiteClipStart();
+            failed.Apply(0, Gated, () => false);
+            TestRunner.True(failed.Outcome == HorseBiteClipOutcome.Unavailable && failed.StartedCount == 0, "A start without a clip was reported as started.");
+            var thrown = new HorseBiteClipStart();
+            thrown.Apply(0, Gated, () => { throw new InvalidOperationException("start"); });
+            TestRunner.True(thrown.Outcome == HorseBiteClipOutcome.Faulted, "A throwing start escaped or was not reported.");
+            var unreadable = new HorseBiteClipStart();
+            unreadable.Apply(0, () => { throw new InvalidOperationException("read"); }, () => true);
+            TestRunner.True(unreadable.Outcome == HorseBiteClipOutcome.Faulted && unreadable.StartedCount == 0, "Unreadable facts started a clip.");
+
+            // A strike first seen unstarted (a sequenced handle still queued) is decided at its first started observation.
+            var queued = new HorseBiteClipStart();
+            var queuedStarts = 0;
+            queued.Apply(0, () => { var f = Gated(); f.Started = false; return f; }, () => { queuedStarts++; return true; });
+            queued.Apply(0, Gated, () => { queuedStarts++; return true; });
+            TestRunner.True(queuedStarts == 1 && queued.Outcome == HorseBiteClipOutcome.Started, "A queued Bite was not decided once it started.");
         }
 
         private static void SilentBiteHoofPresentation()

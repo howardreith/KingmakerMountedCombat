@@ -448,4 +448,115 @@ namespace KingmakerMountedCombat.Domain
             }
         }
     }
+
+    // The authored facts of the planned Bite action and its handle that decide whether native starts a clip (2.1.7b, read from the
+    // installed IL): UnitAnimationActionSpecialAttack.OnStart selects Entry m_Attacks[SpecialAttackCount % length]; with a range blend
+    // whose BlendRanges match its Variants (and not a Rend) it starts the blend through AnimationManager.AddAnimationClip with the empty
+    // avatar mask; otherwise GetVariant's clip goes through AnimationActionHandle.StartClip, which passes the action's own AvatarMasks
+    // and UseEmptyAvatarMask. AddAnimationClip adds nothing, silently, when the count of non-null masks plus UseEmptyAvatarMask is zero,
+    // and refuses (an error) a handle that is not the manager's current action unless it or its action is additive or DontRelease.
+    // Native then acts a handle with no ActiveAnimation 0.1 s after its start (OnUpdate) and releases it.
+    public struct HorseBiteClipFacts
+    {
+        public bool ExactBite;
+        public bool HandleIsCommandAnimation;
+        public bool Started;
+        public bool Acted;
+        public bool Released;
+        public bool HasActiveAnimation;
+        public bool IsCurrentAction;
+        public bool Additive;
+        public bool DontReleaseOnInterrupt;
+        public bool UseEmptyAvatarMask;
+        public int NonNullAvatarMasks;
+        public int AvatarMaskEntries;
+        // The selected entry takes native's blended path (HasRangeBlend, matching BlendRanges, not a Rend).
+        public bool BlendedPath;
+        // The clip native GetVariant selects for this handle (Rend or Variants[Variant], else Variants[0]) is present.
+        public bool VariantClipPresent;
+        public string ExecutionMode;
+        public string EntryLayout;
+    }
+
+    public enum HorseBiteClipOutcome { NotApplicable, NativePlayback, Started, Unavailable, Faulted }
+
+    // alpha.8 playtest (L15604-L16198): all ten exact Bites acted with no clip, zero weight and no windup playback, while the BiteAttack
+    // clip kept its four Unity events (native moves them into AnimationClipEventsCache at a clip's first play), so the clip never
+    // played. Every hoof clip played. When the facts show native's plain path reached a present variant clip on the current, started,
+    // unacted, unreleased Bite handle and native's own mask gate is what added nothing (no non-null mask, no empty mask, not additive),
+    // the same handle starts that same clip through native AddAnimationClip(handle, clip, Oneshot), which is the empty-mask base mixer
+    // the blended path already uses, at the handle's own speed. The clip's own act event then marks the handle acted (native
+    // AnimationClipEventsCache), so native keeps the act, attack rule, damage and spending; a clip without an act event is acted by
+    // native at its end ("done but not acted"). Anything else is left exactly to native and reported.
+    public static class HorseBiteClipStartPolicy
+    {
+        public static bool NativeMaskGateAddsNothing(int nonNullMasks, bool useEmptyAvatarMask) =>
+            nonNullMasks + (useEmptyAvatarMask ? 1 : 0) <= 0;
+
+        // null when the clip may be started; otherwise why native keeps the handle as it is.
+        public static string Refusal(HorseBiteClipFacts facts)
+        {
+            if (!facts.ExactBite) return "not the exact KMC Horse Bite";
+            if (!facts.HandleIsCommandAnimation) return "the handle is not the command's own animation";
+            if (!facts.Started) return "the handle has not started";
+            if (facts.HasActiveAnimation) return null;
+            if (facts.Acted || facts.Released) return "native already acted or released the handle";
+            if (!facts.IsCurrentAction) return "the handle is not the Horse manager's current action";
+            if (facts.Additive || facts.DontReleaseOnInterrupt) return "the action is additive or DontRelease";
+            if (facts.BlendedPath) return "native took the blended path";
+            if (!facts.VariantClipPresent) return "the selected entry has no clip";
+            if (!NativeMaskGateAddsNothing(facts.NonNullAvatarMasks, facts.UseEmptyAvatarMask))
+                return "native's mask gate admits a clip, so its absence has another cause";
+            return null;
+        }
+
+        public static string DescribeAction(HorseBiteClipFacts facts) =>
+            "mode=" + (facts.ExecutionMode ?? "<unknown>") + ",additive=" + facts.Additive + ",dontRelease=" + facts.DontReleaseOnInterrupt +
+            ",emptyMask=" + facts.UseEmptyAvatarMask + ",masks=" + facts.NonNullAvatarMasks.ToString(CultureInfo.InvariantCulture) + "/" +
+            facts.AvatarMaskEntries.ToString(CultureInfo.InvariantCulture) + ",current=" + facts.IsCurrentAction + ",blended=" + facts.BlendedPath +
+            ",entries=" + (facts.EntryLayout ?? "<unknown>");
+    }
+
+    // One decision per strike, recorded for the strike line. Started at most once per strike index; a fault is contained.
+    public sealed class HorseBiteClipStart
+    {
+        public int StrikeIndex { get; private set; } = -1;
+        public HorseBiteClipOutcome Outcome { get; private set; }
+        public string Detail { get; private set; }
+        public int StartedCount { get; private set; }
+
+        // read returns the facts; start plays the clip and returns whether the handle then has an ActiveAnimation.
+        public void Apply(int strikeIndex, Func<HorseBiteClipFacts> read, Func<bool> start)
+        {
+            if (strikeIndex == StrikeIndex && Outcome != HorseBiteClipOutcome.NotApplicable) return;
+            HorseBiteClipFacts facts;
+            try { facts = read(); }
+            catch (Exception exception) { Record(strikeIndex, HorseBiteClipOutcome.Faulted, "facts unreadable (" + exception.GetType().Name + ")"); return; }
+            if (!facts.ExactBite || !facts.HandleIsCommandAnimation || !facts.Started) return;
+            var action = HorseBiteClipStartPolicy.DescribeAction(facts);
+            if (facts.HasActiveAnimation) { Record(strikeIndex, HorseBiteClipOutcome.NativePlayback, action); return; }
+            var refusal = HorseBiteClipStartPolicy.Refusal(facts);
+            if (refusal != null) { Record(strikeIndex, HorseBiteClipOutcome.Unavailable, refusal + ";" + action); return; }
+            try
+            {
+                if (start())
+                {
+                    StartedCount++;
+                    Record(strikeIndex, HorseBiteClipOutcome.Started, action);
+                }
+                else Record(strikeIndex, HorseBiteClipOutcome.Unavailable, "native added no clip on the base mixer;" + action);
+            }
+            catch (Exception exception) { Record(strikeIndex, HorseBiteClipOutcome.Faulted, exception.GetType().Name + ";" + action); }
+        }
+
+        public string Describe(int strikeIndex) =>
+            strikeIndex != StrikeIndex ? "unobserved" : Outcome + (Detail == null ? string.Empty : "(" + Detail + ")");
+
+        private void Record(int strikeIndex, HorseBiteClipOutcome outcome, string detail)
+        {
+            StrikeIndex = strikeIndex;
+            Outcome = outcome;
+            Detail = detail;
+        }
+    }
 }
