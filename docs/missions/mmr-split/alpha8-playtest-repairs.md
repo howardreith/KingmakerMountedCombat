@@ -92,3 +92,23 @@ TB approach focused 31/31; paired-activation contracts PASS; Kingmaker assembly 
 `pr75-review2-repro-10a8c1c6-harness.log` (`19ba5628…`) under the same lab folder. Native: still NOT RUN. Post-move timing and
 the apparent extra turn remain open.
 
+## Review round 3 (PR #75 at `3b6f9458`, one change requested)
+
+The rider kills A during a long full attack, its Standard has recovered and only it reaches B, so B is bound to the rider; its own
+remaining swing kills B. The credited swing was treated as the pair's handoff, so the order ended before the ready horse (which had
+struck nothing on the order) could attack C. `00a486eb`: the ledger records which actors struck on the order; a carried order exists
+for an attack an actor still owes. Real time keeps carrying while one is owed, bindings prefer the actor that owes, an actor that
+already struck is bound at most until its own credited strike, after a credit only owing actors may dispatch, and the order completes
+once neither owes.
+
+Reproduction: the harness now splices the production in-routine continuation and native sequence target hook
+(`TryContinueRoutineOnNextTarget`, `ValidateNativeSequenceTarget`); the rider's own last swing is continued onto B and kills it; the
+order carries to C for the horse, which completes one routine on C (2/2 swings) without moving; the order completes and, after both
+cooldowns recover, neither actor dispatches (AI off). On `3b6f9458` the order ends and the horse makes no attack on C
+(`pr75-review3-repro-3b6f9458-harness.log`, `122258f4…`).
+
+Checks on `00a486eb`, run directly (a Kingmaker process was running, so not a Test-Tiers gate): Validate-Source 154/0; components
+1601/0; Horse Bite focused 14/14; attack orders focused 14/14 (attack-path harness 1067/0); TB approach focused 31/31;
+paired-activation contracts PASS; Kingmaker assembly contracts 844/0; Bite contract 62/0; lifecycle 116/0; orders contract 9/0
+(15.6 min; `pr75-review3-direct-00a486eb.log`, `6025ad63…`). Native: still NOT RUN. Post-move timing and the apparent extra turn
+remain open.
