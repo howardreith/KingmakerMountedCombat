@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Tests
@@ -181,6 +182,28 @@ namespace KingmakerMountedCombat.Tests
                 !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, false, true, true, true) &&
                 !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(false, true, true, true, false, true, false, true, true, true),
                 "Live pair work, an unaddressed horse, another selection, separate turns, a ranged rider or real time changed the cursor.");
+
+            // PR #75 review F5: a cached hover answer survives only unchanged eligibility inputs, within 15 frames.
+            var target = new object(); var turn = new object();
+            PartnerCursorFacts Facts() => new PartnerCursorFacts { Target = target, Turn = turn, MountAddressable = true, RiderHasStandard = false,
+                MountHasStandard = true, TargetLife = true, RiderStandardCooldown = 6f, MountX = 1f, TargetX = 2f };
+            TestRunner.True(UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(true, Facts(), Facts(), 3), "An unchanged hover was decided again.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(false, Facts(), Facts(), 3) &&
+                !UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(true, Facts(), Facts(), 15), "A missing or 15-frame-old answer was reused.");
+            var changes = new List<KeyValuePair<string, Func<PartnerCursorFacts>>>
+            {
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("turn ended", () => { var f = Facts(); f.Turn = new object(); return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("horse no longer addressed", () => { var f = Facts(); f.MountAddressable = false; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("horse Standard spent", () => { var f = Facts(); f.MountHasStandard = false; f.MountStandardCooldown = 6f; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("rider Standard back", () => { var f = Facts(); f.RiderHasStandard = true; f.RiderStandardCooldown = 0f; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("pair work started", () => { var f = Facts(); f.PairWorkLive = true; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("target died", () => { var f = Facts(); f.TargetLife = false; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("horse moved", () => { var f = Facts(); f.MountX = 1.5f; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("other target", () => { var f = Facts(); f.Target = new object(); return f; })
+            };
+            foreach (var change in changes)
+                TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(true, Facts(), change.Value(), 1),
+                    "A cached hover answer survived: " + change.Key + ".");
         }
 
         private static void TurnBasedExhaustionPresentation()

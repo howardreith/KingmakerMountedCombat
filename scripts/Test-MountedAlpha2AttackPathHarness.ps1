@@ -133,6 +133,7 @@ $members=[ordered]@{
  'CONTROLLER_FOLLOW_THROUGH'=(ExtractExpression $controller 'private bool FollowThroughStrikeAdmissibleNow(UnitEntityData target) =>')
  'CONTROLLER_SETTLE_TERMINAL'=(Extract $controller 'private void SettleOrderTerminal(MountedPairAttackCommand command, bool stockIntentOwned, MountedAttackTerminalKind terminal,')
  'CONTROLLER_HANDOFF'=(ExtractRegion $controller '        // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).' '        // alpha.8 playtest (section 4): whether hovering this hostile')
+ 'CONTROLLER_PARTNER_CURSOR'=(ExtractRegion $controller '        // alpha.8 playtest (section 4): whether hovering this hostile' '        internal long RiderSpecificTerminalCount')
  'CONTROLLER_FINISH_TB'=(Extract $controller 'private void FinishTurnBasedIntent(string feedback, string trace, bool distinctActorRefusal)')
  'CONTROLLER_CANCEL_RETIRE'=(Extract $controller 'private void RetireOrderForCancel(string reason, bool ordinaryRetarget)')
  'CONTROLLER_INVALIDATION'=(Extract $controller 'private void RetireOrderOnTargetInvalidation()')

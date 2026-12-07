@@ -1956,6 +1956,8 @@ namespace Harness
         // rider group's remembered enemies, each candidate bound through the production EvaluateStockActor and planned-strike probes).
         /* CONTROLLER_HANDOFF */
         internal MountedOrderHandoffLedger Handoff => orderHandoff;
+        // PR #75 review F5: the ACTUAL production partner hover decision and its cache.
+        /* CONTROLLER_PARTNER_CURSOR */
         internal string LastAutomaticRetirement;
         // PR-1 round 13 (R12-F2): pair movement is decided by the production AutomaticMovementForbidden (spliced) from the simulated units: the
         // rider's AiMovementForbidden, a completed player move, the mount's CanMove and the mount's HoldState through MountedHoldProvenance.
@@ -3112,6 +3114,36 @@ namespace Harness
                     controller.SuppressedExhaustionNoticeCount + ", horse submissions " + (world.Horse.Commands.RunCount - horseRunsBefore) +
                     ", attack rules " + UnitAttack.NativeAttackRules + (quiet ? " (ordinary exhaustion is quiet, every click)" : " (a different answer, once)"));
             }
+        }
+
+        // PR #75 review F5: the hover decides as a fresh click does and decides again whenever an eligibility input changes, also in the
+        // same frame (production PartnerAttackCursorAvailable over the spliced EvaluateStockActor and planned-strike probe).
+        private static void Alpha8PartnerCursor()
+        {
+            var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+            var controller = Controller7(world, true);
+            Harness.SelectionManager.Instance.SelectedUnits.Clear();
+            Harness.SelectionManager.Instance.SelectedUnits.Add(world.Rider);
+            world.Rider.HasStandard = false;                                   // the rider is spent; the horse is ready and in reach
+            var ready = controller.PartnerAttackCursorAvailable(world.Target);
+            var evaluations = controller.PartnerAttackCursorEvaluations;
+            var repeat = controller.PartnerAttackCursorAvailable(world.Target);
+            var reused = controller.PartnerAttackCursorEvaluations == evaluations;
+            world.Target.Descriptor.State.IsConscious = false;                // living, already unconscious: a fresh click may target it
+            var unconscious = controller.PartnerAttackCursorAvailable(world.Target);
+            world.Horse.HasStandard = false;                                   // the horse's Standard spent, same frame
+            var spentHorse = controller.PartnerAttackCursorAvailable(world.Target);
+            world.Horse.HasStandard = true;
+            var restored = controller.PartnerAttackCursorAvailable(world.Target);
+            evaluations = controller.PartnerAttackCursorEvaluations;
+            Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = new TurnBased.Controllers.TurnController { Unit = world.Target };   // the turn ended
+            controller.PartnerAttackCursorAvailable(world.Target);
+            var turnReevaluated = controller.PartnerAttackCursorEvaluations == evaluations + 1;
+            world.Target.Descriptor.State.IsDead = true;
+            var dead = controller.PartnerAttackCursorAvailable(world.Target);
+            Check(ready && repeat && reused && unconscious && !spentHorse && restored && turnReevaluated && !dead,
+                "PR #75 F5 hover: ready " + ready + ", unchanged repeat reused " + reused + ", unconscious target " + unconscious + ", horse spent " + spentHorse +
+                ", restored " + restored + ", turn change decided again " + turnReevaluated + ", dead target " + dead);
         }
 
         // PR #75 review F1-F3: the order handoff through the production drive, replacement selection (spliced), dispatch plan, wrappers
@@ -16870,6 +16902,7 @@ namespace Harness
             try { Round5TerminalAndFeedback(); } catch (Exception exception) { Check(false, "PR-1 round 5 terminal/feedback threw " + exception); }
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }
+            try { Alpha8PartnerCursor(); } catch (Exception exception) { Check(false, "PR #75 partner cursor threw " + exception); }
             try { Alpha8ArrivalFacing(); } catch (Exception exception) { Check(false, "alpha.8 arrival facing threw " + exception); }
             try { Round5Cancellation(); } catch (Exception exception) { Check(false, "PR-1 round 5 cancellation threw " + exception); }
             try { Round5ClickAttribution(); } catch (Exception exception) { Check(false, "PR-1 round 5 click attribution threw " + exception); }

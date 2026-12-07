@@ -251,6 +251,12 @@ namespace KingmakerMountedCombat.Domain
                 mountAddressable && mountEligible && mountInReach;
         }
 
+        // PR #75 review F5: a cached hover answer is reused only while every eligibility input it was decided from is unchanged (turn,
+        // the horse's addressability, both actors' Standard and cooldowns, live pair work, the target's life and both positions), and for
+        // at most 15 frames; ending the turn or spending the horse's Standard decides again at once.
+        public static bool PartnerCursorCacheReusable(bool hasPrevious, PartnerCursorFacts previous, PartnerCursorFacts now, int framesSince) =>
+            hasPrevious && previous.Equals(now) && framesSince >= 0 && framesSince < 15;
+
         // A later dispatch of an already accepted request re-reads turn, action, selection, target, path and
         // lifecycle state that may have changed since the click: routine reassessment, not a new player error.
         // Faults and configuration (command admission, disagreeing range gates, a disabled feature, an unsupported
@@ -298,6 +304,32 @@ namespace KingmakerMountedCombat.Domain
         FreshAfterTerminal,
         // Another target, turn, actor, weapon or action, or no retained request: the existing replacement path.
         NewRequest
+    }
+
+    // PR #75 review F5: the inputs a partner hover answer depends on (UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable).
+    public struct PartnerCursorFacts : IEquatable<PartnerCursorFacts>
+    {
+        public object Target;
+        public object Turn;
+        public bool MountAddressable;
+        public bool RiderHasStandard;
+        public bool MountHasStandard;
+        public bool PairWorkLive;
+        public bool TargetLife;
+        public float RiderStandardCooldown;
+        public float MountStandardCooldown;
+        public float MountMoveCooldown;
+        public float MountX, MountZ, TargetX, TargetZ;
+
+        public bool Equals(PartnerCursorFacts other) =>
+            ReferenceEquals(Target, other.Target) && ReferenceEquals(Turn, other.Turn) && MountAddressable == other.MountAddressable &&
+            RiderHasStandard == other.RiderHasStandard && MountHasStandard == other.MountHasStandard && PairWorkLive == other.PairWorkLive &&
+            TargetLife == other.TargetLife && RiderStandardCooldown.Equals(other.RiderStandardCooldown) &&
+            MountStandardCooldown.Equals(other.MountStandardCooldown) && MountMoveCooldown.Equals(other.MountMoveCooldown) &&
+            MountX.Equals(other.MountX) && MountZ.Equals(other.MountZ) && TargetX.Equals(other.TargetX) && TargetZ.Equals(other.TargetZ);
+
+        public override bool Equals(object obj) => obj is PartnerCursorFacts other && Equals(other);
+        public override int GetHashCode() => (Target?.GetHashCode() ?? 0) ^ (Turn?.GetHashCode() ?? 0);
     }
 
     public sealed class MountedAttackIntent<TTarget, TTurn> where TTarget : class where TTurn : class

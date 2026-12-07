@@ -4843,11 +4843,15 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // alpha.8 playtest (section 4): whether hovering this hostile with the rider selected would route the horse's lawful follow-through
-        // (UnifiedMountedStockAttackPolicy.PartnerAttackCursor). The probes run on a hover change and at most every 15 frames.
-        private UnitEntityData partnerCursorTarget;
-        private int partnerCursorFrame = int.MinValue;
+        // (UnifiedMountedStockAttackPolicy.PartnerAttackCursor). PR #75 review F5: the hover decides as a fresh explicit click does (the
+        // click's own target-life rule, so an enemy already unconscious when clicked qualifies, and each actor's own fresh-click
+        // admission), and a cached answer is reused only while its eligibility inputs are unchanged (PartnerCursorCacheReusable).
+        private PartnerCursorFacts partnerCursorFacts;
+        private bool hasPartnerCursorFacts;
+        private int partnerCursorFrame;
         private bool partnerCursorResult;
         internal long PartnerAttackCursorCount { get; private set; }
+        internal long PartnerAttackCursorEvaluations { get; private set; }
 
         internal bool PartnerAttackCursorAvailable(UnitEntityData target)
         {
@@ -4858,18 +4862,32 @@ namespace KingmakerMountedCombat.Integration
                 var turnBased = CombatController.IsInTurnBasedCombat();
                 var selection = SelectionManager.Instance?.SelectedUnits;
                 var riderOnly = rider != null && selection != null && selection.Count == 1 && selection[0] == rider;
-                if (!turnBased || !riderOnly || target == null || mount == null || !rider.IsEnemy(target) || !target.IsInState ||
-                    !target.Descriptor.State.IsConscious) return false;
-                if (ReferenceEquals(target, partnerCursorTarget) && Time.frameCount - partnerCursorFrame < 15) return partnerCursorResult;
-                var riderAction = ResolveRiderPrimaryAction();
+                if (!turnBased || !riderOnly || target == null || mount == null || !rider.IsEnemy(target) || !target.IsInState) return false;
                 var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
-                var riderMayAttack = EvaluateStockActor(riderAction, target).IsAllowed;
-                var mountAddressable = unifiedTurn.CanAddressActor(mount, turn);
-                var mountEligible = !riderMayAttack && mountAddressable && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target).IsAllowed;
-                var result = UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, relationship.State == RelationshipState.Mounted,
-                    settings.EnablePairedActivation, true, HasActiveCommand || HasStockAttackIntent, riderAction == MountedCombatActionKind.RiderMelee,
-                    riderMayAttack, mountAddressable, mountEligible, mountEligible && FollowThroughStrikeAdmissibleNow(target));
-                partnerCursorTarget = target;
+                var facts = new PartnerCursorFacts
+                {
+                    Target = target, Turn = turn, MountAddressable = unifiedTurn.CanAddressActor(mount, turn),
+                    RiderHasStandard = rider.HasStandardAction(), MountHasStandard = mount.HasStandardAction(),
+                    PairWorkLive = HasActiveCommand || HasStockAttackIntent, TargetLife = FreshExplicitClickTargetLifeAdmits(target),
+                    RiderStandardCooldown = rider.CombatState.Cooldown.StandardAction, MountStandardCooldown = mount.CombatState.Cooldown.StandardAction,
+                    MountMoveCooldown = mount.CombatState.Cooldown.MoveAction,
+                    MountX = mount.Position.x, MountZ = mount.Position.z, TargetX = target.Position.x, TargetZ = target.Position.z
+                };
+                if (UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable(hasPartnerCursorFacts, partnerCursorFacts, facts, Time.frameCount - partnerCursorFrame))
+                    return partnerCursorResult;
+                PartnerAttackCursorEvaluations++;
+                var result = false;
+                if (facts.TargetLife && facts.MountAddressable && !facts.PairWorkLive)
+                {
+                    var riderAction = ResolveRiderPrimaryAction();
+                    var riderMayAttack = EvaluateStockActor(riderAction, target, true).IsAllowed;
+                    var mountEligible = !riderMayAttack && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target, true).IsAllowed;
+                    result = UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, relationship.State == RelationshipState.Mounted,
+                        settings.EnablePairedActivation, true, facts.PairWorkLive, riderAction == MountedCombatActionKind.RiderMelee,
+                        riderMayAttack, facts.MountAddressable, mountEligible, mountEligible && FollowThroughStrikeAdmissibleNow(target));
+                }
+                partnerCursorFacts = facts;
+                hasPartnerCursorFacts = true;
                 partnerCursorFrame = Time.frameCount;
                 partnerCursorResult = result;
                 return result;
