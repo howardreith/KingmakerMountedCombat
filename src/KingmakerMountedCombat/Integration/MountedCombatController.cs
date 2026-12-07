@@ -3621,16 +3621,21 @@ namespace KingmakerMountedCombat.Integration
 
         // PR-1 reviews R2-F4, R4-F5: the turn-based order ends with neither actor able to act; the rider's evidenced refusal for this
         // generation, if any, is the answer, once (shared by the drive and the attack-path harness).
-        private void FinishTurnBasedIntent(string feedback, string trace)
+        // alpha.8 playtest: ordinary melee exhaustion keeps the rejection and its line, without a warning (PresentsTurnBasedCompletion).
+        private void FinishTurnBasedIntent(string feedback, string trace, bool distinctActorRefusal)
         {
+            var meleeOrder = !retainedOrder.IsCurrent(stockIntent.Generation) || retainedOrder.Melee;
             var pendingRefusal = retainedOrder.TakeRefusalOnRetirement(stockIntent.Generation);
             if (pendingRefusal != null) { feedback = pendingRefusal; PendingRefusalPresentedCount++; }
             if (feedback != null)
             {
+                var present = UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(meleeOrder, distinctActorRefusal, pendingRefusal != null);
                 LastFeedback = feedback;
                 LastStandardRefusalTrace = trace;
-                logger.Info("Mounted stock attack refused for its spent actor: " + LastStandardRefusalTrace);
-                ShowStockFeedback();
+                logger.Info("Mounted stock attack refused for its spent actor: " + LastStandardRefusalTrace +
+                    (present ? string.Empty : ";presented=False(ordinary turn-based melee exhaustion)"));
+                if (present) ShowStockFeedback();
+                else SuppressedExhaustionNoticeCount++;
             }
             ClearStockAttackIntent("native actor resources exhausted", false);
             LastStockAttackObservation = "tb-intent-complete-resources";
@@ -3805,8 +3810,9 @@ namespace KingmakerMountedCombat.Integration
                 var partner = stockIntent.MountActor ? rider : mount;
                 var ownRefusal = turnBased && spent != null
                     ? EvaluateStockActor(stockIntent.MountActor ? MountedCombatActionKind.MountPrimaryNatural : riderAction, target) : null;
-                var feedback = stockIntent.GetRejectionFeedback(ownRefusal != null && !ownRefusal.IsAllowed && spent.HasStandardAction() &&
-                    !string.IsNullOrEmpty(ownRefusal.Feedback)
+                var distinctActorRefusal = ownRefusal != null && !ownRefusal.IsAllowed && spent.HasStandardAction() &&
+                    !string.IsNullOrEmpty(ownRefusal.Feedback);
+                var feedback = stockIntent.GetRejectionFeedback(distinctActorRefusal
                     ? ownRefusal.Feedback
                     : UnifiedMountedStockAttackPolicy.NoStandardFeedback(
                         spent?.CharacterName, partner?.CharacterName, partner != null && partner.HasStandardAction()));
@@ -3814,7 +3820,7 @@ namespace KingmakerMountedCombat.Integration
                     ";riderStandard=" + rider?.CombatState.Cooldown.StandardAction.ToString("R") +
                     ";riderMove=" + rider?.CombatState.Cooldown.MoveAction.ToString("R") +
                     ";mountStandard=" + mount?.CombatState.Cooldown.StandardAction.ToString("R") +
-                    ";mountMove=" + mount?.CombatState.Cooldown.MoveAction.ToString("R"));
+                    ";mountMove=" + mount?.CombatState.Cooldown.MoveAction.ToString("R"), distinctActorRefusal);
                 return;
             }
 
@@ -4728,6 +4734,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal long RiderSpecificTerminalCount { get; private set; }
         internal long PendingRefusalPresentedCount { get; private set; }
+        internal long SuppressedExhaustionNoticeCount { get; private set; }
 
         private void HandleCommandTerminal(
             MountedPairAttackCommand command,

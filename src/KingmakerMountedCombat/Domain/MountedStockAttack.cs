@@ -228,6 +228,17 @@ namespace KingmakerMountedCombat.Domain
                 : feedback;
         }
 
+        // alpha.8 playtest (L16168-L16170, L16185): a turn-based melee order that ends because the pair's actors have no Standard
+        // left is ordinary exhaustion. Native turn-based input answers it with its unavailable cursor and no warning, so the pair
+        // keeps the rejection and its diagnostic line but raises no banner or combat-log entry, however often the player clicks,
+        // and never advertises selecting a partner the paired turn already addresses. A genuinely different reason still answers
+        // once: the spent actor's own refusal while it still holds a Standard, or the rider's evidenced refusal held for this
+        // order's generation. Ranged orders keep their existing answer.
+        public static bool PresentsTurnBasedCompletion(bool meleeOrder, bool distinctActorRefusal, bool heldRiderRefusal)
+        {
+            return heldRiderRefusal || distinctActorRefusal || !meleeOrder;
+        }
+
         // A later dispatch of an already accepted request re-reads turn, action, selection, target, path and
         // lifecycle state that may have changed since the click: routine reassessment, not a new player error.
         // Faults and configuration (command admission, disagreeing range gates, a disabled feature, an unsupported

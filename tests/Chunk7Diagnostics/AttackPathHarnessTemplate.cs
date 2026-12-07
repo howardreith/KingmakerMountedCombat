@@ -1938,6 +1938,7 @@ namespace Harness
         internal string LastStandardRefusalTrace;
         internal readonly List<string> Warnings = new List<string>();
         internal long RiderSpecificTerminalCount, PendingRefusalPresentedCount, StockAttackUnexecutedRetirementCount, AutomaticRetiredCount;
+        internal long SuppressedExhaustionNoticeCount;
         internal string LastAutomaticRetirement;
         // PR-1 round 13 (R12-F2): pair movement is decided by the production AutomaticMovementForbidden (spliced) from the simulated units: the
         // rider's AiMovementForbidden, a completed player move, the mount's CanMove and the mount's HoldState through MountedHoldProvenance.
@@ -1955,7 +1956,7 @@ namespace Harness
         internal void HardCancel(string reason) => RetireOrderForCancel(reason, false);
         internal void InvalidateTarget() => RetireOrderOnTargetInvalidation();
         internal bool TryRetire(bool turnBased) => TryRetireStockIntent(relationship.Rider, relationship.Mount, turnBased);
-        internal void FinishTurnBased(string feedback) => FinishTurnBasedIntent(feedback, "harness");
+        internal void FinishTurnBased(string feedback, bool distinctActorRefusal = false) => FinishTurnBasedIntent(feedback, "harness", distinctActorRefusal);
         // HandleCommandTerminal's ownership prelude, its terminal classification over the wrapper's own facts (production
         // MountedAttackTerminalPolicy), then the production SettleOrderTerminal. capabilityIsCause is the native branch fact the
         // production transpiler records (TurnBasedCannotAct / RunningCannotAct).
@@ -1990,12 +1991,12 @@ namespace Harness
         private void TryLogException(string phase, Exception exception) { }
 
         // ---- harness entry points: the same calls the production drive makes ----
-        internal void BeginOrder(UnitEntityData target, bool automatic, bool targetUnconsciousWhenOrdered = false)
+        internal void BeginOrder(UnitEntityData target, bool automatic, bool targetUnconsciousWhenOrdered = false, bool melee = true)
         {
             // PR-1 round 7 (R4-F5): bound to the fixture's current turn in turn-based combat, as the production route binds it.
             stockIntent.Begin(target, TurnBased.Controllers.CombatController.IsInTurnBasedCombat() ? Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn : null,
                 false, true, relationship.Rider, relationship.Mount, null, null, 0, automatic, targetUnconsciousWhenOrdered: targetUnconsciousWhenOrdered);
-            retainedOrder.Begin(stockIntent.Generation, automatic, true);
+            retainedOrder.Begin(stockIntent.Generation, automatic, melee);
         }
         // TryExecuteAction's acceptance of the order's wrapper (dispatch): the wrapper is the order's own, carries the supersession
         // check, and its actor's selection is the order's write.
@@ -3059,6 +3060,40 @@ namespace Harness
                     (expected == 0 || controller.Warnings[0] == "rider cannot act") && !controller.HasStockAttackIntent,
                     "PR-1 R2-F4 " + kase + ": warnings [" + string.Join("|", controller.Warnings.ToArray()) + "] (" +
                     (expected == 1 ? "the unresolved rider refusal, once" : "newer work drops the old refusal") + ")");
+            }
+        }
+
+        // alpha.8 playtest (L16168-L16170, L16185): both actors spent, three more ordinary clicks on a melee order. Each refusal keeps
+        // its rejection, trace and LastFeedback but raises no warning (banner and combat-log copy share ShowStockFeedback), and no click
+        // submits or delivers anything. Controls: the rider's held refusal, the spent actor's own distinct refusal and a ranged order
+        // still answer once.
+        private static void Alpha8OrdinaryExhaustionIsQuiet()
+        {
+            foreach (var kase in new[] { "melee exhaustion", "melee exhaustion naming a partner", "held rider refusal", "distinct actor refusal", "ranged order" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+                var controller = Controller5(world);
+                var feedback = kase == "melee exhaustion naming a partner"
+                    ? UnifiedMountedStockAttackPolicy.NoStandardFeedback("Royon", "Horse", true)
+                    : UnifiedMountedStockAttackPolicy.NoStandardFeedback("Royon", "Horse", false);
+                var clicks = kase == "melee exhaustion" || kase == "melee exhaustion naming a partner" ? 3 : 1;
+                var horseRunsBefore = world.Horse.Commands.RunCount;
+                for (var click = 0; click < clicks; click++)
+                {
+                    controller.BeginOrder(world.Target, false, melee: kase != "ranged order");
+                    if (kase == "held rider refusal") controller.Ledger.HoldRiderRefusal(controller.Generation, "rider cannot act");
+                    controller.FinishTurnBased(kase == "distinct actor refusal" ? "Royon cannot attack: target is not visible." : feedback,
+                        kase == "distinct actor refusal");
+                    Check(!controller.HasStockAttackIntent && controller.LastStandardRefusalTrace == "harness" && controller.LastFeedback != null,
+                        "alpha.8 " + kase + " click " + (click + 1) + ": the rejection retires the order and keeps its diagnostic trace and feedback");
+                }
+                var quiet = clicks == 3;
+                Check(controller.Warnings.Count == (quiet ? 0 : 1) && controller.SuppressedExhaustionNoticeCount == (quiet ? 3 : 0) &&
+                    world.Horse.Commands.RunCount == horseRunsBefore && UnitAttack.NativeAttackRules == 0 &&
+                    (quiet || controller.Warnings[0] == controller.LastFeedback),
+                    "alpha.8 " + kase + ": warnings [" + string.Join("|", controller.Warnings.ToArray()) + "], suppressed " +
+                    controller.SuppressedExhaustionNoticeCount + ", horse submissions " + (world.Horse.Commands.RunCount - horseRunsBefore) +
+                    ", attack rules " + UnitAttack.NativeAttackRules + (quiet ? " (ordinary exhaustion is quiet, every click)" : " (a different answer, once)"));
             }
         }
 
@@ -16634,6 +16669,7 @@ namespace Harness
             try { Round4Approach(); } catch (Exception exception) { Check(false, "PR-1 round 4 case 6 threw " + exception); }
             try { Round4WaitAndClocks(); } catch (Exception exception) { Check(false, "PR-1 round 4 case 7 threw " + exception); }
             try { Round5TerminalAndFeedback(); } catch (Exception exception) { Check(false, "PR-1 round 5 terminal/feedback threw " + exception); }
+            try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
             try { Round5Cancellation(); } catch (Exception exception) { Check(false, "PR-1 round 5 cancellation threw " + exception); }
             try { Round5ClickAttribution(); } catch (Exception exception) { Check(false, "PR-1 round 5 click attribution threw " + exception); }
             try { Round5Approach(); } catch (Exception exception) { Check(false, "PR-1 round 5 approach threw " + exception); }
