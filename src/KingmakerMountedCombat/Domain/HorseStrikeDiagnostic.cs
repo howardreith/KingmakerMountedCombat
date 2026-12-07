@@ -460,6 +460,9 @@ namespace KingmakerMountedCombat.Domain
     {
         public bool ExactBite;
         public bool HandleIsCommandAnimation;
+        // PR #75 review F4: the handle is the exact one the Bite adapter recorded for this command, playing the exact recorded Bite
+        // action (the adapter refuses a genuine Bite limb's mismatched special handle; such a handle is never played here).
+        public bool AdapterAcceptedHandle;
         public bool Started;
         public bool Acted;
         public bool Released;
@@ -499,6 +502,7 @@ namespace KingmakerMountedCombat.Domain
             if (!facts.ExactBite) return "not the exact KMC Horse Bite";
             if (!facts.HandleIsCommandAnimation) return "the handle is not the command's own animation";
             if (!facts.Started) return "the handle has not started";
+            if (!facts.AdapterAcceptedHandle) return "the handle or its action is not the exact Bite the adapter accepted";
             if (facts.HasActiveAnimation) return null;
             if (facts.Acted || facts.Released) return "native already acted or released the handle";
             if (!facts.IsCurrentAction) return "the handle is not the Horse manager's current action";

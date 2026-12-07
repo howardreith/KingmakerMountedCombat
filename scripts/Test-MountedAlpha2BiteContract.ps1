@@ -851,4 +851,34 @@ $startSilentBite = $command.GetMethod('StartSilentBiteClip', $any)
 Check ((Calls $command 'StartBiteClip' $emptyMaskClip) -and -not (Calls $command 'StartBiteClip' $startClip) -and -not (Calls $command 'StartBiteClip' $fullClip) -and
     (Calls $command 'OnTick' $startSilentBite -Count) -eq 1 -and (Calls $command 'StartChildAttack' $startSilentBite -Count) -eq 1 -and
     -not (Calls $command 'OnAction' $startSilentBite)) 'alpha.8: the product starts the Bite clip only through native''s empty-mask overload, after native start and native tick, never in OnAction'
+# PR #75 review F4: a genuine Bite limb whose planned handle is a mismatched special (the adapter's RejectedStockMismatch) never has a
+# clip started; the adapter's own Bite handle and action pass that gate (and then stop at the next native fact, here no current action).
+$readClipFacts = $command.GetMethod('ReadBiteClipFacts', [Reflection.BindingFlags]'Static,NonPublic')
+$clipFactsType = KmcType 'KingmakerMountedCombat.Domain.HorseBiteClipFacts'
+$clipStartType = KmcType 'KingmakerMountedCombat.Domain.HorseBiteClipStart'
+function Started-Handle($Action) { $h = New-Handle $Action $manager; SetField $h $baseHandleType '<IsStarted>k__BackingField' $true; $h }
+function Apply-BiteClip($Facts) {
+    $script:clipFacts = $Facts; $script:clipStarts = 0
+    $decision = [Activator]::CreateInstance($clipStartType)
+    [void]$decision.Apply(0, (As-Delegate { $script:clipFacts } ([Func`1].MakeGenericType($clipFactsType))), (As-Delegate { $script:clipStarts++; $true } ([Func[bool]])))
+    $decision
+}
+$adapterBiteHandle = Started-Handle $bite
+$mismatchedHoof = Started-Handle $hoof
+$mismatchedBite = Started-Handle $secondBite
+$rejectedHoof = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $mismatchedHoof, $mismatchedHoof, $adapterBiteHandle, $bite, $manager)))
+$rejectedHoofStarts = $script:clipStarts
+$rejectedBite = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $mismatchedBite, $mismatchedBite, $adapterBiteHandle, $bite, $manager)))
+$rejectedBiteStarts = $script:clipStarts
+$hoofAsRecord = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $mismatchedHoof, $mismatchedHoof, $mismatchedHoof, $hoof, $manager)))
+$hoofAsRecordStarts = $script:clipStarts
+$accepted = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $adapterBiteHandle, $adapterBiteHandle, $adapterBiteHandle, $bite, $manager)))
+Write-Host ('  F4: hoof special ' + $rejectedHoof.Describe(0) + ' | other Bite action ' + $rejectedBite.Describe(0) + ' | hoof recorded ' + $hoofAsRecord.Describe(0) + ' | adapter Bite ' + $accepted.Describe(0))
+Check ($rejectedHoofStarts -eq 0 -and $rejectedBiteStarts -eq 0 -and $hoofAsRecordStarts -eq 0 -and $script:clipStarts -eq 0 -and
+    $rejectedHoof.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
+    $rejectedBite.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
+    $hoofAsRecord.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
+    -not $accepted.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted')) 'PR #75 F4: on the genuine Bite limb a mismatched Hoof special, another Bite action and a Hoof record start no clip; the adapter''s exact Bite handle passes the adapter gate'
+$startBiteIl = $command.GetMethod('StartBiteClip', $any)
+Check ((Calls $command 'StartBiteClip' ($command.GetMethod('IsAdapterAcceptedBite', $any)) -Count) -eq 1 -and (Calls $command 'ReadBiteClipFacts' ($command.GetMethod('IsAdapterAcceptedBite', $any)))) 'PR #75 F4: the clip start re-checks the adapter''s exact handle and action at the start'
 Write-Host ('Mounted alpha 2 bite contract PASS=' + $script:passed + ' FAIL=0 nativeProof=false')

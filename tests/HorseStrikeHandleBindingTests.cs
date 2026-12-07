@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Tests
         private static void SilentBiteClipStart()
         {
             // The alpha.8 silent Bite: started, current, unacted, no clip, a present variant, and no usable mask.
-            HorseBiteClipFacts Gated() => new HorseBiteClipFacts { ExactBite = true, HandleIsCommandAnimation = true, Started = true,
+            HorseBiteClipFacts Gated() => new HorseBiteClipFacts { ExactBite = true, HandleIsCommandAnimation = true, AdapterAcceptedHandle = true, Started = true,
                 IsCurrentAction = true, VariantClipPresent = true, NonNullAvatarMasks = 0, AvatarMaskEntries = 1, UseEmptyAvatarMask = false,
                 ExecutionMode = "Sequenced", EntryLayout = "[v1/null0,rend0,blend0/0]@0" };
             TestRunner.True(HorseBiteClipStartPolicy.NativeMaskGateAddsNothing(0, false), "Native's zero-mask gate was not recognized.");
@@ -78,6 +78,8 @@ namespace KingmakerMountedCombat.Tests
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("empty mask", () => { var f = Gated(); f.UseEmptyAvatarMask = true; return f; }),
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("hoof", () => { var f = Gated(); f.ExactBite = false; return f; }),
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("foreign handle", () => { var f = Gated(); f.HandleIsCommandAnimation = false; return f; }),
+                // PR #75 review F4: a genuine Bite limb whose handle is a mismatched special the adapter rejected.
+                new KeyValuePair<string, Func<HorseBiteClipFacts>>("adapter rejected", () => { var f = Gated(); f.AdapterAcceptedHandle = false; return f; }),
                 new KeyValuePair<string, Func<HorseBiteClipFacts>>("not started", () => { var f = Gated(); f.Started = false; return f; })
             };
             foreach (var control in controls)

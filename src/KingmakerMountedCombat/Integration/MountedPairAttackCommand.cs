@@ -1768,16 +1768,24 @@ namespace KingmakerMountedCombat.Integration
         private HorseBiteClipFacts ReadBiteClipFacts()
         {
             var planned = PlannedAttack;
-            var handle = planned?.AnimationHandle;
+            return ReadBiteClipFacts(HorsePrimaryAttackAnimationAdapter.ClassifyHorseStrike(mount, planned) == HorseBiteClass.Bite,
+                planned?.AnimationHandle, Animation, horsePrimaryAnimationHandle, horsePrimaryAnimationAction, mount?.View?.AnimationManager);
+        }
+
+        // PR #75 review F4: the facts from explicit inputs (the contract drives it with genuine handles and actions). The adapter's record
+        // (adapterHandle, adapterAction) is the exact handle and Bite action HorseStrikeHandleBinding accepted for this command.
+        internal static HorseBiteClipFacts ReadBiteClipFacts(bool exactBiteLimb, UnitAnimationActionHandle handle, UnitAnimationActionHandle commandAnimation,
+            UnitAnimationActionHandle adapterHandle, UnitAnimationActionSpecialAttack adapterAction, UnitAnimationManager manager)
+        {
             var action = handle?.Action as UnitAnimationActionSpecialAttack;
-            var manager = mount?.View?.AnimationManager;
             var facts = new HorseBiteClipFacts
             {
-                ExactBite = HorsePrimaryAttackAnimationAdapter.ClassifyHorseStrike(mount, planned) == HorseBiteClass.Bite,
-                HandleIsCommandAnimation = handle != null && ReferenceEquals(Animation, handle),
+                ExactBite = exactBiteLimb,
+                HandleIsCommandAnimation = handle != null && ReferenceEquals(commandAnimation, handle),
+                AdapterAcceptedHandle = IsAdapterAcceptedBite(handle, adapterHandle, adapterAction),
                 Started = handle != null && handle.IsStarted
             };
-            if (!facts.ExactBite || !facts.HandleIsCommandAnimation || !facts.Started || action == null) return facts;
+            if (!facts.ExactBite || !facts.HandleIsCommandAnimation || !facts.Started || ReferenceEquals(action, null)) return facts;
             facts.Acted = handle.IsActed;
             facts.Released = handle.IsReleased;
             facts.HasActiveAnimation = handle.ActiveAnimation != null;
@@ -1796,6 +1804,14 @@ namespace KingmakerMountedCombat.Integration
             return facts;
         }
 
+        private static bool IsAdapterAcceptedBite(UnitAnimationActionHandle handle, UnitAnimationActionHandle adapterHandle,
+            UnitAnimationActionSpecialAttack adapterAction)
+        {
+            // Identity, not Unity liveness: the record is the exact handle and action objects the adapter accepted.
+            return handle != null && ReferenceEquals(handle, adapterHandle) && handle.Action is UnitAnimationActionSpecialAttack action &&
+                ReferenceEquals(action, adapterAction) && action.AttackType == UnitAnimationSpecialAttackType.Bite;
+        }
+
         // Native AnimationActionHandle.StartClip with the empty mask: the public AddAnimationClip(handle, clip, Oneshot) is native's own
         // overload for (no masks, empty mask, not additive), then the handle's speed as StartClip applies it.
         private bool StartBiteClip()
@@ -1803,6 +1819,7 @@ namespace KingmakerMountedCombat.Integration
             var handle = PlannedAttack?.AnimationHandle;
             var action = handle?.Action as UnitAnimationActionSpecialAttack;
             var manager = mount?.View?.AnimationManager;
+            if (!IsAdapterAcceptedBite(handle, horsePrimaryAnimationHandle, horsePrimaryAnimationAction)) return false;
             var clip = SelectedVariantClip(SelectedSpecialAttackEntry(action, handle, out _), handle);
             if (manager == null || clip == null || !ReferenceEquals(handle.Manager, manager)) return false;
             manager.AddAnimationClip(handle, clip, Kingmaker.Visual.Animation.ClipDurationType.Oneshot);
@@ -1815,7 +1832,7 @@ namespace KingmakerMountedCombat.Integration
             UnitAnimationActionHandle handle, out string layout)
         {
             layout = "<unreadable>";
-            if (action == null || handle == null || NativeSpecialAttackEntries == null) return null;
+            if (ReferenceEquals(action, null) || handle == null || NativeSpecialAttackEntries == null) return null;
             var entries = NativeSpecialAttackEntries.GetValue(action) as UnitAnimationActionSpecialAttack.Entry[];
             if (entries == null || entries.Length == 0) { layout = "[]"; return null; }
             layout = "[" + string.Join("|", entries.Select(e => e == null ? "<null>" :
