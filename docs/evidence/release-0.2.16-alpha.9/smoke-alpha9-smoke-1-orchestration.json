@@ -1,0 +1,22 @@
+{
+    "schemaVersion":  2,
+    "runId":  "alpha9-smoke-1",
+    "scenario":  "mod-load-smoke",
+    "status":  "FAIL",
+    "stage":  "restoration-blocked",
+    "startedAtUtc":  "2026-12-07T18:19:21.3059935+00:00",
+    "steamSafety":  {
+                        "processId":  12448,
+                        "processStartedAtUtc":  "2026-11-19T13:50:17.5722562Z",
+                        "offlineAtUtc":  "2026-11-19T13:50:24.0000000Z",
+                        "offlineCloudAtUtc":  "2026-12-07T18:05:00.0000000Z",
+                        "offlineCloudEvidenceScope":  "current-session",
+                        "appManifestSha256":  "5e0e946908824c907e1eb0ddb14ba386378ad899a4eb794d775de9ac6369ba2f"
+                    },
+    "combinedTransactionState":  "<lab>\\runtime-state\\run-transactions\\alpha9-smoke-1.json",
+    "protectedSaveDigestBefore":  "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+    "liveModsDigestBefore":  "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+    "saveBacked":  false,
+    "kingmakerProcessId":  87932,
+    "completedAtUtc":  "2026-12-07T18:21:42.0104921+00:00"
+}

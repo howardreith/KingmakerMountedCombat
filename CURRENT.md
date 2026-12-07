@@ -1,4 +1,55 @@
-# ALPHA.8 PLAYTEST REPAIRS (2026-12-06, OWNER MISSION; REVIEW BRANCH, NOT RELEASED)
+# ALPHA PRERELEASE 0.2.16-alpha.9: ALPHA.8 PLAYTEST REPAIRS (PR #75, 2026-12-07, OWNER AUTHORIZATION)
+
+Start here. After five review rounds the owner approved PR #75 and asked for it to be merged and released ("Alright this is
+approved. Please merge all of this work and make a new release."). PR #75 merged into main as `168bd257`. Release commit
+`94eddd80` (branch `codex/kmc-release-0.2.16-alpha.9`) changes only the version (`version.json`, `Info.json`,
+`BuildIdentity.cs`). The alpha is a GitHub prerelease, never Latest; 0.2.15 stays stable. Notes and checklist R01-R07:
+[docs/RELEASE-NOTES-0.2.16-alpha.9.md](docs/RELEASE-NOTES-0.2.16-alpha.9.md).
+
+- **Owner's publishing conditions (in session, 2026-12-07, verbatim answers):**
+  - Known Candidate environment failures, namely the two `Test-Harness.ps1` cases that read the archived 0.1.0 phase3e
+    package plus `Test-RuntimeArtifactManifestContract.ps1`, which reads `runtime-evidence/final105-p08-mammoth-tb`:
+    **"Yes, if only those three"**. Every other Candidate check, ZIP validation and the startup smoke must pass.
+  - Startup smoke: **"Yes, if exactly that"**. The game side must pass, and the launcher's sole failure must be a
+    quarantined foreign-mod write with matching Mods and save digests.
+- **Gate (budget `mounted-alpha2-melee-pose-20261124`; wrappers and logs in `analysis-cache/.../decomposition/alpha9-release/`),
+  all on `94eddd80`:**
+  - Candidate (`-AssemblyTarget Kingmaker`, seven focused suites): build; components; Validate-Source; MMR attack orders
+    (attack-path harness 1058/0); TB approach (1096 s); Horse seat; Horse Trip; Horse Bite; Mounted Shield: all PASS. The
+    block ceiling then refused package admission (0.9 min of the 30-min block left). Log `alpha9-candidate-gate-94eddd80.log`
+    (`1e3968c8…`).
+  - Fast focused block: package admission and reuse PASS (407.5 s). Then `Test-Harness.ps1` 257/26: 24 cases refused
+    "Runtime state is ambiguous: Kingmaker=1" because the Gunslinger lab's loader-compat game started mid-run, plus the 2
+    archive cases (`alpha9-candidate-rest-94eddd80.log`, `9cde384d…`). Superseded by the rerun below.
+  - Fast focused rerun after the lane was free: paired-activation contracts PASS; `Test-Harness.ps1` 281/2, the two archive
+    cases only (`alpha9-candidate-rest2-94eddd80.log`, `37c1e365…`).
+  - `Test-RuntimeArtifactManifestContract.ps1` FAIL: `Get-Content` of the missing `final105-p08-mammoth-tb/runtime-request.json`
+    (`alpha9-candidate-rest3-94eddd80.log`, `90219f2b…`).
+  - Assembly contracts: `Test-AssemblyContracts.ps1 -Target Kingmaker` run directly, 844/0 (`alpha9-assembly-kingmaker-94eddd80.log`,
+    `ffa1df35…`). An earlier focused run selected both targets (Fast cannot pass `-AssemblyTarget`). Its Kingmaker child
+    passed 844/0 and its Wrath child failed for lack of Wrath paths (`alpha9-candidate-rest2-assembly-both-94eddd80.log`,
+    `3396a19f…`). That was a selection error, not a product result.
+  - Verdict: the only failures are the three the owner allowed.
+- **Package** (`scripts/Package.ps1 -ArtifactQualifier release` at `94eddd80` under Windows PowerShell 5.1, local alias branch
+  `codex/mounted-combat-alpha9-native`): `KingmakerMountedCombat-0.2.16-alpha.9-release-diagnostic.zip`, SHA-256
+  `cf226621153cfddaebf5a1225391e367451364aefe5b74690fd1c8e42cfcea88`; DLL
+  `42623807d781b3938b428f8005dcb2e1773034439d8d483a34e68649fa132aea`, MVID `cf9acd0c-0b98-4485-815a-3977f87199cc`; validator
+  12/0. The observer ZIP `2c0fe382…` is reused unchanged (validator 8/0).
+- **Native: startup only.**
+  - WhatIf `alpha9-smoke-1` PASS (purity).
+  - Run `alpha9-smoke-1`: game side PASS (Kingmaker 2.1.7b, UMM 0.33.0, Harmony12 1.2.0.1, the exact DLL, no errors).
+  - Launcher verdict FAIL, solely the Mods restoration: ZFavoredClass rewrote its own `loaded_blueprints.txt`, with the same
+    three Gunslinger archetype lines missing as for alpha.8. The write was quarantined while the live Mods tree returned to
+    its pre-run snapshot.
+  - Mods `d3ba94b1…` and saves `6a8a8ad1…` were identical before and after. They were independently recomputed after the
+    guarded recovery attempt, which left the lock by design.
+  - The owner answered the separate lock question "Clear it (Recommended)", and only that run's lock was deleted
+    (`decomposition/alpha9-release/alpha9-smoke-1-lock-review.md`). A Gunslinger session waiting on the lane was told.
+  - Records: [docs/evidence/release-0.2.16-alpha.9/INDEX.md](docs/evidence/release-0.2.16-alpha.9/INDEX.md).
+- **Not observed in the game:** every gameplay change (R01-R07). Combat scenarios still need an owner-supplied disposable
+  save; none exists on this machine.
+
+# ALPHA.8 PLAYTEST REPAIRS (2026-12-06, OWNER MISSION; MERGED AS PR #75, RELEASED AS 0.2.16-alpha.9)
 
 Start here. Branch `codex/alpha8-playtest-repairs` from main `c023845d` repairs the owner's 0.2.16-alpha.8 playtest reports (one
 row per report, causes, checks and open observations in

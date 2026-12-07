@@ -1,3 +1,9 @@
+# Alpha prerelease 0.2.16-alpha.9 (2026-12-07, owner authorization)
+
+Read CURRENT.md's first section. PR #75 (alpha.8 playtest repairs) merged as `168bd257`; release commit `94eddd80` packaged
+and tagged `v0.2.16-alpha.9`. GitHub prerelease, never Latest; 0.2.15 stays stable. Native: startup only. Next: owner
+playtest rows R01-R07 in docs/RELEASE-NOTES-0.2.16-alpha.9.md.
+
 # alpha.8 playtest repairs (2026-12-06, owner mission)
 
 Read CURRENT.md's first section and docs/missions/mmr-split/alpha8-playtest-repairs.md. Branch `codex/alpha8-playtest-repairs`;
