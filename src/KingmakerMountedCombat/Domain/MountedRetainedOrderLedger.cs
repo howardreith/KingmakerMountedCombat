@@ -212,6 +212,31 @@ namespace KingmakerMountedCombat.Domain
             riderMayAct && riderStrikeAdmissible || mountMayAct && mountStrikeAdmissible;
     }
 
+    // The handoff's generation-bound state: whether this pair struck on the order, and the carries made. A carry made at the drive while
+    // the killing strike was still running is recognised at that strike's own TargetInvalid terminal (its target is no longer the
+    // order's), so the terminal keeps the carried order instead of retiring it.
+    public sealed class MountedOrderHandoffLedger
+    {
+        private long struckGeneration = -1;
+        private long carryGeneration = -1;
+        public int Carries { get; private set; }
+        public long HandoffCount { get; private set; }
+
+        public void ObserveStrike(long generation) => struckGeneration = generation;
+        public bool Struck(long generation) => struckGeneration == generation;
+        public int CarriesFor(long generation) => carryGeneration == generation ? Carries : 0;
+
+        public void ObserveCarry(long generation)
+        {
+            if (carryGeneration != generation) { carryGeneration = generation; Carries = 0; }
+            Carries++;
+            HandoffCount++;
+        }
+
+        // The ending command's strike was on a target the order has already been carried past.
+        public bool CarriedPast(long generation, bool commandTargetIsOrderTarget) => CarriesFor(generation) > 0 && !commandTargetIsOrderTarget;
+    }
+
     public sealed class MountedRetainedOrderLedger
     {
         // Review R2-F4: the rider's evidenced refusal, bound to its generation. Horse admission does not settle it; the horse's

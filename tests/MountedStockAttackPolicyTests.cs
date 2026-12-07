@@ -131,6 +131,15 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(ReferenceEquals(intent.Target, next) && intent.Generation == generation && intent.HasDispatched && intent.PreferMount &&
                 ReferenceEquals(intent.Turn, turn) && !intent.TargetUnconsciousWhenOrdered && intent.CanContinue(next, turn, false),
                 "The carried order changed its generation, turn, dispatch history or preference, or kept the fallen target's allowance.");
+            var ledger = new MountedOrderHandoffLedger();
+            ledger.ObserveStrike(4);
+            TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && ledger.CarriesFor(4) == 0 && !ledger.CarriedPast(4, false),
+                "The handoff ledger did not bind the strike to its generation, or reported a carry that never happened.");
+            ledger.ObserveCarry(4);
+            TestRunner.True(ledger.CarriesFor(4) == 1 && ledger.CarriedPast(4, false) && !ledger.CarriedPast(4, true) && !ledger.CarriedPast(5, false),
+                "A drive carry was not recognised at the killing strike's terminal, or was recognised for the order's own target or another order.");
+            ledger.ObserveCarry(5);
+            TestRunner.True(ledger.CarriesFor(5) == 1 && ledger.CarriesFor(4) == 0 && ledger.HandoffCount == 2, "Carries leaked between orders.");
             var empty = new MountedAttackIntent<object, object>();
             empty.CarryTo(next);
             TestRunner.True(empty.Target == null, "A cleared intent was revived by a carry.");

@@ -1947,9 +1947,19 @@ namespace Harness
         // alpha.8 section 5: the production order handoff selects a replacement from Unity group memory; here the fixture decides whether
         // one qualifies, and the spliced drive and terminal settlement show what a carried order does.
         internal Func<bool, bool> HandoffProbe;
-        internal int HandoffAttempts, StruckObservations;
-        private bool TryCarryOrderPastFallenTarget(bool turnBased) { HandoffAttempts++; return HandoffProbe != null && HandoffProbe(turnBased); }
-        private void ObserveOrderStrike(long generation) => StruckObservations++;
+        internal UnitEntityData HandoffReplacement;
+        internal int HandoffAttempts;
+        private readonly MountedOrderHandoffLedger orderHandoff = new MountedOrderHandoffLedger();
+        internal MountedOrderHandoffLedger Handoff => orderHandoff;
+        // The production carry's own effects on the order (CarryTo and the ledger), with the fixture deciding whether a replacement qualifies.
+        internal bool TryCarryOrderPastFallenTarget(bool turnBased)
+        {
+            HandoffAttempts++;
+            if (HandoffProbe == null || !HandoffProbe(turnBased) || HandoffReplacement == null) return false;
+            stockIntent.CarryTo(HandoffReplacement);
+            orderHandoff.ObserveCarry(stockIntent.Generation);
+            return true;
+        }
         internal string LastAutomaticRetirement;
         // PR-1 round 13 (R12-F2): pair movement is decided by the production AutomaticMovementForbidden (spliced) from the simulated units: the
         // rider's AiMovementForbidden, a completed player move, the mount's CanMove and the mount's HoldState through MountedHoldProvenance.
@@ -3120,14 +3130,38 @@ namespace Harness
                 var rider = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
                 rider.TerminalCallback = command => controller.Terminal(command, false, MountedAttackEndCause.TargetInvalid);
                 controller.HandoffProbe = turnBased => replacement;
+                controller.HandoffReplacement = new UnitEntityData("replacement");
+                var orderGeneration = controller.Generation;
                 Deliver(world, rider, world.Rider);
                 rider.Interrupt();   // L15609: the killing strike ends Interrupt with TargetInvalid after its delivery
-                Check(UnitAttack.NativeAttackRules == 1 && controller.StruckObservations == 1 && controller.HandoffAttempts == 1 &&
+                Check(UnitAttack.NativeAttackRules == 1 && controller.Handoff.Struck(orderGeneration) && controller.HandoffAttempts == 1 &&
                     controller.HasStockAttackIntent == replacement && controller.Warnings.Count == 0,
                     "alpha.8 order handoff at the terminal, replacement " + replacement + ": attack rules " + UnitAttack.NativeAttackRules +
-                    ", strikes observed " + controller.StruckObservations + ", handoff attempts " + controller.HandoffAttempts + ", intent " +
+                    ", struck " + controller.Handoff.Struck(orderGeneration) + ", handoff attempts " + controller.HandoffAttempts + ", intent " +
                     controller.HasStockAttackIntent + ", warnings [" + string.Join("|", controller.Warnings.ToArray()) + "]" +
                     (replacement ? " (the order is kept for the partner)" : " (retires as before)"));
+            }
+            // Review of ac177b49: the drive carried the order while the killing strike was still running; that strike's own TargetInvalid
+            // terminal must keep the carried order (no second carry is needed or attempted), not retire it.
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+                var controller = Controller5(world);
+                controller.BeginOrder(world.Target, false);
+                var rider = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                rider.TerminalCallback = command => controller.Terminal(command, false, MountedAttackEndCause.TargetInvalid);
+                var replacementTarget = new UnitEntityData("replacement");
+                controller.HandoffReplacement = replacementTarget;
+                controller.HandoffProbe = turnBased => true;
+                Deliver(world, rider, world.Rider);
+                var carriedAtDrive = controller.TryCarryOrderPastFallenTarget(true);   // the drive's carry while the strike is live
+                controller.HandoffProbe = turnBased => false;                          // no further replacement would qualify
+                var attemptsBefore = controller.HandoffAttempts;
+                rider.Interrupt();
+                Check(carriedAtDrive && controller.HasStockAttackIntent && ReferenceEquals(controller.IntentTarget, replacementTarget) &&
+                    controller.HandoffAttempts == attemptsBefore && controller.Warnings.Count == 0,
+                    "alpha.8 order handoff: a drive carry survives the killing strike's TargetInvalid terminal (intent " + controller.HasStockAttackIntent +
+                    ", target " + (controller.IntentTarget == null ? "<none>" : controller.IntentTarget.UniqueId) + ", attempts at the terminal " +
+                    (controller.HandoffAttempts - attemptsBefore) + ")");
             }
         }
 

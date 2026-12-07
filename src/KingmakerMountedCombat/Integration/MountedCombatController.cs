@@ -4741,12 +4741,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).
-        private long orderStruckGeneration = -1;
-        private long orderCarryGeneration = -1;
-        private int orderCarryCount;
-        internal long OrderHandoffCount { get; private set; }
-
-        private void ObserveOrderStrike(long generation) => orderStruckGeneration = generation;
+        private readonly MountedOrderHandoffLedger orderHandoff = new MountedOrderHandoffLedger();
+        internal long OrderHandoffCount => orderHandoff.HandoffCount;
 
         private bool TryCarryOrderPastFallenTarget(bool turnBased)
         {
@@ -4759,22 +4755,20 @@ namespace KingmakerMountedCombat.Integration
                 var state = fallen?.Descriptor?.State;
                 var targetDown = fallen == null || !fallen.IsInState || state == null ||
                     !UnifiedMountedStockAttackPolicy.TargetLifeAdmits(state.IsConscious, state.IsDead, state.IsFinallyDead, stockIntent.TargetUnconsciousWhenOrdered);
-                var struck = orderStruckGeneration == generation || stockIntentCommand != null && stockIntentCommand.StrikeReleased;
+                var struck = orderHandoff.Struck(generation) || stockIntentCommand != null && stockIntentCommand.StrikeReleased;
                 if (!MountedOrderHandoffPolicy.MayCarry(relationship.State == RelationshipState.Mounted && rider != null && mount != null && fallen != null,
                         HasStockAttackIntent && !stockIntent.Automatic, retainedOrder.IsCurrent(generation) && retainedOrder.Melee,
                         chargeOwner != null || ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged, retainedOrder.Superseded(generation),
-                        targetDown, struck, turnBased, orderCarryGeneration == generation ? orderCarryCount : 0))
+                        targetDown, struck, turnBased, orderHandoff.CarriesFor(generation)))
                     return false;
                 var replacement = SelectHandoffTarget(rider, mount, fallen, generation, turnBased);
                 if (replacement == null) return false;
                 stockIntent.CarryTo(replacement);
                 OwnManualTarget(stockIntent.MountActor ? mount : rider, replacement, generation);
-                if (orderCarryGeneration != generation) { orderCarryGeneration = generation; orderCarryCount = 0; }
-                orderCarryCount++;
-                OrderHandoffCount++;
+                orderHandoff.ObserveCarry(generation);
                 LastStockAttackObservation = "order-carried;from=" + fallen.UniqueId + ";to=" + replacement.UniqueId;
                 TryLog(() => "Mounted pair order carried past its fallen target: from=" + fallen.UniqueId + "; to=" + replacement.UniqueId +
-                    "; generation=" + generation + "; turnBased=" + turnBased + "; carries=" + orderCarryCount + ".");
+                    "; generation=" + generation + "; turnBased=" + turnBased + "; carries=" + orderHandoff.CarriesFor(generation) + ".");
                 return true;
             }
             catch (Exception exception)
@@ -4982,7 +4976,7 @@ namespace KingmakerMountedCombat.Integration
             // The horse's actual delivery settles the rider's pending refusal silently (admission alone never does).
             if (stockIntentOwned && command.Action == MountedCombatActionKind.MountPrimaryNatural && command.StrikeReleased)
                 retainedOrder.SettleRefusalDelivered(generation);
-            if (stockIntentOwned && command.StrikeReleased) ObserveOrderStrike(generation);
+            if (stockIntentOwned && command.StrikeReleased) orderHandoff.ObserveStrike(generation);
             if (disposition == MountedOrderTerminalDisposition.NotOrdersCommand || disposition == MountedOrderTerminalDisposition.Keep)
             {
                 return;
@@ -4998,7 +4992,8 @@ namespace KingmakerMountedCombat.Integration
             }
             // alpha.8 playtest (section 5): the strike that felled the order's target hands the order on instead of retiring it.
             if (disposition == MountedOrderTerminalDisposition.Retire && stockIntentOwned && cause == MountedAttackEndCause.TargetInvalid &&
-                command.StrikeReleased && TryCarryOrderPastFallenTarget(CombatController.IsInTurnBasedCombat()))
+                command.StrikeReleased && (orderHandoff.CarriedPast(generation, ReferenceEquals(command.TargetUnit, stockIntentTarget)) ||
+                    TryCarryOrderPastFallenTarget(CombatController.IsInTurnBasedCombat())))
             {
                 return;
             }
