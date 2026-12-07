@@ -74,3 +74,21 @@ contracts 844/0; Bite contract 61/0; lifecycle 116/0; orders contract 9/0 (12.49
 
 Still open from the review: post-move horse timing (3b) and the apparent extra turn. The facing line measures the striking actor's
 wait only, not when the other actor first had a legal strike.
+
+## Review round 2 (PR #75 at `10a8c1c6`, changes requested)
+
+| Finding | Commit | Correction | Reproduction |
+| --- | --- | --- | --- |
+| A surviving replacement became a standing order | `9eb674f3` | Once the bound partner's attack is credited and that command ends normally (all its native swings played), the terminal settlement retires the carried order. | Durable B: both horse swings land on B, then after both cooldowns recover neither actor dispatches. On `10a8c1c6` the order stayed and the rider was dispatched again. |
+| A strike on A counted as the same actor's strike on B | `9eb674f3` | Commands record each delivered strike's target; the ledger credits only a bound-actor strike on the replacement delivered after the carry (a live command counts from its delivery count at the carry). | A rider-bound order on B whose earlier strike on A is not credited: when an ally kills B it carries to C. On `10a8c1c6` it ended. |
+| The cursor kept an attack cursor under CanNotAttack | `9eb674f3` | Both actors' fresh-click admission is decided on every hover; only the reach probe is cached. | On `10a8c1c6` the cursor stayed. |
+| The carried order probed every update during a swing | `9eb674f3` | Reach probes (and the out-of-reach retirement) run only when no pair command is live. | 0 probes during the swing (3 on `10a8c1c6`). |
+| The Bite diagnostic could log a playing hoof as native Bite playback | `accfc19a` | Adapter identity is checked before NativePlayback is recorded. | Bite contract on genuine objects. |
+
+Checks on `9eb674f3`, run directly (Kingmaker running and the Gunslinger compatibility lock present, so not a Test-Tiers gate):
+Validate-Source 154/0; components 1601/0; Horse Bite focused 14/14; attack orders focused 14/14 (attack-path harness 1066/0);
+TB approach focused 31/31; paired-activation contracts PASS; Kingmaker assembly contracts 844/0; Bite contract 62/0; lifecycle
+116/0; orders contract 9/0 (17.34 min). Logs `pr75-review2-direct-9eb674f3.log` (`01c9ad55…`) and
+`pr75-review2-repro-10a8c1c6-harness.log` (`19ba5628…`) under the same lab folder. Native: still NOT RUN. Post-move timing and
+the apparent extra turn remain open.
+
