@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace KingmakerMountedCombat.Domain
 {
@@ -143,6 +145,34 @@ namespace KingmakerMountedCombat.Domain
             if (movementForbidden && !targetInRiderReach) return HoldOutOfReach;
             return null;
         }
+    }
+
+    // alpha.8 playtest (section 2). The native PC AI toggles (AiSwitchButton.OnClick/InState and the quick bar's InitAIToggle closures)
+    // show On only when every selected unit's IsAIEnabled is on, and a click sets every selected unit to the opposite. While mounted, the
+    // horse's AI is KMC's scoped lease (held off so one controller steers the pair); where native lets the horse be selected (the paired
+    // turn-based partner), the button read the lease (always Off) and a click wrote the horse, not the rider, whose choice is the pair's.
+    // For these toggles alone, a lease-held mounted horse stands for its rider: the state and the write use the projected selection, so
+    // the rider's choice is shown and changed, the lease (and the horse's pre-mount setting it restores) is never written, and every
+    // other unit keeps native's rule. Returns null when nothing projects, so native runs unchanged.
+    public static class MountedAiSelectionPolicy
+    {
+        public static List<T> Project<T>(IEnumerable<T> selected, Func<T, T> riderOfLeasedMount) where T : class
+        {
+            if (selected == null || riderOfLeasedMount == null) return null;
+            var projected = new List<T>();
+            var changed = false;
+            foreach (var unit in selected)
+            {
+                var effective = unit == null ? null : riderOfLeasedMount(unit) ?? unit;
+                changed |= !ReferenceEquals(effective, unit);
+                if (effective != null && !projected.Contains(effective)) projected.Add(effective);
+                else if (effective != null) changed = true;
+            }
+            return changed ? projected : null;
+        }
+
+        // Native's own rule over the projected selection (All, so an empty selection reads On, as native's does).
+        public static bool AllOn<T>(IEnumerable<T> projected, Func<T, bool> aiOn) => projected.All(aiOn);
     }
 
     // The per-pair boundary of the automatic path. Native Stop (SelectionManagerBase.Stop) only clears Hold, unstarted

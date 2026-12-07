@@ -26,6 +26,17 @@ namespace KingmakerMountedCombat.Tests
 
         private static void PanelSlotOwnership()
         {
+            // alpha.8: the mount's private context takes native's own default attack mode while the rider is the input context.
+            TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(false, false, true, 3) == true,
+                "A stationary three-attack mount with a full round was not given native's FullAttack default.");
+            TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(false, false, true, 1) == false,
+                "A one-attack mount was given a full attack.");
+            TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(false, false, false, 3) == false,
+                "A mount without a full round was given a full attack.");
+            TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(true, false, true, 3) == null,
+                "The mount's own input context lost native's own smart-cursor update.");
+            TestRunner.True(PairedMovementInputPolicy.PartnerFullAttackDefault(false, true, true, 3) == null,
+                "A manual smart-cursor choice on the mount's context was overwritten.");
             TestRunner.True(PairedMovementInputPolicy.SlotsDescribeMount(true, true, true, true), "A filled rider-selected ground preview must show the mount.");
             TestRunner.True(!PairedMovementInputPolicy.SlotsDescribeMount(true, true, false, true), "A target, object or ability preview is the rider's.");
             TestRunner.True(!PairedMovementInputPolicy.SlotsDescribeMount(true, true, true, false), "Unfilled mount states were advertised.");

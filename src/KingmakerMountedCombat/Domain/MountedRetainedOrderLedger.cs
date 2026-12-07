@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace KingmakerMountedCombat.Domain
@@ -152,6 +153,8 @@ namespace KingmakerMountedCombat.Domain
         public bool HorseAction;
         public bool AllowApproach;
         public bool MountReachProbed;
+        // PR #75 review F1: a carried order whose permitted actors (its bound actor, else both) cannot strike from where the pair stands.
+        public bool CarriedOutOfReach;
     }
 
     // PR-1 review R4-F6: the Standard expenditure a terminal outcome attributes: only a delivered strike (the wrapper's own native act)
@@ -190,6 +193,151 @@ namespace KingmakerMountedCombat.Domain
                 AllowApproach = !facts.Stationary && (!facts.Ranged || !horse) && !(facts.TurnBased && horse && !facts.ExplicitMountOrder)
             };
         }
+    }
+
+    // alpha.8 playtest (section 5, L16140-L16147): when an ordinary melee order's target falls, the partner's unopened attack used to
+    // lose the order with it. After this pair has struck on the order, the order is carried to an enemy (native UnitAttack.UpdateTarget's
+    // nearest-remembered-enemy rule) that an actor can strike from where the pair stands; the carried order never approaches, and its
+    // reach is re-checked before each dispatch (PR #75 review F1). It never applies to an automatic order (the party brain proposes its
+    // own next target), a charge or a ranged order, an order newer player work superseded, or one the pair never struck (an ally's kill of
+    // an untouched target retires it as before).
+    // PR #75 review round 4: what a fall hands on is decided from the facts when the target falls. The killing command is the order's last
+    // delivered strike (its actor: the killer). Its remaining planned swings are native's own in-routine continuation (never a new
+    // command). Its partner owes an attack when it has a legal attack now (real time: its own Standard ready; turn-based: its own stock
+    // admission) and has not already played a routine since the order was first carried (the killer at each carry, a bound partner once it
+    // took its attack). A replacement is bound to the owing partner when it reaches one; otherwise only to the killer's live continuation.
+    // Earlier cycles on the original target spend nothing (a durable target's earlier horse strike is not this attack).
+    public enum MountedHandoffBinding
+    {
+        None,
+        // The killing command's partner: one fresh routine on the replacement.
+        Partner,
+        // The killing command's own remaining swings (native continuation): no new command; the order follows it.
+        KillerContinuation
+    }
+
+    public static class MountedOrderHandoffPolicy
+    {
+        public static bool MayCarry(bool exactPair, bool explicitOrder, bool meleeOrder, bool chargeOrRanged, bool superseded,
+            bool targetDown, bool pairStruckThisOrder)
+        {
+            return exactPair && explicitOrder && meleeOrder && !chargeOrRanged && !superseded && targetDown && pairStruckThisOrder;
+        }
+
+        // The killing command continues natively only while it is live, delivered and has a planned swing left.
+        public static bool KillerContinues(bool liveCommandIsKillers, bool released, bool finished, bool planExhausted) =>
+            liveCommandIsKillers && released && !finished && !planExhausted;
+
+        public static bool PartnerOwes(bool partnerHasLegalAttack, bool partnerPlayedSinceCarry) => partnerHasLegalAttack && !partnerPlayedSinceCarry;
+
+        // One candidate's binding: the owing partner that reaches it first; else the killer's live continuation that reaches it. Never the
+        // killer's fresh routine (its full attack is finished), and never a cooling actor's reach for the other.
+        public static MountedHandoffBinding Bind(bool partnerOwes, bool partnerReach, bool killerContinues, bool killerReach)
+        {
+            if (partnerOwes && partnerReach) return MountedHandoffBinding.Partner;
+            if (killerContinues && killerReach) return MountedHandoffBinding.KillerContinuation;
+            return MountedHandoffBinding.None;
+        }
+    }
+
+    // The handoff's generation-bound state: the order's last striker; per carry chain (from the order's first carry) which actors played a
+    // routine; the current binding and whether it was taken (a bound partner's strike delivered on the replacement after the carry, a command
+    // live at the carry counted from its delivery count then; a bound continuation when that command ends); and a partner that owed its
+    // attack at a carry bound to the killer's continuation (it may still take it on the replacement). A carry made while a command of the
+    // order was still running is recognised at that command's own TargetInvalid terminal (review F3).
+    public sealed class MountedOrderHandoffLedger
+    {
+        private long struckGeneration = -1;
+        private bool lastStrikerMount;
+        private long carryGeneration = -1;
+        private bool riderPlayed, mountPlayed;
+        private MountedHandoffBinding binding;
+        private bool boundMount;
+        private bool boundTaken;
+        private bool pendingPartner;
+        private bool pendingPartnerMount;
+        private object carriedTarget;
+        private object baselineCommand;
+        private int baselineDeliveries;
+        public int Carries { get; private set; }
+        public long HandoffCount { get; private set; }
+
+        public void ObserveStrike(long generation, bool mountActor)
+        {
+            struckGeneration = generation;
+            lastStrikerMount = mountActor;
+        }
+
+        public bool Struck(long generation) => struckGeneration == generation;
+        // The actor of the order's last delivered strike (true: the mount); null before any.
+        public bool? Killer(long generation) => Struck(generation) ? lastStrikerMount : (bool?)null;
+        public bool Carried(long generation) => carryGeneration == generation;
+        public int CarriesFor(long generation) => Carried(generation) ? Carries : 0;
+        public bool PlayedSinceCarry(long generation, bool mountActor) => Carried(generation) && (mountActor ? mountPlayed : riderPlayed);
+
+        // killerMount: the killing command's actor; partnerOwed: its partner owed an attack at this fall (bound or not).
+        // target: the replacement; liveCommand and its deliveries: the order's command still running at the carry, whose earlier strikes
+        // (on the fallen target) are never credited to the replacement.
+        public void ObserveCarry(long generation, bool killerMount, MountedHandoffBinding bindingKind, bool partnerOwed, object target,
+            object liveCommand, int liveDeliveries)
+        {
+            if (carryGeneration != generation) { carryGeneration = generation; Carries = 0; riderPlayed = mountPlayed = false; }
+            if (killerMount) mountPlayed = true; else riderPlayed = true;
+            binding = bindingKind;
+            boundMount = bindingKind == MountedHandoffBinding.Partner ? !killerMount : killerMount;
+            boundTaken = false;
+            pendingPartner = partnerOwed && bindingKind != MountedHandoffBinding.Partner;
+            pendingPartnerMount = !killerMount;
+            carriedTarget = target;
+            baselineCommand = liveCommand;
+            baselineDeliveries = liveDeliveries;
+            Carries++;
+            HandoffCount++;
+        }
+
+        // True: the mount; false: the rider; null: no binding (not carried, or its binding was taken).
+        public bool? BoundActor(long generation) => Carried(generation) && !boundTaken ? boundMount : (bool?)null;
+        public MountedHandoffBinding Binding(long generation) => Carried(generation) ? binding : MountedHandoffBinding.None;
+
+        // Which actor a carried order may dispatch (a new command): its bound partner until it took its attack; a bound continuation
+        // dispatches nothing; then only a partner that owed its attack at the carry and has not taken it.
+        public bool Permits(long generation, bool mountActor)
+        {
+            if (!Carried(generation)) return false;
+            if (!boundTaken) return binding == MountedHandoffBinding.Partner && boundMount == mountActor;
+            return pendingPartner && pendingPartnerMount == mountActor;
+        }
+
+        // An owing actor's own strike delivered on the replacement after the carry is its attack taken.
+        public void ObserveDelivery(long generation, bool mountActor, object command, IReadOnlyList<object> deliveredTargets)
+        {
+            if (!Carried(generation) || deliveredTargets == null) return;
+            var boundPartner = !boundTaken && binding == MountedHandoffBinding.Partner && boundMount == mountActor;
+            var pending = boundTaken && pendingPartner && pendingPartnerMount == mountActor;
+            if (!boundPartner && !pending) return;
+            var from = ReferenceEquals(command, baselineCommand) ? baselineDeliveries : 0;
+            for (var index = Math.Max(0, from); index < deliveredTargets.Count; index++)
+            {
+                if (!ReferenceEquals(deliveredTargets[index], carriedTarget)) continue;
+                if (boundPartner) boundTaken = true; else pendingPartner = false;
+                if (mountActor) mountPlayed = true; else riderPlayed = true;
+                ObserveStrike(generation, mountActor);
+                return;
+            }
+        }
+
+        // A bound continuation is taken when the killing command it follows ends.
+        public void ObserveCommandEnded(long generation, object command)
+        {
+            if (Carried(generation) && !boundTaken && binding == MountedHandoffBinding.KillerContinuation && ReferenceEquals(command, baselineCommand))
+                boundTaken = true;
+        }
+
+        // A carried order is complete once its binding was taken and no partner still owes its attack on it.
+        public bool Complete(long generation) => Carried(generation) && boundTaken && !pendingPartner;
+
+        // The ending command's strike was on a target the order has already been carried past.
+        public bool CarriedPast(long generation, bool commandTargetIsOrderTarget) => Carried(generation) && !commandTargetIsOrderTarget;
     }
 
     public sealed class MountedRetainedOrderLedger

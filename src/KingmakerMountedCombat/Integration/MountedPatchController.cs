@@ -217,6 +217,16 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "UpdateSlotInternal", 0x06002F68,
                     new[] { typeof(Kingmaker.UI.ActionBar.ActionBarSlot) }, null, nameof(PatchMethods.PublicSlotSelectionPostfix));
                 PatchExact(typeof(SelectionManager), "SelectUnit", 0x060034F0, new[] { typeof(UnitEntityView), typeof(bool), typeof(bool), typeof(bool) }, nameof(PatchMethods.SelectUnitPrefix));
+                // alpha.8 playtest (section 4): the turn-based unit cursor shows a routed horse follow-through as an attack.
+                PatchExact(typeof(Kingmaker.UI.CursorController), "SetUnitCursor", 0x06002D80, new[] { typeof(bool), typeof(UnitEntityData) },
+                    null, nameof(PatchMethods.PartnerAttackCursorPostfix));
+                // alpha.8 playtest (section 2): the PC AI toggles read and write a lease-held mounted horse as its rider.
+                PatchExact(typeof(Kingmaker.UI.ActionBar.AiSwitchButton), "OnClick", 0x06004546, Type.EmptyTypes, nameof(PatchMethods.AiSwitchClickPrefix));
+                PatchExact(typeof(Kingmaker.UI.ActionBar.AiSwitchButton), "InState", 0x06004547, Type.EmptyTypes, nameof(PatchMethods.AiSwitchStatePrefix));
+                PatchExact(typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass25_0", BindingFlags.NonPublic), "<InitAIToggle>b__0",
+                    0x0600B22A, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiClickPrefix));
+                PatchExact(typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass25_0", BindingFlags.NonPublic), "<InitAIToggle>b__1",
+                    0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
@@ -1842,6 +1852,89 @@ namespace KingmakerMountedCombat.Integration
             {
                 RuntimeAutomationHost.ObserveNativeTurnBasedCommandEligibility(command, __result);
                 PatchBridge.UnifiedTurn?.AdmitExactMountCommand(command, ref __result);
+            }
+
+            // alpha.8 playtest (section 2): MountedAiSelectionPolicy over the exact native selection each toggle reads.
+            private static readonly FieldInfo QuickBarAiSelection = ExactInstanceField(
+                typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass25_0", BindingFlags.NonPublic), "selectedUnits", 0x0400813A);
+            internal static long AiToggleProjectionCount;
+
+            private static FieldInfo ExactInstanceField(Type type, string name, int token)
+            {
+                var field = type?.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                return field != null && field.MetadataToken == token ? field : null;
+            }
+
+            private static UnitEntityData AiToggleRider(UnitEntityData unit) => PatchBridge.Owner(unit)?.AiToggleRider(unit);
+
+            private static List<UnitEntityData> ProjectAiSelection(IEnumerable<UnitEntityData> selected)
+            {
+                try { return MountedAiSelectionPolicy.Project(selected, AiToggleRider); }
+                catch (Exception) { return null; }
+            }
+
+            private static bool ToggleProjectedAi(IEnumerable<UnitEntityData> selected, string surface)
+            {
+                var projected = ProjectAiSelection(selected);
+                if (projected == null) return true;
+                var enable = !MountedAiSelectionPolicy.AllOn(projected, unit => unit.IsAIEnabled);
+                foreach (var unit in projected) unit.IsAIEnabled = enable;
+                AiToggleProjectionCount++;
+                try
+                {
+                    PatchBridge.Logger?.Info("Party AI toggle read the mounted horse as its rider: surface=" + surface + "; enabled=" + enable + "; units=" +
+                        string.Join(",", projected.Select(unit => unit.UniqueId).ToArray()) + ".");
+                }
+                catch (Exception) { }
+                return false;
+            }
+
+            private static bool ProjectedAiState(IEnumerable<UnitEntityData> selected, ref bool result)
+            {
+                var projected = ProjectAiSelection(selected);
+                if (projected == null) return true;
+                result = MountedAiSelectionPolicy.AllOn(projected, unit => unit.IsAIEnabled);
+                return false;
+            }
+
+            internal static bool AiSwitchClickPrefix() =>
+                ToggleProjectedAi(Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits, "action-bar");
+
+            internal static bool AiSwitchStatePrefix(ref bool __result) =>
+                ProjectedAiState(Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits, ref __result);
+
+            internal static bool QuickBarAiClickPrefix(object __instance) =>
+                QuickBarAiSelection == null || ToggleProjectedAi(QuickBarAiSelection.GetValue(__instance) as List<UnitEntityData>, "quick-bar");
+
+            internal static bool QuickBarAiStatePrefix(object __instance, ref bool __result) =>
+                QuickBarAiSelection == null || ProjectedAiState(QuickBarAiSelection.GetValue(__instance) as List<UnitEntityData>, ref __result);
+
+            // alpha.8 playtest (section 4): after native chose a non-attack cursor for a highlighted hostile in turn-based combat, the exact
+            // selected rider's pair may show native's own attack cursor (MountedCombatController.PartnerAttackCursorAvailable).
+            private static readonly MethodInfo NativeSetCursor = ExactInstanceMethod(typeof(Kingmaker.UI.CursorController), "SetCursor", 0x06002D7F);
+
+            private static MethodInfo ExactInstanceMethod(Type type, string name, int token)
+            {
+                var method = type?.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).FirstOrDefault(m => m.Name == name &&
+                    m.MetadataToken == token);
+                return method;
+            }
+
+            internal static void PartnerAttackCursorPostfix(Kingmaker.UI.CursorController __instance, bool isUnitHighlighted, UnitEntityData unit)
+            {
+                try
+                {
+                    if (!isUnitHighlighted || unit == null || NativeSetCursor == null || !TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) return;
+                    var turn = Kingmaker.Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+                    if (turn == null || turn.ActionsStates == null || turn.ActionsStates.IsAttack()) return;
+                    var rider = Kingmaker.UI.Selection.SelectionManager.Instance?.SingleSelectedUnit;
+                    var combat = PatchBridge.CombatFor(rider);
+                    if (combat == null || !combat.PartnerAttackCursorAvailable(unit)) return;
+                    var cursor = Kingmaker.Game.Instance.BlueprintRoot.Cursors.AttackCursor;
+                    NativeSetCursor.Invoke(__instance, new object[] { cursor, null, false, false, null });
+                    combat.ObservePartnerAttackCursor();
+                }
+                catch (Exception) { }
             }
 
             internal static bool SelectUnitPrefix(ref UnitEntityView unit, bool single)

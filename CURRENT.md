@@ -1,3 +1,18 @@
+# ALPHA.8 PLAYTEST REPAIRS (2026-12-06, OWNER MISSION; REVIEW BRANCH, NOT RELEASED)
+
+Start here. Branch `codex/alpha8-playtest-repairs` from main `c023845d` repairs the owner's 0.2.16-alpha.8 playtest reports (one
+row per report, causes, checks and open observations in
+[docs/missions/mmr-split/alpha8-playtest-repairs.md](docs/missions/mmr-split/alpha8-playtest-repairs.md)):
+
+- `68d510c8` turn-based exhaustion notice quiet; `a42f8276` Horse Bite clip start when native's avatar-mask gate added none;
+  `5222162c` paired mount full attack (native default attack mode on the mount's private context); `ac177b49` + `5dc3dfb5` order
+  handoff past a fallen target; `a5d92201` arrival facing; `4329572e` party AI toggle projects the leased horse onto its rider;
+  `345512a1` partner attack cursor. Section 3b (post-move attack timing) is analysed, not changed.
+- Gate: Fast focused (Horse Bite, attack orders, TB approach, paired-activation contracts) PASS=7 FAIL=0 in 13.9 min on `345512a1`;
+  `5dc3dfb5` checked with its reproduction and neighbours only.
+- **Native: NOT RUN** (no combat fixture on this machine). Every gameplay claim is code-only; in-game acceptance is open.
+- No merge, release, tag, package or installation.
+
 # ALPHA PRERELEASE 0.2.16-alpha.8: ALPHA.7 PLAYTEST FIXES (PR #73, 2026-12-05, OWNER AUTHORIZATION)
 
 Start here. The owner playtested 0.2.16-alpha.7 and sent the log (`Log(1).txt` in the lab root, SHA-256

@@ -558,6 +558,11 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        // alpha.8 playtest (section 2): the rider for this pair's mounted horse while KMC holds its AI lease (MountedAiSelectionPolicy).
+        internal UnitEntityData AiToggleRider(UnitEntityData unit) =>
+            unit != null && coordinator.State == RelationshipState.Mounted && ReferenceEquals(unit, runtime.Mount) && runtime.MountAiLeaseOwned &&
+            runtime.Rider != null ? runtime.Rider : null;
+
         public bool NormalizeSingleSelection(ref UnitEntityView view, bool single, bool pairedMountInput = false)
         {
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;

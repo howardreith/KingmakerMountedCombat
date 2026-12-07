@@ -824,4 +824,73 @@ Check ((& $readerRejects $strippedA) -and (& $readerRejects $strippedB) -and $nu
 Write-Host ('  R3-F2 r5: current=' + (& $readerRejects $currentRow) + ' noSource=' + (& $readerRejects $noSource) + ' noReadability=' + (& $readerRejects $noReadability) + ' unrecorded=' + (& $readerRejects $unrecordedRow) + ' historical=' + (& $readerRejects $historicalRow) + ' oldest=' + (& $readerRejects $oldestRow))
 Check ($null -ne $currentRow.PSObject.Properties['attackAnimationObservation'] -and -not (& $readerRejects $currentRow) -and (& $readerRejects $noSource) -and (& $readerRejects $noReadability) -and
     (& $readerRejects $unrecordedRow) -and -not (& $readerRejects $historicalRow) -and -not (& $readerRejects $oldestRow)) 'PR-5 R3-F2: a serialized current Mount Primary outcome passes; removing its observed source or its readability field separately fails; the unrecorded negative fails and the supported historical positives pass'
+# alpha.8 playtest: all ten exact Bites started no clip (BiteAttack kept its four Unity events) while every hoof played. The Bite clip
+# start (HorseBiteClipStartPolicy, MountedPairAttackCommand.StartBiteClip) rests on these installed facts.
+$animationManager = GameType 'Kingmaker.Visual.Animation.AnimationManager'
+$clipHandleType = GameType 'Kingmaker.Visual.Animation.Actions.AnimationActionHandle'
+$specialAction = GameType 'Kingmaker.Visual.Animation.Kingmaker.Actions.UnitAnimationActionSpecialAttack'
+$addClip = @($animationManager.GetMethods([Reflection.BindingFlags]'Instance,Public,DeclaredOnly') | Where-Object { $_.Name -ceq 'AddAnimationClip' })
+$emptyMaskClip = @($addClip | Where-Object { $p = $_.GetParameters(); $p.Count -eq 3 -and $p[2].ParameterType.Name -ceq 'ClipDurationType' })[0]
+$fullClip = @($addClip | Where-Object { $_.GetParameters().Count -eq 7 })[0]
+function IlBytes([Reflection.MethodBase]$Method) { $Method.GetMethodBody().GetILAsByteArray() }
+function IlHas([Reflection.MethodBase]$Method, [int]$Token) { $il = IlBytes $Method; for ($i = 0; $i -le $il.Length - 4; $i++) { if ([BitConverter]::ToInt32($il, $i) -eq $Token) { return $true } }; $false }
+$expectedForward = [byte[]](@(0x02, 0x03, 0x04, 0x14, 0x17, 0x16, 0x05, 0x14, 0x28) + [BitConverter]::GetBytes([int]$fullClip.MetadataToken) + @(0x2A))
+Check ($null -ne $emptyMaskClip -and $emptyMaskClip.MetadataToken -eq 0x06001529 -and $fullClip.MetadataToken -eq 0x0600152A -and
+    [Convert]::ToBase64String((IlBytes $emptyMaskClip)) -ceq [Convert]::ToBase64String($expectedForward)) 'alpha.8: AddAnimationClip(handle, clip, ClipDurationType) forwards (no masks, empty mask, not additive) to the full AddAnimationClip'
+$fullIl = IlBytes $fullClip
+Check ([Convert]::ToBase64String($fullIl[0..6]) -ceq [Convert]::ToBase64String([byte[]](0x03, 0x02, 0x7B, 0x36, 0x0F, 0x00, 0x04)) -and (IlHas $fullClip 0x04000F3A)) 'alpha.8: the full AddAnimationClip compares the handle with the current action first, then adds the clip to the active animations'
+$startClip = $clipHandleType.GetMethod('StartClip')
+Check ((IlHas $startClip $fullClip.MetadataToken) -and (IlHas $startClip 0x04001051) -and (IlHas $startClip 0x04001050)) 'alpha.8: StartClip passes the action''s own AvatarMasks and UseEmptyAvatarMask to the full AddAnimationClip'
+$entriesField = $specialAction.GetField('m_Attacks', [Reflection.BindingFlags]'Instance,NonPublic')
+$specialOnStart = $specialAction.GetMethod('OnStart', [Reflection.BindingFlags]'Instance,Public,NonPublic,DeclaredOnly')
+$specialOnUpdate = $specialAction.GetMethod('OnUpdate', [Reflection.BindingFlags]'Instance,Public,NonPublic,DeclaredOnly')
+Check ($null -ne $entriesField -and $entriesField.MetadataToken -eq 0x04001040 -and $entriesField.FieldType.GetElementType().FullName -ceq ($specialAction.FullName + '+Entry') -and
+    (IlHas $specialOnStart 0x04001040) -and (IlHas $specialOnStart 0x060016A5) -and (IlHas $specialOnStart 0x060016E1) -and (IlHas $specialOnStart 0x060016A2) -and
+    (IlHas $specialOnUpdate 0x060016CD) -and (IlHas $specialOnUpdate 0x060016D9)) 'alpha.8: special attack OnStart selects m_Attacks then blends or StartClips GetVariant; OnUpdate acts a handle without an ActiveAnimation'
+$startSilentBite = $command.GetMethod('StartSilentBiteClip', $any)
+Check ((Calls $command 'StartBiteClip' $emptyMaskClip) -and -not (Calls $command 'StartBiteClip' $startClip) -and -not (Calls $command 'StartBiteClip' $fullClip) -and
+    (Calls $command 'OnTick' $startSilentBite -Count) -eq 1 -and (Calls $command 'StartChildAttack' $startSilentBite -Count) -eq 1 -and
+    -not (Calls $command 'OnAction' $startSilentBite)) 'alpha.8: the product starts the Bite clip only through native''s empty-mask overload, after native start and native tick, never in OnAction'
+# PR #75 review F4: a genuine Bite limb whose planned handle is a mismatched special (the adapter's RejectedStockMismatch) never has a
+# clip started; the adapter's own Bite handle and action pass that gate (and then stop at the next native fact, here no current action).
+$readClipFacts = $command.GetMethod('ReadBiteClipFacts', [Reflection.BindingFlags]'Static,NonPublic')
+$clipFactsType = KmcType 'KingmakerMountedCombat.Domain.HorseBiteClipFacts'
+$clipStartType = KmcType 'KingmakerMountedCombat.Domain.HorseBiteClipStart'
+function Started-Handle($Action) { $h = New-Handle $Action $manager; SetField $h $baseHandleType '<IsStarted>k__BackingField' $true; $h }
+function Apply-BiteClip($Facts) {
+    $script:clipFacts = $Facts; $script:clipStarts = 0
+    $decision = [Activator]::CreateInstance($clipStartType)
+    [void]$decision.Apply(0, (As-Delegate { $script:clipFacts } ([Func`1].MakeGenericType($clipFactsType))), (As-Delegate { $script:clipStarts++; $true } ([Func[bool]])))
+    $decision
+}
+$adapterBiteHandle = Started-Handle $bite
+$mismatchedHoof = Started-Handle $hoof
+$mismatchedBite = Started-Handle $secondBite
+$rejectedHoof = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $mismatchedHoof, $mismatchedHoof, $adapterBiteHandle, $bite, $manager)))
+$rejectedHoofStarts = $script:clipStarts
+$rejectedBite = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $mismatchedBite, $mismatchedBite, $adapterBiteHandle, $bite, $manager)))
+$rejectedBiteStarts = $script:clipStarts
+$hoofAsRecord = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $mismatchedHoof, $mismatchedHoof, $mismatchedHoof, $hoof, $manager)))
+$hoofAsRecordStarts = $script:clipStarts
+$accepted = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $adapterBiteHandle, $adapterBiteHandle, $adapterBiteHandle, $bite, $manager)))
+Write-Host ('  F4: hoof special ' + $rejectedHoof.Describe(0) + ' | other Bite action ' + $rejectedBite.Describe(0) + ' | hoof recorded ' + $hoofAsRecord.Describe(0) + ' | adapter Bite ' + $accepted.Describe(0))
+Check ($rejectedHoofStarts -eq 0 -and $rejectedBiteStarts -eq 0 -and $hoofAsRecordStarts -eq 0 -and $script:clipStarts -eq 0 -and
+    $rejectedHoof.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
+    $rejectedBite.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
+    $hoofAsRecord.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted') -and
+    -not $accepted.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted')) 'PR #75 F4: on the genuine Bite limb a mismatched Hoof special, another Bite action and a Hoof record start no clip; the adapter''s exact Bite handle passes the adapter gate'
+# PR #75 review round 2: an already-playing Hoof special on the genuine Bite strike is reported as rejected by the adapter, never as
+# native Bite playback (its ActiveAnimation is a genuine native AnimationComposition object).
+$playingHoof = Started-Handle $hoof
+$composition = New-Native (GameType 'Kingmaker.Visual.Animation.AnimationComposition')
+SetField $playingHoof $baseHandleType '<ActiveAnimation>k__BackingField' $composition
+$playing = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $playingHoof, $playingHoof, $adapterBiteHandle, $bite, $manager)))
+$playingAccepted = Started-Handle $bite
+SetField $playingAccepted $baseHandleType '<ActiveAnimation>k__BackingField' $composition
+$nativeBite = Apply-BiteClip ($readClipFacts.Invoke($null, [object[]]@($true, $playingAccepted, $playingAccepted, $playingAccepted, $bite, $manager)))
+Write-Host ('  round 2: playing hoof ' + $playing.Describe(0) + ' | playing adapter Bite ' + $nativeBite.Describe(0))
+Check ($script:clipStarts -eq 0 -and $playing.Outcome.ToString() -ceq 'Unavailable' -and $playing.Detail.StartsWith('the handle or its action is not the exact Bite the adapter accepted (it is playing)') -and
+    $nativeBite.Outcome.ToString() -ceq 'NativePlayback') 'PR #75 round 2: a playing Hoof special on the genuine Bite strike is logged as adapter-rejected, not native Bite playback; the adapter''s playing Bite is NativePlayback'
+$startBiteIl = $command.GetMethod('StartBiteClip', $any)
+Check ((Calls $command 'StartBiteClip' ($command.GetMethod('IsAdapterAcceptedBite', $any)) -Count) -eq 1 -and (Calls $command 'ReadBiteClipFacts' ($command.GetMethod('IsAdapterAcceptedBite', $any)))) 'PR #75 F4: the clip start re-checks the adapter''s exact handle and action at the start'
 Write-Host ('Mounted alpha 2 bite contract PASS=' + $script:passed + ' FAIL=0 nativeProof=false')

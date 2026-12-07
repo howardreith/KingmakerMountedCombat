@@ -5,6 +5,23 @@ namespace KingmakerMountedCombat.Domain
     // (MountedPairTurnParticipant.PairedMovementContext) decides through these rules.
     internal static class PairedMovementInputPolicy
     {
+        // alpha.8 playtest (L16145, L16165, L16182, L16197: every turn-based Horse strike was index=1/1). Native InitAttacks plans a
+        // full attack unless UnitCombatState.IsFullAttackRestrictedBecauseOfMoveAction, which for the actor whose context the paired
+        // turn addresses reads that context's EnabledFullAttack: m_AttackMode == FullAttack for a controllable unit. A context's mode
+        // is set only by its own smart-cursor update (TurnController.UpdateSmartCursorVariants), which native runs on the input
+        // context alone, so the mount's private context kept its initial SingleAttack while the rider was selected. Native's default
+        // for that context is its first enabled variant: for a unit without a touch charge or spellstrike, five-foot-step FullAttack
+        // when it has a full round (or prepared spell combat) and UnitAttack.EstimateFullAttacks > 1, otherwise SingleAttack; the
+        // mount attacks from where it stands (a turn-based follow-through has no movement authority, and a mount that already moved is
+        // restricted by native's own UsedOneMoveAction test first). Returns the mode to give the mount's context, or null to leave it
+        // to native: while the mount's context is the input context native runs its own update, and a manual choice stays the player's.
+        internal static bool? PartnerFullAttackDefault(bool partnerIsInputContext, bool smartCursorChangedManually,
+            bool hasFullRoundOrSpellCombat, int estimatedFullAttacks)
+        {
+            if (partnerIsInputContext || smartCursorChangedManually) return null;
+            return hasFullRoundOrSpellCombat && estimatedFullAttacks > 1;
+        }
+
         // Locomotion belongs to the mount whichever pair actor is selected.
         internal static bool MountOwnsLocomotion(bool partnerAddressable, bool riderSelected, bool mountSelected) =>
             partnerAddressable && (riderSelected || mountSelected);

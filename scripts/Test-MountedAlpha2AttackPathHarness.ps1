@@ -115,6 +115,9 @@ $members=[ordered]@{
  'START_CHILD'=(Extract $command 'private void StartChildAttack()')
  'OBSERVE_ADMISSION'=(Extract $command 'private void ObserveNativeAdmission(MountedPairNativeAdmissionState state)')
  'ON_ACTION'=(Extract $command 'protected override ResultType OnAction()')
+ # PR #75 review round 3: the production in-routine continuation (native UnitAttack.UpdateTarget's rule over the actor's remembered enemies).
+ 'COMMAND_CONTINUE_ROUTINE'=(Extract $command 'private void TryContinueRoutineOnNextTarget()')
+ 'COMMAND_VALIDATE_SEQUENCE'=(Extract $command 'internal bool ValidateNativeSequenceTarget()')
  # PR #73 review: the production silent-Bite Hoof calls OnAction makes (the decision and containment are the real Domain HorseBiteHoofPresentation).
  'HOOF_PREPARE'=(ExtractExpression $command 'private void PrepareHoofAfterSilentBite() =>')
  'HOOF_PRESENT'=(Extract $command 'private void PresentHoofAfterSilentBite()')
@@ -132,7 +135,9 @@ $members=[ordered]@{
  'CONTROLLER_PROBE'=(Extract $controller 'private bool PlannedStrikeAdmissibleNow(MountedCombatActionKind action, UnitEntityData target)')
  'CONTROLLER_FOLLOW_THROUGH'=(ExtractExpression $controller 'private bool FollowThroughStrikeAdmissibleNow(UnitEntityData target) =>')
  'CONTROLLER_SETTLE_TERMINAL'=(Extract $controller 'private void SettleOrderTerminal(MountedPairAttackCommand command, bool stockIntentOwned, MountedAttackTerminalKind terminal,')
- 'CONTROLLER_FINISH_TB'=(Extract $controller 'private void FinishTurnBasedIntent(string feedback, string trace)')
+ 'CONTROLLER_HANDOFF'=(ExtractRegion $controller '        // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).' '        // alpha.8 playtest (section 4): whether hovering this hostile')
+ 'CONTROLLER_PARTNER_CURSOR'=(ExtractRegion $controller '        // alpha.8 playtest (section 4): whether hovering this hostile' '        internal long RiderSpecificTerminalCount')
+ 'CONTROLLER_FINISH_TB'=(Extract $controller 'private void FinishTurnBasedIntent(string feedback, string trace, bool distinctActorRefusal)')
  'CONTROLLER_CANCEL_RETIRE'=(Extract $controller 'private void RetireOrderForCancel(string reason, bool ordinaryRetarget)')
  'CONTROLLER_INVALIDATION'=(Extract $controller 'private void RetireOrderOnTargetInvalidation()')
  'CONTROLLER_TRY_RETIRE'=(Extract $controller 'private bool TryRetireStockIntent(UnitEntityData rider, UnitEntityData mount, bool turnBased)')

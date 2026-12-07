@@ -1,3 +1,5 @@
+using System;
+
 namespace KingmakerMountedCombat.Domain
 {
     public enum MountedEarlyStriker
@@ -31,6 +33,27 @@ namespace KingmakerMountedCombat.Domain
     // Native alone still decides the start, the attack and its expenditure; nothing here starts, readies or spends anything.
     public static class MountedPreStartApproachPolicy
     {
+        // alpha.8 playtest (section 3): a real-time strike queued before readiness stops its carrier at the first legal position and
+        // used to wait there in whatever heading the route ended, turning only at native start (StartChildAttack). While it waits
+        // stationary and admitted, the mount is turned toward the live target through native LookAt (DesiredOrientation, the unit's
+        // normal turn rate; never ForceLookAt). Nothing turns during travel (a live carrier or native approach, or a moving mount), and
+        // a new move or Stop ends the command, so the facing stops with it.
+        public static bool FacesTargetWhileWaiting(bool admissible, bool started, bool finished, bool carrierLive, bool nativeApproaching,
+            bool mountMoving, bool targetValid) =>
+            admissible && !started && !finished && !carrierLive && !nativeApproaching && !mountMoving && targetValid;
+
+        // Kingmaker orientation is the yaw of Quaternion.Euler(0, orientation, 0): forward is (sin, 0, cos). The signed smallest
+        // difference, in degrees, between a heading and the direction toward a target offset (dx, dz).
+        public static float HeadingError(float orientationDegrees, float dx, float dz)
+        {
+            if (dx == 0f && dz == 0f) return 0f;
+            var desired = (float)(Math.Atan2(dx, dz) * 180.0 / Math.PI);
+            var delta = (desired - orientationDegrees) % 360f;
+            if (delta > 180f) delta -= 360f;
+            if (delta < -180f) delta += 360f;
+            return delta;
+        }
+
         // Bounded retries of a route that finished without reaching legal range before native starts the command; after
         // that the started command's own bounded approach decides (its ApproachFailure terminal).
         public const int MaximumFailedRoutes = 3;

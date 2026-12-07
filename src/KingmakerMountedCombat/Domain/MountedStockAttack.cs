@@ -228,6 +228,35 @@ namespace KingmakerMountedCombat.Domain
                 : feedback;
         }
 
+        // alpha.8 playtest (L16168-L16170, L16185): a turn-based melee order that ends because the pair's actors have no Standard
+        // left is ordinary exhaustion. Native turn-based input answers it with its unavailable cursor and no warning, so the pair
+        // keeps the rejection and its diagnostic line but raises no banner or combat-log entry, however often the player clicks,
+        // and never advertises selecting a partner the paired turn already addresses. A genuinely different reason still answers
+        // once: the spent actor's own refusal while it still holds a Standard, or the rider's evidenced refusal held for this
+        // order's generation. Ranged orders keep their existing answer.
+        public static bool PresentsTurnBasedCompletion(bool meleeOrder, bool distinctActorRefusal, bool heldRiderRefusal)
+        {
+            return heldRiderRefusal || distinctActorRefusal || !meleeOrder;
+        }
+
+        // alpha.8 playtest (section 4): native's turn-based unit cursor (CursorController.SetUnitTBMCursor) shows the attack cursor only
+        // when the current turn's ActionsStates is an attack: the rider's context while the rider is selected. A rider with no Standard
+        // therefore showed the plain pointer although an ordinary click routes the horse's lawful follow-through (the dispatch plan:
+        // rider not eligible, horse eligible, addressable and in reach). The cursor follows that same plan; a spent or transitioning
+        // pair keeps native's answer.
+        public static bool PartnerAttackCursor(bool turnBased, bool exactPair, bool pairedActivation, bool riderOnlySelected,
+            bool pairWorkLive, bool riderMeleeOrder, bool riderMayAttack, bool mountAddressable, bool mountEligible, bool mountInReach)
+        {
+            return turnBased && exactPair && pairedActivation && riderOnlySelected && !pairWorkLive && riderMeleeOrder && !riderMayAttack &&
+                mountAddressable && mountEligible && mountInReach;
+        }
+
+        // PR #75 review F5: a cached hover answer is reused only while every eligibility input it was decided from is unchanged (turn,
+        // the horse's addressability, both actors' Standard and cooldowns, live pair work, the target's life and both positions), and for
+        // at most 15 frames; ending the turn or spending the horse's Standard decides again at once.
+        public static bool PartnerCursorCacheReusable(bool hasPrevious, PartnerCursorFacts previous, PartnerCursorFacts now, int framesSince) =>
+            hasPrevious && previous.Equals(now) && framesSince >= 0 && framesSince < 15;
+
         // A later dispatch of an already accepted request re-reads turn, action, selection, target, path and
         // lifecycle state that may have changed since the click: routine reassessment, not a new player error.
         // Faults and configuration (command admission, disagreeing range gates, a disabled feature, an unsupported
@@ -275,6 +304,32 @@ namespace KingmakerMountedCombat.Domain
         FreshAfterTerminal,
         // Another target, turn, actor, weapon or action, or no retained request: the existing replacement path.
         NewRequest
+    }
+
+    // PR #75 review F5: the inputs a partner hover answer depends on (UnifiedMountedStockAttackPolicy.PartnerCursorCacheReusable).
+    public struct PartnerCursorFacts : IEquatable<PartnerCursorFacts>
+    {
+        public object Target;
+        public object Turn;
+        public bool MountAddressable;
+        public bool RiderHasStandard;
+        public bool MountHasStandard;
+        public bool PairWorkLive;
+        public bool TargetLife;
+        public float RiderStandardCooldown;
+        public float MountStandardCooldown;
+        public float MountMoveCooldown;
+        public float MountX, MountZ, TargetX, TargetZ;
+
+        public bool Equals(PartnerCursorFacts other) =>
+            ReferenceEquals(Target, other.Target) && ReferenceEquals(Turn, other.Turn) && MountAddressable == other.MountAddressable &&
+            RiderHasStandard == other.RiderHasStandard && MountHasStandard == other.MountHasStandard && PairWorkLive == other.PairWorkLive &&
+            TargetLife == other.TargetLife && RiderStandardCooldown.Equals(other.RiderStandardCooldown) &&
+            MountStandardCooldown.Equals(other.MountStandardCooldown) && MountMoveCooldown.Equals(other.MountMoveCooldown) &&
+            MountX.Equals(other.MountX) && MountZ.Equals(other.MountZ) && TargetX.Equals(other.TargetX) && TargetZ.Equals(other.TargetZ);
+
+        public override bool Equals(object obj) => obj is PartnerCursorFacts other && Equals(other);
+        public override int GetHashCode() => (Target?.GetHashCode() ?? 0) ^ (Turn?.GetHashCode() ?? 0);
     }
 
     public sealed class MountedAttackIntent<TTarget, TTurn> where TTarget : class where TTurn : class
@@ -376,6 +431,15 @@ namespace KingmakerMountedCombat.Domain
         {
             if (Target == null || Automatic) { return null; }
             return !HasDispatched || !UnifiedMountedStockAttackPolicy.IsRoutineContinuationRefusal(codes) ? feedback : null;
+        }
+
+        // alpha.8 playtest (section 5): the same order, generation, turn, actor preference and dispatch history on a replacement target
+        // once its target fell (MountedOrderHandoffPolicy). The explicit-order unconscious allowance belonged to the fallen target.
+        public void CarryTo(TTarget target)
+        {
+            if (Target == null) return;
+            Target = target ?? throw new ArgumentNullException(nameof(target));
+            TargetUnconsciousWhenOrdered = false;
         }
 
         public bool ObserveCombatEnded(bool inCombat)
