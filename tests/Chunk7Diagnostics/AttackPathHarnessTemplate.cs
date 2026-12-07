@@ -565,6 +565,8 @@ namespace Kingmaker.UnitLogic.Commands
         public static int NativeAttackStarts;
         public UnitAttack(UnitEntityData target) { Target = target; NeedLoS = true; }
         public UnitEntityData Target { get; private set; }
+        // The native UnitAttack.set_Target write (production SetNativeAttackTarget invokes the exact private setter by token).
+        internal void SetNativeTargetForHarness(UnitEntityData target) { Target = target; }
         public override CommandType Type => CommandType.Standard;
         public override Vector3 ApproachPoint => Target.Position;
         public bool IsSingleAttack;
@@ -1552,7 +1554,10 @@ namespace KingmakerMountedCombat.Integration
         /* COMMAND_DESCRIBE_OUTCOME */
         /* COMMAND_TARGET_REASON */
         /* COMMAND_RECORD_TARGET_INVALIDATION */
-        private void TryContinueRoutineOnNextTarget() { }
+        /* COMMAND_CONTINUE_ROUTINE */
+        // Native UnitAttack's per-attack target update reaches this through the installed sequence hook (production patch).
+        /* COMMAND_VALIDATE_SEQUENCE */
+        private void SetNativeAttackTarget(UnitEntityData unit) => SetNativeTargetForHarness(unit);
         /* COMMAND_CREATE_VALIDATE_CHILD */
         private void TryLogInfo(string line) { try { logger.Info(line); } catch (Exception) { } }
         private void TryLogException(string phase, Exception exception) { try { logger.Exception(phase, exception); } catch (Exception) { } }
@@ -3345,6 +3350,57 @@ namespace Harness
                 Check(boundRider && carriedToC && controller.OrderHandoffCount == 2,
                     "PR #75 round 2 earlier strike not credited: bound to the rider on B " + boundRider + ", carried to C after an ally's kill of B " + carriedToC +
                     ", handoffs " + controller.OrderHandoffCount);
+            }
+
+            // PR #75 review round 3: as above, but the rider's own remaining swing (native in-routine continuation onto B) kills B. Crediting
+            // that swing is not the pair's handoff: the horse has struck nothing on this order, so the order carries to C in its reach; the
+            // horse completes one routine on C without moving, and after both cooldowns recover neither actor starts another (AI off).
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                world.Rider.WeaponRange = 3.0f;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                var b = HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 3.5f));
+                var controller = Controller7(world, false);
+                var horseWrappers = RecordHorseWrappers(world);
+                controller.BeginOrder(world.Target, false);
+                var rider = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                rider.BindTerminal(controller.ProductionTerminal);
+                Deliver(world, rider, world.Rider);                    // the first swing kills A; the full attack has a last swing
+                world.Rider.HasStandard = true;                         // the rider's Standard recovered mid-routine; the horse is ready
+                Fall(world.Target);
+                controller.Drive();                                    // only the rider reaches B: bound to the rider
+                var boundRider = controller.IntentTarget == b && controller.Handoff.BoundActor(controller.Generation) == false;
+                var sequenceValid = rider.ValidateNativeSequenceTarget();   // native's target update before the last swing (production continuation)
+                var continuedOnB = sequenceValid && rider.TargetUnit == b && !rider.IsFinished;
+                var c = HandoffEnemy(world, "hostile-3", new Vector3(-1.5f, 0f, 0f));   // C moves within the horse's reach
+                rider.ActEventDue = true;
+                NativeTick(world, world.Rider);                        // the last swing lands on B
+                var riderStruckB = rider.StruckTargets.Contains(b) && rider.IsFinished;
+                Fall(b);                                               // that swing kills B
+                var horseStart = world.Horse.Position;
+                controller.Drive();
+                var carriedToC = controller.HasStockAttackIntent && controller.IntentTarget == c && controller.Handoff.BoundActor(controller.Generation) == true;
+                for (var tick = 0; tick < 10 && (horseWrappers.Count == 0 || !horseWrappers[0].IsFinished); tick++)
+                {
+                    controller.Drive();
+                    if (horseWrappers.Count > 0) horseWrappers[0].ActEventDue = true;
+                    NativeTick(world, world.Horse);
+                }
+                var horse = horseWrappers.Count > 0 ? horseWrappers[0] : null;
+                var routineOnC = horse != null && horse.IsFinished && horse.AllAttacks.Count == 2 && horse.StruckTargets.Count == horse.AllAttacks.Count &&
+                    horse.StruckTargets.TrueForAll(t => t == c);
+                var moved = Kingmaker.Utility.GeometryUtils.MechanicsDistance(horseStart, world.Horse.Position);
+                var orderAfter = controller.HasStockAttackIntent;
+                var riderDispatches = controller.StockAttackRiderDispatchCount; var mountDispatches = controller.StockAttackMountDispatchCount;
+                world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
+                for (var tick = 0; tick < 8; tick++) { controller.Drive(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                Check(boundRider && continuedOnB && riderStruckB && carriedToC && routineOnC && moved < 0.0001f && !orderAfter && horseWrappers.Count == 1 &&
+                    controller.StockAttackRiderDispatchCount == riderDispatches && controller.StockAttackMountDispatchCount == mountDispatches,
+                    "PR #75 round 3 rider's own swing kills B: bound to the rider " + boundRider + ", continued onto B " + continuedOnB + ", struck B " + riderStruckB +
+                    ", carried to C for the horse " + carriedToC + ", horse routine on C " + (horse == null ? 0 : horse.StruckTargets.Count) + "/" +
+                    (horse == null ? 0 : horse.AllAttacks.Count) + ", horse moved " + moved.ToString("0.000") + ", order after " + orderAfter +
+                    ", dispatches after recovery: rider " + (controller.StockAttackRiderDispatchCount - riderDispatches) + ", horse " +
+                    (controller.StockAttackMountDispatchCount - mountDispatches));
             }
 
             // Untouched control: an ally kills A before either actor strikes: the order retires (no handoff).

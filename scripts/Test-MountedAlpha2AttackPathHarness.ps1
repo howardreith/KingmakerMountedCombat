@@ -115,6 +115,9 @@ $members=[ordered]@{
  'START_CHILD'=(Extract $command 'private void StartChildAttack()')
  'OBSERVE_ADMISSION'=(Extract $command 'private void ObserveNativeAdmission(MountedPairNativeAdmissionState state)')
  'ON_ACTION'=(Extract $command 'protected override ResultType OnAction()')
+ # PR #75 review round 3: the production in-routine continuation (native UnitAttack.UpdateTarget's rule over the actor's remembered enemies).
+ 'COMMAND_CONTINUE_ROUTINE'=(Extract $command 'private void TryContinueRoutineOnNextTarget()')
+ 'COMMAND_VALIDATE_SEQUENCE'=(Extract $command 'internal bool ValidateNativeSequenceTarget()')
  # PR #73 review: the production silent-Bite Hoof calls OnAction makes (the decision and containment are the real Domain HorseBiteHoofPresentation).
  'HOOF_PREPARE'=(ExtractExpression $command 'private void PrepareHoofAfterSilentBite() =>')
  'HOOF_PRESENT'=(Extract $command 'private void PresentHoofAfterSilentBite()')

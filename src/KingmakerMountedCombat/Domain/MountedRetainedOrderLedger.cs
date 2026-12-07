@@ -201,60 +201,75 @@ namespace KingmakerMountedCombat.Domain
     // actor (PR #75 review F1): until it takes its attack only it may strike, the carried order never approaches, and its reach is
     // re-checked before each dispatch. It never applies to an automatic order (the party brain proposes its own next target), a charge
     // or a ranged order, an order newer player work superseded, or one the pair never struck (an ally's kill of an untouched target
-    // retires it as before). In real time the order keeps carrying until the bound partner has actually taken its attack (review F2:
-    // an iterative rider's further kills do not use up the horse's handoff); turn-based carries stay inside the activation and budgets.
+    // retires it as before). PR #75 review round 3: a carried order exists for the attack an actor still owes on it (one that has not
+    // struck on the order). In real time it keeps carrying while an actor owes its attack; a binding prefers the actor that owes, an actor
+    // that already struck may be bound only until its own credited strike, and the order completes once no actor owes. Turn-based carries
+    // stay inside the activation and budgets.
     public static class MountedOrderHandoffPolicy
     {
         public static bool MayCarry(bool exactPair, bool explicitOrder, bool meleeOrder, bool chargeOrRanged, bool superseded,
-            bool targetDown, bool pairStruckThisOrder, bool turnBased, bool partnerHandoffTaken)
+            bool targetDown, bool pairStruckThisOrder, bool turnBased, bool actorOwesAttack)
         {
             return exactPair && explicitOrder && meleeOrder && !chargeOrRanged && !superseded && targetDown && pairStruckThisOrder &&
-                (turnBased || !partnerHandoffTaken);
+                (turnBased || actorOwesAttack);
         }
 
         // The actor a replacement is bound to: one that has a legal attack now (real time: its own Standard ready; turn-based: its own
-        // stock admission) and can strike the replacement without moving. When both can, the partner the order prefers next. Null when
-        // no actor qualifies: the replacement is not taken (in particular never through a cooling rider's reach for a ready horse).
-        public static bool? BindActor(bool riderHasAttack, bool riderReach, bool mountHasAttack, bool mountReach, bool preferMount)
+        // stock admission) and can strike the replacement without moving. When both can, the actor that still owes its attack, else the
+        // partner the order prefers next. Null when no actor qualifies (never through a cooling rider's reach for a ready horse).
+        public static bool? BindActor(bool riderHasAttack, bool riderReach, bool mountHasAttack, bool mountReach, bool riderOwes, bool mountOwes,
+            bool preferMount)
         {
             var rider = riderHasAttack && riderReach;
             var mount = mountHasAttack && mountReach;
-            if (rider && mount) return preferMount;
+            if (rider && mount) return mountOwes && !riderOwes ? true : riderOwes && !mountOwes ? false : preferMount;
             if (mount) return true;
             if (rider) return false;
             return null;
         }
     }
 
-    // The handoff's generation-bound state. A strike delivered on the order; the carries made and the actor the current replacement is
-    // bound to; whether that actor has taken its attack, which ends the binding and, in real time, further carries. PR #75 review round 2:
-    // only a strike of the bound actor delivered on the replacement after the carry counts (a command live at the carry is credited from
-    // its delivery count at that moment), and the order is complete once that attack's command ends.
-    // A carry made at the drive while a strike of the order was still running (delivered, or a windup the fall interrupted) is
-    // recognised at that command's own TargetInvalid terminal (its target is no longer the order's), so the order is kept (review F3).
+    // The handoff's generation-bound state. Which actors struck on the order (any delivered strike of the order's own commands); the
+    // carries made and the actor the current replacement is bound to; whether that actor has taken its attack: only its strike delivered on
+    // the replacement after the carry counts (a command live at the carry is counted from its delivery count then). A carry made while a
+    // command of the order was still running is recognised at that command's own TargetInvalid terminal (review F3).
     public sealed class MountedOrderHandoffLedger
     {
         private long struckGeneration = -1;
+        private bool riderStruck, mountStruck;
         private long carryGeneration = -1;
         private bool boundMount;
+        private bool boundActorOwed;
         private bool partnerTookAttack;
+        private bool strikerBindingUsed;
         private object carriedTarget;
         private object baselineCommand;
         private int baselineDeliveries;
         public int Carries { get; private set; }
         public long HandoffCount { get; private set; }
 
-        public void ObserveStrike(long generation) => struckGeneration = generation;
-        public bool Struck(long generation) => struckGeneration == generation;
+        public void ObserveStrike(long generation, bool mountActor)
+        {
+            if (struckGeneration != generation) { struckGeneration = generation; riderStruck = mountStruck = false; }
+            if (mountActor) mountStruck = true; else riderStruck = true;
+        }
+
+        public bool Struck(long generation) => struckGeneration == generation && (riderStruck || mountStruck);
+        public bool Owes(long generation, bool mountActor) => struckGeneration != generation || (mountActor ? !mountStruck : !riderStruck);
+        public bool ActorOwesAttack(long generation) => Owes(generation, false) || Owes(generation, true);
         public bool Carried(long generation) => carryGeneration == generation;
         public int CarriesFor(long generation) => Carried(generation) ? Carries : 0;
+
+        // An actor that owes its attack may always be bound; one that already struck only until its own credited strike as a bound actor.
+        public bool MayBind(long generation, bool mountActor) => Owes(generation, mountActor) || !(Carried(generation) && strikerBindingUsed);
 
         // target: the replacement; liveCommand and its deliveries: the order's command still running at the carry, whose earlier strikes
         // (on the fallen target) are never credited to the replacement.
         public void ObserveCarry(long generation, bool mountBound, object target, object liveCommand, int liveDeliveries)
         {
-            if (carryGeneration != generation) { carryGeneration = generation; Carries = 0; }
+            if (carryGeneration != generation) { carryGeneration = generation; Carries = 0; strikerBindingUsed = false; }
             boundMount = mountBound;
+            boundActorOwed = Owes(generation, mountBound);
             partnerTookAttack = false;
             carriedTarget = target;
             baselineCommand = liveCommand;
@@ -266,16 +281,32 @@ namespace KingmakerMountedCombat.Domain
         // True: the mount; false: the rider; null: no binding (not carried, or its actor took its attack).
         public bool? BoundActor(long generation) => Carried(generation) && !partnerTookAttack ? boundMount : (bool?)null;
 
-        // The bound actor's own strike delivered on the replacement after the carry is the handoff taken.
+        // Which actors a carried order may dispatch: its bound actor until that actor took its attack, then only actors that still owe one.
+        public bool Permits(long generation, bool mountActor)
+        {
+            var bound = BoundActor(generation);
+            return bound.HasValue ? bound.Value == mountActor : Owes(generation, mountActor);
+        }
+
+        // The bound actor's own strike delivered on the replacement after the carry is its attack taken.
         public void ObserveDelivery(long generation, bool mountActor, object command, IReadOnlyList<object> deliveredTargets)
         {
             if (!Carried(generation) || partnerTookAttack || boundMount != mountActor || deliveredTargets == null) return;
             var from = ReferenceEquals(command, baselineCommand) ? baselineDeliveries : 0;
             for (var index = Math.Max(0, from); index < deliveredTargets.Count; index++)
-                if (ReferenceEquals(deliveredTargets[index], carriedTarget)) { partnerTookAttack = true; return; }
+            {
+                if (!ReferenceEquals(deliveredTargets[index], carriedTarget)) continue;
+                partnerTookAttack = true;
+                if (!boundActorOwed) strikerBindingUsed = true;
+                ObserveStrike(generation, mountActor);
+                return;
+            }
         }
 
         public bool PartnerHandoffTaken(long generation) => Carried(generation) && partnerTookAttack;
+
+        // A carried order is complete once neither actor owes its attack on it.
+        public bool Complete(long generation) => Carried(generation) && !ActorOwesAttack(generation);
 
         // The ending command's strike was on a target the order has already been carried past.
         public bool CarriedPast(long generation, bool commandTargetIsOrderTarget) => Carried(generation) && !commandTargetIsOrderTarget;

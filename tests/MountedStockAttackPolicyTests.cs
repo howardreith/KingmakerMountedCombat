@@ -95,69 +95,79 @@ namespace KingmakerMountedCombat.Tests
 
         private static void OrderHandoffPolicy()
         {
-            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck, turnBased, partnerHandoffTaken
+            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck, turnBased, actorOwesAttack
             foreach (var turnBased in new[] { false, true })
             {
-                TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, turnBased, false),
+                TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, turnBased, true),
                     "A struck explicit melee order lost its partner handoff.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false, turnBased, false),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false, turnBased, true),
                     "An untouched order (an ally's kill) was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true, turnBased, false),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true, turnBased, true),
                     "An automatic order was carried instead of left to the brain.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true, turnBased, false) &&
-                    !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true, turnBased, false),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true, turnBased, true) &&
+                    !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true, turnBased, true),
                     "A ranged or charge order was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true, turnBased, false),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true, turnBased, true),
                     "A superseded order was carried over newer player work.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true, turnBased, false),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true, turnBased, true),
                     "An order whose target still stands was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true, turnBased, false),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true, turnBased, true),
                     "A broken pair carried an order.");
             }
-            // PR #75 review F2: real time keeps carrying until the bound partner took its attack, then stops; turn-based stays budget-bound.
-            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, false),
-                "An iterative rider's second kill used up the horse's handoff.");
-            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, true),
-                "A real-time order carried again after the partner took its attack.");
-            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, true, true),
+            // PR #75 review round 3: real time keeps carrying while an actor owes its attack; turn-based stays budget-bound.
+            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, true),
+                "A real-time order whose horse still owes its attack stopped carrying.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, false),
+                "A real-time order carried again after both actors attacked.");
+            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, true, false),
                 "A turn-based order lost a later handoff inside its activation.");
 
-            // PR #75 review F1: the replacement is bound to an actor with a legal attack that reaches it.
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, false, false) == null,
+            // PR #75 review F1 and round 3: bound to an actor with a legal attack that reaches it, preferring the actor that still owes one.
+            // BindActor(riderHasAttack, riderReach, mountHasAttack, mountReach, riderOwes, mountOwes, preferMount)
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, false, false, true, false) == null,
                 "A cooling rider's reach qualified a replacement for a ready horse that cannot reach it.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, true, false) == true,
-                "A ready horse in reach was not bound.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, false, true, true) == false,
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, true, false, true, false) == true, "A ready horse in reach was not bound.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, false, true, false, true, true) == false,
                 "A ready rider in reach was not bound when the horse cannot attack.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, false, false, false, true) == null,
-                "Two spent actors bound a replacement.");
-            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, true, true, true) == true &&
-                MountedOrderHandoffPolicy.BindActor(true, true, true, true, false) == false, "Two able actors did not follow the order's preference.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, false, false, false, true, true, true) == null, "Two spent actors bound a replacement.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, true, true, false, true, false) == true &&
+                MountedOrderHandoffPolicy.BindActor(true, true, true, true, true, false, true) == false,
+                "Two able actors did not prefer the one that still owes its attack.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, true, true, true, true, true) == true &&
+                MountedOrderHandoffPolicy.BindActor(true, true, true, true, false, false, false) == false, "Two equally owed actors did not follow the order's preference.");
 
             var ledger = new MountedOrderHandoffLedger();
             object fallen = new object(), replacement = new object(), nextReplacement = new object(), riderCommand = new object(), horseCommand = new object();
-            ledger.ObserveStrike(4);
-            TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && !ledger.Carried(4) && ledger.BoundActor(4) == null && !ledger.CarriedPast(4, false),
-                "The ledger did not bind the strike to its generation, or reported a carry that never happened.");
-            // Carried to the replacement while the rider's command (one strike, on the fallen target) is live; bound to the horse.
+            ledger.ObserveStrike(4, false);   // the rider struck the original target
+            TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && !ledger.Owes(4, false) && ledger.Owes(4, true) && ledger.ActorOwesAttack(4) &&
+                !ledger.Carried(4) && ledger.BoundActor(4) == null && !ledger.CarriedPast(4, false), "The ledger did not record who struck on the order.");
             ledger.ObserveCarry(4, true, replacement, riderCommand, 1);
-            TestRunner.True(ledger.Carried(4) && ledger.BoundActor(4) == true && ledger.CarriedPast(4, false) && !ledger.CarriedPast(4, true) &&
-                !ledger.CarriedPast(5, false) && !ledger.PartnerHandoffTaken(4), "A carry was not bound to the horse or recognised at a terminal.");
+            TestRunner.True(ledger.BoundActor(4) == true && ledger.Permits(4, true) && !ledger.Permits(4, false) && ledger.CarriedPast(4, false) &&
+                !ledger.CarriedPast(4, true) && !ledger.Complete(4), "A carry was not bound to the horse alone.");
             ledger.ObserveDelivery(4, false, riderCommand, new object[] { fallen, replacement });
             TestRunner.True(ledger.BoundActor(4) == true && !ledger.PartnerHandoffTaken(4), "The rider's delivery took the horse's handoff.");
             ledger.ObserveDelivery(4, true, horseCommand, new object[] { fallen });
             TestRunner.True(!ledger.PartnerHandoffTaken(4), "A horse strike on another target took the handoff.");
             ledger.ObserveDelivery(4, true, horseCommand, new object[] { replacement, replacement });
-            TestRunner.True(ledger.BoundActor(4) == null && ledger.PartnerHandoffTaken(4), "The horse's own strike on the replacement did not take its handoff.");
+            TestRunner.True(ledger.BoundActor(4) == null && ledger.PartnerHandoffTaken(4) && ledger.Complete(4) && !ledger.ActorOwesAttack(4),
+                "The horse's own strike on the replacement did not complete the order.");
 
-            // PR #75 review round 2: bound to the rider whose live command already struck the fallen target: that earlier strike is never
-            // credited; a strike it delivers on the replacement after the carry is.
+            // Round 2: bound to the rider (it already struck), whose live command's earlier strike on the fallen target is never credited.
+            ledger.ObserveStrike(5, false);
             ledger.ObserveCarry(5, false, replacement, riderCommand, 1);
             ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen });
-            TestRunner.True(!ledger.PartnerHandoffTaken(5) && ledger.BoundActor(5) == false, "The rider's strike on the fallen target was credited to the replacement.");
-            ledger.ObserveCarry(5, false, nextReplacement, riderCommand, 1);   // the replacement fell to an ally before the rider swung again
-            ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen, nextReplacement });
-            TestRunner.True(ledger.PartnerHandoffTaken(5) && ledger.CarriesFor(5) == 2, "The rider's later strike on the second replacement was not credited.");
+            TestRunner.True(!ledger.PartnerHandoffTaken(5) && ledger.BoundActor(5) == false && ledger.MayBind(5, false),
+                "The rider's strike on the fallen target was credited to the replacement.");
+            // Round 3: the rider's own later swing on the replacement is credited, but the horse still owes its attack: the order is not
+            // complete, only the horse may dispatch, and the rider (which already struck) is not bound again.
+            ledger.ObserveDelivery(5, false, riderCommand, new object[] { fallen, replacement });
+            TestRunner.True(ledger.PartnerHandoffTaken(5) && !ledger.Complete(5) && ledger.ActorOwesAttack(5) && ledger.Permits(5, true) &&
+                !ledger.Permits(5, false) && !ledger.MayBind(5, false) && ledger.MayBind(5, true),
+                "The rider's credited swing ended the horse's owed attack or let the rider be bound again.");
+            ledger.ObserveCarry(5, true, nextReplacement, null, 0);
+            ledger.ObserveDelivery(5, true, horseCommand, new object[] { nextReplacement });
+            TestRunner.True(ledger.Complete(5) && ledger.CarriesFor(5) == 2, "The horse's attack on the next replacement did not complete the order.");
+            ledger.ObserveStrike(6, false);
             ledger.ObserveCarry(6, false, replacement, riderCommand, 2);
             ledger.ObserveDelivery(6, false, riderCommand, new object[] { fallen, replacement });
             TestRunner.True(!ledger.PartnerHandoffTaken(6), "A strike delivered before the carry (at the live command's baseline) was credited.");
