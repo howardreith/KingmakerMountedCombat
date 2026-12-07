@@ -239,6 +239,18 @@ namespace KingmakerMountedCombat.Domain
             return heldRiderRefusal || distinctActorRefusal || !meleeOrder;
         }
 
+        // alpha.8 playtest (section 4): native's turn-based unit cursor (CursorController.SetUnitTBMCursor) shows the attack cursor only
+        // when the current turn's ActionsStates is an attack: the rider's context while the rider is selected. A rider with no Standard
+        // therefore showed the plain pointer although an ordinary click routes the horse's lawful follow-through (the dispatch plan:
+        // rider not eligible, horse eligible, addressable and in reach). The cursor follows that same plan; a spent or transitioning
+        // pair keeps native's answer.
+        public static bool PartnerAttackCursor(bool turnBased, bool exactPair, bool pairedActivation, bool riderOnlySelected,
+            bool pairWorkLive, bool riderMeleeOrder, bool riderMayAttack, bool mountAddressable, bool mountEligible, bool mountInReach)
+        {
+            return turnBased && exactPair && pairedActivation && riderOnlySelected && !pairWorkLive && riderMeleeOrder && !riderMayAttack &&
+                mountAddressable && mountEligible && mountInReach;
+        }
+
         // A later dispatch of an already accepted request re-reads turn, action, selection, target, path and
         // lifecycle state that may have changed since the click: routine reassessment, not a new player error.
         // Faults and configuration (command admission, disagreeing range gates, a disabled feature, an unsupported

@@ -39,6 +39,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("two pairs keep separate click ownership across selection changes", ClickOwnershipIsPairLocal);
             runner.Run("hidden-mount feedback belongs only to a real mount click", HiddenMountFeedbackOnlyForClicks);
             runner.Run("alpha.8: ordinary turn-based melee exhaustion is quiet; distinct and ranged answers stay", TurnBasedExhaustionPresentation);
+            runner.Run("alpha.8: a spent rider's hover shows the attack cursor only for the horse follow-through a click would route", PartnerAttackCursor);
             runner.Run("alpha.8: a struck explicit melee order is carried past its fallen target; untouched, automatic, ranged, superseded and repeated RT carries are not", OrderHandoffPolicy);
             runner.Run("mounted stock attack sequences rider before mount", SequencesRiderBeforeMount);
             runner.Run("mounted ranged stock attack never pulls mount into melee", RangedDoesNotForceMountMelee);
@@ -133,6 +134,26 @@ namespace KingmakerMountedCombat.Tests
             var empty = new MountedAttackIntent<object, object>();
             empty.CarryTo(next);
             TestRunner.True(empty.Target == null, "A cleared intent was revived by a carry.");
+        }
+
+        private static void PartnerAttackCursor()
+        {
+            // turnBased, exactPair, pairedActivation, riderOnlySelected, pairWorkLive, riderMelee, riderMayAttack, mountAddressable, mountEligible, mountInReach
+            TestRunner.True(UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, true, true, true),
+                "A spent rider with a ready, addressable, in-reach horse kept the plain pointer.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, true, false, true),
+                "Both actors spent (the alpha.8 screenshot) showed an attack cursor.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, true, true, true, true),
+                "A rider that may attack natively had its cursor overridden.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, true, true, false),
+                "A horse out of reach (no approach authority) showed an attack cursor.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, true, true, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, false, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, false, false, true, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, false, true, false, true, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(false, true, true, true, false, true, false, true, true, true),
+                "Live pair work, an unaddressed horse, another selection, separate turns, a ranged rider or real time changed the cursor.");
         }
 
         private static void TurnBasedExhaustionPresentation()

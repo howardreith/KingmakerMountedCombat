@@ -4809,6 +4809,47 @@ namespace KingmakerMountedCombat.Integration
             return null;
         }
 
+        // alpha.8 playtest (section 4): whether hovering this hostile with the rider selected would route the horse's lawful follow-through
+        // (UnifiedMountedStockAttackPolicy.PartnerAttackCursor). The probes run on a hover change and at most every 15 frames.
+        private UnitEntityData partnerCursorTarget;
+        private int partnerCursorFrame = int.MinValue;
+        private bool partnerCursorResult;
+        internal long PartnerAttackCursorCount { get; private set; }
+
+        internal bool PartnerAttackCursorAvailable(UnitEntityData target)
+        {
+            try
+            {
+                var rider = relationship.Rider;
+                var mount = relationship.Mount;
+                var turnBased = CombatController.IsInTurnBasedCombat();
+                var selection = SelectionManager.Instance?.SelectedUnits;
+                var riderOnly = rider != null && selection != null && selection.Count == 1 && selection[0] == rider;
+                if (!turnBased || !riderOnly || target == null || mount == null || !rider.IsEnemy(target) || !target.IsInState ||
+                    !target.Descriptor.State.IsConscious) return false;
+                if (ReferenceEquals(target, partnerCursorTarget) && Time.frameCount - partnerCursorFrame < 15) return partnerCursorResult;
+                var riderAction = ResolveRiderPrimaryAction();
+                var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+                var riderMayAttack = EvaluateStockActor(riderAction, target).IsAllowed;
+                var mountAddressable = unifiedTurn.CanAddressActor(mount, turn);
+                var mountEligible = !riderMayAttack && mountAddressable && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target).IsAllowed;
+                var result = UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, relationship.State == RelationshipState.Mounted,
+                    settings.EnablePairedActivation, true, HasActiveCommand || HasStockAttackIntent, riderAction == MountedCombatActionKind.RiderMelee,
+                    riderMayAttack, mountAddressable, mountEligible, mountEligible && FollowThroughStrikeAdmissibleNow(target));
+                partnerCursorTarget = target;
+                partnerCursorFrame = Time.frameCount;
+                partnerCursorResult = result;
+                return result;
+            }
+            catch (Exception exception)
+            {
+                TryLogException("Paired partner attack cursor", exception);
+                return false;
+            }
+        }
+
+        internal void ObservePartnerAttackCursor() => PartnerAttackCursorCount++;
+
         internal long RiderSpecificTerminalCount { get; private set; }
         internal long PendingRefusalPresentedCount { get; private set; }
         internal long SuppressedExhaustionNoticeCount { get; private set; }

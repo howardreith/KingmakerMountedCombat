@@ -383,6 +383,7 @@ if($Target-eq'Kingmaker'){
         @('Kingmaker.Game',0x06000CB7,'PauseBind'),
         @('Kingmaker.Controllers.Clicks.Handlers.ClickGroundHandler',0x060093DC,'RunCommand'),@('Kingmaker.UI.Selection.SelectionManager',0x060034F0,'SelectUnit'),
         @('Kingmaker.UI.ActionBar.AiSwitchButton',0x06004546,'OnClick'),@('Kingmaker.UI.ActionBar.AiSwitchButton',0x06004547,'InState'),
+        @('Kingmaker.UI.CursorController',0x06002D80,'SetUnitCursor'),@('Kingmaker.UI.CursorController',0x06002D7F,'SetCursor'),
         @('Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass25_0',0x0600B22A,'<InitAIToggle>b__0'),
         @('Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass25_0',0x0600B22B,'<InitAIToggle>b__1'),
         @('Kingmaker.UI.ActionBar.QuickBarButton+<>c__DisplayClass25_0',0x0400813A,'selectedUnits'),
