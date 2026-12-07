@@ -3502,6 +3502,69 @@ namespace Harness
                     ", horse wrappers " + horseWrappers.Count + ", observation " + controller.LastStockAttackObservation);
             }
 
+            // PR #75 review round 5: the horse is cooling when A falls, so the order follows the rider's continuation onto B. Before the
+            // rider's last swing kills B the horse becomes ready and C enters its reach; B is dead before the rider's command ends. Whichever
+            // handles B's death first (the controller update, or the command's completion callback), the decision is made from the facts at
+            // B's death: the horse completes one routine on C without moving, and nothing more after cooldown recovery (AI off). Control: B
+            // survives the last swing; the order stops in both orders.
+            foreach (var controllerFirst in new[] { true, false })
+            foreach (var bDies in new[] { true, false })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                world.Rider.WeaponRange = 3.0f;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                var b = HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 3.5f));
+                var controller = Controller7(world, false);
+                var horseWrappers = RecordHorseWrappers(world);
+                controller.BeginOrder(world.Target, false);
+                var rider = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                var terminalOrder = new List<string>();
+                rider.BindTerminal((command, outcome) =>
+                {
+                    if (bDies) Fall(b);                                  // B's death is registered before the command ends
+                    if (controllerFirst) { terminalOrder.Add("update"); controller.Drive(); }
+                    terminalOrder.Add("completion");
+                    controller.ProductionTerminal(command, outcome);
+                });
+                Deliver(world, rider, world.Rider);                    // the first swing kills A; the full attack has a last swing
+                world.Horse.HasStandard = false;                        // the horse is cooling when A falls
+                Fall(world.Target);
+                controller.Drive();
+                var followsRider = controller.IntentTarget == b && controller.Handoff.BoundActor(controller.Generation) == false &&
+                    controller.Handoff.Binding(controller.Generation) == MountedHandoffBinding.KillerContinuation;
+                var continuedOnB = rider.ValidateNativeSequenceTarget() && rider.TargetUnit == b && !rider.IsFinished;
+                var c = HandoffEnemy(world, "hostile-3", new Vector3(-1.5f, 0f, 0f));   // C enters the horse's reach
+                world.Horse.HasStandard = true;                         // the horse becomes ready before the last swing
+                rider.ActEventDue = true;
+                NativeTick(world, world.Rider);                        // the last swing lands on B; the command ends
+                var riderStruckB = rider.StruckTargets.Contains(b) && rider.IsFinished;
+                var horseStart = world.Horse.Position;
+                for (var tick = 0; tick < 10 && (horseWrappers.Count == 0 || !horseWrappers[0].IsFinished); tick++)
+                {
+                    controller.Drive();
+                    if (horseWrappers.Count > 0) horseWrappers[0].ActEventDue = true;
+                    NativeTick(world, world.Horse);
+                }
+                var horse = horseWrappers.Count > 0 ? horseWrappers[0] : null;
+                var routineOnC = horse != null && horse.IsFinished && horse.AllAttacks.Count == 2 && horse.StruckTargets.Count == horse.AllAttacks.Count &&
+                    horse.StruckTargets.TrueForAll(t => t == c);
+                var moved = Kingmaker.Utility.GeometryUtils.MechanicsDistance(horseStart, world.Horse.Position);
+                var orderAfter = controller.HasStockAttackIntent;
+                var riderDispatches = controller.StockAttackRiderDispatchCount; var mountDispatches = controller.StockAttackMountDispatchCount;
+                world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
+                for (var tick = 0; tick < 8; tick++) { controller.Drive(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                var expectedOrder = controllerFirst ? "update>completion" : "completion";
+                var outcomeOk = bDies ? routineOnC && moved < 0.0001f && horseWrappers.Count == 1 : horseWrappers.Count == 0;
+                Check(followsRider && continuedOnB && riderStruckB && string.Join(">", terminalOrder.ToArray()) == expectedOrder && outcomeOk && !orderAfter &&
+                    controller.StockAttackRiderDispatchCount == riderDispatches && controller.StockAttackMountDispatchCount == mountDispatches,
+                    "PR #75 round 5 horse ready only after A fell, B " + (bDies ? "dies" : "survives") + ", " + (controllerFirst ? "controller update" : "completion callback") +
+                    " first: follows the rider " + followsRider + ", continued onto B " + continuedOnB + ", struck B " + riderStruckB + ", order of handling " +
+                    string.Join(">", terminalOrder.ToArray()) + ", horse attacks on C " + (horse == null ? 0 : horse.StruckTargets.Count(t => t == c)) + "/" +
+                    (horse == null ? 0 : horse.AllAttacks.Count) + ", horse wrappers " + horseWrappers.Count + ", horse moved " + moved.ToString("0.000") +
+                    ", order after " + orderAfter + ", dispatches after recovery: rider " + (controller.StockAttackRiderDispatchCount - riderDispatches) +
+                    ", horse " + (controller.StockAttackMountDispatchCount - mountDispatches) + ", observation " + controller.LastStockAttackObservation);
+            }
+
             // Untouched control: an ally kills A before either actor strikes: the order retires (no handoff).
             {
                 var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);

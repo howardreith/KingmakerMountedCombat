@@ -5083,6 +5083,9 @@ namespace KingmakerMountedCombat.Integration
             // nothing more on the replacement.
             if (stockIntentOwned && disposition == MountedOrderTerminalDisposition.Keep && orderHandoff.Complete(generation))
             {
+                // PR #75 review round 5: the replacement may already be down when this completion callback runs before the controller
+                // update; the fall is decided here from the facts at that death (the partner's attack now), never left to callback order.
+                if (TryCarryOrderPastFallenTarget(CombatController.IsInTurnBasedCombat(), command)) return;
                 ClearStockAttackIntent("carried order complete: its owed attack was taken", true);
                 LastStockAttackObservation = "carried-order-complete;action=" + command.Action;
                 return;
