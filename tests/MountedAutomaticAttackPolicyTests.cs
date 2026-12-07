@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Tests
         public static void Register(TestRunner runner)
         {
             runner.Run("an idle enabled rider's brain proposal becomes a new intent", IdleProposalAdmitted);
+            runner.Run("alpha.8: the PC AI toggles read and write a lease-held mounted horse as its rider; other units keep native's rule", AiToggleProjection);
             runner.Run("repeated proposals on the intent's target continue it without a second intent", RepeatedProposalContinues);
             runner.Run("proposals for another target leave a live automatic intent alone", OtherTargetRefused);
             runner.Run("no click, manual, armed or mount operation is displaced by a proposal", HigherPriorityNeverDisplaced);
@@ -86,6 +87,49 @@ namespace KingmakerMountedCombat.Tests
             var decision = MountedAutomaticAttackPolicy.Decide(facts, out refusal);
             TestRunner.True(decision == MountedAutomaticProposalDecision.Refuse == (refusal != null), "Decision and refusal disagree.");
             return refusal;
+        }
+
+        private sealed class AiUnit { public string Name; public bool Ai; public AiUnit(string name, bool ai) { Name = name; Ai = ai; } }
+
+        // Native rule (AiSwitchButton / QuickBarButton): state = All(on); click sets every unit to !state. Here over the projection.
+        private static void NativeToggle(List<AiUnit> units)
+        {
+            var on = MountedAiSelectionPolicy.AllOn(units, unit => unit.Ai);
+            foreach (var unit in units) unit.Ai = !on;
+        }
+
+        private static void AiToggleProjection()
+        {
+            var rider = new AiUnit("rider", true);
+            var horse = new AiUnit("horse", false);   // KMC's lease holds the mounted horse's AI off
+            var companion = new AiUnit("companion", true);
+            Func<AiUnit, AiUnit> leased = unit => ReferenceEquals(unit, horse) ? rider : null;
+
+            // Without a leased horse in the selection nothing projects: native runs unchanged.
+            TestRunner.True(MountedAiSelectionPolicy.Project(new[] { rider, companion }, leased) == null, "A selection without the horse was projected.");
+
+            // The paired partner selected alone: the button shows the rider's choice and the click turns the rider off; the horse is never written.
+            var alone = MountedAiSelectionPolicy.Project(new[] { horse }, leased);
+            TestRunner.True(alone != null && alone.Count == 1 && ReferenceEquals(alone[0], rider) && MountedAiSelectionPolicy.AllOn(alone, u => u.Ai),
+                "The horse-only selection did not show the rider's On.");
+            NativeToggle(alone);
+            TestRunner.True(!rider.Ai && !horse.Ai, "The click did not turn the rider off, or it wrote the horse's lease.");
+            NativeToggle(MountedAiSelectionPolicy.Project(new[] { horse }, leased));
+            TestRunner.True(rider.Ai && !horse.Ai, "A second click did not turn the rider back on, or it wrote the horse's lease.");
+
+            // Rider and horse both selected (with a companion): one rider, the choice persists, the mixed lease never reads Off.
+            var mixed = MountedAiSelectionPolicy.Project(new[] { rider, horse, companion }, leased);
+            TestRunner.True(mixed.Count == 2 && mixed.Contains(rider) && mixed.Contains(companion) && MountedAiSelectionPolicy.AllOn(mixed, u => u.Ai),
+                "A mixed selection with the rider and companion on read Off because of the horse's lease.");
+            NativeToggle(mixed);
+            TestRunner.True(!rider.Ai && !companion.Ai && !horse.Ai, "The mixed click did not turn the rider and companion off, or wrote the horse.");
+
+            // A companion that is off makes native's rule turn everyone on, as unmounted.
+            companion.Ai = false; rider.Ai = true;
+            var partial = MountedAiSelectionPolicy.Project(new[] { horse, companion }, leased);
+            TestRunner.True(!MountedAiSelectionPolicy.AllOn(partial, u => u.Ai), "A partly-off selection read On.");
+            NativeToggle(partial);
+            TestRunner.True(rider.Ai && companion.Ai && !horse.Ai, "Native's turn-everyone-on rule was not kept for the projected selection.");
         }
 
         private static void IdleProposalAdmitted()
