@@ -389,6 +389,15 @@ namespace KingmakerMountedCombat.Domain
             return !HasDispatched || !UnifiedMountedStockAttackPolicy.IsRoutineContinuationRefusal(codes) ? feedback : null;
         }
 
+        // alpha.8 playtest (section 5): the same order, generation, turn, actor preference and dispatch history on a replacement target
+        // once its target fell (MountedOrderHandoffPolicy). The explicit-order unconscious allowance belonged to the fallen target.
+        public void CarryTo(TTarget target)
+        {
+            if (Target == null) return;
+            Target = target ?? throw new ArgumentNullException(nameof(target));
+            TargetUnconsciousWhenOrdered = false;
+        }
+
         public bool ObserveCombatEnded(bool inCombat)
         {
             HasEnteredCombat |= inCombat;

@@ -192,6 +192,26 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // alpha.8 playtest (section 5, L16140-L16147): when an ordinary melee order's target falls, the partner's unopened attack used to
+    // lose the order with it. After this pair has struck on the order, the order is carried to an enemy one of its eligible actors can
+    // already strike from where the pair stands (native UnitAttack.UpdateTarget's nearest-remembered-enemy rule, without approach).
+    // It never applies to an automatic order (the party brain proposes its own next target), a charge or a ranged order, an order newer
+    // player work superseded, or one the pair never struck (an ally's kill of an untouched target retires it as before). Real time
+    // carries an order once (the partner's handoff); turn-based carries stay inside the order's own activation and budgets.
+    public static class MountedOrderHandoffPolicy
+    {
+        public static bool MayCarry(bool exactPair, bool explicitOrder, bool meleeOrder, bool chargeOrRanged, bool superseded,
+            bool targetDown, bool pairStruckThisOrder, bool turnBased, int carriesThisOrder)
+        {
+            return exactPair && explicitOrder && meleeOrder && !chargeOrRanged && !superseded && targetDown && pairStruckThisOrder &&
+                (turnBased || carriesThisOrder == 0);
+        }
+
+        // A replacement qualifies when an actor that may act on the order now can strike it without moving.
+        public static bool ReplacementQualifies(bool riderMayAct, bool riderStrikeAdmissible, bool mountMayAct, bool mountStrikeAdmissible) =>
+            riderMayAct && riderStrikeAdmissible || mountMayAct && mountStrikeAdmissible;
+    }
+
     public sealed class MountedRetainedOrderLedger
     {
         // Review R2-F4: the rider's evidenced refusal, bound to its generation. Horse admission does not settle it; the horse's

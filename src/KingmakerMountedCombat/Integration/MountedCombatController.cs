@@ -3768,6 +3768,14 @@ namespace KingmakerMountedCombat.Integration
                     targetState.IsDead, targetState.IsFinallyDead, stockIntent.TargetUnconsciousWhenOrdered),
                 principal != null && principal.IsEnemy(target),
                 principal != null && principal.CanAttack(target));
+            // alpha.8 playtest (section 5): a struck explicit melee order whose target fell is carried to an enemy an eligible actor can
+            // already strike (MountedOrderHandoffPolicy); otherwise it retires exactly as before.
+            if (!targetValid && relationship.State == RelationshipState.Mounted && TryCarryOrderPastFallenTarget(turnBased))
+            {
+                target = stockIntentTarget;
+                principal = stockIntent.MountActor ? mount : rider;
+                targetValid = true;
+            }
             // Retire repetition now; the owned child's actual terminal lifecycle decides success versus expected invalidation. Released
             // projectiles and native AoOs survive.
             if (RetireOrderIfTargetInvalid(targetValid)) return;
@@ -4732,6 +4740,75 @@ namespace KingmakerMountedCombat.Integration
             else Cancel("relationship cleanup " + trigger);
         }
 
+        // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).
+        private long orderStruckGeneration = -1;
+        private long orderCarryGeneration = -1;
+        private int orderCarryCount;
+        internal long OrderHandoffCount { get; private set; }
+
+        private void ObserveOrderStrike(long generation) => orderStruckGeneration = generation;
+
+        private bool TryCarryOrderPastFallenTarget(bool turnBased)
+        {
+            try
+            {
+                var rider = relationship.Rider;
+                var mount = relationship.Mount;
+                var fallen = stockIntentTarget;
+                var generation = stockIntent.Generation;
+                var state = fallen?.Descriptor?.State;
+                var targetDown = fallen == null || !fallen.IsInState || state == null ||
+                    !UnifiedMountedStockAttackPolicy.TargetLifeAdmits(state.IsConscious, state.IsDead, state.IsFinallyDead, stockIntent.TargetUnconsciousWhenOrdered);
+                var struck = orderStruckGeneration == generation || stockIntentCommand != null && stockIntentCommand.StrikeReleased;
+                if (!MountedOrderHandoffPolicy.MayCarry(relationship.State == RelationshipState.Mounted && rider != null && mount != null && fallen != null,
+                        HasStockAttackIntent && !stockIntent.Automatic, retainedOrder.IsCurrent(generation) && retainedOrder.Melee,
+                        chargeOwner != null || ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged, retainedOrder.Superseded(generation),
+                        targetDown, struck, turnBased, orderCarryGeneration == generation ? orderCarryCount : 0))
+                    return false;
+                var replacement = SelectHandoffTarget(rider, mount, fallen, generation, turnBased);
+                if (replacement == null) return false;
+                stockIntent.CarryTo(replacement);
+                OwnManualTarget(stockIntent.MountActor ? mount : rider, replacement, generation);
+                if (orderCarryGeneration != generation) { orderCarryGeneration = generation; orderCarryCount = 0; }
+                orderCarryCount++;
+                OrderHandoffCount++;
+                LastStockAttackObservation = "order-carried;from=" + fallen.UniqueId + ";to=" + replacement.UniqueId;
+                TryLog(() => "Mounted pair order carried past its fallen target: from=" + fallen.UniqueId + "; to=" + replacement.UniqueId +
+                    "; generation=" + generation + "; turnBased=" + turnBased + "; carries=" + orderCarryCount + ".");
+                return true;
+            }
+            catch (Exception exception)
+            {
+                TryLogException("Mounted pair order handoff", exception);
+                return false;
+            }
+        }
+
+        // Native UnitAttack.UpdateTarget's candidates (the group's remembered enemies, nearest first) that one of the pair's actors may act
+        // on now and can strike from where the pair stands (the production planned-strike admission: exact distance, planned weapon, sight).
+        private UnitEntityData SelectHandoffTarget(UnitEntityData rider, UnitEntityData mount, UnitEntityData fallen, long generation, bool turnBased)
+        {
+            var memory = rider.Group?.Memory?.Enemies;
+            if (memory == null || mount.View == null) return null;
+            var riderAction = ResolveRiderPrimaryAction();
+            var riderCapable = !retainedOrder.RiderEnded(generation) && rider.Descriptor.State.CanAct && !NativeActorCapability.Read(rider).CanNotAttack;
+            var mountCapable = mount.Descriptor.State.CanAct && !NativeActorCapability.Read(mount).CanNotAttack;
+            foreach (var candidate in memory.Select(info => info.Unit)
+                .Where(unit => unit != null && unit != fallen && unit.View != null && unit.IsInState && unit.Descriptor.State.IsConscious &&
+                    !unit.Descriptor.State.IsDead && !unit.Descriptor.State.IsFinallyDead && rider.IsEnemy(unit) && rider.CanAttack(unit) &&
+                    !UnitCommand.CommandTargetUntargetable(rider, unit))
+                .OrderBy(unit => mount.DistanceTo(unit)).ToList())
+            {
+                var riderMayAct = riderCapable && (!turnBased || EvaluateStockActor(riderAction, candidate).IsAllowed);
+                var mountMayAct = mountCapable && (!turnBased || EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, candidate).IsAllowed &&
+                    unifiedTurn.CanAddressActor(mount, Game.Instance?.TurnBasedCombatController?.CurrentTurn));
+                if (MountedOrderHandoffPolicy.ReplacementQualifies(riderMayAct, riderMayAct && PlannedStrikeAdmissibleNow(riderAction, candidate),
+                        mountMayAct, mountMayAct && FollowThroughStrikeAdmissibleNow(candidate)))
+                    return candidate;
+            }
+            return null;
+        }
+
         internal long RiderSpecificTerminalCount { get; private set; }
         internal long PendingRefusalPresentedCount { get; private set; }
         internal long SuppressedExhaustionNoticeCount { get; private set; }
@@ -4864,6 +4941,7 @@ namespace KingmakerMountedCombat.Integration
             // The horse's actual delivery settles the rider's pending refusal silently (admission alone never does).
             if (stockIntentOwned && command.Action == MountedCombatActionKind.MountPrimaryNatural && command.StrikeReleased)
                 retainedOrder.SettleRefusalDelivered(generation);
+            if (stockIntentOwned && command.StrikeReleased) ObserveOrderStrike(generation);
             if (disposition == MountedOrderTerminalDisposition.NotOrdersCommand || disposition == MountedOrderTerminalDisposition.Keep)
             {
                 return;
@@ -4875,6 +4953,12 @@ namespace KingmakerMountedCombat.Integration
                 // Bound to this generation; presented once if the order then retires with neither actor delivering.
                 retainedOrder.HoldRiderRefusal(generation, LastFeedback);
                 LastStockAttackObservation = "rider-attempt-ended-actor-specific;block=" + causalBlock + ";order-retained-for-the-horse";
+                return;
+            }
+            // alpha.8 playtest (section 5): the strike that felled the order's target hands the order on instead of retiring it.
+            if (disposition == MountedOrderTerminalDisposition.Retire && stockIntentOwned && cause == MountedAttackEndCause.TargetInvalid &&
+                command.StrikeReleased && TryCarryOrderPastFallenTarget(CombatController.IsInTurnBasedCombat()))
+            {
                 return;
             }
             var endedByNewerWork = cause == MountedAttackEndCause.Replaced || retainedOrder.Superseded(generation);

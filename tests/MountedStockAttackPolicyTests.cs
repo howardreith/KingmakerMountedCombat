@@ -39,6 +39,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("two pairs keep separate click ownership across selection changes", ClickOwnershipIsPairLocal);
             runner.Run("hidden-mount feedback belongs only to a real mount click", HiddenMountFeedbackOnlyForClicks);
             runner.Run("alpha.8: ordinary turn-based melee exhaustion is quiet; distinct and ranged answers stay", TurnBasedExhaustionPresentation);
+            runner.Run("alpha.8: a struck explicit melee order is carried past its fallen target; untouched, automatic, ranged, superseded and repeated RT carries are not", OrderHandoffPolicy);
             runner.Run("mounted stock attack sequences rider before mount", SequencesRiderBeforeMount);
             runner.Run("mounted ranged stock attack never pulls mount into melee", RangedDoesNotForceMountMelee);
             runner.Run("mounted stock attack waits persistently only in real time", WaitsPersistentlyOnlyInRealTime);
@@ -88,6 +89,50 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal(null, intent.GetRejectionFeedback(refusal), "Ordinary attack completion displayed a spent-action refusal.");
                 TestRunner.True(intent.CanContinue(target, turn, mountActor), "Reading feedback changed the accepted intent.");
             }
+        }
+
+        private static void OrderHandoffPolicy()
+        {
+            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck, turnBased, carries
+            foreach (var turnBased in new[] { false, true })
+            {
+                TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, turnBased, 0),
+                    "A struck explicit melee order lost its partner handoff.");
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false, turnBased, 0),
+                    "An untouched order (an ally's kill) was carried.");
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true, turnBased, 0),
+                    "An automatic order was carried instead of left to the brain.");
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true, turnBased, 0) &&
+                    !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true, turnBased, 0),
+                    "A ranged or charge order was carried.");
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true, turnBased, 0),
+                    "A superseded order was carried over newer player work.");
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true, turnBased, 0),
+                    "An order whose target still stands was carried.");
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true, turnBased, 0),
+                    "A broken pair carried an order.");
+            }
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, 1),
+                "A real-time order was carried a second time.");
+            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, true, 1),
+                "A turn-based order lost a later handoff inside its activation.");
+            TestRunner.True(MountedOrderHandoffPolicy.ReplacementQualifies(false, false, true, true) &&
+                MountedOrderHandoffPolicy.ReplacementQualifies(true, true, false, false), "An actor that can strike now did not qualify the replacement.");
+            TestRunner.True(!MountedOrderHandoffPolicy.ReplacementQualifies(true, false, true, false) &&
+                !MountedOrderHandoffPolicy.ReplacementQualifies(false, true, false, true), "A replacement needing approach or an actor that may not act qualified.");
+
+            var intent = new MountedAttackIntent<object, object>();
+            var first = new object(); var turn = new object(); var next = new object();
+            intent.Begin(first, turn, false, true, targetUnconsciousWhenOrdered: true);
+            intent.ObserveDispatch(false);
+            var generation = intent.Generation;
+            intent.CarryTo(next);
+            TestRunner.True(ReferenceEquals(intent.Target, next) && intent.Generation == generation && intent.HasDispatched && intent.PreferMount &&
+                ReferenceEquals(intent.Turn, turn) && !intent.TargetUnconsciousWhenOrdered && intent.CanContinue(next, turn, false),
+                "The carried order changed its generation, turn, dispatch history or preference, or kept the fallen target's allowance.");
+            var empty = new MountedAttackIntent<object, object>();
+            empty.CarryTo(next);
+            TestRunner.True(empty.Target == null, "A cleared intent was revived by a carry.");
         }
 
         private static void TurnBasedExhaustionPresentation()

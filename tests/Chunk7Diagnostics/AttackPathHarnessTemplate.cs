@@ -1941,6 +1941,12 @@ namespace Harness
         internal readonly List<string> Warnings = new List<string>();
         internal long RiderSpecificTerminalCount, PendingRefusalPresentedCount, StockAttackUnexecutedRetirementCount, AutomaticRetiredCount;
         internal long SuppressedExhaustionNoticeCount;
+        // alpha.8 section 5: the production order handoff selects a replacement from Unity group memory; here the fixture decides whether
+        // one qualifies, and the spliced drive and terminal settlement show what a carried order does.
+        internal Func<bool, bool> HandoffProbe;
+        internal int HandoffAttempts, StruckObservations;
+        private bool TryCarryOrderPastFallenTarget(bool turnBased) { HandoffAttempts++; return HandoffProbe != null && HandoffProbe(turnBased); }
+        private void ObserveOrderStrike(long generation) => StruckObservations++;
         internal string LastAutomaticRetirement;
         // PR-1 round 13 (R12-F2): pair movement is decided by the production AutomaticMovementForbidden (spliced) from the simulated units: the
         // rider's AiMovementForbidden, a completed player move, the mount's CanMove and the mount's HoldState through MountedHoldProvenance.
@@ -3096,6 +3102,29 @@ namespace Harness
                     "alpha.8 " + kase + ": warnings [" + string.Join("|", controller.Warnings.ToArray()) + "], suppressed " +
                     controller.SuppressedExhaustionNoticeCount + ", horse submissions " + (world.Horse.Commands.RunCount - horseRunsBefore) +
                     ", attack rules " + UnitAttack.NativeAttackRules + (quiet ? " (ordinary exhaustion is quiet, every click)" : " (a different answer, once)"));
+            }
+        }
+
+        // alpha.8 section 5: the rider's delivered strike ends on its fallen target (TargetInvalid). With a qualifying replacement the order
+        // is kept for the partner (no warning, intent retained, one strike observed); without one it retires exactly as before.
+        private static void Alpha8OrderHandoffAtTerminal()
+        {
+            foreach (var replacement in new[] { true, false })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+                var controller = Controller5(world);
+                controller.BeginOrder(world.Target, false);
+                var rider = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                rider.TerminalCallback = command => controller.Terminal(command, false, MountedAttackEndCause.TargetInvalid);
+                controller.HandoffProbe = turnBased => replacement;
+                Deliver(world, rider, world.Rider);
+                rider.Interrupt();   // L15609: the killing strike ends Interrupt with TargetInvalid after its delivery
+                Check(UnitAttack.NativeAttackRules == 1 && controller.StruckObservations == 1 && controller.HandoffAttempts == 1 &&
+                    controller.HasStockAttackIntent == replacement && controller.Warnings.Count == 0,
+                    "alpha.8 order handoff at the terminal, replacement " + replacement + ": attack rules " + UnitAttack.NativeAttackRules +
+                    ", strikes observed " + controller.StruckObservations + ", handoff attempts " + controller.HandoffAttempts + ", intent " +
+                    controller.HasStockAttackIntent + ", warnings [" + string.Join("|", controller.Warnings.ToArray()) + "]" +
+                    (replacement ? " (the order is kept for the partner)" : " (retires as before)"));
             }
         }
 
@@ -16672,6 +16701,7 @@ namespace Harness
             try { Round4WaitAndClocks(); } catch (Exception exception) { Check(false, "PR-1 round 4 case 7 threw " + exception); }
             try { Round5TerminalAndFeedback(); } catch (Exception exception) { Check(false, "PR-1 round 5 terminal/feedback threw " + exception); }
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
+            try { Alpha8OrderHandoffAtTerminal(); } catch (Exception exception) { Check(false, "alpha.8 order handoff threw " + exception); }
             try { Round5Cancellation(); } catch (Exception exception) { Check(false, "PR-1 round 5 cancellation threw " + exception); }
             try { Round5ClickAttribution(); } catch (Exception exception) { Check(false, "PR-1 round 5 click attribution threw " + exception); }
             try { Round5Approach(); } catch (Exception exception) { Check(false, "PR-1 round 5 approach threw " + exception); }
