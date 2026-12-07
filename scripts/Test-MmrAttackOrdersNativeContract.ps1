@@ -70,4 +70,27 @@ $distanceField = $targetInfo.GetField('Distance')
 $minusMilli = [BitConverter]::GetBytes([single]-0.001); $hasMinusMilli = $false
 for ($i = 0; $i -le $fillIl.Length - 5; $i++) { if ($fillIl[$i] -eq 0x22 -and $fillIl[$i + 1] -eq $minusMilli[0] -and $fillIl[$i + 2] -eq $minusMilli[1] -and $fillIl[$i + 3] -eq $minusMilli[2] -and $fillIl[$i + 4] -eq $minusMilli[3]) { $hasMinusMilli = $true } }
 Check ($fillTokens.ContainsKey($manual.MetadataToken) -and $fillTokens.ContainsKey($distanceField.MetadataToken) -and $hasMinusMilli) 'MMR-04: native FillWeight keeps a manual target first and prefers the nearer enemy (-0.001 x distance)'
+# alpha.8 playtest (every turn-based Horse strike index=1/1): the installed facts behind PairedMovementInputPolicy.PartnerFullAttackDefault.
+$turnType = GameType 'TurnBased.Controllers.TurnController'
+$combatState = GameType 'Kingmaker.Controllers.Combat.UnitCombatState'
+$attackType = GameType 'Kingmaker.UnitLogic.Commands.UnitAttack'
+$restricted = $combatState.GetProperty('IsFullAttackRestrictedBecauseOfMoveAction').GetGetMethod()
+$restrictedTokens = IlTokens $restricted
+Check ($restricted.MetadataToken -eq 0x06009391 -and $restrictedTokens.ContainsKey(0x06008382) -and $restrictedTokens.ContainsKey(0x0600838E) -and
+    $restrictedTokens.ContainsKey(0x06000BBE) -and $restrictedTokens.ContainsKey(0x06000C1D)) 'alpha.8: TB full-attack restriction is UsedOneMoveAction, else the current actor''s context EnabledFullAttack'
+$initTokens = IlTokens ($attackType.GetMethod('InitAttacks', $any))
+Check ($initTokens.ContainsKey(0x06009391) -and $initTokens.ContainsKey(0x0600268A) -and $initTokens.ContainsKey(0x0600268C)) 'alpha.8: InitAttacks chooses CreateFullAttack or CreateSingleAttack from that restriction'
+$enabledFull = $turnType.GetProperty('EnabledFullAttack').GetGetMethod()
+$enabledIl = $enabledFull.GetMethodBody().GetILAsByteArray()
+Check ($enabledFull.MetadataToken -eq 0x06000C1D -and [Convert]::ToBase64String($enabledIl) -ceq [Convert]::ToBase64String([byte[]](0x02, 0x7B, 0x69, 0x06, 0x00, 0x04, 0x6F, 0x28, 0x83, 0x00, 0x06, 0x2C, 0x0A, 0x02, 0x7B, 0x7D, 0x06, 0x00, 0x04, 0x17, 0xFE, 0x01, 0x2A, 0x17, 0x2A))) 'alpha.8: EnabledFullAttack is m_AttackMode == FullAttack for a controllable unit, otherwise true'
+$modeType = $turnType.GetNestedType('AttackMode', $any)
+$smartTokens = IlTokens ($turnType.GetMethod('UpdateSmartCursorVariants', $any))
+Check ([int][Enum]::Parse($modeType, 'SingleAttack') -eq 0 -and [int][Enum]::Parse($modeType, 'FullAttack') -eq 1 -and
+    $smartTokens.ContainsKey(0x0600268B) -and $smartTokens.ContainsKey(0x0600837D) -and $smartTokens.ContainsKey(0x06000C30) -and $smartTokens.ContainsKey(0x04000684)) 'alpha.8: the smart-cursor default reads EstimateFullAttacks and HasFullRoundAction and selects the first enabled variant unless changed manually'
+$controls = KmcType 'KingmakerMountedCombat.Integration.MountedPairTurnParticipant'
+$contextIl = $controls.GetMethod('NativeActorActionContext', $any).GetMethodBody().GetILAsByteArray()
+$applyDefault = $controls.GetMethod('ApplyPartnerAttackModeDefault', $any)
+$callsApply = $false
+for ($i = 0; $i -le $contextIl.Length - 5; $i++) { if (($contextIl[$i] -eq 0x28 -or $contextIl[$i] -eq 0x6F) -and [BitConverter]::ToInt32($contextIl, $i + 1) -eq $applyDefault.MetadataToken) { $callsApply = $true } }
+Check ($callsApply) 'alpha.8: the paired partner action context applies native''s default attack mode before native reads it'
 Write-Host ('Mounted alpha 2 native contract (orders) PASS=' + $script:passed + ' FAIL=0')

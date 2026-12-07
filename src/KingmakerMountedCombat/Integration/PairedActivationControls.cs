@@ -195,9 +195,42 @@ namespace KingmakerMountedCombat.Integration
             return native;
         }
 
-        internal TurnController NativeActorActionContext(TurnController native, UnitEntityData actor) =>
-            actor != null && actor == activation?.Partner && (CanAddressActor(actor, native) || OwnsNativeConditionActorContext(actor, native)) && partnerContext != null
-                ? partnerContext : native;
+        // The one native reader is UnitCombatState.IsFullAttackRestrictedBecauseOfMoveAction (InitAttacks), which then reads the returned
+        // context's EnabledFullAttack: the mount's private context first takes native's own default attack mode for it
+        // (PairedMovementInputPolicy.PartnerFullAttackDefault).
+        internal TurnController NativeActorActionContext(TurnController native, UnitEntityData actor)
+        {
+            if (actor == null || actor != activation?.Partner || partnerContext == null ||
+                !CanAddressActor(actor, native) && !OwnsNativeConditionActorContext(actor, native)) return native;
+            ApplyPartnerAttackModeDefault(native, actor);
+            return partnerContext;
+        }
+
+        private static readonly System.Reflection.FieldInfo NativeSmartCursorManual = ResolveField(typeof(TurnController), "m_SmartCursorChangedManually", 0x04000684);
+        private static readonly System.Reflection.FieldInfo NativeAttackMode = ResolveField(typeof(TurnController), "m_AttackMode", 0x0400067D);
+        private static readonly System.Reflection.MethodInfo NativeSetAttackMode = ResolveMethod(typeof(TurnController), "SetAttackMode", 0x06000C3F,
+            new[] { typeof(TurnController).GetNestedType("AttackMode", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic), typeof(bool) });
+        internal int PartnerAttackModeDefaultCount { get; private set; }
+        internal string LastPartnerAttackModeDefault { get; private set; }
+
+        private void ApplyPartnerAttackModeDefault(TurnController native, UnitEntityData mount)
+        {
+            try
+            {
+                var full = PairedMovementInputPolicy.PartnerFullAttackDefault(ReferenceEquals(SelectedNativeInputContext(native), partnerContext),
+                    (bool)NativeSmartCursorManual.GetValue(partnerContext), mount.HasFullRoundAction() || mount.PreparedSpellCombat(),
+                    UnitAttack.EstimateFullAttacks(mount));
+                if (!full.HasValue) return;
+                var mode = Enum.ToObject(NativeAttackMode.FieldType, full.Value ? 1 : 0);
+                if (Equals(NativeAttackMode.GetValue(partnerContext), mode)) return;
+                NativeSetAttackMode.Invoke(partnerContext, new object[] { mode, false });
+                PartnerAttackModeDefaultCount++;
+                LastPartnerAttackModeDefault = mode + ";estimate=" + UnitAttack.EstimateFullAttacks(mount) + ";fullRound=" + mount.HasFullRoundAction();
+                logger.Info("Paired mount attack mode follows native's default for its own context: mount=" + mount.UniqueId + "; mode=" +
+                    LastPartnerAttackModeDefault + ".");
+            }
+            catch (Exception exception) { logger.Info("Paired mount attack mode was left to native: " + exception.GetType().Name + "."); }
+        }
 
         internal bool IsNativeActionContextActor(UnitEntityData actor) => actor.IsCurrentUnit() ||
             CanAddressActor(actor, Game.Instance?.TurnBasedCombatController?.CurrentTurn) ||
