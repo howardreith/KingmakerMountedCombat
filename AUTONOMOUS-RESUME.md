@@ -1,3 +1,8 @@
+# alpha.8 playtest repairs (2026-12-06, owner mission)
+
+Read CURRENT.md's first section and docs/missions/mmr-split/alpha8-playtest-repairs.md. Branch `codex/alpha8-playtest-repairs`;
+review only. Native: NOT RUN (no combat fixture). Next: owner review; in-game acceptance with a disposable combat save.
+
 # Mounted Melee Repair integration and alpha prerelease 0.2.16-alpha.7 (2026-12-04, owner authorization)
 
 Read CURRENT.md's first section. `codex/mounted-alpha2-integration` (PR-6) merges PR-1 #65, PR-2 #70, PR-3 #68, PR-4 #66

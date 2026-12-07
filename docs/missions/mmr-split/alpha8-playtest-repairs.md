@@ -1,0 +1,52 @@
+# alpha.8 playtest repairs (2026-12-06, owner mission "Kingmaker Mounted Combat · alpha.8 playtest repairs")
+
+Branch `codex/alpha8-playtest-repairs` from main `c023845d` (release `cf10af4d` plus records only; `v0.2.16-alpha.8^{commit}`
+verified as `cf10af4d8890c56c8bff7ca8b147d72800049309`). No merge, release, tag, package or installation. The owner's raw log and
+screenshot stay out of the repository; L numbers refer to the original `output_log.txt` as the mission defines them.
+
+**Native: NOT RUN.** No combat fixture exists on this machine (CURRENT.md: "Combat scenarios still need an owner-supplied
+disposable save"), and a Kingmaker process was running at the start of the session, so no guarded staging, launch or live check
+was attempted. Every row below is code-only. Native facts were read from the installed 2.1.7b `Assembly-CSharp.dll` IL with a
+local reflection reader (method bodies with resolved tokens; nothing decompiled or copied into the repository); the facts each
+change relies on are pinned by the contract checks named in each row.
+
+| # | Player report | Change (commit) | Cause established | Checks | Open |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Horse bite has no visible motion | `a42f8276` Horse Bite clip | Native special-attack `OnStart` selects `m_Attacks[SpecialAttackCount % n]`; off the blended path it calls `StartClip`, which passes the action's own `AvatarMasks`/`UseEmptyAvatarMask` to `AddAnimationClip`; that adds nothing, silently, when non-null masks + empty mask = 0. `OnUpdate` then acts a clipless handle at 0.1 s. All ten Bites: started, acted, no clip, zero windup playback; `BiteAttack` kept its four Unity events on every strike (native moves them into `AnimationClipEventsCache` at a clip's first play), so it never played; `Execute` and `UpdateActions` always make the handle current first. The remaining native exit is the mask gate. | Component test (gate and 12 controls); Bite contract +5 installed checks (empty-mask overload bytes, mask gate, `StartClip` inputs, `OnStart`/`OnUpdate`, product call sites); harness stub | The installed action's mask facts are inferred, not read (no asset reader here). The strike line now carries `biteClip=<outcome>(mode, additive, masks n/total, current, blended, entry layout)`, which settles it on the next playtest either way. Visual acceptance (recognisable bite; bite → right → left hoof; interrupt) open. |
+| 2 | AI switching during mounted combat | `4329572e` Party AI toggle | Native `AiSwitchButton.OnClick/InState` and the quick bar's `InitAIToggle` closures show On only when every selected unit is on, and set every selected unit to the opposite. KMC's lease holds the mounted horse's AI off. Where native lets the horse be selected (paired TB partner, alone or with the rider), the button read the lease (always Off) and a click wrote the horse (fighting the lease) instead of the rider. | Policy test (horse alone, mixed with rider and companion, partly off); assembly contracts +5 tokens | The owner's original press, selection and displayed state were not logged. Real-time selection already projects the horse onto the rider, so ordinary real-time toggling of the rider was native; L15698's `ai off` cancellation is what an ordinary rider-off press produces. A short recording with the button and selection in view, plus the new `Party AI toggle read the mounted horse as its rider` line, would separate the remaining cases. |
+| 3a | Pair waits side-on after arrival | `a5d92201` Arrival facing | A real-time strike queued before readiness stops its carrier at the first legal position and waited in the route's last heading; `ForceLookAt`/`TurnToTarget` ran only at native start. | Policy and heading-error tests; harness: in reach while cooling (LookAt every waiting tick, no carrier, one start), out of reach (no turning during travel) | Heading measurements: the new `Mounted pair strike facing` line (arrival and pre-windup heading error, wait seconds). Diagonal/corner approach with a long cooldown not observed. |
+| 3b | Horse's post-move attack timing | none | Real time: the rider's first attack is queued early (alpha.8 design) and `DecideNext` waits while a pair command is active, so a ready horse already in reach waits behind the rider's unstarted wrapper for up to the rider's remaining Standard cooldown (L15599: rider 4.45 s, horse 0). A stock unmounted horse would attack at once. Repairing it means letting an unstarted rider wrapper yield to a ready horse, or two pair wrappers at once, inside the one-carrier model; that needs the matched native timing measurement first, so it is reported, not changed. Turn-based L16148-L16150 and L16157-L16159: zero drive ticks, Move counters unchanged; not an erroneous full move. | n/a | Matched stock/mounted timing (order, reach, stop, legal and actual start, first hit) for the three readiness cases. |
+| 4a | TB handoff and attack cursor | `345512a1` Partner attack cursor | Native `SetUnitTBMCursor` shows the attack cursor only when `CurrentTurn.ActionsStates.IsAttack()`, the rider's context. With the rider spent and the horse ready, addressable and in reach, the hover showed the plain pointer although a click routes the horse's follow-through. The screenshot's instant (Move and Standard both used) is native's unavailable pointer and stays so. | Policy test (both spent stays native; rider able, out of reach, live work, other selection, ranged, real time stay native); assembly contracts +2 tokens | Duplicate turn not reproduced: each of the four activations logs one preparation and one end; no live run. |
+| 4b | Repeated "no Standard action left" banner and log copies | `68d510c8` TB exhaustion notice | `FinishTurnBasedIntent` raised the warning (banner and combat-log copy share one `HandleWarning(…, true)`) for every exhausted click. | Policy test; harness: three repeated clicks (with and without a partner suffix) give 0 warnings, 0 submissions, 0 attack rules; held refusal, distinct refusal and ranged controls still answer once | In-game banner/log count. |
+| 5 | Full attacks across kills | `5222162c` Paired mount full attack; `ac177b49` Order handoff; `5dc3dfb5` handoff review fix | Q1: every TB horse strike was `index=1/1`. Native `InitAttacks` reads the addressed actor's context `EnabledFullAttack` (`m_AttackMode == FullAttack` for a controllable unit); only native's own smart-cursor update writes it and it runs on the input context alone, so the horse's private context stayed `SingleAttack` while the rider was selected. It now takes native's own default (five-foot FullAttack when it has a full round and `EstimateFullAttacks > 1`) unless it is the input context or was changed manually. Q2: in-routine continuation unchanged. Q3: the order was retired when its target fell (drive and the killing command's `TargetInvalid` terminal); a struck explicit melee order now carries to the nearest remembered enemy an eligible actor can strike without moving (once in real time; within the activation in turn-based); automatic, ranged, charge, superseded and untouched orders retire as before. | Policy/intent tests; orders contract +5 installed checks; harness: terminal keep/retire | Three-enemy decisive playtest in both modes, iterative rider, different reaches; all listed controls. |
+
+## Commands and results
+
+Worktree `C:\Dev\KingmakerMountedCombatLab\worktrees\alpha8-repairs` (build prerequisites `LocalGamePaths.props` and
+`obj\loader-references` copied from the alpha7 worktree). Per change: `scripts\Build-Local.ps1 -SkipSourceValidation`, the
+component runner, and the touched suites:
+
+- components: 1596 → 1601 PASS, 0 FAIL (five new tests);
+- `Test-MountedAlpha2AttackPathHarness.ps1`: 1040/0 harness checks, wrapper 1060/0 at the last run (new alpha.8 cases included);
+- `Test-MountedAlpha2BiteContract.ps1` 59/0; `Test-MmrHorseBiteNativeContract.ps1` 3/0;
+- `Test-MmrAttackOrdersNativeContract.ps1` 9/0; `Test-MountedAlpha2LifecycleContract.ps1` 116/0;
+- `Test-AssemblyContracts.ps1 -Target Kingmaker` 844/0; `Test-PairedActivationContracts.ps1` PASS.
+
+Gate (budget `mounted-alpha2-melee-pose-20261124`, wrapper and log under the lab's
+`analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/alpha8-repairs/`): `Test-Tiers.ps1 -Tier Fast -Focused
+Test-MmrHorseBiteFocused.ps1,Test-MmrAttackOrdersFocused.ps1,Test-MmrTbApproachFocused.ps1,Test-PairedActivationContracts.ps1` on the
+exact clean head `345512a1`, shared lane checked first: **TIER FAST PASS=7 FAIL=0 in 13.9 min** (build; components 1601/0;
+Validate-Source 154/0; Horse Bite 14/14 children; attack orders 14/14 children with the attack-path harness 1059/0; TB approach
+31/31 children; paired-activation contracts PASS). Log `alpha8-repairs-fast-gate-345512a1.log`, SHA-256
+`c135e1ae7f2eb8a518079264e70ea4c968be1a05c9d5e2fa5888b0f6bb1858df`. Budget 1402.91 → 1416.81 of 1845 min.
+
+After the gate, self-review found that a carry made at the drive was retired by the killing strike's own TargetInvalid terminal;
+`5dc3dfb5` fixes it (generation-bound `MountedOrderHandoffLedger`). That correction was checked with its reproduction and neighbours
+only (components 1601/0, lifecycle contract 116/0, attack-path harness 1060/0); the gate PASS above belongs to `345512a1`, not to
+`5dc3dfb5`.
+
+## Not done (deferred, by policy or prerequisite)
+
+- Every in-game acceptance row of the mission (needs an owner-supplied disposable combat save and a free lane).
+- Candidate tier, package, purity and release work: not selected; no publication.
+- Section 3b scheduling change (see row 3b).
