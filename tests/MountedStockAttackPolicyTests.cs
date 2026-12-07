@@ -94,33 +94,60 @@ namespace KingmakerMountedCombat.Tests
 
         private static void OrderHandoffPolicy()
         {
-            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck, turnBased, carries
+            // exactPair, explicitOrder, meleeOrder, chargeOrRanged, superseded, targetDown, struck, turnBased, partnerHandoffTaken
             foreach (var turnBased in new[] { false, true })
             {
-                TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, turnBased, 0),
+                TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, turnBased, false),
                     "A struck explicit melee order lost its partner handoff.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false, turnBased, 0),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, false, turnBased, false),
                     "An untouched order (an ally's kill) was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true, turnBased, 0),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, false, true, false, false, true, true, turnBased, false),
                     "An automatic order was carried instead of left to the brain.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true, turnBased, 0) &&
-                    !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true, turnBased, 0),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, false, false, false, true, true, turnBased, false) &&
+                    !MountedOrderHandoffPolicy.MayCarry(true, true, true, true, false, true, true, turnBased, false),
                     "A ranged or charge order was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true, turnBased, 0),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, true, true, true, turnBased, false),
                     "A superseded order was carried over newer player work.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true, turnBased, 0),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, false, true, turnBased, false),
                     "An order whose target still stands was carried.");
-                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true, turnBased, 0),
+                TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(false, true, true, false, false, true, true, turnBased, false),
                     "A broken pair carried an order.");
             }
-            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, 1),
-                "A real-time order was carried a second time.");
-            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, true, 1),
+            // PR #75 review F2: real time keeps carrying until the bound partner took its attack, then stops; turn-based stays budget-bound.
+            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, false),
+                "An iterative rider's second kill used up the horse's handoff.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, false, true),
+                "A real-time order carried again after the partner took its attack.");
+            TestRunner.True(MountedOrderHandoffPolicy.MayCarry(true, true, true, false, false, true, true, true, true),
                 "A turn-based order lost a later handoff inside its activation.");
-            TestRunner.True(MountedOrderHandoffPolicy.ReplacementQualifies(false, false, true, true) &&
-                MountedOrderHandoffPolicy.ReplacementQualifies(true, true, false, false), "An actor that can strike now did not qualify the replacement.");
-            TestRunner.True(!MountedOrderHandoffPolicy.ReplacementQualifies(true, false, true, false) &&
-                !MountedOrderHandoffPolicy.ReplacementQualifies(false, true, false, true), "A replacement needing approach or an actor that may not act qualified.");
+
+            // PR #75 review F1: the replacement is bound to an actor with a legal attack that reaches it.
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, false, false) == null,
+                "A cooling rider's reach qualified a replacement for a ready horse that cannot reach it.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, true, true, true, false) == true,
+                "A ready horse in reach was not bound.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, false, true, true) == false,
+                "A ready rider in reach was not bound when the horse cannot attack.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(false, false, false, false, true) == null,
+                "Two spent actors bound a replacement.");
+            TestRunner.True(MountedOrderHandoffPolicy.BindActor(true, true, true, true, true) == true &&
+                MountedOrderHandoffPolicy.BindActor(true, true, true, true, false) == false, "Two able actors did not follow the order's preference.");
+
+            var ledger = new MountedOrderHandoffLedger();
+            ledger.ObserveStrike(4);
+            TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && !ledger.Carried(4) && ledger.BoundActor(4) == null && !ledger.CarriedPast(4, false),
+                "The ledger did not bind the strike to its generation, or reported a carry that never happened.");
+            ledger.ObserveCarry(4, true);
+            TestRunner.True(ledger.Carried(4) && ledger.BoundActor(4) == true && ledger.CarriedPast(4, false) && !ledger.CarriedPast(4, true) &&
+                !ledger.CarriedPast(5, false) && !ledger.PartnerHandoffTaken(4), "A carry was not bound to the horse or recognised at a terminal.");
+            ledger.ObserveDelivery(4, false);
+            TestRunner.True(ledger.BoundActor(4) == true && !ledger.PartnerHandoffTaken(4), "The rider's delivery took the horse's handoff.");
+            ledger.ObserveCarry(4, true);
+            ledger.ObserveDelivery(4, true);
+            TestRunner.True(ledger.BoundActor(4) == null && ledger.PartnerHandoffTaken(4) && ledger.CarriesFor(4) == 2, "The horse's own delivery did not take its handoff.");
+            ledger.ObserveCarry(5, false);
+            TestRunner.True(ledger.CarriesFor(5) == 1 && ledger.CarriesFor(4) == 0 && ledger.BoundActor(5) == false && !ledger.PartnerHandoffTaken(5) &&
+                ledger.HandoffCount == 3, "Carries or bindings leaked between orders.");
 
             var intent = new MountedAttackIntent<object, object>();
             var first = new object(); var turn = new object(); var next = new object();
@@ -131,15 +158,6 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(ReferenceEquals(intent.Target, next) && intent.Generation == generation && intent.HasDispatched && intent.PreferMount &&
                 ReferenceEquals(intent.Turn, turn) && !intent.TargetUnconsciousWhenOrdered && intent.CanContinue(next, turn, false),
                 "The carried order changed its generation, turn, dispatch history or preference, or kept the fallen target's allowance.");
-            var ledger = new MountedOrderHandoffLedger();
-            ledger.ObserveStrike(4);
-            TestRunner.True(ledger.Struck(4) && !ledger.Struck(5) && ledger.CarriesFor(4) == 0 && !ledger.CarriedPast(4, false),
-                "The handoff ledger did not bind the strike to its generation, or reported a carry that never happened.");
-            ledger.ObserveCarry(4);
-            TestRunner.True(ledger.CarriesFor(4) == 1 && ledger.CarriedPast(4, false) && !ledger.CarriedPast(4, true) && !ledger.CarriedPast(5, false),
-                "A drive carry was not recognised at the killing strike's terminal, or was recognised for the order's own target or another order.");
-            ledger.ObserveCarry(5);
-            TestRunner.True(ledger.CarriesFor(5) == 1 && ledger.CarriesFor(4) == 0 && ledger.HandoffCount == 2, "Carries leaked between orders.");
             var empty = new MountedAttackIntent<object, object>();
             empty.CarryTo(next);
             TestRunner.True(empty.Target == null, "A cleared intent was revived by a carry.");

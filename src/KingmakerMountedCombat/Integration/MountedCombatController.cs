@@ -3801,6 +3801,14 @@ namespace KingmakerMountedCombat.Integration
             bool dispatchBeforeReadiness;
             var plan = PlanStockDispatch(rider, mount, target, turnBased, targetValid, riderAction, ranged, stationary, out earlyAction, out dispatchBeforeReadiness);
             var decision = plan.Decision;
+            // PR #75 review F1: a carried order whose permitted actors cannot strike its replacement from where the pair stands ends here;
+            // it never chases and never waits for an attack that only movement would give it.
+            if (plan.CarriedOutOfReach && !HasActiveCommand)
+            {
+                ClearStockAttackIntent("carried order out of its actors' reach", true);
+                LastStockAttackObservation = "carried-order-out-of-reach";
+                return;
+            }
 
             if (decision == MountedStockAttackDecision.Wait)
             {
@@ -3923,6 +3931,19 @@ namespace KingmakerMountedCombat.Integration
             var mountEligible = turnBased
                 ? EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target).IsAllowed
                 : mount != null && mount.HasStandardAction();
+            // PR #75 review F1: a carried order dispatches only from where the pair stands, and only its bound actor until that actor took
+            // its attack; each permitted actor's reach is re-checked here, before every dispatch.
+            var carried = HasStockAttackIntent && orderHandoff.Carried(orderGeneration);
+            var boundMount = carried ? orderHandoff.BoundActor(orderGeneration) : null;
+            var carriedRiderReach = false;
+            var carriedMountReach = false;
+            if (carried)
+            {
+                carriedRiderReach = boundMount != true && PlannedStrikeAdmissibleNow(riderAction, target);
+                carriedMountReach = boundMount != false && FollowThroughStrikeAdmissibleNow(target);
+                riderEligible = riderEligible && carriedRiderReach;
+                mountEligible = mountEligible && carriedMountReach;
+            }
             // Queue the rider's first RT attack even while cooling down, as native does. A distant horse
             // having a Standard cannot make a rider's bow usable or turn a fresh rider order into a horse chase.
             // Once either actor has attacked, preserve the existing real-time alternation.
@@ -3935,7 +3956,7 @@ namespace KingmakerMountedCombat.Integration
             var movementForbidden = stationary || mount?.Descriptor.State.CanMove != true ||
                 stockIntent.Automatic && rider?.CombatState?.AIData?.UnreachableUnits?.Contains(target) == true;
             var earlyStriker = MountedEarlyStriker.None;
-            if (!turnBased && rider != null && mount != null && !HasActiveCommand && !movementForbidden && !riderEligible && !mountReadyToDispatch)
+            if (!turnBased && !carried && rider != null && mount != null && !HasActiveCommand && !movementForbidden && !riderEligible && !mountReadyToDispatch)
             {
                 earlyStriker = MountedPreStartApproachPolicy.SelectStriker(stockIntent.MountActor,
                     (riderAction == MountedCombatActionKind.RiderMelee || riderAction == MountedCombatActionKind.RiderRanged) &&
@@ -3973,6 +3994,11 @@ namespace KingmakerMountedCombat.Integration
                 PreferMount = stockIntent.PreferMount,
                 MountInReach = () => FollowThroughStrikeAdmissibleNow(target)
             });
+            if (carried)
+            {
+                plan.AllowApproach = false;
+                plan.CarriedOutOfReach = !carriedRiderReach && !carriedMountReach;
+            }
             return plan;
         }
 
@@ -4755,20 +4781,25 @@ namespace KingmakerMountedCombat.Integration
                 var state = fallen?.Descriptor?.State;
                 var targetDown = fallen == null || !fallen.IsInState || state == null ||
                     !UnifiedMountedStockAttackPolicy.TargetLifeAdmits(state.IsConscious, state.IsDead, state.IsFinallyDead, stockIntent.TargetUnconsciousWhenOrdered);
-                var struck = orderHandoff.Struck(generation) || stockIntentCommand != null && stockIntentCommand.StrikeReleased;
+                var live = stockIntentCommand;
+                // A live delivered strike of the order counts as the order's strike, and as the bound actor's attack taken when it is its own.
+                if (live != null && live.StrikeReleased) orderHandoff.ObserveDelivery(generation, live.Action == MountedCombatActionKind.MountPrimaryNatural);
+                var struck = orderHandoff.Struck(generation) || live != null && live.StrikeReleased;
                 if (!MountedOrderHandoffPolicy.MayCarry(relationship.State == RelationshipState.Mounted && rider != null && mount != null && fallen != null,
                         HasStockAttackIntent && !stockIntent.Automatic, retainedOrder.IsCurrent(generation) && retainedOrder.Melee,
                         chargeOwner != null || ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged, retainedOrder.Superseded(generation),
-                        targetDown, struck, turnBased, orderHandoff.CarriesFor(generation)))
+                        targetDown, struck, turnBased, orderHandoff.PartnerHandoffTaken(generation)))
                     return false;
-                var replacement = SelectHandoffTarget(rider, mount, fallen, generation, turnBased);
+                bool boundMount;
+                var replacement = SelectHandoffTarget(rider, mount, fallen, generation, turnBased, out boundMount);
                 if (replacement == null) return false;
                 stockIntent.CarryTo(replacement);
                 OwnManualTarget(stockIntent.MountActor ? mount : rider, replacement, generation);
-                orderHandoff.ObserveCarry(generation);
-                LastStockAttackObservation = "order-carried;from=" + fallen.UniqueId + ";to=" + replacement.UniqueId;
+                orderHandoff.ObserveCarry(generation, boundMount);
+                LastStockAttackObservation = "order-carried;from=" + fallen.UniqueId + ";to=" + replacement.UniqueId + ";bound=" + (boundMount ? "mount" : "rider");
                 TryLog(() => "Mounted pair order carried past its fallen target: from=" + fallen.UniqueId + "; to=" + replacement.UniqueId +
-                    "; generation=" + generation + "; turnBased=" + turnBased + "; carries=" + orderHandoff.CarriesFor(generation) + ".");
+                    "; bound=" + (boundMount ? "mount" : "rider") + "; generation=" + generation + "; turnBased=" + turnBased +
+                    "; carries=" + orderHandoff.CarriesFor(generation) + ".");
                 return true;
             }
             catch (Exception exception)
@@ -4778,10 +4809,14 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // Native UnitAttack.UpdateTarget's candidates (the group's remembered enemies, nearest first) that one of the pair's actors may act
-        // on now and can strike from where the pair stands (the production planned-strike admission: exact distance, planned weapon, sight).
-        private UnitEntityData SelectHandoffTarget(UnitEntityData rider, UnitEntityData mount, UnitEntityData fallen, long generation, bool turnBased)
+        // Native UnitAttack.UpdateTarget's candidates (the group's remembered enemies, nearest first), bound to an actor with a legal attack
+        // now that can strike the candidate from where the pair stands (the production planned-strike admission: exact distance, planned
+        // weapon, sight). PR #75 review F1: real time requires that actor's own ready Standard, so a cooling rider's reach never qualifies a
+        // replacement for a ready horse, and two spent actors carry nothing.
+        private UnitEntityData SelectHandoffTarget(UnitEntityData rider, UnitEntityData mount, UnitEntityData fallen, long generation, bool turnBased,
+            out bool boundMount)
         {
+            boundMount = false;
             var memory = rider.Group?.Memory?.Enemies;
             if (memory == null || mount.View == null) return null;
             var riderAction = ResolveRiderPrimaryAction();
@@ -4793,12 +4828,16 @@ namespace KingmakerMountedCombat.Integration
                     !UnitCommand.CommandTargetUntargetable(rider, unit))
                 .OrderBy(unit => mount.DistanceTo(unit)).ToList())
             {
-                var riderMayAct = riderCapable && (!turnBased || EvaluateStockActor(riderAction, candidate).IsAllowed);
-                var mountMayAct = mountCapable && (!turnBased || EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, candidate).IsAllowed &&
-                    unifiedTurn.CanAddressActor(mount, Game.Instance?.TurnBasedCombatController?.CurrentTurn));
-                if (MountedOrderHandoffPolicy.ReplacementQualifies(riderMayAct, riderMayAct && PlannedStrikeAdmissibleNow(riderAction, candidate),
-                        mountMayAct, mountMayAct && FollowThroughStrikeAdmissibleNow(candidate)))
-                    return candidate;
+                var riderHasAttack = riderCapable && (turnBased ? EvaluateStockActor(riderAction, candidate).IsAllowed : rider.HasStandardAction());
+                var mountHasAttack = mountCapable && (turnBased
+                    ? EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, candidate).IsAllowed &&
+                        unifiedTurn.CanAddressActor(mount, Game.Instance?.TurnBasedCombatController?.CurrentTurn)
+                    : mount.HasStandardAction());
+                var bound = MountedOrderHandoffPolicy.BindActor(riderHasAttack, riderHasAttack && PlannedStrikeAdmissibleNow(riderAction, candidate),
+                    mountHasAttack, mountHasAttack && FollowThroughStrikeAdmissibleNow(candidate), stockIntent.PreferMount);
+                if (!bound.HasValue) continue;
+                boundMount = bound.Value;
+                return candidate;
             }
             return null;
         }
@@ -4976,7 +5015,11 @@ namespace KingmakerMountedCombat.Integration
             // The horse's actual delivery settles the rider's pending refusal silently (admission alone never does).
             if (stockIntentOwned && command.Action == MountedCombatActionKind.MountPrimaryNatural && command.StrikeReleased)
                 retainedOrder.SettleRefusalDelivered(generation);
-            if (stockIntentOwned && command.StrikeReleased) orderHandoff.ObserveStrike(generation);
+            if (stockIntentOwned && command.StrikeReleased)
+            {
+                orderHandoff.ObserveStrike(generation);
+                orderHandoff.ObserveDelivery(generation, command.Action == MountedCombatActionKind.MountPrimaryNatural);
+            }
             if (disposition == MountedOrderTerminalDisposition.NotOrdersCommand || disposition == MountedOrderTerminalDisposition.Keep)
             {
                 return;
@@ -4990,9 +5033,12 @@ namespace KingmakerMountedCombat.Integration
                 LastStockAttackObservation = "rider-attempt-ended-actor-specific;block=" + causalBlock + ";order-retained-for-the-horse";
                 return;
             }
-            // alpha.8 playtest (section 5): the strike that felled the order's target hands the order on instead of retiring it.
-            if (disposition == MountedOrderTerminalDisposition.Retire && stockIntentOwned && cause == MountedAttackEndCause.TargetInvalid &&
-                command.StrikeReleased && (orderHandoff.CarriedPast(generation, ReferenceEquals(command.TargetUnit, stockIntentTarget)) ||
+            // alpha.8 playtest (section 5): a command of the order that ended on its fallen target hands the order on instead of retiring it.
+            // PR #75 review F3: also an unreleased command (a windup the fall interrupted) once the order was struck earlier; the order's
+            // earlier carry past this command's target, or a carry now, keeps it (TryCarry itself requires the order's earlier strike).
+            if ((disposition == MountedOrderTerminalDisposition.Retire || disposition == MountedOrderTerminalDisposition.RetireUnexecuted) &&
+                stockIntentOwned && cause == MountedAttackEndCause.TargetInvalid &&
+                (orderHandoff.CarriedPast(generation, ReferenceEquals(command.TargetUnit, stockIntentTarget)) ||
                     TryCarryOrderPastFallenTarget(CombatController.IsInTurnBasedCombat())))
             {
                 return;
