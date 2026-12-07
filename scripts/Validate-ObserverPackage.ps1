@@ -32,7 +32,10 @@ $safeTemporaryParent = [IO.Path]::GetFullPath((Join-Path $repoRoot 'obj\observer
 $entryRecords = @()
 $checks = 0
 try {
-    $actual = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
+    # Raw member names, separated with '/' as for the mod package (see Validate-Package.ps1).
+    $actual = @($archive.Entries | ForEach-Object { $_.FullName })
+    $backslashed = @($actual | Where-Object { $_.Contains('\') })
+    if ($backslashed.Count -ne 0) { throw "Observer package entry names must separate folders with '/': $($backslashed -join ', ')" }
     $expected = @('KmcRemovalObserver/Info.json','KmcRemovalObserver/KmcRemovalObserver.dll')
     if ($actual.Count -ne $expected.Count -or @($actual | Sort-Object -Unique).Count -ne $actual.Count -or
         (($actual | Sort-Object) -join "`n") -cne (($expected | Sort-Object) -join "`n")) {
@@ -40,7 +43,7 @@ try {
     }
     $checks++
     foreach ($entry in $archive.Entries) {
-        $normalizedEntry = $entry.FullName.Replace('\','/')
+        $normalizedEntry = $entry.FullName
         $entryLimit = if ($normalizedEntry -ceq 'KmcRemovalObserver/KmcRemovalObserver.dll') { 1MB } else { 64KB }
         if ($normalizedEntry -match '(^|/)\.\.(/|$)|^/|^[A-Za-z]:' -or $entry.Length -le 0 -or $entry.Length -gt $entryLimit) {
             throw "Observer package entry is unsafe, empty, or oversized: $($entry.FullName)"
@@ -52,7 +55,7 @@ try {
     }
     $checks++
 
-    $infoEntry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq 'KmcRemovalObserver/Info.json' })[0]
+    $infoEntry = @($archive.Entries | Where-Object { $_.FullName -ceq 'KmcRemovalObserver/Info.json' })[0]
     $reader = New-Object IO.StreamReader($infoEntry.Open(), [Text.Encoding]::UTF8, $true)
     try { $info = $reader.ReadToEnd() | ConvertFrom-Json }
     finally { $reader.Dispose() }
@@ -68,7 +71,7 @@ try {
 
     New-Item -ItemType Directory -Path $temporaryRoot -Force | Out-Null
     $dllPath = Join-Path $temporaryRoot 'KmcRemovalObserver.dll'
-    $dllEntry = @($archive.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq 'KmcRemovalObserver/KmcRemovalObserver.dll' })[0]
+    $dllEntry = @($archive.Entries | Where-Object { $_.FullName -ceq 'KmcRemovalObserver/KmcRemovalObserver.dll' })[0]
     $dllInput = $dllEntry.Open(); $dllOutput = [IO.File]::Create($dllPath)
     try { $dllInput.CopyTo($dllOutput) }
     finally { $dllOutput.Dispose(); $dllInput.Dispose() }

@@ -36,9 +36,11 @@ $zip=[IO.Compression.ZipFile]::OpenRead($PackagePath)
 try{
  $name=if($observer){'KmcRemovalObserver'}else{'KingmakerMountedCombat'}
  if($zip.Entries.Count-ne2){throw 'Actual ZIP entry count differs.'}
- $entries=@($zip.Entries|ForEach-Object{$_.FullName.Replace('\','/')})
+ # Raw member names: the writer must separate folders with '/' (Pro review before stable 0.2.16).
+ $entries=@($zip.Entries|ForEach-Object{$_.FullName})
+ if(@($entries|Where-Object{$_.Contains('\')}).Count-ne0){throw 'Actual ZIP member names use a backslash separator.'}
  if(@($entries|Where-Object{$_-ceq($name+'/Info.json')}).Count-ne1-or@($entries|Where-Object{$_-ceq($name+'/'+$name+'.dll')}).Count-ne1){throw 'Actual ZIP member identity differs.'}
- $dll=$zip.Entries|Where-Object{$_.FullName.Replace('\','/')-ceq($name+'/'+$name+'.dll')}
+ $dll=$zip.Entries|Where-Object{$_.FullName-ceq($name+'/'+$name+'.dll')}
  $stream=$dll.Open();$hasher=[Security.Cryptography.SHA256]::Create()
  try{$dllHash=([BitConverter]::ToString($hasher.ComputeHash($stream))).Replace('-','').ToLowerInvariant()}finally{$hasher.Dispose();$stream.Dispose()}
 }finally{$zip.Dispose()}
