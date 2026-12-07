@@ -112,3 +112,35 @@ Checks on `00a486eb`, run directly (a Kingmaker process was running, so not a Te
 paired-activation contracts PASS; Kingmaker assembly contracts 844/0; Bite contract 62/0; lifecycle 116/0; orders contract 9/0
 (15.6 min; `pr75-review3-direct-00a486eb.log`, `6025ad63…`). Native: still NOT RUN. Post-move timing and the apparent extra turn
 remain open.
+
+## Review round 4 (PR #75 at `d8453dcd`, changes requested)
+
+Two real-time cases where round 3's owed-attack rule gave the wrong result. (1) A durable A: one click, the rider and then the
+horse strike A, which survives; on a later cycle the rider kills A while the horse's Standard is ready again and B is within the
+horse's reach. The ledger remembered the horse's earlier strike on A, so nobody "owed" and the order ended before the horse could
+attack B (a regression from `3b6f9458`). (2) The rider's last swing kills A after its Standard has recovered and only the rider reaches
+B: the "bound once more" rule assigned B to the rider and started a fresh full attack although its routine was finished.
+
+`4fed036d`: what a fall hands on is decided from the facts when the target falls. The killing command is the order's last delivered
+strike. Its partner owes an attack when it has a legal attack now (real time: its own Standard ready; turn-based: its own stock
+admission) and has played no routine since the order was first carried (the killer at each carry, a bound partner once it took its
+attack); strikes on earlier cycles of a durable target spend nothing. A replacement is bound to the owing partner that reaches it;
+otherwise only to the killing command's live remaining swings (native in-routine continuation; no new command, and a continuation
+binding permits no dispatch). A partner that owed its attack while the order followed the killer's continuation keeps it (round 3).
+The order completes once its binding was taken and no partner still owes one.
+
+Reproduction: two harness cases beside round 3's. Durable A: the horse plays 2/2 on A, the rider is dispatched again and its strike
+kills A; the order carries to B for the horse, which completes one routine (2/2) without moving; then the order completes and, after
+both cooldowns recover, neither actor dispatches. The rider's last swing: no carry, no dispatch on B by either actor, also after
+recovery. On `00a486eb` the first ends the order with no horse attack on B and the second dispatches a new rider routine on B
+(`pr75-review4-repro-00a486eb-harness.log`, `65a0b8a6…`). On `4fed036d` the harness passes 1054/0, all earlier F1-F3 and round 2-3
+cases included (`pr75-review4-fix-harness.log`, `0e4ba5a7…`). The handoff policy and ledger component tests were rewritten for the
+new rule.
+
+Checks on `4fed036d`, run directly (the gate wrapper refused: a foreign Kingmaker process from another lab's game copy started
+at 08:31 and was left alone; so not a Test-Tiers gate): Validate-Source 154/0; components 1601/0; Horse Bite focused 14/14; attack
+orders focused 14/14 (attack-path harness 1054/0); TB approach focused 31/31; Bite contract 62/0; lifecycle 116/0; orders contract
+9/0 (17.5 min; `pr75-review4-direct-4fed036d.log`, `3e6c3b45…`); Kingmaker assembly contracts 844/0 and paired-activation
+contracts PASS, rerun separately after the first direct script invoked them wrongly (an array splat for `-Target`; pwsh instead of
+Windows PowerShell 5.1) (`pr75-review4-direct-4fed036d-contracts.log`, `f4879807…`). Native: still NOT RUN. Post-move timing and the
+apparent extra turn remain open.
