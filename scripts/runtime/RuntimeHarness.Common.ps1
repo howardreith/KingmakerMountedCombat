@@ -4145,7 +4145,48 @@ function Add-KmcModsRuntimeWriteFindings {
     if ($null -ne $State.PSObject.Properties['runtimeUnexpectedWrites']) { $findings = @($State.runtimeUnexpectedWrites | Where-Object { $null -ne $_ }) }
     $Manifest | Add-Member -NotePropertyName unexpectedRuntimeWrites -NotePropertyValue $findings -Force
     $Manifest | Add-Member -NotePropertyName runtimeQuarantine -NotePropertyValue $Quarantine -Force
+    if ($null -ne $State.PSObject.Properties['stagingMode'] -and $null -ne $State.PSObject.Properties['runtimeWritesClassified'] -and $State.runtimeWritesClassified -eq $true) {
+        $Manifest | Add-Member -NotePropertyName classifiedStagingMode -NotePropertyValue $State.stagingMode -Force
+    }
     return $Manifest
+}
+
+# The ordinary no-save startup smoke can preserve one known generated-file rewrite.
+# Check the owned quarantine and both versions on disk before issuing a receipt.
+function Get-KmcStartupSmokeRewriteReceipt {
+    param($State, $Mods, [string]$StagingRoot, [bool]$SaveProtectionPassed)
+    if ($null -eq $State.PSObject.Properties['startupSmokeScenario'] -or
+        $State.startupSmokeScenario -cne 'mod-load-smoke' -or $State.mode -cne 'no-save-v1' -or
+        $null -eq $Mods.PSObject.Properties['classifiedStagingMode'] -or $Mods.classifiedStagingMode -cne 'live-clone-plus-kmc-overlay' -or
+        -not $SaveProtectionPassed -or $Mods.digest -cne $State.modsDigestBefore) { return }
+    $writes = @($Mods.unexpectedRuntimeWrites)
+    if ($writes.Count -ne 1) { return }
+    $write = $writes[0]
+    if ($write.change -cne 'changed' -or $write.kind -cne 'file' -or
+        $write.path -cne 'ZFavoredClass/loaded_blueprints.txt') { return }
+    $quarantine = Join-Path (Join-Path $StagingRoot $State.runId) 'Mods-staged-after'
+    if ($Mods.runtimeQuarantine -cne $quarantine) { throw 'Startup smoke rewrite is outside its run-owned quarantine.' }
+    Assert-KmcNotReparsePoint $quarantine 'startup smoke quarantine'
+    $sentinel = Read-KmcLiveSentinel $quarantine
+    if ($null -eq $sentinel -or $sentinel.runId -cne $State.runId -or $sentinel.token -cne $State.token) {
+        throw 'Startup smoke rewrite lacks the matching quarantine sentinel.'
+    }
+    $original = Join-Path $State.liveModsRoot $write.path
+    $preserved = Join-Path $quarantine $write.path
+    foreach ($file in @($original, $preserved)) {
+        Assert-KmcNotReparsePoint $file 'startup smoke rewrite'
+        Assert-KmcNotHardLink $file 'startup smoke rewrite'
+    }
+    if ($write.stagedSha256 -cnotmatch '^[0-9a-f]{64}$' -or $write.runtimeSha256 -cnotmatch '^[0-9a-f]{64}$' -or
+        $write.stagedSha256 -ceq $write.runtimeSha256 -or (Get-KmcSha256 $original) -cne $write.stagedSha256 -or
+        (Get-KmcSha256 $preserved) -cne $write.runtimeSha256) {
+        throw 'Startup smoke rewrite does not match the staged original and quarantined file hashes.'
+    }
+    return [pscustomobject]@{
+        schemaVersion=1; runId=$State.runId; scenario=$State.startupSmokeScenario; path=$write.path
+        restoredSha256=$write.stagedSha256; quarantinedSha256=$write.runtimeSha256; quarantinedFile=$preserved
+        restoredModsDigest=$Mods.digest; restoredSaveInventoryDigest=$State.saveInventoryDigestBefore
+    }
 }
 
 function Get-KmcSaveBackedRuntimeScenarios {
@@ -14550,6 +14591,7 @@ function New-KmcRunTransactionState {
         [Parameter(Mandatory = $true)][string]$StateRoot,
         [Parameter(Mandatory = $true)]$ModsBefore,
         [Parameter(Mandatory = $true)]$SavesBefore,
+        [switch]$StartupSmoke,
         [string]$QualificationSuiteSnapshotPath,
         [ValidatePattern('^[A-Za-z0-9._-]{1,120}$')][string]$QualificationSuiteId,
         [ValidatePattern('^[0-9a-f]{64}$')][string]$QualificationSuiteSnapshotSha256
@@ -14575,6 +14617,10 @@ function New-KmcRunTransactionState {
         modsDigestBefore = [string]$ModsBefore.digest
         saveInventoryDigestBefore = [string]$SavesBefore.digest
     }
+    if ($StartupSmoke) {
+        if ($Mode -cne 'no-save-v1') { throw 'The startup smoke requires no-save mode.' }
+        $state['startupSmokeScenario'] = 'mod-load-smoke'
+    }
     if($Mode-ceq'save-backed-v3-suite'){
         $state['qualificationSuiteSnapshotPath']=[IO.Path]::GetFullPath($QualificationSuiteSnapshotPath)
         $state['qualificationSuiteId']=$QualificationSuiteId
@@ -14599,7 +14645,8 @@ function Read-KmcRunTransactionState {
     }elseif([long]$state.schemaVersion-ne1){throw 'Combined runtime transaction schema is unsupported.'}
     $allowed = @($required + @(
         'restoreAttemptedAtUtc','modsRestored','saveProtectionPassed','baselineImmutable','workingRestored',
-        'saveWriteAllowlistPassed','restoredModsDigest','restoredSaveInventoryDigest','restorationErrors','restoredAtUtc'
+        'saveWriteAllowlistPassed','restoredModsDigest','restoredSaveInventoryDigest','restorationErrors','restoredAtUtc',
+        'startupSmokeScenario','startupSmokeRewrite'
     ))
     $actual = @($state.PSObject.Properties.Name)
     if (@($required | Where-Object { $_ -cnotin $actual }).Count -ne 0 -or
@@ -14619,6 +14666,10 @@ function Read-KmcRunTransactionState {
         [string]$state.qualificationSuiteSnapshotSha256-cnotmatch'^[0-9a-f]{64}$')) -or
         ([long]$state.schemaVersion-eq1 -and [string]$state.mode-ceq'save-backed-v3-suite')){
         throw 'Combined runtime transaction suite identity is invalid.'
+    }
+    if ($null -ne $state.PSObject.Properties['startupSmokeScenario'] -and
+        ($state.mode -cne 'no-save-v1' -or $state.startupSmokeScenario -cne 'mod-load-smoke')) {
+        throw 'Combined runtime transaction startup smoke identity is invalid.'
     }
     if ($null -ne $Lock -and ([string]$state.runId -cne [string]$Lock.RunId -or [string]$state.token -cne [string]$Lock.Token)) {
         throw 'Combined runtime transaction state ownership does not match the lock.'
@@ -14646,6 +14697,7 @@ function Restore-KmcRuntimeTransactions {
     $baselineImmutable = $false
     $workingRestored = $false
     $saveWriteAllowlistPassed = $false
+    $smokeRewrite = $null
     $restoredModsDigest = '0' * 64
     $restoredSaveDigest = '0' * 64
 
@@ -14682,6 +14734,10 @@ function Restore-KmcRuntimeTransactions {
         $unexpectedWrites = @()
         if ($null -ne $mods.PSObject.Properties['unexpectedRuntimeWrites']) { $unexpectedWrites = @($mods.unexpectedRuntimeWrites | Where-Object { $null -ne $_ }) }
         if ($unexpectedWrites.Count -ne 0) {
+            $smokeRewrite = Get-KmcStartupSmokeRewriteReceipt $state $mods $StagingRoot ($baselineImmutable -and
+                $workingRestored -and $saveWriteAllowlistPassed -and $restoredSaveDigest -ceq $state.saveInventoryDigestBefore)
+        }
+        if ($unexpectedWrites.Count -ne 0 -and $null -eq $smokeRewrite) {
             # The live tree is back at its pre-run snapshot, but something outside
             # this run wrote into the shared Mods path during the window.
             $modsRestored = $false
@@ -14690,7 +14746,7 @@ function Restore-KmcRuntimeTransactions {
                 "' (" + $unexpectedWrites.Count + ' entries; first: ' + $first + '). The live Mods tree was returned to its pre-run snapshot, so any newer external deployment must be re-applied.')
         }
     }
-    catch { $errors.Add('Mods restoration failed: ' + $_.Exception.Message) }
+    catch { $modsRestored = $false; $errors.Add('Mods restoration failed: ' + $_.Exception.Message) }
 
     if ([long]$state.schemaVersion -eq 2) {
         try {
@@ -14720,6 +14776,12 @@ function Restore-KmcRuntimeTransactions {
         restoredSaveInventoryDigest = $restoredSaveDigest
         restorationErrors = $errors.ToArray()
     }).GetEnumerator()) { $state | Add-Member -NotePropertyName $entry.Key -NotePropertyValue $entry.Value -Force }
+    # Persist the re-verified receipt together with the verdict, including on recovery.
+    # A failed replay must not retain a previous positive receipt.
+    $state.PSObject.Properties.Remove('startupSmokeRewrite')
+    if ($null -ne $smokeRewrite -and [string]$state.phase -ceq 'restored') {
+        $state | Add-Member -NotePropertyName startupSmokeRewrite -NotePropertyValue $smokeRewrite
+    }
     if ([string]$state.phase -ceq 'restored') {
         $state | Add-Member -NotePropertyName restoredAtUtc -NotePropertyValue ([DateTimeOffset]::UtcNow.ToString('o')) -Force
     }
@@ -14733,6 +14795,7 @@ function Restore-KmcRuntimeTransactions {
         saveWriteAllowlistPassed = $saveWriteAllowlistPassed
         restoredModsDigest = $restoredModsDigest
         restoredSaveInventoryDigest = $restoredSaveDigest
+        startupSmokeRewrite = $smokeRewrite
         errors = $errors.ToArray()
     }
 }

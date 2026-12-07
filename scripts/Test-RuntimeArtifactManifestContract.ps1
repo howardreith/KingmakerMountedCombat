@@ -75,16 +75,58 @@ foreach($name in $names.Keys){
  $sha=[Security.Cryptography.SHA256]::Create();try{$actual=([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
  if($actual-cne$expected[$name]){throw ('Shared guard implementation changed: '+$name+' '+$actual)};$checks++
 }
-# Exact historical bytes only. This validates the read-only guard, never current qualification.
-$root=[IO.Path]::GetFullPath((Join-Path $repo '../../runtime-evidence/final105-p08-mammoth-tb'));$request=Get-Content -Raw (Join-Path $root 'runtime-request.json')|ConvertFrom-Json
-$hash=(Get-FileHash (Join-Path $root 'runtime-artifacts.json')).Hash.ToLowerInvariant()
-foreach($game in @($false,$true)){
- Assert-KmcReadOnlyArtifactManifest $request $hash -GameResult:$game;$checks++
- foreach($bad in @('malformed',('0'*64))){
-  $errorText=$null;try{Assert-KmcReadOnlyArtifactManifest $request $bad -GameResult:$game}catch{$errorText=$_.Exception.Message}
-  $expectedError=if($bad-ceq'malformed'){if($game){'Runtime game-result evidenceManifestSha256 is not an exact lowercase SHA-256.'}else{'Runtime result evidenceManifestSha256 is not an exact lowercase SHA-256.'}}else{if($game){'Runtime artifact manifest hash does not match the runtime game result.'}else{'Runtime artifact manifest hash does not match the runtime result.'}}
-  if($errorText-cne$expectedError){throw ('Exact legacy refusal text differs: '+$errorText)};$checks++
- }
+function Assert-ManifestRefusal($Request, $Hash, [bool]$GameResult, [string]$ExpectedError) {
+    $errorText = $null
+    try { Assert-KmcReadOnlyArtifactManifest $Request $Hash -GameResult:$GameResult }
+    catch { $errorText = $_.Exception.Message }
+    if ($errorText -cne $ExpectedError) {
+        throw "Expected manifest refusal '$ExpectedError', received '$errorText'."
+    }
+}
+
+# A private fixture exercises the real file and hash checks without writing a native run record.
+$root = Join-Path ([IO.Path]::GetTempPath()) ('kmc-manifest-contract-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path $root -ErrorAction Stop)
+try {
+    $request = [pscustomobject]@{ evidenceRoot = $root; runId = 'manifest-contract-fixture'; scenario = 'manifest-contract' }
+    $artifactName = 'combat-scenario-evidence.jsonl'
+    $artifactPath = Join-Path $root $artifactName
+    $artifactText = '{"fixture":1}' + [char]10
+    [IO.File]::WriteAllText($artifactPath, $artifactText)
+    $manifest = [ordered]@{
+        schemaVersion = 1
+        runId = $request.runId
+        scenario = $request.scenario
+        createdAtUtc = '2026-01-01 00:00:00Z'
+        artifacts = @([ordered]@{
+            relativePath = $artifactName
+            kind = 'combat-evidence'
+            length = (Get-Item -LiteralPath $artifactPath).Length
+            sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $artifactPath).Hash.ToLowerInvariant()
+        })
+    }
+    $manifestPath = Join-Path $root 'runtime-artifacts.json'
+    [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 4))
+    $manifestHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()
+    foreach ($game in @($false, $true)) {
+        Assert-KmcReadOnlyArtifactManifest $request $manifestHash -GameResult:$game
+        $checks++
+        $field = if ($game) { 'Runtime game-result' } else { 'Runtime result' }
+        Assert-ManifestRefusal $request 'malformed' $game "$field evidenceManifestSha256 is not an exact lowercase SHA-256."
+        $checks++
+        $result = if ($game) { 'runtime game result' } else { 'runtime result' }
+        Assert-ManifestRefusal $request ('0' * 64) $game "Runtime artifact manifest hash does not match the $result."
+        $checks++
+    }
+    # Preserve the manifest and file length so only the artifact's content hash differs.
+    [IO.File]::WriteAllText($artifactPath, $artifactText.Replace('1', '2'))
+    foreach ($game in @($false, $true)) {
+        Assert-ManifestRefusal $request $manifestHash $game "Runtime artifact bytes do not match the manifest: $artifactName"
+        $checks++
+    }
+}
+finally {
+    Remove-Item -LiteralPath $root -Recurse -Force
 }
 foreach($leaf in @('Test-RuntimeResult.ps1','Test-RuntimeGameResult.ps1')){
  $p=Join-Path $PSScriptRoot ('runtime/'+$leaf);$errors=$null;$tokens=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($p,[ref]$tokens,[ref]$errors)

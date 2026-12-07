@@ -13,6 +13,23 @@ row per report, causes, checks and open observations in
 - **Native: NOT RUN** (no combat fixture on this machine). Every gameplay claim is code-only; in-game acceptance is open.
 - No merge, release, tag, package or installation.
 
+## Release infrastructure follow-up for alpha.9
+
+Branch `codex/release-qualification-fixtures` uses disposable inputs in the two
+installation/restore cases and the runtime-artifact manifest contract. The ordinary
+startup smoke can record one verified ZFavoredClass listing rewrite in the transaction
+state and in `startup-smoke-quarantined-write.json`. See the
+[validation policy](docs/VALIDATION-POLICY.md#shared-transaction-surfaces-and-the-no-deployment-window).
+
+The standalone `Test-StartupSmokeRewrite.ps1` passed on Linux PowerShell in 4.4 s.
+With the Windows path check adapted to the host separator in a scratch diagnostic,
+the two transaction cases passed in 6.5 s, `Test-RuntimeArtifactManifestContract.ps1`
+passed 13/13 in 4.0 s, and the four smoke transaction/recovery cases passed in 6.5 s.
+A different ZIP was refused by explicit historical replay. The original ZIP was
+unavailable. The neighboring harness-selection suite returned 6/8 on both main and
+this branch under Linux because two assertions require Windows-style product paths.
+The formal Windows Candidate and a guarded game launch remain unverified on this branch.
+
 # ALPHA PRERELEASE 0.2.16-alpha.8: ALPHA.7 PLAYTEST FIXES (PR #73, 2026-12-05, OWNER AUTHORIZATION)
 
 Start here. The owner playtested 0.2.16-alpha.7 and sent the log (`Log(1).txt` in the lab root, SHA-256
