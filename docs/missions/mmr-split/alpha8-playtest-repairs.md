@@ -50,3 +50,27 @@ only (components 1601/0, lifecycle contract 116/0, attack-path harness 1060/0); 
 - Every in-game acceptance row of the mission (needs an owner-supplied disposable combat save and a free lane).
 - Candidate tier, package, purity and release work: not selected; no publication.
 - Section 3b scheduling change (see row 3b).
+
+## Review round 1 (PR #75 at `8b75f930`, changes requested)
+
+| Finding | Commit | Correction | Reproduction and checks |
+| --- | --- | --- | --- |
+| F1 A ready horse could chase an enemy only the rider reaches; two spent actors kept the order | `faa65a65`, `88b1e2c0` | The replacement is bound to an actor with a legal attack now (real time: its own ready Standard; turn-based: its own stock admission) that reaches it without moving; the plan dispatches only the bound actor until it attacks, re-checks reach before each dispatch, never approaches, and the drive retires a carried order nobody permitted can reach. | Harness through the production drive, spliced selection, dispatch and terminal: B only in the cooling rider's reach (no handoff, no chase, retired), B in the horse's reach (bound, struck without moving), both spent (retired). On `8b75f930`: the horse moved 1.25 m to B; the both-spent order survived and later dispatched the rider. |
+| F2 An iterative rider used up the horse's handoff | `faa65a65` | The handoff is taken by the bound actor's own delivered strike; real time keeps carrying until then. | A then B fall while the rider's routine is live: carried to B, then C, the horse strikes C (fails on `8b75f930`: no carry to C). The harness stubs native in-routine retargeting, so B falls during the rider's live delivered command. |
+| F3 A horse interrupted in windup lost the order carried to B | `faa65a65` | The terminal keeps the order for Retire or RetireUnexecuted when it was carried past the ending command's target, or carries it now (still requiring the order's earlier strike). | Windup on A interrupted when A falls: kept on B, the horse strikes B (fails on `8b75f930`: order cleared). Untouched control retires. |
+| F4 The Bite clip start could play a handle the adapter rejected | `ced2d61b` | The planned handle must be the exact handle the adapter recorded, playing the exact recorded Bite action; re-checked at the start. | Bite contract on genuine Kingmaker handles and actions: a started Hoof special on the genuine Bite strike, another Bite action and a Hoof record start no clip and are refused at the adapter gate; the adapter's own handle passes it. |
+| F5 Hover disagreed with the click (unconscious targets; stale 15-frame cache) | `f5f09259` | Fresh-click target-life rule and fresh-click admission for both actors; a cached answer is reused only while turn, addressability, both actors' Standard and cooldowns, live pair work, target life and positions are unchanged, within 15 frames. | Harness with the spliced hover decision (fails on `8b75f930` at the unconscious target); cache policy test per input. |
+
+`88b1e2c0` moves the carried order's reach checks into their own helper after the lifecycle contract (R3-F1, one direct
+`PlannedStrikeAdmissibleNow` call in the plan) failed on `f5f09259`; behaviour unchanged.
+
+Checks on `88b1e2c0` (run directly; the gate wrapper refused because a Kingmaker process was running, so this is not a Test-Tiers
+gate): build; components 1601/0; Validate-Source 154/0 (on `f5f09259`); Horse Bite focused 14/14 children; attack orders focused
+14/14 children (attack-path harness 1064/0); TB approach focused 31/31 children; paired-activation contracts PASS; Kingmaker assembly
+contracts 844/0; Bite contract 61/0; lifecycle 116/0; orders contract 9/0 (12.49 min for the three suites; log
+`pr75-review-focused-direct.log`, SHA-256 `b8f2824c854550653b82cd6fa35bb75b189d9854b47ba130ca89473ab083873a`). Reproductions on
+`8b75f930`: `pr75-review-repro-8b75f930-harness.log` (`0eea26fd…`) and `pr75-review-repro-8b75f930-cursor.log`, both under the lab's
+`analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/alpha8-repairs/`. Native: still NOT RUN.
+
+Still open from the review: post-move horse timing (3b) and the apparent extra turn. The facing line measures the striking actor's
+wait only, not when the other actor first had a legal strike.
