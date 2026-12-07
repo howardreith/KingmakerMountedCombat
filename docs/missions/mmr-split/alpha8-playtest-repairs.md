@@ -144,3 +144,26 @@ orders focused 14/14 (attack-path harness 1054/0); TB approach focused 31/31; Bi
 contracts PASS, rerun separately after the first direct script invoked them wrongly (an array splat for `-Target`; pwsh instead of
 Windows PowerShell 5.1) (`pr75-review4-direct-4fed036d-contracts.log`, `f4879807…`). Native: still NOT RUN. Post-move timing and the
 apparent extra turn remain open.
+
+## Review round 5 (PR #75 at `9be65d26`, one change requested)
+
+One real-time handoff depended on callback order. The horse is cooling when A falls, so the order follows the rider's continuation onto
+B; before the rider's last swing kills B the horse becomes ready and C enters its reach, and B is dead before the rider's command ends.
+When the controller update handled B's death first, the horse got its routine on C (2/2); when the rider's command-completion callback
+ran first, its `Keep && Complete` branch cleared the order using the horse's readiness at A's death (0/2). `9a20513d`: that branch first
+calls `TryCarryOrderPastFallenTarget(…, command)` (the reviewer's change) and returns if it carries, so the decision uses the facts at
+B's death; a surviving B still completes the order.
+
+Reproduction: four harness cases (controller update first / completion callback first; B dies / B survives). On `4fed036d` only
+"B dies, completion first" fails (horse attacks on C 0/2) (`pr75-review5-repro-4fed036d-harness.log`, `c6b1629e…`); on `9a20513d`
+all four pass: the horse completes 2/2 on C without moving in both orders, the order then completes and nothing dispatches after
+cooldown recovery, and with B surviving the order stops in both orders (`pr75-review5-fix-harness.log`, `2484d260…`).
+
+Harness count correction (reviewer's reconciliation): the C# harness's own totals are 1052 on `00a486eb`, 1054 on `4fed036d` (the
+two round-4 cases) and 1058 on `9a20513d` (these four). The "1067/0" given for round 3 above was the wrapper's output-line count, not
+the harness's check count.
+
+Gate: the formal Fast focused gate (`Gate-Alpha8Repairs-Fast.ps1 -Expected 9a20513d…`: build, components, Fast built-ins, Horse
+Bite, attack orders and TB approach focused suites, paired-activation contracts) PASS=7 FAIL=0 in 20.2 min on `9a20513d`, no Kingmaker
+process or lock present (`alpha8-repairs-fast-gate-9a20513d.log`, `ec043b38…`); attack-path harness 1058/0 inside it. Offline
+verification only. Native: still NOT RUN. Post-move timing and the apparent extra turn remain open.
