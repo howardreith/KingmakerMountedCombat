@@ -1,3 +1,14 @@
+# Unreleased change to turn-based mounted attack warnings
+
+A nauseated rider could trigger the “no Standard action left” banner and a duplicate combat-log entry with every bow
+attack click. Ranged attacks now use the same warning rule as melee attacks. A refused order retires with its diagnostic
+trace. Specific attack refusals can still display a warning.
+
+The offline click test gives the rider no Standard and puts a ready horse within biting distance. Three clicks on the
+target produced three warnings on `a704ba81` and zero with the change. Neither actor attacked or spent an action.
+All 48 mounted attack policy tests and all 20 focused attack-presentation checks passed with Roslyn on Linux.
+The full component suite had the same 21 failures on both revisions. The game build and in-game playtest remain pending.
+
 # STABLE RELEASE 0.2.16 (2026-12-07, OWNER AUTHORIZATION)
 
 Start here. The owner playtested 0.2.16-alpha.9 and accepted it ("This passes my playtest"), then forwarded Pro's review:

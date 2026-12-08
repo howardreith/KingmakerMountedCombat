@@ -39,7 +39,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("an unbound click observation expires at the next frame's Run", StaleObservationExpires);
             runner.Run("two pairs keep separate click ownership across selection changes", ClickOwnershipIsPairLocal);
             runner.Run("hidden-mount feedback belongs only to a real mount click", HiddenMountFeedbackOnlyForClicks);
-            runner.Run("alpha.8: ordinary turn-based melee exhaustion is quiet; distinct and ranged answers stay", TurnBasedExhaustionPresentation);
+            runner.Run("a missing Standard action is quiet and specific attack refusals are shown", TurnBasedExhaustionPresentation);
             runner.Run("alpha.8: a spent rider's hover shows the attack cursor only for the horse follow-through a click would route", PartnerAttackCursor);
             runner.Run("alpha.8: a struck explicit melee order is carried past its fallen target; untouched, automatic, ranged, superseded and repeated RT carries are not", OrderHandoffPolicy);
             runner.Run("mounted stock attack sequences rider before mount", SequencesRiderBeforeMount);
@@ -237,16 +237,12 @@ namespace KingmakerMountedCombat.Tests
 
         private static void TurnBasedExhaustionPresentation()
         {
-            // Ordinary exhaustion of a melee order, with or without a partner named: no warning.
-            TestRunner.True(!UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(true, false, false),
-                "Ordinary turn-based melee exhaustion raised a warning.");
-            // A genuinely different answer is presented once.
-            TestRunner.True(UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(true, true, false),
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(false, false),
+                "An unavailable Standard action raised a warning.");
+            TestRunner.True(UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(true, false),
                 "The spent actor's own distinct refusal lost its warning.");
-            TestRunner.True(UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(true, false, true),
+            TestRunner.True(UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(false, true),
                 "The rider's held refusal lost its warning.");
-            TestRunner.True(UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(false, false, false),
-                "A ranged order lost its existing answer.");
         }
 
         private static void FreshSpentActorFeedback()

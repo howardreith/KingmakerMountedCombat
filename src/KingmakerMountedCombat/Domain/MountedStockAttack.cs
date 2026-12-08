@@ -228,15 +228,11 @@ namespace KingmakerMountedCombat.Domain
                 : feedback;
         }
 
-        // alpha.8 playtest (L16168-L16170, L16185): a turn-based melee order that ends because the pair's actors have no Standard
-        // left is ordinary exhaustion. Native turn-based input answers it with its unavailable cursor and no warning, so the pair
-        // keeps the rejection and its diagnostic line but raises no banner or combat-log entry, however often the player clicks,
-        // and never advertises selecting a partner the paired turn already addresses. A genuinely different reason still answers
-        // once: the spent actor's own refusal while it still holds a Standard, or the rider's evidenced refusal held for this
-        // order's generation. Ranged orders keep their existing answer.
-        public static bool PresentsTurnBasedCompletion(bool meleeOrder, bool distinctActorRefusal, bool heldRiderRefusal)
+        // An unavailable Standard is already visible in the action bar, including when nausea blocks it.
+        // Only an actor-specific reason needs a warning when an attack order ends.
+        public static bool PresentsTurnBasedCompletion(bool distinctActorRefusal, bool heldRiderRefusal)
         {
-            return heldRiderRefusal || distinctActorRefusal || !meleeOrder;
+            return heldRiderRefusal || distinctActorRefusal;
         }
 
         // alpha.8 playtest (section 4): native's turn-based unit cursor (CursorController.SetUnitTBMCursor) shows the attack cursor only

@@ -3621,19 +3621,17 @@ namespace KingmakerMountedCombat.Integration
 
         // PR-1 reviews R2-F4, R4-F5: the turn-based order ends with neither actor able to act; the rider's evidenced refusal for this
         // generation, if any, is the answer, once (shared by the drive and the attack-path harness).
-        // alpha.8 playtest: ordinary melee exhaustion keeps the rejection and its line, without a warning (PresentsTurnBasedCompletion).
         private void FinishTurnBasedIntent(string feedback, string trace, bool distinctActorRefusal)
         {
-            var meleeOrder = !retainedOrder.IsCurrent(stockIntent.Generation) || retainedOrder.Melee;
             var pendingRefusal = retainedOrder.TakeRefusalOnRetirement(stockIntent.Generation);
             if (pendingRefusal != null) { feedback = pendingRefusal; PendingRefusalPresentedCount++; }
             if (feedback != null)
             {
-                var present = UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(meleeOrder, distinctActorRefusal, pendingRefusal != null);
+                var present = UnifiedMountedStockAttackPolicy.PresentsTurnBasedCompletion(distinctActorRefusal, pendingRefusal != null);
                 LastFeedback = feedback;
                 LastStandardRefusalTrace = trace;
                 logger.Info("Mounted stock attack refused for its spent actor: " + LastStandardRefusalTrace +
-                    (present ? string.Empty : ";presented=False(ordinary turn-based melee exhaustion)"));
+                    (present ? string.Empty : ";presented=False(no Standard action available)"));
                 if (present) ShowStockFeedback();
                 else SuppressedExhaustionNoticeCount++;
             }
