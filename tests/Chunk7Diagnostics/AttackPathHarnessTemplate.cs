@@ -3089,8 +3089,7 @@ namespace Harness
 
         // alpha.8 playtest (L16168-L16170, L16185): both actors spent, three more ordinary clicks on a melee order. Each refusal keeps
         // its rejection, trace and LastFeedback but raises no warning (banner and combat-log copy share ShowStockFeedback), and no click
-        // submits or delivers anything. Controls: the rider's held refusal, the spent actor's own distinct refusal and a ranged order
-        // still answer once.
+        // submits or delivers anything. Ranged orders follow the same rule. Specific rider and actor refusals still answer once.
         private static void Alpha8OrdinaryExhaustionIsQuiet()
         {
             foreach (var kase in new[] { "melee exhaustion", "melee exhaustion naming a partner", "held rider refusal", "distinct actor refusal", "ranged order" })
@@ -3100,7 +3099,8 @@ namespace Harness
                 var feedback = kase == "melee exhaustion naming a partner"
                     ? UnifiedMountedStockAttackPolicy.NoStandardFeedback("Royon", "Horse", true)
                     : UnifiedMountedStockAttackPolicy.NoStandardFeedback("Royon", "Horse", false);
-                var clicks = kase == "melee exhaustion" || kase == "melee exhaustion naming a partner" ? 3 : 1;
+                var quiet = kase != "held rider refusal" && kase != "distinct actor refusal";
+                var clicks = quiet ? 3 : 1;
                 var horseRunsBefore = world.Horse.Commands.RunCount;
                 for (var click = 0; click < clicks; click++)
                 {
@@ -3111,14 +3111,36 @@ namespace Harness
                     Check(!controller.HasStockAttackIntent && controller.LastStandardRefusalTrace == "harness" && controller.LastFeedback != null,
                         "alpha.8 " + kase + " click " + (click + 1) + ": the rejection retires the order and keeps its diagnostic trace and feedback");
                 }
-                var quiet = clicks == 3;
-                Check(controller.Warnings.Count == (quiet ? 0 : 1) && controller.SuppressedExhaustionNoticeCount == (quiet ? 3 : 0) &&
+                Check(controller.Warnings.Count == (quiet ? 0 : 1) && controller.SuppressedExhaustionNoticeCount == (quiet ? clicks : 0) &&
                     world.Horse.Commands.RunCount == horseRunsBefore && UnitAttack.NativeAttackRules == 0 &&
                     (quiet || controller.Warnings[0] == controller.LastFeedback),
                     "alpha.8 " + kase + ": warnings [" + string.Join("|", controller.Warnings.ToArray()) + "], suppressed " +
                     controller.SuppressedExhaustionNoticeCount + ", horse submissions " + (world.Horse.Commands.RunCount - horseRunsBefore) +
                     ", attack rules " + UnitAttack.NativeAttackRules + (quiet ? " (ordinary exhaustion is quiet, every click)" : " (a different answer, once)"));
             }
+            RangedClicksWithUnavailableStandard();
+        }
+
+        private static void RangedClicksWithUnavailableStandard()
+        {
+            var world = NewWorld(new Vector3(), new Vector3(1.5f, 0f, 0f), null, true);
+            var pair = Connect(world, false);
+            pair.Combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+            world.Rider.FirstWeapon.Blueprint.IsRanged = true;
+            world.Rider.WeaponRange = 10f;
+            world.Rider.HasStandard = false;
+            // The horse still has its Standard and is close enough to bite. Each click orders the rider to shoot.
+            for (var click = 1; click <= 3; click++)
+            {
+                var outcome = ClickTick(pair, world.Target, nativeIgnored: false);
+                Check(!outcome.RunPassedToNative && pair.Combat.StockAttackIntentStartCount == click &&
+                    !pair.Combat.HasStockAttackIntent && pair.Combat.LastStockAttackObservation == "tb-intent-complete-resources" &&
+                    (pair.Combat.LastStandardRefusalTrace ?? "").Contains("actor=" + world.Rider.UniqueId),
+                    "mounted archer click " + click + ": the native attack request retires with a trace for the rider");
+            }
+            Check(pair.Combat.Warnings.Count == 0 && pair.Combat.SuppressedExhaustionNoticeCount == 3 &&
+                Dispatches(pair.Combat) == 0 && UnitAttack.StandardSpends == 0 && world.Horse.HasStandard && !world.Rider.HasStandard,
+                "three clicks with the mounted archer's Standard unavailable: no banner, combat-log warning, attack dispatch or resource change");
         }
 
         // PR #75 review F5: the hover decides as a fresh click does and decides again whenever an eligibility input changes, also in the
