@@ -1,0 +1,36 @@
+{
+    "schemaVersion":  1,
+    "runId":  "release0217-smoke-1",
+    "token":  "d48a13eb24be11bd4159b90d2a80c20867b9a4b02ee9ddde1b05d404f202bcbc",
+    "mode":  "no-save-v1",
+    "phase":  "restored",
+    "preparedAtUtc":  "2026-12-08T06:16:39.2093624+00:00",
+    "liveModsRoot":  "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Pathfinder Kingmaker\\Mods",
+    "saveRoot":  "C:\\Users\\howar\\AppData\\LocalLow\\Owlcat Games\\Pathfinder Kingmaker\\Saved Games",
+    "modsDigestBefore":  "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+    "saveInventoryDigestBefore":  "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+    "startupSmokeScenario":  "mod-load-smoke",
+    "restoreAttemptedAtUtc":  "2026-12-08T06:18:15.4297235+00:00",
+    "modsRestored":  true,
+    "saveProtectionPassed":  true,
+    "baselineImmutable":  true,
+    "workingRestored":  true,
+    "saveWriteAllowlistPassed":  true,
+    "restoredModsDigest":  "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+    "restoredSaveInventoryDigest":  "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+    "restorationErrors":  [
+
+                          ],
+    "startupSmokeRewrite":  {
+                                "schemaVersion":  1,
+                                "runId":  "release0217-smoke-1",
+                                "scenario":  "mod-load-smoke",
+                                "path":  "ZFavoredClass/loaded_blueprints.txt",
+                                "restoredSha256":  "590ca0e2f5400097d215aeb3764072e4f4da56058a5820588d510751d3a64123",
+                                "quarantinedSha256":  "8d4e3fbd00315631ef63ad559c855e6a33521bab13946f4dd9f05d9db9e1cadd",
+                                "quarantinedFile":  "<lab>\\runtime-staging\\release0217-smoke-1\\Mods-staged-after\\ZFavoredClass\\loaded_blueprints.txt",
+                                "restoredModsDigest":  "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+                                "restoredSaveInventoryDigest":  "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29"
+                            },
+    "restoredAtUtc":  "2026-12-08T06:18:15.4402205+00:00"
+}

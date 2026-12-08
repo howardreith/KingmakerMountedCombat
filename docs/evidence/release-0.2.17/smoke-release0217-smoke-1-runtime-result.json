@@ -1,0 +1,20 @@
+{
+    "schemaVersion":  1,
+    "runId":  "release0217-smoke-1",
+    "scenario":  "mod-load-smoke",
+    "status":  "PASS",
+    "branch":  "codex/mounted-combat-release-0217-native",
+    "commit":  "4ae397459278db43444db20ea6d6c70421a24c8a",
+    "productVersion":  "0.2.17",
+    "dllSha256":  "dcaa6cf017f531f64faf56c4667ce6f2bc358d0efb22f84ace1fa81762da222b",
+    "dllMvid":  "ff7abaa7-766d-4329-9b66-f6ff35057bac",
+    "transactionToken":  "d48a13eb24be11bd4159b90d2a80c20867b9a4b02ee9ddde1b05d404f202bcbc",
+    "startedAtUtc":  "2026-12-08T06:16:38.8348643+00:00",
+    "completedAtUtc":  "2026-12-08T06:18:22.1649753+00:00",
+    "modsRestored":  true,
+    "saveProtectionPassed":  true,
+    "gameResultSha256":  "dd3d9ab9c7852d569f9ad5f1b0cf402a16eee4c95755a4601adb40718c3331e6",
+    "errors":  [
+
+               ]
+}

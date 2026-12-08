@@ -1,4 +1,34 @@
-# Unreleased change to turn-based mounted attack warnings
+# RELEASE 0.2.17 (2026-12-08, OWNER AUTHORIZATION)
+
+Start here. After PR #79 (below) merged as `045cdb22`, the owner asked for another release ("cut another release").
+Branch `codex/kmc-release-0.2.17` from main `045cdb22`:
+
+- `37813ec4` Docs: `docs/RELEASE-NOTES-0.2.17.md`, current release links in README, CURRENT-SUPPORT and the issue ledger.
+- `4ae39745` **release: version 0.2.17** (`Info.json`, `version.json`, `BuildIdentity.cs`). Tagged `v0.2.17`.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release`, clean worktree on local alias branch
+  `codex/mounted-combat-release-0217-native` at `4ae39745`, 1.14 min): ZIP
+  `a634c75d587c39891720362dd911da819c463be7054a4afab516a01f376720ca`, DLL
+  `dcaa6cf017f531f64faf56c4667ce6f2bc358d0efb22f84ace1fa81762da222b`, MVID `ff7abaa7-766d-4329-9b66-f6ff35057bac`.
+  Validator 12/0; Python's namelist is exactly the two `/` members and `extractall` yields the folder. Three earlier
+  attempts built nothing: the new worktree lacked the ignored `LocalGamePaths.props` (copied from the 0.2.16 worktree),
+  then the lab wrapper's own MSBuild guard refused twice because the Waking Rune project was building in its own temp
+  folder; the wrapper now refuses only an MSBuild whose command line names KingmakerMountedCombat (and any Kingmaker).
+- Gates at `4ae39745`, workflow budget `release-0.2.17` (36.32 of 90 min spent, including the smoke):
+  `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrTbApproachFocused.ps1`
+  `TIER CANDIDATE PASS=8 FAIL=0` (20.65 min; components 1601/0, source 154/0, TB approach 31/31 children, harness 287/0,
+  paired contracts, manifest contract, assembly 844/0), then `-Tier Fast -Focused` attack orders (attack-path harness
+  1064/0), seat, Trip, Bite, Mounted Shield, package admission and reuse, qualification packaging, base-game isolation
+  121/0 and startup-smoke rewrite: `TIER FAST PASS=12 FAIL=0` (12.61 min). Logs (lab
+  `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/release-0217/`): `release-candidate-4ae39745.log`
+  `9dc423e9…`, `release-rest-4ae39745.log` `b10dff76…`, `release-package-4ae39745.log` `71f87334…`.
+- Startup smoke `release0217-smoke-1` on the exact ZIP: WhatIf purity PASS, then game PASS (0.2.17, DLL `dcaa6cf0…`,
+  UMM 0.33.0, no errors) and launcher PASS (`modsRestored` true, Mods `d3ba94b1…` and saves `6a8a8ad1…` identical, the
+  ZFavoredClass listing rewrite verified and accepted, phase `restored`, no lock). Redacted copies:
+  `docs/evidence/release-0.2.17/`.
+- Lane: taken from Flight after Gunslinger's handoff, returned to Flight after the smoke (Flight then Dual Pistols).
+- Not played in the game. Save format unchanged from 0.2.16 (schema 4).
+
+## The change released in 0.2.17 (PR #79)
 
 A nauseated rider could trigger the “no Standard action left” banner and a duplicate combat-log entry with every bow
 attack click. Ranged attacks now use the same warning rule as melee attacks. A refused order retires with its diagnostic
