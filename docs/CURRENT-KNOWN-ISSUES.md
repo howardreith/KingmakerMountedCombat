@@ -31,6 +31,9 @@ Current material comes first; the detail and the reconciliation history follow i
   wait behind the rider's queued first attack for up to the rider's remaining cooldown, and an extra turn reported in the
   alpha.8 playtest was not reproduced from its log
   ([analysis](missions/mmr-split/alpha8-playtest-repairs.md)). X05 is unchanged.
+- **Release 0.2.17 (2026-12-07):** a turn-based mounted archer without a Standard action no longer raises the "no
+  Standard action left" warning on every click, as melee already did ([notes](RELEASE-NOTES-0.2.17.md)). Not played in
+  the game. The 0.2.16 observations and X05 are unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)
