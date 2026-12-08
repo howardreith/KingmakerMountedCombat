@@ -1,3 +1,9 @@
+# Release 0.2.17 (2026-12-08, owner authorization)
+
+Read CURRENT.md's first section. PR #79 (quiet no-Standard warning for turn-based mounted ranged attacks) merged as
+`045cdb22`; release commit `4ae39745` was packaged (ZIP `a634c75d…`), qualified (Candidate, ZIP validation, startup
+smoke: all PASS), tagged `v0.2.17` and marked Latest. Not played in the game. Open observations unchanged from 0.2.16.
+
 # Stable release 0.2.16 (2026-12-07, owner authorization)
 
 Read CURRENT.md's first section. The owner accepted 0.2.16-alpha.9 in playtest. Stable 0.2.16 adds the ZIP layout fix and
