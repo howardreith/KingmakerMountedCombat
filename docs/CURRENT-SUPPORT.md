@@ -11,7 +11,7 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-The current release is `v0.2.17` (2026-12-07, [notes](RELEASE-NOTES-0.2.17.md)); its package identity (ZIP and DLL
+The current release is `v0.2.17` (2026-12-08, [notes](RELEASE-NOTES-0.2.17.md)); its package identity (ZIP and DLL
 SHA-256, MVID, commit) is on its GitHub release. Every release from 0.2.0 to 0.2.17 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.

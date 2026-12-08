@@ -1,6 +1,6 @@
 # Mr. Bard's Kingmaker Mounted Combat 0.2.17
 
-Released by owner order on 2026-12-07. A small update to [0.2.16](RELEASE-NOTES-0.2.16.md) with one change to turn-based
+Released by owner order on 2026-12-08. A small update to [0.2.16](RELEASE-NOTES-0.2.16.md) with one change to turn-based
 mounted ranged attacks. The current support, limits, removal and rollback contract is
 [CURRENT-SUPPORT.md](CURRENT-SUPPORT.md). Every issue's status is in the [current issue ledger](CURRENT-KNOWN-ISSUES.md).
 
