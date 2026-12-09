@@ -3398,6 +3398,18 @@ namespace Harness
             var cannotAttack = controller.PartnerAttackCursorAvailable(world.Target);
             world.Horse.Descriptor.State.CanNotAttack = false;
             var canAttackAgain = controller.PartnerAttackCursorAvailable(world.Target);
+            // The rider under native's CanNotAttack condition: native's click of that unit is an approach move, never an attack order, so the
+            // hover promises no horse attack for a sword or a bow; a rider that is only spent keeps the answer with either weapon.
+            world.Rider.Descriptor.State.CanNotAttack = true;
+            var riderBarredMelee = controller.PartnerAttackCursorAvailable(world.Target);
+            controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+            var riderBarredRanged = controller.PartnerAttackCursorAvailable(world.Target);
+            world.Rider.Descriptor.State.CanNotAttack = false;
+            var spentArcher = controller.PartnerAttackCursorAvailable(world.Target);
+            controller.RiderPrimaryAction = MountedCombatActionKind.RiderMelee;
+            Check(!riderBarredMelee && !riderBarredRanged && spentArcher && canAttackAgain,
+                "partner hover, rider under CanNotAttack (its click is native's approach move): melee " + riderBarredMelee + ", ranged " + riderBarredRanged +
+                "; a merely spent archer with a ready in-reach horse " + spentArcher);
             evaluations = controller.PartnerAttackCursorEvaluations;
             Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = new TurnBased.Controllers.TurnController { Unit = world.Target };   // the turn ended
             var turnAnswer = controller.PartnerAttackCursorAvailable(world.Target);

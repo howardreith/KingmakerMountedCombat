@@ -4910,6 +4910,10 @@ namespace KingmakerMountedCombat.Integration
                     MountX = mount.Position.x, MountZ = mount.Position.z, TargetX = target.Position.x, TargetZ = target.Position.z
                 };
                 if (!facts.TargetLife || !facts.MountAddressable || facts.PairWorkLive) return false;
+                // Native's click of a unit under the CanNotAttack condition is an approach move, never an attack order (installed
+                // ClickUnitHandler.OnClick, 060093ED; the pair runs it as its ground order, RouteRiderClickApproach). No click of that rider can
+                // route the horse's follow-through, with a sword or a bow, so the hover keeps native's answer.
+                if (NativeActorCapability.Read(rider).CanNotAttack) return false;
                 var riderAction = ResolveRiderPrimaryAction();
                 var riderMayAttack = EvaluateStockActor(riderAction, target, true).IsAllowed;
                 var mountEligible = !riderMayAttack && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target, true).IsAllowed;
