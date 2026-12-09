@@ -15,10 +15,13 @@ combat modes, with its own actions and without approaching. Branch `codex/ranged
   there), and the partner cursor keeps native's pointer for a rider under `CanNotAttack`, whose click native turns into
   an approach move.
 - **Gate.** Budget `ranged-mount-follow-through`. `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` on
-  `34279783`: `TIER FAST PASS=4 FAIL=0` in 9.08 min (components 1,603/0, Validate-Source 154/0, 14 of 14 focused
-  children, attack-path harness 1,117/0). Logs: lab `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through/`.
+  `ecd75400`: `TIER FAST PASS=4 FAIL=0` in 4.7 min (components 1,603/0, Validate-Source 154/0, 14 of 14 focused
+  children, attack-path harness 1,122/0); the same on `34279783` before the review corrections (harness 1,117/0). Logs: lab `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through/`.
 - **Review.** Developer self-review, then the direct read-only Codex review the owner asked for; rounds and dispositions
-  are in the handoff. The agent-review controller is not used.
+  are in the handoff. The agent-review controller is not used. Round 1 (`09d0d6bb`): changes required; `ecd75400` fixes
+  F1, F4, F5, F8 and F10 (one range authority for cursor and paired dispatch, busy-rider cursor, separate-turns
+  terminal, two assertions). F2 and F3 (which rider endings leave the order to the Horse) follow the existing melee rule
+  and are owner decisions; F6 and F7 are real-time behaviors that exist on main; F9 is the native observer rows.
 - **Native: gameplay NOT RUN, blocked.** This machine has no KMC fixture qualification, baseline or Working save, so no
   save-backed combat scenario can run. Several existing native scenario rows still assert the old turn-based rule (no
   Horse attack after an adjacent bow shot); the handoff lists them for the next fixture-backed run.

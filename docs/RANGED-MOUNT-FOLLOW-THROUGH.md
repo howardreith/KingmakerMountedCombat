@@ -4,7 +4,7 @@ Owner mission, 2026-12-09: when a mounted ranged attacker attacks a target that 
 Horse attacks that target as well, in real-time and turn-based combat, with its own actions; it never approaches to do so.
 Draft PR #82, branch `codex/ranged-rider-mount-follow-through`, from main `dcee5748` (after release 0.2.17).
 
-Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `34279783`. Independent review: see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
+Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `ecd75400` (the head after Codex round 1). Independent review: see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
 
 ## Cause and scope
 
@@ -55,6 +55,7 @@ pinned UMM 0.31.1 / Harmony12 compile references. Logs are in the lab under
 | Attack-path harness | `08698f06` (30 more lifecycle checks) | 1,116 passed, 0 failed |
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `08698f06` | FAIL at one focused child, the lifecycle contract's signature pin (corrected, below). Build, components 1,603/0, Validate-Source 154/0 and the other 13 children passed |
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `34279783` | `TIER FAST PASS=4 FAIL=0` in 9.08 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (lifecycle contract 116/0, attack-path harness 1,117/0, presentation, Mounted Shield, Mounted Archery, selection, subscriber, localization and loader contracts) |
+| Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `ecd75400` (Codex round 1 corrections) | `TIER FAST PASS=4 FAIL=0` in 4.7 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (attack-path harness 1,122/0) |
 
 The ten baseline failures are exactly the cases that need the Horse to act: the four in-reach rows of both initiative
 arrangements, the spent rider, the rider capability failure before delivery, and the target leaving reach after the Horse's
@@ -80,7 +81,7 @@ plan, paired preparation, wrapper and terminal settlement in both initiative arr
 | # | Behaviour | Where |
 | --- | --- | --- |
 | 1 | Stationary ranged rider and eligible mount attack the same nearby enemy | RF in reach (one routine each, two Standards, no movement) |
-| 2 | Distant enemy: no mount attack or movement | RF out of reach; `RangedPairedDispatch` (range and planned-strike terms) |
+| 2 | Distant enemy: no mount attack or movement | RF out of reach; `RangedPairedDispatch` (planned-strike term; real-time and legacy primary range) |
 | 3 | Several rider attacks, one mount routine | RF rider attacks 1 and 3; RL rider 3 / Horse 1 |
 | 4 | The mount's own full routine | RL rider 1 / Horse 3: the Horse plays its three planned attacks once |
 | 5 | Mount already spent its Standard | RL "Standard spent before the click" |
@@ -169,10 +170,35 @@ Real-time rows are unaffected (real-time behavior is unchanged).
 - The partner cursor keeps native's pointer for a rider under `CanNotAttack` (above), with a harness case that fails
   without the correction.
 - Thirty more connected harness checks (`RangedPairFollowThroughLifecycle`) for the behaviours the first set did not reach.
+- Codex round 1 corrections (`ecd75400`, table below): one range authority for the cursor and the paired dispatch, no cursor
+  while the rider's commands are not empty, the separate-turns terminal, and two test assertions.
 
 ## Independent review
 
-Self-review by the developer (Claude) preceded the corrections above. The independent Codex review of the frozen head is recorded here after its round.
+The owner's pattern for this mission: the developer (Claude) self-reviews first, then runs the frozen, pushed head by Codex
+(direct read-only `codex exec` on a detached snapshot; the agent-review controller is not used). Briefs, results and event
+streams are in the lab under `decomposition/ranged-follow-through/codex-rNN/`.
+
+Self-review before round 1 found and corrected the lifecycle-contract pin and the `CanNotAttack` cursor case, and added the
+lifecycle cases (above).
+
+### Round 1 (`09d0d6bb`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 21.3 min): CHANGES REQUIRED
+
+| Finding | Disposition |
+| --- | --- |
+| F1 (blocking). The partner cursor offered a Horse strike (planned-strike admission) that the ranged dispatch then refused, because dispatch also required the approximate primary-range reading (distance tolerance, cached sight) | **Fixed, `ecd75400`.** A paired turn-based follow-through has one range authority, the planned Horse strike's own admission, for the cursor and the dispatch (`MountedDispatchPlanner.Plan`). Real time, an explicit mount order and the legacy unified turn keep the primary-range rule. Component cases and a connected case with the two readings disagreeing |
+| F2 (blocking). A rider that becomes nauseated after its dispatch and before its first shot ends the whole order; the Horse is not rechecked (nausea is not one of the named capability blocks) | **Not changed; owner decision.** This is the existing rule for which rider endings leave an order to the Horse (named block only, known issues Sprint 6 R18), and it is the same for melee orders on main. A rider already nauseated when clicked is not dispatched and the Horse attacks at once; in this narrower timing the next click dispatches the Horse. Widening the rule changes accepted melee behavior too |
+| F3 (blocking). A rider routine that delivered something and then ended for the rider (stunned after one shot; or a turn-based bow routine whose appended natural attack is out of reach) retires the order; the Horse does not follow | **Not changed; owner decision.** The same existing rule (zero delivery, PR-1 R1-F3) as melee orders on main. The next click dispatches the Horse |
+| F4 (should-fix). The cursor could offer the Horse's attack while the spent rider's command container is not empty; native drops that click | **Fixed, `ecd75400`.** No partner cursor while `rider.Commands` is not empty; harness case |
+| F5 (should-fix). With separate turns the rider's refusal now waited for a Horse recheck that cannot dispatch, and a turn end before the next drive could drop the message | **Fixed, `ecd75400`.** The deferred recheck requires a configuration where the Horse can follow (`MountMayFollow`: paired activation or the legacy unified turn); otherwise the refusal is answered at the rider's terminal, as on main. Component case |
+| F6 (should-fix, exists on main). Real time: when the dispatched Horse misses its stationary opportunity (the target left bite reach but stays in bow range), its terminal ends the player's continuing ranged order | **Not changed.** Real-time behavior is unchanged by this work and outside it. Recorded as a known-issue candidate for the owner |
+| F7 (should-fix, exists on main). Real time: after a weapon change on a retained bow order the drive reads the current weapon and can give the Horse an approach | **Not changed**, for the same reason; known-issue candidate |
+| F8 (should-fix). The harness required a zero Horse Move cooldown after a multi-attack; the facade charges no Move, the game charges a full attack's Move | **Fixed, `ecd75400`.** Stationarity is asserted by displacement, carrier and approach activity. The Horse's full-attack entitlement is native's; the mode default for the partner is existing code with its own test (`PanelSlotOwnership`). It needs the native observation |
+| F9 (should-fix). Native observer rows would reject the correct adjacent behavior | **Not changed here.** The rows are listed under the native blocker above. They cannot run on this machine, and an observer changed without its native run would be unverified code in the product |
+| F10 (note). The accepted-kind assertion read the ledger after retirement | **Fixed, `ecd75400`.** Read from the live order right after the click |
+
+Codex's coverage table marks behaviours 4, 7 and 15 partial (full-round entitlement, nausea timing, the unmounted actors'
+own native attacks): those are the facade's limits and are in the native list.
 
 ## Owner playtest
 

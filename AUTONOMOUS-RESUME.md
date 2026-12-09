@@ -3,7 +3,7 @@
 Read CURRENT.md's first section and docs/RANGED-MOUNT-FOLLOW-THROUGH.md. Worktree
 `C:\Dev\KingmakerMountedCombatLab\worktrees\ranged-mount-follow-through`, branch `codex/ranged-rider-mount-follow-through`,
 draft PR #82. The paired turn-based Horse follow-through now covers ranged rider orders (in reach only, no approach, no
-handoff). Windows Fast gate with `Test-MmrAttackOrdersFocused.ps1` passes on `34279783` (budget
+handoff). Windows Fast gate with `Test-MmrAttackOrdersFocused.ps1` passes on `ecd75400` (budget
 `ranged-mount-follow-through`; wrapper and logs in the lab's `decomposition/ranged-follow-through/`). Review is the direct
 read-only Codex review (`Invoke-CodexReview.ps1` there), after self-review; record each round in the handoff. Native
 gameplay is blocked: no KMC fixture on this machine; do not use other projects' saves. Before any native run on the
