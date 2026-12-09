@@ -24,6 +24,8 @@ combat modes, with its own actions and without approaching. Branch `codex/ranged
   and are owner decisions; F6 and F7 are real-time behaviors that exist on main; F9 is the native observer rows.
   Round 2 (`4ce8e804`): those fixes and claims confirmed; changes required for G1 (the F5 correction retired an
   interrupted separate-turns refusal silently), G2 (cursor cache and body size) and G3 (a test); fixed in `db3c7f8d`.
+  Round 3 (`889e48d5`): **ACCEPT**; H1 (the accepted 15-frame cursor reach cache and a sight blocker) is recorded, H2 is
+  a wording fix.
 - **Native: gameplay NOT RUN, blocked.** This machine has no KMC fixture qualification, baseline or Working save, so no
   save-backed combat scenario can run. Several existing native scenario rows still assert the old turn-based rule (no
   Horse attack after an adjacent bow shot); the handoff lists them for the next fixture-backed run.

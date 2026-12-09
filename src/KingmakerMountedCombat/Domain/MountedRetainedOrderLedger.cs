@@ -181,8 +181,9 @@ namespace KingmakerMountedCombat.Domain
                 !facts.PairCommandActive && !facts.RiderEligible && facts.MountEligible && facts.MountAddressable &&
                 (probed = true) && facts.MountInReach != null && facts.MountInReach();
             // Codex review R1-F1 (2026-12-09): a paired turn-based follow-through has one range authority, the planned horse strike's own
-            // admission (reach), which is also what the partner cursor shows. The approximate primary-range reading stays the rule for
-            // real time, an explicit mount order and the legacy unified turn; it must not refuse a strike the cursor offered.
+            // admission (reach), which is also what the partner cursor shows. The approximate primary-range reading stays the rule for a
+            // ranged order in real time and under the legacy unified turn (an explicit mount order keeps its own approach); it must not
+            // refuse a strike the cursor offered.
             var pairedFollowThrough = facts.TurnBased && !facts.ExplicitMountOrder && !facts.LegacyUnifiedTurn && facts.PairedActivation;
             var decision = UnifiedMountedStockAttackPolicy.DecideNext(facts.ExactPair, facts.TargetValid, facts.PairCommandActive, facts.TurnBased,
                 facts.RiderEligible, facts.MountEligible, facts.Ranged || facts.Stationary, pairedFollowThrough ? reach : facts.MountAlreadyInRange,

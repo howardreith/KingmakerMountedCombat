@@ -4,7 +4,7 @@ Owner mission, 2026-12-09: when a mounted ranged attacker attacks a target that 
 Horse attacks that target as well, in real-time and turn-based combat, with its own actions; it never approaches to do so.
 Draft PR #82, branch `codex/ranged-rider-mount-follow-through`, from main `dcee5748` (after release 0.2.17).
 
-Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `db3c7f8d` (the head after Codex round 2). Independent review: see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
+Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `db3c7f8d` (the head after Codex round 2). Independent review: Codex ACCEPT at `889e48d5` in round 3, see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
 
 ## Cause and scope
 
@@ -26,7 +26,8 @@ action is unavailable does not make an otherwise eligible mount unavailable.
   addressable paired activation and the planned natural strike's own range and sight admission
   (`FollowThroughStrikeAdmissibleNow`). That admission is the paired follow-through's one range authority, for the
   dispatch and the cursor alike; the approximate primary-range reading (`IsMountAlreadyInPrimaryRange`) remains the rule
-  for real time, an explicit mount order and the legacy unified turn.
+  for a ranged order in real time and under the legacy unified turn. An explicit mount order is unaffected and keeps
+  its own approach.
 - The mount's follow-through has no approach authority (`MountedDispatchPlanner.Plan`: `AllowApproach` is false). If the
   target is outside reach, or leaves reach before native start, nothing chases it.
 - The partner attack cursor uses the same actor eligibility for either rider weapon kind. It keeps native's pointer
@@ -219,6 +220,17 @@ same way for melee orders on main; the real-time paths are identical on both rev
 | G2 (should-fix; on main for melee riders). The cursor's cached reach ignored a body changing size in place for up to 14 frames | **Fixed, `db3c7f8d`.** Both corpulences are cache inputs (`PartnerCursorFacts`); component case |
 | G3 (should-fix, test). The Stop-in-windup case cancelled before the Horse's attack had started | **Fixed, `db3c7f8d`.** The case advances until the Horse's native attack has started and nothing is released, then cancels |
 | G4 (note). The implementation summary still described two range checks | **Fixed** in this document |
+
+### Round 3 (`889e48d5`, focused re-review, 14.1 min): ACCEPT
+
+G1 to G4 resolved. Two remarks with the acceptance:
+
+| Finding | Disposition |
+| --- | --- |
+| H1 (should-fix; on main for melee riders). The cursor's cached reach can stay for up to 14 frames after a blocker enters the Horse's sight line while both bodies stay still; the click rechecks and refuses | **Not changed.** The 15-frame reach cache is the accepted PR #75 design (the probe builds a native attack command), every other input is decided on each hover, and the click always rechecks. The cursor exists only during the pair's own turn-based activation, when no other unit moves. Recorded for the owner |
+| H2 (note). The summary said the primary-range reading governs an explicit mount order | **Fixed** in this document and in the planner's comment (comment only) |
+
+The accepted head is `889e48d5`. The head after it differs by that one comment line and by records.
 
 ## Owner playtest
 
