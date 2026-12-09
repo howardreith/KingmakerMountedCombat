@@ -4,7 +4,7 @@ A Unity Mod Manager (UMM) mod for Pathfinder: Kingmaker (engine build 2.1.7b) th
 companion: a Horse or Riding Dog added by the mod, or a supported stock Mammoth. Rider and mount keep their own actions,
 health and defenses. No other mod is required.
 
-Release notes: [0.2.17](docs/RELEASE-NOTES-0.2.17.md) (current), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+Release notes: [0.2.18](docs/RELEASE-NOTES-0.2.18.md) (current), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
 prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
 [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
 [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
@@ -19,9 +19,11 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
-- **Release:** 0.2.17 is the current release. A mounted archer without a Standard action no longer raises the "no
-  Standard action left" warning on every turn-based attack click ([notes](docs/RELEASE-NOTES-0.2.17.md)). Saves move
-  freely between 0.2.16 and 0.2.17.
+- **Release:** 0.2.18 is the current release. In turn-based combat the Horse now joins a mounted archer's attack on an
+  enemy already within its reach, with its own actions and without moving
+  ([notes](docs/RELEASE-NOTES-0.2.18.md)). Saves move freely among 0.2.16, 0.2.17 and 0.2.18.
+- **0.2.17:** a mounted archer without a Standard action no longer raises the "no Standard action left" warning on
+  every turn-based attack click ([notes](docs/RELEASE-NOTES-0.2.17.md)).
 - **0.2.16:** it adds the Mounted Shield feat and the Mounted Melee Repair: the Horse
   joins the pair's attacks (full routines in turn-based, follow-through across kills), turn-based attack approach,
   real-time engagement and facing, the rider's seat, the Horse's Bite animation and no automatic Trip on its bite (with a
