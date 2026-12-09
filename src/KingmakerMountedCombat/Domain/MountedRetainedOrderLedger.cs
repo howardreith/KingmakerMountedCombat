@@ -77,8 +77,8 @@ namespace KingmakerMountedCombat.Domain
     public struct MountedOrderTerminalFacts
     {
         public bool OwnedByOrder, OrderCurrent, RetainsIntent, EndedWithoutExecution;
-        public bool TurnBased, AutomaticOrder, MountActorOrder, MeleeOrder;
-        public bool RiderMeleeCommand, CapabilityIsCause, TargetInvalid;
+        public bool TurnBased, AutomaticOrder, MountActorOrder;
+        public bool RiderAttackCommand, CapabilityIsCause, TargetInvalid;
         // Delivery evidence of the ending wrapper: its own OnAction ran, an attack rule was raised, or attacks completed.
         // Native IsActed is NOT delivery: UnitCommand.ForceFinish sets it without calling OnAction (review R1-F3).
         public bool Delivered, AttackRuleObserved;
@@ -143,7 +143,7 @@ namespace KingmakerMountedCombat.Domain
     {
         public bool ExactPair, TargetValid, PairCommandActive, TurnBased, RiderEligible, MountEligible, Ranged, Stationary;
         public bool MountAlreadyInRange, ExplicitMountOrder, LegacyUnifiedTurn, PairedActivation, Automatic, MountAddressable;
-        public bool MeleeOrder, Superseded, PreferMount;
+        public bool Superseded, PreferMount;
         public System.Func<bool> MountInReach;
     }
 
@@ -172,16 +172,16 @@ namespace KingmakerMountedCombat.Domain
         {
             var probed = false;
             // The reach term matters only where MountJoinsIntent reads it (turn-based, rider's order) and only if DecideNext can pick
-            // the horse: no active pair command (DecideNext waits), a melee order, the rider not eligible (it would win), the horse
+            // the horse: no active pair command (DecideNext waits), the rider not eligible (it would win), the horse
             // eligible and addressable.
             var reach = !facts.TurnBased || facts.ExplicitMountOrder ||
-                !facts.PairCommandActive && facts.MeleeOrder && !facts.RiderEligible && facts.MountEligible && facts.MountAddressable &&
+                !facts.PairCommandActive && !facts.RiderEligible && facts.MountEligible && facts.MountAddressable &&
                 (probed = true) && facts.MountInReach != null && facts.MountInReach();
             var decision = UnifiedMountedStockAttackPolicy.DecideNext(facts.ExactPair, facts.TargetValid, facts.PairCommandActive, facts.TurnBased,
                 facts.RiderEligible, facts.MountEligible, facts.Ranged || facts.Stationary, facts.MountAlreadyInRange,
                 !facts.TurnBased || !facts.ExplicitMountOrder,
                 UnifiedMountedStockAttackPolicy.MountJoinsIntent(facts.TurnBased, facts.ExplicitMountOrder, facts.LegacyUnifiedTurn,
-                    facts.PairedActivation, facts.Automatic, facts.MountAddressable, facts.MeleeOrder, facts.Superseded, reach),
+                    facts.PairedActivation, facts.Automatic, facts.MountAddressable, facts.Superseded, reach),
                 facts.PairedActivation && facts.PreferMount);
             var horse = decision == MountedStockAttackDecision.DispatchMount;
             return new MountedDispatchPlan
@@ -370,9 +370,8 @@ namespace KingmakerMountedCombat.Domain
         {
             if (!facts.OwnedByOrder) return MountedOrderTerminalDisposition.NotOrdersCommand;
             if (facts.RetainsIntent) return MountedOrderTerminalDisposition.Keep;
-            if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderMeleeCommand && facts.CapabilityIsCause &&
-                !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent &&
-                facts.MeleeOrder)
+            if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
+                !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent)
                 return MountedOrderTerminalDisposition.RiderEndedForHorse;
             return facts.EndedWithoutExecution ? MountedOrderTerminalDisposition.RetireUnexecuted : MountedOrderTerminalDisposition.Retire;
         }
@@ -491,9 +490,6 @@ namespace KingmakerMountedCombat.Domain
             competingCount++;
             return kind;
         }
-
-        // Turn-based horse follow-through of this order: only a melee order, and only while no newer player work was accepted.
-        public bool FollowThroughAllowed(long generation) => IsCurrent(generation) && Melee && !Overridden;
 
         public bool Superseded(long generation) => IsCurrent(generation) && Overridden;
     }

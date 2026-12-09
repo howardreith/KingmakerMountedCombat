@@ -1,5 +1,16 @@
 # Phase 3D Mounted Ranged Combat Contract
 
+## 2026-12-09 paired-activation follow-through amendment (unreleased)
+
+The owner's nearby-Horse request extends ordinary explicit ranged orders to the
+same stationary mount follow-through as melee orders in paired turn-based combat.
+The mount still needs its own available action, addressable activation and native
+natural-strike range/sight admission; it never approaches just to join ranged
+fire. Accepted ranged identity and the exclusion from fallen-target handoff remain.
+See [the development handoff](../docs/RANGED-MOUNT-FOLLOW-THROUGH.md) for evidence
+and native checks. Historical Phase 3D/3E qualifications below are unchanged and
+do not qualify the new implementation.
+
 Phase 3E final disposition (2026-09-05): `DEFER — EVIDENCED` for unified TB ranged. The required turn-completion gate failed under K9 before TB Shortbow, Crossbow/reload, Sling, approach-to-range, LoS recovery, and no-forced-melee rows were opened. No ranged, ammunition, reload, LoS, weapon, movement, or AoO production seam changed during the final scheduler repair cycles. The fallback package defaults to accepted separate turns and retains Phase 3D dev.17 RT ranged behavior; it makes no unified-TB ranged claim.
 
 Phase 3E dev.11 checkpoint (2026-09-05): dev.10 stopped at the earlier native duplicate-turn boundary, before any Phase 3E TB ranged input. The dev.11 repair touches only exact redundant-mount initiative selection and no ranged, movement, LoS, ammunition, reload, weapon, or click-routing seam. TB ranged rows remain `TODO` until the same clean Horse run passes explicit mount scheduling, ordinary melee, and then reaches them in mission order.

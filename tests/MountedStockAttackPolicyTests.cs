@@ -28,7 +28,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("animated saddle follows absolute displacement without drift or mechanics writes", AnimatedSaddleFollows);
             runner.Run("animated saddle restores its lease and recalibrates for replacement views", AnimatedSaddleCleanup);
             runner.Run("MMR-03: one ordinary paired order carries to the horse on its own lawful activation", PairOrderHorseFollowThrough);
-            runner.Run("R1-F4/F6: follow-through uses dispatch admission and the accepted kind; newer work keeps the horse out", FollowThroughEligibility);
+            runner.Run("paired melee and ranged follow-through use each actor's dispatch admission; newer work keeps the horse out", FollowThroughEligibility);
+            runner.Run("a paired ranged order gives the in-reach horse its own attack without approach or additional entitlement", RangedPairedDispatch);
             runner.Run("MMR-01 (R5-F3/F4, R7-F2/F3): the Horse seat settles once on a freshly evaluated, rest-eligible, stable normalized pose; unevaluated or ineligible spans consume nothing; a confirmed reference is final", AnimatedSaddleSettledHorseSeat);
             runner.Run("MMR-06: saved-Horse repair runs once per loaded object, only on a settled world, and retries a failed pass", SavedHorseRepairLedger);
             runner.Run("R1-F13/R2-F4 (formatter only): the Horse strike line states handle and active-clip facts literally", HorseStrikeLines);
@@ -195,22 +196,21 @@ namespace KingmakerMountedCombat.Tests
 
         private static void PartnerAttackCursor()
         {
-            // turnBased, exactPair, pairedActivation, riderOnlySelected, pairWorkLive, riderMelee, riderMayAttack, mountAddressable, mountEligible, mountInReach
-            TestRunner.True(UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, true, true, true),
-                "A spent rider with a ready, addressable, in-reach horse kept the plain pointer.");
-            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, true, false, true),
+            // turnBased, exactPair, pairedActivation, riderOnlySelected, pairWorkLive, riderMayAttack, mountAddressable, mountEligible, mountInReach
+            TestRunner.True(UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, true, true, true),
+                "A spent rider with a ready, addressable, in-reach horse kept the plain pointer regardless of the rider's weapon.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, true, false, true),
                 "Both actors spent (the alpha.8 screenshot) showed an attack cursor.");
-            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, true, true, true, true),
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, true, true, true),
                 "A rider that may attack natively had its cursor overridden.");
-            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, true, true, false),
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, true, true, false),
                 "A horse out of reach (no approach authority) showed an attack cursor.");
-            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, true, true, false, true, true, true) &&
-                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, true, false, false, true, true) &&
-                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, false, false, true, false, true, true, true) &&
-                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, false, true, false, true, false, true, true, true) &&
-                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, false, true, true, true) &&
-                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(false, true, true, true, false, true, false, true, true, true),
-                "Live pair work, an unaddressed horse, another selection, separate turns, a ranged rider or real time changed the cursor.");
+            TestRunner.True(!UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, true, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, true, false, false, false, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, true, false, false, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, true, false, true, false, false, true, true, true) &&
+                !UnifiedMountedStockAttackPolicy.PartnerAttackCursor(false, true, true, true, false, false, true, true, true),
+                "Live pair work, an unaddressed horse, another selection, separate turns or real time changed the cursor.");
 
             // PR #75 review F5: a cached hover answer survives only unchanged eligibility inputs, within 15 frames.
             var target = new object(); var turn = new object();
@@ -598,7 +598,7 @@ namespace KingmakerMountedCombat.Tests
             MountedStockAttackDecision Next(bool riderEligible, bool mountEligible, bool melee = true, bool overridden = false, bool explicitMount = false) =>
                 UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, riderEligible, mountEligible, !melee, true,
                     riderIsLegalActor: !explicitMount,
-                    mountIsLegalActor: UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, explicitMount, false, true, false, true, melee, overridden));
+                    mountIsLegalActor: UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, explicitMount, false, true, false, true, overridden));
             var ready = Admitted(MountedCombatActionKind.RiderMelee, context => { });
             var endedRider = Admitted(MountedCombatActionKind.RiderMelee, context => context.ActionActorOwnsCurrentTurnOrRealTime = false);
             var prohibitedRider = Admitted(MountedCombatActionKind.RiderMelee, context => context.ActionActorCapabilityBlock = MountedActorCapabilityBlock.CanNotAttack);
@@ -610,16 +610,70 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedStockAttackDecision.DispatchMount, Next(prohibitedRider, horse), "A prohibited rider discarded the horse's attack.");
             TestRunner.Equal(MountedStockAttackDecision.DispatchRider, Next(ready, prohibitedHorse), "The reciprocal: the rider lost its attack.");
             TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, Next(prohibitedRider, prohibitedHorse), "A prohibited horse attacked.");
-            // R1-F4/R2-F1: the order's accepted kind (fixed at acceptance) scopes participation: a bow order never spends the horse,
-            // even if the rider changes to a melee weapon before the next decision; a melee order reaches the eligible horse once.
-            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, Next(false, horse, melee: false), "A retained bow order spent the horse.");
+            // The rider's weapon does not exclude a horse whose own native attack is admitted and already in reach.
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, Next(false, horse, melee: false), "A retained bow order discarded the in-reach horse's attack.");
             TestRunner.Equal(MountedStockAttackDecision.DispatchMount, Next(false, horse), "The melee order did not reach the eligible horse.");
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, Next(prohibitedRider, horse, melee: false), "A prohibited archer discarded the eligible horse's attack.");
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, Next(false, prohibitedHorse, melee: false), "An ineligible horse followed the archer.");
             // R1-F5: newer player work recorded for the order (whether still queued or already finished) keeps the horse out;
             // the pair's own command, reactions and coexisting Free/Swift actions do not override.
             TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, Next(false, horse, overridden: true), "A newer order was overridden.");
-            // How the controller derives "melee" and "overridden" (the retained-order ledger at acceptance and at native
-            // acceptance) is exercised in MountedAlpha2LifecycleTests.
-            TestRunner.True(UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, true, false, true, false, true, false, true), "An explicit mount order lost its meaning.");
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, Next(false, horse, melee: false, overridden: true), "A ranged order overrode newer work.");
+            // Accepted weapon kind remains recorded for target handoff; competing work is latched at native acceptance.
+            TestRunner.True(UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, true, false, true, false, true, true), "An explicit mount order lost its meaning.");
+        }
+
+        private static void RangedPairedDispatch()
+        {
+            var pair = new PairedActivation<object, object>(new object(), new object());
+            var turn = new object();
+            pair.Begin(turn);
+            pair.BeginActorPreparation(pair.Principal, turn); pair.FinishActorPreparation(pair.Principal);
+            pair.BeginActorPreparation(pair.Partner, turn); pair.FinishActorPreparation(pair.Partner);
+            var facts = new MountedDispatchFacts
+            {
+                ExactPair = true, TargetValid = true, TurnBased = true, RiderEligible = true, MountEligible = true,
+                Ranged = true, MountAlreadyInRange = true, PairedActivation = true,
+                MountAddressable = pair.CanAddress(pair.Partner, turn), MountInReach = () => true
+            };
+            TestRunner.Equal(MountedStockAttackDecision.DispatchRider, MountedDispatchPlanner.Plan(facts).Decision,
+                "A fresh bow order skipped the ready rider.");
+            facts.PairCommandActive = true;
+            TestRunner.Equal(MountedStockAttackDecision.Wait, MountedDispatchPlanner.Plan(facts).Decision,
+                "The horse overlapped the rider's native routine.");
+            facts.PairCommandActive = false;
+            facts.RiderEligible = false;
+            var horse = MountedDispatchPlanner.Plan(facts);
+            TestRunner.True(horse.Decision == MountedStockAttackDecision.DispatchMount && horse.HorseAction && !horse.AllowApproach,
+                "The finished bow routine did not leave the horse one stationary attack.");
+            facts.MountEligible = false;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "The spent horse was dispatched again.");
+            facts.MountEligible = true;
+            facts.MountInReach = () => false;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "Approximate proximity overrode the horse's planned strike admission.");
+            facts.MountInReach = () => true;
+            facts.MountAlreadyInRange = false;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "The archer's order pulled an out-of-range horse into melee.");
+            facts.MountAlreadyInRange = true;
+            facts.Automatic = true;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "An automatic turn-based ranged order spent the horse's action.");
+            facts.Automatic = false;
+            facts.PairedActivation = false;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "A separate-turn rider order spent the horse's action.");
+            facts.PairedActivation = true;
+            facts.Superseded = true;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "A superseded bow order dispatched the horse.");
+            facts.Superseded = false;
+            pair.EndActor(pair.Partner);
+            facts.MountAddressable = pair.CanAddress(pair.Partner, turn);
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
+                "An ended horse was reactivated by the bow order.");
         }
 
         private sealed class LoadedUnit { public LoadedUnit(string id) { Id = id; } public string Id { get; } public int Stale = 1; }

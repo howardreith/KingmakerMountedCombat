@@ -26,6 +26,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("R4-F8: a sustained order releases finished command identities and keeps the live carrier", LedgerReleasesFinished);
             runner.Run("PR-1 R1-F1: turn-based follow-through is offered only while the horse's strike is in its current reach; explicit mount orders keep their approach", FollowThroughNeedsReach);
             runner.Run("PR-1 R1-F3: an actor-specific rider end is remembered for its generation only; the rider is not redispatched", RiderEndedLedger);
+            runner.Run("a ranged rider's evidenced capability refusal preserves the horse's lawful follow-through only before delivery", RiderAttackTerminalFollowThrough);
             runner.Run("PR-1 R1-F10: native's last-target +1 does not outrank a nearer in-reach enemy on fresh acquisition; manual target, live order and ranged controls", FreshAcquisitionTieBreak);
             runner.Run("R1-F8: any mount Hold restricts automatic movement except an own-carrier write with positive provenance", MountHoldProvenance);
             runner.Run("R3-F1: rider or horse striker moves before readiness, queued orders move after promotion; native keeps the start", PreStartApproach);
@@ -45,7 +46,7 @@ namespace KingmakerMountedCombat.Tests
             before.Begin(51, false, true);             // the explicit rider click is accepted
             TestRunner.Equal(MountedAcceptedWorkClass.Competing, before.ObserveAccepted(queuedEarlier, standard, MountedAcceptedWorkRoute.Promotion, "mount:promoted"),
                 "The promoted command was misclassified.");
-            TestRunner.True(!before.Superseded(51) && before.FollowThroughAllowed(51), "Promotion of older queued work superseded the newer click.");
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(before, 51, false, true), "Promotion of older queued work superseded the newer click.");
             var after = new MountedRetainedOrderLedger();
             after.Begin(52, false, true);
             var insertedLater = new object();
@@ -297,10 +298,10 @@ namespace KingmakerMountedCombat.Tests
         private static readonly MountedAcceptedWorkFacts PlayerMove = new MountedAcceptedWorkFacts { PlayerOrder = true, NeedsApproach = true };
 
         private static MountedStockAttackDecision FollowThrough(MountedRetainedOrderLedger order, long generation, bool riderReady, bool horseReady) =>
-            UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, riderReady, horseReady, false, true,
+            UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, riderReady && !order.RiderEnded(generation), horseReady, !order.Melee, true,
                 riderIsLegalActor: true,
-                mountIsLegalActor: UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, false, false, true, false, true,
-                    order.IsCurrent(generation) && order.Melee, order.Superseded(generation)));
+                mountIsLegalActor: order.IsCurrent(generation) && UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, false, false, true,
+                    order.Automatic, true, order.Superseded(generation)));
 
         private static void OwnMovesKeepFollowThrough()
         {
@@ -317,7 +318,8 @@ namespace KingmakerMountedCombat.Tests
             order.RecordOwnIssued(7, repathMove);
             TestRunner.Equal(MountedAcceptedWorkClass.RetainedOwn, order.ObserveAccepted(repathMove, PlayerMove, MountedAcceptedWorkRoute.Slot, "repath"),
                 "The repath replacement was classified as newer work.");
-            TestRunner.True(order.FollowThroughAllowed(7) && order.OwnCommandCount == 3, "Own movement suppressed follow-through.");
+            TestRunner.True(FollowThrough(order, 7, false, true) == MountedStockAttackDecision.DispatchMount && order.OwnCommandCount == 3,
+                "Own movement suppressed follow-through.");
             // Rider approached and struck (rider spent): exactly one eligible horse dispatch follows.
             TestRunner.Equal(MountedStockAttackDecision.DispatchRider, FollowThrough(order, 7, true, true), "The rider did not strike first.");
             TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(order, 7, false, true), "The horse did not follow the approached rider.");
@@ -348,13 +350,13 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, FollowThrough(completed, 3, false, true), "Finished newer work was forgotten.");
             // A refused submission never reaches an acceptance seam: nothing is recorded.
             var refused = Fresh();
-            TestRunner.True(refused.FollowThroughAllowed(3), "A refused submission was recorded.");
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(refused, 3, false, true), "A refused submission was recorded.");
             // Coexisting Free/Swift (in reach or started) does not override; one that must move its actor does.
             var free = Fresh();
             TestRunner.Equal(MountedAcceptedWorkClass.CoexistingFreeOrSwift,
                 free.ObserveAccepted(new object(), new MountedAcceptedWorkFacts { PlayerOrder = true, FreeOrSwift = true }, MountedAcceptedWorkRoute.Slot, "swift"),
                 "A coexisting Swift action overrode the order.");
-            TestRunner.True(free.FollowThroughAllowed(3), "A coexisting Free/Swift action suppressed follow-through.");
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(free, 3, false, true), "A coexisting Free/Swift action suppressed follow-through.");
             TestRunner.Equal(MountedAcceptedWorkClass.Competing,
                 free.ObserveAccepted(new object(), new MountedAcceptedWorkFacts { PlayerOrder = true, FreeOrSwift = true, NeedsApproach = true }, MountedAcceptedWorkRoute.Slot, "swift-approach"),
                 "A Free/Swift action that must move its actor was ignored.");
@@ -363,7 +365,8 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedAcceptedWorkClass.Reaction, own.ObserveAccepted(new object(), new MountedAcceptedWorkFacts { Reaction = true, PlayerOrder = true }, MountedAcceptedWorkRoute.Slot, "aoo"), "A reaction overrode.");
             TestRunner.Equal(MountedAcceptedWorkClass.PairCommand, own.ObserveAccepted(new object(), new MountedAcceptedWorkFacts { PairCommand = true, PlayerOrder = true }, MountedAcceptedWorkRoute.Queue, "pair"), "A pair command overrode.");
             TestRunner.Equal(MountedAcceptedWorkClass.NotPlayerWork, own.ObserveAccepted(new object(), new MountedAcceptedWorkFacts { AiOrigin = true, PlayerOrder = true }, MountedAcceptedWorkRoute.Slot, "ai"), "Brain work overrode.");
-            TestRunner.True(own.FollowThroughAllowed(3) && own.CompetingCount == 0, "Non-competing work latched.");
+            TestRunner.True(FollowThrough(own, 3, false, true) == MountedStockAttackDecision.DispatchMount && own.CompetingCount == 0,
+                "Non-competing work latched.");
             // The same command observed by both seams (Run's queue-instead path reaches AddToQueueInternal inside Run) latches once.
             var twice = Fresh(); var same = new object();
             twice.ObserveAccepted(same, cast, MountedAcceptedWorkRoute.Queue, "a"); twice.ObserveAccepted(same, cast, MountedAcceptedWorkRoute.Queue, "a");
@@ -371,7 +374,8 @@ namespace KingmakerMountedCombat.Tests
             // A cleared order (the intent ended) records nothing.
             var cleared = Fresh(); cleared.Clear();
             cleared.ObserveAccepted(new object(), cast, MountedAcceptedWorkRoute.Slot, "late");
-            TestRunner.True(!cleared.Superseded(3) && !cleared.FollowThroughAllowed(3), "A cleared order recorded work or allowed follow-through.");
+            TestRunner.True(!cleared.Superseded(3) && FollowThrough(cleared, 3, false, true) == MountedStockAttackDecision.CompleteTurnBasedIntent,
+                "A cleared order recorded work or allowed follow-through.");
         }
 
         private static void AttackKindAtAcceptance()
@@ -383,13 +387,23 @@ namespace KingmakerMountedCombat.Tests
             var riderWeaponNowMelee = true;
             var meleeOrder = bow.IsCurrent(11) ? bow.Melee : riderWeaponNowMelee;
             TestRunner.True(!meleeOrder, "A deferred drive re-derived the kind from the current weapon.");
-            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, FollowThrough(bow, 11, false, true), "A retained bow order spent the horse's Standard.");
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(bow, 11, false, true), "A retained bow order discarded the in-reach horse's attack.");
+            TestRunner.True(!MountedOrderHandoffPolicy.MayCarry(true, true, meleeOrder, !riderWeaponNowMelee, false, true, true),
+                "Switching away from the bow gave the retained ranged order a fallen-target handoff.");
             var melee = new MountedRetainedOrderLedger();
             melee.Begin(12, false, true);
             TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(melee, 12, false, true), "The accepted melee order did not reach the horse.");
-            // Promotion of an automatic order by the player's click keeps its kind.
-            var auto = new MountedRetainedOrderLedger(); auto.Begin(13, true, true); auto.PromoteToPlayer();
-            TestRunner.True(!auto.Automatic && auto.Melee, "Promotion changed the accepted kind or origin.");
+            // Promotion by the player's click changes the order's provenance without rewriting its accepted weapon kind.
+            foreach (var acceptedMelee in new[] { false, true })
+            {
+                var auto = new MountedRetainedOrderLedger(); auto.Begin(13, true, acceptedMelee);
+                TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, FollowThrough(auto, 13, false, true),
+                    "An automatic turn-based order spent the horse.");
+                auto.PromoteToPlayer();
+                TestRunner.True(!auto.Automatic && auto.Melee == acceptedMelee, "Promotion changed the accepted kind or origin.");
+                TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(auto, 13, false, true),
+                    "The promoted player order discarded the ready, in-reach horse.");
+            }
         }
 
         private static void RealTimeMountSlotSuccessor()
@@ -435,14 +449,17 @@ namespace KingmakerMountedCombat.Tests
         // cannot move. The production selection (MountJoinsIntent feeding DecideNext) offers no horse dispatch; in reach it does.
         private static void FollowThroughNeedsReach()
         {
-            Func<bool, bool> joins = inReach => UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, false, false, true, false, true, true, false, inReach);
+            Func<bool, bool> joins = inReach => UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, false, false, true, false, true, false, inReach);
             TestRunner.True(!joins(false) && joins(true), "Follow-through ignored the horse's reach.");
-            TestRunner.True(UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, true, false, true, false, true, true, false, false),
+            TestRunner.True(UnifiedMountedStockAttackPolicy.MountJoinsIntent(true, true, false, true, false, true, false, false),
                 "An explicit mount order lost its own approach.");
-            var outside = UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, false, true, false, false, true, joins(false), false);
-            var inside = UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, false, true, false, true, true, joins(true), false);
-            TestRunner.True(outside != MountedStockAttackDecision.DispatchMount && inside == MountedStockAttackDecision.DispatchMount,
-                "Horse dispatch outside reach: " + outside + "; in reach: " + inside);
+            foreach (var ranged in new[] { false, true })
+            {
+                var outside = UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, false, true, ranged, false, true, joins(false), false);
+                var inside = UnifiedMountedStockAttackPolicy.DecideNext(true, true, false, true, false, true, ranged, true, true, joins(true), false);
+                TestRunner.True(outside != MountedStockAttackDecision.DispatchMount && inside == MountedStockAttackDecision.DispatchMount,
+                    "Horse dispatch for a " + (ranged ? "ranged" : "melee") + " order outside reach: " + outside + "; in reach: " + inside);
+            }
         }
 
         // PR-1 review R1-F3: the rider-ended mark belongs to one generation.
@@ -454,9 +471,52 @@ namespace KingmakerMountedCombat.Tests
             ledger.MarkRiderEnded(3);
             TestRunner.True(!ledger.RiderEnded(4) && !ledger.RiderEnded(3), "A stale generation marked the order.");
             ledger.MarkRiderEnded(4);
-            TestRunner.True(ledger.RiderEnded(4) && ledger.FollowThroughAllowed(4), "The rider end was not kept, or it ended the horse's follow-through.");
+            TestRunner.True(ledger.RiderEnded(4) && FollowThrough(ledger, 4, true, true) == MountedStockAttackDecision.DispatchMount,
+                "The rider end was not kept, or it ended the horse's follow-through.");
             ledger.Begin(5, false, true);
             TestRunner.True(!ledger.RiderEnded(5), "A new order inherited the rider end.");
+        }
+
+        private static void RiderAttackTerminalFollowThrough()
+        {
+            var refusedRider = new MountedOrderTerminalFacts
+            {
+                OwnedByOrder = true, OrderCurrent = true, EndedWithoutExecution = true, TurnBased = true,
+                RiderAttackCommand = true, CapabilityIsCause = true
+            };
+            TestRunner.Equal(MountedOrderTerminalDisposition.RiderEndedForHorse, MountedRetainedOrderLedger.DecideTerminal(refusedRider),
+                "An ordinary ranged rider's evidenced capability refusal retired the horse's opportunity.");
+            var order = new MountedRetainedOrderLedger();
+            order.Begin(6, false, false);
+            order.MarkRiderEnded(6);
+            TestRunner.Equal(MountedStockAttackDecision.DispatchMount, FollowThrough(order, 6, true, true),
+                "A recovered rider was redispatched instead of the ready horse after its own refusal.");
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, FollowThrough(order, 6, true, false),
+                "A refusal created an attack for the spent horse or repeated the rider.");
+            order.ObserveAccepted(new object(), PlayerMove, MountedAcceptedWorkRoute.Slot, "newer player move");
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, FollowThrough(order, 6, true, true),
+                "The retained refusal overrode newer player work.");
+
+            var changed = refusedRider;
+            changed.EndedWithoutExecution = false; changed.RetainsIntent = true;
+            changed.Delivered = true; changed.AttackRuleObserved = true; changed.CompletedAttacks = 1;
+            TestRunner.Equal(MountedOrderTerminalDisposition.Keep, MountedRetainedOrderLedger.DecideTerminal(changed),
+                "A completed ranged attack became an unexecuted rider refusal instead of retaining its order normally.");
+            // A target-wide failure or a different actor/origin must not borrow the rider-only refusal transition.
+            changed = refusedRider; changed.TargetInvalid = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An invalid target kept the horse's order.");
+            changed = refusedRider; changed.CapabilityIsCause = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An unexplained failure became a rider-specific refusal.");
+            changed = refusedRider; changed.OrderCurrent = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An old generation kept a horse opportunity.");
+            changed = refusedRider; changed.AutomaticOrder = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An automatic order became a paired player follow-through.");
+            changed = refusedRider; changed.MountActorOrder = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "An explicit mount order became a rider refusal.");
+            changed = refusedRider; changed.RiderAttackCommand = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "A non-rider command became a rider refusal.");
+            changed = refusedRider; changed.TurnBased = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The turn-based refusal rule changed a real-time terminal.");
         }
 
         // PR-1 review R1-F10: the production selection seam (NativeAttackTieBreak.Choose) with native's weights.

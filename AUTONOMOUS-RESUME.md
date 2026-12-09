@@ -1,3 +1,14 @@
+# Ranged rider mount follow-through (2026-12-09)
+
+Read CURRENT.md's first section and docs/RANGED-MOUNT-FOLLOW-THROUGH.md. Branch
+`codex/ranged-rider-mount-follow-through` extends the explicit paired attack's
+stationary Horse follow-through to ranged riders. Keep the native actor/reach
+checks, no-chase rule and accepted ranged identity. Selected components pass 92/0;
+the new ranged cases pass 22/0; the complete offline attack-path harness retains
+the baseline's three movement-case failures with no additional failures. Read the
+handoff for exact scope and limits. Native NOT RUN; the native build/input/gameplay
+checks remain. This is a review checkpoint, not a release or install.
+
 # Release 0.2.17 (2026-12-08, owner authorization)
 
 Read CURRENT.md's first section. PR #79 (quiet no-Standard warning for turn-based mounted ranged attacks) merged as

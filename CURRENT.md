@@ -1,3 +1,19 @@
+# Ranged rider mount follow-through (2026-12-09, development checkpoint)
+
+Owner request: an eligible Horse in melee reach should join a mounted ranged
+attacker's ordinary attack. Branch `codex/ranged-rider-mount-follow-through` from
+main `dcee5748` removes the paired turn-based melee-only restriction, keeps the
+Horse's own action and native strike admission, and grants no approach authority.
+Cursor and zero-delivery rider-capability handling follow the same rule. Accepted
+ranged orders remain excluded from fallen-target handoff.
+
+See [the handoff](docs/RANGED-MOUNT-FOLLOW-THROUGH.md) for scope, validation and the
+remaining native checks. Selected components PASS 92/0; new ranged cases PASS 22/0
+(the same cases fail 10/22 on baseline). Complete offline attack-path harness:
+1,083/3, with the same three byte-identical movement-case failures as baseline's
+1,061/3. Independent code review: no blockers. Native NOT RUN; no production
+build/package, merge, release or installation. Current release remains 0.2.17.
+
 # RELEASE 0.2.17 (2026-12-08, OWNER AUTHORIZATION)
 
 Start here. After PR #79 (below) merged as `045cdb22`, the owner asked for another release ("cut another release").

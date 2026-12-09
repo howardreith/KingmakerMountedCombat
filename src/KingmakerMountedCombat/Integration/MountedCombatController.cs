@@ -3792,8 +3792,7 @@ namespace KingmakerMountedCombat.Integration
             var stationary = automaticOrigin && AutomaticMovementForbidden(rider);
             // MMR-03 (reviews R1-F4/F5/F6, R2-F1, R3-F3). Turn-based: each actor is offered only when the dispatcher's own
             // admission allows it, so an individually ended or prohibited rider leaves the eligible horse its attack and vice
-            // versa. The horse joins a rider's ordinary order only for the attack kind the order was ACCEPTED with
-            // (MountedRetainedOrderLedger, fixed at Begin) and only while no newer player work was accepted into either actor's
+            // versa. The horse joins an ordinary melee or ranged order only while no newer player work was accepted into either actor's
             // container for this order; the order's own wrapper and exact delegated moves (repaths included) never count.
             MountedCombatActionKind earlyAction;
             bool dispatchBeforeReadiness;
@@ -3920,7 +3919,6 @@ namespace KingmakerMountedCombat.Integration
             dispatchBeforeReadiness = false;
             if (!HasStockAttackIntent || target == null) return new MountedDispatchPlan { Decision = MountedStockAttackDecision.Wait };
             var orderGeneration = stockIntent.Generation;
-            var meleeOrder = retainedOrder.IsCurrent(orderGeneration) ? retainedOrder.Melee : !ranged;
             var dispatchTurn = turnBased ? Game.Instance?.TurnBasedCombatController?.CurrentTurn : null;
             var riderEligible = turnBased
                 ? !retainedOrder.RiderEnded(orderGeneration) &&
@@ -3988,7 +3986,6 @@ namespace KingmakerMountedCombat.Integration
                 PairedActivation = settings.EnablePairedActivation,
                 Automatic = stockIntent.Automatic,
                 MountAddressable = turnBased && mount != null && unifiedTurn.CanAddressActor(mount, dispatchTurn),
-                MeleeOrder = meleeOrder,
                 Superseded = retainedOrder.Superseded(orderGeneration),
                 PreferMount = stockIntent.PreferMount,
                 MountInReach = () => FollowThroughStrikeAdmissibleNow(target)
@@ -4926,7 +4923,7 @@ namespace KingmakerMountedCombat.Integration
                     partnerCursorFrame = Time.frameCount;
                 }
                 return UnifiedMountedStockAttackPolicy.PartnerAttackCursor(true, relationship.State == RelationshipState.Mounted,
-                    settings.EnablePairedActivation, true, facts.PairWorkLive, riderAction == MountedCombatActionKind.RiderMelee,
+                    settings.EnablePairedActivation, true, facts.PairWorkLive,
                     riderMayAttack, facts.MountAddressable, mountEligible, partnerCursorReach);
             }
             catch (Exception exception)
@@ -5059,8 +5056,7 @@ namespace KingmakerMountedCombat.Integration
                 TurnBased = CombatController.IsInTurnBasedCombat(),
                 AutomaticOrder = stockIntent.Automatic,
                 MountActorOrder = stockIntent.MountActor,
-                MeleeOrder = retainedOrder.Melee,
-                RiderMeleeCommand = command.Action == MountedCombatActionKind.RiderMelee,
+                RiderAttackCommand = command.Action == MountedCombatActionKind.RiderMelee || command.Action == MountedCombatActionKind.RiderRanged,
                 CapabilityIsCause = capabilityIsCause,
                 TargetInvalid = cause == MountedAttackEndCause.TargetInvalid,
                 Delivered = command.StrikeReleased,
