@@ -1824,6 +1824,7 @@ namespace Harness
         internal sealed class HarnessAvailability { public bool IsAllowed; public string Feedback; }
         private readonly HarnessGuard overlayWorldInputGuard = new HarnessGuard();
         private readonly HarnessSettings settings = new HarnessSettings();
+        internal HarnessSettings SettingsForHarness => settings;
         internal readonly HarnessUnifiedTurn unifiedTurn = new HarnessUnifiedTurn();
         private HarnessChargeOwner chargeOwner;
         // ---- round 7: the production drive's and proposal's controller state, counters and native-facing stubs ----
@@ -2991,7 +2992,7 @@ namespace Harness
             {
                 ExactPair = true, TargetValid = true, PairCommandActive = pairCommandActive, TurnBased = turnBased,
                 RiderEligible = riderStandard && !controller.Ledger.RiderEnded(controller.Generation), MountEligible = mountEligible,
-                Ranged = !melee, MountAlreadyInRange = true, PairedActivation = true, MountAddressable = mountAddressable, MeleeOrder = melee,
+                Ranged = !melee, MountAlreadyInRange = true, PairedActivation = true, MountAddressable = mountAddressable,
                 Superseded = controller.Ledger.Superseded(controller.Generation), MountInReach = () => controller.HorseFollowThroughAdmissible(world.Target)
             });
             if (plan.Decision == MountedStockAttackDecision.CompleteTurnBasedIntent) controller.FinishTurnBased("no standard action left");
@@ -3129,7 +3130,8 @@ namespace Harness
             world.Rider.FirstWeapon.Blueprint.IsRanged = true;
             world.Rider.WeaponRange = 10f;
             world.Rider.HasStandard = false;
-            // The horse still has its Standard and is close enough to bite. Each click orders the rider to shoot.
+            world.Horse.HasStandard = false;
+            // Both actors are spent. A ready horse in reach now follows a ranged order (RangedPairFollowThrough below).
             for (var click = 1; click <= 3; click++)
             {
                 var outcome = ClickTick(pair, world.Target, nativeIgnored: false);
@@ -3139,8 +3141,293 @@ namespace Harness
                     "mounted archer click " + click + ": the native attack request retires with a trace for the rider");
             }
             Check(pair.Combat.Warnings.Count == 0 && pair.Combat.SuppressedExhaustionNoticeCount == 3 &&
-                Dispatches(pair.Combat) == 0 && UnitAttack.StandardSpends == 0 && world.Horse.HasStandard && !world.Rider.HasStandard,
-                "three clicks with the mounted archer's Standard unavailable: no banner, combat-log warning, attack dispatch or resource change");
+                Dispatches(pair.Combat) == 0 && UnitAttack.StandardSpends == 0 && !world.Horse.HasStandard && !world.Rider.HasStandard,
+                "three clicks with both mounted actors' Standards unavailable: no banner, combat-log warning, attack dispatch or resource change");
+        }
+
+        // Owner request 2026-12-09: the ordinary bow click uses the production route, dispatch, paired preparation and command
+        // lifecycle in both initiative arrangements. The engine facade owns attack delivery/spending; this is offline evidence.
+        private static void RangedPairFollowThrough()
+        {
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var attacks in new[] { 1, 3 })
+            foreach (var inReach in new[] { false, true })
+            {
+                var world = NewWorld(new Vector3(), new Vector3(inReach ? 1.5f : 7f, 0f, 0f), null, true);
+                var pair = Connect(world, mountFirst);
+                pair.Combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+                world.Rider.FirstWeapon.Blueprint.IsRanged = true;
+                world.Rider.WeaponRange = 10f;
+                world.Rider.AttackCount = attacks;
+                var click = ClickTick(pair, world.Target, nativeIgnored: false);
+                // Codex review R1-F10: the accepted kind is read from the live order (retirement resets the ledger).
+                var acceptedRanged = pair.Combat.HasStockAttackIntent && pair.Combat.Ledger.IsCurrent(pair.Combat.Generation) && !pair.Combat.Ledger.Melee;
+                Frame(pair);
+                ClickTick(pair, world.Target, nativeIgnored: false); // same-target input while the accepted routine is live
+                for (var frame = 0; frame < 20; frame++) Frame(pair);
+                var expectedHorse = inReach ? world.Horse.AttackCount : 0;
+                var label = "ranged follow-through " + pair.Arrangement + ", rider attacks=" + attacks + ", horse in reach=" + inReach;
+                Check(!click.RunPassedToNative && UnitAttack.Acts(world.Rider) == attacks && UnitAttack.Acts(world.Horse) == expectedHorse &&
+                    pair.Combat.StockAttackRiderDispatchCount == 1 && pair.Combat.StockAttackMountDispatchCount == (inReach ? 1 : 0) &&
+                    UnitAttack.StandardSpends == (inReach ? 2 : 1) && !world.Rider.HasStandard && world.Horse.HasStandard == !inReach,
+                    label + ": one routine per eligible actor, each spends only its own Standard");
+                Check(world.Horse.Position.Equals(new Vector3()) && world.Rider.Position.Equals(new Vector3()) &&
+                    world.NativeApproachSteps == 0 && pair.CarrierTicks == 0 && world.Horse.Commands.GetCommand(UnitCommand.CommandType.Move) == null &&
+                    !pair.Combat.HasStockAttackIntent && acceptedRanged && pair.Combat.Warnings.Count == 0 &&
+                    ReferenceEquals(Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn, pair.Context),
+                    label + ": no displacement, carrier or approach step, no extra turn or warning; the live order was accepted as ranged");
+            }
+
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var riderState in new[] { "spent before click", "capability failure before delivery" })
+            {
+                var world = NewWorld(new Vector3(), new Vector3(1.5f, 0f, 0f), null, true);
+                var pair = Connect(world, mountFirst);
+                pair.Combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+                world.Rider.FirstWeapon.Blueprint.IsRanged = true;
+                world.Rider.WeaponRange = 10f;
+                if (riderState == "spent before click") world.Rider.HasStandard = false;
+                var cursor = pair.Combat.PartnerAttackCursorAvailable(world.Target);
+                var click = ClickTick(pair, world.Target, nativeIgnored: false);
+                if (riderState == "capability failure before delivery")
+                {
+                    world.Rider.Descriptor.State.CanAct = false;
+                    var observation = KingmakerMountedCombat.Integration.NativeCommandTerminalBranches.CaptureCanAct(false);
+                    KingmakerMountedCombat.Integration.NativeCommandTerminalBranches.TurnBasedForceFinish(click.Order, UnitCommand.ResultType.Success, observation);
+                    world.Rider.Descriptor.State.CanAct = true; // the ended attempt must not be redispatched after recovery
+                }
+                for (var frame = 0; frame < 20; frame++) Frame(pair);
+                Check(UnitAttack.Acts(world.Rider) == 0 && UnitAttack.Acts(world.Horse) == world.Horse.AttackCount &&
+                    pair.Combat.StockAttackMountDispatchCount == 1 && pair.Combat.StockAttackRiderDispatchCount == (riderState == "spent before click" ? 0 : 1) &&
+                    UnitAttack.StandardSpends == 1 && world.Rider.HasStandard == (riderState != "spent before click") && !world.Horse.HasStandard &&
+                    pair.Combat.Warnings.Count == 0 && world.Horse.Position.Equals(new Vector3()) &&
+                    (riderState != "spent before click" || cursor),
+                    "ranged follow-through " + pair.Arrangement + ", " + riderState + ": horse attacks once without charging or retrying the rider; cursor matches admission");
+            }
+
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var world = NewWorld(new Vector3(), new Vector3(1.5f, 0f, 0f), null, true);
+                var pair = Connect(world, mountFirst);
+                pair.Combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+                world.Rider.FirstWeapon.Blueprint.IsRanged = true;
+                world.Rider.WeaponRange = 10f;
+                world.Rider.HasStandard = false;
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                world.Target.Position = new Vector3(7f, 0f, 0f); // leaves melee after dispatch, before the horse's native start
+                for (var frame = 0; frame < 12; frame++) Frame(pair);
+                Check(pair.Combat.StockAttackMountDispatchCount == 1 && UnitAttack.Acts(world.Horse) == 0 && UnitAttack.StandardSpends == 0 &&
+                    world.Horse.HasStandard && world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0 && pair.CarrierTicks == 0,
+                    "ranged follow-through " + pair.Arrangement + ": target leaving reach before start causes no horse attack, spending or chase");
+            }
+        }
+
+        private static Connected RangedArcher(bool mountFirst, Vector3 target)
+        {
+            var world = NewWorld(new Vector3(), target, null, true);
+            var pair = Connect(world, mountFirst);
+            pair.Combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+            world.Rider.FirstWeapon.Blueprint.IsRanged = true;
+            world.Rider.WeaponRange = 10f;
+            return pair;
+        }
+
+        // The same connected bow click for the horse's own limits and the order's lifecycle: a spent or disabled horse, each actor's own
+        // routine length, a target that falls to the rider's shot, repeated input, and Stop, newer work or a dismount while the horse's
+        // follow-through is still pending or winding up.
+        private static void RangedPairFollowThroughLifecycle()
+        {
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var horseState in new[] { "Standard spent before the click", "unable to attack before the click", "unable to attack during the rider's routine" })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                if (horseState.StartsWith("Standard")) world.Horse.HasStandard = false;
+                if (horseState.EndsWith("before the click") && !horseState.StartsWith("Standard")) world.Horse.Descriptor.State.CanNotAttack = true;
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                if (horseState.EndsWith("routine")) world.Horse.Descriptor.State.CanNotAttack = true;
+                for (var frame = 0; frame < 20; frame++) Frame(pair);
+                Check(UnitAttack.Acts(world.Rider) == world.Rider.AttackCount && UnitAttack.Acts(world.Horse) == 0 &&
+                    pair.Combat.StockAttackRiderDispatchCount == 1 && pair.Combat.StockAttackMountDispatchCount == 0 && UnitAttack.StandardSpends == 1 &&
+                    world.Horse.HasStandard == !horseState.StartsWith("Standard") && !pair.Combat.HasStockAttackIntent && pair.Combat.Warnings.Count == 0 &&
+                    world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0,
+                    "ranged follow-through " + pair.Arrangement + ", horse " + horseState + ": the rider's routine is unaffected; the horse neither attacks nor spends; no warning");
+            }
+
+            // Codex review R1-F1: the approximate primary-range reading (distance tolerance, cached sight) says "out of range" while the
+            // planned horse strike is admitted. The hover and the click agree: the cursor offers the attack and the horse delivers it.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var riderReady in new[] { false, true })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                pair.Combat.MountInPrimaryRange = false;
+                if (!riderReady) world.Rider.HasStandard = false;
+                var cursor = pair.Combat.PartnerAttackCursorAvailable(world.Target);
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                for (var frame = 0; frame < 20; frame++) Frame(pair);
+                Check(cursor == !riderReady && UnitAttack.Acts(world.Horse) == world.Horse.AttackCount && pair.Combat.StockAttackMountDispatchCount == 1 &&
+                    UnitAttack.Acts(world.Rider) == (riderReady ? world.Rider.AttackCount : 0) && UnitAttack.StandardSpends == (riderReady ? 2 : 1) &&
+                    world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0 && pair.CarrierTicks == 0 && pair.Combat.Warnings.Count == 0,
+                    "ranged follow-through " + pair.Arrangement + ", rider " + (riderReady ? "ready" : "spent") + ", primary-range reading false with the planned strike admitted: partner cursor " +
+                    cursor + ", horse acts " + UnitAttack.Acts(world.Horse) + " (the cursor's answer and the dispatch are the same admission; no approach)");
+            }
+
+            // Each actor plays its own planned routine once: the horse's attack count never follows the rider's.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var counts in new[] { new[] { 1, 3 }, new[] { 3, 1 } })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                world.Rider.AttackCount = counts[0]; world.Horse.AttackCount = counts[1];
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                for (var frame = 0; frame < 24; frame++) Frame(pair);
+                Check(UnitAttack.Acts(world.Rider) == counts[0] && UnitAttack.Acts(world.Horse) == counts[1] && UnitAttack.StandardSpends == 2 &&
+                    pair.Combat.StockAttackRiderDispatchCount == 1 && pair.Combat.StockAttackMountDispatchCount == 1 && !pair.Combat.HasStockAttackIntent,
+                    "ranged follow-through " + pair.Arrangement + ", rider plans " + counts[0] + " and horse plans " + counts[1] +
+                    ": acts rider " + UnitAttack.Acts(world.Rider) + ", horse " + UnitAttack.Acts(world.Horse) + " (each actor's own full routine, once)");
+            }
+
+            // The target falls to the rider's shot before the horse's follow-up. A second enemy stands in the horse's reach: the ranged order
+            // retires without a handoff; the melee control hands the horse's owed attack on (the alpha.8 rule, unchanged).
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var melee in new[] { false, true })
+            {
+                var pair = melee ? Connect(NewWorld(new Vector3(), new Vector3(1.5f, 0f, 0f), null, true), mountFirst) : RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                world.Rider.AttackCount = 1;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f));
+                var fallen = false;
+                pair.AfterActorPass = unit =>
+                {
+                    if (fallen || unit != world.Rider || UnitAttack.Acts(world.Rider) == 0) return;
+                    fallen = true;
+                    Fall(world.Target);
+                };
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                for (var frame = 0; frame < 24; frame++) Frame(pair);
+                var label = (melee ? "melee control " : "ranged follow-through ") + pair.Arrangement + ", target falls to the rider before the horse's follow-up: handoffs " +
+                    pair.Combat.OrderHandoffCount + ", horse dispatches " + pair.Combat.StockAttackMountDispatchCount + ", horse acts " + UnitAttack.Acts(world.Horse) +
+                    ", warnings " + pair.Combat.Warnings.Count;
+                if (melee)
+                    Check(fallen && pair.Combat.OrderHandoffCount == 1 && pair.Combat.StockAttackMountDispatchCount == 1 && UnitAttack.Acts(world.Horse) >= 1 &&
+                        world.Horse.Position.Equals(new Vector3()), label + " (the melee order still carries the horse's owed attack to the enemy in its reach)");
+                else
+                    Check(fallen && pair.Combat.OrderHandoffCount == 0 && pair.Combat.StockAttackMountDispatchCount == 0 && UnitAttack.Acts(world.Horse) == 0 &&
+                        world.Horse.HasStandard && UnitAttack.StandardSpends == 1 && !pair.Combat.HasStockAttackIntent && pair.Combat.Warnings.Count == 0 &&
+                        world.Horse.Position.Equals(new Vector3()), label + " (the ranged order retires: no handoff, no horse attack, no spending)");
+            }
+
+            // A click on every frame, before, during and after both routines: one routine per eligible actor and no warning.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var riderReady in new[] { true, false })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                world.Rider.AttackCount = 3;
+                if (!riderReady) world.Rider.HasStandard = false;
+                for (var frame = 0; frame < 30; frame++) { ClickTick(pair, world.Target, nativeIgnored: false); Frame(pair); }
+                Check(UnitAttack.Acts(world.Rider) == (riderReady ? 3 : 0) && UnitAttack.Acts(world.Horse) == world.Horse.AttackCount &&
+                    pair.Combat.StockAttackRiderDispatchCount == (riderReady ? 1 : 0) && pair.Combat.StockAttackMountDispatchCount == 1 &&
+                    UnitAttack.StandardSpends == (riderReady ? 2 : 1) && pair.Combat.Warnings.Count == 0 && !pair.Combat.HasStockAttackIntent &&
+                    world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0,
+                    "ranged follow-through " + pair.Arrangement + ", a click on each of 30 frames, rider " + (riderReady ? "ready" : "spent") + ": acts rider " +
+                    UnitAttack.Acts(world.Rider) + ", horse " + UnitAttack.Acts(world.Horse) + ", dispatches " + Dispatches(pair.Combat) + ", Standards spent " +
+                    UnitAttack.StandardSpends + ", warnings " + pair.Combat.Warnings.Count + " (no duplicated or restarted routine)");
+            }
+
+            // The rider's routine has ended and the horse's follow-through is pending (not yet dispatched) when the order ends.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var kase in new[] { "Stop", "a newer player move", "a new attack order on a distant enemy", "dismount" })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                var distant = new UnitEntityData("hostile-distant") { Position = new Vector3(0f, 0f, 9f) };
+                distant.View.Corpulence = 0.5f;
+                var pending = false;
+                pair.BeforeDrive = () =>
+                {
+                    if (pending || UnitAttack.Acts(world.Rider) < world.Rider.AttackCount || pair.Combat.HasActiveCommand) return;
+                    pending = pair.Combat.HasStockAttackIntent && pair.Combat.StockAttackMountDispatchCount == 0 && world.Horse.HasStandard;
+                    if (kase == "Stop") pair.Combat.FullCancel("stop or hold", false);
+                    else if (kase == "a newer player move") world.Rider.Commands.Run(new HarnessPlayerCommand(world.Target, UnitCommand.CommandType.Move) { WritesNoTarget = true });
+                    else if (kase == "dismount") pair.Combat.SimulateDismountForHarness();
+                    else { pair.Combat.MountInPrimaryRange = false; ClickTick(pair, distant, nativeIgnored: false); }
+                };
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                for (var frame = 0; frame < 24; frame++) Frame(pair);
+                Check(pending && UnitAttack.Acts(world.Rider) == world.Rider.AttackCount && UnitAttack.Acts(world.Horse) == 0 &&
+                    pair.Combat.StockAttackMountDispatchCount == 0 && UnitAttack.StandardSpends == 1 && world.Horse.HasStandard &&
+                    !pair.Combat.HasStockAttackIntent && pair.Combat.Warnings.Count == 0 && world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0,
+                    "ranged follow-through " + pair.Arrangement + ", " + kase + " while the horse's follow-through is pending: pending " + pending + ", horse dispatches " +
+                    pair.Combat.StockAttackMountDispatchCount + ", horse acts " + UnitAttack.Acts(world.Horse) + ", warnings " + pair.Combat.Warnings.Count +
+                    " (no late horse attack, spending or movement)");
+            }
+
+            // Stop while the dispatched horse is still winding up: its unreleased command ends without an act or a spent Standard.
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                world.Rider.HasStandard = false;
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
+                // Codex review R2-G3: Stop arrives after the horse's native attack has started (its windup) and before anything is released.
+                for (var frame = 0; frame < 6 && horse != null && !horse.IsFinished && horse.Transaction.ChildAttackStartCount == 0; frame++) Frame(pair);
+                var windup = horse != null && !horse.IsFinished && horse.IsStarted && horse.Transaction.ChildAttackStartCount == 1 && !horse.StrikeReleased &&
+                    UnitAttack.Acts(world.Horse) == 0 && pair.Combat.StockAttackMountDispatchCount == 1;
+                pair.Combat.FullCancel("stop or hold", false);
+                for (var frame = 0; frame < 12; frame++) Frame(pair);
+                Check(windup && horse.IsFinished && UnitAttack.Acts(world.Horse) == 0 && UnitAttack.StandardSpends == 0 && world.Horse.HasStandard &&
+                    pair.Combat.StockAttackMountDispatchCount == 1 && !pair.Combat.HasStockAttackIntent && world.Horse.Position.Equals(new Vector3()),
+                    "ranged follow-through " + pair.Arrangement + ", Stop during the horse's started windup (child attacks started " +
+                    (horse == null ? -1 : horse.Transaction.ChildAttackStartCount) + ", windup " + windup + "): the unreleased horse command ends; no act, spending or second dispatch");
+            }
+
+            // Unmounted control: after the dismount the rider's bow click is native's own (the pair routes nothing and dispatches nothing).
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                pair.Combat.SimulateDismountForHarness();
+                var outcome = new ClickOutcome();
+                Request(pair, world.Target, true, outcome);
+                Check(outcome.RunPassedToNative && Dispatches(pair.Combat) == 0 && !pair.Combat.HasStockAttackIntent && UnitAttack.Acts(world.Horse) == 0 &&
+                    UnitAttack.StandardSpends == 0 && pair.Combat.Warnings.Count == 0,
+                    "ranged follow-through " + pair.Arrangement + ", unmounted control: the bow click passes to native untouched; the former mount is not dispatched");
+            }
+        }
+
+        // Codex reviews R1-F5 and R2-G1: the rider's first attempt ends for its own named capability block with nothing delivered, by
+        // native's unstarted force-finish or by an interrupt of the first windup. With separate turns the horse cannot follow, so the
+        // refusal is answered once at that terminal (sword or bow); with paired activation the order is kept for the horse's recheck.
+        private static void RiderRefusalWhereTheHorseCannotFollow()
+        {
+            foreach (var paired in new[] { false, true })
+            foreach (var ranged in new[] { false, true })
+            foreach (var kase in new[] { "unstarted force-finish", "interrupted first windup" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+                var controller = Controller5(world);
+                controller.SettingsForHarness.EnablePairedActivation = paired;
+                if (ranged) { controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged; world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f; }
+                controller.BeginOrder(world.Target, false, melee: !ranged);
+                var rider = Wrapper(world, controller, ranged ? MountedCombatActionKind.RiderRanged : MountedCombatActionKind.RiderMelee);
+                rider.TerminalCallback = command => controller.Terminal(command, true);
+                controller.LastFeedback = "rider cannot attack right now";   // the rider terminal's evidenced refusal text
+                if (kase == "unstarted force-finish") rider.ForceFinishForTurnBased(UnitCommand.ResultType.Success);
+                else { NativeTick(world, world.Rider); rider.Interrupt(); }
+                var label = (paired ? "paired activation" : "separate turns") + ", " + (ranged ? "bow" : "sword") + ", " + kase + ": warnings [" +
+                    string.Join("|", controller.Warnings.ToArray()) + "], order kept " + controller.HasStockAttackIntent;
+                if (paired)
+                    Check(rider.IsFinished && UnitAttack.NativeAttackRules == 0 && controller.Warnings.Count == 0 && controller.HasStockAttackIntent &&
+                        controller.Ledger.RiderEnded(controller.Generation) && controller.Ledger.HasPendingRefusal(controller.Generation),
+                        "rider refusal, " + label + " (kept for the horse's one recheck; the refusal is held, not shown)");
+                else
+                    Check(rider.IsFinished && UnitAttack.NativeAttackRules == 0 && controller.Warnings.Count == 1 && controller.Warnings[0] == "rider cannot attack right now" &&
+                        !controller.HasStockAttackIntent, "rider refusal, " + label + " (answered once at the rider's terminal; never silent, nothing waits)");
+            }
         }
 
         // PR #75 review F5: the hover decides as a fresh click does and decides again whenever an eligibility input changes, also in the
@@ -3167,6 +3454,27 @@ namespace Harness
             var cannotAttack = controller.PartnerAttackCursorAvailable(world.Target);
             world.Horse.Descriptor.State.CanNotAttack = false;
             var canAttackAgain = controller.PartnerAttackCursorAvailable(world.Target);
+            // The rider under native's CanNotAttack condition: native's click of that unit is an approach move, never an attack order, so the
+            // hover promises no horse attack for a sword or a bow; a rider that is only spent keeps the answer with either weapon.
+            world.Rider.Descriptor.State.CanNotAttack = true;
+            var riderBarredMelee = controller.PartnerAttackCursorAvailable(world.Target);
+            controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+            var riderBarredRanged = controller.PartnerAttackCursorAvailable(world.Target);
+            world.Rider.Descriptor.State.CanNotAttack = false;
+            var spentArcher = controller.PartnerAttackCursorAvailable(world.Target);
+            controller.RiderPrimaryAction = MountedCombatActionKind.RiderMelee;
+            // Codex review R1-F4: native IgnoreClick drops every click while the rider's command container is not empty (a spent rider
+            // still finishing its spell), so the hover offers nothing until that command is gone.
+            var cast = new HarnessStationaryCommand();
+            world.Rider.Commands.Run(cast);
+            var riderBusy = controller.PartnerAttackCursorAvailable(world.Target);
+            cast.FinishSuccess();
+            world.Rider.Commands.RemoveFinishedAndUpdateQueue();
+            var riderIdleAgain = controller.PartnerAttackCursorAvailable(world.Target);
+            Check(!riderBusy && riderIdleAgain, "partner hover, spent rider with a live native command (its click is dropped by native): busy " + riderBusy + ", idle again " + riderIdleAgain);
+            Check(!riderBarredMelee && !riderBarredRanged && spentArcher && canAttackAgain,
+                "partner hover, rider under CanNotAttack (its click is native's approach move): melee " + riderBarredMelee + ", ranged " + riderBarredRanged +
+                "; a merely spent archer with a ready in-reach horse " + spentArcher);
             evaluations = controller.PartnerAttackCursorEvaluations;
             Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = new TurnBased.Controllers.TurnController { Unit = world.Target };   // the turn ended
             var turnAnswer = controller.PartnerAttackCursorAvailable(world.Target);
@@ -3825,7 +4133,7 @@ namespace Harness
                 if (kase != "rider eligible") controller.Ledger.MarkRiderEnded(controller.Generation);
                 MountedDispatchPlan plan;
                 NextDispatch(world, controller, true, kase == "rider eligible", kase != "spent horse", kase != "ended horse", kase == "active wrapper", kase != "ranged order", out plan);
-                var expected = kase == "eligible follow-through" ? 1 : 0;
+                var expected = kase == "eligible follow-through" || kase == "ranged order" ? 1 : 0;
                 Check(controller.PlannedStrikeProbeCount == expected && plan.MountReachProbed == (expected == 1),
                     "PR-1 R3-F5 " + kase + ": horse strike-plan probes " + controller.PlannedStrikeProbeCount);
             }
@@ -17213,6 +17521,9 @@ namespace Harness
             try { Round4WaitAndClocks(); } catch (Exception exception) { Check(false, "PR-1 round 4 case 7 threw " + exception); }
             try { Round5TerminalAndFeedback(); } catch (Exception exception) { Check(false, "PR-1 round 5 terminal/feedback threw " + exception); }
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
+            try { RangedPairFollowThrough(); } catch (Exception exception) { Check(false, "ranged pair follow-through threw " + exception); }
+            try { RangedPairFollowThroughLifecycle(); } catch (Exception exception) { Check(false, "ranged pair follow-through lifecycle threw " + exception); }
+            try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }
             try { Alpha8PartnerCursor(); } catch (Exception exception) { Check(false, "PR #75 partner cursor threw " + exception); }
             try { Alpha8ArrivalFacing(); } catch (Exception exception) { Check(false, "alpha.8 arrival facing threw " + exception); }

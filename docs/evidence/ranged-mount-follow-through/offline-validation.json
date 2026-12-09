@@ -1,0 +1,109 @@
+{
+  "nativeProof": false,
+  "runs": {
+    "baseline-run": [
+      {
+        "name": "attack-path",
+        "passes": 1061,
+        "failures": 3,
+        "rawPassLines": 1076,
+        "rawFailureLines": 3,
+        "compileSeconds": 4.630371819000175,
+        "runSeconds": 190.69172099000025,
+        "assemblySha256": "fcf43fd27060ddd13dabd87d05d38a24506c2c2ad007ca8e8c469170d7eff825",
+        "sourceCount": 147,
+        "extractionSeconds": 1.7188894949995301,
+        "extractedMemberCount": 189,
+        "actualSha256": "fcece6cc7db18becbf7e5295f85edcefcfe634cdf872194b5c827d77a7d6af78"
+      },
+      {
+        "name": "components",
+        "passes": 90,
+        "failures": 0,
+        "rawPassLines": 90,
+        "rawFailureLines": 0,
+        "compileSeconds": 2.5252174050001486,
+        "runSeconds": 0.22536908900019625,
+        "assemblySha256": "3ece682d29a8c8e12af43e90661dd844f2eb57f8d4e3e54466218b8e154896cc",
+        "sourceCount": 332
+      }
+    ],
+    "current-run": [
+      {
+        "name": "attack-path",
+        "passes": 1083,
+        "failures": 3,
+        "rawPassLines": 1098,
+        "rawFailureLines": 3,
+        "compileSeconds": 4.760410339999908,
+        "runSeconds": 191.27501557599953,
+        "assemblySha256": "90176c058f90ca8789c0798df3a7fd10fb188a102c4c96de9a8c234775c92298",
+        "sourceCount": 147,
+        "extractionSeconds": 1.5659195160005766,
+        "extractedMemberCount": 189,
+        "actualSha256": "45ac0d5897c1a8105f44e90941f4596143aa0bd65839c3e6408e7cc3eb86a63e"
+      },
+      {
+        "name": "components",
+        "passes": 92,
+        "failures": 0,
+        "rawPassLines": 92,
+        "rawFailureLines": 0,
+        "compileSeconds": 2.5598455650006144,
+        "runSeconds": 0.110952742000336,
+        "assemblySha256": "2c57dea3c84e9baf1031cb617cebab243e691e035336678a43cb12268e779cc8",
+        "sourceCount": 332
+      }
+    ],
+    "baseline-new-regression-run": [
+      {
+        "name": "attack-path",
+        "passes": 12,
+        "failures": 10,
+        "rawPassLines": 12,
+        "rawFailureLines": 10,
+        "compileSeconds": 5.208569915000226,
+        "runSeconds": 0.10283017700021446,
+        "assemblySha256": "6182353a80a0cacd3f4bef3b14f10d3c5ac254ca3c33a3bc50957d4c50729f98",
+        "sourceCount": 147,
+        "extractionSeconds": 1.264408199999707,
+        "extractedMemberCount": 189,
+        "actualSha256": "dea1c2b19459015b050c5106b2e2eab081de36860c1da95d3c41bd34b5c0d431"
+      }
+    ]
+  },
+  "qualification": "Offline Linux .NET 10 facade/component execution only; SDK Newtonsoft.Json, not installed-game Newtonsoft.",
+  "baselineFailuresByteIdenticalToCurrent": true,
+  "baselineFailureNames": [
+    "FAIL R34/R35 non-final ordinary beyond grant",
+    "FAIL R34/R35 non-final ordinary arrival stripe",
+    "FAIL R34/R35 non-final ordinary all covered"
+  ],
+  "newCase": {
+    "currentPasses": 22,
+    "currentFailures": 0,
+    "baselineReproductionPasses": 12,
+    "baselineReproductionFailures": 10,
+    "bodySourceUnchanged": true
+  },
+  "baselineCommit": "dcee5748eb4862f91d1f99bdd589d366c2e07f5d",
+  "sourceFiles": {
+    "src/KingmakerMountedCombat/Domain/MountedStockAttack.cs": "bb7bcb4be108a9bef12e5139a0d7868f98a316bfb8ea06302197dbe438cc27e1",
+    "src/KingmakerMountedCombat/Domain/MountedRetainedOrderLedger.cs": "27005f735608abbceec1e12449104e0b6aae0024d5625c642f37b41ce200958f",
+    "src/KingmakerMountedCombat/Integration/MountedCombatController.cs": "b1d2c5134b88666c4696e9934d180405448f5f71751acba0a1fdaf48324f6efd",
+    "tests/MountedStockAttackPolicyTests.cs": "83037940258d6faa27818da957ad235d75022f5a496eb4c2826ef4d3b9cf2d3b",
+    "tests/MountedAlpha2LifecycleTests.cs": "1e8fd9417ce4853ca9a822b17cb70b0e512655e8632a76c15b9f7e783d1e6354",
+    "tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs": "5835ec72a97c9eb827aba66aa2b70a1b214b4c9f0150c0172d574c3f1cced612",
+    "scripts/Test-MountedAlpha2AttackPathHarness.ps1": "1fbe3aa645adfbadb9e138533b10718ab423979fbcc94ed617045a2f3075b752"
+  },
+  "logs": {
+    "baseline-run": {
+      "attack-path": "671a86e0b9f588dac33113ed2d68fe8e2578133faac2b825c1c5ec7e45648009",
+      "components": "b758848b7e460f214c1c8db4fff48c83bc3d5008c5872362a9bba8d84ce3cf79"
+    },
+    "current-run": {
+      "attack-path": "3f700ed98a05ae14369f9843cc83d9a36bcd25052cd30c913bed2619c2e21797",
+      "components": "51568a0e51173ef64f18756b8889b463e3f6ac6219d6fae9f7da243246c10c57"
+    }
+  }
+}

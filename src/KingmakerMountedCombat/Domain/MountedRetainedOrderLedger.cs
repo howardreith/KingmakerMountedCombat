@@ -77,8 +77,11 @@ namespace KingmakerMountedCombat.Domain
     public struct MountedOrderTerminalFacts
     {
         public bool OwnedByOrder, OrderCurrent, RetainsIntent, EndedWithoutExecution;
-        public bool TurnBased, AutomaticOrder, MountActorOrder, MeleeOrder;
-        public bool RiderMeleeCommand, CapabilityIsCause, TargetInvalid;
+        public bool TurnBased, AutomaticOrder, MountActorOrder;
+        // Codex review R1-F5 (2026-12-09): whether the horse can follow a rider's order at all in this configuration (paired activation
+        // or the legacy unified turn). With separate turns it never can, so the rider's refusal is answered at its own terminal.
+        public bool MountMayFollow;
+        public bool RiderAttackCommand, CapabilityIsCause, TargetInvalid;
         // Delivery evidence of the ending wrapper: its own OnAction ran, an attack rule was raised, or attacks completed.
         // Native IsActed is NOT delivery: UnitCommand.ForceFinish sets it without calling OnAction (review R1-F3).
         public bool Delivered, AttackRuleObserved;
@@ -143,7 +146,7 @@ namespace KingmakerMountedCombat.Domain
     {
         public bool ExactPair, TargetValid, PairCommandActive, TurnBased, RiderEligible, MountEligible, Ranged, Stationary;
         public bool MountAlreadyInRange, ExplicitMountOrder, LegacyUnifiedTurn, PairedActivation, Automatic, MountAddressable;
-        public bool MeleeOrder, Superseded, PreferMount;
+        public bool Superseded, PreferMount;
         public System.Func<bool> MountInReach;
     }
 
@@ -172,16 +175,21 @@ namespace KingmakerMountedCombat.Domain
         {
             var probed = false;
             // The reach term matters only where MountJoinsIntent reads it (turn-based, rider's order) and only if DecideNext can pick
-            // the horse: no active pair command (DecideNext waits), a melee order, the rider not eligible (it would win), the horse
+            // the horse: no active pair command (DecideNext waits), the rider not eligible (it would win), the horse
             // eligible and addressable.
             var reach = !facts.TurnBased || facts.ExplicitMountOrder ||
-                !facts.PairCommandActive && facts.MeleeOrder && !facts.RiderEligible && facts.MountEligible && facts.MountAddressable &&
+                !facts.PairCommandActive && !facts.RiderEligible && facts.MountEligible && facts.MountAddressable &&
                 (probed = true) && facts.MountInReach != null && facts.MountInReach();
+            // Codex review R1-F1 (2026-12-09): a paired turn-based follow-through has one range authority, the planned horse strike's own
+            // admission (reach), which is also what the partner cursor shows. The approximate primary-range reading stays the rule for a
+            // ranged order in real time and under the legacy unified turn (an explicit mount order keeps its own approach); it must not
+            // refuse a strike the cursor offered.
+            var pairedFollowThrough = facts.TurnBased && !facts.ExplicitMountOrder && !facts.LegacyUnifiedTurn && facts.PairedActivation;
             var decision = UnifiedMountedStockAttackPolicy.DecideNext(facts.ExactPair, facts.TargetValid, facts.PairCommandActive, facts.TurnBased,
-                facts.RiderEligible, facts.MountEligible, facts.Ranged || facts.Stationary, facts.MountAlreadyInRange,
+                facts.RiderEligible, facts.MountEligible, facts.Ranged || facts.Stationary, pairedFollowThrough ? reach : facts.MountAlreadyInRange,
                 !facts.TurnBased || !facts.ExplicitMountOrder,
                 UnifiedMountedStockAttackPolicy.MountJoinsIntent(facts.TurnBased, facts.ExplicitMountOrder, facts.LegacyUnifiedTurn,
-                    facts.PairedActivation, facts.Automatic, facts.MountAddressable, facts.MeleeOrder, facts.Superseded, reach),
+                    facts.PairedActivation, facts.Automatic, facts.MountAddressable, facts.Superseded, reach),
                 facts.PairedActivation && facts.PreferMount);
             var horse = decision == MountedStockAttackDecision.DispatchMount;
             return new MountedDispatchPlan
@@ -370,10 +378,11 @@ namespace KingmakerMountedCombat.Domain
         {
             if (!facts.OwnedByOrder) return MountedOrderTerminalDisposition.NotOrdersCommand;
             if (facts.RetainsIntent) return MountedOrderTerminalDisposition.Keep;
-            if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderMeleeCommand && facts.CapabilityIsCause &&
-                !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent &&
-                facts.MeleeOrder)
-                return MountedOrderTerminalDisposition.RiderEndedForHorse;
+            if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
+                !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent)
+                // Codex review R2-G1: where the horse cannot follow, the same evidenced rider-only refusal is answered now, once, whatever
+                // native result ended the attempt (a force-finish or an interrupt of the first windup); it is never retired silently.
+                return facts.MountMayFollow ? MountedOrderTerminalDisposition.RiderEndedForHorse : MountedOrderTerminalDisposition.RetireUnexecuted;
             return facts.EndedWithoutExecution ? MountedOrderTerminalDisposition.RetireUnexecuted : MountedOrderTerminalDisposition.Retire;
         }
 
@@ -491,9 +500,6 @@ namespace KingmakerMountedCombat.Domain
             competingCount++;
             return kind;
         }
-
-        // Turn-based horse follow-through of this order: only a melee order, and only while no newer player work was accepted.
-        public bool FollowThroughAllowed(long generation) => IsCurrent(generation) && Melee && !Overridden;
 
         public bool Superseded(long generation) => IsCurrent(generation) && Overridden;
     }

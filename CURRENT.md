@@ -1,3 +1,44 @@
+# Ranged rider mount follow-through (2026-12-09, reviewed candidate, PR #82)
+
+Start here. Owner mission: an eligible Horse in melee reach joins a mounted ranged attacker's ordinary attack, in both
+combat modes, with its own actions and without approaching. Branch `codex/ranged-rider-mount-follow-through` from main
+`dcee5748`. Read [the handoff](docs/RANGED-MOUNT-FOLLOW-THROUGH.md) first: scope, evidence, limits, playtest steps.
+
+- **Change.** `8eda5c73` (Pro) removes the paired turn-based melee-only term from the dispatch policy, the partner cursor
+  and the rider attempt that ends for the rider's own capability. Real time already behaved this way. The Horse keeps its
+  own action and strike admission and gets no approach authority; ranged orders still get no fallen-target handoff.
+- **Verified on Windows (Claude).** Pro's diagnosis holds. Baseline with only the 22 new cases: 12 pass, 10 fail; the
+  repair: attack-path harness 1,086/0. Pro's three Linux movement failures do not occur on Windows.
+- **Added.** `08698f06`: 30 connected lifecycle checks (spent or disabled Horse, each actor's own routine, target killed by
+  the rider's shot, a click on every frame, Stop, newer work, replacement order, dismount, unmounted control).
+  `34279783`: the lifecycle contract's `MountJoinsIntent` pin follows the removed parameter (the first Fast run failed
+  there), and the partner cursor keeps native's pointer for a rider under `CanNotAttack`, whose click native turns into
+  an approach move.
+- **Gate.** Budget `ranged-mount-follow-through`. `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` on
+  `db3c7f8d`: `TIER FAST PASS=4 FAIL=0` in 6.83 min (components 1,603/0, Validate-Source 154/0, 14 of 14 focused
+  children, attack-path harness 1,130/0); the same on `ecd75400` (harness 1,122/0) and `34279783` (1,117/0) before it. Logs: lab `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through/`.
+- **Review.** Developer self-review, then the direct read-only Codex review the owner asked for; rounds and dispositions
+  are in the handoff. The agent-review controller is not used. Round 1 (`09d0d6bb`): changes required; `ecd75400` fixes
+  F1, F4, F5, F8 and F10 (one range authority for cursor and paired dispatch, busy-rider cursor, separate-turns
+  terminal, two assertions). F2 and F3 (which rider endings leave the order to the Horse) follow the existing melee rule
+  and are owner decisions; F6 and F7 are real-time behaviors that exist on main; F9 is the native observer rows.
+  Round 2 (`4ce8e804`): those fixes and claims confirmed; changes required for G1 (the F5 correction retired an
+  interrupted separate-turns refusal silently), G2 (cursor cache and body size) and G3 (a test); fixed in `db3c7f8d`.
+  Round 3 (`889e48d5`): **ACCEPT**; H1 (the accepted 15-frame cursor reach cache and a sight blocker) is recorded, H2 is
+  a wording fix.
+- **Candidate `fd1f7c5b`.** `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1`:
+  `TIER CANDIDATE PASS=8 FAIL=0` in 11.85 min (`Test-Harness.ps1` 287/0, assembly Kingmaker 844/0). Package
+  (`-ArtifactQualifier ranged-follow-through`, alias branch `codex/mounted-combat-ranged-follow-native`): ZIP
+  `aa8dc7a77992989f167443cd247f0dc1bc835268708fc52a725ce0d0d4bf6c5b`, DLL
+  `471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa`, MVID `db17bfcc-3495-407a-aeee-67df671635dd`,
+  validator 12/0. Startup smoke `rangedfollow-smoke-1`: WhatIf purity PASS; game PASS (0.2.17, exact DLL, UMM 0.33.0)
+  and launcher PASS (stage `restored`, Mods `d3ba94b1…` and saves `6a8a8ad1…` identical, no lock). Budget
+  `ranged-mount-follow-through`: 42.53 of 90 min spent.
+- **Native: gameplay NOT RUN, blocked.** This machine has no KMC fixture qualification, baseline or Working save, so no
+  save-backed combat scenario can run. Several existing native scenario rows still assert the old turn-based rule (no
+  Horse attack after an adjacent bow shot); the handoff lists them for the next fixture-backed run.
+- No merge, release, version change or installation. Current release remains 0.2.17.
+
 # RELEASE 0.2.17 (2026-12-08, OWNER AUTHORIZATION)
 
 Start here. After PR #79 (below) merged as `045cdb22`, the owner asked for another release ("cut another release").

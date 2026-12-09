@@ -1,0 +1,20 @@
+{
+    "schemaVersion":  1,
+    "runId":  "rangedfollow-smoke-1",
+    "scenario":  "mod-load-smoke",
+    "status":  "PASS",
+    "branch":  "codex/mounted-combat-ranged-follow-native",
+    "commit":  "fd1f7c5bfc3914df7d21f67a4ba3b7d533a24de4",
+    "productVersion":  "0.2.17",
+    "dllSha256":  "471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa",
+    "dllMvid":  "db17bfcc-3495-407a-aeee-67df671635dd",
+    "transactionToken":  "bc5f282b740b33e28d7bdd0e09b43623680068a280d944cfa8f1adbb43ef77bc",
+    "startedAtUtc":  "2026-12-09T17:27:19.2877050+00:00",
+    "completedAtUtc":  "2026-12-09T17:29:26.9343899+00:00",
+    "modsRestored":  true,
+    "saveProtectionPassed":  true,
+    "gameResultSha256":  "523484fb0233749317415a0534b6503ade355e32962e165292943db59d4dc613",
+    "errors":  [
+
+               ]
+}

@@ -1,0 +1,26 @@
+{
+    "schemaVersion":  2,
+    "generator":  "scripts/Package.ps1",
+    "generatedAtUtc":  "2026-12-09T17:25:47.8278352Z",
+    "branch":  "codex/mounted-combat-ranged-follow-native",
+    "commit":  "fd1f7c5bfc3914df7d21f67a4ba3b7d533a24de4",
+    "worktreeClean":  true,
+    "qualificationEligible":  true,
+    "version":  "0.2.17",
+    "packagePath":  "<lab>\\artifacts\\KingmakerMountedCombat-0.2.17-ranged-follow-through-diagnostic.zip",
+    "packageSha256":  "aa8dc7a77992989f167443cd247f0dc1bc835268708fc52a725ce0d0d4bf6c5b",
+    "dllSha256":  "471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa",
+    "dllMvid":  "db17bfcc-3495-407a-aeee-67df671635dd",
+    "entries":  [
+                    {
+                        "path":  "KingmakerMountedCombat/Info.json",
+                        "length":  333,
+                        "sha256":  "3b37d4623619389e56476196453ec2c72ab899ba067d431738125ed3aab1c2b7"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/KingmakerMountedCombat.dll",
+                        "length":  10010624,
+                        "sha256":  "471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa"
+                    }
+                ]
+}
