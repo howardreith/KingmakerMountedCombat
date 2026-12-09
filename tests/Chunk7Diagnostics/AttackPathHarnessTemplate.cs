@@ -3155,11 +3155,12 @@ namespace Harness
                 var world = NewWorld(new Vector3(), new Vector3(inReach ? 1.5f : 7f, 0f, 0f), null, true);
                 var pair = Connect(world, mountFirst);
                 pair.Combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
-                pair.Combat.MountInPrimaryRange = inReach;
                 world.Rider.FirstWeapon.Blueprint.IsRanged = true;
                 world.Rider.WeaponRange = 10f;
                 world.Rider.AttackCount = attacks;
                 var click = ClickTick(pair, world.Target, nativeIgnored: false);
+                // Codex review R1-F10: the accepted kind is read from the live order (retirement resets the ledger).
+                var acceptedRanged = pair.Combat.HasStockAttackIntent && pair.Combat.Ledger.IsCurrent(pair.Combat.Generation) && !pair.Combat.Ledger.Melee;
                 Frame(pair);
                 ClickTick(pair, world.Target, nativeIgnored: false); // same-target input while the accepted routine is live
                 for (var frame = 0; frame < 20; frame++) Frame(pair);
@@ -3170,10 +3171,10 @@ namespace Harness
                     UnitAttack.StandardSpends == (inReach ? 2 : 1) && !world.Rider.HasStandard && world.Horse.HasStandard == !inReach,
                     label + ": one routine per eligible actor, each spends only its own Standard");
                 Check(world.Horse.Position.Equals(new Vector3()) && world.Rider.Position.Equals(new Vector3()) &&
-                    world.NativeApproachSteps == 0 && pair.CarrierTicks == 0 && world.Horse.CombatState.Cooldown.MoveAction == 0f &&
-                    !pair.Combat.HasStockAttackIntent && !pair.Combat.Ledger.Melee && pair.Combat.Warnings.Count == 0 &&
+                    world.NativeApproachSteps == 0 && pair.CarrierTicks == 0 && world.Horse.Commands.GetCommand(UnitCommand.CommandType.Move) == null &&
+                    !pair.Combat.HasStockAttackIntent && acceptedRanged && pair.Combat.Warnings.Count == 0 &&
                     ReferenceEquals(Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn, pair.Context),
-                    label + ": no melee approach, extra turn, warning or conversion of the ranged order to melee");
+                    label + ": no displacement, carrier or approach step, no extra turn or warning; the live order was accepted as ranged");
             }
 
             foreach (var mountFirst in new[] { false, true })
@@ -3250,6 +3251,25 @@ namespace Harness
                     world.Horse.HasStandard == !horseState.StartsWith("Standard") && !pair.Combat.HasStockAttackIntent && pair.Combat.Warnings.Count == 0 &&
                     world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0,
                     "ranged follow-through " + pair.Arrangement + ", horse " + horseState + ": the rider's routine is unaffected; the horse neither attacks nor spends; no warning");
+            }
+
+            // Codex review R1-F1: the approximate primary-range reading (distance tolerance, cached sight) says "out of range" while the
+            // planned horse strike is admitted. The hover and the click agree: the cursor offers the attack and the horse delivers it.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var riderReady in new[] { false, true })
+            {
+                var pair = RangedArcher(mountFirst, new Vector3(1.5f, 0f, 0f));
+                var world = pair.World;
+                pair.Combat.MountInPrimaryRange = false;
+                if (!riderReady) world.Rider.HasStandard = false;
+                var cursor = pair.Combat.PartnerAttackCursorAvailable(world.Target);
+                ClickTick(pair, world.Target, nativeIgnored: false);
+                for (var frame = 0; frame < 20; frame++) Frame(pair);
+                Check(cursor == !riderReady && UnitAttack.Acts(world.Horse) == world.Horse.AttackCount && pair.Combat.StockAttackMountDispatchCount == 1 &&
+                    UnitAttack.Acts(world.Rider) == (riderReady ? world.Rider.AttackCount : 0) && UnitAttack.StandardSpends == (riderReady ? 2 : 1) &&
+                    world.Horse.Position.Equals(new Vector3()) && world.NativeApproachSteps == 0 && pair.CarrierTicks == 0 && pair.Combat.Warnings.Count == 0,
+                    "ranged follow-through " + pair.Arrangement + ", rider " + (riderReady ? "ready" : "spent") + ", primary-range reading false with the planned strike admitted: partner cursor " +
+                    cursor + ", horse acts " + UnitAttack.Acts(world.Horse) + " (the cursor's answer and the dispatch are the same admission; no approach)");
             }
 
             // Each actor plays its own planned routine once: the horse's attack count never follows the rider's.
@@ -3407,6 +3427,15 @@ namespace Harness
             world.Rider.Descriptor.State.CanNotAttack = false;
             var spentArcher = controller.PartnerAttackCursorAvailable(world.Target);
             controller.RiderPrimaryAction = MountedCombatActionKind.RiderMelee;
+            // Codex review R1-F4: native IgnoreClick drops every click while the rider's command container is not empty (a spent rider
+            // still finishing its spell), so the hover offers nothing until that command is gone.
+            var cast = new HarnessStationaryCommand();
+            world.Rider.Commands.Run(cast);
+            var riderBusy = controller.PartnerAttackCursorAvailable(world.Target);
+            cast.FinishSuccess();
+            world.Rider.Commands.RemoveFinishedAndUpdateQueue();
+            var riderIdleAgain = controller.PartnerAttackCursorAvailable(world.Target);
+            Check(!riderBusy && riderIdleAgain, "partner hover, spent rider with a live native command (its click is dropped by native): busy " + riderBusy + ", idle again " + riderIdleAgain);
             Check(!riderBarredMelee && !riderBarredRanged && spentArcher && canAttackAgain,
                 "partner hover, rider under CanNotAttack (its click is native's approach move): melee " + riderBarredMelee + ", ranged " + riderBarredRanged +
                 "; a merely spent archer with a ready in-reach horse " + spentArcher);

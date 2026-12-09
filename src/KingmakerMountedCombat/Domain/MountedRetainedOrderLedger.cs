@@ -78,6 +78,9 @@ namespace KingmakerMountedCombat.Domain
     {
         public bool OwnedByOrder, OrderCurrent, RetainsIntent, EndedWithoutExecution;
         public bool TurnBased, AutomaticOrder, MountActorOrder;
+        // Codex review R1-F5 (2026-12-09): whether the horse can follow a rider's order at all in this configuration (paired activation
+        // or the legacy unified turn). With separate turns it never can, so the rider's refusal is answered at its own terminal.
+        public bool MountMayFollow;
         public bool RiderAttackCommand, CapabilityIsCause, TargetInvalid;
         // Delivery evidence of the ending wrapper: its own OnAction ran, an attack rule was raised, or attacks completed.
         // Native IsActed is NOT delivery: UnitCommand.ForceFinish sets it without calling OnAction (review R1-F3).
@@ -177,8 +180,12 @@ namespace KingmakerMountedCombat.Domain
             var reach = !facts.TurnBased || facts.ExplicitMountOrder ||
                 !facts.PairCommandActive && !facts.RiderEligible && facts.MountEligible && facts.MountAddressable &&
                 (probed = true) && facts.MountInReach != null && facts.MountInReach();
+            // Codex review R1-F1 (2026-12-09): a paired turn-based follow-through has one range authority, the planned horse strike's own
+            // admission (reach), which is also what the partner cursor shows. The approximate primary-range reading stays the rule for
+            // real time, an explicit mount order and the legacy unified turn; it must not refuse a strike the cursor offered.
+            var pairedFollowThrough = facts.TurnBased && !facts.ExplicitMountOrder && !facts.LegacyUnifiedTurn && facts.PairedActivation;
             var decision = UnifiedMountedStockAttackPolicy.DecideNext(facts.ExactPair, facts.TargetValid, facts.PairCommandActive, facts.TurnBased,
-                facts.RiderEligible, facts.MountEligible, facts.Ranged || facts.Stationary, facts.MountAlreadyInRange,
+                facts.RiderEligible, facts.MountEligible, facts.Ranged || facts.Stationary, pairedFollowThrough ? reach : facts.MountAlreadyInRange,
                 !facts.TurnBased || !facts.ExplicitMountOrder,
                 UnifiedMountedStockAttackPolicy.MountJoinsIntent(facts.TurnBased, facts.ExplicitMountOrder, facts.LegacyUnifiedTurn,
                     facts.PairedActivation, facts.Automatic, facts.MountAddressable, facts.Superseded, reach),
@@ -370,7 +377,7 @@ namespace KingmakerMountedCombat.Domain
         {
             if (!facts.OwnedByOrder) return MountedOrderTerminalDisposition.NotOrdersCommand;
             if (facts.RetainsIntent) return MountedOrderTerminalDisposition.Keep;
-            if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
+            if (facts.TurnBased && facts.MountMayFollow && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
                 !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent)
                 return MountedOrderTerminalDisposition.RiderEndedForHorse;
             return facts.EndedWithoutExecution ? MountedOrderTerminalDisposition.RetireUnexecuted : MountedOrderTerminalDisposition.Retire;

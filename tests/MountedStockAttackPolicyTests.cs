@@ -653,10 +653,25 @@ namespace KingmakerMountedCombat.Tests
             facts.MountInReach = () => false;
             TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
                 "Approximate proximity overrode the horse's planned strike admission.");
+            // Codex review R1-F1: the planned strike's own admission is the paired follow-through's one range authority, the same answer
+            // the partner cursor shows. The approximate primary-range reading neither refuses that strike nor grants one, and the
+            // dispatch never carries approach authority.
             facts.MountInReach = () => true;
             facts.MountAlreadyInRange = false;
-            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,
-                "The archer's order pulled an out-of-range horse into melee.");
+            var admitted = MountedDispatchPlanner.Plan(facts);
+            TestRunner.True(admitted.Decision == MountedStockAttackDecision.DispatchMount && admitted.HorseAction && !admitted.AllowApproach,
+                "A horse whose planned strike is admitted was refused by the approximate range reading, or was given an approach.");
+            // Real time and the legacy unified turn keep the primary-range rule for a ranged order.
+            var realTime = facts; realTime.TurnBased = false;
+            TestRunner.Equal(MountedStockAttackDecision.Wait, MountedDispatchPlanner.Plan(realTime).Decision,
+                "A real-time archer's order dispatched a horse outside its primary range.");
+            realTime.MountAlreadyInRange = true;
+            var realTimeHorse = MountedDispatchPlanner.Plan(realTime);
+            TestRunner.True(realTimeHorse.Decision == MountedStockAttackDecision.DispatchMount && !realTimeHorse.AllowApproach,
+                "The real-time in-range horse lost its attack on the archer's order, or was given an approach.");
+            var legacy = facts; legacy.LegacyUnifiedTurn = true;
+            TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(legacy).Decision,
+                "The legacy unified turn's primary-range rule changed.");
             facts.MountAlreadyInRange = true;
             facts.Automatic = true;
             TestRunner.Equal(MountedStockAttackDecision.CompleteTurnBasedIntent, MountedDispatchPlanner.Plan(facts).Decision,

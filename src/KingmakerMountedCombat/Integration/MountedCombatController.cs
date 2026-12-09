@@ -4914,6 +4914,9 @@ namespace KingmakerMountedCombat.Integration
                 // ClickUnitHandler.OnClick, 060093ED; the pair runs it as its ground order, RouteRiderClickApproach). No click of that rider can
                 // route the horse's follow-through, with a sword or a bow, so the hover keeps native's answer.
                 if (NativeActorCapability.Read(rider).CanNotAttack) return false;
+                // Codex review R1-F4 (2026-12-09): native IgnoreClick (06000C2F) drops every click while the addressed unit's command container
+                // is not empty (a spent rider still finishing its spell); the dropped-click override does not apply either.
+                if (!rider.Commands.Empty) return false;
                 var riderAction = ResolveRiderPrimaryAction();
                 var riderMayAttack = EvaluateStockActor(riderAction, target, true).IsAllowed;
                 var mountEligible = !riderMayAttack && EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target, true).IsAllowed;
@@ -5060,6 +5063,7 @@ namespace KingmakerMountedCombat.Integration
                 TurnBased = CombatController.IsInTurnBasedCombat(),
                 AutomaticOrder = stockIntent.Automatic,
                 MountActorOrder = stockIntent.MountActor,
+                MountMayFollow = settings.EnablePairedActivation || settings.UseLegacyUnifiedTurn,
                 RiderAttackCommand = command.Action == MountedCombatActionKind.RiderMelee || command.Action == MountedCombatActionKind.RiderRanged,
                 CapabilityIsCause = capabilityIsCause,
                 TargetInvalid = cause == MountedAttackEndCause.TargetInvalid,
