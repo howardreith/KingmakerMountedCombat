@@ -75,6 +75,19 @@
       "log": "fast-attack-orders-ecd75400.log",
       "logSha256": "a75370f18e95afdc8827cc840e0c0f7947a9859402cd6f5998b834cb249cc4da",
       "builtDllSha256": "cda1ade6c0d9093da252f207ffae86453141b0c9629869efff17012ad2cab046"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "db3c7f8dfe52293d95ffba8d68e9fbd218c3a2b6",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 6.83,
+      "components": "1603/0",
+      "validateSource": "154/0",
+      "focusedChildren": "14 of 14",
+      "attackPathHarness": "1130/0",
+      "log": "fast-attack-orders-db3c7f8d.log",
+      "logSha256": "5afdac8cb3ae9a4d59e70e51e1153b0106235b3edb27fce83cd2479cbc3b2741",
+      "builtDllSha256": "471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa"
     }
   ],
   "workflowBudget": "ranged-mount-follow-through",

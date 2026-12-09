@@ -4,7 +4,7 @@ Owner mission, 2026-12-09: when a mounted ranged attacker attacks a target that 
 Horse attacks that target as well, in real-time and turn-based combat, with its own actions; it never approaches to do so.
 Draft PR #82, branch `codex/ranged-rider-mount-follow-through`, from main `dcee5748` (after release 0.2.17).
 
-Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `ecd75400` (the head after Codex round 1). Independent review: see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
+Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `db3c7f8d` (the head after Codex round 2). Independent review: see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
 
 ## Cause and scope
 
@@ -20,17 +20,22 @@ The new behavior applies to an ordinary explicit rider weapon-attack order durin
 routine ends, the mount takes its own eligible attack against the same target from where it stands. A rider whose own
 action is unavailable does not make an otherwise eligible mount unavailable.
 
-## Implementation (commit `8eda5c73`, by Pro; unchanged since)
+## Implementation (`8eda5c73` by Pro, then the corrections `34279783`, `ecd75400` and `db3c7f8d`)
 
 - The dispatch policy accepts melee and ranged rider orders. It still requires the mount's own action admission, an
-  addressable paired activation, the native primary range check (`IsMountAlreadyInPrimaryRange`, the existing ranged rule)
-  and the planned natural strike's own range and sight admission (`FollowThroughStrikeAdmissibleNow`).
+  addressable paired activation and the planned natural strike's own range and sight admission
+  (`FollowThroughStrikeAdmissibleNow`). That admission is the paired follow-through's one range authority, for the
+  dispatch and the cursor alike; the approximate primary-range reading (`IsMountAlreadyInPrimaryRange`) remains the rule
+  for real time, an explicit mount order and the legacy unified turn.
 - The mount's follow-through has no approach authority (`MountedDispatchPlanner.Plan`: `AllowApproach` is false). If the
   target is outside reach, or leaves reach before native start, nothing chases it.
-- The partner attack cursor uses the same actor eligibility for either rider weapon kind.
+- The partner attack cursor uses the same actor eligibility for either rider weapon kind. It keeps native's pointer
+  when no click of the rider could reach the mod as an attack order: a rider under `CanNotAttack`, or one whose command
+  container is not empty.
 - An evidenced rider-only capability failure before any delivery leaves the order for the mount's one independent
-  recheck. The ended rider attempt is not redispatched after its capability recovers. Existing refusal settlement and
-  cancellation rules apply.
+  recheck where the mount can follow (paired activation or the legacy unified turn); with separate turns the refusal is
+  answered at the rider's terminal. The ended rider attempt is not redispatched after its capability recovers. Existing
+  refusal settlement and cancellation rules apply.
 - The accepted order keeps its melee/ranged identity. A ranged order still gets no fallen-target handoff
   (`MountedOrderHandoffPolicy.MayCarry`). Automatic turn-based orders, separate turns, superseded orders and ended or
   ineligible mounts keep their exclusions.
@@ -56,6 +61,7 @@ pinned UMM 0.31.1 / Harmony12 compile references. Logs are in the lab under
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `08698f06` | FAIL at one focused child, the lifecycle contract's signature pin (corrected, below). Build, components 1,603/0, Validate-Source 154/0 and the other 13 children passed |
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `34279783` | `TIER FAST PASS=4 FAIL=0` in 9.08 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (lifecycle contract 116/0, attack-path harness 1,117/0, presentation, Mounted Shield, Mounted Archery, selection, subscriber, localization and loader contracts) |
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `ecd75400` (Codex round 1 corrections) | `TIER FAST PASS=4 FAIL=0` in 4.7 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (attack-path harness 1,122/0) |
+| Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `db3c7f8d` (Codex round 2 corrections) | `TIER FAST PASS=4 FAIL=0` in 6.83 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (attack-path harness 1,130/0) |
 
 The ten baseline failures are exactly the cases that need the Horse to act: the four in-reach rows of both initiative
 arrangements, the spent rider, the rider capability failure before delivery, and the target leaving reach after the Horse's
@@ -172,6 +178,8 @@ Real-time rows are unaffected (real-time behavior is unchanged).
 - Thirty more connected harness checks (`RangedPairFollowThroughLifecycle`) for the behaviours the first set did not reach.
 - Codex round 1 corrections (`ecd75400`, table below): one range authority for the cursor and the paired dispatch, no cursor
   while the rider's commands are not empty, the separate-turns terminal, and two test assertions.
+- Codex round 2 corrections (`db3c7f8d`, table below): the separate-turns refusal is answered for an interrupt as well as a
+  force-finish, the cursor cache follows both bodies' size, and the Stop-in-windup case cancels a started attack.
 
 ## Independent review
 
@@ -199,6 +207,18 @@ lifecycle cases (above).
 
 Codex's coverage table marks behaviours 4, 7 and 15 partial (full-round entitlement, nausea timing, the unmounted actors'
 own native attacks): those are the facade's limits and are in the native list.
+
+### Round 2 (`4ce8e804`, focused re-review, 17.2 min): CHANGES REQUIRED
+
+Codex found F1, F4, F5, F8 and F10 resolved and verified the claims behind F2, F3, F6 and F7 (the same scenarios behave the
+same way for melee orders on main; the real-time paths are identical on both revisions). F9 stays as recorded.
+
+| Finding | Disposition |
+| --- | --- |
+| G1 (blocking, introduced by the F5 correction). Separate turns: a melee rider that gains `CanNotAttack` during its first windup is interrupted (not force-finished); with the Horse unable to follow the order was retired silently, where main presented the refusal | **Fixed, `db3c7f8d`.** Where the Horse cannot follow, the evidenced zero-delivery rider refusal is `RetireUnexecuted` (answered once) whatever native result ended the attempt. Component case and a connected case for sword and bow, force-finish and interrupt, separate turns and paired activation |
+| G2 (should-fix; on main for melee riders). The cursor's cached reach ignored a body changing size in place for up to 14 frames | **Fixed, `db3c7f8d`.** Both corpulences are cache inputs (`PartnerCursorFacts`); component case |
+| G3 (should-fix, test). The Stop-in-windup case cancelled before the Horse's attack had started | **Fixed, `db3c7f8d`.** The case advances until the Horse's native attack has started and nothing is released, then cancels |
+| G4 (note). The implementation summary still described two range checks | **Fixed** in this document |
 
 ## Owner playtest
 
