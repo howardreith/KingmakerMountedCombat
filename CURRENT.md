@@ -1,4 +1,4 @@
-# Ranged rider mount follow-through (2026-12-09, development checkpoint, PR #82)
+# Ranged rider mount follow-through (2026-12-09, reviewed candidate, PR #82)
 
 Start here. Owner mission: an eligible Horse in melee reach joins a mounted ranged attacker's ordinary attack, in both
 combat modes, with its own actions and without approaching. Branch `codex/ranged-rider-mount-follow-through` from main
@@ -26,6 +26,14 @@ combat modes, with its own actions and without approaching. Branch `codex/ranged
   interrupted separate-turns refusal silently), G2 (cursor cache and body size) and G3 (a test); fixed in `db3c7f8d`.
   Round 3 (`889e48d5`): **ACCEPT**; H1 (the accepted 15-frame cursor reach cache and a sight blocker) is recorded, H2 is
   a wording fix.
+- **Candidate `fd1f7c5b`.** `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1`:
+  `TIER CANDIDATE PASS=8 FAIL=0` in 11.85 min (`Test-Harness.ps1` 287/0, assembly Kingmaker 844/0). Package
+  (`-ArtifactQualifier ranged-follow-through`, alias branch `codex/mounted-combat-ranged-follow-native`): ZIP
+  `aa8dc7a77992989f167443cd247f0dc1bc835268708fc52a725ce0d0d4bf6c5b`, DLL
+  `471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa`, MVID `db17bfcc-3495-407a-aeee-67df671635dd`,
+  validator 12/0. Startup smoke `rangedfollow-smoke-1`: WhatIf purity PASS; game PASS (0.2.17, exact DLL, UMM 0.33.0)
+  and launcher PASS (stage `restored`, Mods `d3ba94b1…` and saves `6a8a8ad1…` identical, no lock). Budget
+  `ranged-mount-follow-through`: 42.53 of 90 min spent.
 - **Native: gameplay NOT RUN, blocked.** This machine has no KMC fixture qualification, baseline or Working save, so no
   save-backed combat scenario can run. Several existing native scenario rows still assert the old turn-based rule (no
   Horse attack after an adjacent bow shot); the handoff lists them for the next fixture-backed run.

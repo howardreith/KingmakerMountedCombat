@@ -1,0 +1,22 @@
+{
+    "schemaVersion":  2,
+    "runId":  "rangedfollow-smoke-1",
+    "scenario":  "mod-load-smoke",
+    "status":  "PASS",
+    "stage":  "restored",
+    "startedAtUtc":  "2026-12-09T17:27:19.2877050+00:00",
+    "steamSafety":  {
+                        "processId":  12492,
+                        "processStartedAtUtc":  "2026-12-09T12:45:47.1802958Z",
+                        "offlineAtUtc":  "2026-12-09T12:45:54.0000000Z",
+                        "offlineCloudAtUtc":  "2026-12-09T16:51:55.0000000Z",
+                        "offlineCloudEvidenceScope":  "current-session",
+                        "appManifestSha256":  "3bfddbc7fb97cb525d8fe108d3a5f0dd0a521f0393ef2ebaefd46edad067cbf9"
+                    },
+    "combinedTransactionState":  "<lab>\\runtime-state\\run-transactions\\rangedfollow-smoke-1.json",
+    "protectedSaveDigestBefore":  "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+    "liveModsDigestBefore":  "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+    "saveBacked":  false,
+    "kingmakerProcessId":  24188,
+    "completedAtUtc":  "2026-12-09T17:29:26.9469061+00:00"
+}

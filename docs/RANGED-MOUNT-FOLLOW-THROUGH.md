@@ -4,7 +4,7 @@ Owner mission, 2026-12-09: when a mounted ranged attacker attacks a target that 
 Horse attacks that target as well, in real-time and turn-based combat, with its own actions; it never approaches to do so.
 Draft PR #82, branch `codex/ranged-rider-mount-follow-through`, from main `dcee5748` (after release 0.2.17).
 
-Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `db3c7f8d` (the head after Codex round 2). Independent review: Codex ACCEPT at `889e48d5` in round 3, see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
+Status (2026-12-09): reviewed candidate `fd1f7c5b`, ready for the owner's review and playtest. Windows Candidate gate PASS. Independent review: Codex ACCEPT in round 3 (at `889e48d5`; `fd1f7c5b` differs by one comment line and records). Guarded startup smoke of the candidate package PASS, installation restored. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
 
 ## Cause and scope
 
@@ -63,6 +63,7 @@ pinned UMM 0.31.1 / Harmony12 compile references. Logs are in the lab under
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `34279783` | `TIER FAST PASS=4 FAIL=0` in 9.08 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (lifecycle contract 116/0, attack-path harness 1,117/0, presentation, Mounted Shield, Mounted Archery, selection, subscriber, localization and loader contracts) |
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `ecd75400` (Codex round 1 corrections) | `TIER FAST PASS=4 FAIL=0` in 4.7 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (attack-path harness 1,122/0) |
 | Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `db3c7f8d` (Codex round 2 corrections) | `TIER FAST PASS=4 FAIL=0` in 6.83 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (attack-path harness 1,130/0) |
+| Candidate tier, `-AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1` | `fd1f7c5b` (the reviewed candidate) | `TIER CANDIDATE PASS=8 FAIL=0` in 11.85 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (attack-path harness 1,130/0); `Test-Harness.ps1` 287/0; paired-activation contracts; runtime-artifact manifest contract; assembly contracts Kingmaker 844/0 |
 
 The ten baseline failures are exactly the cases that need the Horse to act: the four in-reach rows of both initiative
 arrangements, the spent rider, the rider capability failure before delivery, and the target leaving reach after the Horse's
@@ -135,6 +136,26 @@ rider can route the Horse. The partner cursor therefore keeps native's pointer f
 the repair would have extended that to archers). A rider that is merely spent, nauseated, stunned or otherwise unable
 still issues the attack order, and the Horse follows through. To attack with the Horse while the rider is under
 `CanNotAttack`, select the Horse; that is unchanged.
+
+## Candidate package and startup smoke (2026-12-09)
+
+- Package: `scripts/Package.ps1 -ArtifactQualifier ranged-follow-through` at `fd1f7c5b` (clean worktree, local alias branch
+  `codex/mounted-combat-ranged-follow-native`, 1.12 min). Lab file
+  `artifacts/KingmakerMountedCombat-0.2.17-ranged-follow-through-diagnostic.zip`, SHA-256
+  `aa8dc7a77992989f167443cd247f0dc1bc835268708fc52a725ce0d0d4bf6c5b`; DLL
+  `471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa`, MVID `db17bfcc-3495-407a-aeee-67df671635dd`;
+  validator 12/0. The DLL is byte-identical to the Fast build of `db3c7f8d` (the later commits change a comment and
+  records). The version number is still 0.2.17; this is a diagnostic package of a development branch, not a release.
+  A first attempt built nothing: the wrapper ran the packaging script under PowerShell 7, which it does not support.
+- Startup smoke `rangedfollow-smoke-1` (`Invoke-KingmakerRuntimeScenario.ps1 -Scenario mod-load-smoke` on that ZIP):
+  WhatIf purity PASS, then game side PASS (Kingmaker 2.1.7b, UMM 0.33.0, Harmony12 1.2.0.1, mod 0.2.17 with the exact
+  DLL, no errors) and launcher PASS (stage `restored`, `modsRestored` true, save protection passed). Mods digest
+  `d3ba94b1…` and save inventory digest `6a8a8ad1…` were identical before and after; the ZFavoredClass listing rewrite
+  was verified and accepted as in the 0.2.17 release smoke; no Kingmaker process and no lock were left. The lane was
+  taken from and returned to the Flight and Gunslinger sessions by message.
+- Startup only: the mod loads in the installed game. No save, area, unit or combat was exercised.
+- Redacted copies of the package manifest and the launcher's records are in
+  [the evidence folder](evidence/ranged-mount-follow-through/); hashes of the raw files are in the Windows record.
 
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
@@ -234,8 +255,8 @@ The accepted head is `889e48d5`. The head after it differs by that one comment l
 
 ## Owner playtest
 
-Use a package built from the reviewed head (the version number stays 0.2.17; identify it by its DLL hash; it is not a
-release). Keep a
+Use the candidate package above (lab `artifacts/KingmakerMountedCombat-0.2.17-ranged-follow-through-diagnostic.zip`; the
+version number stays 0.2.17, so identify it by its DLL hash `471f7c42…`; it is not a release). Keep a
 copy of your current `KingmakerMountedCombat` mod folder to put back afterwards. Turn-based mode, paired activation on
 (the default), a mounted character with a bow or crossbow, the rider selected.
 

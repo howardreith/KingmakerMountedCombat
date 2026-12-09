@@ -1,5 +1,5 @@
 {
-  "nativeProof": false,
+  "nativeProof": "startup smoke only (no gameplay)",
   "qualification": "Windows, repository scripts, installed Kingmaker 2.1.7b assemblies, pinned UMM 0.31.1 / Harmony12 compile references. Offline facade and component execution; no game launch.",
   "machine": "DATA",
   "dateUtc": "2026-12-09",
@@ -88,6 +88,62 @@
       "log": "fast-attack-orders-db3c7f8d.log",
       "logSha256": "5afdac8cb3ae9a4d59e70e51e1153b0106235b3edb27fce83cd2479cbc3b2741",
       "builtDllSha256": "471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "fd1f7c5bfc3914df7d21f67a4ba3b7d533a24de4",
+      "verdict": "TIER CANDIDATE PASS=8 FAIL=0",
+      "minutes": 11.85,
+      "components": "1603/0",
+      "validateSource": "154/0",
+      "focusedChildren": "14 of 14",
+      "attackPathHarness": "1130/0",
+      "testHarness": "287/0",
+      "assemblyKingmaker": "844/0",
+      "log": "candidate-fd1f7c5b.log",
+      "logSha256": "b3b766ab379b7eaadf838d238ad9a4b9f79c5689096b369bc62c0e4285d40b65"
+    },
+    {
+      "name": "scripts/Package.ps1 -ArtifactQualifier ranged-follow-through (local alias branch codex/mounted-combat-ranged-follow-native)",
+      "source": "fd1f7c5bfc3914df7d21f67a4ba3b7d533a24de4",
+      "verdict": "PASS",
+      "minutes": 1.12,
+      "package": "KingmakerMountedCombat-0.2.17-ranged-follow-through-diagnostic.zip",
+      "packageSha256": "aa8dc7a77992989f167443cd247f0dc1bc835268708fc52a725ce0d0d4bf6c5b",
+      "dllSha256": "471f7c425d8cf2b0299af62c56ac9f5dc2c22bb5a5e722b32cd46884a89d64aa",
+      "dllMvid": "db17bfcc-3495-407a-aeee-67df671635dd",
+      "validator": "12/0",
+      "manifestRawSha256": "567b47bb23ebe30bec5387d96506681e07f3c3b406421767f6a5baf49ac85893",
+      "log": "package-fd1f7c5b.log",
+      "logSha256": "fd34c6512dc59219f9822fa35bffac3f82b69f57e619629145e0ad2a0cd8adab",
+      "earlierAttempts": [
+        "package-fd1f7c5b-attempt1-pwsh7-host.log (the wrapper ran the packaging script under PowerShell 7; nothing was built)"
+      ]
+    },
+    {
+      "name": "Invoke-KingmakerRuntimeScenario.ps1 -Scenario mod-load-smoke (WhatIf, then run rangedfollow-smoke-1)",
+      "source": "fd1f7c5bfc3914df7d21f67a4ba3b7d533a24de4",
+      "nativeProof": "startup only",
+      "whatIf": "Runtime WhatIf purity PASS",
+      "verdict": "Runtime scenario PASS",
+      "minutes": 2.43,
+      "game": "Kingmaker 2.1.7b, UMM 0.33.0, Harmony12 1.2.0.1, mod 0.2.17, DLL 471f7c42...",
+      "stage": "restored",
+      "modsRestored": true,
+      "saveProtectionPassed": true,
+      "liveModsDigest": "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+      "protectedSaveDigest": "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+      "rawSha256": {
+        "runtimeResult": "fed54717ac2e65b033f6674c6196d02d4518d0725c3d60028fc9a2ee05864f47",
+        "runtimeGameResult": "523484fb0233749317415a0534b6503ade355e32962e165292943db59d4dc613",
+        "orchestration": "3cb81b0d7d991db465afe781296bfd7ce0e7950546454429e0b7df597e32d4ee",
+        "quarantinedWrite": "d603cb4ae1bbd196fa0586ddb311e6ef11eeb640419bebfb423ecac16ec15b01",
+        "transactionState": "534ed52494e122147c3b5026402e87c68d0316d9b0ee26e18ec987048b17f5bb"
+      },
+      "logs": {
+        "smoke-dryrun.log": "fe53f9fe669fa25f9f2e9f43e323e06f843d5cad6ae0d715aac4cb9d4280f0ca",
+        "smoke-1.log": "ac6fa2eaddfd3f39e051e05a0f5ebbb1beaca20db17bee45da8e2766fab47df4"
+      }
     }
   ],
   "workflowBudget": "ranged-mount-follow-through",
@@ -96,5 +152,32 @@
     "R34/R35 non-final ordinary arrival stripe",
     "R34/R35 non-final ordinary all covered"
   ],
-  "nativeGameplay": "NOT RUN: no KMC fixture qualification, baseline or Working save on this machine."
+  "nativeGameplay": "NOT RUN: no KMC fixture qualification, baseline or Working save on this machine. A guarded startup smoke of the candidate package passed and restored the installation.",
+  "codexReview": {
+    "cli": "codex-cli 0.174.0",
+    "model": "gpt-6.2-astra",
+    "effort": "max",
+    "sandbox": "read-only",
+    "rounds": [
+      {
+        "round": "r01",
+        "candidate": "09d0d6bbbf54f0ad0efb69c764183dc1d26bfbbe",
+        "minutes": 21.31,
+        "verdict": "CHANGES REQUIRED"
+      },
+      {
+        "round": "r02",
+        "candidate": "4ce8e804cdd3df8235bbbfb287f3fad2a6bf9dc8",
+        "minutes": 17.15,
+        "verdict": "CHANGES REQUIRED"
+      },
+      {
+        "round": "r03",
+        "candidate": "889e48d5ef3c8dc3d787963290ae71352fee042c",
+        "minutes": 14.05,
+        "verdict": "ACCEPT"
+      }
+    ],
+    "records": "<lab>/analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through/codex-rNN"
+  }
 }
