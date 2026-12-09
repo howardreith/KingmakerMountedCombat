@@ -228,6 +228,8 @@ namespace KingmakerMountedCombat.Tests
                 new KeyValuePair<string, Func<PartnerCursorFacts>>("pair work started", () => { var f = Facts(); f.PairWorkLive = true; return f; }),
                 new KeyValuePair<string, Func<PartnerCursorFacts>>("target died", () => { var f = Facts(); f.TargetLife = false; return f; }),
                 new KeyValuePair<string, Func<PartnerCursorFacts>>("horse moved", () => { var f = Facts(); f.MountX = 1.5f; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("target changed size in place", () => { var f = Facts(); f.TargetCorpulence = 0.25f; return f; }),
+                new KeyValuePair<string, Func<PartnerCursorFacts>>("horse changed size in place", () => { var f = Facts(); f.MountCorpulence = 1.5f; return f; }),
                 new KeyValuePair<string, Func<PartnerCursorFacts>>("other target", () => { var f = Facts(); f.Target = new object(); return f; })
             };
             foreach (var change in changes)

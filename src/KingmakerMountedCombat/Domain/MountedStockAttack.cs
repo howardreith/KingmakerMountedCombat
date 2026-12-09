@@ -317,13 +317,16 @@ namespace KingmakerMountedCombat.Domain
         public float MountStandardCooldown;
         public float MountMoveCooldown;
         public float MountX, MountZ, TargetX, TargetZ;
+        // Codex review R2-G2: reach is measured between the two bodies, so a body that changes size in place decides again.
+        public float MountCorpulence, TargetCorpulence;
 
         public bool Equals(PartnerCursorFacts other) =>
             ReferenceEquals(Target, other.Target) && ReferenceEquals(Turn, other.Turn) && MountAddressable == other.MountAddressable &&
             RiderHasStandard == other.RiderHasStandard && MountHasStandard == other.MountHasStandard && PairWorkLive == other.PairWorkLive &&
             TargetLife == other.TargetLife && RiderStandardCooldown.Equals(other.RiderStandardCooldown) &&
             MountStandardCooldown.Equals(other.MountStandardCooldown) && MountMoveCooldown.Equals(other.MountMoveCooldown) &&
-            MountX.Equals(other.MountX) && MountZ.Equals(other.MountZ) && TargetX.Equals(other.TargetX) && TargetZ.Equals(other.TargetZ);
+            MountX.Equals(other.MountX) && MountZ.Equals(other.MountZ) && TargetX.Equals(other.TargetX) && TargetZ.Equals(other.TargetZ) &&
+            MountCorpulence.Equals(other.MountCorpulence) && TargetCorpulence.Equals(other.TargetCorpulence);
 
         public override bool Equals(object obj) => obj is PartnerCursorFacts other && Equals(other);
         public override int GetHashCode() => (Target?.GetHashCode() ?? 0) ^ (Turn?.GetHashCode() ?? 0);

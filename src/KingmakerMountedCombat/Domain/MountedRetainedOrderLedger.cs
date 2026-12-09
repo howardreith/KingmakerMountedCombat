@@ -377,9 +377,11 @@ namespace KingmakerMountedCombat.Domain
         {
             if (!facts.OwnedByOrder) return MountedOrderTerminalDisposition.NotOrdersCommand;
             if (facts.RetainsIntent) return MountedOrderTerminalDisposition.Keep;
-            if (facts.TurnBased && facts.MountMayFollow && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
+            if (facts.TurnBased && !facts.AutomaticOrder && !facts.MountActorOrder && facts.RiderAttackCommand && facts.CapabilityIsCause &&
                 !facts.Delivered && !facts.AttackRuleObserved && facts.CompletedAttacks == 0 && !facts.TargetInvalid && facts.OrderCurrent)
-                return MountedOrderTerminalDisposition.RiderEndedForHorse;
+                // Codex review R2-G1: where the horse cannot follow, the same evidenced rider-only refusal is answered now, once, whatever
+                // native result ended the attempt (a force-finish or an interrupt of the first windup); it is never retired silently.
+                return facts.MountMayFollow ? MountedOrderTerminalDisposition.RiderEndedForHorse : MountedOrderTerminalDisposition.RetireUnexecuted;
             return facts.EndedWithoutExecution ? MountedOrderTerminalDisposition.RetireUnexecuted : MountedOrderTerminalDisposition.Retire;
         }
 

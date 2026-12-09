@@ -1824,6 +1824,7 @@ namespace Harness
         internal sealed class HarnessAvailability { public bool IsAllowed; public string Feedback; }
         private readonly HarnessGuard overlayWorldInputGuard = new HarnessGuard();
         private readonly HarnessSettings settings = new HarnessSettings();
+        internal HarnessSettings SettingsForHarness => settings;
         internal readonly HarnessUnifiedTurn unifiedTurn = new HarnessUnifiedTurn();
         private HarnessChargeOwner chargeOwner;
         // ---- round 7: the production drive's and proposal's controller state, counters and native-facing stubs ----
@@ -3372,12 +3373,16 @@ namespace Harness
                 world.Rider.HasStandard = false;
                 ClickTick(pair, world.Target, nativeIgnored: false);
                 var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
-                var windup = horse != null && !horse.IsFinished && !horse.StrikeReleased && pair.Combat.StockAttackMountDispatchCount == 1;
+                // Codex review R2-G3: Stop arrives after the horse's native attack has started (its windup) and before anything is released.
+                for (var frame = 0; frame < 6 && horse != null && !horse.IsFinished && horse.Transaction.ChildAttackStartCount == 0; frame++) Frame(pair);
+                var windup = horse != null && !horse.IsFinished && horse.IsStarted && horse.Transaction.ChildAttackStartCount == 1 && !horse.StrikeReleased &&
+                    UnitAttack.Acts(world.Horse) == 0 && pair.Combat.StockAttackMountDispatchCount == 1;
                 pair.Combat.FullCancel("stop or hold", false);
                 for (var frame = 0; frame < 12; frame++) Frame(pair);
                 Check(windup && horse.IsFinished && UnitAttack.Acts(world.Horse) == 0 && UnitAttack.StandardSpends == 0 && world.Horse.HasStandard &&
                     pair.Combat.StockAttackMountDispatchCount == 1 && !pair.Combat.HasStockAttackIntent && world.Horse.Position.Equals(new Vector3()),
-                    "ranged follow-through " + pair.Arrangement + ", Stop during the horse's windup: the unreleased horse command ends; no act, spending or second dispatch");
+                    "ranged follow-through " + pair.Arrangement + ", Stop during the horse's started windup (child attacks started " +
+                    (horse == null ? -1 : horse.Transaction.ChildAttackStartCount) + ", windup " + windup + "): the unreleased horse command ends; no act, spending or second dispatch");
             }
 
             // Unmounted control: after the dismount the rider's bow click is native's own (the pair routes nothing and dispatches nothing).
@@ -3391,6 +3396,37 @@ namespace Harness
                 Check(outcome.RunPassedToNative && Dispatches(pair.Combat) == 0 && !pair.Combat.HasStockAttackIntent && UnitAttack.Acts(world.Horse) == 0 &&
                     UnitAttack.StandardSpends == 0 && pair.Combat.Warnings.Count == 0,
                     "ranged follow-through " + pair.Arrangement + ", unmounted control: the bow click passes to native untouched; the former mount is not dispatched");
+            }
+        }
+
+        // Codex reviews R1-F5 and R2-G1: the rider's first attempt ends for its own named capability block with nothing delivered, by
+        // native's unstarted force-finish or by an interrupt of the first windup. With separate turns the horse cannot follow, so the
+        // refusal is answered once at that terminal (sword or bow); with paired activation the order is kept for the horse's recheck.
+        private static void RiderRefusalWhereTheHorseCannotFollow()
+        {
+            foreach (var paired in new[] { false, true })
+            foreach (var ranged in new[] { false, true })
+            foreach (var kase in new[] { "unstarted force-finish", "interrupted first windup" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+                var controller = Controller5(world);
+                controller.SettingsForHarness.EnablePairedActivation = paired;
+                if (ranged) { controller.RiderPrimaryAction = MountedCombatActionKind.RiderRanged; world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f; }
+                controller.BeginOrder(world.Target, false, melee: !ranged);
+                var rider = Wrapper(world, controller, ranged ? MountedCombatActionKind.RiderRanged : MountedCombatActionKind.RiderMelee);
+                rider.TerminalCallback = command => controller.Terminal(command, true);
+                controller.LastFeedback = "rider cannot attack right now";   // the rider terminal's evidenced refusal text
+                if (kase == "unstarted force-finish") rider.ForceFinishForTurnBased(UnitCommand.ResultType.Success);
+                else { NativeTick(world, world.Rider); rider.Interrupt(); }
+                var label = (paired ? "paired activation" : "separate turns") + ", " + (ranged ? "bow" : "sword") + ", " + kase + ": warnings [" +
+                    string.Join("|", controller.Warnings.ToArray()) + "], order kept " + controller.HasStockAttackIntent;
+                if (paired)
+                    Check(rider.IsFinished && UnitAttack.NativeAttackRules == 0 && controller.Warnings.Count == 0 && controller.HasStockAttackIntent &&
+                        controller.Ledger.RiderEnded(controller.Generation) && controller.Ledger.HasPendingRefusal(controller.Generation),
+                        "rider refusal, " + label + " (kept for the horse's one recheck; the refusal is held, not shown)");
+                else
+                    Check(rider.IsFinished && UnitAttack.NativeAttackRules == 0 && controller.Warnings.Count == 1 && controller.Warnings[0] == "rider cannot attack right now" &&
+                        !controller.HasStockAttackIntent, "rider refusal, " + label + " (answered once at the rider's terminal; never silent, nothing waits)");
             }
         }
 
@@ -17487,6 +17523,7 @@ namespace Harness
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
             try { RangedPairFollowThrough(); } catch (Exception exception) { Check(false, "ranged pair follow-through threw " + exception); }
             try { RangedPairFollowThroughLifecycle(); } catch (Exception exception) { Check(false, "ranged pair follow-through lifecycle threw " + exception); }
+            try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }
             try { Alpha8PartnerCursor(); } catch (Exception exception) { Check(false, "PR #75 partner cursor threw " + exception); }
             try { Alpha8ArrivalFacing(); } catch (Exception exception) { Check(false, "alpha.8 arrival facing threw " + exception); }

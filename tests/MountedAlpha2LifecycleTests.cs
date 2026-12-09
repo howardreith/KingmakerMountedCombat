@@ -518,7 +518,13 @@ namespace KingmakerMountedCombat.Tests
             // Codex review R1-F5: with separate turns (no paired activation, no legacy unified turn) the horse can never follow, so the
             // rider's refusal is answered at its own terminal instead of waiting for a recheck that cannot dispatch.
             changed = refusedRider; changed.MountMayFollow = false;
-            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "A separate-turn rider refusal waited for a horse that cannot follow.");            changed = refusedRider; changed.TurnBased = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "A separate-turn rider refusal waited for a horse that cannot follow.");
+            // Codex review R2-G1: the same refusal reported by a native interrupt of the first windup (not a successful force-finish) is
+            // answered too, never retired silently; with a horse that can follow it still waits for the recheck.
+            changed.EndedWithoutExecution = false;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "A separate-turn rider refusal that ended by interrupt was retired silently.");
+            changed.MountMayFollow = true;
+            TestRunner.Equal(MountedOrderTerminalDisposition.RiderEndedForHorse, MountedRetainedOrderLedger.DecideTerminal(changed), "An interrupted first windup lost the paired horse's recheck.");            changed = refusedRider; changed.TurnBased = false;
             TestRunner.Equal(MountedOrderTerminalDisposition.RetireUnexecuted, MountedRetainedOrderLedger.DecideTerminal(changed), "The turn-based refusal rule changed a real-time terminal.");
         }
 

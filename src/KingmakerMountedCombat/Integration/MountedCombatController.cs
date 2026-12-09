@@ -4907,7 +4907,8 @@ namespace KingmakerMountedCombat.Integration
                     PairWorkLive = HasActiveCommand || HasStockAttackIntent, TargetLife = FreshExplicitClickTargetLifeAdmits(target),
                     RiderStandardCooldown = rider.CombatState.Cooldown.StandardAction, MountStandardCooldown = mount.CombatState.Cooldown.StandardAction,
                     MountMoveCooldown = mount.CombatState.Cooldown.MoveAction,
-                    MountX = mount.Position.x, MountZ = mount.Position.z, TargetX = target.Position.x, TargetZ = target.Position.z
+                    MountX = mount.Position.x, MountZ = mount.Position.z, TargetX = target.Position.x, TargetZ = target.Position.z,
+                    MountCorpulence = mount.View != null ? mount.View.Corpulence : 0f, TargetCorpulence = target.View != null ? target.View.Corpulence : 0f
                 };
                 if (!facts.TargetLife || !facts.MountAddressable || facts.PairWorkLive) return false;
                 // Native's click of a unit under the CanNotAttack condition is an approach move, never an attack order (installed
