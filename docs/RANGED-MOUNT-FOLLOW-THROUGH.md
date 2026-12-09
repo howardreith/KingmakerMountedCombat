@@ -4,6 +4,9 @@ Owner mission, 2026-12-09: when a mounted ranged attacker attacks a target that 
 Horse attacks that target as well, in real-time and turn-based combat, with its own actions; it never approaches to do so.
 Draft PR #82, branch `codex/ranged-rider-mount-follow-through`, from main `dcee5748` (after release 0.2.17).
 
+Status (2026-12-09, later): the owner accepted the change; PR #82 merged as `15e3e69d` and it is released in 0.2.18
+(release commit `a481a837`, [notes](RELEASE-NOTES-0.2.18.md)). The earlier status follows.
+
 Status (2026-12-09): reviewed candidate `fd1f7c5b`, ready for the owner's review and playtest. Windows Candidate gate PASS. Independent review: Codex ACCEPT in round 3 (at `889e48d5`; `fd1f7c5b` differs by one comment line and records). Guarded startup smoke of the candidate package PASS, installation restored. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
 
 ## Cause and scope

@@ -1,3 +1,37 @@
+# RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
+
+Start here. The owner accepted PR #82 (below) and ordered: "This is accepted. Please merge this and cut a new release and
+increment the version number." PR #82 merged as `15e3e69d`. Branch `codex/kmc-release-0.2.18` from main `15e3e69d`:
+
+- `2732dbfe` Docs: `docs/RELEASE-NOTES-0.2.18.md`, current release links in README, CURRENT-SUPPORT and the issue ledger.
+- `a481a837` **release: version 0.2.18** (`Info.json`, `version.json`, `BuildIdentity.cs`). Tagged `v0.2.18`.
+- Gates at `a481a837`, workflow budget `release-0.2.18` (28.67 of 90 min spent, including the smoke):
+  `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrTbApproachFocused.ps1`
+  `TIER CANDIDATE PASS=8 FAIL=0` (15.03 min; components 1603/0, source 154/0, TB approach 31/31 children, harness 287/0,
+  paired contracts, manifest contract, assembly 844/0), then `-Tier Fast -Focused` attack orders (14/14 children,
+  attack-path harness 1130/0), seat, Trip, Bite, Mounted Shield, package admission and reuse, qualification packaging,
+  base-game isolation 121/0 and startup-smoke rewrite: `TIER FAST PASS=12 FAIL=0` (12.12 min). Logs (lab
+  `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/release-0218/`): `release-candidate-a481a837.log`
+  `94700ec5…`, `release-rest-a481a837.log` `e9081f1b…`, `release-package-a481a837.log` `02243b70…`.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release` under Windows PowerShell 5.1, clean worktree on local alias
+  branch `codex/mounted-combat-release-0218-native` at `a481a837`, 0.79 min): ZIP
+  `aed74b45cda2580bb999c7ff6746ed8fce9bc02943f5b1b1b14be214669c44ed`, DLL
+  `457c2d25abdc8b8c1fe52d266e26a3bc2a6a4a61d1c692ee04cb38aa97eb4edf`, MVID `3c1915b9-a9fc-4d75-af39-53278a043dfe`.
+  Validator 12/0; Python's namelist is exactly the two `/` members and `extractall` yields the folder.
+- Startup smoke `release0218-smoke-1` on the exact ZIP: WhatIf purity PASS, then game PASS (0.2.18, DLL `457c2d25…`,
+  UMM 0.33.0, no errors) and launcher PASS (`modsRestored` true, Mods `d3ba94b1…` and saves `6a8a8ad1…` identical, the
+  ZFavoredClass listing rewrite verified and accepted, phase `restored`, no lock). Redacted copies:
+  `docs/evidence/release-0.2.18/`.
+- Lane: taken after Gunslinger's session, returned at 19:16Z (Flight next).
+- **Not verified in the game by automation.** No KMC combat fixture exists on this machine, so no combat scenario ran.
+  Pro's review of PR #82 (2026-12-09, no blocking findings) approved it as a source checkpoint and playtest candidate and
+  said the native scenario rows that still assert the old adjacent-bow rule "must be revised and exercised before a
+  release". The owner ordered the release after that review; the rows are unchanged and are listed in
+  [the handoff](docs/RANGED-MOUNT-FOLLOW-THROUGH.md) for the next fixture-backed run.
+- Open owner decisions from the review, recorded as known observations in the notes: an interrupted rider ends the order
+  before the Horse attacks (the melee rule), two real-time behaviors that predate the change, and the cursor reach cache.
+- Save format unchanged from 0.2.16 (schema 4).
+
 # Ranged rider mount follow-through (2026-12-09, reviewed candidate, PR #82)
 
 Start here. Owner mission: an eligible Horse in melee reach joins a mounted ranged attacker's ordinary attack, in both

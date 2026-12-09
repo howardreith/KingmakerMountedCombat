@@ -1,0 +1,1736 @@
+{
+  "startupTrace": {
+    "schemaVersion": 1,
+    "kind": "runtime-startup-callback-trace",
+    "clockOrigin": "accepted-runtime-host",
+    "callbackCapacity": 10,
+    "sampleCapacity": 50,
+    "clockFrequency": 10000000,
+    "callbacksObserved": 10,
+    "closedCallbacks": 9,
+    "orderingFailure": false,
+    "readFailure": false,
+    "samples": [
+      {
+        "callback": 1,
+        "phase": "on-update-entry",
+        "elapsedTicks": 333056148,
+        "unityFrame": 422,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 1,
+        "phase": "pre-host-start",
+        "elapsedTicks": 333062920,
+        "unityFrame": 422,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 1,
+        "phase": "pre-host-end",
+        "elapsedTicks": 340663589,
+        "unityFrame": 422,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 1,
+        "phase": "host-entry",
+        "elapsedTicks": 340671130,
+        "unityFrame": 422,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 1,
+        "phase": "on-update-exit",
+        "elapsedTicks": 340988398,
+        "unityFrame": 422,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 2,
+        "phase": "on-update-entry",
+        "elapsedTicks": 342133035,
+        "unityFrame": 423,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 2,
+        "phase": "pre-host-start",
+        "elapsedTicks": 342133046,
+        "unityFrame": 423,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 2,
+        "phase": "pre-host-end",
+        "elapsedTicks": 342157415,
+        "unityFrame": 423,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 2,
+        "phase": "host-entry",
+        "elapsedTicks": 342157421,
+        "unityFrame": 423,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 2,
+        "phase": "on-update-exit",
+        "elapsedTicks": 342157692,
+        "unityFrame": 423,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 3,
+        "phase": "on-update-entry",
+        "elapsedTicks": 343059244,
+        "unityFrame": 424,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 3,
+        "phase": "pre-host-start",
+        "elapsedTicks": 343059255,
+        "unityFrame": 424,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 3,
+        "phase": "pre-host-end",
+        "elapsedTicks": 343061505,
+        "unityFrame": 424,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 3,
+        "phase": "host-entry",
+        "elapsedTicks": 343061509,
+        "unityFrame": 424,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 3,
+        "phase": "on-update-exit",
+        "elapsedTicks": 343061688,
+        "unityFrame": 424,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 4,
+        "phase": "on-update-entry",
+        "elapsedTicks": 343103980,
+        "unityFrame": 425,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 4,
+        "phase": "pre-host-start",
+        "elapsedTicks": 343103986,
+        "unityFrame": 425,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 4,
+        "phase": "pre-host-end",
+        "elapsedTicks": 343105767,
+        "unityFrame": 425,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 4,
+        "phase": "host-entry",
+        "elapsedTicks": 343105769,
+        "unityFrame": 425,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 4,
+        "phase": "on-update-exit",
+        "elapsedTicks": 343105862,
+        "unityFrame": 425,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 5,
+        "phase": "on-update-entry",
+        "elapsedTicks": 343433166,
+        "unityFrame": 426,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 5,
+        "phase": "pre-host-start",
+        "elapsedTicks": 343433178,
+        "unityFrame": 426,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 5,
+        "phase": "pre-host-end",
+        "elapsedTicks": 343435681,
+        "unityFrame": 426,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 5,
+        "phase": "host-entry",
+        "elapsedTicks": 343435685,
+        "unityFrame": 426,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 5,
+        "phase": "on-update-exit",
+        "elapsedTicks": 343435871,
+        "unityFrame": 426,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 6,
+        "phase": "on-update-entry",
+        "elapsedTicks": 343479045,
+        "unityFrame": 427,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 6,
+        "phase": "pre-host-start",
+        "elapsedTicks": 343479051,
+        "unityFrame": 427,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 6,
+        "phase": "pre-host-end",
+        "elapsedTicks": 343481722,
+        "unityFrame": 427,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 6,
+        "phase": "host-entry",
+        "elapsedTicks": 343481725,
+        "unityFrame": 427,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 6,
+        "phase": "on-update-exit",
+        "elapsedTicks": 343481813,
+        "unityFrame": 427,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 7,
+        "phase": "on-update-entry",
+        "elapsedTicks": 343762733,
+        "unityFrame": 428,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 7,
+        "phase": "pre-host-start",
+        "elapsedTicks": 343762743,
+        "unityFrame": 428,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 7,
+        "phase": "pre-host-end",
+        "elapsedTicks": 343766273,
+        "unityFrame": 428,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 7,
+        "phase": "host-entry",
+        "elapsedTicks": 343766280,
+        "unityFrame": 428,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 7,
+        "phase": "on-update-exit",
+        "elapsedTicks": 343766489,
+        "unityFrame": 428,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 8,
+        "phase": "on-update-entry",
+        "elapsedTicks": 344058364,
+        "unityFrame": 429,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 8,
+        "phase": "pre-host-start",
+        "elapsedTicks": 344058376,
+        "unityFrame": 429,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 8,
+        "phase": "pre-host-end",
+        "elapsedTicks": 344061844,
+        "unityFrame": 429,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 8,
+        "phase": "host-entry",
+        "elapsedTicks": 344061852,
+        "unityFrame": 429,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 8,
+        "phase": "on-update-exit",
+        "elapsedTicks": 344062074,
+        "unityFrame": 429,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 9,
+        "phase": "on-update-entry",
+        "elapsedTicks": 344384470,
+        "unityFrame": 430,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 9,
+        "phase": "pre-host-start",
+        "elapsedTicks": 344384482,
+        "unityFrame": 430,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 9,
+        "phase": "pre-host-end",
+        "elapsedTicks": 344387758,
+        "unityFrame": 430,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 9,
+        "phase": "host-entry",
+        "elapsedTicks": 344387762,
+        "unityFrame": 430,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 9,
+        "phase": "on-update-exit",
+        "elapsedTicks": 344387956,
+        "unityFrame": 430,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 10,
+        "phase": "on-update-entry",
+        "elapsedTicks": 344682864,
+        "unityFrame": 431,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 10,
+        "phase": "pre-host-start",
+        "elapsedTicks": 344682875,
+        "unityFrame": 431,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 10,
+        "phase": "pre-host-end",
+        "elapsedTicks": 344685431,
+        "unityFrame": 431,
+        "isFocused": true,
+        "runInBackground": true
+      },
+      {
+        "callback": 10,
+        "phase": "host-entry",
+        "elapsedTicks": 344685435,
+        "unityFrame": 431,
+        "isFocused": true,
+        "runInBackground": true
+      }
+    ]
+  },
+  "engineLogTail": {
+    "contract": "native-engine-log-tail-v1",
+    "capacity": 64,
+    "observed": 200,
+    "dropped": 136,
+    "entries": [
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5680133,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.569013,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5700131,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5770131,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5780132,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.579012999999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.579012999999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5800154,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5810161,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5820155,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5830159,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5840155,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5850133,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.586013099999995,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5870154,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5945263,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.596091099999995,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5966035,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5966035,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5975995,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5986024,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5996008,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.5996008,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6005995,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6016009,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6030011,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6035166,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6115151,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6125167,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.613516,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6145158,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6155155,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6165151,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.617032,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.617032,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6180318,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6190297,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6190297,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6200289,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.627031599999995,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6280286,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6280286,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6290279,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6290279,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6300278,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.631027599999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.631027599999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.632027799999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.632027799999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6330276,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6340297,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.648054099999996,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6490542,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6500541,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6500541,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6510538,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6520558,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6520558,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6530544,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6540539,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6540539,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6550538,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 32.6550538,
+        "message": "Kingmaker.Blueprints.Loot.LootItemsPackFixed must be instantiated using the ScriptableObject.CreateInstance method instead of new LootItemsPackFixed.",
+        "callstack": [
+          "UnityEngine.ScriptableObject.CreateScriptableObject(UnityEngine.ScriptableObject self) (at :0)",
+          "UnityEngine.ScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.SerializedScriptableObject..ctor() (at :0)",
+          "Kingmaker.Blueprints.PrototypeableObjectBase..ctor() (at :0)",
+          "Kingmaker.Blueprints.BlueprintComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.BlueprintLootComponent..ctor() (at :0)",
+          "Kingmaker.Blueprints.Loot.LootItemsPackFixed..ctor() (at :0)",
+          "KingmakerGunslinger.Blueprints.CapitalVendorBlueprints.CreateFixedEntry(Kingmaker.Blueprints.Items.BlueprintItem item, System.Int32 count) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints+<>c.<Publish>b__9_4(Kingmaker.Blueprints.Items.BlueprintItem item) (at :0)",
+          "System.Linq.Enumerable+SelectArrayIterator`2[[Kingmaker.Blueprints.Items.BlueprintItem, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null],[Kingmaker.Blueprints.BlueprintComponent, Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null]].ToArray() (at :0)",
+          "System.Linq.Enumerable.ToArray(System.Collections.Generic.IEnumerable`1[Kingmaker.Blueprints.BlueprintComponent] source) (at :0)",
+          "KingmakerGunslinger.Blueprints.EasternWeaponCampaignBlueprints.Publish(Kingmaker.Blueprints.LibraryScriptableObject library, KingmakerGunslinger.Blueprints.EasternWeaponBlueprintSet weapons, KingmakerGunslinger.Bootstrap.ModLogger logger) (at :0)"
+        ]
+      },
+      {
+        "severity": "Warning",
+        "channel": "",
+        "timeStamp": 36.2149442,
+        "message": "The loaded level has a different lightmaps mode than the current one. Current: Directional. Loaded: Non-Directional. Will use: Directional.",
+        "callstack": []
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "runId": "release0218-smoke-1",
+  "scenario": "mod-load-smoke",
+  "status": "PASS",
+  "branch": "codex/mounted-combat-release-0218-native",
+  "commit": "a481a83777081dc6d190196c01947a7ee0381a5c",
+  "productVersion": "0.2.18",
+  "dllSha256": "457c2d25abdc8b8c1fe52d266e26a3bc2a6a4a61d1c692ee04cb38aa97eb4edf",
+  "dllMvid": "3c1915b9-a9fc-4d75-af39-53278a043dfe",
+  "transactionToken": "98f867662813942c1a1c201143b3f07a474e6f64feffe58e08227a9a213ae83f",
+  "startedAtUtc": "2026-12-09T19:15:37.4924209+00:00",
+  "completedAtUtc": "2026-12-09T19:16:12.7005056+00:00",
+  "loadedModId": "KingmakerMountedCombat",
+  "gameVersion": "2.1.7b",
+  "gameAssemblySha256": "3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb",
+  "gameAssemblyMvid": "07fa1e4d-8618-41b3-9b8d-faa17d3b26f7",
+  "ummVersion": "0.33.0.0",
+  "ummSha256": "63e5baf7b1738e4091b5fd17ccb738ecdb4d1dbf246061dfd55dc52835d52691",
+  "harmony12Version": "1.2.0.1",
+  "harmony12Sha256": "aa1cd48317254985d8b700cc74953477d1b40c3022ce9aa4c95ed2b8327e1292",
+  "relationshipState": "Unmounted",
+  "movementExperimentEnabled": true,
+  "expectedModId": "KingmakerMountedCombat",
+  "expectedProductVersion": "0.2.18",
+  "gamePresent": true,
+  "shippedMovementExperimentEnabled": true,
+  "shippedPairedActivationEnabled": true,
+  "shippedUnifiedMountedTurnEnabled": false,
+  "shippedPairedCommandSchedulerEnabled": false,
+  "shippedDiagnosticOverlayEnabled": false,
+  "settingsMutatedByScenario": false,
+  "relationshipTransitionInFlight": false,
+  "registeredRelationshipShellCount": 0,
+  "relationshipProcessBindingCount": 0,
+  "poisonedExecutionContextCount": 0,
+  "nativeCastRequestCount": 0,
+  "dispatchAcceptedCount": 0,
+  "dispatchRejectedCount": 0,
+  "pairedActivationPresent": false,
+  "pairedPartnerContextPresent": false,
+  "managedControlFactCount": 0,
+  "duplicateControlFactCount": 0,
+  "managedHotbarSlotCount": 0,
+  "overlayObjectPresent": false,
+  "controlServiceSerializationSuspended": false,
+  "processId": 12972,
+  "currentGameMode": "None",
+  "loadedAreaPresent": false,
+  "saveRequestCount": 0,
+  "loadRequestCount": 0,
+  "frameCount": 10,
+  "elapsedSeconds": 34.468544099999995,
+  "errors": []
+}

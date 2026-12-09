@@ -53,4 +53,24 @@ The [0.2.16 observations](RELEASE-NOTES-0.2.16.md#known-observations) are unchan
 
 ## Testing
 
-Recorded after qualification of the packaged commit.
+- **Package:** `KingmakerMountedCombat-0.2.18-release-diagnostic.zip`, SHA-256
+  `aed74b45cda2580bb999c7ff6746ed8fce9bc02943f5b1b1b14be214669c44ed` (DLL
+  `457c2d25abdc8b8c1fe52d266e26a3bc2a6a4a61d1c692ee04cb38aa97eb4edf`), validator 12/0. Its members are exactly
+  `KingmakerMountedCombat/Info.json` and `KingmakerMountedCombat/KingmakerMountedCombat.dll`, and Python's `zipfile`
+  extracts the folder with both files. The release tag points to the commit that built it.
+- **Candidate checks (Windows, Kingmaker), all passed on the packaged commit:** build; 1,603 component checks; 154 source
+  checks; the turn-based approach suite; the runtime harness 287/0; the paired-activation contracts; the runtime-artifact
+  manifest contract; 844 Kingmaker assembly contracts; the attack-orders suite (attack-path harness 1,130/0, including
+  the new mounted-archer follow-through checks); Horse seat; Horse Trip; Horse Bite; Mounted Shield; package admission
+  and reuse; qualification packaging; base-game isolation 121/0; and the startup-smoke rewrite check. They ran in two
+  blocks of 15.0 and 12.1 minutes.
+- **The change itself, offline.** On 0.2.17's code the new mounted-archer checks fail exactly where the Horse should
+  join (10 of 22) and pass with the change. It was reviewed independently three times before acceptance
+  ([handoff](RANGED-MOUNT-FOLLOW-THROUGH.md)).
+- **In the game: startup.** A guarded startup run on the exact ZIP passed on both sides: the game loaded 0.2.18 with no
+  errors, and the launcher restored the Mods folder and saves exactly. ZFavoredClass's own blueprint-list rewrite was
+  verified and recorded, as for 0.2.16.
+- **In the game: combat.** No automated combat check was run: the build machine has no combat fixture for this mod.
+  The owner accepted the change on 2026-12-09. The mod's own in-game test rows that still expect the earlier rule (no
+  Horse attack after an adjacent bow shot) are not yet revised; they are test code and do not affect play.
+- Records: `docs/evidence/release-0.2.18/` and the first section of `CURRENT.md`.

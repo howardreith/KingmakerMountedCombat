@@ -1,3 +1,10 @@
+# Release 0.2.18 (2026-12-09, owner authorization)
+
+Read CURRENT.md's first section. PR #82 (turn-based Horse follow-through for mounted ranged attacks) merged as
+`15e3e69d`; release commit `a481a837` was packaged (ZIP `aed74b45…`), qualified (Candidate, ZIP validation, startup
+smoke: all PASS), tagged `v0.2.18` and marked Latest. No automated in-game combat check (no fixture on this machine);
+the native scenario rows that still assert the old adjacent-bow rule are to be revised at the next fixture-backed run.
+
 # Ranged rider mount follow-through (2026-12-09)
 
 Read CURRENT.md's first section and docs/RANGED-MOUNT-FOLLOW-THROUGH.md. Worktree
