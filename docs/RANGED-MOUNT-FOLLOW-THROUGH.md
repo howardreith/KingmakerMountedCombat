@@ -1,53 +1,104 @@
 # Ranged rider: nearby mount follow-through
 
-Owner request, 2026-12-09: when a mounted ranged attacker attacks a target that is
-within the Horse's melee reach, the Horse should attack the target as well.
+Owner mission, 2026-12-09: when a mounted ranged attacker attacks a target that is within the Horse's melee reach, the
+Horse attacks that target as well, in real-time and turn-based combat, with its own actions; it never approaches to do so.
+Draft PR #82, branch `codex/ranged-rider-mount-follow-through`, from main `dcee5748` (after release 0.2.17).
+
+Status (2026-12-09): reviewable development checkpoint. Windows Fast gate PASS on `34279783`. Independent review: see below. Native gameplay NOT RUN (no fixture on this machine). No merge, release, version change or installation.
 
 ## Cause and scope
 
-Baseline: main `dcee5748` (after release 0.2.17). Real-time stock dispatch already
-allows a ready mount to attack a ranged rider's target from melee reach. Paired
-turn-based dispatch deliberately excluded ranged orders: `MountJoinsIntent` and
-the dispatch planner's planned-strike probe required a melee order. The historical
-PR-1 review R1-F4 recorded that exclusion. This owner request changes that product
+Verified in the source and on Windows (below). Real-time stock dispatch already lets a ready mount attack a ranged
+rider's target from melee reach (`UnifiedMountedStockAttackPolicy.DecideNext`: a ranged order's mount is ready only when
+`mountAlreadyInMeleeRange`; `MountJoinsIntent` is true outside turn-based combat). Paired turn-based dispatch excluded ranged
+orders on purpose: `MountJoinsIntent` required a melee order (PR-1 review R1-F4). Two related paths were melee-only too:
+the partner attack cursor (`PartnerAttackCursor`) and the rider attempt that ends for the rider's own capability with nothing
+delivered (`MountedRetainedOrderLedger.DecideTerminal`, `RiderEndedForHorse`). The owner's request changes that product
 decision; the historical review remains an accurate record of its original scope.
 
-The new behavior applies to an ordinary explicit rider weapon-attack order during
-paired activation. Once the rider's routine ends, the mount can take its own
-eligible attack against the same target from its present position. A rider whose
-own action is unavailable does not make an otherwise eligible mount unavailable.
+The new behavior applies to an ordinary explicit rider weapon-attack order during paired activation. Once the rider's
+routine ends, the mount takes its own eligible attack against the same target from where it stands. A rider whose own
+action is unavailable does not make an otherwise eligible mount unavailable.
 
-## Implementation
+## Implementation (commit `8eda5c73`, by Pro; unchanged since)
 
-- The dispatch policy accepts melee and ranged rider orders. It still requires
-  the mount's own action admission, an addressable paired activation, the native
-  primary range check and the planned natural strike's range/sight admission.
-- The mount's follow-through has no approach authority. If the target is outside
-  reach, or leaves reach before native start, no mount chase is authorized.
-- The partner attack cursor uses the same actor eligibility for either rider
-  weapon kind.
-- An evidenced rider-only capability failure before any attack delivery can leave
-  the order for the mount's independent recheck. The ended rider attempt cannot
-  be redispatched after its capability recovers. Existing refusal settlement and
-  cancellation rules continue to apply.
-- The accepted order keeps its original melee/ranged identity. Ranged orders do
-  not acquire the melee order's fallen-target handoff. Automatic turn-based orders,
-  separate turns, superseded orders and ended/ineligible mounts retain their
-  existing exclusions.
+- The dispatch policy accepts melee and ranged rider orders. It still requires the mount's own action admission, an
+  addressable paired activation, the native primary range check (`IsMountAlreadyInPrimaryRange`, the existing ranged rule)
+  and the planned natural strike's own range and sight admission (`FollowThroughStrikeAdmissibleNow`).
+- The mount's follow-through has no approach authority (`MountedDispatchPlanner.Plan`: `AllowApproach` is false). If the
+  target is outside reach, or leaves reach before native start, nothing chases it.
+- The partner attack cursor uses the same actor eligibility for either rider weapon kind.
+- An evidenced rider-only capability failure before any delivery leaves the order for the mount's one independent
+  recheck. The ended rider attempt is not redispatched after its capability recovers. Existing refusal settlement and
+  cancellation rules apply.
+- The accepted order keeps its melee/ranged identity. A ranged order still gets no fallen-target handoff
+  (`MountedOrderHandoffPolicy.MayCarry`). Automatic turn-based orders, separate turns, superseded orders and ended or
+  ineligible mounts keep their exclusions.
 
-The native engine still owns each actor's Standard, movement, attacks, initiative
-and reactions. This change adds no resource grants, cooldown edits, preparation
-calls, native hooks, dependencies, save-schema changes or release/version changes.
+The native engine still owns each actor's Standard, movement, attacks, initiative and reactions. The change adds no
+resource grant, cooldown edit, preparation call, native hook, dependency, save-schema change or version change.
+Real-time dispatch, the fallen-target handoff, the dropped-click override (melee only) and unmounted units are untouched.
 
-## Focused validation
+## Validation
 
-The existing attack-path harness and the mounted stock-policy, alpha.2 lifecycle
-and attack-execution component groups were compiled and executed with identical
-tooling on baseline `dcee5748` and the changed source. Added cases exercise the
-actual extracted ranged-click/dispatch/command path in both initiative
-arrangements, stationary in-range and out-of-range targets, different routine
-lengths, repeated input, an unavailable rider, an evidenced zero-delivery rider
-failure, and a target leaving melee reach after dispatch.
+### Windows, installed game assemblies (2026-12-09, DATA)
+
+All runs use the repository's own scripts with the installed Kingmaker 2.1.7b `Newtonsoft.Json`/Unity assemblies and the
+pinned UMM 0.31.1 / Harmony12 compile references. Logs are in the lab under
+`analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through/`; names and SHA-256 are in
+[the Windows record](evidence/ranged-mount-follow-through/windows-validation.json).
+
+| Check | Source | Result |
+| --- | --- | --- |
+| Attack-path harness, baseline plus only the 22 original new cases (the reproduction) | main `dcee5748` | 1,076 passed, 10 failed: the 1,064 existing checks pass; 12 of the new pass and 10 fail |
+| Attack-path harness | `8eda5c73` (the repair) | 1,086 passed, 0 failed |
+| Attack-path harness | `08698f06` (30 more lifecycle checks) | 1,116 passed, 0 failed |
+| Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `08698f06` | FAIL at one focused child, the lifecycle contract's signature pin (corrected, below). Build, components 1,603/0, Validate-Source 154/0 and the other 13 children passed |
+| Fast tier with `Test-MmrAttackOrdersFocused.ps1` | `34279783` | `TIER FAST PASS=4 FAIL=0` in 9.08 min: build; components 1,603/0; Validate-Source 154/0; 14 of 14 focused children (lifecycle contract 116/0, attack-path harness 1,117/0, presentation, Mounted Shield, Mounted Archery, selection, subscriber, localization and loader contracts) |
+
+The ten baseline failures are exactly the cases that need the Horse to act: the four in-reach rows of both initiative
+arrangements, the spent rider, the rider capability failure before delivery, and the target leaving reach after the Horse's
+dispatch (on baseline the Horse is never dispatched). The baseline template is main's with only `RangedPairFollowThrough`
+and its entry inserted, as in Pro's reproduction.
+
+Pro's Linux run reported three failures on both revisions (`R34/R35 non-final ordinary beyond grant`, `arrival stripe`,
+`all covered`). They do not occur on Windows: the same harness passes with no failure here on the repair, and the release
+gate recorded 1,064/0 on main's source at `4ae39745`. They are a property of the Linux adapter, not of either revision;
+no movement code was changed.
+
+Mutation check of the added cases (scratch edit, restored): with the turn-based supersession rule removed and the ranged
+handoff exclusion removed, exactly the four cases that depend on them fail (newer player move while the follow-through is
+pending; target falls to the rider's shot), in both arrangements; everything else still passes.
+
+### Behaviours the mission lists
+
+`RangedPairFollowThrough` (RF) and `RangedPairFollowThroughLifecycle` (RL) drive the production click route, dispatch
+plan, paired preparation, wrapper and terminal settlement in both initiative arrangements. `RangedPairedDispatch`,
+`FollowThroughEligibility`, `FollowThroughNeedsReach`, `RiderAttackTerminalFollowThrough`, `AttackKindAtAcceptance` and
+`PartnerAttackCursor` are the component tests.
+
+| # | Behaviour | Where |
+| --- | --- | --- |
+| 1 | Stationary ranged rider and eligible mount attack the same nearby enemy | RF in reach (one routine each, two Standards, no movement) |
+| 2 | Distant enemy: no mount attack or movement | RF out of reach; `RangedPairedDispatch` (range and planned-strike terms) |
+| 3 | Several rider attacks, one mount routine | RF rider attacks 1 and 3; RL rider 3 / Horse 1 |
+| 4 | The mount's own full routine | RL rider 1 / Horse 3: the Horse plays its three planned attacks once |
+| 5 | Mount already spent its Standard | RL "Standard spent before the click" |
+| 6 | Rider already spent, mount eligible | RF "spent before click" (with the cursor); RL thirty clicks, rider spent |
+| 7 | Rider incapable before its first delivery | RF "capability failure before delivery"; `RiderAttackTerminalFollowThrough` |
+| 8 | Mount incapable before its follow-up | RL "unable to attack before the click" and "during the rider's routine" |
+| 9 | Target leaves reach between dispatch and execution | RF "target leaving reach before start" |
+| 10 | Target dies before the follow-up | RL: the ranged order retires with no handoff; the melee control still hands on |
+| 11 | Repeated clicks | RF second click while live; RL a click on each of 30 frames |
+| 12 | Stop or a replacement order cancels the pending follow-through | RL Stop, newer player move, new attack order, dismount (pending); Stop in the Horse's windup |
+| 13 | Both initiative arrangements | every RF and RL case |
+| 14 | Mounted melee unchanged | the 1,064 existing harness checks and the existing component tests; RL melee control |
+| 15 | Unmounted controls unchanged | RL unmounted control (the click passes to native; nothing is dispatched) |
+
+Limits of this evidence: the harness and component tests run production members against an engine facade. Attack
+delivery, action spending and movement there are the facade's; they show the mod's decisions, not the game's behavior.
+
+### Pro's offline Linux record (2026-12-09, before the Windows runs)
 
 | Check | Baseline | Changed source |
 | --- | --- | --- |
@@ -55,57 +106,95 @@ failure, and a target leaving melee reach after dispatch.
 | Complete existing attack-path harness | 1,061 passed, 3 failed | 1,083 passed, 3 failed |
 | New ranged follow-through cases | 12 passed, 10 failed | 22 passed, 0 failed |
 
-Counts use the harness's final `TOTAL`, not nested PASS output. The three complete
-harness failures have byte-identical failure lines on both revisions:
-`R34/R35 non-final ordinary beyond grant`, `arrival stripe`, and `all covered`.
-They concern the existing movement route calculations. They remain failures;
-the complete harness is not reported as PASS. No additional failures appeared.
+C# 7.3 on .NET 10 with the SDK's Newtonsoft.Json and a portable adapter around the repository's extraction functions;
+[summary](evidence/ranged-mount-follow-through/offline-validation.json). Kept as recorded; the Windows table supersedes it.
 
-The baseline reproduction inserts only the new `RangedPairFollowThrough` method
-and its entrypoint into the unchanged baseline template; its assertions are
-identical to the changed-source cases. Direct observation of the compiled
-harnesses also recorded zero Horse dispatches/attacks on the baseline and exactly
-one Horse routine (two fixture attacks, one Horse Standard) on the change, with
-zero movement, for both initiative arrangements and ready/spent riders.
+## Native click admission (read from the installed assembly, not run)
 
-The Linux adapter keeps the repository's extraction functions, complete source
-member map, source hashing and template replacement unchanged. It substitutes
-only the installed-game layout lookup and Windows compiler/runner. Commands:
+The mission asks whether the real UI admits an attack click from a rider whose Standard is spent. Installed
+`TurnController.IgnoreClick` (06000C2F) refuses a click only when the unit's commands are not empty, the predictions need
+refreshing, or the visualized path is not current for the predicted approach point and radius. It reads no action state.
+A spent rider's click on an enemy already in bow range therefore reaches `ClickUnitHandler` and the mod's routing, which
+agrees with the report behind PR #79 (every bow click of a nauseated rider raised the old banner). The dropped-click
+override (`AdmitPairedAttackClick`) stays melee-only: it exists for clicks native drops for their path, which a rider
+already in bow range does not have. This is a reading of the IL; the click itself has not been observed in the game.
 
-```text
-python /workspace/scratch/482f7804c996/validation-ranged-follow-through/run_portable.py --repo /workspace/scratch/482f7804c996/validation-ranged-follow-through/baseline --out /workspace/scratch/482f7804c996/validation-ranged-follow-through/baseline-run
-python /workspace/scratch/482f7804c996/validation-ranged-follow-through/run_portable.py --repo /workspace/scratch/482f7804c996/KingmakerMountedCombat --out /workspace/scratch/482f7804c996/validation-ranged-follow-through/current-run
-```
+One native branch does differ by condition. Installed `ClickUnitHandler.OnClick` (060093ED) replaces the attack order of a
+unit under the `CanNotAttack` condition with an approach move; the pair already routes that move as its ground order
+(`RouteRiderClickApproach`). No attack order reaches the mod from such a rider, for a sword or a bow, so no click of that
+rider can route the Horse. The partner cursor therefore keeps native's pointer for a rider under `CanNotAttack`
+(`PartnerAttackCursorAvailable`; before this correction it showed the attack cursor for a melee rider in that state, and
+the repair would have extended that to archers). A rider that is merely spent, nauseated, stunned or otherwise unable
+still issues the attack order, and the Horse follows through. To attack with the Horse while the rider is under
+`CanNotAttack`, select the Horse; that is unchanged.
 
-Baseline/changed attack-harness compile: 4.63/4.76 s; execution: 190.69/191.28 s.
-Baseline/changed selected-component compile: 2.53/2.56 s; execution: 0.23/0.11 s.
-New-case baseline reproduction: compile 5.21 s, execution 0.10 s. Logs and
-source-hash receipts are under the named output directories and
-`baseline-new-regression-run`; actor counts are in `observed-counts` beside them.
-The changed tests and production members compile as C# 7.3. An independent code
-review found no blocking correctness/regression issues. `git diff --check` passes.
-The [validation summary](evidence/ranged-mount-follow-through/offline-validation.json)
-retains the results, tested source identities and offline artifact hashes.
+## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
-These are offline source/facade tests. The Linux adapter uses C# 7.3 on .NET 10 and
-the SDK's Newtonsoft.Json, not the installed game's assemblies. It does not claim
-the Windows Fast/Candidate gate, a production game-reference build, or native
-gameplay evidence. No game, installation, save or loader was changed.
+Every combat scenario of the guarded launcher is save-backed: it needs the qualified disposable Working fixture recorded in
+`runtime-state/fixture-qualification.json`, a qualification suite snapshot and `-SaveAccessAllowed`. This machine has no
+`fixture-qualification.json`, no `KMC_AUTOMATION_BASELINE` and no KMC Working save (the save folder holds only other
+projects' automation saves, which are not ours to use). CURRENT.md records the same blocker for earlier work (the
+alpha.8 repairs, Mounted Archery). Nothing was done to work around it.
 
-## Remaining native checks
+What would unblock it (owner decision, [validation policy](VALIDATION-POLICY.md#development-acceleration-owner-directives-of-october-16-17-2026)):
+an owner-identified, owner-supplied disposable save with a mounted archer pair, admitted by archive validation and one
+isolated cold load, then a new turn-based case set (below). Until then the gameplay claims are offline evidence plus the
+owner playtest.
 
-Build against the selected Kingmaker/UMM contracts, then use the existing guarded
-disposable fixture to check an ordinary mounted bow attack with a surviving
-adjacent enemy in both initiative arrangements. Observe both actors' native
-attack rules and their separate action costs, one activation, and no movement.
-Check a distant bow target, a spent or disabled Horse, a target leaving reach,
-Stop/retarget, and the real-time/unmounted controls.
+Native rows this change needs, none run: turn-based adjacent bow click with both actors fresh (rider-first and
+mount-first); the same with the Horse's Standard spent; the same with the rider's Standard spent (does the real click
+arrive, does the Horse attack, which cursor shows); turn-based distant target (no Horse movement or attack, Horse actions
+intact); real-time adjacent and distant bow targets; unmounted archer and unmounted Horse controls.
 
-The dropped-click override remains the existing melee approach feature. The
-offline click cases explicitly supply native click acceptance. A fresh click made
-with an already-spent ranged rider therefore needs native input verification;
-the source tests prove routing after the native click is delivered. The ordinary
-follow-through after an accepted ranged attack needs no second click.
+Existing native scenario assertions that describe the old turn-based rule and must be revised when a fixture exists
+(they were not run and are not changed here; changing them blind would be untested observer code):
 
-Development branch: `codex/ranged-rider-mount-follow-through`. Review checkpoint
-only; no merge, package, release or installation is part of this change.
+- `ordinary-attack-controls-tb`, mounted rows (`C01-C`, `C01-D`, `C03-*-C`): the product requires
+  `MountNonOpportunityAttackRuleCount == 0` and unchanged Horse Standard and Move at the rider command's end
+  (`Diagnostics/OrdinaryAttackControls.cs`), and the reader repeats it (`scripts/runtime/OrdinaryAttackControlsEvidence.ps1`).
+  Whether the Horse is inside its own reach after the setup move depends on the fixture's geometry.
+- `phase3d-unified-combat-tb-suite` rows `mounted-bow-shared-turn-tb` and `mounted-ranged-does-not-force-melee`
+  (`Diagnostics/Phase3dHorseScenarioTranche.cs`), which require zero Horse dispatch and zero Horse attack rules.
+- `phase3g-native-controls-tb` / `phase3h-combat-loop-tb` Longbow rows and the `C6D-double-move-ranged` and owner-seed
+  staged rows, which require an unchanged Horse Standard (the 6D row's Horse has already double-moved, so it stays right).
+
+Real-time rows are unaffected (real-time behavior is unchanged).
+
+## Corrections made on Windows after Pro's checkpoint
+
+- `scripts/Test-MountedAlpha2LifecycleContract.ps1` pinned `MountJoinsIntent` at nine parameters; the repair removed the
+  melee-order term, so the first Fast run failed there (that script needs the Windows build, which Pro could not run). The
+  pin now states eight. Nothing else in the check changed: the drive still must reach the planner once, and the planner
+  `MountJoinsIntent` and the planned-strike probe once each.
+- The partner cursor keeps native's pointer for a rider under `CanNotAttack` (above), with a harness case that fails
+  without the correction.
+- Thirty more connected harness checks (`RangedPairFollowThroughLifecycle`) for the behaviours the first set did not reach.
+
+## Independent review
+
+Self-review by the developer (Claude) preceded the corrections above. The independent Codex review of the frozen head is recorded here after its round.
+
+## Owner playtest
+
+Use a package built from the reviewed head (the version number stays 0.2.17; identify it by its DLL hash; it is not a
+release). Keep a
+copy of your current `KingmakerMountedCombat` mod folder to put back afterwards. Turn-based mode, paired activation on
+(the default), a mounted character with a bow or crossbow, the rider selected.
+
+1. Adjacent enemy, both fresh: click the enemy once. Expected: the rider shoots its normal routine, then the Horse bites
+   with its own routine, with no second click. Each spends only its own actions. The pair does not move.
+2. Same, after the Horse has used its Standard this turn (for example a double move): only the rider shoots. No banner.
+3. Same, after the rider has used its Standard (for example a spell): hovering the adjacent enemy shows the sword cursor
+   and one click makes the Horse attack. No "no Standard action left" banner.
+4. Enemy in bow range but out of the Horse's reach: the rider shoots, the pair stays where it is and the Horse does not
+   attack; the Horse can still move afterwards.
+5. The rider's arrows kill the adjacent enemy while another enemy stands next to the Horse: the Horse does not turn on
+   the second enemy by itself.
+6. Click the same enemy several times quickly during step 1: still one routine from each actor.
+7. Stop or move the pair right after the rider's shots: the Horse does not attack late.
+8. Real time: an adjacent enemy is shot by the rider and bitten by the Horse as before; a distant one is only shot and
+   the pair does not close in.
+9. Controls: a mounted melee attack, an unmounted archer and an unmounted Horse behave as in 0.2.17.
+
+In the UMM log each attack ends with a line `Mounted combat command terminal: action=RiderRanged ...`; in steps 1 and 3 a
+line with `action=MountPrimaryNatural` for the same target follows it. Please send the log if anything differs.

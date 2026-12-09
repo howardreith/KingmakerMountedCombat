@@ -9,7 +9,9 @@ natural-strike range/sight admission; it never approaches just to join ranged
 fire. Accepted ranged identity and the exclusion from fallen-target handoff remain.
 See [the development handoff](../docs/RANGED-MOUNT-FOLLOW-THROUGH.md) for evidence
 and native checks. Historical Phase 3D/3E qualifications below are unchanged and
-do not qualify the new implementation.
+do not qualify the new implementation. Native scenario rows that assert no mount
+attack after an adjacent turn-based bow shot under paired activation describe the
+earlier rule; the handoff lists them for revision at the next fixture-backed run.
 
 Phase 3E final disposition (2026-09-05): `DEFER — EVIDENCED` for unified TB ranged. The required turn-completion gate failed under K9 before TB Shortbow, Crossbow/reload, Sling, approach-to-range, LoS recovery, and no-forced-melee rows were opened. No ranged, ammunition, reload, LoS, weapon, movement, or AoO production seam changed during the final scheduler repair cycles. The fallback package defaults to accepted separate turns and retains Phase 3D dev.17 RT ranged behavior; it makes no unified-TB ranged claim.
 

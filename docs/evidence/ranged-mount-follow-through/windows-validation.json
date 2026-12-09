@@ -1,0 +1,74 @@
+{
+  "nativeProof": false,
+  "qualification": "Windows, repository scripts, installed Kingmaker 2.1.7b assemblies, pinned UMM 0.31.1 / Harmony12 compile references. Offline facade and component execution; no game launch.",
+  "machine": "DATA",
+  "dateUtc": "2026-12-09",
+  "baselineCommit": "dcee5748eb4862f91d1f99bdd589d366c2e07f5d",
+  "logDirectory": "<lab>/analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through",
+  "runs": [
+    {
+      "name": "attack-path harness, baseline source plus only the 22 original new cases",
+      "source": "dcee5748",
+      "passes": 1076,
+      "failures": 10,
+      "newCasePasses": 12,
+      "newCaseFailures": 10,
+      "log": "harness-baseline-dcee5748-plus-22-ranged-cases.log",
+      "logSha256": "178fc73545f6aeaf272e52305817e57cc4f86db066b8ac4b52133b95f2da0674",
+      "template": "AttackPathHarnessTemplate.baseline-dcee5748-plus-22-ranged-cases.cs",
+      "templateSha256": "bdae889adc363d750b91379b85ac64284f53cfd09036221ef73b7884a05debd6"
+    },
+    {
+      "name": "attack-path harness",
+      "source": "8eda5c7322ae7c329e3c44630f3b373effac6a77",
+      "passes": 1086,
+      "failures": 0,
+      "log": "harness-pr-head-8eda5c73.log",
+      "logSha256": "14df05d44f8b421494e830654c81bb0c30692e19d4a11c0cb45de6ee2abd5857"
+    },
+    {
+      "name": "mutation check of the added lifecycle cases (supersession and ranged handoff exclusion removed in a scratch edit, restored)",
+      "source": "08698f063de56c5e2a2f0816ac6fd360096132be",
+      "selectedPasses": 68,
+      "selectedFailures": 4,
+      "log": "harness-ranged-cases-mutation-check-08698f06.log",
+      "logSha256": "a83fd134dbcc64216056922fc6964e73660e98c1f9d114f16cff07b8925c8e72"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "08698f063de56c5e2a2f0816ac6fd360096132be",
+      "verdict": "FAIL",
+      "failedChild": "Test-MountedAlpha2LifecycleContract.ps1 (MountJoinsIntent parameter-count pin)",
+      "components": "1603/0",
+      "validateSource": "154/0",
+      "attackPathHarness": "1116/0",
+      "log": "fast-attack-orders-08698f06.log",
+      "logSha256": "e80ded92f4a948b7322917de2a983ca89e18ba42ad4d57d0e621390b09e0c006",
+      "earlierAttempts": [
+        "fast-attack-orders-08698f06-attempt1-no-loader-references.log (build prerequisite missing in the new worktree)",
+        "fast-attack-orders-08698f06-attempt2-stopped-by-developer.log (stopped before any step; 61 s reconciled)"
+      ]
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "3427978343ce61f5404519514c15b72dc16cd677",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 9.08,
+      "components": "1603/0",
+      "validateSource": "154/0",
+      "focusedChildren": "14 of 14",
+      "lifecycleContract": "116/0",
+      "attackPathHarness": "1117/0",
+      "log": "fast-attack-orders-34279783.log",
+      "logSha256": "005a63bd1b88553e44c25d43e1d7ca2cef518a44404af275825c0643301386d7",
+      "builtDllSha256": "0c616fe97e080ea629b0a05b75040d8b34ef3cdad84051db1969d8960309e7b3"
+    }
+  ],
+  "workflowBudget": "ranged-mount-follow-through",
+  "linuxOnlyFailuresNotReproduced": [
+    "R34/R35 non-final ordinary beyond grant",
+    "R34/R35 non-final ordinary arrival stripe",
+    "R34/R35 non-final ordinary all covered"
+  ],
+  "nativeGameplay": "NOT RUN: no KMC fixture qualification, baseline or Working save on this machine."
+}

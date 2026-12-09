@@ -1,18 +1,28 @@
-# Ranged rider mount follow-through (2026-12-09, development checkpoint)
+# Ranged rider mount follow-through (2026-12-09, development checkpoint, PR #82)
 
-Owner request: an eligible Horse in melee reach should join a mounted ranged
-attacker's ordinary attack. Branch `codex/ranged-rider-mount-follow-through` from
-main `dcee5748` removes the paired turn-based melee-only restriction, keeps the
-Horse's own action and native strike admission, and grants no approach authority.
-Cursor and zero-delivery rider-capability handling follow the same rule. Accepted
-ranged orders remain excluded from fallen-target handoff.
+Start here. Owner mission: an eligible Horse in melee reach joins a mounted ranged attacker's ordinary attack, in both
+combat modes, with its own actions and without approaching. Branch `codex/ranged-rider-mount-follow-through` from main
+`dcee5748`. Read [the handoff](docs/RANGED-MOUNT-FOLLOW-THROUGH.md) first: scope, evidence, limits, playtest steps.
 
-See [the handoff](docs/RANGED-MOUNT-FOLLOW-THROUGH.md) for scope, validation and the
-remaining native checks. Selected components PASS 92/0; new ranged cases PASS 22/0
-(the same cases fail 10/22 on baseline). Complete offline attack-path harness:
-1,083/3, with the same three byte-identical movement-case failures as baseline's
-1,061/3. Independent code review: no blockers. Native NOT RUN; no production
-build/package, merge, release or installation. Current release remains 0.2.17.
+- **Change.** `8eda5c73` (Pro) removes the paired turn-based melee-only term from the dispatch policy, the partner cursor
+  and the rider attempt that ends for the rider's own capability. Real time already behaved this way. The Horse keeps its
+  own action and strike admission and gets no approach authority; ranged orders still get no fallen-target handoff.
+- **Verified on Windows (Claude).** Pro's diagnosis holds. Baseline with only the 22 new cases: 12 pass, 10 fail; the
+  repair: attack-path harness 1,086/0. Pro's three Linux movement failures do not occur on Windows.
+- **Added.** `08698f06`: 30 connected lifecycle checks (spent or disabled Horse, each actor's own routine, target killed by
+  the rider's shot, a click on every frame, Stop, newer work, replacement order, dismount, unmounted control).
+  `34279783`: the lifecycle contract's `MountJoinsIntent` pin follows the removed parameter (the first Fast run failed
+  there), and the partner cursor keeps native's pointer for a rider under `CanNotAttack`, whose click native turns into
+  an approach move.
+- **Gate.** Budget `ranged-mount-follow-through`. `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` on
+  `34279783`: `TIER FAST PASS=4 FAIL=0` in 9.08 min (components 1,603/0, Validate-Source 154/0, 14 of 14 focused
+  children, attack-path harness 1,117/0). Logs: lab `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/ranged-follow-through/`.
+- **Review.** Developer self-review, then the direct read-only Codex review the owner asked for; rounds and dispositions
+  are in the handoff. The agent-review controller is not used.
+- **Native: gameplay NOT RUN, blocked.** This machine has no KMC fixture qualification, baseline or Working save, so no
+  save-backed combat scenario can run. Several existing native scenario rows still assert the old turn-based rule (no
+  Horse attack after an adjacent bow shot); the handoff lists them for the next fixture-backed run.
+- No merge, release, version change or installation. Current release remains 0.2.17.
 
 # RELEASE 0.2.17 (2026-12-08, OWNER AUTHORIZATION)
 

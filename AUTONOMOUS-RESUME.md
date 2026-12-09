@@ -1,13 +1,13 @@
 # Ranged rider mount follow-through (2026-12-09)
 
-Read CURRENT.md's first section and docs/RANGED-MOUNT-FOLLOW-THROUGH.md. Branch
-`codex/ranged-rider-mount-follow-through` extends the explicit paired attack's
-stationary Horse follow-through to ranged riders. Keep the native actor/reach
-checks, no-chase rule and accepted ranged identity. Selected components pass 92/0;
-the new ranged cases pass 22/0; the complete offline attack-path harness retains
-the baseline's three movement-case failures with no additional failures. Read the
-handoff for exact scope and limits. Native NOT RUN; the native build/input/gameplay
-checks remain. This is a review checkpoint, not a release or install.
+Read CURRENT.md's first section and docs/RANGED-MOUNT-FOLLOW-THROUGH.md. Worktree
+`C:\Dev\KingmakerMountedCombatLab\worktrees\ranged-mount-follow-through`, branch `codex/ranged-rider-mount-follow-through`,
+draft PR #82. The paired turn-based Horse follow-through now covers ranged rider orders (in reach only, no approach, no
+handoff). Windows Fast gate with `Test-MmrAttackOrdersFocused.ps1` passes on `34279783` (budget
+`ranged-mount-follow-through`; wrapper and logs in the lab's `decomposition/ranged-follow-through/`). Review is the direct
+read-only Codex review (`Invoke-CodexReview.ps1` there), after self-review; record each round in the handoff. Native
+gameplay is blocked: no KMC fixture on this machine; do not use other projects' saves. Before any native run on the
+installed game, get the lane from the Flight and Gunslinger sessions by message. Not a release or install.
 
 # Release 0.2.17 (2026-12-08, owner authorization)
 
