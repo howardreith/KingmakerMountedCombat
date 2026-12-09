@@ -34,6 +34,12 @@ Current material comes first; the detail and the reconciliation history follow i
 - **Release 0.2.17 (2026-12-08):** a turn-based mounted archer without a Standard action no longer raises the "no
   Standard action left" warning on every click, as melee already did ([notes](RELEASE-NOTES-0.2.17.md)). Not played in
   the game. The 0.2.16 observations and X05 are unchanged.
+- **Release 0.2.18 (2026-12-09):** in turn-based combat the Horse joins a mounted archer's attack on an enemy already
+  within its reach, with its own actions and without moving ([notes](RELEASE-NOTES-0.2.18.md),
+  [handoff](RANGED-MOUNT-FOLLOW-THROUGH.md)). Accepted by the owner; no automated in-game combat check was run (no
+  combat fixture on the build machine). Three observations are recorded in the notes without a repair: an interrupted
+  rider ends the order before the Horse attacks, two real-time behaviors that predate the change, and a short cursor
+  delay. The 0.2.16 observations and X05 are unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)
