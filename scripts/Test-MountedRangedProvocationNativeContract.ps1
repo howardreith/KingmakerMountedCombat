@@ -232,6 +232,20 @@ function Invoke-Rewrite($Transpiler, [object[]]$Items) {
     , @($Transpiler.Invoke($null, [object[]]@(, $list)) | ForEach-Object { $_ })
 }
 function Shape($Items) { (@($Items | ForEach-Object { $_.opcode.Name + $(if ($_.operand -is [Reflection.MemberInfo]) { ' ' + $_.operand.Name } elseif ($_.operand -is [int]) { ' ' + $_.operand } else { '' }) + $(if ($_.labels.Count -ne 0) { '@' } else { '' }) }) -join ';') }
+# As Shape, with each branch's destination (the index of the instruction that carries its label), the number of labels on each
+# instruction and each exception marker's kind: what "left exactly as found" is compared by.
+function ShapeFull($Items) {
+    $at = @{}; for ($k = 0; $k -lt $Items.Count; $k++) { foreach ($label in $Items[$k].labels) { $at[$label.GetHashCode()] = $k } }
+    $parts = New-Object 'System.Collections.Generic.List[string]'
+    for ($k = 0; $k -lt $Items.Count; $k++) {
+        $item = $Items[$k]
+        $operand = if ($item.operand -is [Reflection.MemberInfo]) { ' ' + $item.operand.Name } elseif ($item.operand -is [int]) { ' ' + $item.operand } elseif ($item.operand -is [Reflection.Emit.Label]) { ' >' + $at[$item.operand.GetHashCode()] } else { '' }
+        $labels = if ($item.labels.Count -ne 0) { '@' + $item.labels.Count } else { '' }
+        $blocks = if ($item.blocks.Count -ne 0) { '[' + (@($item.blocks | ForEach-Object { [string]$_.blockType }) -join ',') + ']' } else { '' }
+        $parts.Add($item.opcode.Name + $operand + $labels + $blocks)
+    }
+    $parts -join ';'
+}
 function Status([string]$Name) { [string]$seam.GetProperty($Name, $any).GetValue($null, $null) }
 function Bound { [bool]$seam.GetProperty('Bound', $any).GetValue($null, $null) }
 $getAttackType = $roll.GetProperty('AttackType').GetGetMethod(); $getExempt = $roll.GetProperty('DoNotProvokeAttacksOfOpportunity').GetGetMethod()
@@ -264,8 +278,8 @@ $rollCases = [ordered]@{
     'no queueing call' = $noCall
 }
 foreach ($entry in $rollCases.GetEnumerator()) {
-    $before = Shape $entry.Value; $after = Invoke-Rewrite $rollTranspiler $entry.Value; $status = Status 'RollSiteStatus'
-    Check ((Shape $after) -ceq $before -and $status.StartsWith('unbound: ') -and -not (Bound)) ('roll handler with ' + $entry.Key + ': left exactly as found and reported (' + $status + ')')
+    $before = ShapeFull $entry.Value; $after = Invoke-Rewrite $rollTranspiler $entry.Value; $status = Status 'RollSiteStatus'
+    Check ((ShapeFull $after) -ceq $before -and $status.StartsWith('unbound: ') -and -not (Bound)) ('roll handler with ' + $entry.Key + ': left exactly as found and reported (' + $status + ')')
 }
 $combatStateGet = $unit.GetProperty('CombatState').GetGetMethod(); $engagedByGet = $engagedBy.GetGetMethod()
 $closureUnit = $closure.GetField('unit', $any); $closureCtor = $closure.GetConstructor($any, $null, [Type[]]@(), $null)
@@ -367,8 +381,8 @@ $tickCases = [ordered]@{
     'two EngagedBy reads' = $twoReads
 }
 foreach ($entry in $tickCases.GetEnumerator()) {
-    $before = Shape $entry.Value; $after = Invoke-Rewrite $tickTranspiler $entry.Value; $status = Status 'TickSitesStatus'
-    Check ((Shape $after) -ceq $before -and $status.StartsWith('unbound: ') -and -not (Bound)) ('tick with ' + $entry.Key + ': left exactly as found, neither site rewritten, and reported (' + $status + ')')
+    $before = ShapeFull $entry.Value; $after = Invoke-Rewrite $tickTranspiler $entry.Value; $status = Status 'TickSitesStatus'
+    Check ((ShapeFull $after) -ceq $before -and $status.StartsWith('unbound: ') -and -not (Bound)) ('tick with ' + $entry.Key + ': left exactly as found, neither site rewritten, and reported (' + $status + ')')
 }
 [void](Invoke-Rewrite $rollTranspiler (New-Handler))
 Check ((Status 'RollSiteStatus') -ceq 'bound' -and (Status 'TickSitesStatus').StartsWith('unbound: ') -and -not (Bound)) 'a bound roll handler with an unbound tick is not Bound: the helpers act only when both methods are bound (no half of the seam records or adds anything)'

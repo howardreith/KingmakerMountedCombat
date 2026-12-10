@@ -140,6 +140,7 @@ namespace KingmakerMountedCombat.Integration
                 EndRecordsOfATickWithoutHelpers(state);
                 state.Tick++;
                 state.HelperSeen = false;
+                state.ClearSeen = false;
                 EndRecordsNativeNoLongerQueues(controller, state);
                 ReadMountedRiders(state);
             }
@@ -273,6 +274,12 @@ namespace KingmakerMountedCombat.Integration
             var refresh = state.End(unit);
             try
             {
+                // A refresh of this unit that started later has already returned and decided: this older one decides nothing.
+                if (refresh != null && refresh.Superseded)
+                {
+                    return;
+                }
+                state.Supersede(unit);
                 for (var index = 0; index < state.Riders.Count; index++)
                 {
                     var entry = state.Riders[index];
@@ -281,7 +288,7 @@ namespace KingmakerMountedCombat.Integration
                     {
                         continue;
                     }
-                    var read = known && refresh.Read[index];
+                    var read = known && refresh.Read[index] && !refresh.Invalid[index];
                     var nativeHolds = false;
                     try
                     {
@@ -305,6 +312,8 @@ namespace KingmakerMountedCombat.Integration
                                 state.Bodies[entry.Rider] = entry.Body;
                             }
                             entry.Body.Hold(unit, atBody);
+                            // Held where native does not hold: from here on the holders' history is not native's own any more.
+                            if (!nativeHolds) entry.Body.Diverged = true;
                             break;
                         case MountedBodyHolderChange.Release:
                             entry.Body.Release(unit);
@@ -371,7 +380,7 @@ namespace KingmakerMountedCombat.Integration
                     var refresh = state.Refreshes[running];
                     for (var index = 0; index < refresh.Count && index < state.Riders.Count; index++)
                     {
-                        if (ReferenceEquals(refresh.Unit, unit) || ReferenceEquals(state.Riders[index].Rider, unit)) refresh.Read[index] = false;
+                        if (ReferenceEquals(refresh.Unit, unit) || ReferenceEquals(state.Riders[index].Rider, unit)) refresh.Invalid[index] = true;
                     }
                 }
                 Body own;
@@ -455,6 +464,11 @@ namespace KingmakerMountedCombat.Integration
                 {
                     return native;
                 }
+                // While every holder has always been native's own, native's collection is the answer, in native's own order.
+                if (!body.Diverged)
+                {
+                    return native;
+                }
                 var added = new List<UnitEntityData>();
                 var candidates = MountedRangedProvocationPolicy.Asked(body.Holders.Keys, body.HeldAtBody, native, unit, pair.Mount, added);
                 if (added.Count == 0 && MountedRangedProvocationPolicy.SameOrder(candidates, native))
@@ -462,10 +476,7 @@ namespace KingmakerMountedCombat.Integration
                     return native;
                 }
                 ContributedCandidateCount += added.Count;
-                // A line for a shot units were added to (not for one whose order alone differs), while the session's lines last.
-                var trace = added.Count != 0 && traceLines < MaximumTraceLines ? new Trace(unit, pair.Mount, record.Weapon, candidates, added) : null;
-                // Native takes its enumerator when it is handed the collection: so are these two.
-                return Walk(state, native.GetEnumerator(), body.Holders.GetEnumerator(), candidates, trace);
+                return new Sequence(this, state, native, body, unit, pair.Mount, record.Weapon, candidates, added);
             }
             catch (Exception error)
             {
@@ -478,6 +489,62 @@ namespace KingmakerMountedCombat.Integration
         {
             return MountedRangedProvocationPolicy.Applies(
                 everySiteBound(), true, pair.Mounted, ReferenceEquals(pair.Rider, unit), pair.Mount != null && pair.Mount.CombatState != null);
+        }
+
+        // What native is handed. Native takes its enumerator once, when it is handed the collection, and so does the first walk of
+        // this sequence: the two watched enumerators and the candidates are those of the handoff. Any further walk (native makes
+        // none) starts afresh from the holders and native's collection as they are then.
+        private sealed class Sequence : IEnumerable<UnitEntityData>
+        {
+            private readonly MountedRangedProvocationBridge bridge;
+            private readonly State state;
+            private readonly IEnumerable<UnitEntityData> native;
+            private readonly Body body;
+            private readonly UnitEntityData rider, mount;
+            private readonly string weapon;
+            private List<UnitEntityData> candidates, added;
+            private IEnumerator<UnitEntityData> nativeWalk;
+            private IEnumerator<KeyValuePair<UnitEntityData, bool>> bodyWalk;
+
+            internal Sequence(MountedRangedProvocationBridge bridge, State state, IEnumerable<UnitEntityData> native, Body body, UnitEntityData rider,
+                UnitEntityData mount, string weapon, List<UnitEntityData> candidates, List<UnitEntityData> added)
+            {
+                this.bridge = bridge;
+                this.state = state;
+                this.native = native;
+                this.body = body;
+                this.rider = rider;
+                this.mount = mount;
+                this.weapon = weapon;
+                this.candidates = candidates;
+                this.added = added;
+                nativeWalk = native.GetEnumerator();
+                bodyWalk = body.Holders.GetEnumerator();
+            }
+
+            public IEnumerator<UnitEntityData> GetEnumerator()
+            {
+                var walkNative = nativeWalk;
+                var walkBody = bodyWalk;
+                var asked = candidates;
+                var extra = added;
+                nativeWalk = null;
+                bodyWalk = null;
+                candidates = null;
+                added = null;
+                if (asked == null)
+                {
+                    extra = new List<UnitEntityData>();
+                    asked = MountedRangedProvocationPolicy.Asked(body.Holders.Keys, body.HeldAtBody, native, rider, mount, extra);
+                    walkNative = native.GetEnumerator();
+                    walkBody = body.Holders.GetEnumerator();
+                }
+                // A line for a walk units were added to (not for one whose order alone differs), while the session's lines last.
+                var trace = extra.Count != 0 && bridge.traceLines < MaximumTraceLines ? new Trace(rider, mount, weapon, asked, extra) : null;
+                return bridge.Walk(state, walkNative, walkBody, asked, trace).GetEnumerator();
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         // The candidates as native's own loop walks them. Native walks a live collection: when it changes while native walks it,
@@ -493,7 +560,7 @@ namespace KingmakerMountedCombat.Integration
             Trace walked)
         {
             // More walks in progress than the diagnostics follow: this one is asked like any other and has no line.
-            var trace = walked == null || state.Open.Count >= MaximumOpenTraces ? null : walked.Fresh();
+            var trace = walked == null || state.Open.Count >= MaximumOpenTraces ? null : walked;
             var completed = false;
             try
             {
@@ -513,6 +580,8 @@ namespace KingmakerMountedCombat.Integration
             }
             finally
             {
+                nativeWalk.Dispose();
+                bodyWalk.Dispose();
                 if (trace != null)
                 {
                     if (!completed) trace.Unanswer(trace.Current);
@@ -555,6 +624,7 @@ namespace KingmakerMountedCombat.Integration
                 if (controller != null && states.TryGetValue(controller, out state))
                 {
                     state.HelperSeen = true;
+                    state.ClearSeen = true;
                     state.Records.Clear();
                 }
             }
@@ -582,6 +652,9 @@ namespace KingmakerMountedCombat.Integration
                     return;
                 }
                 state.Unwind();
+                // A tick that returned cleared native's queue. If the clear helper was not what cleared it, the queue was drained
+                // without it and nothing recorded before can be vouched for.
+                if (!state.ClearSeen) state.Records.Clear();
                 EndRecordsOfATickWithoutHelpers(state);
                 EndRecordsNativeNoLongerQueues(controller, state);
             }
@@ -726,7 +799,7 @@ namespace KingmakerMountedCombat.Integration
             internal readonly List<Trace> Open = new List<Trace>();
             // The number of ticks this controller has started, and whether the last one called a helper.
             internal long Tick;
-            internal bool HelperSeen;
+            internal bool HelperSeen, ClearSeen;
             // Ticks that started and have not returned (more than one: a tick started inside another), the frame the outermost
             // started in, and the last frame this controller ticked or received a roll.
             internal int Depth, TickFrame, HeardFrame;
@@ -793,6 +866,15 @@ namespace KingmakerMountedCombat.Integration
                 return null;
             }
 
+            // The refreshes of this unit that are still running started before one that has just returned.
+            internal void Supersede(UnitEntityData unit)
+            {
+                for (var index = 0; index < Refreshes.Count; index++)
+                {
+                    if (ReferenceEquals(Refreshes[index].Unit, unit)) Refreshes[index].Superseded = true;
+                }
+            }
+
             internal void Recycle(Refresh refresh, bool remove = true)
             {
                 if (refresh == null)
@@ -818,18 +900,23 @@ namespace KingmakerMountedCombat.Integration
         {
             internal UnitEntityData Unit;
             internal int Count;
-            internal bool[] Skip = new bool[2], Read = new bool[2], Remembers = new bool[2], AtBody = new bool[2];
+            // Superseded: a later refresh of the same unit has returned. Invalid: native's Clear ended what this reading was about
+            // (set by Clear only, so a reading still being taken cannot undo it).
+            internal bool Superseded;
+            internal bool[] Skip = new bool[2], Read = new bool[2], Remembers = new bool[2], AtBody = new bool[2], Invalid = new bool[2];
 
             internal void Start(UnitEntityData unit, int riders)
             {
                 Unit = unit;
                 Count = riders;
+                Superseded = false;
                 if (Skip.Length < riders)
                 {
                     Skip = new bool[riders];
                     Read = new bool[riders];
                     Remembers = new bool[riders];
                     AtBody = new bool[riders];
+                    Invalid = new bool[riders];
                 }
                 for (var index = 0; index < riders; index++)
                 {
@@ -837,6 +924,7 @@ namespace KingmakerMountedCombat.Integration
                     Read[index] = false;
                     Remembers[index] = false;
                     AtBody[index] = false;
+                    Invalid[index] = false;
                 }
             }
         }
@@ -852,6 +940,9 @@ namespace KingmakerMountedCombat.Integration
             private readonly long generation;
             private readonly HashSet<UnitEntityData> atBody = new HashSet<UnitEntityData>();
             internal readonly Dictionary<UnitEntityData, bool> Holders = new Dictionary<UnitEntityData, bool>();
+            // Whether a unit has held the rider here while native did not hold it (since the holders last started from native's).
+            // Until then every holder is native's own and native's collection, in native's order, is the whole answer.
+            internal bool Diverged;
 
             internal Body(MountedProvocationPair pair, IEnumerable<UnitEntityData> nativeHolders)
             {
@@ -890,10 +981,12 @@ namespace KingmakerMountedCombat.Integration
                 atBody.Remove(unit);
             }
 
+            // Native's Clear: the dictionary is emptied, its freed places with it, and the history starts again as native's own.
             internal void ReleaseAll()
             {
-                if (Holders.Count != 0) Holders.Clear();
+                Holders.Clear();
                 atBody.Clear();
+                Diverged = false;
             }
         }
 
@@ -932,6 +1025,7 @@ namespace KingmakerMountedCombat.Integration
             private readonly List<UnitEntityData> candidates;
             private readonly List<UnitEntityData> added;
             private readonly Dictionary<UnitEntityData, bool> answers = new Dictionary<UnitEntityData, bool>();
+            private readonly string offset;
 
             internal Trace(UnitEntityData rider, UnitEntityData mount, string weapon, List<UnitEntityData> candidates, List<UnitEntityData> added)
             {
@@ -940,10 +1034,11 @@ namespace KingmakerMountedCombat.Integration
                 this.weapon = weapon;
                 this.candidates = new List<UnitEntityData>(candidates);
                 this.added = new List<UnitEntityData>(added);
+                // The horizontal distance between the rider's position (its saddle point) and the mount's, when the walk started.
+                var between = rider.Position - mount.Position;
+                offset = Math.Sqrt(between.x * between.x + between.z * between.z).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
             }
 
-            // The same shot with no answers yet: each walk of the candidates answers for itself.
-            internal Trace Fresh() => new Trace(Rider, mount, weapon, candidates, added);
 
             internal UnitEntityData Rider { get; }
 
@@ -963,7 +1058,7 @@ namespace KingmakerMountedCombat.Integration
             internal string Describe()
             {
                 return "Mounted ranged provocation: rider=" + Rider.UniqueId + "; mount=" + mount.UniqueId + "; weapon=" + (weapon ?? "<unknown>") +
-                    "; reactionTarget=rider; riderThreateners=[" + Requests(false) +
+                    "; riderFromMount=" + offset + "m; reactionTarget=rider; riderThreateners=[" + Requests(false) +
                     "]; mountBodyThreateners=[" + Requests(true) + "]";
             }
 
