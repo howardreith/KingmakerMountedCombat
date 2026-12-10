@@ -9,6 +9,10 @@ Test-MmrAttackOrdersFocused.ps1` under budget `mounted-ranged-aoo-20261209` (wra
 `analysis-cache/mounted-ranged-aoo-20261209/`). Review: developer self-review, then the direct read-only Codex review; record each
 round in the handoff. Native gameplay is blocked (no KMC fixture; do not use other projects' or the owner's saves). Before any native
 run on the installed game, get the lane from the other lab sessions by message. Not a release or install.
+State on 2026-12-10: review accepted (Codex rounds 13 and 14), Candidate tier passed on `e532a8e6`, diagnostic package built
+(identities in the handoff, "Owner playtest"), startup smoke not started. Waiting for the owner's playtest and decision; do not
+merge, release, tag, bump the version or install. A peer session relayed that the installed game holds the owner's current
+playthrough: ask the owner before any live run on it, the startup smoke included.
 # Release 0.2.18 (2026-12-09, owner authorization)
 
 Read CURRENT.md's first section. PR #82 (turn-based Horse follow-through for mounted ranged attacks) merged as

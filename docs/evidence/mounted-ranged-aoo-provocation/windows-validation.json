@@ -553,6 +553,41 @@
       "note": "documentation and records only on top of 750e76c5; the head the independent review accepted",
       "log": "fast-attack-orders-422f9127.log",
       "logSha256": "9e6db40cb5d7f192fdaa0e4489cf7776d831455b9d495d772577b7d62b260260"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "e532a8e6c84c25073e817c90ce9cea72a9c7d1c9",
+      "verdict": "TIER CANDIDATE PASS=8 FAIL=0",
+      "minutes": 7.7,
+      "attackPathHarness": "1271/0",
+      "rangedProvocationNativeContract": "74/0",
+      "lifecycleContract": "116/0",
+      "assemblyContractsKingmaker": "844/0",
+      "note": "the one Candidate run, after review acceptance; offline verification only, no native qualification",
+      "log": "candidate-e532a8e6.log",
+      "logSha256": "8138a762f774351e232fc893168092350e22082301b5a9583452249018beff77"
+    },
+    {
+      "name": "scripts/Package.ps1 -ArtifactQualifier ranged-aoo-provocation",
+      "source": "e532a8e6c84c25073e817c90ce9cea72a9c7d1c9",
+      "verdict": "PASS diagnostic package",
+      "minutes": 0.74,
+      "package": "KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip",
+      "packageSha256": "7d19d96806c33dbddcbe5617ed7dad4b2103815a4ffc732e842084a0997d9355",
+      "dllSha256": "c8aa1893fc9aaf3b535d375bc498e16af759861a7bc337f3ac7b9cd280e96872",
+      "dllMvid": "bf353306-38cd-4883-9700-6f0659f13fc3",
+      "note": "local alias branch codex/mounted-combat-ranged-aoo-native at the same commit; version 0.2.18 unchanged; nothing installed",
+      "log": "package-e532a8e6.log",
+      "logSha256": "1b1e000254bb1a8b109752d19a3f26ae597ce5c0f5e87e55e9032f6a8802cf6a"
+    },
+    {
+      "name": "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1 -Scenario mod-load-smoke -WhatIf",
+      "source": "e532a8e6c84c25073e817c90ce9cea72a9c7d1c9",
+      "verdict": "Runtime WhatIf purity PASS",
+      "minutes": 0.81,
+      "note": "dry run only; the live startup smoke was not started and the game has not loaded this candidate",
+      "log": "smoke-dryrun.log",
+      "logSha256": "12ec2023e2de8fdf99cd0f8d08594f5c603616c72761a55fbb10c1af193f3d94"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."

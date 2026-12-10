@@ -28,8 +28,14 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   round 8: the order rule accepted, one same-tick ordering case and three playtest instructions corrected; round 9: every code
   item resolved and nothing further found in the code, four playtest instructions corrected; round 10: code unchanged, the
   owner playtest rewritten around rules for every graded shot; round 11: code unchanged, the playtest fought by the archer and
-  the Horse alone and graded on the first volley; round 12: code unchanged, the negative controls' own conditions stated; round 13: ACCEPT).
-- **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
+  the Horse alone and graded on the first volley; round 12: code unchanged, the negative controls' own conditions stated; round 13: ACCEPT; round 14, on the commit the package is built from: ACCEPT).
+- **Candidate.** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
+  `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
+  `bf353306...`. Version unchanged; nothing installed.
+- **Native: NOT RUN.** No KMC combat fixture on this machine; the startup smoke was qualified with `-WhatIf` only and not
+  started (another lab was publishing; the installed game is the owner's). Owner playtest steps are in the handoff.
+- **Next:** the owner's playtest of the package, then the owner's decision. Draft PR #84; not merged, released, tagged or
+  installed.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #82 (below) and ordered: "This is accepted. Please merge this and cut a new release and

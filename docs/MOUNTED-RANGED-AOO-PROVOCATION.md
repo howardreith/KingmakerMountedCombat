@@ -314,8 +314,12 @@ compile references.
 
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `422f9127` (round 13's candidate, accepted; documentation and records only on top of `750e76c5`) | `TIER FAST PASS=4 FAIL=0` in 6.20 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
 
+| `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1` (the one Candidate run, after review acceptance) | `e532a8e6` (the commit the package is built from; documentation and records only on top of `750e76c5`) | `TIER CANDIDATE PASS=8 FAIL=0` in 7.70 min: build; components; Validate-Source; the 15 focused children (attack-path harness 1,271/0; native contract 74/0; lifecycle contract 116/0); `Test-Harness.ps1` (234 s); `Test-PairedActivationContracts.ps1`; `Test-RuntimeArtifactManifestContract.ps1`; assembly contracts for Kingmaker 844/0. Offline verification only |
+| `scripts/Package.ps1 -ArtifactQualifier ranged-aoo-provocation` (Windows PowerShell 5.1, local alias branch `codex/mounted-combat-ranged-aoo-native` at the same commit) | `e532a8e6` | `PASS diagnostic package` in 0.74 min; identities under "Owner playtest". The DLL is byte-identical to the one the Candidate tier tested (same SHA-256) |
+| `scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1 -Scenario mod-load-smoke -WhatIf` | `e532a8e6`, the package above | `Runtime WhatIf purity PASS` in 0.81 min. The live smoke was not run |
+
 The commits after `750e76c5` change this handoff and the records only. The Fast gate on such a head is recorded in the commit
-that follows it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
+that follows it (a commit cannot record a gate on itself). Full was not run, by the validation policy. The component and contract runs made directly are console output without a log; each
 Fast gate repeats both and has a hashed log.
 
 ## Independent review
@@ -601,6 +605,15 @@ Three hardening notes, none needed before the playtest, all applied in the commi
 | T2 (hardening). Another line with the `Mounted ranged provocation:` prefix (a failed reading) is not a shot's line | **Fixed.** The shot's line is identified as `Mounted ranged provocation: rider=…`; any other line with the prefix is to be sent in |
 | T3 (hardening). "Another order" in the reporting list could fire when one enemy is under `riderThreateners` | **Fixed.** The order condition applies when both are in `mountBodyThreateners` |
 
+### Round 14 (`e532a8e6`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 1.89 min): ACCEPT
+
+A confirmation of the exact commit the package is built from: T1 to T3 applied as asked; no file under `src`, `tests` or
+`scripts` changed; the round 13 record accurate. One further hardening note:
+
+| Finding | Disposition |
+| --- | --- |
+| U1 (hardening). The rule said any other line with the prefix "reports a reading that failed"; the routine notice after the 200th line has the prefix too | **Fixed** in the commit that records this round: the parenthetical is gone |
+
 Review acceptance is not native proof: it says the code and the playtest instructions are fit to go to the owner.
 
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
@@ -608,6 +621,13 @@ Review acceptance is not native proof: it says the code and the playtest instruc
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
 (`runtime-state/fixture-qualification.json`). This machine has none, no `KMC_AUTOMATION_BASELINE` and no KMC Working save; the saves
 present belong to other projects and to the owner. Nothing was done to work around it. A startup smoke proves loading only.
+
+**Startup smoke: not run.** The launcher's `-WhatIf` qualification of `mod-load-smoke` for the candidate package passed
+(`Runtime WhatIf purity PASS`: no evidence, lock, transaction, Mods, process, game or save mutation). The live run was not
+started: another lab session was publishing a release that refuses while any Kingmaker process starts, and the installed game is
+the owner's own. The game has therefore not loaded this candidate at all; the offline native contract applies all nine patches
+to the installed game's real methods through the installed Harmony12, and the first row of the playtest's log table is the
+check that they bound in the game.
 
 Native rows this change needs when a fixture exists, none run: turn-based and real-time bow shot with a melee enemy holding a
 reaction at the Horse's body (reaction on the rider, then the Horse's follow-through), capturing the enemy's actual attack rule,
@@ -618,8 +638,21 @@ archer control.
 
 ## Owner playtest
 
-The package and its hashes are recorded here once the candidate is frozen. Keep a copy of your current `KingmakerMountedCombat`
-mod folder to put back afterwards. Use a save you can throw away.
+**Candidate package** (diagnostic, not a release; the version stays 0.2.18), built from commit `e532a8e6` after the Candidate
+tier passed on it:
+
+| | |
+| --- | --- |
+| Package | `C:\Dev\KingmakerMountedCombatLab\artifacts\KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` |
+| Package SHA-256 | `7d19d96806c33dbddcbe5617ed7dad4b2103815a4ffc732e842084a0997d9355` |
+| `KingmakerMountedCombat.dll` SHA-256 | `c8aa1893fc9aaf3b535d375bc498e16af759861a7bc337f3ac7b9cd280e96872` |
+| DLL MVID | `bf353306-38cd-4883-9700-6f0659f13fc3` |
+| Contents | `KingmakerMountedCombat/Info.json`, `KingmakerMountedCombat/KingmakerMountedCombat.dll` |
+
+Nothing was installed. To try it: with the game closed, copy your current `Mods\KingmakerMountedCombat` folder somewhere safe,
+then put the package's `KingmakerMountedCombat.dll` (and `Info.json`, which is unchanged) into that mod folder; your settings file
+stays. To go back: with the game closed, put the saved folder back. Use a save you can throw away, or a copy of one: the repair
+writes nothing to a save, but a playtest fight is not one to keep.
 
 "The archer" below is whoever is being tested: Royon, except in step 7 if you use another character there.
 
@@ -665,7 +698,7 @@ whose attack is being tested: the archer, except in step 8 (Royon with the sword
   Horse.
 - **The mod's line.** `Mounted ranged provocation: rider=…` is printed only when the repair added somebody to a shot, and only
   for the first 200 such shots of a session (restart the game to log again). Any other line that begins
-  `Mounted ranged provocation:` is not a shot's line (it reports a reading that failed); send me the log if you see one. The line that belongs to a click is the first one
+  `Mounted ranged provocation:` is not a shot's line; send me the log if you see one. The line that belongs to a click is the first one
   logged after it. A missing line is never a result by itself: it cannot tell an enemy pressed against the Horse (inside the
   archer's own reach, where the game asked it already in 0.2.18) from an enemy out of reach, an exempt roll, or a session past
   its 200 lines. Where a reaction is expected, an entry `<enemy>:refused` on that first line means the game asked that enemy
