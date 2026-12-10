@@ -17,14 +17,15 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
   the installed one is left untouched with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,178/61 (the 61 are the mounted cases in the band);
-  repaired 1,270/0; mutation (sites unbound on this branch) the same 61. Component tests 1,611/0. New native contract 74/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,178/62 (the 62 are the mounted cases in the band);
+  repaired 1,271/0; mutation (sites unbound on this branch) the same 62. Component tests 1,611/0. New native contract 74/0,
   including the rewrites and observers applied through the installed Harmony12 to the real methods. Gate and review state: the
   handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
   refresh, with a ranged natural weapon kept for parity and accepted in round 4; round 4: thirteen, all corrected; round 5:
   thirteen, two of them named as needed before the owner playtest, corrected, with three narrow limits recorded; round 6, judged
   on the playtest decision: an ordering defect for a pair that mounts mid-fight and the playtest steps, both corrected; round 7:
-  one more ordering history corrected, one declined with a matched case and the order rule recorded, playtest steps corrected).
+  one more ordering history corrected, one declined with a matched case and the order rule recorded, playtest steps corrected;
+  round 8: the order rule accepted, one same-tick ordering case and three playtest instructions corrected).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 

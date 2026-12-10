@@ -4528,6 +4528,31 @@ namespace Harness
                 "requests [hostile-1>rider,hostile-2>rider,hostile-1>rider,hostile-2>rider], reactions 4" && before[1] == before[0] && before[2] == before[0],
                 "mounted ranged provocation, two pressed enemies whose native order comes from before the pair's first tick: mounted {" + before[1] + "} and {" + before[2] +
                 "}; unmounted control {" + before[0] + "} (native's own collection stands until a unit is held at the body only, and its order is the one the holders keep)");
+            // Native's order changes and the holders first differ from native's in one and the same tick: two pressed enemies hold
+            // the shooter (first, second); the first cannot act for a tick and native lets it go; in the next tick it can act again
+            // and native gives it its freed place back (first, second), and later in that same tick a third enemy first holds the
+            // rider at the body's edge. The order asked is native's as it was right before that: first, second, third.
+            var sameTick = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody;
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.05f), Beside(body, 0.05f, 0f), new Vector3(0f, 0f, 30f))
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 0.05f, 0f), new Vector3(0f, 0f, 30f));
+                var w = t.World;
+                ThreatFrames(t, 2);
+                w.Target.Descriptor.State.CanAct = false;
+                ThreatFrame(t);
+                var withoutFirst = string.Join(",", w.Rider.CombatState.EngagedBy.Select(unit => unit.UniqueId).ToArray());
+                w.Target.Descriptor.State.CanAct = true;
+                t.Enemies[2].Position = Beside(body, mounted ? 0.5f : 0.05f, 180f);
+                Shoot(t);
+                sameTick.Add("while the first could not act: " + withoutFirst + "; requests [" + RequestOrder() + "], reactions " + Reactions.Count);
+            }
+            Check(sameTick[0] == "while the first could not act: hostile-2; requests [hostile-1>rider,hostile-2>rider,hostile-3>rider], reactions 3" &&
+                sameTick[1] == sameTick[0] && sameTick[2] == sameTick[0],
+                "mounted ranged provocation, native's order changes and a third enemy first holds the rider at the body's edge in the same tick: mounted {" + sameTick[1] +
+                "} and {" + sameTick[2] + "}; unmounted control {" + sameTick[0] + "} (native's order is read right before each unit's refresh until the holders diverge)");
             // The reference for an enemy native itself holds is the archer on foot at the rider's own position, also when the saddle
             // is off the mount's centre (0.47 m here, as an earlier native run recorded). The first enemy is inside the rider's reach
             // and outside the Horse's; the second then enters both; the first then enters the Horse's reach too. On foot at the

@@ -187,7 +187,8 @@ namespace KingmakerMountedCombat.Integration
                         }
                         else if (body != null && !body.Diverged)
                         {
-                            // Nobody has been held at the body only: the holders are native's own, in the order native walks them now.
+                            // Nobody has been held at the body only: the holders are native's own, in the order native walks them now
+                            // (read again before each unit's refresh, for as long as that stays so).
                             body.MirrorNative(rider.CombatState.EngagedBy);
                         }
                         state.Riders.Add(new RiderOfTick { Rider = rider, Pair = pair, Body = body });
@@ -241,6 +242,10 @@ namespace KingmakerMountedCombat.Integration
                         refresh.Skip[index] = true;
                         continue;
                     }
+                    // Nobody has been held at the body only: the holders are native's own, in the order native walks them right
+                    // now, before native refreshes this unit. If this refresh is the one in which they diverge, that is the order
+                    // they keep.
+                    if (entry.Body != null && !entry.Body.Diverged) entry.Body.MirrorNative(rider.CombatState.EngagedBy);
                     var remembers = rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider);
                     // The terms at the body matter only for a unit that could be admitted or is already held.
                     if (remembers || entry.Body != null && entry.Body.Holds(unit))
@@ -481,12 +486,26 @@ namespace KingmakerMountedCombat.Integration
                     return native;
                 }
                 ContributedCandidateCount += added.Count;
-                return new Sequence(this, state, native, body, unit, pair.Mount, record.Weapon, candidates, added);
+                return new Sequence(this, state, native, body, record, unit, pair.Mount, candidates, added);
             }
             catch (Exception error)
             {
                 Report("the units at the mount's body were not added", error);
                 return native;
+            }
+        }
+
+        // Whether the rider is, right now, the rider of the pair the record and the holders were made for.
+        private bool StillThatPair(UnitEntityData rider, Record record, Body body)
+        {
+            try
+            {
+                var pair = pairOf(rider);
+                return Applies(pair, rider) && record.Is(pair) && body.Is(pair);
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -505,22 +524,22 @@ namespace KingmakerMountedCombat.Integration
             private readonly State state;
             private readonly IEnumerable<UnitEntityData> native;
             private readonly Body body;
+            private readonly Record record;
             private readonly UnitEntityData rider, mount;
-            private readonly string weapon;
             private List<UnitEntityData> candidates, added;
             private IEnumerator<UnitEntityData> nativeWalk;
             private IEnumerator<KeyValuePair<UnitEntityData, bool>> bodyWalk;
 
-            internal Sequence(MountedRangedProvocationBridge bridge, State state, IEnumerable<UnitEntityData> native, Body body, UnitEntityData rider,
-                UnitEntityData mount, string weapon, List<UnitEntityData> candidates, List<UnitEntityData> added)
+            internal Sequence(MountedRangedProvocationBridge bridge, State state, IEnumerable<UnitEntityData> native, Body body, Record record,
+                UnitEntityData rider, UnitEntityData mount, List<UnitEntityData> candidates, List<UnitEntityData> added)
             {
                 this.bridge = bridge;
                 this.state = state;
                 this.native = native;
                 this.body = body;
+                this.record = record;
                 this.rider = rider;
                 this.mount = mount;
-                this.weapon = weapon;
                 this.candidates = candidates;
                 this.added = added;
                 nativeWalk = native.GetEnumerator();
@@ -540,9 +559,11 @@ namespace KingmakerMountedCombat.Integration
                 if (asked == null)
                 {
                     Body current;
-                    if (!state.Records.ContainsKey(rider) || !state.Bodies.TryGetValue(rider, out current) || !ReferenceEquals(current, body) || !body.Diverged)
+                    Record recorded;
+                    if (!state.Records.TryGetValue(rider, out recorded) || !ReferenceEquals(recorded, record) ||
+                        !state.Bodies.TryGetValue(rider, out current) || !ReferenceEquals(current, body) || !body.Diverged || !bridge.StillThatPair(rider, record, body))
                     {
-                        // The shot or the holders it was handed over for have ended: native's own collection.
+                        // The shot, the pair or the holders it was handed over for have ended: native's own collection.
                         return native.GetEnumerator();
                     }
                     extra = new List<UnitEntityData>();
@@ -551,7 +572,7 @@ namespace KingmakerMountedCombat.Integration
                     walkBody = body.Holders.GetEnumerator();
                 }
                 // A line for a walk units were added to (not for one whose order alone differs), while the session's lines last.
-                var trace = extra.Count != 0 && bridge.traceLines < MaximumTraceLines ? new Trace(rider, mount, weapon, asked, extra) : null;
+                var trace = extra.Count != 0 && bridge.traceLines < MaximumTraceLines ? new Trace(rider, mount, record.Weapon, asked, extra) : null;
                 return bridge.Walk(state, walkNative, walkBody, asked, trace).GetEnumerator();
             }
 

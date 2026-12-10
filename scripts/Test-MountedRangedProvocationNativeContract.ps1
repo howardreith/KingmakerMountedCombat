@@ -239,7 +239,7 @@ function ShapeFull($Items) {
     $parts = New-Object 'System.Collections.Generic.List[string]'
     for ($k = 0; $k -lt $Items.Count; $k++) {
         $item = $Items[$k]
-        $operand = if ($item.operand -is [Type]) { ' ' + $item.operand.AssemblyQualifiedName } elseif ($item.operand -is [Reflection.MemberInfo]) { ' ' + $item.operand.Module.ModuleVersionId + ':' + $item.operand.MetadataToken + ':' + [string]$item.operand } elseif ($item.operand -is [int]) { ' ' + $item.operand } elseif ($item.operand -is [Reflection.Emit.Label]) { ' >' + $at[$item.operand.GetHashCode()] } else { '' }
+        $operand = if ($item.operand -is [Type]) { ' ' + $item.operand.AssemblyQualifiedName } elseif ($item.operand -is [Reflection.MemberInfo]) { ' ' + $item.operand.Module.ModuleVersionId + ':' + $item.operand.MetadataToken + ':' + [string]$item.operand.DeclaringType + ':' + [string]$item.operand } elseif ($item.operand -is [int]) { ' ' + $item.operand } elseif ($item.operand -is [Reflection.Emit.Label]) { ' >' + $at[$item.operand.GetHashCode()] } else { '' }
         $labels = if ($item.labels.Count -ne 0) { '@' + $item.labels.Count } else { '' }
         $blocks = if ($item.blocks.Count -ne 0) { '[' + (@($item.blocks | ForEach-Object { [string]$_.blockType + $(if ($null -ne $_.catchType) { ':' + $_.catchType.AssemblyQualifiedName } else { '' }) }) -join ',') + ']' } else { '' }
         $parts.Add($item.opcode.Name + $operand + $labels + $blocks)
