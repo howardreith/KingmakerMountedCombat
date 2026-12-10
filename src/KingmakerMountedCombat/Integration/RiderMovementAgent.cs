@@ -461,6 +461,17 @@ namespace KingmakerMountedCombat.Integration
         // placement clears it). Only while this synchronizer is configured for its mounting.
         internal MountedScenePlacementHold ConfiguredSceneHold => configured ? sceneHold : null;
 
+        // Mounted ranged provocation: whether the rider is where this synchronizer keeps it (MountedRangedProvocationPolicy.RiderSeated:
+        // configured, no scene placement held, on the saddle point within the carry tolerance).
+        internal bool RiderOnSaddle()
+        {
+            if (!configured || Unit == null || Unit.EntityData == null || anchor == null) return false;
+            var saddle = anchor.TransformPoint(anchorLocalOffset);
+            var rider = Unit.EntityData.Position;
+            var dx = rider.x - saddle.x; var dz = rider.z - saddle.z;
+            return MountedRangedProvocationPolicy.RiderSeated(true, sceneHold.Pending, Mathf.Sqrt(dx * dx + dz * dz));
+        }
+
         // The owner refused the handoff (combat, an owned boundary): the next sample corrects the rider back onto the saddle.
         internal void ReleaseScenePlacement() => sceneHold.Release();
 

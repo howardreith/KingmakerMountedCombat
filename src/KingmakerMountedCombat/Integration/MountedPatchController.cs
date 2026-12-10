@@ -85,7 +85,8 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.Defense = defense ?? throw new ArgumentNullException(nameof(defense));
             PatchBridge.HorseCompanion = horseCompanion ?? throw new ArgumentNullException(nameof(horseCompanion));
             PatchBridge.Presentation = presentation ?? throw new ArgumentNullException(nameof(presentation));
-            PatchBridge.RangedProvocation = new MountedRangedProvocationBridge(PatchBridge.ProvocationPairOf, () => MountedRangedProvocationSeam.Bound, logger);
+            PatchBridge.RangedProvocation = new MountedRangedProvocationBridge(PatchBridge.ProvocationPairOf, () => MountedRangedProvocationSeam.BoundEpoch,
+                PatchBridge.EngagementRefreshedUnits, logger);
             harmony = HarmonyInstance.Create(HarmonyId);
             try
             {
@@ -657,7 +658,16 @@ namespace KingmakerMountedCombat.Integration
             {
                 var owner = Owner(unit);
                 return owner == null ? default(MountedProvocationPair) : new MountedProvocationPair
-                    { Mounted = owner.State == RelationshipState.Mounted, Rider = owner.Rider, Mount = owner.Mount, Generation = owner.MountedPairGeneration };
+                {
+                    Mounted = owner.State == RelationshipState.Mounted, Rider = owner.Rider, Mount = owner.Mount, Owner = owner.PairOwner,
+                    Generation = owner.MountedPairGeneration, RiderSeated = owner.Runtime?.MovementAgent != null && owner.Runtime.MovementAgent.RiderOnSaddle()
+                };
+            }
+            // The units the native engagement tick refreshes, in its order (Game.State.Units).
+            internal static IEnumerable<UnitEntityData> EngagementRefreshedUnits()
+            {
+                var units = Kingmaker.Game.Instance?.State?.Units;
+                return units ?? Enumerable.Empty<UnitEntityData>();
             }
         }
 

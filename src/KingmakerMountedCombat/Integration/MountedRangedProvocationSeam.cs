@@ -20,7 +20,8 @@ namespace KingmakerMountedCombat.Integration
     //     call ProvokeAttackOfOpportunity; R: ret
     //   becomes ...; ldfld Initiator; ldarg.1; call rollHelper(controller, unit, rule); R: ret      (the helper makes native's call first)
     //
-    //   Tick 0600934C, the provocation loop's body:
+    //   Tick 0600934C, the provocation loop over native's queue (E is the queue's own enumerator: ldarg.0; ldfld
+    //   m_UnitsProvokeAttackOfOpportunity; callvirt GetEnumerator; stloc E, advanced by ldloca E; call MoveNext; brtrue to the body):
     //     newobj closure; stloc C; ldloc C; ldloca E; call Enumerator.get_Current; stfld closure.unit;
     //     ldloc C; ldfld closure.unit; callvirt get_CombatState; callvirt get_EngagedBy;
     //     ldloc C; ldftn closure.<Tick>b__0; newobj Action<UnitEntityData>; call LinqExtensions.ForEach<UnitEntityData>
@@ -45,8 +46,16 @@ namespace KingmakerMountedCombat.Integration
 
         internal static bool Bound => RollSiteStatus == BoundStatus && TickSitesStatus == BoundStatus;
 
+        // Every time Harmony builds either method (at installation, and again whenever any mod patches it later) is a new binding.
+        // Zero unless both methods are bound; otherwise the number of the current binding. A record made under one binding is not
+        // used under another: between the two, a method may have run without its helpers.
+        internal static int BoundEpoch => Bound ? epoch : 0;
+
+        private static int epoch;
+
         internal static List<CodeInstruction> BindRollSite(IEnumerable<CodeInstruction> instructions, MethodInfo helper)
         {
+            epoch = epoch == int.MaxValue ? 1 : epoch + 1;
             var code = instructions.ToList();
             try
             {
@@ -61,6 +70,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal static List<CodeInstruction> BindTickSites(IEnumerable<CodeInstruction> instructions, MethodInfo candidatesHelper, MethodInfo clearedHelper)
         {
+            epoch = epoch == int.MaxValue ? 1 : epoch + 1;
             var code = instructions.ToList();
             try
             {
@@ -132,9 +142,12 @@ namespace KingmakerMountedCombat.Integration
             var combatState = typeof(UnitEntityData).GetProperty("CombatState", BindingFlags.Instance | BindingFlags.Public)?.GetGetMethod();
             var current = typeof(HashSet<UnitEntityData>.Enumerator).GetProperty("Current")?.GetGetMethod();
             var clear = typeof(HashSet<UnitEntityData>).GetMethod("Clear", Type.EmptyTypes);
+            var getEnumerator = typeof(HashSet<UnitEntityData>).GetMethod("GetEnumerator", Type.EmptyTypes);
+            var moveNext = typeof(HashSet<UnitEntityData>.Enumerator).GetMethod("MoveNext", Type.EmptyTypes);
             var action = typeof(Action<UnitEntityData>).GetConstructor(new[] { typeof(object), typeof(IntPtr) });
             if (closureUnit == null || closureAsk == null || closureConstructor == null || queue == null || queue.FieldType != typeof(HashSet<UnitEntityData>) ||
-                engagedBy == null || combatState == null || current == null || clear == null || action == null || candidatesHelper == null || clearedHelper == null)
+                engagedBy == null || combatState == null || current == null || clear == null || getEnumerator == null || moveNext == null || action == null ||
+                candidatesHelper == null || clearedHelper == null)
             {
                 return "unbound: a native member of the engagement tick or a helper is unresolved";
             }
@@ -171,6 +184,25 @@ namespace KingmakerMountedCombat.Integration
             {
                 return "unbound: the provocation loop is not the installed one (closure of the queued unit, its CombatState.EngagedBy, native's delegate and ForEach)";
             }
+            // The unit in that closure is the current element of native's provocation queue itself: the one enumerator in the method
+            // is taken from that queue's field, the loop reads its Current, and its MoveNext returns to the loop body.
+            var starts = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], getEnumerator)).ToList();
+            var advances = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], moveNext)).ToList();
+            if (starts.Count != 1 || advances.Count != 1)
+            {
+                return "unbound: expected exactly one enumerator of a unit set and one MoveNext, found " + starts.Count + " and " + advances.Count;
+            }
+            var start = starts[0];
+            var advance = advances[0];
+            if (start < 2 || start + 1 >= site - 9 || advance <= site + 4 || advance < 1 || advance + 1 >= code.Count ||
+                code[start - 1].opcode != OpCodes.Ldfld || !Equals(code[start - 1].operand, queue) || code[start - 2].opcode != OpCodes.Ldarg_0 ||
+                LocalOf(code[start + 1], false) == null || !LocalOf(code[start + 1], false).Equals(AddressedLocal(code[site - 6])) ||
+                !LocalOf(code[start + 1], false).Equals(AddressedLocal(code[advance - 1])) ||
+                !Branches(code[advance + 1], OpCodes.Brtrue, OpCodes.Brtrue_S, code[site - 9]))
+            {
+                return "unbound: the provocation loop does not enumerate native's provocation queue as the installed method does";
+            }
+
             // Nothing branches into, or begins or ends an exception region inside, the rewritten stretch (the loop's own label is on
             // its first instruction, before it).
             for (var index = site - 8; index <= site + 4; index++)
@@ -226,6 +258,15 @@ namespace KingmakerMountedCombat.Integration
             if (opcode == (load ? OpCodes.Ldloc_2 : OpCodes.Stloc_2)) return 2;
             if (opcode == (load ? OpCodes.Ldloc_3 : OpCodes.Stloc_3)) return 3;
             if (opcode != (load ? OpCodes.Ldloc : OpCodes.Stloc) && opcode != (load ? OpCodes.Ldloc_S : OpCodes.Stloc_S)) return null;
+            var local = instruction.operand as LocalVariableInfo;
+            if (local != null) return local.LocalIndex;
+            return instruction.operand == null ? null : (object)Convert.ToInt32(instruction.operand);
+        }
+
+        // The local an instruction takes the address of (ldloca), as the same comparable key; null for anything else.
+        private static object AddressedLocal(CodeInstruction instruction)
+        {
+            if (instruction.opcode != OpCodes.Ldloca && instruction.opcode != OpCodes.Ldloca_S) return null;
             var local = instruction.operand as LocalVariableInfo;
             if (local != null) return local.LocalIndex;
             return instruction.operand == null ? null : (object)Convert.ToInt32(instruction.operand);

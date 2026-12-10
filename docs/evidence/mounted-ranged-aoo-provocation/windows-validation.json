@@ -65,7 +65,84 @@
       "note": "the same 21 mounted cases; no other check fails",
       "log": "harness-unbound-after-assertions.log",
       "logSha256": "cdb5d49bac30ca14af436782aa1121bb8d5500a8702beda4e74f3ac202d32b7e"
+    },
+    {
+      "name": "after the Codex round 1 corrections: attack-path harness, bound",
+      "source": "working tree that became 54b6cbf5 / 67a65a6a",
+      "passes": 1223,
+      "failures": 0,
+      "log": "r1-harness-bound.log",
+      "logSha256": "40ab823f79082532d030db3103525a9f3db05224bc9e52e9bce0a3199e1bf783"
+    },
+    {
+      "name": "after the Codex round 1 corrections: attack-path harness, every native call site unbound (mutation)",
+      "source": "working tree that became 54b6cbf5 / 67a65a6a",
+      "passes": 1171,
+      "failures": 36,
+      "log": "r1-mutation-unbound-worktree.log",
+      "logSha256": "680cccae13082630b6e8b210a9d3fbc1591d15e4a7d1af01550b478036363270"
+    },
+    {
+      "name": "after the Codex round 1 corrections: attack-path harness, every native call site unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with that working tree's template and script",
+      "passes": 1171,
+      "failures": 36,
+      "note": "the same 36 failing lines as the mutation run; main's 1130 existing checks pass",
+      "log": "r1-baseline-main-c7073746.log",
+      "logSha256": "1845c09e09c584ed1e0e943ac8519c05f5f48d373f9cedd40ba828e42de8222c"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "67a65a6a0635a5d64f8c483f6aefe58d656c28ce",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 4.33,
+      "focusedChildren": "15 of 15",
+      "attackPathHarness": "1223/0",
+      "rangedProvocationNativeContract": "45/0",
+      "lifecycleContract": "116/0",
+      "log": "fast-attack-orders-67a65a6a.log",
+      "logSha256": "dfc2de9d36e7185d1c54edbbf0d133a39a57f88f3e6676a496419bd9a4ab6d4d"
+    },
+    {
+      "name": "after the Codex round 2 corrections: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry (the bridge's source differed from the commit by one comment word; the Fast gate on the commit itself is the result of record for the bound build)",
+      "passes": 1234,
+      "failures": 0,
+      "newBehaviorChecks": 85,
+      "bridgeContractChecks": 19,
+      "seconds": 255,
+      "log": "r2-harness-bound.log",
+      "logSha256": "bb3cfcfaea66432258a119d6aadf653f5f59f2344f0403e96278b6b782d3238d"
+    },
+    {
+      "name": "after the Codex round 2 corrections: attack-path harness, every native call site unbound (mutation)",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1174,
+      "failures": 41,
+      "newBehaviorChecksPassed": 44,
+      "newBehaviorChecksFailed": 41,
+      "seconds": 196,
+      "log": "r2-mutation-unbound-worktree.log",
+      "logSha256": "f3c047a61ef97d8a351f0a06721011083c69465c56a3b5262446a5dad0a3f5c5"
+    },
+    {
+      "name": "after the Codex round 2 corrections: attack-path harness, every native call site unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1174,
+      "failures": 41,
+      "existingChecks": "1130/0",
+      "note": "the same 41 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 186,
+      "log": "r2-baseline-main-c7073746.log",
+      "logSha256": "92f3474bd27f05c2bad412f02e4643bb30d4c93ca088545171eee371a10e7bea"
+    },
+    {
+      "name": "after the Codex round 2 corrections: component tests and Test-MountedRangedProvocationNativeContract.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1613/0",
+      "rangedProvocationNativeContract": "53/0",
+      "note": "console output only; the Fast gate on the commit repeats both"
     }
   ],
-  "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the two rewrites through the installed Harmony12 in a detached process. None of this is gameplay."
+  "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods through the installed Harmony12 in a detached process. None of this is gameplay."
 }

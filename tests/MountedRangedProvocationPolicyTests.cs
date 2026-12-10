@@ -12,8 +12,10 @@ namespace KingmakerMountedCombat.Tests
         internal static void Register(TestRunner runner)
         {
             runner.Run("ranged provocation: only native's own ranged weapon queueing of the seated exact rider of a mounted pair is bridged, and only by a wholly bound seam", AppliesOnlyToTheSeatedMountedRider);
-            runner.Run("ranged provocation: a record is used only for the mount and pair generation it was made for", RecordBelongsToItsPair);
-            runner.Run("ranged provocation: a unit that threatens the rider only at the mount's body is added once, after native's own units", AddsTheBodyThreatener);
+            runner.Run("ranged provocation: a record is used only for the mount, pair owner, generation and binding it was made under", RecordBelongsToItsPair);
+            runner.Run("ranged provocation: the merged candidates follow the order native engaged them with the pair's body, each once", MergedOrderIsTheBodysEngagementOrder);
+            runner.Run("ranged provocation: seated means configured, no scene placement held, and on the saddle point within the carry tolerance", SeatedIsTheSynchronizersReading);
+            runner.Run("ranged provocation: a unit that threatens the rider only at the mount's body is added once", AddsTheBodyThreatener);
             runner.Run("ranged provocation: a unit native already asks for the rider is never added again", NeverDuplicatesANativeThreatener);
             runner.Run("ranged provocation: several body threateners keep the order they are offered in", KeepsTheOfferedOrder);
             runner.Run("ranged provocation: native's engagement terms for the rider filter each considered unit", RiderTermsFilter);
@@ -46,14 +48,44 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, false, true, true), "A unit that is not the pair's exact rider (the mount, another unit) was bridged.");
             TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, true, false, true), "A pair whose mount has no combat state was bridged.");
             TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, true, true, false),
-                "A rider outside the mount's body (placed elsewhere while the relationship is still mounted) borrowed the mount's body.");
+                "A rider that is not on its saddle (placed elsewhere while the relationship is still mounted) borrowed the mount's body.");
         }
 
         private static void RecordBelongsToItsPair()
         {
-            TestRunner.True(MountedRangedProvocationPolicy.SamePair(true, 7, 7), "The pair the roll was recorded for was refused.");
-            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(false, 7, 7), "A record followed the rider onto another mount.");
-            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, 7, 8), "A record followed the rider into a later pair generation (a remount).");
+            TestRunner.True(MountedRangedProvocationPolicy.SamePair(true, true, 7, 7, true), "The pair the roll was recorded for was refused.");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(false, true, 7, 7, true), "A record followed the rider onto another mount.");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, false, 7, 7, true), "A record followed the rider to another pair owner with the same generation.");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, true, 7, 8, true), "A record followed the rider into a later pair generation (a remount).");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, true, 7, 7, false), "A record was used after a call site was rebuilt.");
+        }
+
+        private static void MergedOrderIsTheBodysEngagementOrder()
+        {
+            var a = new object(); var b = new object(); var c = new object(); var d = new object(); var stranger = new object();
+            // Native's own rider collection holds c (pressed); a and b were added at the body; the mount's record is a, b, c.
+            var mixed = MountedRangedProvocationPolicy.InBodyOrder(new[] { c }, new[] { a, stranger, b, c }, new[] { a, b });
+            TestRunner.True(mixed.Count == 3 && ReferenceEquals(mixed[0], a) && ReferenceEquals(mixed[1], b) && ReferenceEquals(mixed[2], c),
+                "Units were not asked in the order native engaged them with the pair's body (or a unit of neither group was asked).");
+            // Units the mount's record lacks keep their own orders after it: native's first, then the added ones; nothing twice.
+            var beyond = MountedRangedProvocationPolicy.InBodyOrder(new[] { c, d }, new[] { b, b }, new[] { a, b, a });
+            TestRunner.True(beyond.Count == 4 && ReferenceEquals(beyond[0], b) && ReferenceEquals(beyond[1], c) && ReferenceEquals(beyond[2], d) && ReferenceEquals(beyond[3], a),
+                "Units outside the mount's record lost their order, or a unit was asked twice.");
+            TestRunner.True(MountedRangedProvocationPolicy.InBodyOrder<object>(null, null, null).Count == 0 &&
+                MountedRangedProvocationPolicy.InBodyOrder(new[] { c }, null, new object[] { null }).Count == 1, "Missing inputs were not tolerated.");
+        }
+
+        private static void SeatedIsTheSynchronizersReading()
+        {
+            TestRunner.True(MountedRangedProvocationPolicy.RiderSeated(true, false, 0f), "A rider on its saddle point was not seated.");
+            TestRunner.True(MountedRangedProvocationPolicy.RiderSeated(true, false, MountedRangedProvocationPolicy.SeatedToleranceMetres),
+                "A rider carried to the edge of the tolerance was not seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, MountedRangedProvocationPolicy.SeatedToleranceMetres + 0.01f),
+                "A rider beyond the carry tolerance was seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, true, 0f) && !MountedRangedProvocationPolicy.RiderSeated(true, true, 0.4f),
+                "A rider whose scene placement is held was seated, however near the saddle.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(false, false, 0f), "A rider whose synchronizer is not configured was seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, float.NaN), "An unreadable distance was seated.");
         }
 
         private static void AddsTheBodyThreatener()

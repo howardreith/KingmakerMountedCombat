@@ -10,14 +10,15 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   edge threatens the Horse (2.01 m) and not the rider (1.61 m). An enemy pressed against the Horse already reacts on main.
 - **Repair.** Three exact call-site bindings: the ranged roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the
   mod what native queued; the tick's one `EngagedBy` read gets, for a recorded seated rider only, the enemies that threaten the
-  rider at the pair's body and that native's list lacks (native's own engagement terms, reach measured to the mount's body); the
-  tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
+  rider at the pair's body and that native's list lacks (native's own admission terms; the reach distance measured to the mount,
+  sight and concealment to the rider); the tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider. Binding is exact, joint and soft: a method that is not the installed one is left untouched
   with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,171/36 (the 36 are the mounted cases in the band);
-  repaired 1,223/0; mutation (sites unbound on this branch) the same 36. Component tests 1,611/0. New native contract 45/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,174/41 (the 41 are the mounted cases in the band);
+  repaired 1,234/0; mutation (sites unbound on this branch) the same 41. Component tests 1,613/0. New native contract 53/0,
   including the rewrites applied through the installed Harmony12 to the real methods. Gate and review state: the handoff
-  (Codex round 1: nine findings, all corrected).
+  (Codex round 1: nine findings, all corrected; round 2: twelve findings, all corrected except the retained-engagement part of
+  G2, which is a recorded limit).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
