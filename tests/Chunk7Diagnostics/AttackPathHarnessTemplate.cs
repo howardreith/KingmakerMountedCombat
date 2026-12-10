@@ -4837,7 +4837,8 @@ namespace Harness
             // foot or mounted, however the unit is registered and wherever it stands.
             foreach (var kase in new[] { "no ally", "an ally with the part stays pressed against the shooter", "an ally with the part is pressed and then steps back to the body's edge",
                 "an ally with the part that remembers the shooter alone is pressed and then steps back to the body's edge", "the enemy at the body's edge becomes an ally",
-                "the enemy at the body's edge becomes an ally and the Horse alone is concealed from it" })
+                "the enemy at the body's edge becomes an ally and the Horse alone is concealed from it",
+                "the enemy at the body's edge becomes an ally and the Horse alone is concealed from it, the arrow rolled before the next refresh" })
             {
                 var filtered = new List<string>();
                 foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
@@ -4870,6 +4871,7 @@ namespace Harness
                     };
                     ThreatFrames(t, 4);
                     var registered = friend != null && friend.CombatState.IsEngage(w.Rider);
+                    var queuedByNative = false;
                     if (kase.EndsWith("steps back to the body's edge")) { friend.Position = Beside(body, mounted ? 0.5f : 0.9f, 180f); ThreatFrames(t, 3); }
                     if (kase.StartsWith("the enemy"))
                     {
@@ -4879,20 +4881,21 @@ namespace Harness
                         w.Target.Group.Memory.Others.Add(new EnemyInfoFacade { Unit = w.Rider }); w.Target.Group.Memory.Others.Add(new EnemyInfoFacade { Unit = w.Horse });
                         // And, in the last case, the Horse alone is hidden from it in the same instant: native then registers it
                         // against neither actor, so the game's collections have nothing to leave out.
-                        if (kase.EndsWith("concealed from it")) Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                        if (kase.Contains("concealed from it")) Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
                             ReferenceEquals(initiator, w.Target) && ReferenceEquals(target, w.Horse) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
-                        ThreatFrames(t, 3);
+                        if (!kase.EndsWith("before the next refresh")) ThreatFrames(t, 3);
                         // The arrow goes at the other, still hostile enemy: one provoking roll, whoever answers it.
                         WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                        queuedByNative = t.Engagement.Queues(w.Rider);
                         ThreatFrames(t, 3);
                     }
                     else Shoot(t);
                     filtered.Add((friend == null ? "" : "the ally was registered as engaging the shooter while pressed " + registered + ", ") +
-                        (kase.StartsWith("the enemy") ? "provoking rolls " + t.RangedRolls + ", " : "") + "requests [" + RequestOrder() +
+                        (kase.StartsWith("the enemy") ? "native queued the shooter " + queuedByNative + ", " : "") + "requests [" + RequestOrder() +
                         "], reactions at the shooter " + ReactionsOn(w.Rider));
                 }
                 var expected = (kase.StartsWith("an ally") ? "the ally was registered as engaging the shooter while pressed True, " : "") +
-                    (kase.StartsWith("the enemy") ? "provoking rolls 1, requests [], reactions at the shooter 0" : "requests [hostile-1>rider], reactions at the shooter 1");
+                    (kase.StartsWith("the enemy") ? "native queued the shooter True, requests [], reactions at the shooter 0" : "requests [hostile-1>rider], reactions at the shooter 1");
                 Check(filtered[0] == expected && filtered[1] == expected && filtered[2] == expected,
                     "mounted ranged provocation, another mod filters allies out of EngagedBy and returns a copy, " + kase + ": mounted {" + filtered[1] + "} and {" + filtered[2] +
                     "}; unmounted control {" + filtered[0] + "} (a unit the game's own collection leaves out is not asked)");
@@ -4946,7 +4949,7 @@ namespace Harness
 
             // V2: another mod keeps a hostile unit from engaging at all (Call of the Wild's "does not engage" part: its prefix skips
             // native Engage). On foot native never holds it and never asks it; mounted, pressed or at the body's edge, the same.
-            foreach (var where in new[] { "pressed", "at the body's edge" })
+            foreach (var where in new[] { "pressed", "at the body's edge", "at the body's edge with the Horse hidden from it" })
             {
                 var vetoed = new List<string>();
                 foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
@@ -4957,13 +4960,16 @@ namespace Harness
                         : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 5.6f, 0f));
                     var w = t.World;
                     Kingmaker.Controllers.Combat.UnitCombatState.EngageVeto = (state, target) => ReferenceEquals(state.Unit, w.Target);
+                    if (where.EndsWith("hidden from it")) Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                        ReferenceEquals(initiator, w.Target) && ReferenceEquals(target, w.Horse) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
                     ThreatFrames(t, 3);
                     WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                    var queuedByNative = t.Engagement.Queues(w.Rider);
                     ThreatFrames(t, 3);
-                    vetoed.Add("provoking rolls " + t.RangedRolls + ", the unit registered against the shooter " + w.Target.CombatState.IsEngage(w.Rider) + ", requests [" + RequestOrder() +
+                    vetoed.Add("native queued the shooter " + queuedByNative + ", the unit registered against the shooter " + w.Target.CombatState.IsEngage(w.Rider) + ", requests [" + RequestOrder() +
                         "], reactions at the shooter " + ReactionsOn(w.Rider));
                 }
-                Check(vetoed[0] == "provoking rolls 1, the unit registered against the shooter False, requests [], reactions at the shooter 0" && vetoed[1] == vetoed[0] && vetoed[2] == vetoed[0],
+                Check(vetoed[0] == "native queued the shooter True, the unit registered against the shooter False, requests [], reactions at the shooter 0" && vetoed[1] == vetoed[0] && vetoed[2] == vetoed[0],
                     "mounted ranged provocation, another mod keeps a hostile unit from engaging (" + where + "): mounted {" + vetoed[1] + "} and {" + vetoed[2] + "}; unmounted control {" +
                     vetoed[0] + "} (a unit native's own admission was refused for holds nobody at the body)");
             }
@@ -5008,6 +5014,132 @@ namespace Harness
                 registeredLater[1] == registeredLater[0] && registeredLater[2] == registeredLater[0],
                 "mounted ranged provocation, a unit another mod registers after the holders diverged, which then steps back to the body's edge: mounted {" + registeredLater[1] +
                 "} and {" + registeredLater[2] + "}; unmounted control (it stays pressed) {" + registeredLater[0] + "} (the game's collection had it: it was admitted, and keeps holding)");
+
+            // Review round 16, V9: native's own failure is met where native's own walk meets it. Native holds two pressed enemies
+            // (first, third); an enemy at the body's edge was held between them and is asked between them. Inside the first's
+            // accepted request the third dies and leaves combat: native's own collection changed, and native's very next step
+            // fails, before anybody else is asked. So the failed tick asks only the first; native's retry then asks the first
+            // again and the edge enemy once. On foot (the two pressed enemies alone) the same: the first is asked twice.
+            var interior = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody; var away = new Vector3(0f, 0f, 30f);
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.05f), Beside(body, 0.5f, 0f), away)
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), away, away + new Vector3(4f, 0f, 0f));
+                var w = t.World; var first = w.Target; var edge = t.Enemies[1]; var third = t.Enemies[2];
+                t.ExpectsCollectionFault = true;
+                Reflexes(first, 2); Reflexes(edge, 2);
+                ThreatFrames(t, 2);
+                third.Position = Beside(body, 0.05f, 180f);
+                ThreatFrames(t, 2);
+                Action<Kingmaker.Controllers.Combat.UnitCombatState, UnitEntityData> kill = null;
+                kill = (state, target) =>
+                {
+                    if (!ReferenceEquals(state.Unit, first) || !ReferenceEquals(target, w.Rider)) { Kingmaker.Controllers.Combat.UnitCombatState.InsideRequest = kill; return; }
+                    Fall(third); third.Descriptor.State.CanAct = false; third.CombatState.LeaveCombat();
+                };
+                Kingmaker.Controllers.Combat.UnitCombatState.InsideRequest = kill;
+                WeaponRoll(t, w.Rider, first, w.Rider.FirstWeapon);
+                for (var frame = 0; frame < 6 && t.TickFaults == 0; frame++) ThreatFrame(t);
+                var atFault = RequestOrder();
+                ThreatFrames(t, 3);
+                interior.Add("tick faults " + t.TickFaults + ", requests in the failed tick [" + atFault + "], afterwards [" + RequestOrder() + "]" +
+                    (mounted ? ", the edge enemy's reactions left " + edge.CombatState.AttackOfOpportunityCount : "") + ", native queue " + t.Engagement.QueuedProvocations);
+            }
+            Check(interior[0] == "tick faults 1, requests in the failed tick [hostile-1>rider], afterwards [hostile-1>rider,hostile-1>rider], native queue 0" &&
+                interior[1] == "tick faults 1, requests in the failed tick [hostile-1>rider], afterwards [hostile-1>rider,hostile-1>rider,hostile-2>rider], the edge enemy's reactions left 1, native queue 0" &&
+                interior[2] == interior[1],
+                "mounted ranged provocation, a pressed enemy dies inside the request of another pressed enemy asked before an enemy at the body's edge: mounted {" + interior[1] +
+                "} and {" + interior[2] + "}; unmounted control (the two pressed enemies) {" + interior[0] + "} (native's own failure, met before the edge enemy is asked; it answers once)");
+
+            // V12: a unit native newly takes goes after every holder native walks before it. Two enemies come to the body's edge
+            // (first, second), then a third presses in; the first presses in too and the second leaves; a fourth presses in. Native
+            // walks third, first, fourth. The first keeps the place it took at the edge; the third and the fourth, which native
+            // alone ever held, are asked in native's order: first, third, fourth.
+            var after = new List<string>();
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var away = new Vector3(0f, 0f, 30f);
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, 0.5f), Beside(HorseBody, 0.5f, 0f), away, away + new Vector3(4f, 0f, 0f));
+                var w = t.World;
+                ThreatFrames(t, 2);
+                t.Enemies[2].Position = Beside(HorseBody, 0.05f, 180f);
+                ThreatFrames(t, 2);
+                w.Target.Position = Beside(HorseBody, 0.05f); t.Enemies[1].Position = new Vector3(0f, 0f, 50f);
+                ThreatFrames(t, 2);
+                t.Enemies[3].Position = Beside(HorseBody, 0.05f, 270f);
+                ThreatFrames(t, 2);
+                var nativeOrder = string.Join(",", w.Rider.CombatState.EngagedBy.Select(unit => unit.UniqueId).ToArray());
+                WeaponRoll(t, w.Rider, w.Target, w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                after.Add("native's own collection " + nativeOrder + "; requests [" + RequestOrder() + "]");
+            }
+            Check(after[0] == "native's own collection hostile-3,hostile-1,hostile-4; requests [hostile-1>rider,hostile-3>rider,hostile-4>rider]" && after[1] == after[0],
+                "mounted ranged provocation, a unit native newly takes while an earlier holder keeps a place of its own: rider-first {" + after[0] + "}; mount-first {" + after[1] +
+                "} (the units native alone ever held are asked in native's order; the holder from the edge keeps its place)");
+
+            // V14: a unit native registers and that the game's collection left out becomes visible in it (its charm ends) in the
+            // middle of a tick, and later in that tick a third enemy first holds the rider at the body's edge. The game's
+            // collection then walks first, second; so do the holders when they diverge: first, second, third.
+            var visible = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody;
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.05f), Beside(body, 0.05f, 0f), new Vector3(0f, 0f, 30f))
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 0.05f, 0f), new Vector3(0f, 0f, 30f));
+                var w = t.World; var charmed = w.Target; var second = t.Enemies[1]; var third = t.Enemies[2];
+                var side = new HashSet<UnitEntityData> { w.Rider, w.Horse, charmed };
+                Kingmaker.Controllers.Combat.UnitCombatState.EngagedByReplacement = (state, engagedBy) =>
+                    engagedBy.Where(entry => !(side.Contains(entry.Key) && side.Contains(state.Unit))).ToDictionary(entry => entry.Key, entry => entry.Value).Keys;
+                charmed.CombatState.Engage(w.Rider); second.CombatState.Engage(w.Rider);
+                ThreatFrames(t, 3);
+                var whileCharmed = string.Join(",", w.Rider.CombatState.EngagedBy.Select(unit => unit.UniqueId).ToArray());
+                third.Position = Beside(body, mounted ? 0.5f : 0.05f, 180f);
+                var productPrefix = Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix;
+                Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = (controller, unit) =>
+                {
+                    // The charm ends when the tick reaches the second enemy: after the tick's start, before the third's refresh.
+                    if (ReferenceEquals(unit, second)) side.Remove(charmed);
+                    if (productPrefix != null) productPrefix(controller, unit);
+                };
+                ThreatFrames(t, 2);
+                WeaponRoll(t, w.Rider, second, w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                visible.Add("the game's collection while charmed: " + whileCharmed + "; requests [" + RequestOrder() + "]");
+            }
+            Check(visible[0] == "the game's collection while charmed: hostile-2; requests [hostile-1>rider,hostile-2>rider,hostile-3>rider]" && visible[1] == visible[0] && visible[2] == visible[0],
+                "mounted ranged provocation, a registered unit becomes visible in the game's collection in mid-tick and a third enemy first holds the rider at the edge later in that tick: mounted {" +
+                visible[1] + "} and {" + visible[2] + "}; unmounted control {" + visible[0] + "} (the holders take the game's order as it is when they first diverge)");
+
+            // V13, a recorded limit: a unit another mod has engage units outside its enemy list (it does not list the rider as an
+            // enemy) and that stops at the body's edge on its first approach. Native registers it against the Horse, but nothing
+            // native shows it would have taken the rider: it is not added. (Once native has held it against the rider itself, it
+            // is a holder and stays one at the edge: the case above.)
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var t = MountedThreat(mountFirst, 1, new Vector3(0f, 0f, 30f));
+                var w = t.World;
+                var stranger = new UnitEntityData("stranger") { Position = Beside(HorseBody, 0.5f, 180f) };
+                stranger.View.Corpulence = EnemyBody; t.Engagement.Units.Add(stranger);
+                stranger.Group.Memory.Others.Add(new EnemyInfoFacade { Unit = w.Rider }); stranger.Group.Memory.Others.Add(new EnemyInfoFacade { Unit = w.Horse });
+                var productPrefix = Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix;
+                Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = (controller, unit) =>
+                {
+                    if (ReferenceEquals(unit, stranger))
+                        foreach (var info in unit.Memory.UnitsList)
+                            if (info.Unit.Descriptor.State.IsConscious && !ReferenceEquals(unit, info.Unit) &&
+                                Kingmaker.Controllers.Combat.UnitCombatEngagementController.IsEngage(unit, info.Unit)) unit.CombatState.Engage(info.Unit);
+                    if (productPrefix != null) productPrefix(controller, unit);
+                };
+                ThreatFrames(t, 3);
+                WeaponRoll(t, w.Rider, w.Target, w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                Check(stranger.CombatState.IsEngage(w.Horse) && !stranger.CombatState.IsEngage(w.Rider) && RequestOrder() == "",
+                    "mounted ranged provocation, " + t.Pair.Arrangement + ", a unit another mod has engage the Horse from outside its enemy list, at the body's edge on its first approach: requests [" +
+                    RequestOrder() + "] (recorded limit: it does not list the rider as an enemy and native never held it against the rider, so it is not added)");
+            }
 
             // V4, V5: places native freed before the pair's first tick, found out when native fills them. (V4) Native has a free
             // place before the second enemy; the first returns pressed and takes it; later in the same tick the second steps back
@@ -5059,8 +5191,10 @@ namespace Harness
                 "mounted ranged provocation, a place freed while the pair is watched, after native filled one freed before: mounted {" + vacancies[1] + "} and {" + vacancies[2] +
                 "}; unmounted control {" + vacancies[0] + "} (no place the holders witnessed being freed is discarded)");
 
-            // The horse alone totally concealed from the enemy (the rider in plain sight): native engages neither body, but on foot the
-            // same enemy at the same gap threatens the archer. The rider is the one threatened; the horse's concealment is not the rider's.
+            // A recorded limit. The horse alone totally concealed from the enemy, or out of its sight (the rider in plain sight):
+            // native registers the enemy against neither actor. A unit is held at the pair's body on native's own registration of
+            // the mount (so that whatever native, or another mod through native, decides about admission is honoured), so nothing is
+            // added here, although on foot the same enemy at the same gap would threaten the archer. As in 0.2.18.
             foreach (var mountFirst in new[] { false, true })
             foreach (var hidden in new[] { "totally concealed from", "out of the sight of" })
             {
@@ -5070,10 +5204,9 @@ namespace Harness
                     ReferenceEquals(target, w.Horse) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
                 else w.Target.CachedSight = unit => !ReferenceEquals(unit, w.Horse);
                 Shoot(t);
-                Check(!w.Target.CombatState.IsEngage(w.Horse) && !w.Target.CombatState.IsEngage(w.Rider) && Reactions.Count == footReactions && RequestOrder() == footRequests &&
-                    ReactionsOn(w.Rider) == footReactions && ReactionsOn(w.Horse) == 0,
+                Check(!w.Target.CombatState.IsEngage(w.Horse) && !w.Target.CombatState.IsEngage(w.Rider) && Reactions.Count == 0 && RequestOrder() == "" && footReactions == 1,
                     "mounted ranged provocation, " + t.Pair.Arrangement + ", the horse alone " + hidden + " the enemy at its body: requests [" + RequestOrder() + "], reactions " +
-                    Reactions.Count + " (unmounted control [" + footRequests + "], " + footReactions + "; the visible rider is threatened as on foot)");
+                    Reactions.Count + " (recorded limit: native registers the enemy against neither actor, so nothing is added; on foot [" + footRequests + "], " + footReactions + ")");
             }
             // The shooter has forgotten the enemy: native asks the enemy that threatens it and its request gate (the target's memory of
             // its attacker) refuses. Mounted, the same request and the same refusal.

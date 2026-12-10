@@ -21,12 +21,10 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("ranged provocation: a holder native's collection lacks is asked only while it holds the rider at the body", OnlyBodyHoldersAreAdded);
             runner.Run("ranged provocation: every unit of native's own collection is always asked, and the pair's own actors are never added", NativeUnitsAlwaysAskedPairNeverAdded);
             runner.Run("ranged provocation: nothing held adds nothing", NothingHeldAddsNothing);
-            runner.Run("ranged provocation: a holder is admitted as an enemy by native's collection or by remembering the rider as an enemy while it holds it, never by native's registration alone", AdmittedAsAnEnemyByNativesEvidence);
-            runner.Run("ranged provocation: the body's terms are read only for a unit that remembers the rider as an enemy, or was admitted as one and is still registered by native", BodyTermsNeedAnEnemy);
-            runner.Run("ranged provocation: a unit whose native admission was refused holds nobody at the body", VetoedAdmissionHoldsNobody);
+            runner.Run("ranged provocation: a unit engages at the body only when the rider's own terms held and native registers it against the mount", EngagesAtBodyIsNativesRegistrationOfTheMount);
             runner.Run("ranged provocation holder order: places are taken and freed as a dictionary takes and frees them", OrderIsADictionarys);
             runner.Run("ranged provocation holder order: a holder native newly took goes where native walks it, and no freed place is discarded", OrderFollowsNativeWithoutDiscardingPlaces);
-            runner.Run("ranged provocation: a unit the game's own collections leave out is never added", LeftOutByTheGamesCollections);
+            runner.Run("ranged provocation: the body adds only a unit native registers against the mount, that the mount's collection has, and that native does not register against the rider", AddedOnlyOnTheGamesEvidence);
         }
 
         private sealed class Unit
@@ -94,35 +92,22 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedBodyHolderChange.Release, MountedRangedProvocationPolicy.Refresh(true, false, true, false), "A holder that engages by neither reading was kept.");
         }
 
-        private static void AdmittedAsAnEnemyByNativesEvidence()
+        private static void EngagesAtBodyIsNativesRegistrationOfTheMount()
         {
-            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(false, true, false, false, false), "A unit of native's own collection was not admitted as an enemy.");
-            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, true, true, false), "A unit that remembers the rider as an enemy and that native holds was not admitted.");
-            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, true, false, true), "A unit that remembers the rider as an enemy and engages at the body was not admitted.");
-            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(true, false, false, false, false), "An admitted holder lost its admission by forgetting the rider (native keeps a holder while it engages).");
-            TestRunner.True(!MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, false, true, true),
-                "A unit native merely registers (another mod's ally, absent from native's collection, not remembering the rider as an enemy) was admitted as an enemy.");
-            TestRunner.True(!MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, true, false, false), "A remembered enemy that holds the rider by neither reading was admitted.");
+            TestRunner.True(MountedRangedProvocationPolicy.EngagesAtBody(true, true), "A unit that sees the seated rider and that native registers against the mount does not engage at the body.");
+            TestRunner.True(!MountedRangedProvocationPolicy.EngagesAtBody(true, false),
+                "A unit native does not register against the mount engages at the body (native's admission was refused, or the Horse is out of its reach or sight).");
+            TestRunner.True(!MountedRangedProvocationPolicy.EngagesAtBody(false, true), "A unit that cannot see the rider, or a rider off its saddle, was threatened at the body.");
         }
 
-        private static void BodyTermsNeedAnEnemy()
+        private static void AddedOnlyOnTheGamesEvidence()
         {
-            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(true, false, false), "A unit that remembers the conscious rider as an enemy was not read at the body.");
-            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(false, true, true),
-                "An admitted holder that forgot the rider and that native still registers against the pair was not read at the body.");
-            TestRunner.True(!MountedRangedProvocationPolicy.ReadsBodyTerms(false, true, false),
-                "An admitted holder that forgot the rider and that native registers against neither actor was read at the body (nothing native holds it).");
-            TestRunner.True(!MountedRangedProvocationPolicy.ReadsBodyTerms(false, false, true), "A unit native merely registers was read at the body.");
-        }
-
-        private static void VetoedAdmissionHoldsNobody()
-        {
-            TestRunner.True(MountedRangedProvocationPolicy.EngagementVetoed(true, false, false, false), "Native's admission of the rider was due and native does not register the unit: not seen as refused.");
-            TestRunner.True(MountedRangedProvocationPolicy.EngagementVetoed(false, false, true, false), "Native's admission of the mount was due and native does not register the unit: not seen as refused.");
-            TestRunner.True(!MountedRangedProvocationPolicy.EngagementVetoed(true, true, true, true), "An ordinary enemy native registers against both actors was seen as refused.");
-            TestRunner.True(!MountedRangedProvocationPolicy.EngagementVetoed(false, false, true, true), "An enemy at the body's edge that native registers against the mount was seen as refused.");
-            TestRunner.True(!MountedRangedProvocationPolicy.EngagementVetoed(false, false, false, false),
-                "A unit for which no native admission was due (the Horse out of its sight under a visible rider) was seen as refused.");
+            TestRunner.True(MountedRangedProvocationPolicy.AddedByBody(true, true, true, false), "An enemy at the body's edge that the mount's collection has was not added.");
+            TestRunner.True(!MountedRangedProvocationPolicy.AddedByBody(false, true, true, false), "A unit that does not hold the rider at the body was added.");
+            TestRunner.True(!MountedRangedProvocationPolicy.AddedByBody(true, false, true, false), "A unit native no longer registers against the mount was added.");
+            TestRunner.True(!MountedRangedProvocationPolicy.AddedByBody(true, true, false, false), "A unit the mount's own collection leaves out (another mod's ally filter) was added.");
+            TestRunner.True(!MountedRangedProvocationPolicy.AddedByBody(true, true, true, true),
+                "A unit native registers against the rider and that the rider's own collection leaves out was added back.");
         }
 
         private static string Order(MountedHolderOrder<Unit> order) => Ids(order.InOrder());
@@ -182,6 +167,20 @@ namespace KingmakerMountedCombat.Tests
             // A unit native's collection does not have takes the next place.
             last.Place(c, new List<Unit> { a, b });
             TestRunner.Equal("a,b,c", Order(last), "A unit native registers and leaves out of its collection was not given the next place.");
+            // The exchange keeps a freed place: places [a, freed, c]; native walks c, a; the next holder still takes the freed one.
+            Unit d = new Unit("d");
+            var kept = new MountedHolderOrder<Unit>();
+            kept.Take(a); kept.Take(b); kept.Take(c); kept.Leave(b);
+            kept.Follow(new List<Unit> { c, a }, null);
+            TestRunner.Equal("c,a", Order(kept), "Holders in another order than native's were not exchanged.");
+            kept.Take(d);
+            TestRunner.Equal("c,d,a", Order(kept), "Putting the holders in native's order discarded the place freed between them (a rebuild would give c,a,d).");
+            // A new holder goes after every holder native walks before it, not only after the nearest: places [e, freed, b] with e
+            // held here first (it keeps its place); native walks b, e, c; c goes after b, and e stays first.
+            var all = new MountedHolderOrder<Unit>();
+            all.Take(e); all.Take(a); all.Take(b); all.Leave(a);
+            all.Place(c, new List<Unit> { b, e, c });
+            TestRunner.Equal("e,b,c", Order(all), "A holder native newly took was put before a holder native walks before it.");
         }
 
         private sealed class ByReference : IEqualityComparer<Unit>
@@ -189,16 +188,6 @@ namespace KingmakerMountedCombat.Tests
             public bool Equals(Unit left, Unit right) => ReferenceEquals(left, right);
 
             public int GetHashCode(Unit unit) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(unit);
-        }
-
-        private static void LeftOutByTheGamesCollections()
-        {
-            TestRunner.True(MountedRangedProvocationPolicy.LeftOutByNative(true, false, false),
-                "A unit native registers for the rider and that the rider's collection lacks was not treated as left out.");
-            TestRunner.True(MountedRangedProvocationPolicy.LeftOutByNative(false, true, false),
-                "A unit native registers for the mount and that the mount's collection lacks was not treated as left out.");
-            TestRunner.True(!MountedRangedProvocationPolicy.LeftOutByNative(false, true, true), "An enemy at the body's edge that the mount's collection has was treated as left out.");
-            TestRunner.True(!MountedRangedProvocationPolicy.LeftOutByNative(false, false, false), "A unit native registers for neither actor was treated as left out.");
         }
 
         private static void AskedInHoldingOrder()

@@ -102,9 +102,13 @@ $cases=@(
     @{name='qualifier-path-escape';both=$true;qualifier='../escape';builds=0;expectedError='*ArtifactQualifier*'},
     # The ranged provocation trace switch of the build identity: a release-named (unqualified) main package is refused before any
     # build while it is on; a qualified diagnostic candidate carries it; an observer-only package does not read it.
-    @{name='unqualified-main-refused-with-candidate-trace';omitQualifier=$true;trace='true';builds=0;expectedError='An unqualified (release-named) package must not carry the ranged provocation trace*'},
-    @{name='unqualified-both-refused-with-candidate-trace';both=$true;omitQualifier=$true;trace='true';builds=0;expectedError='An unqualified (release-named) package must not carry the ranged provocation trace*'},
+    @{name='unqualified-main-refused-with-candidate-trace';omitQualifier=$true;trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='unqualified-both-refused-with-candidate-trace';both=$true;omitQualifier=$true;trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
     @{name='qualified-main-with-candidate-trace';trace='true';success=$true;packages=1;builds=1},
+    # The invocation 0.2.18 was published from (-ArtifactQualifier release): refused with the trace on, packaged with it off.
+    @{name='release-qualified-main-refused-with-candidate-trace';qualifier='release';trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='release-qualified-both-refused-with-candidate-trace';both=$true;qualifier='Release-2';trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='release-qualified-main-without-trace';qualifier='release';trace='false';success=$true;packages=1;builds=1},
     @{name='unqualified-main-refused-without-trace-switch';omitQualifier=$true;trace='absent';builds=0;expectedError='Build identity source lacks its ranged provocation trace switch.'},
     @{name='unqualified-observer-ignores-trace-switch';entry='Observer';omitQualifier=$true;trace='true';success=$true;packages=1;builds=1}
 )

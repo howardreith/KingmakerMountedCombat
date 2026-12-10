@@ -587,10 +587,18 @@ if (-not (Test-Path -LiteralPath $cotwDll -PathType Leaf)) {
         @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '__result' -and $_.ParameterType.IsByRef -and $_.ParameterType.GetElementType() -eq $engagedByGet.ReturnType }).Count -eq 1 -and
         @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '___m_EngagedBy' }).Count -eq 1) 'Call of the Wild''s EngagedBy patch, by its signature: a prefix that returns bool (so it can skip the original), takes the private m_EngagedBy dictionary and writes the getter''s result by reference'
     $getterCalls = @(CalledBy $getterPrefix)
-    $getterLambdaCalls = @($cotwTypes | Where-Object { $_.DeclaringType -eq $getterPrefix.DeclaringType } | ForEach-Object { $_.GetMethods($any) } | Where-Object { $_.DeclaringType.DeclaringType -eq $getterPrefix.DeclaringType } | ForEach-Object { CalledBy $_ })
+    # The predicate handed to Where is the method the prefix loads (ldftn) last before it calls Where; the delegate's constructor
+    # comes between the two.
+    $whereAt = [Array]::IndexOf([string[]]$getterCalls, 'Where')
+    $predicateName = ''
+    for ($k = $whereAt - 1; $k -ge 0 -and $predicateName -ceq ''; $k--) { if ($getterCalls[$k] -cne '.ctor') { $predicateName = $getterCalls[$k] } }
+    $predicate = @($cotwTypes | Where-Object { $_.DeclaringType -eq $getterPrefix.DeclaringType } | ForEach-Object { $_.GetMethods($any) } | Where-Object { $_.Name -ceq $predicateName }) | Select-Object -First 1
+    [byte[]]$predicateIl = @()
+    if ($null -ne $predicate) { $predicateIl = $predicate.GetMethodBody().GetILAsByteArray() }
     $getterIl = $getterPrefix.GetMethodBody().GetILAsByteArray()
-    Check ($getterCalls -ccontains 'Where' -and $getterCalls -ccontains 'ToDictionary' -and $getterCalls -ccontains 'get_Keys' -and $getterLambdaCalls -ccontains 'IsAlly' -and
-        $getterIl.Length -ge 2 -and $getterIl[$getterIl.Length - 2] -eq 0x16 -and $getterIl[$getterIl.Length - 1] -eq 0x2A) ('Call of the Wild''s EngagedBy prefix, by its body: it filters (Where, with IsAlly in its predicate), builds a new dictionary (ToDictionary), takes that dictionary''s Keys, and ends `ldc.i4.0; ret` (the original getter is skipped): native''s loop, and the product''s helper that makes native''s read, receive a copy without allies and not the live collection (calls: ' + (($getterCalls | Select-Object -Unique) -join ', ') + ')')
+    Check ($getterCalls -ccontains 'ToDictionary' -and $getterCalls -ccontains 'get_Keys' -and $null -ne $predicate -and (@(CalledBy $predicate) -ccontains 'IsAlly') -and
+        $predicateIl.Length -ge 4 -and $predicateIl[$predicateIl.Length - 4] -eq 0x16 -and $predicateIl[$predicateIl.Length - 3] -eq 0xFE -and $predicateIl[$predicateIl.Length - 2] -eq 0x01 -and $predicateIl[$predicateIl.Length - 1] -eq 0x2A -and
+        $getterIl.Length -ge 2 -and $getterIl[$getterIl.Length - 2] -eq 0x16 -and $getterIl[$getterIl.Length - 1] -eq 0x2A) ('Call of the Wild''s EngagedBy prefix, by its body: the predicate it hands to Where (' + $predicateName + ') calls IsAlly and ends `ldc.i4.0; ceq; ret` (it keeps the entries that are NOT allies); the prefix builds a new dictionary from them (ToDictionary), takes that dictionary''s Keys, and ends `ldc.i4.0; ret` (the original getter is skipped). What is checked is these calls and endings, not a run of the method (calls: ' + (($getterCalls | Select-Object -Unique) -join ', ') + ')')
     $foreign = @(
         @{ Name = 'the EngagedBy getter prefix'; Target = $engagedByGet; Prefix = $getterPrefix; Transpiler = $null },
         @{ Name = 'the IsEngage prefix'; Target = $isEngage; Prefix = (CotwPatch 'Patch_UnitEngagementExtension__IsEngage__Patch' 'Prefix'); Transpiler = $null },

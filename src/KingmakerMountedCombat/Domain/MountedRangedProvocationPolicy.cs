@@ -22,9 +22,11 @@ namespace KingmakerMountedCombat.Domain
     // collection: native asks nobody.
     //
     // This policy holds the rules of the one thing the repair keeps: who holds a rider engaged at the pair's body, decided when native
-    // decides its own engagement (once per unit in its refresh) and by native's own rule with one term widened. It decides no exemption,
-    // eligibility, reaction budget or attack: native asks each holder through its ordinary UnitCombatState.AttackOfOpportunity(rider),
-    // which owns all of those.
+    // decides its own engagement (once per unit in its refresh). A unit engages the rider at the pair's body when native itself
+    // registers it as engaging the mount (native's own admission, retention, reach and whatever another mod made of them, applied by
+    // native to the mount's own body) and the rider's own terms hold (the rider is seated; the unit sees the rider; the rider is not
+    // totally concealed from it). It decides no exemption, eligibility, reaction budget or attack: native asks each holder through
+    // its ordinary UnitCombatState.AttackOfOpportunity(rider), which owns all of those.
     public static class MountedRangedProvocationPolicy
     {
         // The rider's synchronizer writes the rider's position; the rider counts as where it was put while its position is within the
@@ -61,8 +63,8 @@ namespace KingmakerMountedCombat.Domain
         // Native's own engagement rule (UnitCombatEngagementController.TickUnit), for one unit and one rider, with the rider's body
         // widened to the pair's: a unit that does not hold the rider is admitted when it remembers the conscious rider as an enemy and
         // engages it; a unit that holds the rider keeps holding it for as long as it engages it, whatever it remembers. "Engages" is
-        // native's own answer for the rider (nativeHolds, read after native refreshed this unit) or the same terms at the pair's body
-        // (read before native refreshed it, as native reads its own).
+        // native's own answer for the rider (nativeHolds, read after native refreshed this unit) or engaging at the pair's body
+        // (EngagesAtBody).
         public static MountedBodyHolderChange Refresh(bool held, bool nativeHolds, bool remembersConsciousRiderAsEnemy, bool engagesAtBody)
         {
             if (held)
@@ -72,48 +74,29 @@ namespace KingmakerMountedCombat.Domain
             return nativeHolds || remembersConsciousRiderAsEnemy && engagesAtBody ? MountedBodyHolderChange.Admit : MountedBodyHolderChange.None;
         }
 
-        // Whether a holder has been admitted as an enemy, by native's own evidence: it was in the rider's collection as the game gives
-        // it (native's getter, with whatever another mod makes of it), or it remembered the conscious rider as an enemy in a refresh
-        // in which it held the rider, natively or at the body. Native registering a unit as engaging the rider is not that evidence
-        // by itself: another mod can register units native's collection then leaves out (Call of the Wild registers allies and
-        // filters them out of EngagedBy).
-        public static bool AdmittedAsEnemy(bool admittedBefore, bool inNativeCollection, bool remembersConsciousRiderAsEnemy, bool nativeHolds, bool engagesAtBody)
+        // Whether a unit engages the rider at the pair's body in one refresh: the rider's own terms held when native was about to
+        // refresh the unit (read before the refresh, as native reads its own), and native registers the unit as engaging the mount
+        // after that refresh. Native's registration is native's whole decision for the mount: a remembered conscious enemy the unit
+        // reaches, sees and may engage, by the game's own test and with whatever another mod does to it (a veto of Engage, a unit
+        // engaged from outside the enemy list, a changed reach). Nothing of it is decided again here.
+        public static bool EngagesAtBody(bool riderTermsHeldBeforeRefresh, bool nativeRegistersMountAfterRefresh)
         {
-            return admittedBefore || inNativeCollection || remembersConsciousRiderAsEnemy && (nativeHolds || engagesAtBody);
+            return riderTermsHeldBeforeRefresh && nativeRegistersMountAfterRefresh;
         }
 
-        // The terms at the pair's body are read, in one refresh, for a unit that could be admitted there (it remembers the conscious
-        // rider as an enemy), or that holds the rider, was admitted as an enemy and is still registered by native as engaging the
-        // rider or the mount (native keeps a holder that has forgotten its target for as long as it engages it; a holder that has
-        // forgotten the rider and that native registers against neither actor rests on nothing native). A holder without that
-        // evidence holds the rider only as long as native registers it, and never at the body.
-        public static bool ReadsBodyTerms(bool remembersConsciousRiderAsEnemy, bool heldAndAdmittedAsEnemy, bool nativeRegistersRiderOrMount)
+        // Whether a holder the rider's own collection lacks is added to what native asks: it holds the rider at the body, native
+        // still registers it as engaging the mount, the mount's own collection (the game's getter, with whatever another mod makes
+        // of it) has it, and native does not register it as engaging the rider (a unit native registers for the rider and that the
+        // rider's collection lacks was left out by whatever produced that collection). The body adds what mounting made invisible,
+        // never what the game excludes.
+        public static bool AddedByBody(bool heldAtBody, bool nativeRegistersMount, bool inMountCollection, bool nativeRegistersRider)
         {
-            return remembersConsciousRiderAsEnemy || heldAndAdmittedAsEnemy && nativeRegistersRiderOrMount;
-        }
-
-        // Whether native's own admission was refused for this unit in this refresh. Native engages a remembered conscious enemy its
-        // unit IsEngage's, in the same refresh; so a unit for which that was true before the refresh (expected) and that native does
-        // not register afterwards was kept from engaging by something native honours (another mod's veto of Engage: Call of the
-        // Wild's "does not engage"). Such a unit holds nobody at the body in that refresh: on foot native would not hold it either.
-        public static bool EngagementVetoed(bool expectedForRider, bool nativeRegistersRider, bool expectedForMount, bool nativeRegistersMount)
-        {
-            return expectedForRider && !nativeRegistersRider || expectedForMount && !nativeRegistersMount;
-        }
-
-        // For a holder the rider's collection (as the game gives it) does not have: whether the game's own collections leave it
-        // out. A unit native registers as engaging the rider and that is absent from the rider's collection was left out by
-        // whatever produced that collection; so was a unit native registers as engaging the mount and that is absent from the
-        // mount's collection. Such a unit is never added: the body adds what mounting made invisible, not what the game excludes.
-        public static bool LeftOutByNative(bool nativeRegistersForRider, bool nativeRegistersForMount, bool inMountCollection)
-        {
-            return nativeRegistersForRider || nativeRegistersForMount && !inMountCollection;
+            return heldAtBody && nativeRegistersMount && inMountCollection && !nativeRegistersRider;
         }
 
         // The units native is given for a provoking rider: the holders in the order they are kept (the order native's own dictionary
         // would walk the same history of engaging and disengaging at the pair's body), each included when native's own collection
-        // has it or when heldAtBody says so (the bridge's answer: it holds the rider at the pair's body and the game's own
-        // collections do not leave it out, LeftOutByNative); then any unit of native's collection the holders lack, in native's
+        // has it or when heldAtBody says so (the bridge's answer: AddedByBody); then any unit of native's collection the holders lack, in native's
         // order. Every unit of native's collection is returned, each unit once, and the pair's own actors are never added. added
         // receives the units native's collection lacks.
         public static List<T> Asked<T>(
@@ -258,10 +241,12 @@ namespace KingmakerMountedCombat.Domain
             Count = 0;
         }
 
-        // A holder native's own collection has (native, in native's walking order) takes the place native walks it in: between
-        // its nearest neighbours in native's order that are holders here, the most recently freed place; none freed there and it
-        // comes last, a new place at the end; none freed there and it does not come last, a place made just before its successor.
-        // A holder native's collection does not have, or whose neighbours here are not in native's order, takes the next place.
+        // A holder native's own collection has (native, in native's walking order) takes the place native walks it in: after
+        // every holder here that native walks before it and before every holder here that native walks after it; between them,
+        // the most recently freed place; none freed there and nothing after it, a new place at the end; none freed there
+        // otherwise, a place made just before the first holder native walks after it.
+        // A holder native's collection does not have, or one for which no such place exists (holders here that keep an order of
+        // their own), takes the next place.
         public void Place(T holder, IList<T> native)
         {
             if (holder == null || Contains(holder))
@@ -275,10 +260,13 @@ namespace KingmakerMountedCombat.Domain
                 return;
             }
             var before = -1;
-            for (var index = at - 1; index >= 0 && before < 0; index--) before = IndexOf(native[index]);
-            var after = -1;
-            for (var index = at + 1; index < native.Count && after < 0; index++) after = IndexOf(native[index]);
-            if (after < 0) after = places.Count;
+            for (var index = 0; index < at; index++) before = Math.Max(before, IndexOf(native[index]));
+            var after = places.Count;
+            for (var index = at + 1; index < native.Count; index++)
+            {
+                var successor = IndexOf(native[index]);
+                if (successor >= 0 && successor < after) after = successor;
+            }
             if (before >= after)
             {
                 Take(holder);

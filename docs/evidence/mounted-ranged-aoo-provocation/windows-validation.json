@@ -706,6 +706,73 @@
       "components": "1617/0",
       "rangedProvocationNativeContract": "90/0",
       "note": "console output only; the Fast gate on the commit repeats both"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "35a824f235f713112b85d9908d3a833d722192c6",
+      "budget": "mounted-ranged-aoo-owner-review-20261210",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 4.21,
+      "components": "1617/0",
+      "validateSource": "154/0",
+      "focusedChildren": "15 of 15",
+      "attackPathHarness": "1287/0",
+      "rangedProvocationNativeContract": "90/0",
+      "lifecycleContract": "116/0",
+      "log": "fast-attack-orders-35a824f2.log",
+      "logSha256": "2e3cfa021bc38d193535169c0f05f499aff13b1c3d38a6a447d235ddb364f253"
+    },
+    {
+      "name": "round 16, reproduction: attack-path harness with the new cases against the previous commit's product source",
+      "source": "35a824f235f713112b85d9908d3a833d722192c6 product source (the round-16 review snapshot), working-tree test template",
+      "passes": 1285,
+      "failures": 9,
+      "note": "five findings (V9, V10 with the arrow before the next refresh, V11, V12, V14) and the four hidden-Horse cases whose expectation was changed on purpose",
+      "seconds": 184,
+      "log": "round16-reproduction-before-fix-35a824f2.log",
+      "logSha256": "6ad657a2558b76bde676e7f94b6883695cf00460047af2736af21428fbf73def"
+    },
+    {
+      "name": "after the round 16 corrections: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1294,
+      "failures": 0,
+      "newBehaviorChecks": 132,
+      "bridgeContractChecks": 32,
+      "linesPrintedPass": 1309,
+      "seconds": 208,
+      "log": "r17-harness-bound.log",
+      "logSha256": "c2b3a74b2d6fbe71773cf38d33695b7ec368103d890a09702bc8727829a21c6e"
+    },
+    {
+      "name": "after the round 16 corrections: attack-path harness, every native call site and observer unbound (mutation)",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1193,
+      "failures": 69,
+      "newBehaviorChecksPassed": 63,
+      "newBehaviorChecksFailed": 69,
+      "seconds": 171,
+      "log": "r17-mutation-unbound-worktree.log",
+      "logSha256": "b49a640a3dee4a358d5773e5c78b95dbdc1a46a9e4383fa6ecab5b69b682960f"
+    },
+    {
+      "name": "after the round 16 corrections: attack-path harness, every native call site and observer unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1193,
+      "failures": 69,
+      "existingChecks": "1130/0",
+      "note": "the same 69 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 167,
+      "log": "r17-baseline-main-c7073746.log",
+      "logSha256": "0aaef3e93fea185a60c426d827449753246ba2c4d753f4b0d8d7fede370a5609"
+    },
+    {
+      "name": "after the round 16 corrections: component tests, Test-MountedRangedProvocationNativeContract.ps1 and Test-QualificationPackaging.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1615/0",
+      "rangedProvocationNativeContract": "90/0",
+      "qualificationPackaging": "30/0",
+      "note": "console output only; the Fast gate on the commit repeats the first two"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."

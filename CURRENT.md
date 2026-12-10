@@ -10,15 +10,15 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   edge threatens the Horse (2.01 m) and not the rider (1.61 m). An enemy pressed against the Horse already reacts on main.
 - **Repair.** The mod keeps, privately and per engagement controller, who holds each mounted rider engaged at the pair's body:
   native's own engagement rule (`TickUnit` 0600934D admission and retention, `UnitCombatState.Clear` 060093A4) applied around
-  native's own application of it, starting from native's own holders, with the reach distance measured to the mount and sight and
-  concealment to the rider. Three exact call-site bindings use it: the ranged
+  native's own application of it, starting from native's own holders: a unit engages the rider at the body when native itself
+  registers it as engaging the mount and the rider's own terms hold (seated, seen, not totally concealed). Three exact call-site bindings use it: the ranged
   roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the mod what native queued; the tick's one `EngagedBy` read
   gets, for a recorded rider only, the rider's holders (native's own and the body's, in the order they came to hold it); the
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
   the installed one is left untouched with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,185/70 (the 70 are the mounted cases in the band);
-  repaired 1,287/0; mutation (sites unbound on this branch) the same 70. Component tests 1,617/0. New native contract 90/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,193/69 (the 69 are the mounted cases in the band);
+  repaired 1,294/0; mutation (sites unbound on this branch) the same 69. Component tests 1,615/0. New native contract 90/0,
   including the rewrites and observers applied through the installed Harmony12 to the real methods, alone and beside the
   installed Call of the Wild's own engagement patches. Gate and review state: the
   handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
@@ -43,6 +43,11 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   at the body; a holder that forgot the rider stays only while native registers it against the pair; the holders are an explicit
   order of places that is never rebuilt, and a unit native newly takes goes where native walks it; the pair is rechecked before
   each unit the body added.
+  Codex round 16 (`35a824f2`): changes required again, most of it one cause (the mod's own admission logic missing what other
+  mods do to native engagement). The rule was replaced: a unit is held at the pair's body when NATIVE ITSELF registers it as
+  engaging the mount and it sees the rider; it is added only if the mount's own collection has it. Recorded cost: an enemy that
+  sees the rider and not the Horse is not added. Also: native's enumerator is stepped right after each native unit is asked;
+  placement after every native predecessor; per-rider containment; the packaging guard covers a `release` qualifier.
 - **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
   `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
   `bf353306...`. Version unchanged; nothing installed.
