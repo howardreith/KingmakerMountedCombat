@@ -310,6 +310,8 @@ compile references.
 
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `c9def7a7` (round 11's candidate; documentation and records only on top of `750e76c5`) | `TIER FAST PASS=4 FAIL=0` in 3.58 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
 
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `0ba05a6c` (round 12's candidate; documentation and records only on top of `750e76c5`) | `TIER FAST PASS=4 FAIL=0` in 4.09 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
+
 The commits after `750e76c5` change this handoff and the records only. The Fast gate on such a head is recorded in the commit
 that follows it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
 Fast gate repeats both and has a hashed log.
@@ -567,6 +569,21 @@ rules, not step by step.
 | R6 (before the playtest). Step 7 allowed another archer but asked for Royon's roll, and a second character can draw the enemy's reaction | **Fixed.** The archer and the Horse fight alone; the rules ask for the tested archer's own roll and for who attacked whom; the negative controls count only the enemy under test against that archer |
 | R7 (hardening). An enemy that cannot act may not be asked at all | **Fixed.** Both observations are described |
 
+### Round 12 (`0ba05a6c`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 12.11 min): CHANGES REQUIRED (handoff only)
+
+R1 to R7 were all confirmed resolved, and the code, tests and scripts again confirmed unchanged. Two contradictions the last
+rewrite had introduced between its rules and its negative controls were named as needed before the playtest; four further
+items were hardening.
+
+| Finding | Disposition |
+| --- | --- |
+| S1 (before the playtest). The "in reach" rule applied to every graded shot, the out-of-reach control included | **Fixed.** The rule applies where a reaction is expected; step 6 has its own condition (the enemy still out of reach a second or two after the roll; in real time shoot while it is far and discard the trial if it arrived), and step 9 refers to it |
+| S2 (before the playtest). "The archer's roll" and "against the archer" excluded the Horse's own attack in step 8 | **Fixed.** The rules speak of the attacker; step 8 asks for the attacker's roll and for any attack of opportunity against Royon or the Horse, naming the target |
+| S3 (hardening). A `refused` line on an exempt shot would have been retried instead of reported | **Fixed.** The retry applies where a reaction is expected; any line for a confirmed exempt shot is sent in |
+| S4 (hardening). `[A:accepted,B:not-requested]` fitted no reporting condition | **Fixed.** A first-line `not-requested` is reported |
+| S5 (hardening). Step 7 credited the feat even with another archer | **Fixed.** The step shows mounted equals on foot; the feat's effect is claimed only for the same archer with and without it |
+| S6 (hardening). Two statements about a missing line lacked their qualifiers | **Fixed.** The 200-line cap is named in step 3's first case, and the pressed row is the only-threatener case |
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -599,20 +616,24 @@ mod folder to put back afterwards. Use a save you can throw away.
 - In real time the archer goes on shooting after one click and may shoot unprompted. Pause to set up each graded shot, and keep
   the archer idle between graded shots (his AI off, his attack stopped), without moving him.
 
-### Rules for every graded shot
+### Rules for every graded attack
 
-They apply on foot and mounted alike. Each is the game's own rule; the repair changes none of them.
+They apply on foot and mounted alike. Each is the game's own rule; the repair changes none of them. "The attacker" is the unit
+whose attack is being tested: the archer, except in step 8 (Royon with the sword, then the Horse).
 
-- **Place, then restore the reaction, then shoot.** Do all the moving first: moving away from an enemy can draw its attack of
+- **Place, then restore the reaction, then attack.** Do all the moving first: moving away from an enemy can draw its attack of
   opportunity and spend the reaction you need. Then let the reaction come back. In turn-based mode it comes back with the
-  enemy's own next turn, so let the enemy take that turn and return to the archer's. In real time wait six seconds or more after
-  the enemy's last attack of opportunity. Then shoot without moving anyone.
-- **The enemy must be in reach, standing, and able to act a moment after the archer's attack roll.** That is when the game asks
-  it, not when you click. You know an enemy is in reach when it is making its melee attacks from where it stands: on the archer
-  for the on-foot shots, on the Horse (or the archer) for the mounted ones. It must also have acted already in this fight: an
-  enemy that has not had its first turn does not react. An enemy that is walking in that instant is asked and refuses. An enemy
-  that cannot act (stunned, prone and the like) either is not asked at all or is asked and refuses.
-- **Grade only a shot whose attack roll, by the archer, is in the game's combat log.** An order can be accepted and end before
+  enemy's own next turn, so let the enemy take that turn and return to the attacker's. In real time wait six seconds or more
+  after the enemy's last attack of opportunity. Then attack without moving anyone.
+- **Where a reaction is expected (steps 1 to 3, 5, their repeats in step 9, and step 10): the enemy must be in reach,
+  standing, and able to act a moment after the archer's attack roll.** That is when the game asks it, not when you click. You
+  know an enemy is in reach when it is making its melee attacks from where it stands: on the archer for the on-foot shots, on
+  the Horse (or the archer) for the mounted ones. It must also have acted already in this fight: an enemy that has not had its
+  first turn does not react. An enemy that is walking in that instant is asked and refuses. An enemy that cannot act (stunned,
+  prone and the like) either is not asked at all or is asked and refuses. (Step 6 is the opposite case and has its own
+  condition: the enemy stays out of reach. Steps 7 and 8 keep the enemy in reach, standing and able to act, so that its silence
+  means something.)
+- **Grade only an attack whose roll, by the attacker, is in the game's combat log.** An order can be accepted and end before
   the first arrow is rolled; that provokes nothing and shows nothing. Once the roll is there, give the game a second or two
   before you conclude that nobody reacted. On foot the mod prints nothing: the game's combat log is the only record.
 - **Grade the first volley of one click.** One click can loose several arrows, and an enemy with one reaction answers once to
@@ -620,16 +641,17 @@ They apply on foot and mounted alike. Each is the game's own rule; the repair ch
   can react again to a later volley: pause when the first volley's arrows are rolled and a second or two has passed, count up to
   there, and stop the archer's attack before you set up the next trial. Note where each reaction falls among the arrows, but do
   not grade that: the enemy's attack is its own command and runs when the game gets to it.
-- **Record who attacked whom.** Only an attack of opportunity by the enemy under test against the archer counts, for a positive
-  and for a negative alike.
+- **Record who attacked whom.** For the bow shots only an attack of opportunity by the enemy under test against the archer
+  counts, for a positive and for a negative alike. For step 8 note any attack of opportunity by the enemy against Royon or the
+  Horse.
 - **The mod's line.** `Mounted ranged provocation: …` is printed only when the repair added somebody to a shot, and only for
   the first 200 such shots of a session (restart the game to log again). The line that belongs to a click is the first one
   logged after it. A missing line is never a result by itself: it cannot tell an enemy pressed against the Horse (inside the
   archer's own reach, where the game asked it already in 0.2.18) from an enemy out of reach, an exempt roll, or a session past
-  its 200 lines. An entry `<enemy>:refused` on that first line means the game asked that enemy and one of the game's own
-  conditions said no (it was moving in that instant, its reaction was spent, it could not act): that is the game's answer, not
-  a failure; meet the rules above and repeat. On a later line of the same click `refused` is expected (step 5). The
-  `riderFromMount` value on a line tells how far the saddle point is from the Horse's position.
+  its 200 lines. Where a reaction is expected, an entry `<enemy>:refused` on that first line means the game asked that enemy
+  and one of the game's own conditions said no (it was moving in that instant, its reaction was spent, it could not act): that
+  is the game's answer, not a failure; meet the rules above and repeat. On a later line of the same click `refused` is
+  expected (step 5). The `riderFromMount` value on a line tells how far the saddle point is from the Horse's position.
 
 ### Steps
 
@@ -644,9 +666,10 @@ They apply on foot and mounted alike. Each is the game's own rule; the repair ch
    the target).
    **This step counts as the repair working only if the log also has a line `Mounted ranged provocation: … mountBodyThreateners=[<enemy>:accepted]`
    for the shot.** Otherwise:
-   - *A reaction, and no line.* This shows nothing about the repair: the enemy was inside Royon's own reach (it went for Royon
-     rather than the Horse, or stands tight against the pair), and 0.2.18 does the same. You cannot choose whom the enemy
-     attacks; start the encounter again until it settles on the Horse.
+   - *A reaction, and no line* (in a session that has logged fewer than 200 lines; past that, restart the game and repeat).
+     This shows nothing about the repair: the enemy was inside Royon's own reach (it went for Royon rather than the Horse, or
+     stands tight against the pair), and 0.2.18 does the same. You cannot choose whom the enemy attacks; start the encounter
+     again until it settles on the Horse.
    - *No reaction, and no line.* If the enemy was attacking the Horse from where it stood, was standing, had its reaction, and
      the same enemy reacted in step 1, this is a suspected failure of the repair: repeat once, and send me the log if it
      happens again. If the enemy was not attacking the pair (it had stopped out of reach), the trial shows nothing.
@@ -660,18 +683,27 @@ They apply on foot and mounted alike. Each is the game's own rule; the repair ch
    later arrow of the same volley, when there is one, reads `refused` for that enemy (arrows that resolve in the same instant
    share one line).
 6. **Out of reach.** Stand the pair well clear of the enemy, farther than its weapon reaches from both Royon and the Horse
-   (three steps or more for an ordinary weapon), inside bow range, and shoot. Confirm Royon's attack roll in the combat log: no
-   attack of opportunity by that enemy against Royon, as on foot at the same distance.
+   (three steps or more for an ordinary weapon), inside bow range, and shoot. The enemy must still be that far away a second or
+   two after Royon's attack roll; in real time it will be closing in, so shoot while it is far, pause right after the roll, and
+   discard the trial if it had reached the pair by then. Confirm Royon's attack roll in the combat log: no attack of opportunity
+   by that enemy against Royon and no `Mounted ranged provocation:` line, as on foot at the same distance.
 7. **Exemption.** With an archer who has Point-Blank Master for the weapon (Royon after a respec, or another mounted archer
-   who has it, tested alone as Royon is), repeat steps 1 and 2 with the rules above met and the enemy attacking from where it
-   stands. Confirm that archer's attack roll in the combat log each time: no attack of opportunity against that archer in
-   either. The comparison that shows the feat made the difference is steps 1 to 3 without it.
-8. **Controls.** A mounted sword attack, and a Horse attack on its own (Royon's Standard spent), next to the enemy. Confirm the
-   attack roll in the combat log: no attack of opportunity from the attack itself.
-9. **Real time.** Repeat steps 1, 2, 3 and 6 with the game unpaused, each with the rules above met: in particular a real-time
-   on-foot control in which the enemy reacted, the enemy attacking from where it stands, six seconds or more since its last
-   attack of opportunity, and only the first volley graded. The mounted positive counts only with a
-   `mountBodyThreateners=[<enemy>:accepted]` line for the shot.
+   who has it, tested alone as Royon is), repeat steps 1 and 2 with the enemy in reach, standing, able to act and with its
+   reaction, attacking from where it stands. Confirm that archer's attack roll in the combat log each time: no attack of
+   opportunity against that archer in either, and no `Mounted ranged provocation:` line for the mounted shot. A line of any
+   kind for a confirmed shot by that archer, `refused` included, means a request got past the exemption: send me the log.
+   What this step shows is that mounted equals on foot for an exempt archer. That the feat is what silences the enemy is shown
+   only by the same archer without the feat drawing a reaction in the same place: Royon in steps 1 to 3 if Royon is the one
+   respecced; with another archer, do not draw that conclusion.
+8. **Controls.** A mounted sword attack by Royon, and a Horse attack on its own (Royon's Standard spent), next to an enemy that
+   is attacking from where it stands, able to act, and has its reaction. Confirm the attacker's roll in the combat log (Royon's for the sword, the
+   Horse's for its attack): no attack of opportunity by the enemy against Royon or the Horse because of that attack. If there
+   is one, send me the log and say whom it was against.
+9. **Real time.** Repeat steps 1, 2, 3 and 6 with the game unpaused. For 1 to 3 the rules above apply: in particular a
+   real-time on-foot control in which the enemy reacted, the enemy attacking from where it stands, six seconds or more since its
+   last attack of opportunity, and only the first volley graded; the mounted positive counts only with a
+   `mountBodyThreateners=[<enemy>:accepted]` line for the shot. For 6, step 6's own condition applies (the enemy still out of
+   reach after the roll).
 10. **Several enemies**, in a fresh encounter, in turn-based mode and again in real time. Call the two enemies A and B.
     1. With A alone at the pair, do steps 2 and 3 until a shot gives the line `mountBodyThreateners=[<A>:accepted]`. That line
        shows A holds Royon from the Horse's edge (an enemy can stand there and see him and still not hold him yet), and it gives
@@ -700,7 +732,7 @@ They apply on foot and mounted alike. Each is the game's own rule; the repair ch
 | The archer's shot | the archer's attack roll in the game's combat log. For a mounted shot the mod's log also has `Mounted combat command accepted: action=RiderRanged …; targetId=<enemy>; …` and `Mounted combat command terminal: action=RiderRanged …` around the order, but both are also printed for an order that ended before its first arrow, so they alone do not show a shot. An on-foot shot leaves no line in the mod's log |
 | Threat discovery, the request, the target and the game's answer (required for step 3) | `Mounted ranged provocation: rider=…; mount=…; weapon=…; riderFromMount=…m; reactionTarget=rider; riderThreateners=[…]; mountBodyThreateners=[<enemy>:accepted]` |
 | Reaction refused by the game (step 5) | the same line with `<enemy>:refused` |
-| An enemy pressed against the Horse, inside the archer's own reach | the game asks it by itself, as in 0.2.18: its attack of opportunity against the archer is in the combat log, and there is no `Mounted ranged provocation:` line for the shot. This shows nothing about the repair |
+| The only threatener is pressed against the Horse, inside the archer's own reach | the game asks it by itself, as in 0.2.18: its attack of opportunity against the archer is in the combat log, and there is no `Mounted ranged provocation:` line for the shot (in a session that has logged fewer than 200 of them). This shows nothing about the repair. (With a second enemy at the Horse's edge there is a line, and the pressed one is under `riderThreateners`) |
 | Exemption, or nobody in reach (steps 6, 7) | the archer's attack roll in the combat log, no attack of opportunity against the archer after it, and no `Mounted ranged provocation:` line for the shot (in a session that has logged fewer than 200 of them) |
 | The Horse's follow-through | the Horse's own attack roll against the rider's target in the game's combat log (hit or miss), after Royon's routine. In the mod's log the Horse's `Mounted combat command terminal: action=MountPrimaryNatural …` line follows the rider's terminal; that line alone is not the evidence, because it is also printed, with `observed=not-reached`, for a Horse command that ended before its first strike |
 
@@ -710,12 +742,13 @@ Please send the log, and say which step, if with the setup and the rules above m
 
 - the mounted count differs from the on-foot count in either direction (steps 2 and 3, 7, 9), as step 3 tells the
   cases apart;
-- a negative control (steps 6, 7, 8) shows an attack of opportunity by the enemy under test against the archer after the
-  archer's confirmed attack roll;
+- a negative control shows an attack of opportunity after the attacker's confirmed roll: by the enemy under test against the
+  archer in steps 6 and 7, against Royon or the Horse in step 8; or a confirmed exempt shot (step 7) has a
+  `Mounted ranged provocation:` line;
 - in step 10, in a trial in which Royon and both enemies stayed standing and both enemies were attacking from where they stood
-  with their reactions back: the first line after the click names A or B in neither list, or lists them in another order than A, B; or the
-  combat log shows other attackers, another target or another number of attacks in the first volley than that line's
-  `accepted` entries;
+  with their reactions back: the first line after the click names A or B in neither list, lists them in another order than
+  A, B, or reads `not-requested` for either; or the combat log shows other attackers, another target or another number of
+  attacks in the first volley than that line's `accepted` entries;
 - the Horse does not follow through where step 4 expects it to.
 
 Not discrepancies: the two attacks appearing in the combat log in the other order; a `refused` entry on a later line of a

@@ -523,6 +523,21 @@
       "note": "documentation and records only on top of 750e76c5",
       "log": "fast-attack-orders-c9def7a7.log",
       "logSha256": "ef54d3195c30443a87601211e08909a2dde3dd54b70e60d256b558647162d25c"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "0ba05a6c144cf779fefa9bbca933f82fbd2b7b8e",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 4.09,
+      "components": "1611/0",
+      "validateSource": "154/0",
+      "focusedChildren": "15 of 15",
+      "attackPathHarness": "1271/0",
+      "rangedProvocationNativeContract": "74/0",
+      "lifecycleContract": "116/0",
+      "note": "documentation and records only on top of 750e76c5",
+      "log": "fast-attack-orders-0ba05a6c.log",
+      "logSha256": "695e637e748a84ac5b9eb37aaf07adcc92abf460fb356ec887b9cfd1f3bea13e"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."
