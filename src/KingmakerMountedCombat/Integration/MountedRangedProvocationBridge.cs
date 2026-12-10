@@ -118,7 +118,7 @@ namespace KingmakerMountedCombat.Integration
                 var candidates = new List<UnitEntityData>(native);
                 var asked = candidates.Count;
                 var atBody = MountedRangedProvocationPolicy.BodyThreateners(
-                    candidates, RememberedEnemies(unit), unit, mount, candidate => ThreatensRiderAtBody(candidate, unit, mount));
+                    candidates, RememberedUnits(unit), unit, mount, candidate => ThreatensRiderAtBody(candidate, unit, mount));
                 if (atBody.Count == 0)
                 {
                     return native;
@@ -144,13 +144,15 @@ namespace KingmakerMountedCombat.Integration
                 mount != null && mount.View != null && unit.DistanceTo(mount) <= mount.View.Corpulence);
         }
 
-        // The units the rider's group remembers as enemies (native's request requires the target to remember its attacker).
-        private static IEnumerable<UnitEntityData> RememberedEnemies(UnitEntityData rider)
+        // Every unit the rider's group remembers. Native's request requires only that the target remembers its attacker
+        // (target.Memory.Contains), not that the target's group counts it an enemy; whether a unit threatens the rider is that unit's
+        // own reading (ThreatensRiderAtBody). A unit the rider does not remember would be refused by native's own gate.
+        private static IEnumerable<UnitEntityData> RememberedUnits(UnitEntityData rider)
         {
             var units = new List<UnitEntityData>();
-            foreach (var enemy in rider.Memory.Enemies)
+            foreach (var remembered in rider.Memory.UnitsList)
             {
-                units.Add(enemy.Unit);
+                units.Add(remembered.Unit);
             }
             return units;
         }

@@ -373,6 +373,9 @@ namespace Kingmaker.EntitySystem.Entities
         public Func<UnitEntityData, bool> Perceives; public bool Contains(UnitEntityData unit) => Perceives == null || Perceives(unit);
         // Native UnitGroupMemory.Enemies (its UnitInfo entries carry the remembered Unit): the order handoff's candidates.
         public readonly List<EnemyInfoFacade> Enemies = new List<EnemyInfoFacade>();
+        // Remembered units the group does not count as enemies, and native UnitGroupMemory.UnitsList (every remembered unit).
+        public readonly List<EnemyInfoFacade> Others = new List<EnemyInfoFacade>();
+        public List<EnemyInfoFacade> UnitsList { get { var all = new List<EnemyInfoFacade>(Enemies); all.AddRange(Others); return all; } }
     }
     public sealed class EnemyInfoFacade { public UnitEntityData Unit; }
     public sealed class WeaponTypeFacade { public string AssetGuid = "weapon-type"; }
@@ -4212,6 +4215,23 @@ namespace Harness
                     "mounted ranged provocation, " + t.Pair.Arrangement + ", the horse alone totally concealed from the enemy at its body: requests [" + RequestOrder() + "], reactions " +
                     Reactions.Count + " (unmounted control [" + footRequests + "], " + footReactions + "; the visible rider is threatened as on foot)");
             }
+
+            // One-sided hostility: the enemy counts the shooter an enemy; the shooter's group remembers it without counting it one.
+            // Native's request needs only the shooter's memory of its attacker, so the enemy reacts on foot, and mounted the same.
+            var oneSided = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(HorseBody, 0.5f)) : UnmountedThreat(true, true, 1, Beside(ArcherBody, 0.5f));
+                var w = t.World;
+                w.Rider.Group.Memory.Enemies.RemoveAll(info => ReferenceEquals(info.Unit, w.Target));
+                w.Rider.Group.Memory.Others.Add(new EnemyInfoFacade { Unit = w.Target });
+                Shoot(t);
+                oneSided.Add("requests [" + RequestOrder() + "], reactions at the shooter " + ReactionsOn(w.Rider) + ", enemy reactions left " + w.Target.CombatState.AttackOfOpportunityCount);
+            }
+            Check(oneSided[0] == oneSided[1] && oneSided[0] == oneSided[2] && oneSided[0].StartsWith("requests [hostile-1>rider], reactions at the shooter 1"),
+                "mounted ranged provocation, an enemy the shooter remembers but does not count as an enemy: mounted {" + oneSided[1] + "} and {" + oneSided[2] +
+                "}; unmounted control {" + oneSided[0] + "} (native needs only the shooter's memory of its attacker)");
 
             // Other native provocations of the rider are not this repair's: a spell's ranged touch roll (no weapon attack) and the cast
             // itself (ProvokeAttackOfOpportunity from the ability command) ask only the rider's own collection, as before.

@@ -124,13 +124,13 @@ $concealment = GameType 'Kingmaker.UnitLogic.Parts.UnitPartConcealment'
 $calculate = $concealment.GetMethod('Calculate', [Reflection.BindingFlags]'Static,Public')
 $withWeapon = $roll.GetProperty('RuleAttackWithWeapon')
 $initiator = (GameType 'Kingmaker.RuleSystem.RulebookEvent').GetField('Initiator')
-Check ($null -ne $info -and $info.GetProperty('Unit').PropertyType -eq $unit -and
+Check ($null -ne $info -and $info.GetProperty('Unit').PropertyType -eq $unit -and $memory.PropertyType.GetProperty('UnitsList').PropertyType -eq $enemies.PropertyType -and
     $null -ne $unit.GetMethod('HasLOS', [Type[]]@($unit)) -and $unit.GetProperty('IsInCombat').PropertyType -eq [bool] -and
     $null -ne $unit.GetMethod('DistanceTo', [Type[]]@($unit)) -and $unit.GetProperty('View', [Reflection.BindingFlags]'Instance,Public,DeclaredOnly').PropertyType.GetProperty('Corpulence').PropertyType -eq [single] -and
     $null -ne $calculate -and $calculate.ReturnType.FullName -ceq 'Kingmaker.Enums.Concealment' -and [Enum]::IsDefined($calculate.ReturnType, 'Total') -and
     (@($calculate.GetParameters() | ForEach-Object { $_.ParameterType.Name }) -join ',') -ceq 'UnitEntityData,UnitEntityData,Boolean' -and $calculate.GetParameters()[2].IsOptional -and
     $null -ne $withWeapon -and $withWeapon.PropertyType.FullName -ceq 'Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon' -and
-    $null -ne $roll.GetProperty('Weapon') -and $null -ne $initiator -and $initiator.FieldType -eq $unit) 'the bridge''s native reads exist as compiled: UnitEntityData.Memory.Enemies[].Unit, IsInCombat, DistanceTo(UnitEntityData), View.Corpulence, HasLOS(UnitEntityData), UnitPartConcealment.Calculate(...) with Concealment.Total, RuleAttackRoll.RuleAttackWithWeapon and Weapon, RulebookEvent.Initiator'
+    $null -ne $roll.GetProperty('Weapon') -and $null -ne $initiator -and $initiator.FieldType -eq $unit) 'the bridge''s native reads exist as compiled: UnitEntityData.Memory.Enemies[].Unit and Memory.UnitsList, IsInCombat, DistanceTo(UnitEntityData), View.Corpulence, HasLOS(UnitEntityData), UnitPartConcealment.Calculate(...) with Concealment.Total, RuleAttackRoll.RuleAttackWithWeapon and Weapon, RulebookEvent.Initiator'
 Check ($isReach.IsPublic -and $isReach.IsStatic -and $isReach.ReturnType -eq [bool] -and
     ((@($isReach.GetParameters() | ForEach-Object { $_.ParameterType.Name + ' ' + $_.Name }) -join ',') -ceq 'UnitEntityData unit,UnitEntityData enemy,WeaponSlot hand') -and
     $null -ne $threatHand -and $threatHand.IsPublic -and $threatHand.IsStatic -and $threatHand.ReturnType.Name -ceq 'WeaponSlot' -and

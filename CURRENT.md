@@ -14,8 +14,8 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider. Binding is exact, joint and soft: a method that is not the installed one is left untouched
   with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,171/35 (the 35 are the mounted cases in the band);
-  repaired 1,222/0; mutation (sites unbound on this branch) the same 35. Component tests 1,611/0. New native contract 45/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,171/36 (the 36 are the mounted cases in the band);
+  repaired 1,223/0; mutation (sites unbound on this branch) the same 36. Component tests 1,611/0. New native contract 45/0,
   including the rewrites applied through the installed Harmony12 to the real methods. Gate and review state: the handoff
   (Codex round 1: nine findings, all corrected).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.

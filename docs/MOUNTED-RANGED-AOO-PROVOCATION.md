@@ -54,8 +54,8 @@ Native keeps the whole chain. The mod is reached from three exact call sites and
   rider of a mounted pair who is seated inside the mount's body, and it names that mount and the pair's generation.
 - **Tick site** (`Tick`): the one `callvirt get_EngagedBy` becomes `ldarg.0; call PatchMethods.NativeProvocationCandidates(state, controller)`,
   which makes native's own read first. For any unit without a record it returns that same collection object. For a recorded rider,
-  still seated in the same pair, it returns native's units, in native's order, followed by the units the rider remembers as enemies
-  that are missing from native's list and that **threaten the rider at the pair's body**: native's own engagement terms for the
+  still seated in the same pair, it returns native's units, in native's order, followed by the units the rider remembers (native's
+  request needs the target's memory of its attacker) that are missing from native's list and that **threaten the rider at the pair's body**: native's own engagement terms for the
   rider (the unit is alive and in combat, remembers the conscious rider as an enemy, can act, has a threat hand, sees the rider, the
   rider is not totally concealed from it) with one substitution, reach measured to the mount's body by native's own
   `IsReach(unit, mount, hand)`. Native's delegate then calls each candidate's `AttackOfOpportunity(rider)`.
@@ -120,15 +120,15 @@ builds run the same assertions; native's requests are recorded in order at the e
 
 | Run | Source | Result |
 | --- | --- | --- |
-| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,171 passed, 35 failed: main's 1,130 existing checks pass; of the 76 new behavior checks 41 pass and 35 fail |
-| Repair bound | this branch | 1,222 passed, 0 failed (the 76 behavior checks and 16 checks of the bridge's own contract) |
-| Mutation, sites unbound | this branch | 1,171 passed, 35 failed: the same 35 lines as the baseline; no other check fails |
+| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,171 passed, 36 failed: main's 1,130 existing checks pass; of the 77 new behavior checks 41 pass and 36 fail |
+| Repair bound | this branch | 1,223 passed, 0 failed (the 77 behavior checks and 16 checks of the bridge's own contract) |
+| Mutation, sites unbound | this branch | 1,171 passed, 36 failed: the same 36 lines as the baseline; no other check fails |
 
-The 35 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
+The 36 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
 reaction count, the enemy's native spend), an enemy that is asked and refuses (spent, disabled, waiting on initiative), an immune
 rider, three threateners, the three-arrow routine, coalesced rolls and two shooters in one tick, the rider struck down or disabled by
 the reaction, real time, Stop and a new order after the first arrow, a native tick that throws before and after its queue clear,
-and a concealed Horse under a visible rider. The 41 that pass on main are the controls: every unmounted case, out of reach, an enemy
+a concealed Horse under a visible rider, and an enemy the rider remembers without counting it an enemy. The 41 that pass on main are the controls: every unmounted case, out of reach, an enemy
 that cannot act, Point-Blank Master, an enemy pressed against the Horse, melee and Horse-only attacks, dismount, deaths and a
 displaced rider before the tick, and the two other native provocations.
 
@@ -204,7 +204,11 @@ All nine findings were accepted and corrected.
 | F6 (should-fix). Logging one rider's line could lose another rider's contribution, and a throwing exception logger could escape into native's loop | **Fixed.** Line formatting and both logger calls are contained and never throw; the line is closed before candidates are chosen. Harness: every logger call throws |
 | F7 (should-fix). A later request for another cause could be credited to the shot's line; lines were unbounded and logged shots the repair added nobody to | **Fixed.** Only answers in the shot's own frame are recorded and a stale line is closed first; a line is logged only when the repair added candidates; at most 200 lines a session. Harness: a forced reaction in the frame after a faulted tick; the cap; no line for a pressed-only threatener |
 | F8 (should-fix). The harness could not detect a reversed request order; the handoff promised a refusal line per later arrow although native coalesces rolls within a tick | **Fixed.** The facade records every request at `AttackOfOpportunity` entry; the three-threatener case asserts that order with the pressed enemy last in the fixture; new cases for two rolls in one tick and two shooters in one tick against unmounted controls. The playtest wording is corrected |
-| F9 (should-fix). The unbound build skipped the request assertions; the unbound script could exit 0 after a crash | **Fixed.** The same assertions run in both builds (the unbound failures rose from 21 to 35); the unbound run requires a non-empty run, the program's own total line and an exit code consistent with its failures |
+| F9 (should-fix). The unbound build skipped the request assertions; the unbound script could exit 0 after a crash | **Fixed.** The same assertions run in both builds (the unbound failures rose from 21 to 36); the unbound run requires a non-empty run, the program's own total line and an exit code consistent with its failures |
+
+Developer review of the corrections before round 2 found one more exactness gap and closed it: the candidates are drawn from every
+unit the rider remembers (`Memory.UnitsList`), not only those its group counts as enemies, because native's request requires only the
+target's memory of its attacker. Harness: an enemy with one-sided hostility, matched with the unmounted control.
 
 Codex's coverage notes are answered by the same cases: displaced rider, Horse-only concealment, request order, same-tick rolls, both
 arrangements for the unavailable and exempt cases, the real-time Horse's attacks, a tick fault after the clear, a new pair
