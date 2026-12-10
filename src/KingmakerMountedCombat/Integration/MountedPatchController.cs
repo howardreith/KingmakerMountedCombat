@@ -86,7 +86,7 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.HorseCompanion = horseCompanion ?? throw new ArgumentNullException(nameof(horseCompanion));
             PatchBridge.Presentation = presentation ?? throw new ArgumentNullException(nameof(presentation));
             PatchBridge.RangedProvocation = new MountedRangedProvocationBridge(PatchBridge.ProvocationPairOf, () => MountedRangedProvocationSeam.Bound,
-                PatchBridge.CollectMountedRiders, MountedRangedProvocationSeam.QueueHolds, logger);
+                PatchBridge.CollectMountedRiders, MountedRangedProvocationSeam.QueueHolds, () => UnityEngine.Time.frameCount, logger);
             harmony = HarmonyInstance.Create(HarmonyId);
             try
             {

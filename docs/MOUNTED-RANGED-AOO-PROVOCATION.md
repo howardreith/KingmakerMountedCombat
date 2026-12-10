@@ -113,15 +113,18 @@ unless both methods are bound, so no half of the seam acts alone; unbound, the g
 still required, as for every other patch.
 
 **Lifetime.** Everything is kept per engagement controller, in a table that holds a controller's state only while the controller
-itself lives; when another controller ticks (a load), what was kept for the previous one ends. A record belongs to the controller
-that received the roll, whether or not that controller has ticked yet. It is added inside native's queueing call and removed where
+itself lives; what was kept for a controller that has neither ticked nor received a roll for more than a frame ends when another
+one ticks (a load replaces the controller). A record belongs to the controller that received the roll, whether or not that
+controller has ticked yet. It is added inside native's queueing call and removed where
 native clears that queue. Two further rules end a record nobody cleared: a tick that called none of the helpers ran without them
 (another patch rebuilt it) or threw before its first one, so the records made before that tick end, at its return or at the next
 tick's start; and a record whose rider native's own queue (read, never written) no longer holds ends at the start and at the
 return of every tick. A tick that throws inside or after its provocation loop but before its clear keeps native's queue, and the
 records with it, for native's retry. Holders end where native ends engagement (above), with their pair (a dismount, another mount,
-another pair owner or generation, checked at every tick's start) and when the seam is not bound; a rider nobody holds keeps
-nothing between ticks. A failure inside the bridge returns native's collection and is reported (at most three times); one unit that
+another pair owner or generation, checked at every tick's start) and when the seam is not bound. The holders of a rider are used
+only in a tick whose start read that rider successfully. While the pair is that pair, the holders' dictionary is kept even when it
+is empty, as native keeps its own (so places freed by holders that left are reused as native reuses them); native's `Clear` for the
+rider empties it. A failure inside the bridge returns native's collection and is reported (at most three times); one unit that
 cannot be read is skipped and reported while the others are still decided; nothing the log does can reach native's loop.
 **Trace.** One `Info` line for each provoking mounted shot the repair added candidates to; none otherwise (a shot nobody threatens, or
 one whose only threateners native already asks, logs nothing). At most 200 lines a session, then one notice.
@@ -158,7 +161,15 @@ the same frame or later, is not. The product has no player diagnostics switch
   and that native does not hold is not a holder, where one body of that size on foot might have kept it from earlier.
 - **A tick that fails early.** If native's tick throws before it reaches the provocation loop (in its refresh or its forced
   requests), the records made before that tick end, because such a tick cannot be told from one that ran without the helpers.
-  Native's retry on the next tick then asks native's own holders only.
+  Native's retry on the next tick then asks native's own holders only. For the same reason a tick another mod skips altogether
+  ends the records made before it. Native's own enqueue method is not observed to tell these apart: it is a one-line method that
+  the runtime may inline into its callers, where a patch on it would not be reached.
+- **Order after the first mounting.** The holders' dictionary starts from native's holders in native's order; places native's own
+  dictionary had already freed before the pair was first read are not known, so the first arrivals after a mounting can be walked
+  in arrival order where native would have reused a freed place. From then on the two dictionaries have the same history.
+- **Re-entrancy.** A native tick or refresh started by another mod's handler inside native's own tick is followed (a refresh has
+  its own reading; a tick inside a tick is part of it), and a walk in excess of eight nested walks has no log line. A tick that
+  throws keeps what was read for it until the controller's next tick starts.
 - **Cost.** `TickUnit`'s two observers run for every unit native refreshes, every tick. The mounted riders and their pairs are read
   once per tick, at its start; with nobody mounted each observer finds an empty list and returns, allocating nothing. With a
   mounted pair, each unit costs one scan of its remembered enemies and, when it remembers or holds the rider, one evaluation of
@@ -177,11 +188,11 @@ builds run the same assertions; native's requests are recorded in order at the e
 
 | Run | Source | Result |
 | --- | --- | --- |
-| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,178 passed, 56 failed: main's 1,130 existing checks pass; of the 104 new behavior checks 48 pass and 56 fail |
-| Repair bound | this branch | 1,264 passed, 0 failed (the 104 behavior checks and 30 checks of the bridge's own contract) |
-| Mutation, sites unbound | this branch | 1,178 passed, 56 failed: the same 56 lines as the baseline; no other check fails |
+| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,178 passed, 59 failed: main's 1,130 existing checks pass; of the 107 new behavior checks 48 pass and 59 fail |
+| Repair bound | this branch | 1,268 passed, 0 failed (the 107 behavior checks and 31 checks of the bridge's own contract) |
+| Mutation, sites unbound | this branch | 1,178 passed, 59 failed: the same 59 lines as the baseline; no other check fails |
 
-The 56 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
+The 59 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
 reaction count, the enemy's native spend), an enemy that is asked and refuses (spent, disabled, waiting on initiative), an immune
 rider, three threateners, the three-arrow routine, coalesced rolls and two shooters in one tick, the rider struck down or disabled by
 the reaction, real time, Stop and a new order after the first arrow, a native tick that throws before and after its queue clear,
@@ -195,12 +206,12 @@ enemy that cannot act, Point-Blank Master, an enemy pressed against the Horse, m
 displaced or moved rider and a held scene placement before the tick, a shooter that becomes visible only after native's refresh
 or inside the enemy's own refresh, and the two other native provocations.
 
-Lab files (`analysis-cache/mounted-ranged-aoo-20261209/`), final template: `r4-baseline-main-c7073746.log`,
-`r4-mutation-unbound-worktree.log`, `r4-harness-bound.log`; hashes are in
+Lab files (`analysis-cache/mounted-ranged-aoo-20261209/`), final template: `r5-baseline-main-c7073746.log`,
+`r5-mutation-unbound-worktree.log`, `r5-harness-bound.log`; hashes are in
 [the validation record](evidence/mounted-ranged-aoo-provocation/windows-validation.json). The earlier reproductions are kept beside
 them and listed in the same record: the first (62 behavior checks: 41 passed and 21 failed on main), the one after round 1
-(77 behavior checks: 41 passed and 36 failed on main; bound 1,223/0), the one after round 2 (85: 44 and 41; bound 1,234/0) and the
-one after round 3 (96: 47 and 49; bound 1,250/0).
+(77 behavior checks: 41 passed and 36 failed on main; bound 1,223/0), the one after round 2 (85: 44 and 41; bound 1,234/0), the
+one after round 3 (96: 47 and 49; bound 1,250/0) and the one after round 4 (104: 48 and 56; bound 1,264/0).
 
 ### Behaviors the mission lists
 
@@ -215,7 +226,7 @@ one after round 3 (96: 47 and 49; bound 1,250/0).
 | 4 | Reaction unavailable | MP: spent, disabled, waiting on initiative, moved this tick, prevented for the frame (asked, refused by native's gate), unable to act (not asked); counter and cooldown unchanged; both arrangements and unmounted |
 | 5 | Native exemption | MP: Point-Blank Master (never queued) and `ImmuneToAttackOfOpportunity` (asked, refused inside native), both arrangements and unmounted; a Horse the enemy cannot see, or that is totally concealed from it, does not exempt a visible rider; a shooter that has forgotten the enemy is asked about and refused by native's gate, as on foot; a shooter that becomes visible only after native's refresh, or inside the enemy's own refresh after native's admission check, is not threatened that tick, as on foot; a holder that forgets the shooter keeps holding it, as on foot, also one witnessed while the rider was unseated or before the pair's first tick; MB: no sight, no memory, total concealment of the rider; NC: the flag's native writers and the exact `IsEngage` and `IsReach` |
 | 6 | Deduplication | MP: pressed enemy, with one and with three reactions, one request and one reaction; PT |
-| 7 | Multiple threateners | MP: three on foot against two at the body plus one pressed, three at the body's edge, the first enemy arriving last, two pressed (one unable to see the Horse) plus one at the edge, a holder moving closer, and a holder leaving and returning: the same requests in the same order as the unmounted control, one each; PT; MB: two mounted pairs shooting in one tick, in both queue orders |
+| 7 | Multiple threateners | MP: three on foot against two at the body plus one pressed, three at the body's edge, the first enemy arriving last, two pressed (one unable to see the Horse) plus one at the edge, a holder moving closer (also when it is the last one at the edge, so that nothing is added), a holder leaving and returning, and two holders leaving before two others arrive (native reuses the freed places): the same requests in the same order as the unmounted control, one each; PT; MB: two mounted pairs shooting in one tick, in both queue orders |
 | 8 | Full or iterative routine | MP: three arrows on separate ticks (enemy with one reaction reacts once, with three reacts per arrow); two rolls in one tick; two shooters in one tick; each equal to its unmounted control, under both arrangements |
 | 9 | Rider survives | MP: rider's shot and one Horse follow-through complete, two Standards, no movement, warning or retired order |
 | 10 | Rider disabled or killed by the reaction | MP: outcome identical to the same strike from an enemy native already asks (existing policy, not a new rule) |
@@ -224,7 +235,7 @@ one after round 3 (96: 47 and 49; bound 1,250/0).
 | 13 | Unmounted controls | MP ranged and melee; MB: native's own collection object is returned |
 | 14 | Both combat modes | MP real time: adjacent requests and reaction equal the unmounted real-time control, out of reach none, the Horse's own attacks unchanged |
 | 15 | Both initiative arrangements | every mounted turn-based MP case |
-| 16 | Cancellation and lifecycle | MP: Stop, a click on a distant enemy during the routine (it does not replace the routine in flight here: every arrow and request stays on the adjacent enemy and the rider), a native tick that throws inside its loop (native's retry, equal to the unmounted control) and after its queue clear (nothing inherited by a provocation in the very next frame), dismount, enemy death, shooter death, displaced rider, held scene placement, the shooter's engagements cleared and the enemy engaging it again in the same tick, and the first holder's engagements cleared inside its own request (native's walk ends, native retries; equal to the unmounted control); MB: lookup failure at the tick, an enemy that cannot be read beside one that can, replaced controller (everything ended on its successor's first tick, queue empty or not), new pair generation, another pair owner, a tick that drains native's queue without the helpers (seam unbound or still bound), reset, seam not wholly bound, failing log sink, a request that throws inside native's loop, a nested request, a nested tick, the candidate sequence walked twice and abandoned, a holder that cannot be read at the shot's refresh, a tick without helpers that throws after its clear, an arrow that reaches a new controller before its first tick, and the holders' own life (reach, native `Clear`, dismount) |
+| 16 | Cancellation and lifecycle | MP: Stop, a click on a distant enemy during the routine (it does not replace the routine in flight here: every arrow and request stays on the adjacent enemy and the rider), a native tick that throws inside its loop (native's retry, equal to the unmounted control) and after its queue clear (nothing inherited by a provocation in the very next frame), dismount, enemy death, shooter death, displaced rider, held scene placement, the shooter's engagements cleared and the enemy engaging it again in the same tick, and the first holder's engagements cleared inside its own request (native's walk ends, native retries; equal to the unmounted control); MB: lookup failure at the tick, an enemy that cannot be read beside one that can, replaced controller (everything ended on its successor's first tick, queue empty or not), new pair generation, another pair owner, a tick that drains native's queue without the helpers (seam unbound or still bound), reset, seam not wholly bound, failing log sink, a request that throws inside native's loop, a nested request, a nested tick, the candidate sequence walked twice and abandoned, a holder that cannot be read at the shot's refresh, a rider that cannot be read at the tick's start, a tick without helpers that throws after its clear, an arrow that reaches a new controller before its first tick, and the holders' own life (reach, native `Clear`, dismount) |
 | 17 | PR #82 regressions | the 1,130 existing harness checks; MP 2 and 9 (adjacent: provoke, then follow-through); MP 3 (distant: no approach or attack) |
 
 Limits: the harness and component tests run production members against a facade. Attack delivery, spending, death and movement
@@ -256,7 +267,10 @@ compile references.
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `e643b6cb` (round 4's candidate) | `TIER FAST PASS=4 FAIL=0` in 7.08 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,250/0; mounted ranged provocation native contract 66/0; lifecycle contract 116/0). It ran when another lab's runtime reservation cleared |
 | After the round 4 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,611/0; native contract 72/0; harness bound 1,264/0; unbound 1,178/56 on the branch and on main `c7073746` (the same lines) |
 
-The Fast gate on the head that carries the round 4 corrections, and the review of that head, are recorded in the commit that follows
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `184fe745` (round 5's candidate) | `TIER FAST PASS=4 FAIL=0` in 3.98 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,264/0; mounted ranged provocation native contract 72/0; lifecycle contract 116/0) |
+| After the round 5 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,611/0; native contract 74/0; harness bound 1,268/0; unbound 1,178/59 on the branch and on main `c7073746` (the same lines) |
+
+The Fast gate on the head that carries the round 5 corrections, and the review of that head, are recorded in the commit that follows
 it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
 Fast gate repeats both and has a hashed log.
 
@@ -372,6 +386,34 @@ invalidated. All were accepted.
 Codex's remaining open question (a saddle far from the mount's centre, or a mount carried far between two synchronizer writes) is
 recorded under the scope limits; which supported placements reach such a separation is for the playtest.
 
+### Round 5 (`184fe745`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 18.58 min): CHANGES REQUIRED
+
+J2 (membership), J5 and J8 (the reported shapes) were confirmed resolved, the rest partly. The brief asked for each finding to be
+labelled as needed before an owner playtest of the reported case or as hardening. The review named K1 and K9 for the playtest, K2
+and K3 for request-order parity with several enemies, and the rest as hardening that needs another mod's handler acting inside
+native's tick, an exception inside native's tick, or a second engagement controller. It again found no bypass of the roll
+exemption, no native engagement write, no reaction spend or refund by the bridge, and no change to the 0.2.18 Horse dispatch and
+retained-order paths.
+
+| Finding | Disposition |
+| --- | --- |
+| K1 (blocking). A relationship lookup that fails at the tick's start left the rider's earlier holders usable in the provocation loop | **Fixed.** Holders are used only for a rider that the tick's start read successfully; a failure is contained per rider, and that rider's holders and record end. Harness: the lookup throws once at the tick's start after the earlier holder has walked away (nobody asked) |
+| K2 (blocking). With nothing to add, native's collection was returned although its order differed from the holders' (the last enemy at the edge moved to pressed) | **Fixed.** Native's object is returned only when it has the same units in the same order; otherwise the holders' order is handed to native (no log line: nothing was added). Harness: that history, equal to the unmounted order, with native's own (different) order shown |
+| K3 (blocking). Dropping an empty holders' dictionary lost the places native reuses; the first seed cannot know places native had already freed | **Fixed for every history the bridge witnesses; the first seed recorded as a limit.** The dictionary is kept while the pair is that pair, also when empty, and emptied only where native empties its own (`Clear`). Harness: two holders leave and two others arrive; native asks the later arrival first, and so does the mounted pair. Limit: "Order after the first mounting" |
+| K4 (should-fix). An arrow delivered during a tick without helpers survived that tick's drain; a skipped tick loses a legitimate arrow | **First part fixed; second recorded.** A record made while a tick is running ends with that tick when the tick called no helper. Observing native's enqueue method was not adopted (see "A tick that fails early") |
+| K5 (should-fix). A reading taken before a refresh survived native's `Clear` during that refresh; seatedness was the tick-start answer | **Fixed.** `Clear` invalidates the readings of refreshes in progress for that unit, as holder or as rider; seatedness is read at the individual refresh, for units that remember or hold the rider |
+| K6 (should-fix). Nested refreshes and ticks shared one reading | **Fixed.** Each refresh has its own reading (a stack); a postfix without a matching reading treats the unit as unread; a tick started inside the controller's own tick is part of that tick; a tick of an earlier frame that never returned is unwound |
+| K7 (should-fix). Updating the "at the body" flag changed the collection a walk watches | **Fixed.** The flag is kept beside the holders' dictionary; only a unit starting or ceasing to hold changes the watched collection |
+| K8 (should-fix). A controller switch was treated as retirement; a throwing final tick keeps its riders | **Fixed for the switch; the rest recorded.** State is let go only for a controller not heard from for more than a frame, so two controllers that both keep ticking keep their own. Harness: the replaced controller's state is gone three frames later; a successor's first arrow. Limit: "Re-entrancy" |
+| K9 (should-fix before the playtest). The positive playtest step could pass on 0.2.18 with a pressed enemy | **Fixed.** Step 3 now requires the `mountBodyThreateners=[<enemy>:accepted]` line and says how to get the enemy to the Horse's edge |
+| K10 (note). Walks that escape native's `ForEach` | **Fixed where it mattered.** Both watched enumerators are taken when the sequence is handed over, as native takes its own; a walk beyond eight in progress has no trace instead of evicting an active one; what a thrown tick left open is unwound at the controller's next tick |
+| K11 (note). Changed call opcodes were accepted; the `ForEach` lookalike was an instance method | **Fixed.** Every pinned call must have the installed opcode. Contract script: a static lookalike of the same name and signature, and two wrong-opcode shapes |
+| K12 (note). Three assertions missed their distinction | **Fixed.** The live-walk case runs with the first holder pressed and with it at the body's edge (only the holders change); the visibility case shows its callback ran and the enemy engaged afterwards; the facade's hook inside a request sits where native raises its reaction event (before the spend), and the nested request is refused by one of native's own gates |
+| K13 (note). Two validator gaps | **Fixed.** The `Clear` caller scan's own unreadable count is checked; the bound harness run also requires the lines received to equal the lines printed |
+
+Codex's open question (how far a rider's own reach can protrude beyond the Horse's when the saddle is off-centre: more than 0.40 m
+of horizontal offset) stays recorded under the scope limits; it is for the playtest's trace lines to show.
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -399,6 +441,11 @@ Royon with the longbow and **without** Point-Blank Master for the positive cases
    (do not move away). Shoot it with one click.
 3. Expected: the same number of attacks of opportunity as step 1, each against **Royon** (the combat log names the target), at the
    same point relative to each arrow.
+   **This step counts as the repair working only if the log also has a line `Mounted ranged provocation: … mountBodyThreateners=[<enemy>:accepted]`
+   for the shot.** An enemy pressed tight against the Horse is inside Royon's own reach and already reacted in 0.2.18: a reaction
+   with no such line is that case (a valid control, not the repair). If you get no line, the enemy was inside Royon's own reach:
+   have it attack the Horse rather than Royon (it then stops at the Horse's edge), or move the pair half a step away from it, and
+   shoot again.
 4. Expected: if Royon is still up, his attack finishes and the Horse then attacks the enemy once with its own action, as in 0.2.18,
    without moving.
 5. **Reaction spent.** With a full attack of two or more arrows, an enemy with one reaction answers once, as in step 1. A trace line
@@ -416,7 +463,7 @@ Log lines (`output_log.txt` or the UMM log):
 | --- | --- |
 | The seam is installed | the line `Installed exact-token Harmony12 …` is present and no line `Mounted ranged provocation is not bound` precedes it |
 | The rider's attack | `Mounted combat command accepted: action=RiderRanged …` and `Mounted combat command terminal: action=RiderRanged …` |
-| Threat discovery, the request, the target and native's answer | `Mounted ranged provocation: rider=…; mount=…; weapon=…; reactionTarget=rider; riderThreateners=[…]; mountBodyThreateners=[<enemy>:accepted]` |
+| Threat discovery, the request, the target and native's answer (required for step 3) | `Mounted ranged provocation: rider=…; mount=…; weapon=…; reactionTarget=rider; riderThreateners=[…]; mountBodyThreateners=[<enemy>:accepted]` |
 | Reaction refused by native (step 5) | the same line with `<enemy>:refused` |
 | Native exemption, nobody in reach, or only an enemy native already asks (steps 6, 7; an enemy pressed against the Horse) | no `Mounted ranged provocation:` line between the RiderRanged lines: the repair added nobody. The game's combat log still shows any reaction native made by itself |
 | The Horse's follow-through | `Mounted combat command terminal: action=MountPrimaryNatural …` after the rider's terminal |

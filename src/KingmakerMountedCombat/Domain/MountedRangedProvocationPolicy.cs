@@ -126,6 +126,22 @@ namespace KingmakerMountedCombat.Domain
             return result;
         }
 
+        // Whether what would be asked is native's own collection in native's own order (then native's object itself is returned).
+        public static bool SameOrder<T>(IList<T> asked, IEnumerable<T> riderThreateners) where T : class
+        {
+            if (asked == null || riderThreateners == null)
+            {
+                return false;
+            }
+            var index = 0;
+            foreach (var unit in riderThreateners)
+            {
+                if (index >= asked.Count || !ReferenceEquals(asked[index], unit)) return false;
+                index++;
+            }
+            return index == asked.Count;
+        }
+
         private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
         {
             internal static readonly ReferenceComparer<T> Instance = new ReferenceComparer<T>();

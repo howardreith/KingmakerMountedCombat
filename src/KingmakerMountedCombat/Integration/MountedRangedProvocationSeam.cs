@@ -117,11 +117,11 @@ namespace KingmakerMountedCombat.Integration
                 return "unbound: the ranged roll handler has " + code.Count + " instructions, not the installed 16";
             }
             var shape =
-                code[0].opcode == OpCodes.Ldarg_1 && IsCall(code[1], attackType) && code[2].opcode == OpCodes.Ldc_I4_2 &&
+                code[0].opcode == OpCodes.Ldarg_1 && Is(code[1], OpCodes.Callvirt, attackType) && code[2].opcode == OpCodes.Ldc_I4_2 &&
                 Branches(code[3], OpCodes.Beq, OpCodes.Beq_S, code[First]) &&
-                code[4].opcode == OpCodes.Ldarg_1 && IsCall(code[5], attackType) && code[6].opcode == OpCodes.Ldc_I4_3 &&
+                code[4].opcode == OpCodes.Ldarg_1 && Is(code[5], OpCodes.Callvirt, attackType) && code[6].opcode == OpCodes.Ldc_I4_3 &&
                 Branches(code[7], OpCodes.Bne_Un, OpCodes.Bne_Un_S, code[Return]) &&
-                code[8].opcode == OpCodes.Ldarg_1 && IsCall(code[9], exempt) &&
+                code[8].opcode == OpCodes.Ldarg_1 && Is(code[9], OpCodes.Callvirt, exempt) &&
                 Branches(code[10], OpCodes.Brtrue, OpCodes.Brtrue_S, code[Return]) &&
                 code[11].opcode == OpCodes.Ldarg_0 && code[12].opcode == OpCodes.Ldarg_1 &&
                 code[13].opcode == OpCodes.Ldfld && Equals(code[13].operand, initiator) &&
@@ -193,11 +193,11 @@ namespace KingmakerMountedCombat.Integration
                 IsStoreLocal(code[site - 8]) &&
                 SameLocal(code[site - 8], code[site - 7]) &&
                 (code[site - 6].opcode == OpCodes.Ldloca || code[site - 6].opcode == OpCodes.Ldloca_S) &&
-                IsCall(code[site - 5], current) &&
+                Is(code[site - 5], OpCodes.Call, current) &&
                 code[site - 4].opcode == OpCodes.Stfld && Equals(code[site - 4].operand, closureUnit) &&
                 SameLocal(code[site - 8], code[site - 3]) &&
                 code[site - 2].opcode == OpCodes.Ldfld && Equals(code[site - 2].operand, closureUnit) &&
-                IsCall(code[site - 1], combatState) &&
+                Is(code[site - 1], OpCodes.Callvirt, combatState) && code[site].opcode == OpCodes.Callvirt &&
                 SameLocal(code[site - 8], code[site + 1]) &&
                 code[site + 2].opcode == OpCodes.Ldftn && Equals(code[site + 2].operand, closureAsk) &&
                 code[site + 3].opcode == OpCodes.Newobj && Equals(code[site + 3].operand, action) &&
@@ -216,7 +216,7 @@ namespace KingmakerMountedCombat.Integration
                 return "unbound: expected exactly one enumerator of a unit set and one MoveNext, found " + starts.Count + " and " + advances.Count;
             }
             var enumerator = LocalOf(code[site - 11], false);
-            if (starts[0] != site - 12 || advances[0] != site + 6 ||
+            if (starts[0] != site - 12 || advances[0] != site + 6 || code[site - 12].opcode != OpCodes.Callvirt || code[site + 6].opcode != OpCodes.Call ||
                 code[site - 14].opcode != OpCodes.Ldarg_0 || code[site - 13].opcode != OpCodes.Ldfld || !Equals(code[site - 13].operand, queue) ||
                 enumerator == null || !enumerator.Equals(AddressedLocal(code[site - 6])) || !enumerator.Equals(AddressedLocal(code[site + 5])) ||
                 !Branches(code[site - 10], OpCodes.Br, OpCodes.Br_S, code[site + 5]) ||
@@ -234,10 +234,10 @@ namespace KingmakerMountedCombat.Integration
                 code[site + 12].opcode == OpCodes.Endfinally &&
                 code[site + 13].opcode == OpCodes.Ldarg_0 &&
                 code[site + 14].opcode == OpCodes.Ldfld && Equals(code[site + 14].operand, forced) &&
-                IsCall(code[site + 15], forcedClear) &&
+                Is(code[site + 15], OpCodes.Callvirt, forcedClear) &&
                 code[site + 16].opcode == OpCodes.Ldarg_0 &&
                 code[site + 17].opcode == OpCodes.Ldfld && Equals(code[site + 17].operand, queue) &&
-                clears[0] == site + 18;
+                clears[0] == site + 18 && code[site + 18].opcode == OpCodes.Callvirt;
             if (!tail)
             {
                 return "unbound: the provocation loop's exit is not the installed one (dispose the enumerator, clear the forced list, clear the provocation queue)";
@@ -270,6 +270,10 @@ namespace KingmakerMountedCombat.Integration
             return null;
         }
 
+        // The installed call, by its exact opcode.
+        private static bool Is(CodeInstruction instruction, OpCode opcode, MethodInfo method) => instruction.opcode == opcode && Equals(instruction.operand, method);
+
+        // Any call of the method (for counting how often the method appears at all).
         private static bool IsCall(CodeInstruction instruction, MethodInfo method) =>
             (instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) && Equals(instruction.operand, method);
 

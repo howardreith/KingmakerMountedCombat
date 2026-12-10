@@ -48,10 +48,14 @@ namespace KingmakerMountedCombat.Integration
         private readonly Func<bool> everySiteBound;
         private readonly Action<List<UnitEntityData>> collectMountedRiders;
         private readonly Func<UnitCombatEngagementController, UnitEntityData, bool> nativeQueueHolds;
+        private readonly Func<int> frameNumber;
         private readonly IModLogger logger;
         // What is kept, for each engagement controller that was heard from. The table holds a controller's state only as long as
         // the controller itself lives; the bridge never keeps a controller, or what it kept for one, alive.
-        private System.Runtime.CompilerServices.ConditionalWeakTable<UnitCombatEngagementController, State> states = new System.Runtime.CompilerServices.ConditionalWeakTable<UnitCombatEngagementController, State>();
+        private System.Runtime.CompilerServices.ConditionalWeakTable<UnitCombatEngagementController, State> states =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<UnitCombatEngagementController, State>();
+        // The controllers that have state (weakly), so that one that stopped being heard from can be let go.
+        private readonly List<WeakReference> heard = new List<WeakReference>();
         private readonly List<UnitEntityData> roster = new List<UnitEntityData>();
         // The controller whose tick started last.
         private WeakReference ticking;
@@ -59,18 +63,20 @@ namespace KingmakerMountedCombat.Integration
 
         // pairOf: the relationship facts of a unit. everySiteBound: whether both rewritten methods are bound. collectMountedRiders:
         // adds the riders of the pairs that are mounted now to the list it is given. nativeQueueHolds: whether native's own
-        // provocation queue holds a unit.
+        // provocation queue holds a unit. frameNumber: the engine's frame count.
         internal MountedRangedProvocationBridge(
             Func<UnitEntityData, MountedProvocationPair> pairOf,
             Func<bool> everySiteBound,
             Action<List<UnitEntityData>> collectMountedRiders,
             Func<UnitCombatEngagementController, UnitEntityData, bool> nativeQueueHolds,
+            Func<int> frameNumber,
             IModLogger logger)
         {
             this.pairOf = pairOf ?? throw new ArgumentNullException(nameof(pairOf));
             this.everySiteBound = everySiteBound ?? throw new ArgumentNullException(nameof(everySiteBound));
             this.collectMountedRiders = collectMountedRiders ?? throw new ArgumentNullException(nameof(collectMountedRiders));
             this.nativeQueueHolds = nativeQueueHolds ?? throw new ArgumentNullException(nameof(nativeQueueHolds));
+            this.frameNumber = frameNumber ?? throw new ArgumentNullException(nameof(frameNumber));
             this.logger = logger;
         }
 
@@ -90,7 +96,7 @@ namespace KingmakerMountedCombat.Integration
         {
             State state;
             return controller != null && states.TryGetValue(controller, out state) &&
-                (state.Records.Count != 0 || state.Bodies.Count != 0 || state.Open.Count != 0 || state.Riders.Count != 0);
+                (state.Records.Count != 0 || state.Bodies.Count != 0 || state.Open.Count != 0 || state.Riders.Count != 0 || state.Refreshes.Count != 0);
         }
 
         internal bool TraceOpen => (Ticking()?.Open.Count ?? 0) != 0;
@@ -99,10 +105,10 @@ namespace KingmakerMountedCombat.Integration
 
         internal string LastTrace { get; private set; }
 
-        // Prefix of native Tick. What was kept for the controller that ticked before ends when another one ticks. For this one:
-        // records that the last tick may have drained without the helpers, records native's queue no longer holds and whatever
-        // belonged to a pair that is no longer that pair end here; and the mounted riders of this tick are read once, each with its
-        // holders, which start from native's own before native refreshes anybody.
+        // Prefix of native Tick. A controller that is no longer heard from is let go. For this one: records that the last tick may
+        // have drained without the helpers, records native's queue no longer holds and whatever belonged to a pair that is no longer
+        // that pair end here; and the mounted riders of this tick are read once, each with its holders, which start from native's
+        // own before native refreshes anybody. A tick started inside this controller's own tick is part of that tick.
         internal void NativeTickStarting(UnitCombatEngagementController controller)
         {
             try
@@ -111,20 +117,21 @@ namespace KingmakerMountedCombat.Integration
                 {
                     return;
                 }
-                var previous = ticking == null ? null : ticking.Target as UnitCombatEngagementController;
-                if (!ReferenceEquals(previous, controller))
+                var frame = frameNumber();
+                var state = StateOf(controller);
+                state.HeardFrame = frame;
+                LetGoOfControllersNotHeardFrom(controller, frame);
+                if (ticking == null || !ReferenceEquals(ticking.Target, controller)) ticking = new WeakReference(controller);
+                // A tick of an earlier frame that never returned threw: it is over.
+                if (state.Depth > 0 && state.TickFrame != frame) state.Unwind();
+                if (state.Depth > 0)
                 {
-                    State old;
-                    if (previous != null && states.TryGetValue(previous, out old)) old.Forget();
-                    ticking = new WeakReference(controller);
+                    state.Depth++;
+                    return;
                 }
-                var state = states.GetOrCreateValue(controller);
-                state.Riders.Clear();
-                // A trace still open when a tick starts belongs to a walk nobody finished, unless this tick started inside another
-                // one's walk (a tick that threw never reached its postfix: with no walk in progress it is over).
-                if (state.Depth > 0 && state.Open.Count == 0) state.Depth = 0;
-                if (state.Depth == 0) state.Open.Clear();
-                state.Depth++;
+                state.Unwind();
+                state.Depth = 1;
+                state.TickFrame = frame;
                 if (!everySiteBound())
                 {
                     state.Forget();
@@ -142,8 +149,10 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // The riders of this tick and their pairs, read once; a body for each (a new one starts from native's own holders, in the
-        // order native walks them); records and bodies of anything that is no longer that pair end.
+        // The riders of this tick and their pairs, read once. A rider that is engaged or in combat gets its holders if it has none
+        // for this pair (they start from native's own, in the order native walks them); holders are kept for as long as the pair is
+        // that pair, also while nobody holds the rider, as native keeps its own dictionary. A rider whose pair cannot be read is not
+        // a rider of this tick. Records and holders of anything that is not a rider of this tick end.
         private void ReadMountedRiders(State state)
         {
             roster.Clear();
@@ -153,33 +162,45 @@ namespace KingmakerMountedCombat.Integration
                 for (var index = 0; index < roster.Count; index++)
                 {
                     var rider = roster[index];
-                    if (rider == null || rider.CombatState == null || state.RidesThisTick(rider))
+                    try
                     {
-                        continue;
+                        if (rider == null || rider.CombatState == null || state.RiderOf(rider) != null)
+                        {
+                            continue;
+                        }
+                        var pair = pairOf(rider);
+                        if (!pair.Mounted || !ReferenceEquals(pair.Rider, rider) || pair.Mount == null || pair.Mount.CombatState == null)
+                        {
+                            continue;
+                        }
+                        Body body;
+                        if (state.Bodies.TryGetValue(rider, out body) && !body.Is(pair))
+                        {
+                            state.Bodies.Remove(rider);
+                            body = null;
+                        }
+                        if (body == null && (rider.IsInCombat || rider.CombatState.EngagedBy.Count != 0))
+                        {
+                            body = new Body(pair, rider.CombatState.EngagedBy);
+                            state.Bodies[rider] = body;
+                        }
+                        state.Riders.Add(new RiderOfTick { Rider = rider, Pair = pair, Body = body });
                     }
-                    var pair = pairOf(rider);
-                    if (!pair.Mounted || !ReferenceEquals(pair.Rider, rider) || pair.Mount == null || pair.Mount.CombatState == null)
+                    catch (Exception error)
                     {
-                        continue;
+                        Report("one mounted rider could not be read at the start of a native engagement tick", error);
                     }
-                    Body body;
-                    if (!state.Bodies.TryGetValue(rider, out body) || !body.Is(pair))
-                    {
-                        body = new Body(pair, rider.CombatState.EngagedBy);
-                        state.Bodies[rider] = body;
-                    }
-                    state.Riders.Add(new RiderOfTick { Rider = rider, Pair = pair, Body = body });
                 }
             }
             finally
             {
                 roster.Clear();
             }
-            if (state.Bodies.Count != state.Riders.Count)
+            if (state.Bodies.Count != 0)
             {
                 foreach (var rider in new List<UnitEntityData>(state.Bodies.Keys))
                 {
-                    if (!state.RidesThisTick(rider)) state.Bodies.Remove(rider);
+                    if (state.RiderOf(rider) == null) state.Bodies.Remove(rider);
                 }
             }
             if (state.Records.Count != 0)
@@ -202,28 +223,26 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
+            var refresh = state.Begin(unit);
             for (var index = 0; index < state.Riders.Count; index++)
             {
                 var entry = state.Riders[index];
-                entry.Unit = unit;
-                entry.Read = false;
-                entry.Remembers = false;
-                entry.AtBody = false;
                 try
                 {
                     var rider = entry.Rider;
                     if (unit == null || ReferenceEquals(unit, rider) || ReferenceEquals(unit, entry.Pair.Mount) || unit.CombatState == null)
                     {
-                        entry.Unit = null;
+                        refresh.Skip[index] = true;
                         continue;
                     }
-                    entry.Remembers = rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider);
+                    var remembers = rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider);
                     // The terms at the body matter only for a unit that could be admitted or is already held.
-                    if (entry.Remembers || entry.Body.Holds(unit))
+                    if (remembers || entry.Body != null && entry.Body.Holds(unit))
                     {
-                        entry.AtBody = entry.Pair.RiderSeated && EngagesAtBody(unit, rider, entry.Pair.Mount);
+                        refresh.AtBody[index] = SeatedNow(entry) && EngagesAtBody(unit, rider, entry.Pair.Mount);
                     }
-                    entry.Read = true;
+                    refresh.Remembers[index] = remembers;
+                    refresh.Read[index] = true;
                 }
                 catch (Exception error)
                 {
@@ -232,9 +251,18 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // Whether the rider is on its saddle now, in the pair it was read in at the tick's start.
+        private bool SeatedNow(RiderOfTick entry)
+        {
+            var pair = pairOf(entry.Rider);
+            return pair.Mounted && ReferenceEquals(pair.Rider, entry.Rider) && pair.RiderSeated &&
+                MountedRangedProvocationPolicy.SamePair(ReferenceEquals(pair.Mount, entry.Pair.Mount), ReferenceEquals(pair.Owner, entry.Pair.Owner),
+                    entry.Pair.Generation, pair.Generation);
+        }
+
         // Postfix of native TickUnit(unit): native has decided whom this unit engages. Native's own answer for each mounted rider is
-        // read (not recomputed) and joined with what was read before the refresh, by native's own rule. A unit that could not be
-        // read holds nobody at the body.
+        // read (not recomputed) and joined with what was read before this same refresh, by native's own rule. A unit that could not
+        // be read, or whose refresh has no reading of its own, holds nobody at the body.
         internal void NativeEngagementRefreshed(UnitCombatEngagementController controller, UnitEntityData unit)
         {
             var state = TickingState(controller);
@@ -242,36 +270,55 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
-            for (var index = 0; index < state.Riders.Count; index++)
+            var refresh = state.End(unit);
+            try
             {
-                var entry = state.Riders[index];
-                if (unit == null || !ReferenceEquals(entry.Unit, unit))
+                for (var index = 0; index < state.Riders.Count; index++)
                 {
-                    continue;
+                    var entry = state.Riders[index];
+                    var known = refresh != null && index < refresh.Count;
+                    if (unit == null || ReferenceEquals(unit, entry.Rider) || ReferenceEquals(unit, entry.Pair.Mount) || known && refresh.Skip[index])
+                    {
+                        continue;
+                    }
+                    var read = known && refresh.Read[index];
+                    var nativeHolds = false;
+                    try
+                    {
+                        nativeHolds = unit.CombatState != null && unit.CombatState.IsEngage(entry.Rider);
+                    }
+                    catch (Exception error)
+                    {
+                        read = false;
+                        Report("one unit's hold on one rider could not be read", error);
+                    }
+                    var atBody = read && refresh.AtBody[index];
+                    var held = entry.Body != null && entry.Body.Holds(unit);
+                    switch (MountedRangedProvocationPolicy.Refresh(held, nativeHolds, read && refresh.Remembers[index], atBody))
+                    {
+                        case MountedBodyHolderChange.Admit:
+                        case MountedBodyHolderChange.Keep:
+                            if (entry.Body == null)
+                            {
+                                // A rider nobody held and that was out of combat: its holders start here, as native's own do.
+                                entry.Body = new Body(entry.Pair, entry.Rider.CombatState.EngagedBy);
+                                state.Bodies[entry.Rider] = entry.Body;
+                            }
+                            entry.Body.Hold(unit, atBody);
+                            break;
+                        case MountedBodyHolderChange.Release:
+                            entry.Body.Release(unit);
+                            break;
+                    }
                 }
-                entry.Unit = null;
-                var read = entry.Read;
-                var nativeHolds = false;
-                try
-                {
-                    nativeHolds = unit.CombatState.IsEngage(entry.Rider);
-                }
-                catch (Exception error)
-                {
-                    read = false;
-                    Report("one unit's hold on one rider could not be read", error);
-                }
-                var atBody = read && entry.AtBody;
-                switch (MountedRangedProvocationPolicy.Refresh(entry.Body.Holds(unit), nativeHolds, read && entry.Remembers, atBody))
-                {
-                    case MountedBodyHolderChange.Admit:
-                    case MountedBodyHolderChange.Keep:
-                        entry.Body.Hold(unit, atBody);
-                        break;
-                    case MountedBodyHolderChange.Release:
-                        entry.Body.Release(unit);
-                        break;
-                }
+            }
+            catch (Exception error)
+            {
+                Report("one unit's hold on the mounted riders could not be refreshed", error);
+            }
+            finally
+            {
+                state.Recycle(refresh);
             }
         }
 
@@ -308,24 +355,36 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Postfix of native UnitCombatState.Clear (leaving combat): native has just ended every engagement of this unit, as holder and
-        // as held. The same ends here. A shot native still has queued for the unit stays recorded: its record ends with native's
-        // queue. Outside a tick (combat ending, an area unloading) a body nobody holds any more is dropped altogether.
+        // as held. The same ends here, and what was read before a refresh that is still running no longer stands for the unit. A shot
+        // native still has queued for the unit stays recorded: its record ends with native's queue.
         internal void NativeEngagementCleared(UnitEntityData unit)
         {
             try
             {
                 var state = Ticking();
-                if (unit == null || state == null || state.Bodies.Count == 0)
+                if (unit == null || state == null || state.Bodies.Count == 0 && state.Refreshes.Count == 0)
                 {
                     return;
                 }
+                for (var running = 0; running < state.Refreshes.Count; running++)
+                {
+                    var refresh = state.Refreshes[running];
+                    for (var index = 0; index < refresh.Count && index < state.Riders.Count; index++)
+                    {
+                        if (ReferenceEquals(refresh.Unit, unit) || ReferenceEquals(state.Riders[index].Rider, unit)) refresh.Read[index] = false;
+                    }
+                }
                 Body own;
-                if (state.Bodies.TryGetValue(unit, out own)) own.ReleaseAll();
+                if (state.Bodies.TryGetValue(unit, out own))
+                {
+                    // Native's Clear empties the dictionary (its history with it). Inside a tick the rider's entry keeps the object.
+                    own.ReleaseAll();
+                    if (state.Depth == 0) state.Bodies.Remove(unit);
+                }
                 foreach (var body in state.Bodies.Values)
                 {
                     body.Release(unit);
                 }
-                if (state.Riders.Count == 0) state.DropEmptyBodies();
             }
             catch (Exception error)
             {
@@ -349,8 +408,9 @@ namespace KingmakerMountedCombat.Integration
                 {
                     return;
                 }
-                var state = states.GetOrCreateValue(controller);
-                state.Records[unit] = new Record(pair, rule.Weapon?.Blueprint?.name, state.Tick);
+                var state = StateOf(controller);
+                state.HeardFrame = frameNumber();
+                state.Records[unit] = new Record(pair, rule.Weapon?.Blueprint?.name, state.Tick, state.Depth > 0);
             }
             catch (Exception error)
             {
@@ -359,10 +419,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Called by the tick site in place of the one EngagedBy read. native is that read's own result and is returned unchanged (the
-        // same object) unless this exact unit is a recorded rider of the same pair and units hold it at the pair's body that native's
-        // collection lacks; then the rider's holders are returned, native's own and the body's, each once, in the order the holders
-        // are kept. Nothing about the holders is decided here: that was decided around the refresh, where native decided its own.
-        // Any failure here returns native's collection.
+        // same object) unless this exact unit is a recorded rider of this tick, in the same pair, whose holders are not native's own
+        // collection in native's own order; then the rider's holders are returned, native's own and the body's, each once, in the
+        // order the holders are kept. Nothing about the holders is decided here: that was decided around the refresh, where native
+        // decided its own. Any failure here returns native's collection.
         internal IEnumerable<UnitEntityData> Candidates(
             UnitCombatEngagementController controller,
             UnitEntityData unit,
@@ -378,8 +438,14 @@ namespace KingmakerMountedCombat.Integration
                 // The tick that is running has its helpers.
                 state.HelperSeen = true;
                 Record record;
-                Body body;
-                if (unit == null || state.Records.Count == 0 || !state.Records.TryGetValue(unit, out record) || !state.Bodies.TryGetValue(unit, out body))
+                if (unit == null || state.Records.Count == 0 || !state.Records.TryGetValue(unit, out record))
+                {
+                    return native;
+                }
+                // Only a rider read at the start of this tick, whose holders this tick's refresh decided.
+                var entry = state.RiderOf(unit);
+                var body = entry == null ? null : entry.Body;
+                if (body == null)
                 {
                     return native;
                 }
@@ -391,13 +457,15 @@ namespace KingmakerMountedCombat.Integration
                 }
                 var added = new List<UnitEntityData>();
                 var candidates = MountedRangedProvocationPolicy.Asked(body.Holders.Keys, body.HeldAtBody, native, unit, pair.Mount, added);
-                if (added.Count == 0)
+                if (added.Count == 0 && MountedRangedProvocationPolicy.SameOrder(candidates, native))
                 {
                     return native;
                 }
                 ContributedCandidateCount += added.Count;
-                var trace = traceLines < MaximumTraceLines ? new Trace(unit, pair.Mount, record.Weapon, candidates, added) : null;
-                return Walk(state, native, body, candidates, trace);
+                // A line for a shot units were added to (not for one whose order alone differs), while the session's lines last.
+                var trace = added.Count != 0 && traceLines < MaximumTraceLines ? new Trace(unit, pair.Mount, record.Weapon, candidates, added) : null;
+                // Native takes its enumerator when it is handed the collection: so are these two.
+                return Walk(state, native.GetEnumerator(), body.Holders.GetEnumerator(), candidates, trace);
             }
             catch (Exception error)
             {
@@ -417,21 +485,19 @@ namespace KingmakerMountedCombat.Integration
         // native's own collection and for the holders: both are stepped along with the candidates, through native's last step.
         // Each walk has its own trace, open exactly while it lasts; a walk that ends while native is still asking a unit (its
         // request threw) leaves that unit unanswered.
-        private IEnumerable<UnitEntityData> Walk(State state, IEnumerable<UnitEntityData> native, Body body, List<UnitEntityData> candidates, Trace walked)
+        private IEnumerable<UnitEntityData> Walk(
+            State state,
+            IEnumerator<UnitEntityData> nativeWalk,
+            IEnumerator<KeyValuePair<UnitEntityData, bool>> bodyWalk,
+            List<UnitEntityData> candidates,
+            Trace walked)
         {
-            var trace = walked == null ? null : walked.Fresh();
-            IEnumerator<UnitEntityData> nativeWalk = null;
-            IEnumerator<KeyValuePair<UnitEntityData, bool>> bodyWalk = null;
+            // More walks in progress than the diagnostics follow: this one is asked like any other and has no line.
+            var trace = walked == null || state.Open.Count >= MaximumOpenTraces ? null : walked.Fresh();
             var completed = false;
             try
             {
-                nativeWalk = native.GetEnumerator();
-                bodyWalk = body.Holders.GetEnumerator();
-                if (trace != null)
-                {
-                    if (state.Open.Count >= MaximumOpenTraces) state.Open.RemoveAt(0);
-                    state.Open.Add(trace);
-                }
+                if (trace != null) state.Open.Add(trace);
                 for (var index = 0; index < candidates.Count; index++)
                 {
                     nativeWalk.MoveNext();
@@ -447,8 +513,6 @@ namespace KingmakerMountedCombat.Integration
             }
             finally
             {
-                if (nativeWalk != null) nativeWalk.Dispose();
-                if (bodyWalk != null) bodyWalk.Dispose();
                 if (trace != null)
                 {
                     if (!completed) trace.Unanswer(trace.Current);
@@ -501,21 +565,25 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Postfix of native Tick (the tick returned): a tick that returned without calling a helper drained its queue without them,
-        // and a record native's queue no longer holds is over, whatever the call sites did or were. The riders read for the tick are
-        // let go, and bodies nobody holds are dropped (the next tick starts them again from native's own holders).
+        // and a record native's queue no longer holds is over, whatever the call sites did or were. What was read for the tick is
+        // let go.
         internal void NativeTickCompleted(UnitCombatEngagementController controller)
         {
             try
             {
                 State state;
-                if (controller != null && states.TryGetValue(controller, out state))
+                if (controller == null || !states.TryGetValue(controller, out state))
                 {
-                    if (state.Depth > 0) state.Depth--;
-                    state.Riders.Clear();
-                    state.DropEmptyBodies();
-                    EndRecordsOfATickWithoutHelpers(state);
-                    EndRecordsNativeNoLongerQueues(controller, state);
+                    return;
                 }
+                if (state.Depth > 1)
+                {
+                    state.Depth--;
+                    return;
+                }
+                state.Unwind();
+                EndRecordsOfATickWithoutHelpers(state);
+                EndRecordsNativeNoLongerQueues(controller, state);
             }
             catch (Exception error)
             {
@@ -526,8 +594,41 @@ namespace KingmakerMountedCombat.Integration
         internal void Reset()
         {
             states = new System.Runtime.CompilerServices.ConditionalWeakTable<UnitCombatEngagementController, State>();
+            heard.Clear();
             ticking = null;
             roster.Clear();
+        }
+
+        private State StateOf(UnitCombatEngagementController controller)
+        {
+            State state;
+            if (!states.TryGetValue(controller, out state))
+            {
+                state = states.GetOrCreateValue(controller);
+                heard.Add(new WeakReference(controller));
+            }
+            return state;
+        }
+
+        // A controller that was replaced stops ticking and receiving rolls. What was kept for one that has not been heard from for
+        // more than a frame ends (two controllers that both keep ticking keep their own).
+        private void LetGoOfControllersNotHeardFrom(UnitCombatEngagementController current, int frame)
+        {
+            for (var index = heard.Count - 1; index >= 0; index--)
+            {
+                var other = heard[index].Target as UnitCombatEngagementController;
+                State state;
+                if (other == null || !states.TryGetValue(other, out state))
+                {
+                    heard.RemoveAt(index);
+                }
+                else if (!ReferenceEquals(other, current) && (frame - state.HeardFrame > 1 || frame < state.HeardFrame))
+                {
+                    state.Forget();
+                    heard.RemoveAt(index);
+                    states.Remove(other);
+                }
+            }
         }
 
         private State Ticking()
@@ -544,8 +645,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // A tick that started and called no helper ran without them (another patch rebuilt it), or threw before its first one; either
-        // way the records made before it started can no longer be vouched for: native may have drained its queue, and the rider may
-        // be queued again for another reason. They end; a shot made since stays.
+        // way the records made before it started, or while it ran, can no longer be vouched for: native may have drained its queue,
+        // and the rider may be queued again for another reason. They end; a shot made since stays.
         private static void EndRecordsOfATickWithoutHelpers(State state)
         {
             if (state.Tick == 0 || state.HelperSeen || state.Records.Count == 0)
@@ -554,7 +655,8 @@ namespace KingmakerMountedCombat.Integration
             }
             foreach (var rider in new List<UnitEntityData>(state.Records.Keys))
             {
-                if (state.Records[rider].MadeAfterTick < state.Tick) state.Records.Remove(rider);
+                var record = state.Records[rider];
+                if (record.MadeAfterTick < state.Tick || record.MadeAfterTick == state.Tick && record.MadeInsideTick) state.Records.Remove(rider);
             }
         }
 
@@ -615,23 +717,36 @@ namespace KingmakerMountedCombat.Integration
         {
             internal readonly Dictionary<UnitEntityData, Record> Records = new Dictionary<UnitEntityData, Record>();
             internal readonly Dictionary<UnitEntityData, Body> Bodies = new Dictionary<UnitEntityData, Body>();
-            // The mounted riders of the tick that is running (read in its prefix, let go in its postfix).
+            // The mounted riders of the tick that is running (read in its prefix, let go when it returns).
             internal readonly List<RiderOfTick> Riders = new List<RiderOfTick>();
+            // The refreshes (native TickUnit calls) that have started and not returned, innermost last.
+            internal readonly List<Refresh> Refreshes = new List<Refresh>();
+            private readonly List<Refresh> spare = new List<Refresh>();
             // The traces of the walks native is in the middle of.
             internal readonly List<Trace> Open = new List<Trace>();
             // The number of ticks this controller has started, and whether the last one called a helper.
             internal long Tick;
             internal bool HelperSeen;
-            // Ticks that started and have not returned (more than one: a tick started inside another's walk).
-            internal int Depth;
+            // Ticks that started and have not returned (more than one: a tick started inside another), the frame the outermost
+            // started in, and the last frame this controller ticked or received a roll.
+            internal int Depth, TickFrame, HeardFrame;
+
+            // What belongs to a tick that is over: its riders, its unfinished refreshes and walks.
+            internal void Unwind()
+            {
+                Depth = 0;
+                Riders.Clear();
+                for (var index = 0; index < Refreshes.Count; index++) Recycle(Refreshes[index], false);
+                Refreshes.Clear();
+                Open.Clear();
+            }
 
             internal void Forget()
             {
+                Unwind();
                 Records.Clear();
                 Bodies.Clear();
-                Riders.Clear();
-                Open.Clear();
-                Depth = 0;
+                spare.Clear();
             }
 
             internal RiderOfTick RiderOf(UnitEntityData rider)
@@ -643,39 +758,99 @@ namespace KingmakerMountedCombat.Integration
                 return null;
             }
 
-            internal bool RidesThisTick(UnitEntityData rider) => RiderOf(rider) != null;
-
-            internal void DropEmptyBodies()
+            internal Refresh Begin(UnitEntityData unit)
             {
-                if (Bodies.Count == 0)
+                Refresh refresh;
+                if (spare.Count != 0)
+                {
+                    refresh = spare[spare.Count - 1];
+                    spare.RemoveAt(spare.Count - 1);
+                }
+                else
+                {
+                    refresh = new Refresh();
+                }
+                refresh.Start(unit, Riders.Count);
+                Refreshes.Add(refresh);
+                return refresh;
+            }
+
+            // The reading of the refresh of this unit that is returning: the innermost one for it. Readings above it belong to
+            // refreshes that never returned; they go with it. None: this refresh has no reading of its own.
+            internal Refresh End(UnitEntityData unit)
+            {
+                for (var index = Refreshes.Count - 1; index >= 0; index--)
+                {
+                    if (!ReferenceEquals(Refreshes[index].Unit, unit))
+                    {
+                        continue;
+                    }
+                    var refresh = Refreshes[index];
+                    for (var above = Refreshes.Count - 1; above > index; above--) Recycle(Refreshes[above], false);
+                    Refreshes.RemoveRange(index, Refreshes.Count - index);
+                    return refresh;
+                }
+                return null;
+            }
+
+            internal void Recycle(Refresh refresh, bool remove = true)
+            {
+                if (refresh == null)
                 {
                     return;
                 }
-                foreach (var rider in new List<UnitEntityData>(Bodies.Keys))
-                {
-                    if (Bodies[rider].Holders.Count == 0) Bodies.Remove(rider);
-                }
+                if (remove) Refreshes.Remove(refresh);
+                refresh.Unit = null;
+                if (spare.Count < 4) spare.Add(refresh);
             }
         }
 
-        // One mounted rider for the running tick, and what was read for the unit native is refreshing.
+        // One mounted rider for the running tick.
         private sealed class RiderOfTick
         {
             internal UnitEntityData Rider;
             internal MountedProvocationPair Pair;
             internal Body Body;
+        }
+
+        // What was read, for each rider of the tick, before one refresh of one unit.
+        private sealed class Refresh
+        {
             internal UnitEntityData Unit;
-            internal bool Read, Remembers, AtBody;
+            internal int Count;
+            internal bool[] Skip = new bool[2], Read = new bool[2], Remembers = new bool[2], AtBody = new bool[2];
+
+            internal void Start(UnitEntityData unit, int riders)
+            {
+                Unit = unit;
+                Count = riders;
+                if (Skip.Length < riders)
+                {
+                    Skip = new bool[riders];
+                    Read = new bool[riders];
+                    Remembers = new bool[riders];
+                    AtBody = new bool[riders];
+                }
+                for (var index = 0; index < riders; index++)
+                {
+                    Skip[index] = false;
+                    Read[index] = false;
+                    Remembers[index] = false;
+                    AtBody[index] = false;
+                }
+            }
         }
 
         // The units that hold one rider of one pair. Kept as native keeps its own (a dictionary, added to on engaging and removed
-        // from on disengaging), so its walking order is native's for the same history. The value: the unit engages the rider at the
-        // pair's body as of its last refresh (a holder without it is native's own, and native's own collection speaks for it).
+        // from on disengaging, emptied by Clear), so its walking order is native's for the same history; it is the collection a walk
+        // watches, so only a unit starting or ceasing to hold changes it. Which holders engage the rider at the pair's body as of
+        // their last refresh is kept beside it (a holder without it is native's own, and native's own collection speaks for it).
         private sealed class Body
         {
             private readonly UnitEntityData mount;
             private readonly object owner;
             private readonly long generation;
+            private readonly HashSet<UnitEntityData> atBody = new HashSet<UnitEntityData>();
             internal readonly Dictionary<UnitEntityData, bool> Holders = new Dictionary<UnitEntityData, bool>();
 
             internal Body(MountedProvocationPair pair, IEnumerable<UnitEntityData> nativeHolders)
@@ -696,27 +871,29 @@ namespace KingmakerMountedCombat.Integration
 
             internal bool Holds(UnitEntityData unit) => unit != null && Holders.ContainsKey(unit);
 
-            internal bool HeldAtBody(UnitEntityData unit)
-            {
-                bool atBody;
-                return unit != null && Holders.TryGetValue(unit, out atBody) && atBody;
-            }
+            internal bool HeldAtBody(UnitEntityData unit) => unit != null && Holders.ContainsKey(unit) && atBody.Contains(unit);
 
-            internal void Hold(UnitEntityData unit, bool atBody)
+            internal void Hold(UnitEntityData unit, bool engagesAtBody)
             {
-                bool was;
-                if (!Holders.TryGetValue(unit, out was)) Holders.Add(unit, atBody);
-                else if (was != atBody) Holders[unit] = atBody;
+                if (!Holders.ContainsKey(unit)) Holders.Add(unit, false);
+                if (engagesAtBody) atBody.Add(unit);
+                else atBody.Remove(unit);
             }
 
             internal void Release(UnitEntityData unit)
             {
-                if (unit != null) Holders.Remove(unit);
+                if (unit == null)
+                {
+                    return;
+                }
+                Holders.Remove(unit);
+                atBody.Remove(unit);
             }
 
             internal void ReleaseAll()
             {
                 if (Holders.Count != 0) Holders.Clear();
+                atBody.Clear();
             }
         }
 
@@ -726,16 +903,18 @@ namespace KingmakerMountedCombat.Integration
             private readonly object owner;
             private readonly long generation;
             internal readonly string Weapon;
-            // The number of ticks the controller had started when native queued the roll.
+            // The number of ticks the controller had started when native queued the roll, and whether one was running.
             internal readonly long MadeAfterTick;
+            internal readonly bool MadeInsideTick;
 
-            internal Record(MountedProvocationPair pair, string weapon, long madeAfterTick)
+            internal Record(MountedProvocationPair pair, string weapon, long madeAfterTick, bool madeInsideTick)
             {
                 mount = pair.Mount;
                 owner = pair.Owner;
                 generation = pair.Generation;
                 Weapon = weapon;
                 MadeAfterTick = madeAfterTick;
+                MadeInsideTick = madeInsideTick;
             }
 
             internal bool Is(MountedProvocationPair pair)
