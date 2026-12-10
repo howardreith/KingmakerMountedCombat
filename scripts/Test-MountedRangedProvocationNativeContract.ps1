@@ -12,6 +12,8 @@ param([string]$Configuration = 'Release')
 #      method that is not exactly the installed one is left untouched and reported, never half-rewritten, and nothing acts unless both bind.
 #   4. The same rewrites applied through the installed Harmony12 to the REAL installed methods in this detached process, read back and
 #      unpatched.
+#   5. Where Call of the Wild is installed (the owner's game runs it): its own engagement patches applied to the real methods, and the
+#      product's rewrites and observers applied beside them.
 # Not covered: any game run. Behavior (who is asked, native's answers, cadence, lifecycle) is in Test-MountedAlpha2AttackPathHarness.ps1.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -524,5 +526,94 @@ $observers = [ordered]@{
 foreach ($entry in $observers.GetEnumerator()) {
     $observed = Invoke-RealObserver $entry.Value[0] $entry.Value[1] $entry.Value[2] ('kmc.contract.ranged-provocation.observer.' + $entry.Value[0].Name)
     Check ($null -eq $observed.Error -and $observed.Owners -eq 1 -and $observed.OwnersAfter -eq 0) ('real patch, ' + $entry.Key + ': the installed Harmony12 accepts the observer''s parameters and builds the patched method; UnpatchAll leaves no patch (' + $(if ($observed.Direct) { 'detour into the live original performed' } else { 'detour into the live original skipped for this method only' }) + ')')
+}
+# ---- 5. composition with the installed Call of the Wild (only where it is installed; the product has no dependency on it) ---------------
+# The owner's game runs Call of the Wild. As installed, its assembly patches native engagement: the UnitCombatState.EngagedBy getter (a
+# prefix that skips the original and returns the keys of a new dictionary without the queried unit's allies), UnitEngagementExtension.
+# IsEngage (a prefix that replaces it), UnitCombatEngagementController.TickUnit (a prefix that has a unit with its "attacks of opportunity
+# against allies" part engage the units it remembers, allies included), UnitCombatState.Engage, ShouldAttackOnDisengage and IsFlanked, and a
+# transpiler of UnitCombatState.AttackOfOpportunity. Here its own patch methods are applied through the installed Harmony12 to the real
+# methods, and the product's rewrites and observers are applied on top: both sites still bind exactly (Call of the Wild patches the getter
+# the tick calls, not the tick), every observer is accepted beside the other mod's patch, and removing the product's patches leaves the
+# other mod's in place. What the two do together at run time is modelled in the attack-path harness (an EngagedBy getter that filters
+# allies and returns a copy; a TickUnit prefix that registers an ally); no game is run here.
+$cotwDll = Join-Path $layout.kingmakerInstallDir 'Mods\CallOfTheWild\CallOfTheWild.dll'
+if (-not (Test-Path -LiteralPath $cotwDll -PathType Leaf)) {
+    Write-Host 'SKIP composition with Call of the Wild: its assembly is not installed here (Mods\CallOfTheWild\CallOfTheWild.dll)'
+} else {
+    $cotwInfoPath = Join-Path (Split-Path -Parent $cotwDll) 'info.json'
+    $cotwVersion = if (Test-Path -LiteralPath $cotwInfoPath) { [string](Get-Content -Raw -LiteralPath $cotwInfoPath | ConvertFrom-Json).Version } else { '<unknown>' }
+    Write-Host ('INFO installed Call of the Wild ' + $cotwVersion + ', assembly sha256 ' + (Get-FileHash -Algorithm SHA256 -LiteralPath $cotwDll).Hash.ToLowerInvariant())
+    $cotw = [Reflection.Assembly]::LoadFrom($cotwDll)
+    $cotwTypes = try { $cotw.GetTypes() } catch [Reflection.ReflectionTypeLoadException] { @($_.Exception.Types | Where-Object { $null -ne $_ }) }
+    # Every patch class the assembly declares by attribute against the three native engagement types, as 'Type.member'.
+    $engagementTypes = @($controller, $state, $extension)
+    $declared = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($type in $cotwTypes) {
+        $target = $null; $member = $null
+        foreach ($attribute in [Reflection.CustomAttributeData]::GetCustomAttributes($type)) {
+            if ($attribute.Constructor.DeclaringType.Name -cne 'HarmonyPatch') { continue }
+            foreach ($argument in $attribute.ConstructorArguments) {
+                if ($argument.Value -is [Type]) { $target = $argument.Value } elseif ($argument.Value -is [string]) { $member = $argument.Value }
+            }
+        }
+        if ($null -ne $target -and $engagementTypes -contains $target) { $declared.Add($target.Name + '.' + $member) }
+    }
+    $declaredText = (@($declared | Sort-Object) -join ', ')
+    Check ($declaredText -ceq 'UnitCombatEngagementController.TickUnit, UnitCombatState.AttackOfOpportunity, UnitCombatState.Engage, UnitCombatState.EngagedBy, UnitCombatState.IsFlanked, UnitCombatState.ShouldAttackOnDisengage, UnitEngagementExtension.IsEngage') ('installed Call of the Wild ' + $cotwVersion + ' declares these patches of native engagement and no others: ' + $declaredText + ' (it patches neither the engagement tick 0600934C, nor the ranged roll handler 06009352, nor UnitCombatState.Clear 060093A4)')
+    function CotwPatch([string]$Name, [string]$Method) { $cotw.GetType('CallOfTheWild.AooMechanics.' + $Name, $true).GetMethod($Method, $any) }
+    $getterPrefix = CotwPatch 'Patch_UnitCombatState_EngagedBy' 'Prefix'
+    Check ($null -ne $getterPrefix -and $getterPrefix.ReturnType -eq [bool] -and
+        @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '__result' -and $_.ParameterType.IsByRef -and $_.ParameterType.GetElementType() -eq $engagedByGet.ReturnType }).Count -eq 1 -and
+        @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '___m_EngagedBy' }).Count -eq 1) 'Call of the Wild''s EngagedBy patch is a prefix that can skip the original and writes the getter''s result (by reference) from the private m_EngagedBy dictionary: native''s loop, and the product''s helper that makes native''s read, receive that result and not the live collection'
+    $foreign = @(
+        @{ Name = 'the EngagedBy getter prefix'; Target = $engagedByGet; Prefix = $getterPrefix; Transpiler = $null },
+        @{ Name = 'the IsEngage prefix'; Target = $isEngage; Prefix = (CotwPatch 'Patch_UnitEngagementExtension__IsEngage__Patch' 'Prefix'); Transpiler = $null },
+        @{ Name = 'the TickUnit prefix'; Target = $tickUnit; Prefix = (CotwPatch 'Patch_UnitCombatEngagementControllern__TickUnit' 'Prefix'); Transpiler = $null },
+        @{ Name = 'the Engage prefix'; Target = $state.GetMethod('Engage', $any); Prefix = (CotwPatch 'Patch_UnitCombatState__Engage' 'Prefix'); Transpiler = $null },
+        @{ Name = 'the AttackOfOpportunity transpiler'; Target = $opportunity; Prefix = $null; Transpiler = (CotwPatch 'Patch_UnitCombatState_AttackOfOpportunity_Transpiler' 'Transpiler') })
+    $foreignId = 'kmc.contract.ranged-provocation.call-of-the-wild'
+    $foreignHarmony = $hiType.GetMethod('Create').Invoke($null, @($foreignId))
+    function Owners([Reflection.MethodBase]$Target) { $info = $hiType.GetMethod('GetPatchInfo').Invoke($foreignHarmony, @($Target)); if ($null -eq $info) { 0 } else { @($info.Owners).Count } }
+    try {
+        foreach ($entry in $foreign) {
+            $pre = if ($null -eq $entry.Prefix) { $null } else { [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$entry.Prefix)) }
+            $trans = if ($null -eq $entry.Transpiler) { $null } else { [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$entry.Transpiler)) }
+            $failure = $null
+            try { [void]$patchMethod.Invoke($foreignHarmony, @($entry.Target, $pre, $null, $trans)) } catch { $failure = $_.Exception; while ($failure.InnerException) { $failure = $failure.InnerException } }
+            if ($null -ne $failure) {
+                # As above: where this detached process cannot write the jump into the live original, only that jump is skipped.
+                $boundaryId = $foreignId + '.boundary'; $boundary = $hiType.GetMethod('Create').Invoke($null, @($boundaryId))
+                [KmcProvocationDetourBoundary]::Target = $entry.Target; [KmcProvocationDetourBoundary]::Skipped = 0
+                $detour = $harmonyLib.GetType('HarmonyLib.PatchTools', $true).GetMethod('DetourMethod', [Reflection.BindingFlags]'Static,Public,NonPublic')
+                [void]$patchMethod.Invoke($boundary, @($detour, [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationDetourBoundary].GetMethod('SkipDetour'))), $null, $null))
+                $failure = $null
+                try { [void]$patchMethod.Invoke($foreignHarmony, @($entry.Target, $pre, $null, $trans)) } catch { $failure = $_.Exception; while ($failure.InnerException) { $failure = $failure.InnerException } }
+                finally { [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($boundary, @($boundaryId)); [KmcProvocationDetourBoundary]::Target = $null }
+            }
+            Check ($null -eq $failure -and (Owners $entry.Target) -eq 1) ('Call of the Wild''s own patch method, ' + $entry.Name + ', is applied through the installed Harmony12 to the real ' + $entry.Target.DeclaringType.Name + '.' + $entry.Target.Name)
+        }
+        $patchedRequest = @($getCurrent.Invoke($null, @($opportunity, [int]::MaxValue, $null)))
+        Check (@($patchedRequest | Where-Object { $_.operand -is [Reflection.MethodBase] -and $_.operand.Name -ceq 'canMakeAoo' }).Count -eq 1 -and
+            @($patchedRequest | Where-Object { $_.operand -is [Reflection.MethodBase] -and $_.operand -eq $threatHand }).Count -eq 0) 'with it applied, native AttackOfOpportunity 060093A1 is the method Call of the Wild rewrote (its canMakeAoo in place of GetThreatHand): the product observes that method by a postfix and reads nothing of its body'
+        $withTick = Invoke-RealTranspile $tick $tickTranspiler 'kmc.contract.ranged-provocation.cotw.tick'; $withTickStatus = Status 'TickSitesStatus'
+        Check ($null -eq $withTick.Error -and (Test-Sites $withTick @(@{ Replaced = $engagedByGet; Helper = $candidatesHelper; Load = $ops::Ldarg_0 }, @{ Replaced = $queueClearMethod; Helper = $clearedHelper; Load = $ops::Ldarg_0 })) -and $withTickStatus -ceq 'bound') 'beside Call of the Wild''s patches, the engagement tick 0600934C is still the installed method and both of its sites bind exactly (Call of the Wild patches the getter the tick calls, not the tick)'
+        $withRoll = Invoke-RealTranspile $handler $rollTranspiler 'kmc.contract.ranged-provocation.cotw.roll'; $withRollStatus = Status 'RollSiteStatus'
+        Check ($null -eq $withRoll.Error -and (Test-Sites $withRoll @(@{ Replaced = $provoke; Helper = $rollHelper; Load = $ops::Ldarg_1 })) -and $withRollStatus -ceq 'bound' -and (Bound)) 'beside Call of the Wild''s patches, the ranged roll handler 06009352 binds exactly, and the seam is Bound'
+        $beside = [ordered]@{
+            'TickUnit''s prefix and postfix beside Call of the Wild''s TickUnit prefix' = @($tickUnit, $refreshingPrefix, $refreshedPostfix, 2, 1)
+            'AttackOfOpportunity''s postfix on the method Call of the Wild rewrote' = @($opportunity, $null, $requestPostfix, 2, 1)
+            'UnitCombatState.Clear''s postfix (not patched by Call of the Wild)' = @($clearState, $null, $clearedPostfix, 1, 0)
+            'the tick''s prefix and postfix (not patched by Call of the Wild)' = @($tick, $tickPrefix, $tickPostfix, 1, 0)
+        }
+        foreach ($entry in $beside.GetEnumerator()) {
+            $observed = Invoke-RealObserver $entry.Value[0] $entry.Value[1] $entry.Value[2] ('kmc.contract.ranged-provocation.cotw.observer.' + $entry.Value[0].Name)
+            Check ($null -eq $observed.Error -and $observed.Owners -eq $entry.Value[3] -and $observed.OwnersAfter -eq $entry.Value[4]) ('real patch, ' + $entry.Key + ': accepted by the installed Harmony12 (' + $observed.Owners + ' patch owner(s) on the method while applied); removing the product''s patch leaves ' + $observed.OwnersAfter)
+        }
+    }
+    finally {
+        [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($foreignHarmony, @($foreignId))
+    }
+    Check (@($foreign | Where-Object { (Owners $_.Target) -ne 0 }).Count -eq 0) 'every Call of the Wild patch applied for this check was removed again'
 }
 Write-Host ('Mounted ranged provocation native contract PASS=' + $script:passed + ' FAIL=0')

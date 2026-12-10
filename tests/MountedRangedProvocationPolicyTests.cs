@@ -20,6 +20,9 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("ranged provocation: a holder native's collection lacks is asked only while it holds the rider at the body", OnlyBodyHoldersAreAdded);
             runner.Run("ranged provocation: every unit of native's own collection is always asked, and the pair's own actors are never added", NativeUnitsAlwaysAskedPairNeverAdded);
             runner.Run("ranged provocation: nothing held adds nothing", NothingHeldAddsNothing);
+            runner.Run("ranged provocation: a holder is admitted as an enemy by native's collection or by remembering the rider as an enemy while it holds it, never by native's registration alone", AdmittedAsAnEnemyByNativesEvidence);
+            runner.Run("ranged provocation: the body's terms are read only for a unit that remembers the rider as an enemy or was admitted as one", BodyTermsNeedAnEnemy);
+            runner.Run("ranged provocation: a unit the game's own collections leave out is never added", LeftOutByTheGamesCollections);
         }
 
         private sealed class Unit
@@ -85,6 +88,34 @@ namespace KingmakerMountedCombat.Tests
                 "A holder that forgot the rider and still engages at the body was released (native keeps a holder while it engages).");
             TestRunner.Equal(MountedBodyHolderChange.Keep, MountedRangedProvocationPolicy.Refresh(true, true, false, false), "A holder native still holds was released.");
             TestRunner.Equal(MountedBodyHolderChange.Release, MountedRangedProvocationPolicy.Refresh(true, false, true, false), "A holder that engages by neither reading was kept.");
+        }
+
+        private static void AdmittedAsAnEnemyByNativesEvidence()
+        {
+            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(false, true, false, false, false), "A unit of native's own collection was not admitted as an enemy.");
+            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, true, true, false), "A unit that remembers the rider as an enemy and that native holds was not admitted.");
+            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, true, false, true), "A unit that remembers the rider as an enemy and engages at the body was not admitted.");
+            TestRunner.True(MountedRangedProvocationPolicy.AdmittedAsEnemy(true, false, false, false, false), "An admitted holder lost its admission by forgetting the rider (native keeps a holder while it engages).");
+            TestRunner.True(!MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, false, true, true),
+                "A unit native merely registers (another mod's ally, absent from native's collection, not remembering the rider as an enemy) was admitted as an enemy.");
+            TestRunner.True(!MountedRangedProvocationPolicy.AdmittedAsEnemy(false, false, true, false, false), "A remembered enemy that holds the rider by neither reading was admitted.");
+        }
+
+        private static void BodyTermsNeedAnEnemy()
+        {
+            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(true, false), "A unit that remembers the conscious rider as an enemy was not read at the body.");
+            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(false, true), "An admitted holder that forgot the rider was not read at the body.");
+            TestRunner.True(!MountedRangedProvocationPolicy.ReadsBodyTerms(false, false), "A unit with no evidence of being an enemy was read at the body.");
+        }
+
+        private static void LeftOutByTheGamesCollections()
+        {
+            TestRunner.True(MountedRangedProvocationPolicy.LeftOutByNative(true, false, false),
+                "A unit native registers for the rider and that the rider's collection lacks was not treated as left out.");
+            TestRunner.True(MountedRangedProvocationPolicy.LeftOutByNative(false, true, false),
+                "A unit native registers for the mount and that the mount's collection lacks was not treated as left out.");
+            TestRunner.True(!MountedRangedProvocationPolicy.LeftOutByNative(false, true, true), "An enemy at the body's edge that the mount's collection has was treated as left out.");
+            TestRunner.True(!MountedRangedProvocationPolicy.LeftOutByNative(false, false, false), "A unit native registers for neither actor was treated as left out.");
         }
 
         private static void AskedInHoldingOrder()

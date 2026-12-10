@@ -72,9 +72,37 @@ namespace KingmakerMountedCombat.Domain
             return nativeHolds || remembersConsciousRiderAsEnemy && engagesAtBody ? MountedBodyHolderChange.Admit : MountedBodyHolderChange.None;
         }
 
+        // Whether a holder has been admitted as an enemy, by native's own evidence: it was in the rider's collection as the game gives
+        // it (native's getter, with whatever another mod makes of it), or it remembered the conscious rider as an enemy in a refresh
+        // in which it held the rider, natively or at the body. Native registering a unit as engaging the rider is not that evidence
+        // by itself: another mod can register units native's collection then leaves out (Call of the Wild registers allies and
+        // filters them out of EngagedBy).
+        public static bool AdmittedAsEnemy(bool admittedBefore, bool inNativeCollection, bool remembersConsciousRiderAsEnemy, bool nativeHolds, bool engagesAtBody)
+        {
+            return admittedBefore || inNativeCollection || remembersConsciousRiderAsEnemy && (nativeHolds || engagesAtBody);
+        }
+
+        // The terms at the pair's body are read, in one refresh, for a unit that could be admitted there (it remembers the conscious
+        // rider as an enemy) or that holds the rider and was admitted as an enemy. A holder without that evidence holds the rider
+        // only as long as native registers it, and never at the body.
+        public static bool ReadsBodyTerms(bool remembersConsciousRiderAsEnemy, bool heldAndAdmittedAsEnemy)
+        {
+            return remembersConsciousRiderAsEnemy || heldAndAdmittedAsEnemy;
+        }
+
+        // For a holder the rider's collection (as the game gives it) does not have: whether the game's own collections leave it
+        // out. A unit native registers as engaging the rider and that is absent from the rider's collection was left out by
+        // whatever produced that collection; so was a unit native registers as engaging the mount and that is absent from the
+        // mount's collection. Such a unit is never added: the body adds what mounting made invisible, not what the game excludes.
+        public static bool LeftOutByNative(bool nativeRegistersForRider, bool nativeRegistersForMount, bool inMountCollection)
+        {
+            return nativeRegistersForRider || nativeRegistersForMount && !inMountCollection;
+        }
+
         // The units native is given for a provoking rider: the holders in the order they are kept (the order native's own dictionary
         // would walk the same history of engaging and disengaging at the pair's body), each included when native's own collection
-        // has it or when it holds the rider at the pair's body; then any unit of native's collection the holders lack, in native's
+        // has it or when heldAtBody says so (the bridge's answer: it holds the rider at the pair's body and the game's own
+        // collections do not leave it out, LeftOutByNative); then any unit of native's collection the holders lack, in native's
         // order. Every unit of native's collection is returned, each unit once, and the pair's own actors are never added. added
         // receives the units native's collection lacks.
         public static List<T> Asked<T>(

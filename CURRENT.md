@@ -17,9 +17,10 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
   the installed one is left untouched with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,178/62 (the 62 are the mounted cases in the band);
-  repaired 1,271/0; mutation (sites unbound on this branch) the same 62. Component tests 1,611/0. New native contract 74/0,
-  including the rewrites and observers applied through the installed Harmony12 to the real methods. Gate and review state: the
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,181/65 (the 65 are the mounted cases in the band);
+  repaired 1,278/0; mutation (sites unbound on this branch) the same 65. Component tests 1,614/0. New native contract 89/0,
+  including the rewrites and observers applied through the installed Harmony12 to the real methods, alone and beside the
+  installed Call of the Wild's own engagement patches. Gate and review state: the
   handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
   refresh, with a ranged natural weapon kept for parity and accepted in round 4; round 4: thirteen, all corrected; round 5:
   thirteen, two of them named as needed before the owner playtest, corrected, with three narrow limits recorded; round 6, judged
@@ -29,13 +30,21 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   item resolved and nothing further found in the code, four playtest instructions corrected; round 10: code unchanged, the
   owner playtest rewritten around rules for every graded shot; round 11: code unchanged, the playtest fought by the archer and
   the Horse alone and graded on the first volley; round 12: code unchanged, the negative controls' own conditions stated; round 13: ACCEPT; round 14, on the commit the package is built from: ACCEPT).
-- **Candidate.** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
+- **Owner-side review of `03f63bf7` (2026-12-10): request changes, corrected.** Four findings, each reproduced on the unchanged
+  code first (harness 1,272/8): F1 a change to the mod's own holders could throw into native's tick and let an enemy with two
+  reactions answer one arrow twice (the walk no longer enumerates the holders; only native's own collection can fail native's
+  walk); F2 an ally that Call of the Wild registers and filters out of `EngagedBy` could be added back (a holder is held at the
+  body only when admitted as an enemy, and a unit the game's own collections leave out is never added; verified against the
+  installed 1.14.4c-2.1 assembly); F3 clearing and rebuilding the holders lost a place native had freed (they follow native by
+  difference now); F4 the trace was unconditional (it is a property of the build: on in a diagnostic candidate, off in a
+  release, and a release-named package is refused while it is on). Budget `mounted-ranged-aoo-owner-review-20261210`.
+- **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
   `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
   `bf353306...`. Version unchanged; nothing installed.
 - **Native: NOT RUN.** No KMC combat fixture on this machine; the startup smoke was qualified with `-WhatIf` only and not
   started (another lab was publishing; the installed game is the owner's). Owner playtest steps are in the handoff.
-- **Next:** the owner's playtest of the package, then the owner's decision. Draft PR #84; not merged, released, tagged or
-  installed.
+- **Next:** the independent review of the correction, then a new frozen candidate, then the owner's playtest and decision.
+  Draft PR #84; not merged, released, tagged or installed.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #82 (below) and ordered: "This is accepted. Please merge this and cut a new release and

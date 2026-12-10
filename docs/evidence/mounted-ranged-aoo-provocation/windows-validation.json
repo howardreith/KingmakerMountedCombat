@@ -588,6 +588,59 @@
       "note": "dry run only; the live startup smoke was not started and the game has not loaded this candidate",
       "log": "smoke-dryrun.log",
       "logSha256": "12ec2023e2de8fdf99cd0f8d08594f5c603616c72761a55fbb10c1af193f3d94"
+    },
+    {
+      "name": "owner review, reproduction: attack-path harness with the new F1-F3 cases against the unchanged product source",
+      "source": "03f63bf7b87c027e260ee1ecec8e1e6601eab4ec product source, working-tree test template",
+      "passes": 1272,
+      "failures": 8,
+      "note": "the F1 case and its two unexpected tick failures, three of the four F2 cases, the F3 case, and one existing case whose native queue failure had been tolerated silently",
+      "seconds": 261,
+      "log": "owner-review-reproduction-before-fix-03f63bf7.log",
+      "logSha256": "abd3104589052da99fc1d9ebb5990ce0e3af8c3df24303b6ab551034fe9cfcc3"
+    },
+    {
+      "name": "owner review, after the correction: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1278,
+      "failures": 0,
+      "newBehaviorChecks": 116,
+      "bridgeContractChecks": 32,
+      "linesPrintedPass": 1293,
+      "seconds": 320,
+      "log": "r15-harness-bound.log",
+      "logSha256": "20e422c78a97c666ae96f574db9d4c4c6a813c4c1e34321a0ac2e8a8990c4225"
+    },
+    {
+      "name": "owner review, after the correction: attack-path harness, every native call site and observer unbound (mutation)",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1181,
+      "failures": 65,
+      "newBehaviorChecksPassed": 51,
+      "newBehaviorChecksFailed": 65,
+      "seconds": 203,
+      "log": "r15-mutation-unbound-worktree.log",
+      "logSha256": "7274befa219815a828c195d658ccfa69532c574995590c6850e0dea6950adb40"
+    },
+    {
+      "name": "owner review, after the correction: attack-path harness, every native call site and observer unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1181,
+      "failures": 65,
+      "existingChecks": "1130/0",
+      "note": "the same 65 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 245,
+      "log": "r15-baseline-main-c7073746.log",
+      "logSha256": "1f23354ec23690a6d1ec2f00a8719466aeba75299eddf1d622ffb31e7a620f8e"
+    },
+    {
+      "name": "owner review, after the correction: component tests, Test-MountedRangedProvocationNativeContract.ps1 and Test-QualificationPackaging.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1614/0",
+      "rangedProvocationNativeContract": "89/0",
+      "installedCallOfTheWild": "1.14.4c-2.1, CallOfTheWild.dll sha256 4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915 (15 of the 89 checks; skipped where it is not installed)",
+      "qualificationPackaging": "27/0",
+      "note": "console output only; the Fast gate on the commit repeats the first two"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."
