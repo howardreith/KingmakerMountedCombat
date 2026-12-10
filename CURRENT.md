@@ -25,7 +25,8 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   thirteen, two of them named as needed before the owner playtest, corrected, with three narrow limits recorded; round 6, judged
   on the playtest decision: an ordering defect for a pair that mounts mid-fight and the playtest steps, both corrected; round 7:
   one more ordering history corrected, one declined with a matched case and the order rule recorded, playtest steps corrected;
-  round 8: the order rule accepted, one same-tick ordering case and three playtest instructions corrected).
+  round 8: the order rule accepted, one same-tick ordering case and three playtest instructions corrected; round 9: every code
+  item resolved and nothing further found in the code, four playtest instructions corrected).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 

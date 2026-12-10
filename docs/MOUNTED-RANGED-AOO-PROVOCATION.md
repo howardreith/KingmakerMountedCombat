@@ -192,7 +192,10 @@ the same frame or later, is not. The product has no player diagnostics switch
 - **Cost.** `TickUnit`'s two observers run for every unit native refreshes, every tick. The mounted riders and their pairs are read
   once per tick, at its start; with nobody mounted each observer finds an empty list and returns, allocating nothing. With a
   mounted pair, each unit costs one scan of its remembered enemies and, when it remembers or holds the rider, one evaluation of
-  the engagement terms.
+  the engagement terms. In addition, for each mounted rider whose holders are all native's own (none held at the body only), the
+  holders are read from native's collection again before each refreshed unit: the private dictionary is cleared and native's
+  holders are walked and added once more (and the few at-the-body marks checked against them), with no reach or sight query.
+  That stops for a rider as soon as an enemy is held at the body only.
 - Native's queue is a set drained once per tick, so several arrows resolved in one tick are one provocation, on foot and mounted
   alike.
 
@@ -300,8 +303,10 @@ compile references.
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `3ac12343` (round 8's candidate) | `TIER FAST PASS=4 FAIL=0` in 3.96 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,270/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
 | After the round 8 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,611/0; native contract 74/0; harness bound 1,271/0; unbound 1,178/62 on the branch and on main `c7073746` (the same lines) |
 
-The Fast gate on the head that carries the round 8 corrections, and the review of that head, are recorded in the commit that follows
-it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `750e76c5` (round 9's candidate; the head whose code the later, documentation-only commits keep) | `TIER FAST PASS=4 FAIL=0` in 5.92 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
+
+The commits after `750e76c5` change this handoff and the records only. The Fast gate on such a head is recorded in the commit
+that follows it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
 Fast gate repeats both and has a hashed log.
 
 ## Independent review
@@ -508,6 +513,19 @@ retained order as in 0.2.18.
 | N5 (hardening). A sequence kept from one shot could be walked during the next shot of the same rider | **Fixed.** A later walk requires the very record it was handed over for, the same holders, and the same live pair |
 | N6 (hardening). The "left as found" comparison could not tell `HashSet<A>.Clear` from `HashSet<B>.Clear` | **Fixed.** The closed declaring type is part of the comparison |
 
+### Round 9 (`750e76c5`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 12.66 min): CHANGES REQUIRED (handoff only)
+
+All six round-8 items were confirmed resolved, and the review found nothing further in the code. Its verdict rests on four
+points in the owner playtest instructions, which the brief had asked it to read whole.
+
+| Finding | Disposition |
+| --- | --- |
+| P1 (before the playtest, handoff). Step 10 expected two combat-log attacks whenever two requests are accepted; if the first attack drops Royon the second is not rolled | **Fixed.** Two attacks are expected only when Royon and both enemies are still standing; the line still shows both requests and their order |
+| P2 (before the playtest, handoff). The on-foot control could show no reaction because the enemy was still moving, and step 1 treated that as the result to match | **Fixed.** Step 1 requires a settled enemy and, for the positive cases, a control in which the enemy did react; step 9 the same in real time; reactions restored after any repositioning |
+| P3 (before the playtest, handoff). In step 10 the enemy that arrives first may not be the first to hold Royon (it must also see him) | **Fixed.** The first enemy is established alone and in plain sight before the second comes, and is the one shot at, so the rider command's `targetId` identifies it in the line |
+| P4 (before the playtest, handoff). The Horse row accepted any `MountPrimaryNatural` terminal line, which is also printed for a Horse command that never struck | **Fixed.** The evidence is the Horse's attack roll in the combat log; the mod's line alone is stated not to be |
+| P5 (hardening, documentation). The cost paragraph omitted the per-unit re-reading of native's holders | **Fixed.** Recorded under "Cost" |
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -529,8 +547,13 @@ mod folder to put back afterwards. Use a save you can throw away.
 Setup: one enemy with a melee weapon that has not acted on its reaction this round and is not surprised or waiting on initiative;
 Royon with the longbow and **without** Point-Blank Master for the positive cases; turn-based mode first.
 
-1. **Unmounted control.** Dismount. Let the enemy walk up to Royon. Shoot it. Note in the game's combat log whether the enemy makes
-   an attack of opportunity before the arrow resolves, and how many for a full attack. This is the result to match.
+1. **Unmounted control.** Dismount. Let the enemy walk up to Royon and stand still (in real time: wait a moment after it has
+   stopped; an enemy still moving on the instant of the shot is asked and refuses, which is native's rule). Shoot it. Note in the
+   game's combat log whether the enemy makes an attack of opportunity before the arrow resolves, and how many for a full attack.
+   This is the result to match. For the positive cases you need a control in which the enemy **did** react: if it made no attack
+   of opportunity on foot, find out why (still moving, reaction already spent, surprised) and repeat until it does, before
+   grading any mounted shot against it. Whenever you reposition anyone between shots, end the round first so the enemy's reaction
+   is back.
 2. **Mounted, same enemy, fresh reaction.** Mount, end the round so the enemy's reaction is back, leave the enemy next to the Horse
    (do not move away). Shoot it with one click.
 3. Expected: the same number of attacks of opportunity as step 1, each against **Royon** (the combat log names the target), at the
@@ -552,14 +575,20 @@ Royon with the longbow and **without** Point-Blank Master for the positive cases
    opportunity in either.
 8. **Controls.** A mounted sword attack and a Horse attack on its own (Royon's Standard spent) next to the enemy: no attack of
    opportunity from the attack itself.
-9. **Real time.** Repeat steps 1, 2, 3 and 6 with the game unpaused. The same condition holds: the mounted positive counts only
-   with a `mountBodyThreateners=[<enemy>:accepted]` line for the shot.
-10. **Several enemies.** In a fresh encounter, with two melee enemies that each have a fresh reaction, let them reach the Horse's
-    edge one clearly after the other (neither pressed against it), wait until both stand still (in real time: a moment after the
-    second has stopped), and shoot once, in turn-based mode and again in real time.
-    Expected in the combat log: one attack of opportunity from each enemy, both against Royon, two in all. Expected in the mod's
-    log: one line with **both** enemies in `mountBodyThreateners`, each `accepted`, the enemy that reached the Horse first listed
-    first. If an enemy reads `refused`, native asked it and one of native's own conditions said no (most often it was still
+9. **Real time.** Repeat steps 1, 2, 3 and 6 with the game unpaused, with the enemy standing still before each shot and a real-time
+   on-foot control in which it reacted (step 1). The same condition holds: the mounted positive counts only with a
+   `mountBodyThreateners=[<enemy>:accepted]` line for the shot.
+10. **Several enemies.** In a fresh encounter, with two melee enemies that each have a fresh reaction: let the first reach the
+    Horse's edge alone, in plain sight of Royon (nothing between them, no invisibility or concealment on Royon), and keep it
+    there; only then let the second reach the Horse's edge (neither pressed against it). Wait until both stand still (in real
+    time: a moment after the second has stopped), and shoot the **first** enemy once, in turn-based mode and again in real time.
+    Expected in the mod's log: one line with **both** enemies in `mountBodyThreateners`, each `accepted`, the first enemy listed
+    first (it is the one named as `targetId` on the `Mounted combat command accepted: action=RiderRanged` line just before). An
+    enemy counts as "first" from when it could both reach the Horse and see Royon, not from when it arrived.
+    Expected in the combat log: an attack of opportunity from each enemy against Royon, two in all, **provided Royon and both
+    enemies are still standing when the second one resolves**. If the first attack drops Royon, the second enemy's attack is not
+    rolled although the mod's line shows it `accepted`; the line still shows both requests and their order, and that trial does
+    not count against the repair. If an enemy reads `refused`, native asked it and one of native's own conditions said no (most often it was still
     moving on that instant, or its reaction was already spent): that is native's answer, not a failure; repeat the shot once both
     are settled and fresh. The line gives the order native *asked* them in; the combat log's order of the attacks themselves can differ (each
     enemy's reaction is its own command and resolves when that command runs), so compare the combat log for who attacked whom and
@@ -580,7 +609,7 @@ Log lines (`output_log.txt` or the UMM log):
 | Threat discovery, the request, the target and native's answer (required for step 3) | `Mounted ranged provocation: rider=…; mount=…; weapon=…; riderFromMount=…m; reactionTarget=rider; riderThreateners=[…]; mountBodyThreateners=[<enemy>:accepted]` |
 | Reaction refused by native (step 5) | the same line with `<enemy>:refused` |
 | Native exemption, nobody in reach, or only an enemy native already asks (steps 6, 7; an enemy pressed against the Horse) | no `Mounted ranged provocation:` line between the RiderRanged lines (in a session that has logged fewer than 200 of them): the repair added nobody. The game's combat log still shows any reaction native made by itself. The absence of a line is not evidence of anything else |
-| The Horse's follow-through | `Mounted combat command terminal: action=MountPrimaryNatural …` after the rider's terminal |
+| The Horse's follow-through | the Horse's own attack roll against the rider's target in the game's combat log (hit or miss), after Royon's routine. In the mod's log the Horse's `Mounted combat command terminal: action=MountPrimaryNatural …` line follows the rider's terminal; that line alone is not the evidence, because it is also printed, with `observed=not-reached`, for a Horse command that ended before its first strike |
 
 Please send the log if step 2 differs from step 1 in either direction; if in step 10 the mod's line lists the two enemies in
 another order than they reached the Horse's edge in, or the combat log shows other attackers, another target or another number
