@@ -86,7 +86,7 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.HorseCompanion = horseCompanion ?? throw new ArgumentNullException(nameof(horseCompanion));
             PatchBridge.Presentation = presentation ?? throw new ArgumentNullException(nameof(presentation));
             PatchBridge.RangedProvocation = new MountedRangedProvocationBridge(PatchBridge.ProvocationPairOf, () => MountedRangedProvocationSeam.Bound,
-                PatchBridge.MountedRiders, MountedRangedProvocationSeam.QueueHolds, logger);
+                PatchBridge.CollectMountedRiders, MountedRangedProvocationSeam.QueueHolds, logger);
             harmony = HarmonyInstance.Create(HarmonyId);
             try
             {
@@ -336,14 +336,14 @@ namespace KingmakerMountedCombat.Integration
                 // saddle point. Three exact call sites are bound (MountedRangedProvocationSeam): the ranged roll handler's one
                 // ProvokeAttackOfOpportunity call, the tick's one EngagedBy read and the tick's one Clear of that queue. Native keeps the
                 // provocation decision, every eligibility check, the reaction spend and the attack. The other registrations only observe
-                // native: the start and the return of its tick, its per-unit engagement refresh (TickUnit), its end of a unit's
+                // native: the start and the return of its tick, the start and the return of its per-unit engagement refresh (TickUnit), its end of a unit's
                 // engagements (UnitCombatState.Clear) and its answer to each request. Unless both methods bind, the helpers do nothing.
                 PatchExact(typeof(UnitCombatEngagementController), "OnEventDidTrigger", MountedRangedProvocationSeam.RangedRollHandlerToken,
                     new[] { typeof(RuleAttackRoll) }, null, null, nameof(PatchMethods.RangedRollProvocationTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,
                     nameof(PatchMethods.EngagementTickPrefix), nameof(PatchMethods.EngagementTickPostfix), nameof(PatchMethods.ProvocationTickTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "TickUnit", MountedRangedProvocationSeam.EngagementRefreshToken,
-                    new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.EngagementRefreshedPostfix));
+                    new[] { typeof(UnitEntityData) }, nameof(PatchMethods.EngagementRefreshingPrefix), nameof(PatchMethods.EngagementRefreshedPostfix));
                 PatchExact(typeof(UnitCombatState), "Clear", MountedRangedProvocationSeam.EngagementClearToken, Type.EmptyTypes,
                     null, nameof(PatchMethods.EngagementClearedPostfix));
                 PatchExact(typeof(UnitCombatState), "AttackOfOpportunity", MountedRangedProvocationSeam.OpportunityAttackToken,
@@ -668,28 +668,24 @@ namespace KingmakerMountedCombat.Integration
                     Generation = owner.MountedPairGeneration, RiderSeated = owner.Runtime?.MovementAgent != null && owner.Runtime.MovementAgent.RiderOnSaddle()
                 };
             }
-            // The riders of the pairs that are mounted now (none: nothing is refreshed for anyone). Called for every unit native
-            // refreshes, so it allocates nothing: one list, refilled and returned.
-            private static readonly List<UnitEntityData> MountedRiderList = new List<UnitEntityData>();
-            internal static IList<UnitEntityData> MountedRiders()
+            // The riders of the pairs that are mounted now, added to the caller's list (read once at the start of each native
+            // engagement tick). The roster is read in place.
+            internal static void CollectMountedRiders(List<UnitEntityData> into)
             {
-                MountedRiderList.Clear();
-                var pairs = Pairs;
-                if (pairs == null)
+                var world = World;
+                if (world == null)
                 {
                     var single = Service;
-                    if (single != null && single.State == RelationshipState.Mounted && single.Rider != null) MountedRiderList.Add(single.Rider);
-                    return MountedRiderList;
+                    if (single != null && single.State == RelationshipState.Mounted && single.Rider != null) into.Add(single.Rider);
+                    return;
                 }
-                for (var index = 0; index < pairs.Length; index++)
+                for (var index = 0; index < world.PairCount; index++)
                 {
-                    var relationship = pairs[index]?.Relationship;
-                    if (relationship != null && relationship.State == RelationshipState.Mounted && relationship.Rider != null) MountedRiderList.Add(relationship.Rider);
+                    var relationship = world.PairAt(index)?.Relationship;
+                    if (relationship != null && relationship.State == RelationshipState.Mounted && relationship.Rider != null) into.Add(relationship.Rider);
                 }
-                return MountedRiderList;
             }
         }
-
         private static class PatchMethods
         {
             internal static bool FeatRowPreviewRebindPrefix(Kingmaker.Assets.UI.LevelUp.CharBuildSelectorItem __instance,
@@ -2444,6 +2440,11 @@ namespace KingmakerMountedCombat.Integration
             internal static void EngagementTickPostfix(UnitCombatEngagementController __instance)
             {
                 PatchBridge.RangedProvocation?.NativeTickCompleted(__instance);
+            }
+
+            internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)
+            {
+                PatchBridge.RangedProvocation?.NativeEngagementRefreshing(__instance, unit);
             }
 
             internal static void EngagementRefreshedPostfix(UnitCombatEngagementController __instance, UnitEntityData unit)

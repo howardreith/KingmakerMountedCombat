@@ -16,7 +16,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("ranged provocation: a record or a body is used only for the mount, pair owner and generation it was made for", BelongsToItsPair);
             runner.Run("ranged provocation: seated means configured, no scene placement held, and still where the synchronizer last wrote the rider", SeatedIsTheSynchronizersReading);
             runner.Run("ranged provocation: a unit is admitted as native admits (remembered conscious enemy that engages) and kept as native keeps (while it engages)", RefreshIsNativesRule);
-            runner.Run("ranged provocation: native is given its own units in its own order, a body holder at the place it came to hold the rider, each once", AskedInHoldingOrder);
+            runner.Run("ranged provocation: native is given the holders in the order they are kept, each once", AskedInHoldingOrder);
             runner.Run("ranged provocation: a holder native's collection lacks is asked only while it holds the rider at the body", OnlyBodyHoldersAreAdded);
             runner.Run("ranged provocation: every unit of native's own collection is always asked, and the pair's own actors are never added", NativeUnitsAlwaysAskedPairNeverAdded);
             runner.Run("ranged provocation: nothing held adds nothing", NothingHeldAddsNothing);
@@ -92,15 +92,15 @@ namespace KingmakerMountedCombat.Tests
             var rider = new Unit("rider"); var mount = new Unit("mount");
             var a = new Unit("a"); var b = new Unit("b"); var c = new Unit("c");
             var added = new List<Unit>();
-            // a and b are native's own, and native enumerates them b, a; c holds at the body. They came to hold the rider a, b, c:
-            // native's two units keep native's own order, and c follows both.
+            // a and b are native's own (native's narrower collection lists them b, a); c holds at the body. The holders are kept
+            // a, b, c: that is the order asked, each unit as itself.
             var asked = MountedRangedProvocationPolicy.Asked(new[] { a, b, c }, unit => ReferenceEquals(unit, c), new[] { b, a }, rider, mount, added);
-            TestRunner.Equal("b,a,c", Ids(asked), "Native's own units were not asked in native's own order with the body's holder after them.");
+            TestRunner.Equal("a,b,c", Ids(asked), "The holders were not asked in the order they are kept.");
             TestRunner.Equal("c", Ids(added), "The unit native's collection lacks was not reported as added.");
-            // c came to hold the rider between native's two units: it is asked between them.
+            // c is kept between native's two units: it is asked between them.
             added.Clear();
             asked = MountedRangedProvocationPolicy.Asked(new[] { a, c, b }, unit => ReferenceEquals(unit, c), new[] { b, a }, rider, mount, added);
-            TestRunner.Equal("b,c,a", Ids(asked), "The body's holder was not asked at the place it came to hold the rider, or native's own order was changed.");
+            TestRunner.Equal("a,c,b", Ids(asked), "The body's holder was not asked at its own place among the holders.");
             // The same unit offered twice is asked once.
             added.Clear();
             asked = MountedRangedProvocationPolicy.Asked(new[] { c, a, c, a }, unit => true, new[] { a }, rider, mount, added);
@@ -127,11 +127,11 @@ namespace KingmakerMountedCombat.Tests
             var rider = new Unit("rider"); var mount = new Unit("mount");
             var known = new Unit("known"); var unknown = new Unit("unknown"); var body = new Unit("body");
             var added = new List<Unit>();
-            // unknown is in native's collection and not among the holders: it is still asked, and native's order (unknown, known) stands.
+            // unknown is in native's collection and not among the holders: it is still asked, after them.
             var asked = MountedRangedProvocationPolicy.Asked(new[] { body, rider, mount, null, known }, unit => true, new[] { unknown, known }, rider, mount, added);
-            TestRunner.Equal("body,unknown,known", Ids(asked), "A unit of native's collection was dropped or reordered, or one of the pair's own actors was added.");
+            TestRunner.Equal("body,known,unknown", Ids(asked), "A unit of native's collection was dropped, or one of the pair's own actors was added.");
             TestRunner.Equal("body", Ids(added), "The pair's own actors or a null were added.");
-            TestRunner.True(asked.Count == 3 && ReferenceEquals(asked[0], body) && ReferenceEquals(asked[1], unknown) && ReferenceEquals(asked[2], known),
+            TestRunner.True(asked.Count == 3 && ReferenceEquals(asked[0], body) && ReferenceEquals(asked[1], known) && ReferenceEquals(asked[2], unknown),
                 "Units that compare equal were not told apart by identity.");
         }
 

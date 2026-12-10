@@ -25,7 +25,9 @@ namespace KingmakerMountedCombat.Integration
     //     BODY: newobj closure; stloc C; ldloc C; ldloca E; call Enumerator.get_Current; stfld closure.unit;
     //     ldloc C; ldfld closure.unit; callvirt get_CombatState; callvirt get_EngagedBy;
     //     ldloc C; ldftn closure.<Tick>b__0; newobj Action<UnitEntityData>; call LinqExtensions.ForEach<UnitEntityData>;
-    //     COND: ldloca E; call Enumerator.MoveNext; brtrue BODY; leave
+    //     COND: ldloca E; call Enumerator.MoveNext; brtrue BODY; leave OUT; [finally] ldloca E; constrained Enumerator;
+    //     callvirt IDisposable.Dispose; endfinally; OUT: ldarg.0; ldfld m_ForceAttackOfOpportunity; callvirt Clear;
+    //     ldarg.0; ldfld m_UnitsProvokeAttackOfOpportunity; callvirt Clear
     //   becomes ...; callvirt get_CombatState; ldarg.0; call candidatesHelper(state, controller); ldloc C; ...   (native's read first)
     //
     //   Tick, after the loop: ldarg.0; ldfld m_UnitsProvokeAttackOfOpportunity; callvirt HashSet<UnitEntityData>.Clear
@@ -156,8 +158,17 @@ namespace KingmakerMountedCombat.Integration
             var getEnumerator = typeof(HashSet<UnitEntityData>).GetMethod("GetEnumerator", Type.EmptyTypes);
             var moveNext = typeof(HashSet<UnitEntityData>.Enumerator).GetMethod("MoveNext", Type.EmptyTypes);
             var action = typeof(Action<UnitEntityData>).GetConstructor(new[] { typeof(object), typeof(IntPtr) });
+            // The game's own ForEach over a sequence (one walk, disposed), by identity.
+            var forEach = typeof(Kingmaker.Utility.LinqExtensions).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .FirstOrDefault(method => method.Name == "ForEach" && method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 &&
+                    method.GetParameters().Length == 2 && method.GetParameters()[0].ParameterType.IsGenericType &&
+                    method.GetParameters()[0].ParameterType.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.MakeGenericMethod(typeof(UnitEntityData));
+            var forced = typeof(UnitCombatEngagementController).GetField("m_ForceAttackOfOpportunity", Any);
+            var forcedClear = forced?.FieldType.GetMethod("Clear", Type.EmptyTypes);
+            var dispose = typeof(IDisposable).GetMethod("Dispose", Type.EmptyTypes);
             if (closureUnit == null || closureAsk == null || closureConstructor == null || queue == null || queue.FieldType != typeof(HashSet<UnitEntityData>) ||
                 engagedBy == null || combatState == null || current == null || clear == null || getEnumerator == null || moveNext == null || action == null ||
+                forEach == null || forEach.GetParameters()[1].ParameterType != typeof(Action<UnitEntityData>) || forced == null || forcedClear == null || dispose == null ||
                 candidatesHelper == null || clearedHelper == null)
             {
                 return "unbound: a native member of the engagement tick or a helper is unresolved";
@@ -173,7 +184,7 @@ namespace KingmakerMountedCombat.Integration
             // The loop body, from the closure that holds the queued unit to native's own ForEach over that unit's EngagedBy: the same
             // closure local throughout, filled from the queue's enumerator, and native's own delegate asking each unit.
             var site = reads[0];
-            if (site < 14 || site + 8 >= code.Count)
+            if (site < 14 || site + 19 >= code.Count)
             {
                 return "unbound: the provocation loop is not the installed one (too short)";
             }
@@ -190,7 +201,7 @@ namespace KingmakerMountedCombat.Integration
                 SameLocal(code[site - 8], code[site + 1]) &&
                 code[site + 2].opcode == OpCodes.Ldftn && Equals(code[site + 2].operand, closureAsk) &&
                 code[site + 3].opcode == OpCodes.Newobj && Equals(code[site + 3].operand, action) &&
-                IsUnitForEach(code[site + 4]);
+                code[site + 4].opcode == OpCodes.Call && Equals(code[site + 4].operand, forEach);
             if (!loop)
             {
                 return "unbound: the provocation loop is not the installed one (closure of the queued unit, its CombatState.EngagedBy, native's delegate and ForEach)";
@@ -210,31 +221,44 @@ namespace KingmakerMountedCombat.Integration
                 enumerator == null || !enumerator.Equals(AddressedLocal(code[site - 6])) || !enumerator.Equals(AddressedLocal(code[site + 5])) ||
                 !Branches(code[site - 10], OpCodes.Br, OpCodes.Br_S, code[site + 5]) ||
                 !Branches(code[site + 7], OpCodes.Brtrue, OpCodes.Brtrue_S, code[site - 9]) ||
-                code[site + 8].opcode != OpCodes.Leave && code[site + 8].opcode != OpCodes.Leave_S)
+                !Branches(code[site + 8], OpCodes.Leave, OpCodes.Leave_S, code[site + 13]))
             {
                 return "unbound: the provocation loop does not enumerate native's provocation queue as the installed method does";
+            }
+            // The loop's one way out: native's finally disposes that enumerator, and the exit lands on native's two clears (the
+            // forced list, then the provocation queue), so every completed loop is followed by the queue's clear.
+            var tail =
+                AddressedLocal(code[site + 9]) != null && enumerator.Equals(AddressedLocal(code[site + 9])) &&
+                code[site + 10].opcode == OpCodes.Constrained && Equals(code[site + 10].operand, typeof(HashSet<UnitEntityData>.Enumerator)) &&
+                code[site + 11].opcode == OpCodes.Callvirt && Equals(code[site + 11].operand, dispose) &&
+                code[site + 12].opcode == OpCodes.Endfinally &&
+                code[site + 13].opcode == OpCodes.Ldarg_0 &&
+                code[site + 14].opcode == OpCodes.Ldfld && Equals(code[site + 14].operand, forced) &&
+                IsCall(code[site + 15], forcedClear) &&
+                code[site + 16].opcode == OpCodes.Ldarg_0 &&
+                code[site + 17].opcode == OpCodes.Ldfld && Equals(code[site + 17].operand, queue) &&
+                clears[0] == site + 18;
+            if (!tail)
+            {
+                return "unbound: the provocation loop's exit is not the installed one (dispose the enumerator, clear the forced list, clear the provocation queue)";
             }
 
             // Nothing else branches into the loop, and it lies in native's one protected region, which begins at its first branch
             // (the two loop labels are the body's and the condition's own).
-            for (var index = site - 14; index <= site + 8; index++)
+            for (var index = site - 14; index <= site + 18; index++)
             {
-                var labels = index == site - 9 || index == site + 5 ? 1 : 0;
-                var begins = index == site - 10;
-                if (code[index].labels.Count != labels || code[index].blocks.Count != (begins ? 1 : 0) ||
-                    begins && code[index].blocks[0].blockType != Harmony12.ILCopying.ExceptionBlockType.BeginExceptionBlock)
+                var labels = index == site - 9 || index == site + 5 || index == site + 13 ? 1 : 0;
+                var marker = index == site - 10 ? Harmony12.ILCopying.ExceptionBlockType.BeginExceptionBlock :
+                    index == site + 9 ? Harmony12.ILCopying.ExceptionBlockType.BeginFinallyBlock :
+                    index == site + 12 ? Harmony12.ILCopying.ExceptionBlockType.EndExceptionBlock : (Harmony12.ILCopying.ExceptionBlockType?)null;
+                if (code[index].labels.Count != labels || code[index].blocks.Count != (marker.HasValue ? 1 : 0) ||
+                    marker.HasValue && code[index].blocks[0].blockType != marker.Value)
                 {
                     return "unbound: the provocation loop carries a label or an exception boundary the installed method does not";
                 }
             }
-            // Native's clear of that same queue, after the loop.
+            // Native's clear of that same queue, verified above as the end of the loop's exit.
             var cleared = clears[0];
-            if (cleared <= site + 8 || cleared < 2 ||
-                code[cleared - 1].opcode != OpCodes.Ldfld || !Equals(code[cleared - 1].operand, queue) || code[cleared - 2].opcode != OpCodes.Ldarg_0 ||
-                code[cleared].labels.Count != 0 || code[cleared].blocks.Count != 0 || code[cleared - 1].labels.Count != 0 || code[cleared - 1].blocks.Count != 0)
-            {
-                return "unbound: the provocation queue's Clear is not the installed one (after the loop: ldarg.0, ldfld m_UnitsProvokeAttackOfOpportunity, callvirt Clear)";
-            }
 
             // The later site first, so the earlier index stays valid.
             code[cleared].opcode = OpCodes.Call;
@@ -284,21 +308,6 @@ namespace KingmakerMountedCombat.Integration
             var local = instruction.operand as LocalVariableInfo;
             if (local != null) return local.LocalIndex;
             return instruction.operand == null ? null : (object)Convert.ToInt32(instruction.operand);
-        }
-
-        // Kingmaker.Utility.LinqExtensions.ForEach<UnitEntityData>(IEnumerable<UnitEntityData>, Action<UnitEntityData>): the helper's
-        // IEnumerable<UnitEntityData> result is exactly this call's first parameter type.
-        private static bool IsUnitForEach(CodeInstruction instruction)
-        {
-            var method = instruction.operand as MethodInfo;
-            if (instruction.opcode != OpCodes.Call || method == null || method.Name != "ForEach" || !method.IsStatic || !method.IsGenericMethod ||
-                method.DeclaringType == null || method.DeclaringType.FullName != "Kingmaker.Utility.LinqExtensions")
-            {
-                return false;
-            }
-            var parameters = method.GetParameters();
-            return parameters.Length == 2 && parameters[0].ParameterType == typeof(IEnumerable<UnitEntityData>) &&
-                parameters[1].ParameterType == typeof(Action<UnitEntityData>);
         }
     }
 }

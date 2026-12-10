@@ -61,7 +61,8 @@ namespace KingmakerMountedCombat.Domain
         // Native's own engagement rule (UnitCombatEngagementController.TickUnit), for one unit and one rider, with the rider's body
         // widened to the pair's: a unit that does not hold the rider is admitted when it remembers the conscious rider as an enemy and
         // engages it; a unit that holds the rider keeps holding it for as long as it engages it, whatever it remembers. "Engages" is
-        // native's own answer for the rider (nativeHolds, read after native refreshed this unit) or the same terms at the pair's body.
+        // native's own answer for the rider (nativeHolds, read after native refreshed this unit) or the same terms at the pair's body
+        // (read before native refreshed it, as native reads its own).
         public static MountedBodyHolderChange Refresh(bool held, bool nativeHolds, bool remembersConsciousRiderAsEnemy, bool engagesAtBody)
         {
             if (held)
@@ -71,12 +72,11 @@ namespace KingmakerMountedCombat.Domain
             return nativeHolds || remembersConsciousRiderAsEnemy && engagesAtBody ? MountedBodyHolderChange.Admit : MountedBodyHolderChange.None;
         }
 
-        // The units native is given for a provoking rider. The holders are walked in the order they came to hold the rider: a
-        // holder native's own collection has stands for one of native's places, and native's own units fill those places in
-        // native's own order (the order native enumerates its collection, which is what native would ask in); a holder native's
-        // collection lacks is included, at its place, when it holds the rider at the pair's body. Any unit of native's collection
-        // left over follows. So native's own units are always all returned, in native's own order among themselves, each unit
-        // once, and the pair's own actors are never added. added receives the units native's collection lacks.
+        // The units native is given for a provoking rider: the holders in the order they are kept (the order native's own dictionary
+        // would walk the same history of engaging and disengaging at the pair's body), each included when native's own collection
+        // has it or when it holds the rider at the pair's body; then any unit of native's collection the holders lack, in native's
+        // order. Every unit of native's collection is returned, each unit once, and the pair's own actors are never added. added
+        // receives the units native's collection lacks.
         public static List<T> Asked<T>(
             IEnumerable<T> holdersInOrder,
             Func<T, bool> heldAtBody,
@@ -87,38 +87,41 @@ namespace KingmakerMountedCombat.Domain
         {
             var result = new List<T>();
             var native = new HashSet<T>(ReferenceComparer<T>.Instance);
-            var nativeOrder = new List<T>();
             if (riderThreateners != null)
             {
                 foreach (var unit in riderThreateners)
                 {
-                    if (unit != null && native.Add(unit)) nativeOrder.Add(unit);
+                    if (unit != null) native.Add(unit);
                 }
             }
-            var next = 0;
             var seen = new HashSet<T>(ReferenceComparer<T>.Instance);
             if (holdersInOrder != null)
             {
                 foreach (var unit in holdersInOrder)
                 {
-                    if (unit == null || !seen.Add(unit))
+                    if (unit == null || seen.Contains(unit))
                     {
                         continue;
                     }
                     if (native.Contains(unit))
                     {
-                        result.Add(nativeOrder[next++]);
+                        seen.Add(unit);
+                        result.Add(unit);
                     }
                     else if (!ReferenceEquals(unit, rider) && !ReferenceEquals(unit, mount) && heldAtBody != null && heldAtBody(unit))
                     {
+                        seen.Add(unit);
                         result.Add(unit);
                         added?.Add(unit);
                     }
                 }
             }
-            while (next < nativeOrder.Count)
+            if (riderThreateners != null)
             {
-                result.Add(nativeOrder[next++]);
+                foreach (var unit in riderThreateners)
+                {
+                    if (unit != null && seen.Add(unit)) result.Add(unit);
+                }
             }
             return result;
         }
