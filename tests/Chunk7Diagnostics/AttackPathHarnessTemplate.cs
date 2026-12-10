@@ -350,6 +350,8 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsConscious = true, IsDead, IsFinallyDead, CanMove = true, CanAct = true;
         // A separate native condition (UnitCondition.CanNotAttack), not implied by CanAct.
         public bool CanNotAttack;
+        // Native UnitCondition.DisableAttacksOfOpportunity and ImmuneToAttackOfOpportunity (read by UnitCombatState.AttackOfOpportunity).
+        public bool DisableAttacksOfOpportunity, ImmuneToAttackOfOpportunity;
         public bool IsUnconscious => !IsConscious;
     }
 
@@ -361,7 +363,7 @@ namespace Kingmaker.EntitySystem.Entities
     }
     public sealed class MasterReference { public UnitEntityData Value; }
 
-    public sealed class CooldownFacade { public float StandardAction, MoveAction; }
+    public sealed class CooldownFacade { public float StandardAction, MoveAction, AttackOfOpportunity; }
     public sealed class AnimationManagerFacade { public bool IsPreventingMovement; }
     public sealed class AiDataFacade { public UnitEntityData DislikedTarget; public readonly HashSet<UnitEntityData> UnreachableUnits = new HashSet<UnitEntityData>(); }
     // Native UnitGroup.Memory: the units the group perceives (null Perceives: everything in the world is perceived).
@@ -374,7 +376,9 @@ namespace Kingmaker.EntitySystem.Entities
     }
     public sealed class EnemyInfoFacade { public UnitEntityData Unit; }
     public sealed class WeaponTypeFacade { public string AssetGuid = "weapon-type"; }
-    public sealed class WeaponBlueprintFacade { public bool IsRanged, IsNatural; public string AssetGuid = "weapon"; public WeaponTypeFacade Type = new WeaponTypeFacade(); }
+    public sealed class WeaponBlueprintFacade { public bool IsRanged, IsNatural; public string AssetGuid = "weapon"; public WeaponTypeFacade Type = new WeaponTypeFacade();
+        // Native UnityEngine.Object.name of the blueprint (the weapon's name in the mod's log lines).
+        public string name = "weapon"; }
     // Native WeaponSlot (a hand or an additional limb).
     public sealed class WeaponSlotFacade { }
     public sealed class ItemWeaponFacade { public WeaponBlueprintFacade Blueprint = new WeaponBlueprintFacade(); }
@@ -433,7 +437,13 @@ namespace Kingmaker.EntitySystem.Entities
         public float FullAttackFirstRange = 1.5f;
         public bool IsStandardActionRestricted() => false;
         public string CharacterName => UniqueId;
-        public UnitEntityData(string id) { UniqueId = id; Commands = new Kingmaker.UnitLogic.Commands.UnitCommands(this); }
+        public UnitEntityData(string id) { UniqueId = id; Commands = new Kingmaker.UnitLogic.Commands.UnitCommands(this); CombatState.Unit = this; }
+        // Mounted ranged provocation: native UnitEntityData.Memory (the group's memory), HasMotionThisTick, and the threat facts native
+        // UnitEngagementExtension reads (GetThreatHand: a melee weapon in hand; IsReach: its AttackRange in metres, 2 ft by default).
+        public MemoryFacade Memory => Group.Memory;
+        public bool HasMotionThisTick;
+        public float ThreatReach = 0.6096f;
+        public WeaponSlotFacade GetThreatHand() => FirstWeapon != null && !FirstWeapon.Blueprint.IsRanged ? PrimaryLimb : null;
         public float DistanceTo(UnitEntityData other) => Kingmaker.Utility.GeometryUtils.MechanicsDistance(Position, other.Position);
         // PR #70 R1-F6 (round 7): the native facts the movement hook and command eligibility read (the agent's unit view is this unit here).
         public UnitEntityData EntityData => this;
@@ -463,6 +473,157 @@ namespace Kingmaker.Controllers.Combat
         public UnitEntityData ManualTarget { get { if (ManualTargetReadFault != null && ManualTargetReadFault(this)) throw new InvalidOperationException("simulated manual-target read failure"); return manualTarget; } set { if (ManualTargetWriteFault != null && ManualTargetWriteFault(this)) throw new InvalidOperationException("simulated manual-target write failure"); manualTarget = value; } }
         public CooldownFacade Cooldown = new CooldownFacade();
         public AiDataFacade AIData = new AiDataFacade();
+
+        // ---- Mounted ranged provocation: the installed engagement and opportunity members (engine boundary) ----
+        public UnitEntityData Unit;
+        private readonly Dictionary<UnitEntityData, TimeSpan> m_EngagedUnits = new Dictionary<UnitEntityData, TimeSpan>();
+        private readonly Dictionary<UnitEntityData, TimeSpan> m_EngagedBy = new Dictionary<UnitEntityData, TimeSpan>();
+        public Dictionary<UnitEntityData, TimeSpan>.KeyCollection EngagedUnits => m_EngagedUnits.Keys;
+        public Dictionary<UnitEntityData, TimeSpan>.KeyCollection EngagedBy => m_EngagedBy.Keys;
+        public bool IsEngaged => m_EngagedBy.Count > 0;
+        public bool IsEngage(UnitEntityData target) => m_EngagedUnits.ContainsKey(target);
+        // Installed Engage/Disengage keep both dictionaries symmetric (the disengagement attack is not modelled: no case moves a unit away).
+        public void Engage(UnitEntityData target)
+        {
+            if (m_EngagedUnits.ContainsKey(target)) return;
+            var time = Kingmaker.Game.Instance.TimeController.GameTime;
+            m_EngagedUnits.Add(target, time); target.CombatState.m_EngagedBy.Add(Unit, time);
+        }
+        public void Disengage(UnitEntityData target) { m_EngagedUnits.Remove(target); target.CombatState.m_EngagedBy.Remove(Unit); }
+        // Native reactions: AttackOfOpportunityCount of AttackOfOpportunityPerRound (Unit.Stats.AttackOfOpportunityCount; 1 without Combat Reflexes).
+        public int AttackOfOpportunityPerRound = 1, AttackOfOpportunityCount = 1;
+        public bool PreventAttacksOfOpporunityNextFrame;
+        // Native CanActInCombat (in combat and not waiting on initiative); the fixture's units are in combat with initiative resolved.
+        public bool CanActInCombat = true;
+        public bool CanAttackOfOpportunity => AttackOfOpportunityCount > 0 && !Unit.Descriptor.State.DisableAttacksOfOpportunity && !Unit.Descriptor.State.CanNotAttack;
+        // The product's observation postfix on this method (null: the installed method unpatched).
+        public static Action<UnitCombatState, UnitEntityData, bool, bool> AttackOfOpportunityPostfix;
+        public static int OpportunityRequests, OpportunityAcceptances;
+        // Installed UnitCombatState.AttackOfOpportunity (060093A1), its gates in native order. Not modelled: AttackOfOpportunityBeforeInitiative,
+        // UnitPartForceMove and the Mobility check (no fixture unit has them). An accepted request runs the reaction command, sets the
+        // 5.4 s reaction cooldown on the first reaction of the round and spends one reaction: native's own writes, nothing else touches them.
+        public bool AttackOfOpportunity(UnitEntityData target, bool simulate = false)
+        {
+            var result = NativeAttackOfOpportunity(target, simulate);
+            if (!simulate) { OpportunityRequests++; if (result) OpportunityAcceptances++; }
+            AttackOfOpportunityPostfix?.Invoke(this, target, simulate, result);
+            return result;
+        }
+        private bool NativeAttackOfOpportunity(UnitEntityData target, bool simulate)
+        {
+            if (PreventAttacksOfOpporunityNextFrame || target.CombatState.PreventAttacksOfOpporunityNextFrame) return false;
+            if (target.Descriptor.State.IsDead) return false;
+            if (!CanActInCombat || !CanAttackOfOpportunity || !Unit.Descriptor.State.CanAct) return false;
+            if (Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandTargetUntargetable(Unit, target)) return false;
+            if (Unit.HasMotionThisTick) return false;
+            if (Unit.GetThreatHand() == null) return false;
+            if (AttackOfOpportunityCount <= 0) return false;
+            if (!target.Memory.Contains(Unit)) return false;
+            if (target.Descriptor.State.ImmuneToAttackOfOpportunity) return false;
+            if (!simulate)
+            {
+                Unit.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(target));
+                if (AttackOfOpportunityCount == AttackOfOpportunityPerRound) Cooldown.AttackOfOpportunity = 5.3999996f;
+                AttackOfOpportunityCount--;
+            }
+            return true;
+        }
+    }
+
+    // Installed UnitCombatEngagementController (engine boundary): Tick (0600934C) refreshes every living in-combat unit's engagement
+    // (TickUnit: each remembered conscious enemy the unit IsEngage becomes engaged; engaged units it no longer reaches are disengaged), then
+    // each queued provoking unit's EngagedBy set is asked for an attack of opportunity, then the queue is cleared and the per-frame
+    // prevention flags are reset. OnEventDidTrigger(RuleAttackRoll) (06009352) queues the initiator of a ranged or ranged-touch roll unless
+    // the roll's DoNotProvokeAttacksOfOpportunity is set. The product binds two call sites: the handler's one ProvokeAttackOfOpportunity
+    // call and the tick's one EngagedBy read; a null site is the installed method unpatched.
+    public sealed class UnitCombatEngagementController
+    {
+        private readonly HashSet<UnitEntityData> m_UnitsProvokeAttackOfOpportunity = new HashSet<UnitEntityData>();
+        private readonly List<UnitEntityData> m_UnitsForDisengage = new List<UnitEntityData>();
+        // Game.Instance.State.Units.
+        public readonly List<UnitEntityData> Units = new List<UnitEntityData>();
+        public static Action<UnitCombatEngagementController, UnitEntityData, Kingmaker.RuleSystem.Rules.RuleAttackRoll> RangedRollProvocationSite;
+        public static Func<UnitCombatState, UnitCombatEngagementController, IEnumerable<UnitEntityData>> ProvocationCandidatesSite;
+        public static Action<UnitCombatEngagementController> TickPostfix;
+        // A native tick that throws inside its provocation loop (injected, one-shot): the queue is not cleared and no postfix runs.
+        public bool ThrowInsideProvocationLoop;
+        public int QueuedProvocations => m_UnitsProvokeAttackOfOpportunity.Count;
+        public int Ticks;
+        public void Tick()
+        {
+            Ticks++;
+            foreach (var unit in Units) if (!unit.Descriptor.State.IsDead && unit.IsInCombat) TickUnit(unit);
+            foreach (var unit in m_UnitsProvokeAttackOfOpportunity)
+            {
+                var candidates = ProvocationCandidatesSite == null ? unit.CombatState.EngagedBy : ProvocationCandidatesSite(unit.CombatState, this);
+                foreach (var u in candidates) u.CombatState.AttackOfOpportunity(unit);
+                if (ThrowInsideProvocationLoop) { ThrowInsideProvocationLoop = false; throw new InvalidOperationException("simulated native engagement tick failure"); }
+            }
+            m_UnitsProvokeAttackOfOpportunity.Clear();
+            foreach (var unit in Units) unit.CombatState.PreventAttacksOfOpporunityNextFrame = false;
+            TickPostfix?.Invoke(this);
+        }
+        // Installed UnitEngagementExtension.IsEngage: able to act, a threat hand, IsReach (DistanceTo below both corpulences plus the threat
+        // weapon's range, and cached sight), and not total concealment.
+        public static bool IsEngage(UnitEntityData unit, UnitEntityData enemy) =>
+            unit.Descriptor.State.CanAct && unit.GetThreatHand() != null &&
+            unit.DistanceTo(enemy) < unit.View.Corpulence + enemy.View.Corpulence + unit.ThreatReach && unit.HasLOS(enemy) &&
+            Kingmaker.UnitLogic.Parts.UnitPartConcealment.Calculate(unit, enemy) != Kingmaker.Enums.Concealment.Total;
+        private void TickUnit(UnitEntityData unit)
+        {
+            foreach (var enemy in unit.Memory.Enemies)
+                if (enemy.Unit.Descriptor.State.IsConscious && IsEngage(unit, enemy.Unit)) unit.CombatState.Engage(enemy.Unit);
+            foreach (var engaged in unit.CombatState.EngagedUnits) if (!IsEngage(unit, engaged)) m_UnitsForDisengage.Add(engaged);
+            foreach (var engaged in m_UnitsForDisengage) unit.CombatState.Disengage(engaged);
+            m_UnitsForDisengage.Clear();
+        }
+        public void OnEventDidTrigger(Kingmaker.RuleSystem.Rules.RuleAttackRoll evt)
+        {
+            if ((evt.AttackType == Kingmaker.RuleSystem.AttackType.Ranged || evt.AttackType == Kingmaker.RuleSystem.AttackType.RangedTouch) &&
+                !evt.DoNotProvokeAttacksOfOpportunity)
+            {
+                if (RangedRollProvocationSite == null) ProvokeAttackOfOpportunity(evt.Initiator);
+                else RangedRollProvocationSite(this, evt.Initiator, evt);
+            }
+        }
+        // Installed ProvokeAttackOfOpportunity (06009353): also native's entry for spell casting, standing up and manoeuvres.
+        public void ProvokeAttackOfOpportunity(UnitEntityData unit) { m_UnitsProvokeAttackOfOpportunity.Add(unit); }
+    }
+}
+
+namespace Kingmaker.Enums
+{
+    public enum Concealment { None, Partial, Total }
+}
+
+namespace Kingmaker.UnitLogic.Parts
+{
+    using Kingmaker.EntitySystem.Entities;
+    // Native UnitPartConcealment.Calculate(initiator, target): how concealed the target is from the initiator (the fixture decides).
+    public static class UnitPartConcealment
+    {
+        public static Func<UnitEntityData, UnitEntityData, Kingmaker.Enums.Concealment> Rule;
+        public static Kingmaker.Enums.Concealment Calculate(UnitEntityData initiator, UnitEntityData target, bool attack = false) =>
+            Rule == null ? Kingmaker.Enums.Concealment.None : Rule(initiator, target);
+    }
+}
+
+namespace Kingmaker.RuleSystem
+{
+    // Installed AttackType values (the engagement handler compares the roll's type with 2 and 3).
+    public enum AttackType { Melee = 0, Touch = 1, Ranged = 2, RangedTouch = 3 }
+}
+
+namespace Kingmaker.RuleSystem.Rules
+{
+    using Kingmaker.EntitySystem.Entities;
+    // Native RuleAttackWithWeapon (a weapon attack; IsAttackOfOpportunity for a reaction) and the RuleAttackRoll it triggers. A spell's
+    // ranged touch roll is a RuleAttackRoll without a RuleAttackWithWeapon.
+    public sealed class RuleAttackWithWeapon { public UnitEntityData Initiator, Target; public ItemWeaponFacade Weapon; public bool IsAttackOfOpportunity; }
+    public sealed class RuleAttackRoll
+    {
+        public UnitEntityData Initiator, Target; public ItemWeaponFacade Weapon; public Kingmaker.RuleSystem.AttackType AttackType;
+        public bool DoNotProvokeAttacksOfOpportunity; public RuleAttackWithWeapon RuleAttackWithWeapon;
     }
 }
 
@@ -610,11 +771,15 @@ namespace Kingmaker.UnitLogic.Commands
                 int count; acts.TryGetValue(Executor, out count); acts[Executor] = count + 1;
                 if (Executor.HasStandard) StandardSpends++;
                 Executor.HasStandard = false;   // the native cooldown write at the first act
+                // Mounted ranged provocation: the triggered RuleAttackWithWeapon rolls its RuleAttackRoll (the fixture's rulebook subscribers).
+                AttackRuleSite?.Invoke(this);
             }
             m_AttackIndex++;
             return m_AttackIndex < AllAttacks.Count ? ResultType.None : ResultType.Success;
         }
         public static int StandardSpends;
+        // The rulebook boundary of a delivered weapon attack (null: no subscriber). PlannedAttack is still the attack being delivered.
+        public static Action<UnitAttack> AttackRuleSite;
         // A routine with attacks remaining acts again (native: the next attack's animation act).
         public override bool RepeatActAllowed => m_AttackIndex > 0 && m_AttackIndex < AllAttacks.Count;
         private static readonly Dictionary<UnitEntityData, int> acts = new Dictionary<UnitEntityData, int>();
@@ -665,6 +830,25 @@ namespace Kingmaker.UnitLogic.Commands
     {
         public override CommandType Type => CommandType.Free;
         public override Vector3 ApproachPoint => Executor.Position;
+        public UnitAttackOfOpportunity() { }
+        // Installed UnitAttackOfOpportunity(target): a Free command with an unbounded approach radius that ignores cooldowns; its OnAction
+        // triggers RuleAttackWithWeapon(executor, target, threat hand weapon) with IsAttackOfOpportunity unless the target is dead.
+        public UnitAttackOfOpportunity(UnitEntityData target) { Target = target; ApproachRadius = InfiniteRange; }
+        public UnitEntityData Target { get; private set; }
+        public override UnitEntityData TargetUnit => Target;
+        public override bool IsIgnoreCooldown => true;
+        // Every reaction rule native triggered, in order: the reacting unit and the unit it struck at.
+        public static readonly List<KeyValuePair<UnitEntityData, UnitEntityData>> Rules = new List<KeyValuePair<UnitEntityData, UnitEntityData>>();
+        public static Action<UnitAttackOfOpportunity> RuleSite;
+        protected override ResultType OnAction()
+        {
+            if (Target != null && !Target.Descriptor.State.IsDead)
+            {
+                Rules.Add(new KeyValuePair<UnitEntityData, UnitEntityData>(Executor, Target));
+                RuleSite?.Invoke(this);
+            }
+            return ResultType.Success;
+        }
     }
 
     public sealed class UnitMoveTo : UnitCommand
@@ -778,11 +962,32 @@ namespace KingmakerMountedCombat.Logging
     public interface IModLogger { void Info(string line); void Exception(string phase, Exception exception); }
 }
 
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+// Mounted ranged provocation (owner report 2026-12-09): the ACTUAL production bridge, whole (MountedRangedProvocationBridge.cs: the pair
+// facts and the class), compiled against the engine facade above with the real Domain MountedRangedProvocationPolicy.
+// Test-MountedAlpha2AttackPathHarness.ps1 -WithoutRangedProvocationBridge leaves this out and leaves both native call sites unbound: the
+// installed game without the repair (the reproduction's baseline and its mutation check).
+namespace KingmakerMountedCombat.Integration
+{
+    using Kingmaker.Controllers.Combat;
+    using Kingmaker.EntitySystem.Entities;
+    using Kingmaker.Enums;
+    using Kingmaker.RuleSystem.Rules;
+    using Kingmaker.UnitLogic.Parts;
+    using KingmakerMountedCombat.Logging;
+
+    /* RANGED_PROVOCATION_PAIR */
+
+    /* RANGED_PROVOCATION_BRIDGE */
+}
+#endif
+
 namespace KingmakerMountedCombat.Integration
 {
     using Kingmaker.Controllers.Combat;
     using System.Reflection;
     using Kingmaker.EntitySystem.Entities;
+    using Kingmaker.RuleSystem.Rules;
     using Kingmaker.UnitLogic.Commands;
     using Kingmaker.UnitLogic.Commands.Base;
     using Kingmaker.Utility;
@@ -844,6 +1049,10 @@ namespace KingmakerMountedCombat.Integration
         // grows). PairOwner is the real Domain MountedPairOwner of the real MountedPairRegistry, moved by the relationship's spliced production
         // ownership members (CommitOwnership, CompleteOwnershipAttempt, RefreshOwnership, RefreshRetiredOwnership).
         internal static GameMountedRelationshipService Service;
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+        // Mounted ranged provocation: the production bridge the spliced helpers below reach (null: the mod's services are not installed).
+        internal static MountedRangedProvocationBridge RangedProvocation;
+#endif
         /* PATCH_BRIDGE_WORLD */
         /* PATCH_BRIDGE_OWNER_COMMANDS */
         /* PATCH_BRIDGE_COMBAT_FOR_COMMANDS */
@@ -1056,6 +1265,11 @@ namespace KingmakerMountedCombat.Integration
         internal static int PointerDispatchClosures;
         /* POINTER_TICK_POSTFIX */
         /* BIND_SCOPED_TARGET */
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+        // Mounted ranged provocation: the ACTUAL helpers the two bound call sites call and the two observation postfixes
+        // (MountedPatchController.PatchMethods), spliced as one region.
+        /* RANGED_PROVOCATION_HOOKS */
+#endif
     }
 
     // PR #70 R5-F2 (round 6): the ACTUAL MountedPatchController members the admission-aware direct input calls.
@@ -1091,6 +1305,7 @@ namespace KingmakerMountedCombat.Integration
     using Kingmaker.Controllers.Combat;
     using System.Reflection;
     using Kingmaker.EntitySystem.Entities;
+    using Kingmaker.RuleSystem.Rules;
     using Kingmaker.UnitLogic.Commands;
     using Kingmaker.UnitLogic.Commands.Base;
     using Kingmaker.Utility;
@@ -2050,6 +2265,10 @@ namespace Harness
         // R11-F8 (round 14): the relationship currently holds the actor (null: any actor, i.e. the pair is mounted).
         internal bool HoldsActorForHarness(UnitEntityData actor) => relationship.State == RelationshipState.Mounted && (actor == null || ReferenceEquals(relationship.Rider, actor) || ReferenceEquals(relationship.Mount, actor));
         internal void SimulateDismountForHarness() { Cancel("dismount"); relationship.State = RelationshipState.Unmounted; relationship.Mount = null; relationship.Runtime.Mount = null; }
+        // Mounted ranged provocation: the relationship facts production PatchBridge.ProvocationPairOf reads (State, Rider, Mount).
+        internal RelationshipState RelationshipStateForHarness => relationship.State;
+        internal UnitEntityData RelationshipRiderForHarness => relationship.Rider;
+        internal UnitEntityData RelationshipMountForHarness => relationship.Mount;
         internal void RebindMountForHarness(UnitEntityData mount) { relationship.Mount = mount; relationship.Runtime.Mount = mount; relationship.State = RelationshipState.Mounted; }
         internal bool HorseFollowThroughAdmissible(UnitEntityData target) => FollowThroughStrikeAdmissibleNow(target);
 
@@ -2178,6 +2397,17 @@ namespace Harness
             UnitCommands.ResetCounters();
             UnitAttack.ResetActs();
             UnitAttack.StandardSpends = 0;
+            // Mounted ranged provocation: no rulebook subscriber, engagement binding or concealment rule outlives its fixture.
+            UnitAttack.AttackRuleSite = null; UnitAttackOfOpportunity.RuleSite = null; UnitAttackOfOpportunity.Rules.Clear();
+            Kingmaker.Controllers.Combat.UnitCombatState.AttackOfOpportunityPostfix = null;
+            Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests = 0; Kingmaker.Controllers.Combat.UnitCombatState.OpportunityAcceptances = 0;
+            Kingmaker.Controllers.Combat.UnitCombatEngagementController.RangedRollProvocationSite = null;
+            Kingmaker.Controllers.Combat.UnitCombatEngagementController.ProvocationCandidatesSite = null;
+            Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickPostfix = null;
+            Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = null;
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            KingmakerMountedCombat.Integration.PatchBridge.RangedProvocation = null;
+#endif
             Harness.NativeBrainRankingReader.Ranked = null;
             Harness.SelectionManager.Instance = new Harness.SelectionManager();
             var world = new World();
@@ -3398,6 +3628,552 @@ namespace Harness
                     "ranged follow-through " + pair.Arrangement + ", unmounted control: the bow click passes to native untouched; the former mount is not dispatched");
             }
         }
+
+        // ======== Mounted ranged provocation (owner report 2026-12-09; docs/MOUNTED-RANGED-AOO-PROVOCATION.md) ========
+        // A threatened archer, unmounted and mounted, over the engine boundary of the installed engagement controller (facade above: the
+        // tick's engagement refresh and provocation loop, the ranged roll handler, UnitCombatState.AttackOfOpportunity's gates and
+        // spending, UnitAttackOfOpportunity). The mounted shot runs the production click route, dispatch and pair commands; with the
+        // repair bound, the two native call sites reach the ACTUAL production helpers and bridge. Distances are edge gaps from the body
+        // the enemy stands against: the archer's own (0.5 m) when unmounted, the horse's (0.9 m) when mounted; an enemy's reach is 2 ft.
+        private sealed class Threat
+        {
+            public World World; public Connected Pair; public MountedCombatController Combat; public UnitEntityData Archer; public bool RealTime;
+            public Kingmaker.Controllers.Combat.UnitCombatEngagementController Engagement = new Kingmaker.Controllers.Combat.UnitCombatEngagementController();
+            public readonly List<UnitEntityData> Enemies = new List<UnitEntityData>();
+            // Units with native Point-Blank Master for their weapon (its rule component sets DoNotProvokeAttacksOfOpportunity on the roll).
+            public readonly HashSet<UnitEntityData> PointBlankMasters = new HashSet<UnitEntityData>();
+            public Action<UnitAttackOfOpportunity> OnReaction;
+            // One-shot work between the action pass and the engagement tick of a frame.
+            public Func<bool> BeforeEngagementTick;
+            public int TickFaults, RangedRolls;
+            public readonly HarnessLogger BridgeLog = new HarnessLogger();
+            public Func<bool> ResolverFault;
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            public MountedRangedProvocationBridge Bridge;
+#endif
+        }
+        private const float EnemyBody = 0.5f, ArcherBody = 0.5f, HorseBody = 0.9f;
+        private static Vector3 Beside(float body, float gap, float degrees = 90f)
+        {
+            var distance = EnemyBody + body + gap; var radians = degrees * Math.PI / 180.0;
+            return new Vector3((float)(distance * Math.Sin(radians)), 0f, (float)(distance * Math.Cos(radians)));
+        }
+        private static List<KeyValuePair<UnitEntityData, UnitEntityData>> Reactions => UnitAttackOfOpportunity.Rules;
+        private static int ReactionsOn(UnitEntityData unit) => Reactions.Count(rule => ReferenceEquals(rule.Value, unit));
+        private static string ReactionOrder() => string.Join(",", Reactions.Select(rule => rule.Key.UniqueId + ">" + rule.Value.UniqueId).ToArray());
+
+        private static Threat Threaten(World world, Connected pair, MountedCombatController combat, params Vector3[] enemies)
+        {
+            var t = new Threat { World = world, Pair = pair, Combat = combat, Archer = world.Rider };
+            world.Rider.View.Corpulence = ArcherBody;
+            world.Target.Position = enemies[0]; t.Enemies.Add(world.Target);
+            for (var index = 1; index < enemies.Length; index++)
+            {
+                var enemy = new UnitEntityData("hostile-" + (index + 1)) { Position = enemies[index] };
+                enemy.View.Corpulence = EnemyBody; t.Enemies.Add(enemy);
+            }
+            t.Engagement.Units.Add(world.Rider); t.Engagement.Units.Add(world.Horse); t.Engagement.Units.AddRange(t.Enemies);
+            foreach (var enemy in t.Enemies)
+            {
+                // Both sides remember each other as enemies (native group memory).
+                enemy.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Rider }); enemy.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Horse });
+                if (!world.Rider.Group.Memory.Enemies.Any(info => ReferenceEquals(info.Unit, enemy))) world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = enemy });
+                world.Horse.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = enemy });
+            }
+            // The rulebook: a delivered weapon attack rolls its RuleAttackRoll (ranged for a ranged weapon); the initiator's rule components
+            // run first (Point-Blank Master); the engagement controller's handler then sees the roll. A reaction's own roll is melee.
+            UnitAttack.AttackRuleSite = attack =>
+            {
+                var weapon = attack.PlannedAttack?.Weapon ?? attack.Executor.FirstWeapon;
+                var ranged = weapon != null && weapon.Blueprint.IsRanged;
+                var roll = new Kingmaker.RuleSystem.Rules.RuleAttackRoll { Initiator = attack.Executor, Target = attack.Target, Weapon = weapon,
+                    AttackType = ranged ? Kingmaker.RuleSystem.AttackType.Ranged : Kingmaker.RuleSystem.AttackType.Melee,
+                    RuleAttackWithWeapon = new Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon { Initiator = attack.Executor, Target = attack.Target, Weapon = weapon } };
+                if (ranged) { t.RangedRolls++; if (t.PointBlankMasters.Contains(attack.Executor)) roll.DoNotProvokeAttacksOfOpportunity = true; }
+                t.Engagement.OnEventDidTrigger(roll);
+            };
+            UnitAttackOfOpportunity.RuleSite = reaction =>
+            {
+                t.Engagement.OnEventDidTrigger(new Kingmaker.RuleSystem.Rules.RuleAttackRoll { Initiator = reaction.Executor, Target = reaction.Target,
+                    Weapon = reaction.Executor.FirstWeapon, AttackType = Kingmaker.RuleSystem.AttackType.Melee,
+                    RuleAttackWithWeapon = new Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon { Initiator = reaction.Executor, Target = reaction.Target,
+                        Weapon = reaction.Executor.FirstWeapon, IsAttackOfOpportunity = true } });
+                t.OnReaction?.Invoke(reaction);
+            };
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            // The product's installation: the bridge over the relationship's own facts (production PatchBridge.ProvocationPairOf reads the
+            // owning relationship's State, Rider and Mount; a unit without a relationship has none), and the four native bindings.
+            t.Bridge = new MountedRangedProvocationBridge(unit =>
+            {
+                if (t.ResolverFault != null && t.ResolverFault()) throw new InvalidOperationException("simulated relationship lookup failure");
+                var owner = t.Combat;
+                if (owner == null || !ReferenceEquals(unit, world.Rider) && !ReferenceEquals(unit, world.Horse)) return default(MountedProvocationPair);
+                return new MountedProvocationPair { Mounted = owner.RelationshipStateForHarness == RelationshipState.Mounted,
+                    Rider = owner.RelationshipRiderForHarness, Mount = owner.RelationshipMountForHarness };
+            }, t.BridgeLog);
+            KingmakerMountedCombat.Integration.PatchBridge.RangedProvocation = t.Bridge;
+            Kingmaker.Controllers.Combat.UnitCombatEngagementController.RangedRollProvocationSite = PatchMethods.NativeRangedRollProvocation;
+            Kingmaker.Controllers.Combat.UnitCombatEngagementController.ProvocationCandidatesSite = PatchMethods.NativeProvocationCandidates;
+            Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickPostfix = PatchMethods.EngagementTickPostfix;
+            Kingmaker.Controllers.Combat.UnitCombatState.AttackOfOpportunityPostfix = PatchMethods.OpportunityRequestPostfix;
+#endif
+            return t;
+        }
+
+        // A mounted archer in paired turn-based combat (the production click route and dispatch).
+        private static Threat MountedThreat(bool mountFirst, int riderAttacks, params Vector3[] enemies)
+        {
+            var pair = RangedArcher(mountFirst, enemies[0]);
+            pair.World.Rider.AttackCount = riderAttacks;
+            return Threaten(pair.World, pair, pair.Combat, enemies);
+        }
+        // A mounted archer in real time (the production automatic proposal, drive and pair commands).
+        private static Threat MountedThreatRealTime(int riderAttacks, params Vector3[] enemies)
+        {
+            var world = NewWorld(new Vector3(), enemies[0], null, false);
+            var combat = Controller7(world, false);
+            combat.RiderPrimaryAction = MountedCombatActionKind.RiderRanged;
+            world.Rider.FirstWeapon.Blueprint.IsRanged = true; world.Rider.WeaponRange = 10f; world.Rider.AttackCount = riderAttacks;
+            var t = Threaten(world, null, combat, enemies);
+            t.RealTime = true;
+            combat.MountInPrimaryRange = world.Horse.DistanceTo(world.Target) <= HorseBody + EnemyBody + world.Horse.WeaponRange;
+            return t;
+        }
+        // An archer (or swordsman) on foot: no pair exists; the former mount is nowhere near. Its attack is native's own UnitAttack.
+        private static Threat UnmountedThreat(bool turnBased, bool ranged, int attacks, params Vector3[] enemies)
+        {
+            var world = NewWorld(new Vector3(), enemies[0], null, turnBased);
+            world.Horse.Position = new Vector3(-60f, 0f, -60f);
+            world.Rider.FirstWeapon.Blueprint.IsRanged = ranged; world.Rider.WeaponRange = ranged ? 10f : 1.5f; world.Rider.AttackCount = attacks;
+            return Threaten(world, null, null, enemies);
+        }
+        private static UnitAttack NativeAttack(Threat t, UnitEntityData target)
+        {
+            var attack = new UnitAttack(target) { CreatedByPlayer = true };
+            t.Archer.Commands.Run(attack);
+            return attack;
+        }
+
+        // One engine frame: the action pass (the pair's connected frame, the real-time pair's native ticks and drive, or the lone
+        // archer's native tick), then UnitCombatEngagementController.Tick, then each enemy's own action pass (its reaction command).
+        private static void ThreatFrame(Threat t)
+        {
+            var world = t.World;
+            if (t.Pair != null) Frame(t.Pair);
+            else
+            {
+                UnityEngine.Time.frameCount++;
+                foreach (var unit in t.Combat != null ? new[] { world.Rider, world.Horse } : new[] { t.Archer })
+                {
+                    foreach (var command in unit.Commands.Raw)
+                    {
+                        var pair = command as MountedPairAttackCommand; var attack = command as UnitAttack;
+                        if (pair != null) { if (pair.IsStarted && !pair.IsFinished && pair.Transaction.ChildAttackStartCount > 0) pair.ActEventDue = true; }
+                        else if (attack != null && attack.IsStarted && !attack.IsFinished) attack.ActEventDue = true;
+                    }
+                    NativeTick(world, unit);
+                }
+                t.Combat?.Drive();
+            }
+            var before = t.BeforeEngagementTick;
+            if (before != null && before()) t.BeforeEngagementTick = null;
+            try { t.Engagement.Tick(); }
+            catch (InvalidOperationException exception) { if (!exception.Message.StartsWith("simulated native engagement tick failure")) throw; t.TickFaults++; }
+            foreach (var enemy in t.Enemies)
+            {
+                foreach (var command in enemy.Commands.Raw.ToArray())
+                {
+                    var reaction = command as UnitAttackOfOpportunity;
+                    if (reaction == null || reaction.IsFinished) continue;
+                    if (!reaction.IsStarted) reaction.Start();
+                    reaction.ActEventDue = true; reaction.Tick();
+                }
+                enemy.Commands.RemoveFinishedAndUpdateQueue();
+            }
+        }
+        private static void ThreatFrames(Threat t, int frames) { for (var frame = 0; frame < frames; frame++) ThreatFrame(t); }
+        private static void Shoot(Threat t, int frames = 24)
+        {
+            if (t.Pair != null) ClickTick(t.Pair, t.World.Target, nativeIgnored: false);
+            else if (t.Combat != null) t.Combat.Propose(new UnitAttack(t.World.Target) { AiAction = new Kingmaker.UnitLogic.Commands.AiActionFacade() }, false);
+            else NativeAttack(t, t.World.Target);
+            ThreatFrames(t, frames);
+        }
+        private static bool EnemiesIdle(Threat t) => t.Enemies.All(enemy => enemy.Commands.Empty);
+        private static int PendingProvokers(Threat t)
+        {
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            return t.Bridge.PendingRangedProvokerCount;
+#else
+            return 0;
+#endif
+        }
+
+        private static void MountedRangedProvocation()
+        {
+            // 1, 2, 13, 15: the matched adjacent control. On foot, one fresh melee enemy 0.5 m from the archer's body answers the shot
+            // with one attack of opportunity. Mounted, the same enemy 0.5 m from the pair's body must do exactly the same, at the rider.
+            var foot = UnmountedThreat(true, true, 1, Beside(ArcherBody, 0.5f));
+            Shoot(foot);
+            var footReactions = Reactions.Count; var footOnArcher = ReactionsOn(foot.Archer); var footActs = UnitAttack.Acts(foot.Archer);
+            Check(footReactions == 1 && footOnArcher == 1 && footActs == 1 && foot.World.Target.CombatState.AttackOfOpportunityCount == 0 &&
+                foot.World.Target.CombatState.Cooldown.AttackOfOpportunity > 5f && EnemiesIdle(foot),
+                "mounted ranged provocation, unmounted control (adjacent enemy, turn-based): reactions " + footReactions + " [" + ReactionOrder() +
+                "], the enemy's reaction spent natively (the native rule this repair must match)");
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, 0.5f));
+                var w = t.World;
+                Shoot(t);
+                var label = "mounted ranged provocation, " + t.Pair.Arrangement + ", enemy 0.5 m from the pair's body: ";
+                Check(w.Target.CombatState.IsEngage(w.Horse) && !w.Target.CombatState.IsEngage(w.Rider),
+                    label + "native engagement holds the horse and not the rider's saddle point (enemy to rider " + w.Target.DistanceTo(w.Rider).ToString("0.00") +
+                    " m; reach to the rider " + (EnemyBody + ArcherBody + w.Target.ThreatReach).ToString("0.00") + " m, to the horse " +
+                    (EnemyBody + HorseBody + w.Target.ThreatReach).ToString("0.00") + " m)");
+                Check(Reactions.Count == footReactions && UnitAttack.Acts(w.Rider) == footActs,
+                    label + "reactions " + Reactions.Count + " (unmounted control " + footReactions + ") for the same single shot [" + ReactionOrder() + "]");
+                Check(ReactionsOn(w.Rider) == Reactions.Count && ReactionsOn(w.Horse) == 0 && Reactions.All(rule => ReferenceEquals(rule.Key, w.Target)),
+                    label + "every reaction is the enemy's own attack at the rider; the horse is never substituted (rider " + ReactionsOn(w.Rider) + ", horse " + ReactionsOn(w.Horse) + ")");
+                // 9, 17: the rider's shot stands, the horse's follow-through still happens once from where it stands, each spends its own Standard.
+                Check(UnitAttack.Acts(w.Rider) == 1 && UnitAttack.Acts(w.Horse) == w.Horse.AttackCount && t.Pair.Combat.StockAttackRiderDispatchCount == 1 &&
+                    t.Pair.Combat.StockAttackMountDispatchCount == 1 && UnitAttack.StandardSpends == 2 && !t.Pair.Combat.HasStockAttackIntent &&
+                    t.Pair.Combat.Warnings.Count == 0 && w.Horse.Position.Equals(new Vector3()) && w.NativeApproachSteps == 0 && t.Pair.CarrierTicks == 0,
+                    label + "the rider's shot and the horse's one follow-through both complete (rider acts " + UnitAttack.Acts(w.Rider) + ", horse acts " +
+                    UnitAttack.Acts(w.Horse) + ", dispatches " + Dispatches(t.Pair.Combat) + ", Standards " + UnitAttack.StandardSpends + "); no movement, warning or retired order");
+                Check(w.Target.CombatState.AttackOfOpportunityCount == foot.World.Target.CombatState.AttackOfOpportunityCount &&
+                    w.Target.CombatState.Cooldown.AttackOfOpportunity == foot.World.Target.CombatState.Cooldown.AttackOfOpportunity &&
+                    w.Rider.CombatState.AttackOfOpportunityCount == 1 && w.Horse.CombatState.AttackOfOpportunityCount == 1 && EnemiesIdle(t) && PendingProvokers(t) == 0,
+                    label + "the enemy's reaction and cooldown are exactly the unmounted control's (native's own spend); the pair's reactions are untouched; nothing is left queued");
+            }
+
+            // 3: out of the enemy's reach (0.9 m from the body; its reach is 0.61 m). No reaction on foot or mounted; the horse, whose own
+            // reach is longer, still follows through. 17: a distant target is only shot.
+            var footFar = UnmountedThreat(true, true, 1, Beside(ArcherBody, 0.9f));
+            Shoot(footFar);
+            var footFarReactions = Reactions.Count;
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var gap in new[] { 0.9f, 5.6f })
+            {
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, gap));
+                var w = t.World;
+                Shoot(t);
+                var inHorseReach = gap < 1f;
+                Check(footFarReactions == 0 && Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 0 &&
+                    !w.Target.CombatState.IsEngage(w.Horse) && !w.Target.CombatState.IsEngage(w.Rider) && w.Target.CombatState.AttackOfOpportunityCount == 1 &&
+                    UnitAttack.Acts(w.Rider) == 1 && UnitAttack.Acts(w.Horse) == (inHorseReach ? w.Horse.AttackCount : 0) &&
+                    t.Pair.Combat.StockAttackMountDispatchCount == (inHorseReach ? 1 : 0) && w.Horse.Position.Equals(new Vector3()) && w.NativeApproachSteps == 0,
+                    "mounted ranged provocation, " + t.Pair.Arrangement + ", enemy " + gap.ToString("0.0") + " m from the pair's body (outside its reach): reactions " +
+                    Reactions.Count + ", requests " + Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + ", horse acts " + UnitAttack.Acts(w.Horse) +
+                    " (no reaction is introduced; " + (inHorseReach ? "the horse's longer reach still follows through" : "a distant target is only shot, no approach") + ")");
+            }
+
+            // 4: the enemy cannot react. Its spent reaction, a ban on reactions, waiting on initiative or being unable to act each leave
+            // nothing to give: no attack, and its reaction counter and cooldown are exactly as they were.
+            foreach (var mounted in new[] { false, true })
+            foreach (var state in new[] { "reaction already spent", "attacks of opportunity disabled", "waiting on initiative", "unable to act" })
+            {
+                var t = mounted ? MountedThreat(false, 1, Beside(HorseBody, 0.5f)) : UnmountedThreat(true, true, 1, Beside(ArcherBody, 0.5f));
+                var enemy = t.World.Target;
+                if (state == "reaction already spent") { enemy.CombatState.AttackOfOpportunityCount = 0; enemy.CombatState.Cooldown.AttackOfOpportunity = 2.5f; }
+                else if (state == "attacks of opportunity disabled") enemy.Descriptor.State.DisableAttacksOfOpportunity = true;
+                else if (state == "waiting on initiative") enemy.CombatState.CanActInCombat = false;
+                else enemy.Descriptor.State.CanAct = false;
+                var countBefore = enemy.CombatState.AttackOfOpportunityCount; var cooldownBefore = enemy.CombatState.Cooldown.AttackOfOpportunity;
+                Shoot(t);
+                Check(Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityAcceptances == 0 && enemy.CombatState.AttackOfOpportunityCount == countBefore &&
+                    enemy.CombatState.Cooldown.AttackOfOpportunity == cooldownBefore && EnemiesIdle(t) && UnitAttack.Acts(t.Archer) == 1 && PendingProvokers(t) == 0,
+                    "mounted ranged provocation, " + (mounted ? "mounted" : "unmounted control") + ", enemy " + state + ": reactions " + Reactions.Count + ", reactions left " +
+                    enemy.CombatState.AttackOfOpportunityCount + ", cooldown " + enemy.CombatState.Cooldown.AttackOfOpportunity.ToString("0.0") +
+                    " (native refuses; no attack is made up and no reaction or cooldown is rewritten)");
+            }
+
+            // 5: native exemptions stay native's. Point-Blank Master marks the roll as not provoking (the handler never queues the shooter);
+            // a shooter immune to attacks of opportunity is refused inside native's request. Both hold mounted exactly as on foot.
+            foreach (var mounted in new[] { false, true })
+            foreach (var exemption in new[] { "Point-Blank Master", "immune to attacks of opportunity" })
+            {
+                var t = mounted ? MountedThreat(false, 2, Beside(HorseBody, 0.5f)) : UnmountedThreat(true, true, 2, Beside(ArcherBody, 0.5f));
+                if (exemption == "Point-Blank Master") t.PointBlankMasters.Add(t.Archer); else t.Archer.Descriptor.State.ImmuneToAttackOfOpportunity = true;
+                Shoot(t);
+                Check(Reactions.Count == 0 && t.RangedRolls == 2 && t.World.Target.CombatState.AttackOfOpportunityCount == 1 && EnemiesIdle(t) && PendingProvokers(t) == 0 &&
+                    (exemption != "Point-Blank Master" || Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 0),
+                    "mounted ranged provocation, " + (mounted ? "mounted" : "unmounted control") + ", shooter with " + exemption + ": ranged rolls " + t.RangedRolls +
+                    ", reactions " + Reactions.Count + ", requests " + Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + " (the native exemption decides)");
+            }
+
+            // 6: an enemy pressed against the horse is inside reach of the rider's saddle point too: native already asks it. It is asked
+            // once and reacts once, even holding several reactions (Combat Reflexes).
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var reflexes in new[] { false, true })
+            {
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, 0.05f));
+                var w = t.World;
+                if (reflexes) { w.Target.CombatState.AttackOfOpportunityPerRound = 3; w.Target.CombatState.AttackOfOpportunityCount = 3; }
+                Shoot(t);
+                Check(w.Target.CombatState.IsEngage(w.Rider) && w.Target.CombatState.IsEngage(w.Horse) && Reactions.Count == 1 && ReactionsOn(w.Rider) == 1 &&
+                    Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 1 && w.Target.CombatState.AttackOfOpportunityCount == (reflexes ? 2 : 0),
+                    "mounted ranged provocation, " + t.Pair.Arrangement + ", enemy pressed against the horse (engages rider and horse)" + (reflexes ? ", three reactions" : "") +
+                    ": requests " + Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + ", reactions " + Reactions.Count + " (seen through both sources, asked once)");
+            }
+
+            // 7: several threateners. On foot three adjacent enemies each react once, in native's order. Mounted, one pressed enemy and
+            // two at the pair's body give the same count: native's own unit first, then the body's, each at the rider.
+            var footMany = UnmountedThreat(true, true, 1, Beside(ArcherBody, 0.05f), Beside(ArcherBody, 0.5f, 0f), Beside(ArcherBody, 0.5f, 180f));
+            Shoot(footMany);
+            var footManyReactions = Reactions.Count; var footManyOrder = ReactionOrder();
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, 0.05f), Beside(HorseBody, 0.5f, 0f), Beside(HorseBody, 0.5f, 180f));
+                Shoot(t);
+                Check(footManyReactions == 3 && Reactions.Count == footManyReactions && ReactionsOn(t.World.Rider) == 3 &&
+                    ReactionOrder() == "hostile-1>rider,hostile-2>rider,hostile-3>rider" && footManyOrder == ReactionOrder() &&
+                    t.Enemies.All(enemy => enemy.CombatState.AttackOfOpportunityCount == 0) && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 3,
+                    "mounted ranged provocation, " + t.Pair.Arrangement + ", three threateners (one pressed, two at the body): reactions [" + ReactionOrder() +
+                    "], unmounted control [" + footManyOrder + "] (same count; native's unit first, then the body's in the mount collection's order; one request each)");
+            }
+
+            // 8: a three-arrow routine. Native queues the shooter at every arrow and each threatener answers while it has a reaction: one
+            // reaction for an ordinary enemy, one per arrow for an enemy with three. The mounted cadence is the unmounted one.
+            foreach (var reflexes in new[] { false, true })
+            {
+                var control = UnmountedThreat(true, true, 3, Beside(ArcherBody, 0.5f));
+                if (reflexes) { control.World.Target.CombatState.AttackOfOpportunityPerRound = 3; control.World.Target.CombatState.AttackOfOpportunityCount = 3; }
+                Shoot(control);
+                var controlReactions = Reactions.Count; var controlRequests = Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests; var controlRolls = control.RangedRolls;
+                foreach (var mountFirst in new[] { false, true })
+                {
+                    var t = MountedThreat(mountFirst, 3, Beside(HorseBody, 0.5f));
+                    if (reflexes) { t.World.Target.CombatState.AttackOfOpportunityPerRound = 3; t.World.Target.CombatState.AttackOfOpportunityCount = 3; }
+                    Shoot(t, 30);
+                    Check(controlRolls == 3 && t.RangedRolls == 3 && controlReactions == (reflexes ? 3 : 1) && Reactions.Count == controlReactions &&
+                        Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == controlRequests && ReactionsOn(t.World.Rider) == controlReactions &&
+                        UnitAttack.Acts(t.World.Rider) == 3 && UnitAttack.Acts(t.World.Horse) == t.World.Horse.AttackCount && t.Pair.Combat.StockAttackMountDispatchCount == 1,
+                        "mounted ranged provocation, " + t.Pair.Arrangement + ", three-arrow routine, enemy with " + (reflexes ? "three reactions" : "one reaction") + ": requests " +
+                        Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + " (control " + controlRequests + "), reactions " + Reactions.Count + " (control " +
+                        controlReactions + "); the routine and the horse's one follow-through complete (native's cadence, not one of ours)");
+                }
+            }
+
+            // 10: the reaction disables or kills the rider. What follows is the existing policy for a rider struck mid-order, shown by
+            // the same strike from an enemy native already asked (pressed against the horse): the outcomes are identical.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var fate in new[] { "killed", "unable to act" })
+            {
+                var outcomes = new List<string>(); var reacted = new List<int>(); var idle = true;
+                foreach (var gap in new[] { 0.05f, 0.5f })
+                {
+                    var t = MountedThreat(mountFirst, 3, Beside(HorseBody, gap));
+                    var w = t.World;
+                    t.OnReaction = reaction =>
+                    {
+                        if (!ReferenceEquals(reaction.Target, w.Rider)) return;
+                        w.Rider.Descriptor.State.CanAct = false;
+                        if (fate == "killed") { w.Rider.Descriptor.State.IsDead = true; w.Rider.Descriptor.State.IsConscious = false; }
+                    };
+                    Shoot(t, 30);
+                    reacted.Add(Reactions.Count); idle &= EnemiesIdle(t) && PendingProvokers(t) == 0;
+                    outcomes.Add("rider acts " + UnitAttack.Acts(w.Rider) + ", horse acts " + UnitAttack.Acts(w.Horse) + ", dispatches " + t.Pair.Combat.StockAttackRiderDispatchCount + "/" +
+                        t.Pair.Combat.StockAttackMountDispatchCount + ", Standards " + UnitAttack.StandardSpends + ", order kept " + t.Pair.Combat.HasStockAttackIntent + ", warnings " +
+                        t.Pair.Combat.Warnings.Count + ", horse moved " + !w.Horse.Position.Equals(new Vector3()));
+                }
+                Check(reacted[0] == 1 && reacted[1] == 1 && outcomes[0] == outcomes[1] && idle,
+                    "mounted ranged provocation, " + (mountFirst ? "mount-first initiative" : "rider-first initiative") + ", rider " + fate + " by the reaction: at the body {" + outcomes[1] +
+                    "}; pressed (native's own request) {" + outcomes[0] + "} (the existing order policy, unchanged; one reaction; no leaked command)");
+            }
+
+            // 11, 12, 13: no new provocation. A mounted or unmounted sword attack, and the horse's natural attack alone (its rider spent),
+            // queue nobody: no request is made of the adjacent enemy.
+            foreach (var kase in new[] { "mounted rider melee", "horse natural attack alone", "unmounted melee" })
+            foreach (var mountFirst in kase == "unmounted melee" ? new[] { false } : new[] { false, true })
+            {
+                Threat t;
+                if (kase == "unmounted melee") { t = UnmountedThreat(true, false, 2, Beside(ArcherBody, 0.5f)); Shoot(t); }
+                else if (kase == "mounted rider melee")
+                {
+                    var pair = Connect(NewWorld(new Vector3(), Beside(HorseBody, 0.05f), null, true), mountFirst);
+                    t = Threaten(pair.World, pair, pair.Combat, Beside(HorseBody, 0.05f));
+                    Shoot(t);
+                }
+                else { t = MountedThreat(mountFirst, 2, Beside(HorseBody, 0.5f)); t.World.Rider.HasStandard = false; Shoot(t); }
+                var struck = UnitAttack.Acts(t.World.Rider) + (t.Pair == null ? 0 : UnitAttack.Acts(t.World.Horse));
+                Check(struck > 0 && t.RangedRolls == 0 && Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 0 &&
+                    t.Engagement.QueuedProvocations == 0 && t.World.Target.CombatState.AttackOfOpportunityCount == 1 && PendingProvokers(t) == 0,
+                    "mounted ranged provocation, " + kase + (t.Pair == null ? "" : ", " + t.Pair.Arrangement) + " control: attacks delivered " + struck + ", requests " +
+                    Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + ", reactions " + Reactions.Count + " (melee and natural attacks provoke nothing)");
+            }
+
+            // 14: real time. The same matched pair of cases with native real-time ticks and the production automatic order.
+            var footRealTime = UnmountedThreat(false, true, 2, Beside(ArcherBody, 0.5f));
+            Shoot(footRealTime);
+            var footRealTimeReactions = Reactions.Count;
+            foreach (var gap in new[] { 0.5f, 0.9f })
+            {
+                var t = MountedThreatRealTime(2, Beside(HorseBody, gap));
+                Shoot(t, 40);
+                var expected = gap < 0.6f ? footRealTimeReactions : 0;
+                Check(footRealTimeReactions == 1 && UnitAttack.Acts(t.World.Rider) == 2 && Reactions.Count == expected && ReactionsOn(t.World.Rider) == expected &&
+                    ReactionsOn(t.World.Horse) == 0 && t.World.Horse.Position.Equals(new Vector3()) && EnemiesIdle(t) && PendingProvokers(t) == 0,
+                    "mounted ranged provocation, real time, enemy " + gap.ToString("0.0") + " m from the pair's body: rider arrows " + UnitAttack.Acts(t.World.Rider) + ", reactions " +
+                    Reactions.Count + " (unmounted real-time control " + footRealTimeReactions + (gap < 0.6f ? "" : "; outside reach: none") + "), all at the rider, horse acts " +
+                    UnitAttack.Acts(t.World.Horse));
+            }
+
+            // 16: the order ends after the arrow left. Native has already queued the shooter; Stop, a new order or a tick that throws
+            // changes nothing about the reaction (as on foot), and nothing stays recorded afterwards.
+            var footStop = UnmountedThreat(true, true, 3, Beside(ArcherBody, 0.5f));
+            UnitAttack footOrder = null;
+            footStop.BeforeEngagementTick = () => { if (UnitAttack.Acts(footStop.Archer) < 1) return false; footOrder.Interrupt(); return true; };
+            footOrder = NativeAttack(footStop, footStop.World.Target);
+            ThreatFrames(footStop, 24);
+            var footStopReactions = Reactions.Count;
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var kase in new[] { "Stop", "a new order on a distant enemy", "the native tick throws once" })
+            {
+                var t = MountedThreat(mountFirst, 3, Beside(HorseBody, 0.5f));
+                var w = t.World;
+                var distant = new UnitEntityData("hostile-distant") { Position = new Vector3(0f, 0f, 9f) }; distant.View.Corpulence = EnemyBody;
+                var pendingAtFault = -1;
+                t.BeforeEngagementTick = () =>
+                {
+                    if (UnitAttack.Acts(w.Rider) < 1) return false;
+                    if (kase == "Stop") t.Pair.Combat.FullCancel("stop or hold", false);
+                    else if (kase == "a new order on a distant enemy") { t.Pair.Combat.MountInPrimaryRange = false; ClickTick(t.Pair, distant, nativeIgnored: false); }
+                    else { t.Engagement.ThrowInsideProvocationLoop = true; pendingAtFault = PendingProvokers(t); }
+                    return true;
+                };
+                Shoot(t, 30);
+                Check(footStopReactions == 1 && Reactions.Count == 1 && ReactionsOn(w.Rider) == 1 && w.Target.CombatState.AttackOfOpportunityCount == 0 &&
+                    EnemiesIdle(t) && PendingProvokers(t) == 0 && t.Engagement.QueuedProvocations == 0 && (kase != "the native tick throws once" || t.TickFaults == 1) &&
+                    (kase != "Stop" || UnitAttack.Acts(w.Horse) == 0 && !t.Pair.Combat.HasStockAttackIntent),
+                    "mounted ranged provocation, " + t.Pair.Arrangement + ", " + kase + " after the first arrow: reactions " + Reactions.Count + " (unmounted Stop control " +
+                    footStopReactions + "), tick faults " + t.TickFaults + ", recorded provokers afterwards " + PendingProvokers(t) + (pendingAtFault < 0 ? "" : " (while native kept its queue: " + pendingAtFault + ")") +
+                    " (the arrow's own provocation stands once; nothing leaks)");
+            }
+            // A dismount, the enemy's death or the rider's death between the arrow and the tick: nothing is asked of anyone.
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var kase in new[] { "dismount", "the enemy dies", "the rider dies" })
+            {
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, 0.5f));
+                var w = t.World;
+                t.BeforeEngagementTick = () =>
+                {
+                    if (UnitAttack.Acts(w.Rider) < 1) return false;
+                    if (kase == "dismount") t.Pair.Combat.SimulateDismountForHarness();
+                    else { var fallen = kase == "the enemy dies" ? w.Target : w.Rider; Fall(fallen); fallen.Descriptor.State.CanAct = false; }
+                    return true;
+                };
+                Shoot(t);
+                Check(Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityAcceptances == 0 && w.Target.CombatState.AttackOfOpportunityCount == 1 &&
+                    w.Target.CombatState.Cooldown.AttackOfOpportunity == 0f && EnemiesIdle(t) && PendingProvokers(t) == 0 && t.Engagement.QueuedProvocations == 0,
+                    "mounted ranged provocation, " + t.Pair.Arrangement + ", " + kase + " between the arrow and the engagement tick: reactions " + Reactions.Count +
+                    ", enemy reactions left " + w.Target.CombatState.AttackOfOpportunityCount + ", recorded provokers afterwards " + PendingProvokers(t) + " (no reaction, spend or residue)");
+            }
+
+            // Other native provocations of the rider are not this repair's: a spell's ranged touch roll (no weapon attack) and the cast
+            // itself (ProvokeAttackOfOpportunity from the ability command) ask only the rider's own collection, as before.
+            foreach (var cause in new[] { "a spell's ranged touch roll", "native's own provocation call (a cast)" })
+            {
+                var t = MountedThreat(false, 1, Beside(HorseBody, 0.5f));
+                var w = t.World;
+                ThreatFrame(t);   // engagement is established
+                if (cause.StartsWith("a spell")) t.Engagement.OnEventDidTrigger(new Kingmaker.RuleSystem.Rules.RuleAttackRoll { Initiator = w.Rider, Target = w.Target,
+                    Weapon = new ItemWeaponFacade(), AttackType = Kingmaker.RuleSystem.AttackType.RangedTouch });
+                else t.Engagement.ProvokeAttackOfOpportunity(w.Rider);
+                var queued = t.Engagement.QueuedProvocations;
+                ThreatFrames(t, 3);
+                Check(queued == 1 && w.Target.CombatState.IsEngage(w.Horse) && Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 0 &&
+                    w.Target.CombatState.AttackOfOpportunityCount == 1 && PendingProvokers(t) == 0,
+                    "mounted ranged provocation, " + cause + " by the mounted rider with an enemy at the pair's body: native queued " + queued + ", requests " +
+                    Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + ", reactions " + Reactions.Count + " (outside this repair; unchanged)");
+            }
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            MountedRangedProvocationBinding();
+#endif
+        }
+
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+        // The bound repair's own contract: what it returns to native, what it records and for how long, its one trace line and its
+        // containment. (Absent from the unbound build, which has no bridge to ask.)
+        private static void MountedRangedProvocationBinding()
+        {
+            // 13: for an unmounted unit, a melee attacker and an unrecorded rider, native receives its own collection object back.
+            var foot = UnmountedThreat(true, true, 1, Beside(ArcherBody, 0.5f));
+            ThreatFrame(foot);
+            var own = foot.Archer.CombatState.EngagedBy;
+            NativeAttack(foot, foot.World.Target);
+            ThreatFrames(foot, 6);
+            Check(ReferenceEquals(PatchMethods.NativeProvocationCandidates(foot.Archer.CombatState, foot.Engagement), own) && Reactions.Count == 1 &&
+                foot.Bridge.ContributedCandidateCount == 0 && foot.Bridge.LastTrace == null && foot.BridgeLog.Lines.Count == 0,
+                "mounted ranged provocation binding, unmounted archer: native's own EngagedBy object is returned; nothing contributed, recorded or logged (reactions " + Reactions.Count + ")");
+            var idle = MountedThreat(false, 1, Beside(HorseBody, 0.5f));
+            ThreatFrame(idle);
+            Check(ReferenceEquals(PatchMethods.NativeProvocationCandidates(idle.World.Rider.CombatState, idle.Engagement), idle.World.Rider.CombatState.EngagedBy) &&
+                ReferenceEquals(PatchMethods.NativeProvocationCandidates(idle.World.Horse.CombatState, idle.Engagement), idle.World.Horse.CombatState.EngagedBy) &&
+                idle.Bridge.ContributedCandidateCount == 0,
+                "mounted ranged provocation binding, a mounted rider native did not queue for a ranged weapon roll, and its mount: native's own collections are returned");
+
+            // The trace: one line for the provoking shot, naming who native already asked, who the body added, and native's answers.
+            var t = MountedThreat(false, 1, Beside(HorseBody, 0.05f), Beside(HorseBody, 0.5f, 0f), Beside(HorseBody, 0.5f, 180f));
+            t.Enemies[2].CombatState.AttackOfOpportunityCount = 0;
+            Shoot(t);
+            var lines = t.BridgeLog.Lines.Where(line => line.StartsWith("Mounted ranged provocation:")).ToList();
+            Check(lines.Count == 1 && lines[0].Contains("rider=rider; mount=horse; weapon=weapon;") && lines[0].Contains("reactionTarget=rider") &&
+                lines[0].Contains("riderThreateners=[hostile-1:accepted]") && lines[0].Contains("mountOnlyThreateners=[hostile-2:accepted,hostile-3:refused]") &&
+                t.Bridge.ContributedCandidateCount == 2 && Reactions.Count == 2,
+                "mounted ranged provocation binding, trace: " + (lines.Count == 1 ? lines[0] : lines.Count + " lines") + " (one line per provoking shot; native's answer per request)");
+            var quiet = MountedThreat(false, 2, Beside(HorseBody, 5.6f));
+            Shoot(quiet);
+            Check(quiet.BridgeLog.Lines.Count == 0 && quiet.RangedRolls == 2, "mounted ranged provocation binding, nobody threatens the pair: no trace line for " + quiet.RangedRolls + " arrows");
+
+            // A relationship lookup that throws while native enumerates: native's own collection is returned, the fault is reported
+            // once, nothing is added, the record ends with the tick, and the next arrow works again.
+            var faulty = MountedThreat(false, 2, Beside(HorseBody, 0.5f));
+            faulty.World.Target.CombatState.AttackOfOpportunityPerRound = 2; faulty.World.Target.CombatState.AttackOfOpportunityCount = 2;
+            var lookups = 0; var failed = false;
+            faulty.ResolverFault = () => { lookups++; if (lookups == 2 && !failed) { failed = true; return true; } return false; };
+            Shoot(faulty, 30);
+            var faults = faulty.BridgeLog.Lines.Count(line => line.StartsWith("EXCEPTION Mounted ranged provocation:"));
+            Check(failed && faults == 1 && Reactions.Count == 1 && ReactionsOn(faulty.World.Rider) == 1 && UnitAttack.Acts(faulty.World.Rider) == 2 &&
+                PendingProvokers(faulty) == 0 && faulty.Engagement.QueuedProvocations == 0,
+                "mounted ranged provocation binding, the relationship lookup throws during the first arrow's tick: reported " + faults + ", reactions " + Reactions.Count +
+                " (the first arrow keeps native's unpatched answer; the second arrow is bridged again; nothing left recorded)");
+
+            // A new native controller (a load): what was recorded for the old one applies to nothing and is dropped.
+            var reload = MountedThreat(false, 1, Beside(HorseBody, 0.5f));
+            var recordedAtSwap = -1;
+            reload.BeforeEngagementTick = () =>
+            {
+                if (UnitAttack.Acts(reload.World.Rider) < 1) return false;
+                recordedAtSwap = PendingProvokers(reload);
+                var next = new Kingmaker.Controllers.Combat.UnitCombatEngagementController(); next.Units.AddRange(reload.Engagement.Units);
+                // The new controller's own queue holds the rider for another native reason; the old controller's ranged record must not apply.
+                next.ProvokeAttackOfOpportunity(reload.World.Rider);
+                reload.Engagement = next;
+                return true;
+            };
+            Shoot(reload);
+            Check(recordedAtSwap == 1 && Reactions.Count == 0 && PendingProvokers(reload) == 0 && reload.Bridge.ContributedCandidateCount == 0,
+                "mounted ranged provocation binding, the native controller is replaced after the arrow: recorded for the old controller " + recordedAtSwap +
+                ", contributed to the new one " + reload.Bridge.ContributedCandidateCount + ", recorded afterwards " + PendingProvokers(reload));
+
+            // Rider-specific engagement terms: a rider the enemy cannot see, does not remember, or that is totally concealed from it is
+            // not threatened by it, mounted or not (native IsEngage); the mount's body does not change that.
+            foreach (var term in new[] { "no sight of the rider", "no memory of the rider", "the rider totally concealed" })
+            {
+                var hidden = MountedThreat(false, 1, Beside(HorseBody, 0.5f));
+                var w = hidden.World;
+                if (term == "no sight of the rider") w.Target.CachedSight = unit => !ReferenceEquals(unit, w.Rider);
+                else if (term == "no memory of the rider") w.Target.Group.Memory.Enemies.RemoveAll(info => ReferenceEquals(info.Unit, w.Rider));
+                else Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                    ReferenceEquals(target, w.Rider) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
+                Shoot(hidden);
+                Check(w.Target.CombatState.IsEngage(w.Horse) && Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 0 &&
+                    hidden.Bridge.ContributedCandidateCount == 0 && w.Target.CombatState.AttackOfOpportunityCount == 1,
+                    "mounted ranged provocation binding, enemy at the pair's body with " + term + ": requests " + Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests +
+                    ", reactions " + Reactions.Count + " (it threatens the horse only; the rider's own native terms still decide)");
+            }
+        }
+#endif
 
         // Codex reviews R1-F5 and R2-G1: the rider's first attempt ends for its own named capability block with nothing delivered, by
         // native's unstarted force-finish or by an interrupt of the first windup. With separate turns the horse cannot follow, so the
@@ -17523,6 +18299,7 @@ namespace Harness
             try { Alpha8OrdinaryExhaustionIsQuiet(); } catch (Exception exception) { Check(false, "alpha.8 ordinary exhaustion threw " + exception); }
             try { RangedPairFollowThrough(); } catch (Exception exception) { Check(false, "ranged pair follow-through threw " + exception); }
             try { RangedPairFollowThroughLifecycle(); } catch (Exception exception) { Check(false, "ranged pair follow-through lifecycle threw " + exception); }
+            try { MountedRangedProvocation(); } catch (Exception exception) { Check(false, "mounted ranged provocation threw " + exception); }
             try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }
             try { Alpha8PartnerCursor(); } catch (Exception exception) { Check(false, "PR #75 partner cursor threw " + exception); }

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$RepositoryRoot,[string]$TemplatePath,[string]$OutputDirectory)
+param([string]$RepositoryRoot,[string]$TemplatePath,[string]$OutputDirectory,[switch]$WithoutRangedProvocationBridge)
 # Production-path check of the mounted pair attack's approach and start (reviews R3-F1, R4-F2, R4-F1). Splices the ACTUAL source
 # of: the whole MountedPairSingleAttack class (strike admission, position admission, start admission) and its admission enum;
 # the MountedPairAttackCommand members on the approach/start paths (own-move registry, pre-start approach for the rider's
@@ -250,6 +250,17 @@ $members=[ordered]@{
  'RUNTIME_CANCEL_MOVE'=(Extract $runtimeText 'public void CancelMountMovement()')
  'RUNTIME_CANCEL_MOVE_TRIGGER'=(Extract $runtimeText 'public void CancelMountMovement(CleanupTrigger trigger)')
 }
+# Mounted ranged provocation (owner report 2026-12-09): the whole production bridge (its pair facts and class) and the PatchMethods helpers the
+# two bound native call sites call, over the template's facade of the installed engagement controller. -WithoutRangedProvocationBridge
+# splices none of them and compiles the template with both call sites unbound: the installed game without the repair. That run is the
+# reproduction's baseline (it also accepts a -RepositoryRoot that predates the repair) and its mutation check; its failures are expected.
+$bridgePath=Join-Path $integration 'MountedRangedProvocationBridge.cs'
+if(-not$WithoutRangedProvocationBridge){
+ $bridgeText=[IO.File]::ReadAllText($bridgePath)
+ $members['RANGED_PROVOCATION_PAIR']=(Extract $bridgeText 'internal struct MountedProvocationPair')
+ $members['RANGED_PROVOCATION_BRIDGE']=(Extract $bridgeText 'internal sealed class MountedRangedProvocationBridge')
+ $members['RANGED_PROVOCATION_HOOKS']=(ExtractRegion $patch '            // Mounted ranged provocation: the helpers the two bound call sites call' '            // (end of the mounted ranged provocation helpers)')
+}
 $text=[IO.File]::ReadAllText($TemplatePath);foreach($entry in $members.GetEnumerator()){$marker='/* '+$entry.Key+' */';if(-not$text.Contains($marker)){throw ('Template lacks '+$marker)};$text=$text.Replace($marker,$entry.Value)}
 $actual=Join-Path $OutputDirectory 'actual.cs';[IO.File]::WriteAllText($actual,$text)
 $exe=Join-Path $OutputDirectory 'actual.exe'
@@ -257,12 +268,14 @@ $compiler='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuil
 if(-not(Test-Path -LiteralPath $compiler)){$vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe';if(Test-Path -LiteralPath $vswhere){$compiler=[string](@(& $vswhere -latest -products * -find 'MSBuild\**\Bin\Roslyn\csc.exe')|Select-Object -First 1)}}
 if(-not$compiler -or -not(Test-Path -LiteralPath $compiler)){throw 'csc.exe not found.'}
 $compile=@('/nologo','/langversion:7.3','/target:exe','/warn:0',('/out:'+$exe),('/reference:'+$newtonsoft),$actual)+$domain+$persistenceFiles
+if($WithoutRangedProvocationBridge){$compile=@('/define:KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE')+$compile}
 # The installed Newtonsoft.Json's converters reference the installed UnityEngine assemblies (metadata only; the harness's own facade types are unrelated).
 foreach($dependency in @('Newtonsoft.Json.dll','UnityEngine.dll','UnityEngine.CoreModule.dll')){$source=Join-Path ([IO.Path]::GetDirectoryName($newtonsoft)) $dependency;if(Test-Path -LiteralPath $source){Copy-Item -LiteralPath $source -Destination (Join-Path $OutputDirectory $dependency) -Force}}
 & $compiler @compile; if($LASTEXITCODE-ne0){throw 'Actual attack path members did not compile.'}
 $timer=[Diagnostics.Stopwatch]::StartNew();$lines=@(& $exe);$code=$LASTEXITCODE;$timer.Stop();$lines|Write-Host
 $pass=@($lines|Where-Object{$_-cmatch'^PASS '}).Count;$fail=@($lines|Where-Object{$_-cmatch'^FAIL '}).Count
-$inputs=@($commandPath,$childPath,$patchPath,$probePath,$controlsPath,$lifecyclePath,$adapterPath,$controllerPath,$terminalBranchesPath,$directInputPath,(Join-Path $integration 'MountedMovementPersistence.cs'),$participationPath,$teardownPath,$worldPath,$ownershipPath,$runtimePath,$relationshipPath,$lifecycleSubscriberPath,$TemplatePath)+$domain+$persistenceFiles|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
-@{passes=$pass;failures=$fail;seconds=$timer.Elapsed.TotalSeconds;nativeProof=$false;exitCode=$code;inputs=$inputs;actualSha256=(Get-FileHash -LiteralPath $actual).Hash.ToLowerInvariant()}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $OutputDirectory 'receipt.json')
+$inputs=@($commandPath,$childPath,$patchPath,$probePath,$controlsPath,$lifecyclePath,$adapterPath,$controllerPath,$terminalBranchesPath,$directInputPath,(Join-Path $integration 'MountedMovementPersistence.cs'),$participationPath,$teardownPath,$worldPath,$ownershipPath,$runtimePath,$relationshipPath,$lifecycleSubscriberPath,$TemplatePath)+$(if($WithoutRangedProvocationBridge){@()}else{@($bridgePath)})+$domain+$persistenceFiles|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
+@{passes=$pass;failures=$fail;seconds=$timer.Elapsed.TotalSeconds;nativeProof=$false;exitCode=$code;rangedProvocationBridgeBound=(-not$WithoutRangedProvocationBridge);inputs=$inputs;actualSha256=(Get-FileHash -LiteralPath $actual).Hash.ToLowerInvariant()}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $OutputDirectory 'receipt.json')
+if($WithoutRangedProvocationBridge){Write-Host ('MOUNTED ATTACK PATH HARNESS WITHOUT THE RANGED PROVOCATION BRIDGE: PASS '+$pass+' FAIL '+$fail+' (the installed game without the repair; offline, not native evidence)');if($fail-ne0){exit 1};exit 0}
 if($code-ne0 -or $pass-eq0 -or $fail-ne0){throw 'Actual attack path harness regressed.'}
 Write-Host ('MOUNTED ATTACK PATH HARNESS PASS '+$pass+'/0 (offline, not native evidence)')

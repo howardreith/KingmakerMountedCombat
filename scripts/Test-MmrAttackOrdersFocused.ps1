@@ -10,6 +10,9 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #   3. Test-MountedAlpha2AttackPathHarness.ps1: reviews R3-F1/R4-F2 on the ACTUAL MountedPairAttackCommand approach/start
 #      members, MountedPairSingleAttack and the approach prefix (counterexamples and controls).
 #   4. Test-MountedPresentationContracts.ps1: the paired prediction/action-slot presentation seams.
+#   5. Test-MountedRangedProvocationNativeContract.ps1 (owner report 2026-12-09): the installed ranged-provocation chain (the roll
+#      handler's one queueing call, the engagement tick's one EngagedBy read) and the product's two call-site rewrites on synthetic
+#      sites and, through the installed Harmony12, on the real installed methods. The behavior is in check 3's harness.
 #   Regression neighbors (preserved behavior): Test-MountedShieldNativeContract.ps1 and Test-MountedShieldSelectionRollback.ps1
 #   (Mounted Shield registration, amounts, AC/check writes, publication, embedded icon identity); Test-MountedArcheryFeatContract.ps1;
 #   chunk7\Test-Chunk7RangerSelectionContract.ps1 (Horse/Riding Dog selection); chunk7\Test-Chunk7ReplaySubscriberContract.ps1
@@ -29,6 +32,7 @@ $repoRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $reference=Join-Path $repoRoot 'obj\loader-references\UnityModManager.dll'
 $children=@(
     @('Test-MmrAttackOrdersNativeContract.ps1'),@('Test-MountedAlpha2LifecycleContract.ps1'),@('Test-MountedAlpha2AttackPathHarness.ps1'),@('Test-MountedPresentationContracts.ps1'),
+    @('Test-MountedRangedProvocationNativeContract.ps1'),
     @('Test-MountedShieldNativeContract.ps1'),@('Test-MountedShieldSelectionRollback.ps1'),@('Test-MountedArcheryFeatContract.ps1'),
     @('chunk7\Test-Chunk7RangerSelectionContract.ps1'),@('chunk7\Test-Chunk7ReplaySubscriberContract.ps1'),
     @('Test-FinalizeF1LocalizationKeys.ps1'),
