@@ -159,8 +159,9 @@ compile references.
 
 | Check | Source | Result |
 | --- | --- | --- |
-| Component tests | working tree before the first commit | 1,610 passed, 0 failed (7 new) |
-| Native contract (new) | working tree before the first commit | 31 passed, 0 failed; real transpile through installed Harmony12 1.2.0.1 over HarmonyLib 2.3.6.0 |
+| `Test-Tiers.ps1 -Plan -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `b65d2100` | 4 steps selected: build, components, Validate-Source, the focused selection |
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `b65d2100` | `TIER FAST PASS=4 FAIL=0` in 4.84 min: build; components 1,610/0 (7 new); Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,201/0; mounted ranged provocation native contract 31/0, with the rewrites applied through installed Harmony12 1.2.0.1 over HarmonyLib 2.3.6.0 to the real methods; lifecycle contract 116/0; presentation, Mounted Shield, Mounted Archery, selection, subscriber, localization and loader contracts) |
+| Attack-path harness, after three assertions were tightened in self-review (test template only) | the commit that records this | bound 1,201/0; sites unbound 1,171/21, the same 21 |
 
 ## Independent review
 

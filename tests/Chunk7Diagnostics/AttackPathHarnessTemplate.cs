@@ -3800,6 +3800,16 @@ namespace Harness
             ThreatFrames(t, frames);
         }
         private static bool EnemiesIdle(Threat t) => t.Enemies.All(enemy => enemy.Commands.Empty);
+        // The requests native made in a mounted case once the repair is bound (the unbound build asks nobody at the pair's body, which
+        // is the defect; its expectation is the reaction count alone).
+        private static bool RequestsWhenBound(int expected)
+        {
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            return Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == expected;
+#else
+            return true;
+#endif
+        }
         private static int PendingProvokers(Threat t)
         {
 #if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
@@ -3826,8 +3836,10 @@ namespace Harness
                 var w = t.World;
                 Shoot(t);
                 var label = "mounted ranged provocation, " + t.Pair.Arrangement + ", enemy 0.5 m from the pair's body: ";
-                Check(w.Target.CombatState.IsEngage(w.Horse) && !w.Target.CombatState.IsEngage(w.Rider),
-                    label + "native engagement holds the horse and not the rider's saddle point (enemy to rider " + w.Target.DistanceTo(w.Rider).ToString("0.00") +
+                // Read after the shot and its reaction: the repair writes no engagement (flanking and defensive casting read these).
+                Check(w.Target.CombatState.IsEngage(w.Horse) && !w.Target.CombatState.IsEngage(w.Rider) && !w.Rider.CombatState.IsEngaged &&
+                    w.Rider.CombatState.EngagedBy.Count == 0 && w.Horse.CombatState.EngagedBy.Count == 1,
+                    label + "native engagement holds the horse and not the rider's saddle point, before and after the shot (enemy to rider " + w.Target.DistanceTo(w.Rider).ToString("0.00") +
                     " m; reach to the rider " + (EnemyBody + ArcherBody + w.Target.ThreatReach).ToString("0.00") + " m, to the horse " +
                     (EnemyBody + HorseBody + w.Target.ThreatReach).ToString("0.00") + " m)");
                 Check(Reactions.Count == footReactions && UnitAttack.Acts(w.Rider) == footActs,
@@ -3880,11 +3892,15 @@ namespace Harness
                 else enemy.Descriptor.State.CanAct = false;
                 var countBefore = enemy.CombatState.AttackOfOpportunityCount; var cooldownBefore = enemy.CombatState.Cooldown.AttackOfOpportunity;
                 Shoot(t);
+                // An enemy that cannot act threatens nobody (native engagement lapses): it is not asked. The others are asked and refuse.
+                var asked = state == "unable to act" ? 0 : 1;
                 Check(Reactions.Count == 0 && Kingmaker.Controllers.Combat.UnitCombatState.OpportunityAcceptances == 0 && enemy.CombatState.AttackOfOpportunityCount == countBefore &&
-                    enemy.CombatState.Cooldown.AttackOfOpportunity == cooldownBefore && EnemiesIdle(t) && UnitAttack.Acts(t.Archer) == 1 && PendingProvokers(t) == 0,
-                    "mounted ranged provocation, " + (mounted ? "mounted" : "unmounted control") + ", enemy " + state + ": reactions " + Reactions.Count + ", reactions left " +
+                    enemy.CombatState.Cooldown.AttackOfOpportunity == cooldownBefore && EnemiesIdle(t) && UnitAttack.Acts(t.Archer) == 1 && PendingProvokers(t) == 0 &&
+                    (mounted ? RequestsWhenBound(asked) : Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == asked),
+                    "mounted ranged provocation, " + (mounted ? "mounted" : "unmounted control") + ", enemy " + state + ": requests " +
+                    Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + ", reactions " + Reactions.Count + ", reactions left " +
                     enemy.CombatState.AttackOfOpportunityCount + ", cooldown " + enemy.CombatState.Cooldown.AttackOfOpportunity.ToString("0.0") +
-                    " (native refuses; no attack is made up and no reaction or cooldown is rewritten)");
+                    " (native's own gate refuses; no attack is made up and no reaction or cooldown is rewritten)");
             }
 
             // 5: native exemptions stay native's. Point-Blank Master marks the roll as not provoking (the handler never queues the shooter);
@@ -3895,8 +3911,11 @@ namespace Harness
                 var t = mounted ? MountedThreat(false, 2, Beside(HorseBody, 0.5f)) : UnmountedThreat(true, true, 2, Beside(ArcherBody, 0.5f));
                 if (exemption == "Point-Blank Master") t.PointBlankMasters.Add(t.Archer); else t.Archer.Descriptor.State.ImmuneToAttackOfOpportunity = true;
                 Shoot(t);
+                // Point-Blank Master: native never queues the shooter, so nobody is asked. Immunity: native asks at each arrow and refuses.
+                var asked = exemption == "Point-Blank Master" ? 0 : 2;
                 Check(Reactions.Count == 0 && t.RangedRolls == 2 && t.World.Target.CombatState.AttackOfOpportunityCount == 1 && EnemiesIdle(t) && PendingProvokers(t) == 0 &&
-                    (exemption != "Point-Blank Master" || Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == 0),
+                    Kingmaker.Controllers.Combat.UnitCombatState.OpportunityAcceptances == 0 &&
+                    (exemption == "Point-Blank Master" || !mounted ? Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests == asked : RequestsWhenBound(asked)),
                     "mounted ranged provocation, " + (mounted ? "mounted" : "unmounted control") + ", shooter with " + exemption + ": ranged rolls " + t.RangedRolls +
                     ", reactions " + Reactions.Count + ", requests " + Kingmaker.Controllers.Combat.UnitCombatState.OpportunityRequests + " (the native exemption decides)");
             }

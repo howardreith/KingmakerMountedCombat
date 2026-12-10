@@ -1,0 +1,71 @@
+{
+  "nativeProof": "none (no game launch; no KMC combat fixture on this machine)",
+  "qualification": "Windows, repository scripts, installed Kingmaker 2.1.7b assemblies (Assembly-CSharp MVID 07fa1e4d-8618-41b3-9b8d-faa17d3b26f7), pinned UMM 0.31.1 / Harmony12 compile references. Offline facade, component and installed-IL execution; no game launch.",
+  "machine": "DATA",
+  "dateUtc": "2026-12-10",
+  "baselineCommit": "c70737461e71012ecf95af312eab23fdd54b0964",
+  "workflowBudget": "mounted-ranged-aoo-20261209",
+  "logDirectory": "<lab>/analysis-cache/mounted-ranged-aoo-20261209",
+  "runs": [
+    {
+      "name": "attack-path harness, both native call sites unbound (-WithoutRangedProvocationBridge): the reproduction baseline",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the working tree that became 414b183b",
+      "passes": 1171,
+      "failures": 21,
+      "newBehaviorChecksPassed": 41,
+      "newBehaviorChecksFailed": 21,
+      "existingChecks": "1130/0",
+      "log": "baseline-main-c7073746.log",
+      "logSha256": "0cabfd16d9f9a3961c11aaf1b45f991bf26811ff9cdfa38ba6b2bb2cf22ff979"
+    },
+    {
+      "name": "attack-path harness, both native call sites unbound: the mutation check",
+      "source": "working tree that became 414b183b",
+      "passes": 1171,
+      "failures": 21,
+      "note": "the same 21 failing lines as the baseline; no other check fails",
+      "log": "mutation-unbound-worktree.log",
+      "logSha256": "913c1bbf09c7597b427b491d1ca2e89677a2182dfb6cf7a9bad9c3897766fea0"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Plan -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "b65d2100176db5dd96b5ea739607af0c1507fd18",
+      "verdict": "plan only (4 steps selected; nothing built or run)",
+      "log": "plan-fast-b65d2100.log",
+      "logSha256": "2a7a42324432db2984358c5e2ce4962609255045436eb487b4ce977f800c6f64"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "b65d2100176db5dd96b5ea739607af0c1507fd18",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 4.84,
+      "components": "1610/0",
+      "validateSource": "154/0",
+      "focusedChildren": "15 of 15",
+      "attackPathHarness": "1201/0",
+      "rangedProvocationNativeContract": "31/0",
+      "lifecycleContract": "116/0",
+      "productDllSha256": "21422013dbc992e1cfd0c0f315e5c0f1c8c11e515530a69ebd12c3fa4ff27ab0",
+      "log": "fast-attack-orders-b65d2100.log",
+      "logSha256": "a0ea07511af5731d9ec148b96558499226ec251562f7a4ae60b072724874759a"
+    },
+    {
+      "name": "attack-path harness after three assertions were tightened (test template only; no product change), bound",
+      "source": "working tree of the commit that adds this record",
+      "passes": 1201,
+      "failures": 0,
+      "log": "harness-bound-after-assertions.log",
+      "logSha256": "9a77f33fc72fcf14f7997b9ed6559cf998b01d61d77ecd407df65fbd5e41cadb"
+    },
+    {
+      "name": "attack-path harness after three assertions were tightened, both native call sites unbound",
+      "source": "working tree of the commit that adds this record",
+      "passes": 1171,
+      "failures": 21,
+      "note": "the same 21 mounted cases; no other check fails",
+      "log": "harness-unbound-after-assertions.log",
+      "logSha256": "cdb5d49bac30ca14af436782aa1121bb8d5500a8702beda4e74f3ac202d32b7e"
+    }
+  ],
+  "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the two rewrites through the installed Harmony12 in a detached process. None of this is gameplay."
+}
