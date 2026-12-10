@@ -312,6 +312,8 @@ compile references.
 
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `0ba05a6c` (round 12's candidate; documentation and records only on top of `750e76c5`) | `TIER FAST PASS=4 FAIL=0` in 4.09 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
 
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `422f9127` (round 13's candidate, accepted; documentation and records only on top of `750e76c5`) | `TIER FAST PASS=4 FAIL=0` in 6.20 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
+
 The commits after `750e76c5` change this handoff and the records only. The Fast gate on such a head is recorded in the commit
 that follows it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
 Fast gate repeats both and has a hashed log.
@@ -584,6 +586,23 @@ items were hardening.
 | S5 (hardening). Step 7 credited the feat even with another archer | **Fixed.** The step shows mounted equals on foot; the feat's effect is claimed only for the same archer with and without it |
 | S6 (hardening). Two statements about a missing line lacked their qualifiers | **Fixed.** The 200-line cap is named in step 3's first case, and the pressed row is the only-threatener case |
 
+### Round 13 (`422f9127`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 8.87 min): ACCEPT
+
+S1 to S6 confirmed resolved; code, tests and scripts confirmed unchanged since round 9 (`750e76c5`), whose code review found
+nothing further. The review's closing statement of what the playtest establishes: in both modes the single-enemy positive
+requires the on-foot reaction count against Royon and the same enemy's body-only `accepted` entry, which 0.2.18 cannot
+produce; with two enemies the graded trial checks A then B in the body list and one combat-log attack from each against Royon.
+
+Three hardening notes, none needed before the playtest, all applied in the commit that records this round:
+
+| Finding | Disposition |
+| --- | --- |
+| T1 (hardening). In real time step 6 paused "right after the roll" while the rule asks for a second or two | **Fixed.** The pause is a second or two after the roll, and the trial is discarded if the enemy arrived in that time |
+| T2 (hardening). Another line with the `Mounted ranged provocation:` prefix (a failed reading) is not a shot's line | **Fixed.** The shot's line is identified as `Mounted ranged provocation: rider=…`; any other line with the prefix is to be sent in |
+| T3 (hardening). "Another order" in the reporting list could fire when one enemy is under `riderThreateners` | **Fixed.** The order condition applies when both are in `mountBodyThreateners` |
+
+Review acceptance is not native proof: it says the code and the playtest instructions are fit to go to the owner.
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -644,8 +663,9 @@ whose attack is being tested: the archer, except in step 8 (Royon with the sword
 - **Record who attacked whom.** For the bow shots only an attack of opportunity by the enemy under test against the archer
   counts, for a positive and for a negative alike. For step 8 note any attack of opportunity by the enemy against Royon or the
   Horse.
-- **The mod's line.** `Mounted ranged provocation: …` is printed only when the repair added somebody to a shot, and only for
-  the first 200 such shots of a session (restart the game to log again). The line that belongs to a click is the first one
+- **The mod's line.** `Mounted ranged provocation: rider=…` is printed only when the repair added somebody to a shot, and only
+  for the first 200 such shots of a session (restart the game to log again). Any other line that begins
+  `Mounted ranged provocation:` is not a shot's line (it reports a reading that failed); send me the log if you see one. The line that belongs to a click is the first one
   logged after it. A missing line is never a result by itself: it cannot tell an enemy pressed against the Horse (inside the
   archer's own reach, where the game asked it already in 0.2.18) from an enemy out of reach, an exempt roll, or a session past
   its 200 lines. Where a reaction is expected, an entry `<enemy>:refused` on that first line means the game asked that enemy
@@ -684,14 +704,15 @@ whose attack is being tested: the archer, except in step 8 (Royon with the sword
    share one line).
 6. **Out of reach.** Stand the pair well clear of the enemy, farther than its weapon reaches from both Royon and the Horse
    (three steps or more for an ordinary weapon), inside bow range, and shoot. The enemy must still be that far away a second or
-   two after Royon's attack roll; in real time it will be closing in, so shoot while it is far, pause right after the roll, and
-   discard the trial if it had reached the pair by then. Confirm Royon's attack roll in the combat log: no attack of opportunity
+   two after Royon's attack roll; in real time it will be closing in, so shoot while it is far, pause a second or two after
+   the roll, and discard the trial if it reached the pair in that time. Confirm Royon's attack roll in the combat log: no attack of opportunity
    by that enemy against Royon and no `Mounted ranged provocation:` line, as on foot at the same distance.
 7. **Exemption.** With an archer who has Point-Blank Master for the weapon (Royon after a respec, or another mounted archer
    who has it, tested alone as Royon is), repeat steps 1 and 2 with the enemy in reach, standing, able to act and with its
    reaction, attacking from where it stands. Confirm that archer's attack roll in the combat log each time: no attack of
-   opportunity against that archer in either, and no `Mounted ranged provocation:` line for the mounted shot. A line of any
-   kind for a confirmed shot by that archer, `refused` included, means a request got past the exemption: send me the log.
+   opportunity against that archer in either, and no `Mounted ranged provocation: rider=<that archer>…` line for the mounted
+   shot. Such a line for a confirmed shot by that archer, `refused` included, means a request got past the exemption: send me
+   the log.
    What this step shows is that mounted equals on foot for an exempt archer. That the feat is what silences the enemy is shown
    only by the same archer without the feat drawing a reaction in the same place: Royon in steps 1 to 3 if Royon is the one
    respecced; with another archer, do not draw that conclusion.
@@ -703,7 +724,7 @@ whose attack is being tested: the archer, except in step 8 (Royon with the sword
    real-time on-foot control in which the enemy reacted, the enemy attacking from where it stands, six seconds or more since its
    last attack of opportunity, and only the first volley graded; the mounted positive counts only with a
    `mountBodyThreateners=[<enemy>:accepted]` line for the shot. For 6, step 6's own condition applies (the enemy still out of
-   reach after the roll).
+   reach a second or two after the roll).
 10. **Several enemies**, in a fresh encounter, in turn-based mode and again in real time. Call the two enemies A and B.
     1. With A alone at the pair, do steps 2 and 3 until a shot gives the line `mountBodyThreateners=[<A>:accepted]`. That line
        shows A holds Royon from the Horse's edge (an enemy can stand there and see him and still not hold him yet), and it gives
@@ -744,10 +765,10 @@ Please send the log, and say which step, if with the setup and the rules above m
   cases apart;
 - a negative control shows an attack of opportunity after the attacker's confirmed roll: by the enemy under test against the
   archer in steps 6 and 7, against Royon or the Horse in step 8; or a confirmed exempt shot (step 7) has a
-  `Mounted ranged provocation:` line;
+  `Mounted ranged provocation: rider=…` line for that archer;
 - in step 10, in a trial in which Royon and both enemies stayed standing and both enemies were attacking from where they stood
-  with their reactions back: the first line after the click names A or B in neither list, lists them in another order than
-  A, B, or reads `not-requested` for either; or the combat log shows other attackers, another target or another number of
+  with their reactions back: the first line after the click names A or B in neither list, has both in `mountBodyThreateners`
+  in another order than A, B, or reads `not-requested` for either; or the combat log shows other attackers, another target or another number of
   attacks in the first volley than that line's `accepted` entries;
 - the Horse does not follow through where step 4 expects it to.
 

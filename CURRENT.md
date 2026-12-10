@@ -28,7 +28,7 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   round 8: the order rule accepted, one same-tick ordering case and three playtest instructions corrected; round 9: every code
   item resolved and nothing further found in the code, four playtest instructions corrected; round 10: code unchanged, the
   owner playtest rewritten around rules for every graded shot; round 11: code unchanged, the playtest fought by the archer and
-  the Horse alone and graded on the first volley; round 12: code unchanged, the negative controls' own conditions stated).
+  the Horse alone and graded on the first volley; round 12: code unchanged, the negative controls' own conditions stated; round 13: ACCEPT).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
