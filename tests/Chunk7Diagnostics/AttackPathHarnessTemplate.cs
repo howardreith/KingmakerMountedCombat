@@ -4508,18 +4508,51 @@ namespace Harness
                 var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, new Vector3(0f, 0f, 30f), Beside(body, 0.05f, 0f))
                     : UnmountedThreat(true, true, 1, new Vector3(0f, 0f, 30f), Beside(body, 0.05f, 0f));
                 var w = t.World;
+                Reflexes(w.Target, 2); Reflexes(t.Enemies[1], 2);
                 w.Target.CombatState.Engage(w.Rider); t.Enemies[1].CombatState.Engage(w.Rider); w.Target.CombatState.Disengage(w.Rider);
                 ThreatFrames(t, 2);
                 w.Target.Position = Beside(body, 0.05f);
                 ThreatFrames(t, 2);
                 var nativeOrder = string.Join(",", w.Rider.CombatState.EngagedBy.Select(unit => unit.UniqueId).ToArray());
                 Shoot(t);
-                before.Add("native's own collection " + nativeOrder + ", requests [" + RequestOrder() + "], reactions " + Reactions.Count + ", log lines " + t.Log.Lines.Count);
+                var first = "native's own collection " + nativeOrder + ", requests [" + RequestOrder() + "], reactions " + Reactions.Count + ", log lines " + t.Log.Lines.Count;
+                // Then both enemies step back to the body's edge without ever leaving its reach (on foot they stay where they are):
+                // the order native had, which was there to see while the pair was mounted, is the order they keep.
+                if (mounted) { w.Target.Position = Beside(body, 0.5f); t.Enemies[1].Position = Beside(body, 0.5f, 0f); }
+                ThreatFrames(t, 2);
+                WeaponRoll(t, w.Rider, w.Target, w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                before.Add(first + "; after both stepped back to the edge: requests [" + RequestOrder() + "], reactions " + Reactions.Count);
             }
-            Check(before[0] == "native's own collection hostile-1,hostile-2, requests [hostile-1>rider,hostile-2>rider], reactions 2, log lines 0" &&
-                before[1] == before[0] && before[2] == before[0],
+            Check(before[0] == "native's own collection hostile-1,hostile-2, requests [hostile-1>rider,hostile-2>rider], reactions 2, log lines 0; after both stepped back to the edge: " +
+                "requests [hostile-1>rider,hostile-2>rider,hostile-1>rider,hostile-2>rider], reactions 4" && before[1] == before[0] && before[2] == before[0],
                 "mounted ranged provocation, two pressed enemies whose native order comes from before the pair's first tick: mounted {" + before[1] + "} and {" + before[2] +
-                "}; unmounted control {" + before[0] + "} (native's own collection stands until a unit is held at the body only)");
+                "}; unmounted control {" + before[0] + "} (native's own collection stands until a unit is held at the body only, and its order is the one the holders keep)");
+            // The reference for an enemy native itself holds is the archer on foot at the rider's own position, also when the saddle
+            // is off the mount's centre (0.47 m here, as an earlier native run recorded). The first enemy is inside the rider's reach
+            // and outside the Horse's; the second then enters both; the first then enters the Horse's reach too. On foot at the
+            // rider's position native asks first, second; mounted, the same, from native's own collection.
+            var offCentre = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var away = new Vector3(0f, 0f, 30f);
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, new Vector3(2.04f, 0f, 0f), away) : UnmountedThreat(true, true, 1, new Vector3(2.04f, 0f, 0f), away);
+                var w = t.World;
+                w.Rider.Position = new Vector3(0.47f, 0f, 0f);
+                ThreatFrames(t, 2);
+                var firstAlone = string.Join(",", w.Rider.CombatState.EngagedBy.Select(unit => unit.UniqueId).ToArray()) + (mounted ? " (holds the horse: " + w.Target.CombatState.IsEngage(w.Horse) + ")" : "");
+                t.Enemies[1].Position = new Vector3(1.5f, 0f, 0.9f);
+                ThreatFrames(t, 2);
+                w.Target.Position = new Vector3(1.95f, 0f, 0f);
+                ThreatFrames(t, 2);
+                Shoot(t);
+                offCentre.Add("first alone: " + firstAlone + "; requests [" + RequestOrder() + "], reactions " + Reactions.Count + ", log lines " + t.Log.Lines.Count);
+            }
+            Check(offCentre[0] == "first alone: hostile-1; requests [hostile-1>rider,hostile-2>rider], reactions 2, log lines 0" &&
+                offCentre[1] == "first alone: hostile-1 (holds the horse: False); requests [hostile-1>rider,hostile-2>rider], reactions 2, log lines 0" && offCentre[2] == offCentre[1],
+                "mounted ranged provocation, a saddle 0.47 m off the mount's centre, the first enemy inside the rider's reach only, then a second inside both: mounted {" + offCentre[1] +
+                "} and {" + offCentre[2] + "}; unmounted control at the rider's position {" + offCentre[0] + "} (for enemies native holds, native's order is the reference)");
             // Two holders, the first at the body's edge and the second pressed; the first then moves to pressed, so that native's
             // own collection has both (second, first) and nothing is added: the order is still the one they came to hold the rider in.
             var closing = new List<string>();

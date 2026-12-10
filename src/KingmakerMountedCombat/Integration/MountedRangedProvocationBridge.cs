@@ -185,6 +185,11 @@ namespace KingmakerMountedCombat.Integration
                             body = new Body(pair, rider.CombatState.EngagedBy);
                             state.Bodies[rider] = body;
                         }
+                        else if (body != null && !body.Diverged)
+                        {
+                            // Nobody has been held at the body only: the holders are native's own, in the order native walks them now.
+                            body.MirrorNative(rider.CombatState.EngagedBy);
+                        }
                         state.Riders.Add(new RiderOfTick { Rider = rider, Pair = pair, Body = body });
                     }
                     catch (Exception error)
@@ -534,6 +539,12 @@ namespace KingmakerMountedCombat.Integration
                 added = null;
                 if (asked == null)
                 {
+                    Body current;
+                    if (!state.Records.ContainsKey(rider) || !state.Bodies.TryGetValue(rider, out current) || !ReferenceEquals(current, body) || !body.Diverged)
+                    {
+                        // The shot or the holders it was handed over for have ended: native's own collection.
+                        return native.GetEnumerator();
+                    }
                     extra = new List<UnitEntityData>();
                     asked = MountedRangedProvocationPolicy.Asked(body.Holders.Keys, body.HeldAtBody, native, rider, mount, extra);
                     walkNative = native.GetEnumerator();
@@ -939,6 +950,7 @@ namespace KingmakerMountedCombat.Integration
             private readonly object owner;
             private readonly long generation;
             private readonly HashSet<UnitEntityData> atBody = new HashSet<UnitEntityData>();
+            private readonly Predicate<UnitEntityData> notAHolder;
             internal readonly Dictionary<UnitEntityData, bool> Holders = new Dictionary<UnitEntityData, bool>();
             // Whether a unit has held the rider here while native did not hold it (since the holders last started from native's).
             // Until then every holder is native's own and native's collection, in native's order, is the whole answer.
@@ -949,10 +961,20 @@ namespace KingmakerMountedCombat.Integration
                 mount = pair.Mount;
                 owner = pair.Owner;
                 generation = pair.Generation;
+                notAHolder = unit => !Holders.ContainsKey(unit);
+                MirrorNative(nativeHolders);
+            }
+
+            // The holders become native's own, in the order native walks them (places native's dictionary has freed are not known;
+            // from the moment the holders diverge, this dictionary's own history decides).
+            internal void MirrorNative(IEnumerable<UnitEntityData> nativeHolders)
+            {
+                Holders.Clear();
                 foreach (var unit in nativeHolders)
                 {
                     if (unit != null && !Holders.ContainsKey(unit)) Holders.Add(unit, false);
                 }
+                if (atBody.Count != 0) atBody.RemoveWhere(notAHolder);
             }
 
             internal bool Is(MountedProvocationPair pair)
@@ -1035,8 +1057,16 @@ namespace KingmakerMountedCombat.Integration
                 this.candidates = new List<UnitEntityData>(candidates);
                 this.added = new List<UnitEntityData>(added);
                 // The horizontal distance between the rider's position (its saddle point) and the mount's, when the walk started.
-                var between = rider.Position - mount.Position;
-                offset = Math.Sqrt(between.x * between.x + between.z * between.z).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                // A diagnostic only: a position that cannot be read is reported as unknown.
+                try
+                {
+                    var between = rider.Position - mount.Position;
+                    offset = Math.Sqrt(between.x * between.x + between.z * between.z).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                catch (Exception)
+                {
+                    offset = "?";
+                }
             }
 
 

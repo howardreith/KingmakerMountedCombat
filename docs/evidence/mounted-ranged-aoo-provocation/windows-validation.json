@@ -366,6 +366,62 @@
       "components": "1611/0",
       "rangedProvocationNativeContract": "74/0",
       "note": "console output only; the Fast gate on the commit repeats both"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "65fdf650a8fafe9ab584fe37933fb8bc46639185",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 3.71,
+      "components": "1611/0",
+      "validateSource": "154/0",
+      "focusedChildren": "15 of 15",
+      "attackPathHarness": "1269/0",
+      "rangedProvocationNativeContract": "74/0",
+      "lifecycleContract": "116/0",
+      "log": "fast-attack-orders-65fdf650.log",
+      "logSha256": "6ccb33750a25eb1b43b7293222003c93ee573db1e8a8b8316ae06baced6d42e8"
+    },
+    {
+      "name": "after the Codex round 7 corrections: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1270,
+      "failures": 0,
+      "newBehaviorChecks": 109,
+      "bridgeContractChecks": 31,
+      "linesPrintedPass": 1285,
+      "seconds": 153,
+      "log": "r7-harness-bound.log",
+      "logSha256": "6308d855abdbde696fc10eab21d93ecf8713429beb0c1d36dfbac6a96ade798f"
+    },
+    {
+      "name": "after the Codex round 7 corrections: attack-path harness, every native call site and observer unbound (mutation)",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1178,
+      "failures": 61,
+      "newBehaviorChecksPassed": 48,
+      "newBehaviorChecksFailed": 61,
+      "linesPrintedPass": 1193,
+      "seconds": 168,
+      "log": "r7-mutation-unbound-worktree.log",
+      "logSha256": "5bf58744fd10a79b9ef00b191ef37bf43377ed50e031f56e402c8116b313fc1b"
+    },
+    {
+      "name": "after the Codex round 7 corrections: attack-path harness, every native call site and observer unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1178,
+      "failures": 61,
+      "existingChecks": "1130/0",
+      "note": "the same 61 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 163,
+      "log": "r7-baseline-main-c7073746.log",
+      "logSha256": "a8ba14e154d54aae4a1ae2a566cb514bf528bea389274e02010dfb7465fb71bd"
+    },
+    {
+      "name": "after the Codex round 7 corrections: component tests and Test-MountedRangedProvocationNativeContract.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1611/0",
+      "rangedProvocationNativeContract": "74/0",
+      "note": "console output only; the Fast gate on the commit repeats both"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."
