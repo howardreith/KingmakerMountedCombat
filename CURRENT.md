@@ -8,17 +8,19 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   opportunity a ranged roll provokes (`UnitCombatEngagementController.Tick` 0600934C). Engagement is measured to a unit's own
   position and body; a seated rider's position is its saddle point inside the Horse's larger body, so an enemy at the Horse's
   edge threatens the Horse (2.01 m) and not the rider (1.61 m). An enemy pressed against the Horse already reacts on main.
-- **Repair.** Three exact call-site bindings: the ranged roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the
-  mod what native queued; the tick's one `EngagedBy` read gets, for a recorded seated rider only, the enemies that threaten the
-  rider at the pair's body and that native's list lacks (native's own admission terms; the reach distance measured to the mount,
-  sight and concealment to the rider); the tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
-  spend and the attack, on the rider. Binding is exact, joint and soft: a method that is not the installed one is left untouched
-  with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,174/41 (the 41 are the mounted cases in the band);
-  repaired 1,234/0; mutation (sites unbound on this branch) the same 41. Component tests 1,613/0. New native contract 53/0,
-  including the rewrites applied through the installed Harmony12 to the real methods. Gate and review state: the handoff
-  (Codex round 1: nine findings, all corrected; round 2: twelve findings, all corrected except the retained-engagement part of
-  G2, which is a recorded limit).
+- **Repair.** The mod keeps, privately, who holds each mounted rider engaged at the pair's body: native's own engagement rule
+  (`TickUnit` 0600934D admission and retention, `UnitCombatState.Clear` 060093A4) applied right after native applies it, with the
+  reach distance measured to the mount and sight and concealment to the rider. Three exact call-site bindings use it: the ranged
+  roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the mod what native queued; the tick's one `EngagedBy` read
+  gets, for a recorded rider only, the rider's holders (native's own and the body's, in the order they came to hold it); the
+  tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
+  spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
+  the installed one is left untouched with one warning, and nothing acts unless both methods bind.
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,177/49 (the 49 are the mounted cases in the band);
+  repaired 1,250/0; mutation (sites unbound on this branch) the same 49. Component tests 1,611/0. New native contract 66/0,
+  including the rewrites and observers applied through the installed Harmony12 to the real methods. Gate and review state: the
+  handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
+  refresh, except H9, a ranged natural weapon, kept for parity with the reason recorded).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 

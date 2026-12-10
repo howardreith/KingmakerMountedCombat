@@ -2,8 +2,9 @@
 
 Read CURRENT.md's first section and docs/MOUNTED-RANGED-AOO-PROVOCATION.md. Worktree
 `C:\Dev\KingmakerMountedCombatLab\worktrees\mounted-ranged-aoo-provocation`, branch `codex/mounted-ranged-aoo-provocation`, from main
-`c7073746`. Native ranged provocation asks only the rider's own `EngagedBy`; the repair adds the enemies that threaten the rider at
-the pair's body at three exact call sites of `UnitCombatEngagementController` and leaves every decision to native. Gate: `Test-Tiers.ps1 -Tier Fast -Focused
+`c7073746`. Native ranged provocation asks only the rider's own `EngagedBy`; the repair keeps who holds the rider at the pair's body
+(native's engagement rule, observed at `TickUnit` and `UnitCombatState.Clear`), gives native those holders at three exact call sites
+of `UnitCombatEngagementController` and leaves every decision to native. Gate: `Test-Tiers.ps1 -Tier Fast -Focused
 Test-MmrAttackOrdersFocused.ps1` under budget `mounted-ranged-aoo-20261209` (wrapper, baseline and mutation logs in the lab's
 `analysis-cache/mounted-ranged-aoo-20261209/`). Review: developer self-review, then the direct read-only Codex review; record each
 round in the handoff. Native gameplay is blocked (no KMC fixture; do not use other projects' or the owner's saves). Before any native

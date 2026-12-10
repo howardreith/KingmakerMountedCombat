@@ -4,6 +4,15 @@ using System.Runtime.CompilerServices;
 
 namespace KingmakerMountedCombat.Domain
 {
+    // What one refresh decides about one unit as a holder of a rider at the pair's body.
+    public enum MountedBodyHolderChange
+    {
+        None,
+        Admit,
+        Keep,
+        Release
+    }
+
     // Mounted ranged provocation (owner report 2026-12-09).
     //
     // Installed Kingmaker asks for the attacks of opportunity a ranged weapon roll provokes from one collection only: the shooter's own
@@ -12,113 +21,104 @@ namespace KingmakerMountedCombat.Domain
     // point inside the mount's larger body, so an enemy that closed on the pair threatens the mount's body and is absent from the rider's
     // collection: native asks nobody.
     //
-    // This policy names the units the native collection lacks for that one reason. It decides no exemption, eligibility, reaction budget or
-    // attack: native asks each returned unit through its ordinary UnitCombatState.AttackOfOpportunity(rider), which owns all of those.
+    // This policy holds the rules of the one thing the repair keeps: who holds a rider engaged at the pair's body, decided when native
+    // decides its own engagement (once per unit in its refresh) and by native's own rule with one term widened. It decides no exemption,
+    // eligibility, reaction budget or attack: native asks each holder through its ordinary UnitCombatState.AttackOfOpportunity(rider),
+    // which owns all of those.
     public static class MountedRangedProvocationPolicy
     {
-        // The rider's synchronizer keeps the rider on its saddle point; between two of its writes the mount's own movement can carry
-        // the saddle this far from the rider at most (well under any displacement a scene placement makes).
-        public const float SeatedToleranceMetres = 0.5f;
+        // The rider's synchronizer writes the rider's position; the rider counts as where it was put while its position is within the
+        // synchronizer's own residual of that last write.
+        public const float SeatedResidualMetres = 0.10f;
 
-        // The contribution exists only while every call site of the seam is bound, only for a roll native itself queued as provoking from
-        // its ranged weapon roll handler, and only for the exact rider of a mounted pair that is where the pair's body is: on its saddle,
-        // as its synchronizer keeps it. A rider the relationship still holds but a scene has placed elsewhere (a held placement, however
-        // small) borrows nothing from the mount.
+        // A roll is recorded, and its record used, only while every call site of the seam is bound, only for a roll native itself queued
+        // as provoking from its ranged weapon roll handler, and only for the exact rider of a mounted pair whose mount is in the game.
         public static bool Applies(
             bool everySiteBound,
             bool nativeQueuedRangedWeaponRoll,
             bool relationshipMounted,
             bool provokerIsExactRider,
-            bool mountHasCombatState,
-            bool riderSeated)
+            bool mountHasCombatState)
         {
-            return everySiteBound && nativeQueuedRangedWeaponRoll && relationshipMounted && provokerIsExactRider && mountHasCombatState &&
-                riderSeated;
+            return everySiteBound && nativeQueuedRangedWeaponRoll && relationshipMounted && provokerIsExactRider && mountHasCombatState;
         }
 
-        // The synchronizer's own reading of "on the saddle": configured for this mounting, no scene placement held, and the rider's
-        // position within the tolerance of the saddle point.
-        public static bool RiderSeated(bool synchronizerConfigured, bool scenePlacementHeld, float horizontalMetresFromSaddle)
+        // The rider is at the pair's body while its synchronizer is configured for this mounting, holds no scene placement, and the
+        // rider still is where the synchronizer last wrote it. However far the mount has carried the saddle since that write, the
+        // rider is still seated; a rider anything else has moved is not, whatever the distance.
+        public static bool RiderSeated(bool synchronizerConfigured, bool scenePlacementHeld, bool hasLastWrite, float metresFromLastWrite)
         {
-            return synchronizerConfigured && !scenePlacementHeld && horizontalMetresFromSaddle >= 0f &&
-                horizontalMetresFromSaddle <= SeatedToleranceMetres;
+            return synchronizerConfigured && !scenePlacementHeld && hasLastWrite && metresFromLastWrite >= 0f &&
+                metresFromLastWrite <= SeatedResidualMetres;
         }
 
-        // A record made when native queued the roll is used only for the pair and binding it was made under: the same mount, the same
-        // pair owner and generation, and call sites that have not been rebuilt since. A rider that changed mounts or remounted, or a
-        // seam another patch rebuilt, before native enumerated its queue keeps native's own answer.
-        public static bool SamePair(bool sameMount, bool sameOwner, long recordedGeneration, long currentGeneration, bool sameBinding)
+        // A record or a body made for one pair is used only for that pair: the same mount, the same pair owner and generation.
+        public static bool SamePair(bool sameMount, bool sameOwner, long recordedGeneration, long currentGeneration)
         {
-            return sameMount && sameOwner && recordedGeneration == currentGeneration && sameBinding;
+            return sameMount && sameOwner && recordedGeneration == currentGeneration;
         }
 
-        // The units that threaten the rider at the pair's body, in the order they are offered, that native's rider collection does not
-        // already hold. A unit native already asks is never returned (no second request); the pair's own actors are never returned; a
-        // unit is returned once. threatensRiderAtBody carries native's own engagement terms for the rider with the mount's body in
-        // place of the rider's for reach.
-        public static List<T> BodyThreateners<T>(
+        // Native's own engagement rule (UnitCombatEngagementController.TickUnit), for one unit and one rider, with the rider's body
+        // widened to the pair's: a unit that does not hold the rider is admitted when it remembers the conscious rider as an enemy and
+        // engages it; a unit that holds the rider keeps holding it for as long as it engages it, whatever it remembers. "Engages" is
+        // native's own answer for the rider (nativeHolds, read after native refreshed this unit) or the same terms at the pair's body.
+        public static MountedBodyHolderChange Refresh(bool held, bool nativeHolds, bool remembersConsciousRiderAsEnemy, bool engagesAtBody)
+        {
+            if (held)
+            {
+                return nativeHolds || engagesAtBody ? MountedBodyHolderChange.Keep : MountedBodyHolderChange.Release;
+            }
+            return nativeHolds || remembersConsciousRiderAsEnemy && engagesAtBody ? MountedBodyHolderChange.Admit : MountedBodyHolderChange.None;
+        }
+
+        // The units native is given for a provoking rider. The holders are walked in the order they came to hold the rider: a
+        // holder native's own collection has stands for one of native's places, and native's own units fill those places in
+        // native's own order (the order native enumerates its collection, which is what native would ask in); a holder native's
+        // collection lacks is included, at its place, when it holds the rider at the pair's body. Any unit of native's collection
+        // left over follows. So native's own units are always all returned, in native's own order among themselves, each unit
+        // once, and the pair's own actors are never added. added receives the units native's collection lacks.
+        public static List<T> Asked<T>(
+            IEnumerable<T> holdersInOrder,
+            Func<T, bool> heldAtBody,
             IEnumerable<T> riderThreateners,
-            IEnumerable<T> considered,
             T rider,
             T mount,
-            Func<T, bool> threatensRiderAtBody) where T : class
+            List<T> added) where T : class
         {
             var result = new List<T>();
-            if (considered == null || rider == null || threatensRiderAtBody == null)
-            {
-                return result;
-            }
-
-            var seen = new HashSet<T>(ReferenceComparer<T>.Instance);
+            var native = new HashSet<T>(ReferenceComparer<T>.Instance);
+            var nativeOrder = new List<T>();
             if (riderThreateners != null)
             {
                 foreach (var unit in riderThreateners)
                 {
-                    if (unit != null)
+                    if (unit != null && native.Add(unit)) nativeOrder.Add(unit);
+                }
+            }
+            var next = 0;
+            var seen = new HashSet<T>(ReferenceComparer<T>.Instance);
+            if (holdersInOrder != null)
+            {
+                foreach (var unit in holdersInOrder)
+                {
+                    if (unit == null || !seen.Add(unit))
                     {
-                        seen.Add(unit);
+                        continue;
+                    }
+                    if (native.Contains(unit))
+                    {
+                        result.Add(nativeOrder[next++]);
+                    }
+                    else if (!ReferenceEquals(unit, rider) && !ReferenceEquals(unit, mount) && heldAtBody != null && heldAtBody(unit))
+                    {
+                        result.Add(unit);
+                        added?.Add(unit);
                     }
                 }
             }
-
-            foreach (var unit in considered)
+            while (next < nativeOrder.Count)
             {
-                if (unit == null || ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount) || !seen.Add(unit))
-                {
-                    continue;
-                }
-                if (threatensRiderAtBody(unit))
-                {
-                    result.Add(unit);
-                }
-            }
-            return result;
-        }
-
-        // The order native is given the candidates in, once units were added: the order native engaged them with the pair's body
-        // (bodyOrder: the mount's own engaged-by collection, native's record of who came into the body's reach first), which is
-        // the order the same units would hold around one body on foot; then any unit of native's rider collection that record
-        // lacks, in native's order; then any added unit it lacks, in the order found. Every unit of either group appears exactly
-        // once and no other unit appears.
-        public static List<T> InBodyOrder<T>(IEnumerable<T> riderThreateners, IEnumerable<T> bodyOrder, IEnumerable<T> added) where T : class
-        {
-            var result = new List<T>();
-            var wanted = new HashSet<T>(ReferenceComparer<T>.Instance);
-            foreach (var group in new[] { riderThreateners, added })
-            {
-                if (group == null) continue;
-                foreach (var unit in group)
-                {
-                    if (unit != null) wanted.Add(unit);
-                }
-            }
-            foreach (var group in new[] { bodyOrder, riderThreateners, added })
-            {
-                if (group == null) continue;
-                foreach (var unit in group)
-                {
-                    if (unit != null && wanted.Remove(unit)) result.Add(unit);
-                }
+                result.Add(nativeOrder[next++]);
             }
             return result;
         }

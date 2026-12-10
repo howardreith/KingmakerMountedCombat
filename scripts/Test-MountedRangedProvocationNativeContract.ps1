@@ -68,6 +68,27 @@ function IlText([Reflection.MethodBase]$Method) {
     }
     ';' + ($out -join ';') + ';'
 }
+# The method's branches as 'from>to;...' in instruction indices (IlText names the opcodes; this names where each branch lands).
+function IlTargets([Reflection.MethodBase]$Method) {
+    $il = $Method.GetMethodBody().GetILAsByteArray(); $i = 0; $at = @{}; $branches = New-Object 'System.Collections.Generic.List[object]'; $n = 0
+    while ($i -lt $il.Length) {
+        $at[$i] = $n; $c = $il[$i]; $i++
+        if ($c -eq 0xFE) { $op = $script:opTwo[[int]$il[$i]]; $i++ } else { $op = $script:opOne[[int]$c] }
+        switch ($op.OperandType.ToString()) {
+            'InlineNone' { }
+            'ShortInlineBrTarget' { $rel = [int]$il[$i]; if ($rel -gt 127) { $rel -= 256 }; $i += 1; $branches.Add(@($n, ($i + $rel))) }
+            'InlineBrTarget' { $rel = [BitConverter]::ToInt32($il, $i); $i += 4; $branches.Add(@($n, ($i + $rel))) }
+            { $_ -in 'ShortInlineI','ShortInlineVar' } { $i += 1 }
+            'InlineVar' { $i += 2 }
+            'InlineI8' { $i += 8 }
+            'InlineR' { $i += 8 }
+            'InlineSwitch' { $count = [BitConverter]::ToInt32($il, $i); $i += 4 + 4 * $count }
+            default { $i += 4 }
+        }
+        $n++
+    }
+    (@($branches | ForEach-Object { [string]$_[0] + '>' + [string]$at[$_[1]] }) -join ';')
+}
 function Count([string]$Text, [string]$Pattern) { @([regex]::Matches($Text, [regex]::Escape($Pattern))).Count }
 
 # ---- 1. the installed chain ------------------------------------------------------------------------------------------------------------
@@ -110,6 +131,20 @@ $isEngage = $extension.GetMethod('IsEngage', $any); $threatHand = $extension.Get
 $reachText = IlText $isReach; $engageText = IlText $isEngage
 Check ($reachText -ceq ';ldarg.2;callvirt get_Weapon;callvirt get_AttackRange;stloc.1;ldloca.s 1;call get_Meters;stloc.0;ldarg.0;ldarg.1;callvirt DistanceTo;ldarg.0;callvirt get_View;callvirt get_Corpulence;ldarg.1;callvirt get_View;callvirt get_Corpulence;add;ldloc.0;add;bge.un.s;ldarg.0;ldarg.1;callvirt HasLOS;ret;ldc.i4.0;ret;' -and
     $engageText -ceq ';ldarg.0;callvirt get_Descriptor;ldfld State;callvirt get_CanAct;brtrue.s;ldc.i4.0;ret;ldarg.0;call GetThreatHand;stloc.0;ldloc.0;brtrue.s;ldc.i4.0;ret;ldarg.0;ldarg.1;ldloc.0;call IsReach;brtrue.s;ldc.i4.0;ret;ldarg.0;ldarg.1;ldc.i4.0;call Calculate;ldc.i4.2;ceq;ldc.i4.0;ceq;ret;') 'installed engagement (the cause), instruction for instruction: IsEngage is CanAct, a threat hand, IsReach, and Calculate(unit, enemy) not 2 (total concealment); IsReach is DistanceTo(enemy) strictly below the unit''s corpulence plus the enemy''s plus hand.Weapon.AttackRange.Meters, and then HasLOS(enemy): the OTHER unit''s own position and body, and sight of that unit (the bridge evaluates these terms with the distance taken to the mount and sight and concealment taken to the rider)'
+Check ((IlTargets $isReach) -ceq '19>24' -and (IlTargets $isEngage) -ceq '4>7;11>14;18>21' -and (IlTargets $handler) -ceq '3>8;7>15;10>15') 'installed branch destinations: IsReach leaves to `return false` only when the distance test fails (19>24); IsEngage returns false after each failed term (4>7, 11>14, 18>21); the roll handler''s three branches land on the exemption test and the return (3>8, 7>15, 10>15)'
+$tickUnit = MemberAt 0x0600934D; $clearState = MemberAt 0x060093A4
+Check ($tickUnit.Name -ceq 'TickUnit' -and $tickUnit.DeclaringType -eq $controller -and $tickUnit.ReturnType -eq [void] -and
+    ((@($tickUnit.GetParameters() | ForEach-Object { $_.ParameterType.Name + ' ' + $_.Name }) -join ',') -ceq 'UnitEntityData unit') -and
+    (IlText $tickUnit) -ceq ';ldarg.1;callvirt get_Memory;callvirt get_Enemies;callvirt GetEnumerator;stloc.0;br.s;ldloca.s 0;call get_Current;callvirt get_Unit;stloc.1;ldloc.1;callvirt get_Descriptor;ldfld State;callvirt get_IsConscious;brfalse.s;ldarg.1;ldloc.1;call IsEngage;brfalse.s;ldarg.1;callvirt get_CombatState;ldloc.1;callvirt Engage;ldloca.s 0;call MoveNext;brtrue.s;leave.s;ldloca.s 0;constrained. Enumerator;callvirt Dispose;endfinally;ldarg.1;callvirt get_CombatState;callvirt get_EngagedUnits;callvirt GetEnumerator;stloc.2;br.s;ldloca.s 2;call get_Current;stloc.3;ldarg.1;ldloc.3;call IsEngage;brtrue.s;ldarg.0;ldfld m_UnitsForDisengage;ldloc.3;callvirt Add;ldloca.s 2;call MoveNext;brtrue.s;leave.s;ldloca.s 2;constrained. Enumerator;callvirt Dispose;endfinally;ldc.i4.0;stloc.s 4;br.s;ldarg.1;callvirt get_CombatState;ldarg.0;ldfld m_UnitsForDisengage;ldloc.s 4;callvirt get_Item;callvirt Disengage;ldloc.s 4;ldc.i4.1;add;stloc.s 4;ldloc.s 4;ldarg.0;ldfld m_UnitsForDisengage;callvirt get_Count;blt.s;ldarg.0;ldfld m_UnitsForDisengage;callvirt Clear;ret;' -and
+    (IlTargets $tickUnit) -ceq '5>23;14>23;18>23;25>6;26>31;36>48;43>48;50>37;51>56;58>70;74>59') '0600934D is void UnitCombatEngagementController.TickUnit(UnitEntityData unit), instruction for instruction and branch for branch: each of the unit''s remembered enemies that is conscious and that the unit IsEngage is engaged (admission); each unit it holds engaged that it no longer IsEngage is disengaged (retention needs IsEngage only, not memory or consciousness). The rule the bridge applies at the pair''s body, in the postfix of this method'
+$writers = @(@($state.GetMethods($any)) + @($state.GetConstructors($any)) | Where-Object { $null -ne $_.GetMethodBody() } | Where-Object { $text = IlText $_; ($text.Contains(';ldfld m_EngagedBy;') -or $text.Contains(';ldfld m_EngagedUnits;')) -and ($text.Contains(';callvirt Add;') -or $text.Contains(';callvirt Remove;') -or $text.Contains(';callvirt Clear;')) } | ForEach-Object { $_.Name } | Sort-Object)
+$clearCallers = @(@($state.GetMethods($any)) + @($state.GetConstructors($any)) | Where-Object { $null -ne $_.GetMethodBody() -and (IlText $_).Contains(';call Clear;') } | ForEach-Object { $_.Name } | Sort-Object)
+Check ($clearState.Name -ceq 'Clear' -and $clearState.DeclaringType -eq $state -and $clearState.IsPrivate -and @($clearState.GetParameters()).Count -eq 0 -and
+    ($writers -join ',') -ceq 'Clear,Disengage,Engage' -and ($clearCallers -join ',') -ceq '.ctor,LeaveCombat' -and
+    (IlText $clearState).Contains(';ldfld m_EngagedUnits;callvirt Clear;ldarg.0;ldfld m_EngagedBy;callvirt Clear;')) '060093A4 is private UnitCombatState.Clear(): the engagement dictionaries are written by Engage, Disengage and Clear only, and Clear (both dictionaries emptied, each side removed from the other''s) is called by LeaveCombat and the constructor only. The bridge ends a unit''s holds in the postfix of this method'
+if (-not ('KmcCallerScan' -as [type])) { Add-Type -TypeDefinition 'using System; using System.Collections.Generic; using System.Reflection; public static class KmcCallerScan { public static string[] Callers(Assembly assembly, int token) { var found = new List<string>(); Type[] types; try { types = assembly.GetTypes(); } catch (ReflectionTypeLoadException error) { types = error.Types; } const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly; foreach (var type in types) { if (type == null) continue; var members = new List<MethodBase>(); try { members.AddRange(type.GetMethods(all)); members.AddRange(type.GetConstructors(all)); } catch (Exception) { continue; } foreach (var member in members) { byte[] il; try { var body = member.GetMethodBody(); if (body == null) continue; il = body.GetILAsByteArray(); } catch (Exception) { continue; } for (var i = 0; i + 4 < il.Length; i++) { if ((il[i] == 0x28 || il[i] == 0x6F) && BitConverter.ToInt32(il, i + 1) == token) { found.Add(type.FullName + "." + member.Name); break; } } } } found.Sort(StringComparer.Ordinal); return found.ToArray(); } }' }
+$engageCallers = [KmcCallerScan]::Callers($game, $state.GetMethod('Engage', [Type[]]@($unit)).MetadataToken); $disengageCallers = [KmcCallerScan]::Callers($game, $state.GetMethod('Disengage', [Type[]]@($unit)).MetadataToken)
+Check (($engageCallers -join ',') -ceq 'Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnit' -and ($disengageCallers -join ',') -ceq 'Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnit') ('in the whole installed assembly, UnitCombatState.Engage and Disengage are called by TickUnit and by nothing else (callers found: ' + ($engageCallers -join ',') + ' / ' + ($disengageCallers -join ',') + '): native engagement changes in TickUnit and Clear only, the two places the bridge observes')
 $tickUnitText = IlText ($controller.GetMethod('TickUnit', $any))
 Check ($tickUnitText.Contains(';callvirt get_Memory;callvirt get_Enemies;') -and $tickUnitText.Contains(';callvirt get_IsConscious;') -and
     $tickUnitText.Contains(';call IsEngage;') -and $tickUnitText.Contains(';callvirt Engage;') -and $tickUnitText.Contains(';callvirt Disengage;') -and
@@ -129,11 +164,12 @@ $initiator = (GameType 'Kingmaker.RuleSystem.RulebookEvent').GetField('Initiator
 $gameType = GameType 'Kingmaker.Game'; $gameState = $gameType.GetField('State'); $gameUnits = if ($null -eq $gameState) { $null } else { $gameState.FieldType.GetField('Units') }
 $slotWeapon = $isReach.GetParameters()[2].ParameterType.GetProperty('Weapon', [Reflection.BindingFlags]'Instance,Public,DeclaredOnly')
 $unitState = $unit.GetProperty('Descriptor').PropertyType.GetField('State').FieldType
-Check ($null -ne $gameUnits -and $unitEnumerable.IsAssignableFrom($gameUnits.FieldType) -and
-    $tickText.Contains(';call get_Instance;ldfld State;ldfld Units;callvirt GetEnumerator;') -and
+$stateIsEngage = $state.GetMethod('IsEngage', [Type[]]@($unit))
+Check ($null -ne $stateIsEngage -and $stateIsEngage.ReturnType -eq [bool] -and (IlText $stateIsEngage) -ceq ';ldarg.0;ldfld m_EngagedUnits;callvirt get_Keys;ldarg.1;call Contains;ret;' -and
+    $tickText.Contains(';call get_Instance;ldfld State;ldfld Units;callvirt GetEnumerator;') -and $tickText.Contains(';ldarg.0;ldloc.1;call TickUnit;') -and
     $null -ne $slotWeapon -and $slotWeapon.PropertyType.GetProperty('AttackRange').PropertyType.GetProperty('Meters').PropertyType -eq [single] -and
     [int][Enum]::Parse($calculate.ReturnType, 'Total') -eq 2 -and
-    $unitState.GetProperty('IsDead').PropertyType -eq [bool] -and $unitState.GetProperty('IsConscious').PropertyType -eq [bool] -and $unitState.GetProperty('CanAct').PropertyType -eq [bool]) 'the bridge''s population and terms exist as compiled: Game.State.Units (the units Tick itself refreshes, an IEnumerable<UnitEntityData>), WeaponSlot.Weapon.AttackRange.Meters (float), Concealment.Total = 2, and Descriptor.State.IsDead, IsConscious, CanAct'
+    $unitState.GetProperty('IsDead').PropertyType -eq [bool] -and $unitState.GetProperty('IsConscious').PropertyType -eq [bool] -and $unitState.GetProperty('CanAct').PropertyType -eq [bool]) 'the bridge''s terms exist as compiled: UnitCombatState.IsEngage(UnitEntityData) is native''s own record that a unit holds another (membership of m_EngagedUnits; read after native refreshed the unit, never recomputed), Tick calls TickUnit(unit) once for each unit of Game.State.Units it refreshes, WeaponSlot.Weapon.AttackRange.Meters (float), Concealment.Total = 2, and Descriptor.State.IsDead, IsConscious, CanAct'
 Check ($null -ne $info -and $info.GetProperty('Unit').PropertyType -eq $unit -and
     $null -ne $unit.GetMethod('HasLOS', [Type[]]@($unit)) -and $unit.GetProperty('IsInCombat').PropertyType -eq [bool] -and
     $null -ne $unit.GetMethod('DistanceTo', [Type[]]@($unit)) -and $unit.GetProperty('View', [Reflection.BindingFlags]'Instance,Public,DeclaredOnly').PropertyType.GetProperty('Corpulence').PropertyType -eq [single] -and
@@ -150,6 +186,7 @@ $weaponRuleText = (@($weaponRule.GetMethods($any) | Where-Object { $null -ne $_.
 Check ($weaponRuleText.Contains(';callvirt set_RuleAttackWithWeapon;')) 'installed RuleAttackWithWeapon marks the RuleAttackRoll it triggers (RuleAttackWithWeapon set): a weapon attack''s roll is told from a spell''s ranged touch roll, which has none'
 
 # ---- 3. the product's rewrites on synthetic methods ------------------------------------------------------------------------------------
+$queueClearMethod = $queueField.FieldType.GetMethod('Clear', [Type[]]@())
 $patches = KmcType 'KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods'
 $seam = KmcType 'KingmakerMountedCombat.Integration.MountedRangedProvocationSeam'
 $rollTranspiler = $patches.GetMethod('RangedRollProvocationTranspiler', $any); $tickTranspiler = $patches.GetMethod('ProvocationTickTranspiler', $any)
@@ -163,8 +200,19 @@ Check ($candidatesHelper.ReturnType -eq $unitEnumerable -and
     (IlText $candidatesHelper).StartsWith(';ldarg.0;callvirt get_EngagedBy;')) 'the tick''s candidates helper takes (state, controller), returns IEnumerable<UnitEntityData>, and its first act is native''s own EngagedBy read'
 Check ((Signature $clearedHelper) -ceq 'Void (HashSet`1 queue,UnitCombatEngagementController controller)' -and $clearedHelper.GetParameters()[0].ParameterType -eq $queueField.FieldType -and
     (IlText $clearedHelper).StartsWith(';ldarg.0;callvirt Clear;') -and (Count (IlText $clearedHelper) 'callvirt Clear;') -eq 1) 'the tick''s queue helper takes (queue, controller) and its first act is native''s own Clear of that queue, once'
+$tickPrefix = $patches.GetMethod('EngagementTickPrefix', $any); $tickPostfix = $patches.GetMethod('EngagementTickPostfix', $any)
+$refreshedPostfix = $patches.GetMethod('EngagementRefreshedPostfix', $any); $clearedPostfix = $patches.GetMethod('EngagementClearedPostfix', $any)
 Check ((Signature $requestPostfix) -ceq 'Void (UnitCombatState __instance,UnitEntityData target,Boolean simulate,Boolean __result)' -and
-    $null -eq $patches.GetMethod('EngagementTickPostfix', $any)) 'the one postfix binds AttackOfOpportunity(__instance, target, simulate, __result) by the installed names (observation only: no ref parameter, no result write); the tick has no postfix (its records end at native''s own clear)'
+    (Signature $tickPrefix) -ceq 'Void (UnitCombatEngagementController __instance)' -and (Signature $tickPostfix) -ceq 'Void (UnitCombatEngagementController __instance)' -and
+    (Signature $refreshedPostfix) -ceq 'Void (UnitCombatEngagementController __instance,UnitEntityData unit)' -and (Signature $clearedPostfix) -ceq 'Void (UnitCombatState __instance)' -and
+    [int]$seam.GetField('EngagementRefreshToken', $any).GetRawConstantValue() -eq 0x0600934D -and [int]$seam.GetField('EngagementClearToken', $any).GetRawConstantValue() -eq 0x060093A4) 'the five observers bind by the installed names and are observation only (void, no ref parameter, no result, no skip): AttackOfOpportunity(__instance, target, simulate, __result); the tick''s prefix and postfix (__instance); TickUnit''s postfix (__instance, unit) on 0600934D; UnitCombatState.Clear''s postfix (__instance) on 060093A4'
+$queueHolds = $seam.GetMethod('QueueHolds', $any); $liveController = [Activator]::CreateInstance($controller)
+$someUnit = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($unit); $otherUnit = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($unit)
+$emptyAnswer = [bool]$queueHolds.Invoke($null, @($liveController, $someUnit)); [void]$provoke.Invoke($liveController, @($someUnit))
+$queuedAnswer = [bool]$queueHolds.Invoke($null, @($liveController, $someUnit)); $otherAnswer = [bool]$queueHolds.Invoke($null, @($liveController, $otherUnit))
+[void]$queueClearMethod.Invoke($queueField.GetValue($liveController), @()); $clearedAnswer = [bool]$queueHolds.Invoke($null, @($liveController, $someUnit))
+Check ([bool]$seam.GetProperty('QueueResolved', $any).GetValue($null, $null) -and -not $emptyAnswer -and $queuedAnswer -and -not $otherAnswer -and -not $clearedAnswer -and
+    -not [bool]$queueHolds.Invoke($null, @($null, $someUnit))) 'the seam reads native''s own provocation queue on a real installed controller: a unit is held after native''s ProvokeAttackOfOpportunity(unit) and not before, not after the queue''s Clear, and no other unit is (a record lives only while this says its rider is queued)'
 $ci = $rollTranspiler.GetParameters()[0].ParameterType.GetGenericArguments()[0]
 $ops = [Reflection.Emit.OpCodes]
 $labelSource = (New-Object Reflection.Emit.DynamicMethod('kmcLabels', [void], [Type[]]@())).GetILGenerator()
@@ -212,34 +260,31 @@ foreach ($entry in $rollCases.GetEnumerator()) {
 $combatStateGet = $unit.GetProperty('CombatState').GetGetMethod(); $engagedByGet = $engagedBy.GetGetMethod()
 $closureUnit = $closure.GetField('unit', $any); $closureCtor = $closure.GetConstructor($any, $null, [Type[]]@(), $null)
 $enumeratorCurrent = $queueField.FieldType.GetNestedType('Enumerator').MakeGenericType($unit).GetProperty('Current').GetGetMethod()
-$queueClearMethod = $queueField.FieldType.GetMethod('Clear', [Type[]]@())
 $forEach = @((GameType 'Kingmaker.Utility.LinqExtensions').GetMethods() | Where-Object { $_.Name -ceq 'ForEach' -and $_.IsGenericMethodDefinition -and @($_.GetParameters()).Count -eq 2 -and $_.GetParameters()[0].ParameterType.Name -ceq 'IEnumerable`1' })[0].MakeGenericMethod($unit)
 $actionCtor = [Action``1].MakeGenericType($unit).GetConstructors()[0]
 $otherClear = [System.Collections.Generic.List``1].MakeGenericType($unit).GetMethod('Clear', [Type[]]@())
 $forcedField = $controller.GetField('m_ForceAttackOfOpportunity', $any)
-# The installed provocation loop (queue enumerator, loop body, MoveNext) and queue clear; the rest of Tick is not the seam's concern
-# and is represented by a nop.
+# The installed provocation loop, whole (queue enumerator, protected region, body, condition, exit) and the queue clear; the rest of
+# Tick is not the seam's concern and is represented by a nop.
 $queueEnumerator = $queueField.FieldType.GetMethod('GetEnumerator', [Type[]]@())
 $enumeratorMoveNext = $queueField.FieldType.GetNestedType('Enumerator').MakeGenericType($unit).GetMethod('MoveNext', [Type[]]@())
+$blockType = $ci.Assembly.GetType('Harmony12.ILCopying.ExceptionBlock', $true); $blockKind = $ci.Assembly.GetType('Harmony12.ILCopying.ExceptionBlockType', $true)
+function New-Block([string]$Kind) { [Activator]::CreateInstance($blockType, @([Enum]::Parse($blockKind, $Kind), $null)) }
 function New-Tick {
-    $toCondition = $labelSource.DefineLabel(); $toBody = $labelSource.DefineLabel()
+    $toCondition = $labelSource.DefineLabel(); $toBody = $labelSource.DefineLabel(); $toExit = $labelSource.DefineLabel()
     $code = @((New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Ldfld $queueField), (New-Ci $ops::Callvirt $queueEnumerator), (New-Ci $ops::Stloc_S 4), (New-Ci $ops::Br_S $toCondition),
         (New-Ci $ops::Newobj $closureCtor), (New-Ci $ops::Stloc_S 5), (New-Ci $ops::Ldloc_S 5), (New-Ci $ops::Ldloca_S 4), (New-Ci $ops::Call $enumeratorCurrent),
         (New-Ci $ops::Stfld $closureUnit), (New-Ci $ops::Ldloc_S 5), (New-Ci $ops::Ldfld $closureUnit), (New-Ci $ops::Callvirt $combatStateGet), (New-Ci $ops::Callvirt $engagedByGet),
         (New-Ci $ops::Ldloc_S 5), (New-Ci $ops::Ldftn $closureCall), (New-Ci $ops::Newobj $actionCtor), (New-Ci $ops::Call $forEach),
-        (New-Ci $ops::Ldloca_S 4), (New-Ci $ops::Call $enumeratorMoveNext), (New-Ci $ops::Brtrue_S $toBody), (New-Ci $ops::Nop $null),
+        (New-Ci $ops::Ldloca_S 4), (New-Ci $ops::Call $enumeratorMoveNext), (New-Ci $ops::Brtrue_S $toBody), (New-Ci $ops::Leave_S $toExit), (New-Ci $ops::Nop $null),
         (New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Ldfld $queueField), (New-Ci $ops::Callvirt $queueClearMethod), (New-Ci $ops::Ret $null))
-    [void]$code[5].labels.Add($toBody); [void]$code[19].labels.Add($toCondition)
+    [void]$code[5].labels.Add($toBody); [void]$code[19].labels.Add($toCondition); [void]$code[23].labels.Add($toExit)
+    [void]$code[4].blocks.Add((New-Block 'BeginExceptionBlock'))
     , $code
 }
 [void](Invoke-Rewrite $rollTranspiler (New-Handler))   # the roll handler bound again after its refused shapes above
-$epochBefore = [int]$seam.GetProperty('BoundEpoch', $any).GetValue($null, $null)
 $tickBound = Invoke-Rewrite $tickTranspiler (New-Tick); $tickBoundStatus = Status 'TickSitesStatus'
-$epochBound = [int]$seam.GetProperty('BoundEpoch', $any).GetValue($null, $null)
-Check ((Shape $tickBound) -ceq 'ldarg.0;ldfld m_UnitsProvokeAttackOfOpportunity;callvirt GetEnumerator;stloc.s 4;br.s;newobj .ctor@;stloc.s 5;ldloc.s 5;ldloca.s 4;call get_Current;stfld unit;ldloc.s 5;ldfld unit;callvirt get_CombatState;ldarg.0;call NativeProvocationCandidates;ldloc.s 5;ldftn <Tick>b__0;newobj .ctor;call ForEach;ldloca.s 4@;call MoveNext;brtrue.s;nop;ldarg.0;ldfld m_UnitsProvokeAttackOfOpportunity;ldarg.0;call NativeProvocationQueueCleared;ret' -and $tickBoundStatus -ceq 'bound' -and (Bound)) ('tick rewrite: `callvirt get_EngagedBy` becomes `ldarg.0; call NativeProvocationCandidates` and the queue''s `callvirt Clear` becomes `ldarg.0; call NativeProvocationQueueCleared`; the queue''s enumerator, the closure, the delegate and ForEach that ask each unit stay native''s (status ' + $tickBoundStatus + ')')
-Check ($epochBefore -eq 0 -and $epochBound -gt 0) ('BoundEpoch is zero while a method is unbound (' + $epochBefore + ') and the current binding''s number once both are bound (' + $epochBound + ')')
-[void](Invoke-Rewrite $tickTranspiler (New-Tick)); $epochRebuilt = [int]$seam.GetProperty('BoundEpoch', $any).GetValue($null, $null)
-Check ($epochRebuilt -gt 0 -and $epochRebuilt -ne $epochBound) ('a method built again is a new binding: BoundEpoch ' + $epochBound + ' -> ' + $epochRebuilt + ' (a record made under the earlier one is not used)')
+Check ((Shape $tickBound) -ceq 'ldarg.0;ldfld m_UnitsProvokeAttackOfOpportunity;callvirt GetEnumerator;stloc.s 4;br.s;newobj .ctor@;stloc.s 5;ldloc.s 5;ldloca.s 4;call get_Current;stfld unit;ldloc.s 5;ldfld unit;callvirt get_CombatState;ldarg.0;call NativeProvocationCandidates;ldloc.s 5;ldftn <Tick>b__0;newobj .ctor;call ForEach;ldloca.s 4@;call MoveNext;brtrue.s;leave.s;nop@;ldarg.0;ldfld m_UnitsProvokeAttackOfOpportunity;ldarg.0;call NativeProvocationQueueCleared;ret' -and $tickBoundStatus -ceq 'bound' -and (Bound)) ('tick rewrite: `callvirt get_EngagedBy` becomes `ldarg.0; call NativeProvocationCandidates` and the queue''s `callvirt Clear` becomes `ldarg.0; call NativeProvocationQueueCleared`; the queue''s enumerator, the closure, the delegate and ForEach that ask each unit stay native''s (status ' + $tickBoundStatus + ')')
 $otherDelegateLocal = New-Tick; $otherDelegateLocal[15] = New-Ci $ops::Ldloc_S 6
 $otherReadLocal = New-Tick; $otherReadLocal[11] = New-Ci $ops::Ldloc_S 6
 $otherDelegate = New-Tick; $otherDelegate[16] = New-Ci $ops::Ldftn $provoke
@@ -247,14 +292,22 @@ $notFromEnumerator = New-Tick; $notFromEnumerator[9] = New-Ci $ops::Ldnull $null
 $otherSet = New-Tick; $otherSet[1] = New-Ci $ops::Ldfld $closureUnit
 $otherCurrentLocal = New-Tick; $otherCurrentLocal[8] = New-Ci $ops::Ldloca_S 6
 $otherAdvanceLocal = New-Tick; $moved = New-Ci $ops::Ldloca_S 6; foreach ($label in $otherAdvanceLocal[19].labels) { [void]$moved.labels.Add($label) }; $otherAdvanceLocal[19] = $moved
-$advanceElsewhere = New-Tick; $elsewhere = $labelSource.DefineLabel(); [void]$advanceElsewhere[22].labels.Add($elsewhere); $advanceElsewhere[21].operand = $elsewhere
+$advanceElsewhere = New-Tick; $advanceElsewhere[21].operand = $advanceElsewhere[22].operand
+# The enumerator local is filled from the queue as installed and then overwritten before the loop (any valid IL would do; here it is
+# stored again): the verified acquisition no longer says what the loop walks.
+$overwritten = New-Tick; $overwritten = @($overwritten[0..3]) + @((New-Ci $ops::Ldloc_S 4), (New-Ci $ops::Stloc_S 4)) + @($overwritten[4..27])
+$insideCondition = New-Tick; $insideCondition = @($insideCondition[0..19]) + @((New-Ci $ops::Nop $null)) + @($insideCondition[20..27])
+$secondEntry = New-Tick; [void]$secondEntry[5].labels.Add($labelSource.DefineLabel())
+$noProtectedRegion = New-Tick; $noProtectedRegion[4].blocks.Clear()
+$otherRegion = New-Tick; $otherRegion[4].blocks.Clear(); [void]$otherRegion[4].blocks.Add((New-Block 'BeginFaultBlock'))
+$regionInside = New-Tick; [void]$regionInside[12].blocks.Add((New-Block 'BeginExceptionBlock'))
 $notForEach = New-Tick; $notForEach[18] = New-Ci $ops::Pop $null
 $labelledRead = New-Tick; [void]$labelledRead[14].labels.Add($labelSource.DefineLabel())
-$noClear = New-Tick; $noClear[25] = New-Ci $ops::Pop $null
-$twoClears = New-Tick; $twoClears = @($twoClears[0..25]) + @((New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Ldfld $queueField), (New-Ci $ops::Callvirt $queueClearMethod), $twoClears[26])
-$otherQueue = New-Tick; $otherQueue[24] = New-Ci $ops::Ldfld $closureUnit
-$clearBeforeLoop = New-Tick; $clearBeforeLoop = @($clearBeforeLoop[23..25]) + @($clearBeforeLoop[0..22]) + @($clearBeforeLoop[26])
-$twoReads = New-Tick; $twoReads = @($twoReads[0..18]) + @($twoReads[11..18]) + @($twoReads[19..26])
+$noClear = New-Tick; $noClear[26] = New-Ci $ops::Pop $null
+$twoClears = New-Tick; $twoClears = @($twoClears[0..26]) + @((New-Ci $ops::Ldarg_0 $null), (New-Ci $ops::Ldfld $queueField), (New-Ci $ops::Callvirt $queueClearMethod), $twoClears[27])
+$otherQueue = New-Tick; $otherQueue[25] = New-Ci $ops::Ldfld $closureUnit
+$clearBeforeLoop = New-Tick; $clearBeforeLoop = @($clearBeforeLoop[24..26]) + @($clearBeforeLoop[0..23]) + @($clearBeforeLoop[27])
+$twoReads = New-Tick; $twoReads = @($twoReads[0..18]) + @($twoReads[11..18]) + @($twoReads[19..27])
 $tickCases = [ordered]@{
     'the delegate built over another closure local (it would ask about another unit)' = $otherDelegateLocal
     'the EngagedBy read taken from another closure local' = $otherReadLocal
@@ -264,6 +317,12 @@ $tickCases = [ordered]@{
     'Current read from another enumerator local' = $otherCurrentLocal
     'MoveNext on another enumerator local' = $otherAdvanceLocal
     'a MoveNext that does not return to the loop body' = $advanceElsewhere
+    'the enumerator local written again between the acquisition and the loop' = $overwritten
+    'an instruction inserted between the condition''s enumerator and its MoveNext' = $insideCondition
+    'a second branch target on the loop body' = $secondEntry
+    'no protected region beginning at the loop''s first branch' = $noProtectedRegion
+    'a fault region instead of native''s protected region' = $otherRegion
+    'an exception boundary inside the loop body' = $regionInside
     'an EngagedBy read that does not feed native''s ForEach' = $notForEach
     'a branch target on the EngagedBy read' = $labelledRead
     'no Clear of the provocation queue' = $noClear
@@ -274,7 +333,7 @@ $tickCases = [ordered]@{
 }
 foreach ($entry in $tickCases.GetEnumerator()) {
     $before = Shape $entry.Value; $after = Invoke-Rewrite $tickTranspiler $entry.Value; $status = Status 'TickSitesStatus'
-    Check ((Shape $after) -ceq $before -and $status.StartsWith('unbound: ') -and -not (Bound) -and [int]$seam.GetProperty('BoundEpoch', $any).GetValue($null, $null) -eq 0) ('tick with ' + $entry.Key + ': left exactly as found, neither site rewritten, and reported (' + $status + ')')
+    Check ((Shape $after) -ceq $before -and $status.StartsWith('unbound: ') -and -not (Bound)) ('tick with ' + $entry.Key + ': left exactly as found, neither site rewritten, and reported (' + $status + ')')
 }
 [void](Invoke-Rewrite $rollTranspiler (New-Handler))
 Check ((Status 'RollSiteStatus') -ceq 'bound' -and (Status 'TickSitesStatus').StartsWith('unbound: ') -and -not (Bound)) 'a bound roll handler with an unbound tick is not Bound: the helpers act only when both methods are bound (no half of the seam records or adds anything)'
@@ -335,6 +394,12 @@ function SameOperand($A, $B, $FromA, $FromB, $Moved) {
     if ($null -eq $A -or $null -eq $B) { return $null -eq $A -and $null -eq $B }
     [object]::Equals($A, $B)
 }
+# The same exception markers, in kind and catch type, in the same order.
+function SameBlocks($A, $B) {
+    if ($A.Count -ne $B.Count) { return $false }
+    for ($k = 0; $k -lt $A.Count; $k++) { if ([string]$A[$k].blockType -cne [string]$B[$k].blockType -or $A[$k].catchType -ne $B[$k].catchType) { return $false } }
+    $true
+}
 # The patched list is the original with each listed native call replaced by (its load, call helper) and nothing else changed: the
 # same opcodes and the same operands in the same order everywhere else (short and long branch forms equated; every branch landing on
 # the instruction it landed on before), the same number of labels and exception block markers on every surviving instruction, and no
@@ -355,11 +420,11 @@ function Test-Sites($Real, [object[]]$Sites) {
         if ($null -ne $site) {
             if ($seen.ContainsKey($site.Helper.Name) -or $Real.Current[$c].opcode -ne $site.Load -or $Real.Current[$c].labels.Count -ne 0 -or $Real.Current[$c].blocks.Count -ne 0 -or
                 $Real.Current[$c + 1].opcode -ne $ops::Call -or $Real.Current[$c + 1].operand -ne $site.Helper -or
-                $Real.Current[$c + 1].labels.Count -ne $Real.Original[$k].labels.Count -or $Real.Current[$c + 1].blocks.Count -ne $Real.Original[$k].blocks.Count) { return $false }
+                $Real.Current[$c + 1].labels.Count -ne $Real.Original[$k].labels.Count -or -not (SameBlocks $Real.Original[$k].blocks $Real.Current[$c + 1].blocks)) { return $false }
             $seen[$site.Helper.Name] = $true; $c += 2; continue
         }
         if ((Norm $Real.Original[$k].opcode) -cne (Norm $Real.Current[$c].opcode) -or $Real.Original[$k].labels.Count -ne $Real.Current[$c].labels.Count -or
-            $Real.Original[$k].blocks.Count -ne $Real.Current[$c].blocks.Count -or $moved[$k] -ne $c -or
+            -not (SameBlocks $Real.Original[$k].blocks $Real.Current[$c].blocks) -or $moved[$k] -ne $c -or
             -not (SameOperand $Real.Original[$k].operand $Real.Current[$c].operand $fromOriginal $fromCurrent $moved)) { return $false }
         $c++
     }
@@ -372,5 +437,43 @@ $realTick = Invoke-RealTranspile $tick $tickTranspiler 'kmc.contract.ranged-prov
 Check ($null -eq $realTick.Error -and (Test-Sites $realTick @(@{ Replaced = $engagedByGet; Helper = $candidatesHelper; Load = $ops::Ldarg_0 }, @{ Replaced = $queueClearMethod; Helper = $clearedHelper; Load = $ops::Ldarg_0 })) -and $realTickStatus -ceq 'bound' -and $realTick.OwnersAfter -eq 0 -and
     @($realTick.Current | Where-Object { $_.operand -is [Reflection.MethodBase] -and $_.operand.Name -ceq 'ForEach' }).Count -eq 1 -and
     @($realTick.Current | Where-Object { $_.operand -is [Reflection.MethodBase] -and $_.operand.Name -ceq 'Clear' }).Count -eq 1) ('real transpile, engagement tick 0600934C: exactly one `ldarg.0; call NativeProvocationCandidates` where the EngagedBy read was (inside native''s own try region and loop, native''s ForEach kept) and one `ldarg.0; call NativeProvocationQueueCleared` where the queue''s Clear was (the forced list''s Clear untouched); every other instruction, operand, branch destination, label and exception marker is as it was; UnpatchAll leaves no patch (' + $(if ($realTick.Direct) { 'detour into the live original performed' } else { 'detour into the live original skipped for this method only' }) + ')')
-Check (Bound) 'both methods report bound on the installed game (otherwise the mod logs one warning and the helpers do nothing)'
+Check (Bound) 'the latest build of each method on the installed game is bound (otherwise the mod logs one warning and the helpers do nothing; the patches themselves were removed again above)'
+# The observers through the installed Harmony12 on the real methods: Harmony resolves each parameter by name and builds the patched method.
+function Invoke-RealObserver([Reflection.MethodBase]$Target, $Prefix, $Postfix, [string]$Id) {
+    $harmony = $hiType.GetMethod('Create').Invoke($null, @($Id)); $boundaryId = $Id + '.boundary'; $boundary = $hiType.GetMethod('Create').Invoke($null, @($boundaryId))
+    $pre = if ($null -eq $Prefix) { $null } else { [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$Prefix)) }
+    $post = if ($null -eq $Postfix) { $null } else { [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$Postfix)) }
+    $result = @{ Error = $null; Direct = $true; Owners = -1; OwnersAfter = -1 }
+    try {
+        $direct = $null
+        try { [void]$patchMethod.Invoke($harmony, @($Target, $pre, $post, $null)) } catch { $direct = $_.Exception; while ($direct.InnerException) { $direct = $direct.InnerException } }
+        if ($null -ne $direct) {
+            $result.Direct = $false
+            [KmcProvocationDetourBoundary]::Target = $Target; [KmcProvocationDetourBoundary]::Skipped = 0
+            $detour = $harmonyLib.GetType('HarmonyLib.PatchTools', $true).GetMethod('DetourMethod', [Reflection.BindingFlags]'Static,Public,NonPublic')
+            [void]$patchMethod.Invoke($boundary, @($detour, [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationDetourBoundary].GetMethod('SkipDetour'))), $null, $null))
+            try { [void]$patchMethod.Invoke($harmony, @($Target, $pre, $post, $null)) }
+            catch { $result.Error = $_.Exception; while ($result.Error.InnerException) { $result.Error = $result.Error.InnerException } }
+        }
+        $info = $hiType.GetMethod('GetPatchInfo').Invoke($harmony, @($Target)); $result.Owners = if ($null -eq $info) { 0 } else { @($info.Owners).Count }
+    }
+    finally {
+        [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($harmony, @($Id))
+        $infoAfter = $hiType.GetMethod('GetPatchInfo').Invoke($harmony, @($Target))
+        $result.OwnersAfter = if ($null -eq $infoAfter) { 0 } else { @($infoAfter.Owners).Count }
+        [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($boundary, @($boundaryId))
+        [KmcProvocationDetourBoundary]::Target = $null
+    }
+    $result
+}
+$observers = [ordered]@{
+    'the tick''s prefix and postfix on 0600934C' = @($tick, $tickPrefix, $tickPostfix)
+    'TickUnit''s postfix on 0600934D' = @($tickUnit, $null, $refreshedPostfix)
+    'UnitCombatState.Clear''s postfix on 060093A4' = @($clearState, $null, $clearedPostfix)
+    'AttackOfOpportunity''s postfix on 060093A1' = @($opportunity, $null, $requestPostfix)
+}
+foreach ($entry in $observers.GetEnumerator()) {
+    $observed = Invoke-RealObserver $entry.Value[0] $entry.Value[1] $entry.Value[2] ('kmc.contract.ranged-provocation.observer.' + $entry.Value[0].Name)
+    Check ($null -eq $observed.Error -and $observed.Owners -eq 1 -and $observed.OwnersAfter -eq 0) ('real patch, ' + $entry.Key + ': the installed Harmony12 accepts the observer''s parameters and builds the patched method; UnpatchAll leaves no patch (' + $(if ($observed.Direct) { 'detour into the live original performed' } else { 'detour into the live original skipped for this method only' }) + ')')
+}
 Write-Host ('Mounted ranged provocation native contract PASS=' + $script:passed + ' FAIL=0')

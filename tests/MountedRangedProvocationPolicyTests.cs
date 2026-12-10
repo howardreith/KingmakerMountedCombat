@@ -5,22 +5,21 @@ namespace KingmakerMountedCombat.Tests
 {
     // Mounted ranged provocation (owner report 2026-12-09). Native asks only the shooter's own EngagedBy set for the attacks of
     // opportunity a ranged roll provokes; an enemy that closed on a mounted pair threatens the mount's body and is missing from the
-    // rider's set. The policy names exactly those missing units. The connected behavior (native's queue, tick, eligibility, reaction
-    // spend and attack) is in the attack-path harness.
+    // rider's set. The policy holds the rules of who holds a rider at the pair's body (native's own engagement rule, one term widened)
+    // and of what native is given to ask. The connected behavior (native's queue, refresh, tick, eligibility, reaction spend and
+    // attack) is in the attack-path harness.
     internal static class MountedRangedProvocationPolicyTests
     {
         internal static void Register(TestRunner runner)
         {
-            runner.Run("ranged provocation: only native's own ranged weapon queueing of the seated exact rider of a mounted pair is bridged, and only by a wholly bound seam", AppliesOnlyToTheSeatedMountedRider);
-            runner.Run("ranged provocation: a record is used only for the mount, pair owner, generation and binding it was made under", RecordBelongsToItsPair);
-            runner.Run("ranged provocation: the merged candidates follow the order native engaged them with the pair's body, each once", MergedOrderIsTheBodysEngagementOrder);
-            runner.Run("ranged provocation: seated means configured, no scene placement held, and on the saddle point within the carry tolerance", SeatedIsTheSynchronizersReading);
-            runner.Run("ranged provocation: a unit that threatens the rider only at the mount's body is added once", AddsTheBodyThreatener);
-            runner.Run("ranged provocation: a unit native already asks for the rider is never added again", NeverDuplicatesANativeThreatener);
-            runner.Run("ranged provocation: several body threateners keep the order they are offered in", KeepsTheOfferedOrder);
-            runner.Run("ranged provocation: native's engagement terms for the rider filter each considered unit", RiderTermsFilter);
-            runner.Run("ranged provocation: the pair's own actors, nulls and repeats are never candidates", ExcludesPairActorsNullsAndRepeats);
-            runner.Run("ranged provocation: nothing to consider adds nothing", NothingConsideredAddsNothing);
+            runner.Run("ranged provocation: only native's own ranged weapon queueing of the exact rider of a mounted pair is recorded, and only by a wholly bound seam", AppliesOnlyToTheMountedRider);
+            runner.Run("ranged provocation: a record or a body is used only for the mount, pair owner and generation it was made for", BelongsToItsPair);
+            runner.Run("ranged provocation: seated means configured, no scene placement held, and still where the synchronizer last wrote the rider", SeatedIsTheSynchronizersReading);
+            runner.Run("ranged provocation: a unit is admitted as native admits (remembered conscious enemy that engages) and kept as native keeps (while it engages)", RefreshIsNativesRule);
+            runner.Run("ranged provocation: native is given its own units in its own order, a body holder at the place it came to hold the rider, each once", AskedInHoldingOrder);
+            runner.Run("ranged provocation: a holder native's collection lacks is asked only while it holds the rider at the body", OnlyBodyHoldersAreAdded);
+            runner.Run("ranged provocation: every unit of native's own collection is always asked, and the pair's own actors are never added", NativeUnitsAlwaysAskedPairNeverAdded);
+            runner.Run("ranged provocation: nothing held adds nothing", NothingHeldAddsNothing);
         }
 
         private sealed class Unit
@@ -35,110 +34,116 @@ namespace KingmakerMountedCombat.Tests
             public override int GetHashCode() => 1;
         }
 
-        private static List<Unit> Add(IEnumerable<Unit> rider, IEnumerable<Unit> considered, Unit riderUnit, Unit mountUnit, System.Func<Unit, bool> terms = null) =>
-            MountedRangedProvocationPolicy.BodyThreateners(rider, considered, riderUnit, mountUnit, terms ?? (unit => true));
-
-        private static void AppliesOnlyToTheSeatedMountedRider()
+        private static string Ids(IEnumerable<Unit> units)
         {
-            TestRunner.True(MountedRangedProvocationPolicy.Applies(true, true, true, true, true, true), "The seated mounted rider's native ranged queueing was not bridged.");
-            TestRunner.True(!MountedRangedProvocationPolicy.Applies(false, true, true, true, true, true), "A seam that is not wholly bound still acted.");
-            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, false, true, true, true, true),
-                "A unit native did not queue from a ranged weapon roll (melee, an exempt roll, a spell) was bridged.");
-            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, false, true, true, true), "An unmounted or dismounting relationship was bridged.");
-            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, false, true, true), "A unit that is not the pair's exact rider (the mount, another unit) was bridged.");
-            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, true, false, true), "A pair whose mount has no combat state was bridged.");
-            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, true, true, false),
-                "A rider that is not on its saddle (placed elsewhere while the relationship is still mounted) borrowed the mount's body.");
+            var ids = new List<string>();
+            foreach (var unit in units) ids.Add(unit.Id);
+            return string.Join(",", ids.ToArray());
         }
 
-        private static void RecordBelongsToItsPair()
+        private static void AppliesOnlyToTheMountedRider()
         {
-            TestRunner.True(MountedRangedProvocationPolicy.SamePair(true, true, 7, 7, true), "The pair the roll was recorded for was refused.");
-            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(false, true, 7, 7, true), "A record followed the rider onto another mount.");
-            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, false, 7, 7, true), "A record followed the rider to another pair owner with the same generation.");
-            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, true, 7, 8, true), "A record followed the rider into a later pair generation (a remount).");
-            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, true, 7, 7, false), "A record was used after a call site was rebuilt.");
+            TestRunner.True(MountedRangedProvocationPolicy.Applies(true, true, true, true, true), "The mounted rider's native ranged weapon roll was not recorded.");
+            TestRunner.True(!MountedRangedProvocationPolicy.Applies(false, true, true, true, true), "A seam that is not wholly bound recorded a roll.");
+            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, false, true, true, true), "A provocation native did not queue from a ranged weapon roll was recorded.");
+            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, false, true, true), "An unmounted unit was recorded.");
+            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, false, true), "A unit that is not the pair's exact rider was recorded.");
+            TestRunner.True(!MountedRangedProvocationPolicy.Applies(true, true, true, true, false), "A rider whose mount has no combat state was recorded.");
         }
 
-        private static void MergedOrderIsTheBodysEngagementOrder()
+        private static void BelongsToItsPair()
         {
-            var a = new object(); var b = new object(); var c = new object(); var d = new object(); var stranger = new object();
-            // Native's own rider collection holds c (pressed); a and b were added at the body; the mount's record is a, b, c.
-            var mixed = MountedRangedProvocationPolicy.InBodyOrder(new[] { c }, new[] { a, stranger, b, c }, new[] { a, b });
-            TestRunner.True(mixed.Count == 3 && ReferenceEquals(mixed[0], a) && ReferenceEquals(mixed[1], b) && ReferenceEquals(mixed[2], c),
-                "Units were not asked in the order native engaged them with the pair's body (or a unit of neither group was asked).");
-            // Units the mount's record lacks keep their own orders after it: native's first, then the added ones; nothing twice.
-            var beyond = MountedRangedProvocationPolicy.InBodyOrder(new[] { c, d }, new[] { b, b }, new[] { a, b, a });
-            TestRunner.True(beyond.Count == 4 && ReferenceEquals(beyond[0], b) && ReferenceEquals(beyond[1], c) && ReferenceEquals(beyond[2], d) && ReferenceEquals(beyond[3], a),
-                "Units outside the mount's record lost their order, or a unit was asked twice.");
-            TestRunner.True(MountedRangedProvocationPolicy.InBodyOrder<object>(null, null, null).Count == 0 &&
-                MountedRangedProvocationPolicy.InBodyOrder(new[] { c }, null, new object[] { null }).Count == 1, "Missing inputs were not tolerated.");
+            TestRunner.True(MountedRangedProvocationPolicy.SamePair(true, true, 7, 7), "The pair it was made for was refused.");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(false, true, 7, 7), "It followed the rider onto another mount.");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, false, 7, 7), "It followed the rider to another pair owner with the same generation.");
+            TestRunner.True(!MountedRangedProvocationPolicy.SamePair(true, true, 7, 8), "It followed the rider into a later pair generation (a remount).");
         }
 
         private static void SeatedIsTheSynchronizersReading()
         {
-            TestRunner.True(MountedRangedProvocationPolicy.RiderSeated(true, false, 0f), "A rider on its saddle point was not seated.");
-            TestRunner.True(MountedRangedProvocationPolicy.RiderSeated(true, false, MountedRangedProvocationPolicy.SeatedToleranceMetres),
-                "A rider carried to the edge of the tolerance was not seated.");
-            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, MountedRangedProvocationPolicy.SeatedToleranceMetres + 0.01f),
-                "A rider beyond the carry tolerance was seated.");
-            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, true, 0f) && !MountedRangedProvocationPolicy.RiderSeated(true, true, 0.4f),
-                "A rider whose scene placement is held was seated, however near the saddle.");
-            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(false, false, 0f), "A rider whose synchronizer is not configured was seated.");
-            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, float.NaN), "An unreadable distance was seated.");
+            TestRunner.True(MountedRangedProvocationPolicy.RiderSeated(true, false, true, 0f), "A rider where the synchronizer wrote it was not seated.");
+            TestRunner.True(MountedRangedProvocationPolicy.RiderSeated(true, false, true, MountedRangedProvocationPolicy.SeatedResidualMetres),
+                "A rider within the synchronizer's residual of its last write was not seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, true, MountedRangedProvocationPolicy.SeatedResidualMetres + 0.01f),
+                "A rider something else moved was seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, true, true, 0f), "A rider whose scene placement is held was seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, false, 0f), "A rider the synchronizer never wrote was seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(false, false, true, 0f), "A rider whose synchronizer is not configured was seated.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RiderSeated(true, false, true, float.NaN), "An unreadable distance was seated.");
         }
 
-        private static void AddsTheBodyThreatener()
+        private static void RefreshIsNativesRule()
         {
-            Unit rider = new Unit("rider"), mount = new Unit("mount"), near = new Unit("near"), atBody = new Unit("at-body");
-            var added = Add(new[] { near }, new[] { near, atBody }, rider, mount);
-            TestRunner.Equal(1, added.Count, "The body threatener count is wrong.");
-            TestRunner.True(ReferenceEquals(added[0], atBody), "The unit that threatens the rider only at the mount's body was not the one added.");
+            // Not held: native's own hold admits; otherwise a remembered conscious enemy that engages at the body, and nothing less.
+            TestRunner.Equal(MountedBodyHolderChange.Admit, MountedRangedProvocationPolicy.Refresh(false, true, false, false), "A unit native holds engaged was not admitted.");
+            TestRunner.Equal(MountedBodyHolderChange.Admit, MountedRangedProvocationPolicy.Refresh(false, false, true, true), "A remembered enemy engaging at the body was not admitted.");
+            TestRunner.Equal(MountedBodyHolderChange.None, MountedRangedProvocationPolicy.Refresh(false, false, false, true),
+                "A unit that does not remember the conscious rider as an enemy was admitted because it stands at the body.");
+            TestRunner.Equal(MountedBodyHolderChange.None, MountedRangedProvocationPolicy.Refresh(false, false, true, false), "A remembered enemy out of the body's reach was admitted.");
+            // Held: kept while it engages (natively or at the body), whatever it remembers; released when it engages by neither.
+            TestRunner.Equal(MountedBodyHolderChange.Keep, MountedRangedProvocationPolicy.Refresh(true, false, false, true),
+                "A holder that forgot the rider and still engages at the body was released (native keeps a holder while it engages).");
+            TestRunner.Equal(MountedBodyHolderChange.Keep, MountedRangedProvocationPolicy.Refresh(true, true, false, false), "A holder native still holds was released.");
+            TestRunner.Equal(MountedBodyHolderChange.Release, MountedRangedProvocationPolicy.Refresh(true, false, true, false), "A holder that engages by neither reading was kept.");
         }
 
-        private static void NeverDuplicatesANativeThreatener()
+        private static void AskedInHoldingOrder()
         {
-            Unit rider = new Unit("rider"), mount = new Unit("mount"), both = new Unit("both");
-            TestRunner.Equal(0, Add(new[] { both }, new[] { both }, rider, mount).Count,
-                "A unit already in the rider's native collection was added a second time.");
+            var rider = new Unit("rider"); var mount = new Unit("mount");
+            var a = new Unit("a"); var b = new Unit("b"); var c = new Unit("c");
+            var added = new List<Unit>();
+            // a and b are native's own, and native enumerates them b, a; c holds at the body. They came to hold the rider a, b, c:
+            // native's two units keep native's own order, and c follows both.
+            var asked = MountedRangedProvocationPolicy.Asked(new[] { a, b, c }, unit => ReferenceEquals(unit, c), new[] { b, a }, rider, mount, added);
+            TestRunner.Equal("b,a,c", Ids(asked), "Native's own units were not asked in native's own order with the body's holder after them.");
+            TestRunner.Equal("c", Ids(added), "The unit native's collection lacks was not reported as added.");
+            // c came to hold the rider between native's two units: it is asked between them.
+            added.Clear();
+            asked = MountedRangedProvocationPolicy.Asked(new[] { a, c, b }, unit => ReferenceEquals(unit, c), new[] { b, a }, rider, mount, added);
+            TestRunner.Equal("b,c,a", Ids(asked), "The body's holder was not asked at the place it came to hold the rider, or native's own order was changed.");
+            // The same unit offered twice is asked once.
+            added.Clear();
+            asked = MountedRangedProvocationPolicy.Asked(new[] { c, a, c, a }, unit => true, new[] { a }, rider, mount, added);
+            TestRunner.Equal("c,a", Ids(asked), "A unit was asked twice.");
+            TestRunner.Equal("c", Ids(added), "A unit was added twice.");
         }
 
-        private static void KeepsTheOfferedOrder()
+        private static void OnlyBodyHoldersAreAdded()
         {
-            Unit rider = new Unit("rider"), mount = new Unit("mount"), a = new Unit("a"), b = new Unit("b"), c = new Unit("c");
-            var added = Add(new[] { b }, new[] { c, b, a }, rider, mount);
-            TestRunner.True(added.Count == 2 && ReferenceEquals(added[0], c) && ReferenceEquals(added[1], a),
-                "Body threateners were reordered or a native threatener was kept.");
+            var rider = new Unit("rider"); var mount = new Unit("mount");
+            var nativeOnly = new Unit("native-only"); var body = new Unit("body"); var lapsed = new Unit("lapsed");
+            var added = new List<Unit>();
+            // lapsed was native's own holder and native no longer lists it; it does not hold at the body: it is not asked.
+            var asked = MountedRangedProvocationPolicy.Asked(new[] { lapsed, nativeOnly, body }, unit => ReferenceEquals(unit, body), new[] { nativeOnly }, rider, mount, added);
+            TestRunner.Equal("native-only,body", Ids(asked), "A holder that neither native lists nor holds at the body was asked, or a body holder was not.");
+            TestRunner.Equal("body", Ids(added), "The added units are not exactly the body's.");
+            added.Clear();
+            asked = MountedRangedProvocationPolicy.Asked(new[] { body }, null, new[] { nativeOnly }, rider, mount, added);
+            TestRunner.Equal("native-only", Ids(asked), "Without a reading of the body, a unit native's collection lacks was asked.");
         }
 
-        private static void RiderTermsFilter()
+        private static void NativeUnitsAlwaysAskedPairNeverAdded()
         {
-            Unit rider = new Unit("rider"), mount = new Unit("mount"), threatens = new Unit("threatens"), not = new Unit("not");
-            var asked = new List<Unit>();
-            var added = Add(new Unit[0], new[] { threatens, not }, rider, mount, unit => { asked.Add(unit); return ReferenceEquals(unit, threatens); });
-            TestRunner.True(added.Count == 1 && ReferenceEquals(added[0], threatens), "A unit that fails native's engagement terms for the rider was added.");
-            TestRunner.Equal(2, asked.Count, "The terms were not asked once per considered unit.");
-            var native = new Unit("native");
-            asked.Clear();
-            Add(new[] { native }, new[] { native }, rider, mount, unit => { asked.Add(unit); return true; });
-            TestRunner.Equal(0, asked.Count, "The terms were evaluated for a unit native already asks.");
-            TestRunner.Equal(0, MountedRangedProvocationPolicy.BodyThreateners(new Unit[0], new[] { threatens }, rider, mount, null).Count,
-                "Units were added without any engagement terms to satisfy.");
+            var rider = new Unit("rider"); var mount = new Unit("mount");
+            var known = new Unit("known"); var unknown = new Unit("unknown"); var body = new Unit("body");
+            var added = new List<Unit>();
+            // unknown is in native's collection and not among the holders: it is still asked, and native's order (unknown, known) stands.
+            var asked = MountedRangedProvocationPolicy.Asked(new[] { body, rider, mount, null, known }, unit => true, new[] { unknown, known }, rider, mount, added);
+            TestRunner.Equal("body,unknown,known", Ids(asked), "A unit of native's collection was dropped or reordered, or one of the pair's own actors was added.");
+            TestRunner.Equal("body", Ids(added), "The pair's own actors or a null were added.");
+            TestRunner.True(asked.Count == 3 && ReferenceEquals(asked[0], body) && ReferenceEquals(asked[1], unknown) && ReferenceEquals(asked[2], known),
+                "Units that compare equal were not told apart by identity.");
         }
 
-        private static void ExcludesPairActorsNullsAndRepeats()
+        private static void NothingHeldAddsNothing()
         {
-            Unit rider = new Unit("rider"), mount = new Unit("mount"), enemy = new Unit("enemy");
-            var added = Add(null, new[] { rider, mount, null, enemy, enemy }, rider, mount);
-            TestRunner.True(added.Count == 1 && ReferenceEquals(added[0], enemy), "A pair actor, a null or a repeated unit became a candidate.");
-            TestRunner.Equal(0, Add(null, new[] { enemy }, null, mount).Count, "Candidates were produced without a rider.");
-        }
-
-        private static void NothingConsideredAddsNothing()
-        {
-            Unit rider = new Unit("rider"), mount = new Unit("mount"), near = new Unit("near");
-            TestRunner.Equal(0, Add(new[] { near }, new Unit[0], rider, mount).Count, "An empty set of considered units added a unit.");
-            TestRunner.Equal(0, Add(new[] { near }, null, rider, mount).Count, "A missing set of considered units added a unit.");
+            var rider = new Unit("rider"); var mount = new Unit("mount"); var own = new Unit("own");
+            var added = new List<Unit>();
+            var asked = MountedRangedProvocationPolicy.Asked(null, unit => true, new[] { own }, rider, mount, added);
+            TestRunner.Equal("own", Ids(asked), "Native's own collection was not returned when nothing is held.");
+            TestRunner.True(added.Count == 0, "Something was added with no holders.");
+            asked = MountedRangedProvocationPolicy.Asked(new Unit[0], unit => true, null, rider, mount, null);
+            TestRunner.True(asked.Count == 0, "Something was asked with no holders and no native collection.");
         }
     }
 }

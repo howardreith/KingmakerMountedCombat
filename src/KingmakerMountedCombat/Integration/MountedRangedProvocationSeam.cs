@@ -11,7 +11,7 @@ using Kingmaker.RuleSystem.Rules;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // The three exact call sites of installed UnitCombatEngagementController the mounted ranged provocation bridge is reached from
+    // The three exact call sites of installed UnitCombatEngagementController the mounted ranged provocation bridge rewrites
     // (Kingmaker 2.1.7b; pinned against the installed IL in scripts/Test-MountedRangedProvocationNativeContract.ps1):
     //
     //   OnEventDidTrigger(RuleAttackRoll) 06009352, the whole method (16 instructions):
@@ -20,11 +20,12 @@ namespace KingmakerMountedCombat.Integration
     //     call ProvokeAttackOfOpportunity; R: ret
     //   becomes ...; ldfld Initiator; ldarg.1; call rollHelper(controller, unit, rule); R: ret      (the helper makes native's call first)
     //
-    //   Tick 0600934C, the provocation loop over native's queue (E is the queue's own enumerator: ldarg.0; ldfld
-    //   m_UnitsProvokeAttackOfOpportunity; callvirt GetEnumerator; stloc E, advanced by ldloca E; call MoveNext; brtrue to the body):
-    //     newobj closure; stloc C; ldloc C; ldloca E; call Enumerator.get_Current; stfld closure.unit;
+    //   Tick 0600934C, the whole provocation loop over native's queue, contiguous (E is the queue's own enumerator):
+    //     ldarg.0; ldfld m_UnitsProvokeAttackOfOpportunity; callvirt GetEnumerator; stloc E; [try] br COND;
+    //     BODY: newobj closure; stloc C; ldloc C; ldloca E; call Enumerator.get_Current; stfld closure.unit;
     //     ldloc C; ldfld closure.unit; callvirt get_CombatState; callvirt get_EngagedBy;
-    //     ldloc C; ldftn closure.<Tick>b__0; newobj Action<UnitEntityData>; call LinqExtensions.ForEach<UnitEntityData>
+    //     ldloc C; ldftn closure.<Tick>b__0; newobj Action<UnitEntityData>; call LinqExtensions.ForEach<UnitEntityData>;
+    //     COND: ldloca E; call Enumerator.MoveNext; brtrue BODY; leave
     //   becomes ...; callvirt get_CombatState; ldarg.0; call candidatesHelper(state, controller); ldloc C; ...   (native's read first)
     //
     //   Tick, after the loop: ldarg.0; ldfld m_UnitsProvokeAttackOfOpportunity; callvirt HashSet<UnitEntityData>.Clear
@@ -38,24 +39,35 @@ namespace KingmakerMountedCombat.Integration
         internal const int RangedRollHandlerToken = 0x06009352;
         internal const int EngagementTickToken = 0x0600934C;
         internal const int OpportunityAttackToken = 0x060093A1;
+        // Observed, not rewritten: TickUnit (native's per-unit engagement refresh) and UnitCombatState.Clear (native's end of a unit's
+        // engagements; called by LeaveCombat and the constructor only).
+        internal const int EngagementRefreshToken = 0x0600934D;
+        internal const int EngagementClearToken = 0x060093A4;
         internal const string BoundStatus = "bound";
+
+        // Native's provocation queue, read (never written) to learn whether it still holds a recorded rider.
+        private static readonly FieldInfo QueueField = typeof(UnitCombatEngagementController).GetField(
+            "m_UnitsProvokeAttackOfOpportunity", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        internal static bool QueueResolved => QueueField != null && QueueField.FieldType == typeof(HashSet<UnitEntityData>);
+
+        internal static bool QueueHolds(UnitCombatEngagementController controller, UnitEntityData unit)
+        {
+            var queue = controller == null || unit == null || !QueueResolved ? null : QueueField.GetValue(controller) as HashSet<UnitEntityData>;
+            return queue != null && queue.Contains(unit);
+        }
 
         internal static string RollSiteStatus { get; private set; } = "not attempted";
 
         internal static string TickSitesStatus { get; private set; } = "not attempted";
 
-        internal static bool Bound => RollSiteStatus == BoundStatus && TickSitesStatus == BoundStatus;
-
-        // Every time Harmony builds either method (at installation, and again whenever any mod patches it later) is a new binding.
-        // Zero unless both methods are bound; otherwise the number of the current binding. A record made under one binding is not
-        // used under another: between the two, a method may have run without its helpers.
-        internal static int BoundEpoch => Bound ? epoch : 0;
-
-        private static int epoch;
+        // The status is that of the latest build of each method. It says what the helpers may do, not what was ever recorded: a
+        // record is kept only while native's own queue still holds its rider (MountedRangedProvocationBridge), so a tick that ran
+        // without its helpers cannot leave one behind, and reading the methods' instructions changes nothing.
+        internal static bool Bound => QueueResolved && RollSiteStatus == BoundStatus && TickSitesStatus == BoundStatus;
 
         internal static List<CodeInstruction> BindRollSite(IEnumerable<CodeInstruction> instructions, MethodInfo helper)
         {
-            epoch = epoch == int.MaxValue ? 1 : epoch + 1;
             var code = instructions.ToList();
             try
             {
@@ -70,7 +82,6 @@ namespace KingmakerMountedCombat.Integration
 
         internal static List<CodeInstruction> BindTickSites(IEnumerable<CodeInstruction> instructions, MethodInfo candidatesHelper, MethodInfo clearedHelper)
         {
-            epoch = epoch == int.MaxValue ? 1 : epoch + 1;
             var code = instructions.ToList();
             try
             {
@@ -162,7 +173,7 @@ namespace KingmakerMountedCombat.Integration
             // The loop body, from the closure that holds the queued unit to native's own ForEach over that unit's EngagedBy: the same
             // closure local throughout, filled from the queue's enumerator, and native's own delegate asking each unit.
             var site = reads[0];
-            if (site < 9 || site + 4 >= code.Count)
+            if (site < 14 || site + 8 >= code.Count)
             {
                 return "unbound: the provocation loop is not the installed one (too short)";
             }
@@ -184,38 +195,41 @@ namespace KingmakerMountedCombat.Integration
             {
                 return "unbound: the provocation loop is not the installed one (closure of the queued unit, its CombatState.EngagedBy, native's delegate and ForEach)";
             }
-            // The unit in that closure is the current element of native's provocation queue itself: the one enumerator in the method
-            // is taken from that queue's field, the loop reads its Current, and its MoveNext returns to the loop body.
+            // The unit in that closure is the current element of native's provocation queue itself. The whole loop is contiguous
+            // and nothing else touches its enumerator: taken from that queue's field, stored, branched to the condition; the body;
+            // the condition advancing the same enumerator and returning to the body; the exit.
             var starts = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], getEnumerator)).ToList();
             var advances = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], moveNext)).ToList();
             if (starts.Count != 1 || advances.Count != 1)
             {
                 return "unbound: expected exactly one enumerator of a unit set and one MoveNext, found " + starts.Count + " and " + advances.Count;
             }
-            var start = starts[0];
-            var advance = advances[0];
-            if (start < 2 || start + 1 >= site - 9 || advance <= site + 4 || advance < 1 || advance + 1 >= code.Count ||
-                code[start - 1].opcode != OpCodes.Ldfld || !Equals(code[start - 1].operand, queue) || code[start - 2].opcode != OpCodes.Ldarg_0 ||
-                LocalOf(code[start + 1], false) == null || !LocalOf(code[start + 1], false).Equals(AddressedLocal(code[site - 6])) ||
-                !LocalOf(code[start + 1], false).Equals(AddressedLocal(code[advance - 1])) ||
-                !Branches(code[advance + 1], OpCodes.Brtrue, OpCodes.Brtrue_S, code[site - 9]))
+            var enumerator = LocalOf(code[site - 11], false);
+            if (starts[0] != site - 12 || advances[0] != site + 6 ||
+                code[site - 14].opcode != OpCodes.Ldarg_0 || code[site - 13].opcode != OpCodes.Ldfld || !Equals(code[site - 13].operand, queue) ||
+                enumerator == null || !enumerator.Equals(AddressedLocal(code[site - 6])) || !enumerator.Equals(AddressedLocal(code[site + 5])) ||
+                !Branches(code[site - 10], OpCodes.Br, OpCodes.Br_S, code[site + 5]) ||
+                !Branches(code[site + 7], OpCodes.Brtrue, OpCodes.Brtrue_S, code[site - 9]) ||
+                code[site + 8].opcode != OpCodes.Leave && code[site + 8].opcode != OpCodes.Leave_S)
             {
                 return "unbound: the provocation loop does not enumerate native's provocation queue as the installed method does";
             }
 
-            // Nothing branches into, or begins or ends an exception region inside, the rewritten stretch (the loop's own label is on
-            // its first instruction, before it).
-            for (var index = site - 8; index <= site + 4; index++)
+            // Nothing else branches into the loop, and it lies in native's one protected region, which begins at its first branch
+            // (the two loop labels are the body's and the condition's own).
+            for (var index = site - 14; index <= site + 8; index++)
             {
-                if (code[index].labels.Count != 0 || code[index].blocks.Count != 0)
+                var labels = index == site - 9 || index == site + 5 ? 1 : 0;
+                var begins = index == site - 10;
+                if (code[index].labels.Count != labels || code[index].blocks.Count != (begins ? 1 : 0) ||
+                    begins && code[index].blocks[0].blockType != Harmony12.ILCopying.ExceptionBlockType.BeginExceptionBlock)
                 {
                     return "unbound: the provocation loop carries a label or an exception boundary the installed method does not";
                 }
             }
-
             // Native's clear of that same queue, after the loop.
             var cleared = clears[0];
-            if (cleared <= site + 4 || cleared < 2 ||
+            if (cleared <= site + 8 || cleared < 2 ||
                 code[cleared - 1].opcode != OpCodes.Ldfld || !Equals(code[cleared - 1].operand, queue) || code[cleared - 2].opcode != OpCodes.Ldarg_0 ||
                 code[cleared].labels.Count != 0 || code[cleared].blocks.Count != 0 || code[cleared - 1].labels.Count != 0 || code[cleared - 1].blocks.Count != 0)
             {

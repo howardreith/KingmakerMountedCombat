@@ -142,7 +142,62 @@
       "components": "1613/0",
       "rangedProvocationNativeContract": "53/0",
       "note": "console output only; the Fast gate on the commit repeats both"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "b06dfee788e3a906399a68405b9aae31e77d1b17",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 4.51,
+      "components": "1613/0",
+      "validateSource": "154/0",
+      "focusedChildren": "15 of 15",
+      "attackPathHarness": "1234/0",
+      "rangedProvocationNativeContract": "53/0",
+      "lifecycleContract": "116/0",
+      "note": "a first attempt was refused by the gate wrapper while another lab held its runtime reservation; this run followed when it cleared",
+      "log": "fast-attack-orders-b06dfee7.log",
+      "logSha256": "f7316f77ff46e58cf9421dc9bec9f928c3639cb282f5a6998a59ea1a202e2578"
+    },
+    {
+      "name": "after the Codex round 3 corrections: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1250,
+      "failures": 0,
+      "newBehaviorChecks": 96,
+      "bridgeContractChecks": 24,
+      "seconds": 151,
+      "log": "r3-harness-bound.log",
+      "logSha256": "4436050ea6fcf455bb81ded30ea9c4dbe71a3b1bd63e86dd333572f4e69f22a3"
+    },
+    {
+      "name": "after the Codex round 3 corrections: attack-path harness, every native call site and observer unbound (mutation)",
+      "source": "working tree of the commit that adds this entry (run before the last change to the policy's ordering rule, which the unbound build does not execute; the template and script are the commit's)",
+      "passes": 1177,
+      "failures": 49,
+      "newBehaviorChecksPassed": 47,
+      "newBehaviorChecksFailed": 49,
+      "seconds": 147,
+      "log": "r3-mutation-unbound-worktree.log",
+      "logSha256": "0ec222e82d3875f429ab1f731585ead689632b41501c3cd528d144065686735b"
+    },
+    {
+      "name": "after the Codex round 3 corrections: attack-path harness, every native call site and observer unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1177,
+      "failures": 49,
+      "existingChecks": "1130/0",
+      "note": "the same 49 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 154,
+      "log": "r3-baseline-main-c7073746.log",
+      "logSha256": "9200c40d2e19a87cf1babeed3018ebf9ea2b8dc58177cf68c0d66a7e02852e8d"
+    },
+    {
+      "name": "after the Codex round 3 corrections: component tests and Test-MountedRangedProvocationNativeContract.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1611/0",
+      "rangedProvocationNativeContract": "66/0",
+      "note": "console output only; the Fast gate on the commit repeats both"
     }
   ],
-  "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods through the installed Harmony12 in a detached process. None of this is gameplay."
+  "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the five observers through the installed Harmony12 in a detached process. None of this is gameplay."
 }
