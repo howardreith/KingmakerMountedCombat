@@ -31,8 +31,9 @@ Installed Kingmaker 2.1.7b, `Assembly-CSharp.dll` SHA-256 `3b6450ff…5afb`, MVI
    frame. The rider's body radius is 0.5 m; the Horse's is 0.9 m. A Medium enemy with a 2 ft weapon therefore threatens the Horse out
    to 0.5 + 0.9 + 0.61 = 2.01 m but the rider's saddle point only out to 1.61 m. An enemy that walked up to the pair and attacks the
    Horse stops inside the first and outside the second: it is in the Horse's `EngagedBy` and absent from the rider's. Step 2 then
-   asks nobody. The mod's own `AttackOfOpportunity` prefix is not involved: it only suppresses attacks made *by* the pair under the
-   retired unified turn, and it is never reached here.
+   asks nobody. The mod's own `AttackOfOpportunity` prefix is not involved in this stationary bow shot: native never reaches it
+   here. (That prefix refuses an attack of opportunity against the mount during the pair's own five-foot step in turn-based
+   mode, and one made by a member of the pair while a pair command runs under the retired unified turn.)
 
 The mission's leading hypothesis is confirmed in all five points. One refinement: the log is also consistent with native behavior in
 one geometry. An enemy pressed against the Horse (within 1.61 m of the saddle point) is in the rider's own collection and reacts
@@ -88,8 +89,8 @@ which are never written.
   holders: if either changes while native walks it, the next step throws as native's own walk would, native's tick ends there and
   its queue keeps the rider for the next tick. Until a unit has held the rider at the body while native did not hold it, every
   holder is native's own and native's collection object is returned untouched, in native's own order; afterwards it is returned
-  whenever it has the holders' units in the holders' order. When no holder is missing from native's collection, native's
-  collection object is returned untouched. Native's delegate then calls each unit's `AttackOfOpportunity(rider)`, which applies
+  whenever it has the holders' units in the holders' order, and only then: the same units in another order are returned as the
+  holders' sequence. Native's delegate then calls each unit's `AttackOfOpportunity(rider)`, which applies
   native's own gates, the rider's memory of its attacker among them.
 - **Clear site** (`Tick`): the one `Clear` of native's provocation queue becomes `ldarg.0; call
   PatchMethods.NativeProvocationQueueCleared(queue, controller)`, which clears native's queue and then ends the records of that queue.
@@ -189,10 +190,10 @@ the same frame or later, is not. The product has no player diagnostics switch
 - **A second engagement controller.** Unmodified Kingmaker runs one. If two were live, a shot queued on one that then stays silent
   for more than a frame while the other ticks loses its record, and native's `Clear` is applied to the holders of the controller
   that ticked last.
-- **Cost.** `TickUnit`'s two observers run for every unit native refreshes, every tick. The mounted riders and their pairs are read
+- **Cost.** `TickUnit`'s two observers run for every unit native refreshes, every tick. The roster of mounted riders is read
   once per tick, at its start; with nobody mounted each observer finds an empty list and returns, allocating nothing. With a
-  mounted pair, each unit costs one scan of its remembered enemies and, when it remembers or holds the rider, one evaluation of
-  the engagement terms. In addition, for each mounted rider whose holders are all native's own (none held at the body only), the
+  mounted pair, each unit costs one scan of its remembered enemies and, when it remembers or holds the rider, one more read of
+  that rider's pair (is the rider on its saddle now, in the same pair) and one evaluation of the engagement terms. In addition, for each mounted rider whose holders are all native's own (none held at the body only), the
   holders are read from native's collection again before each refreshed unit: the private dictionary is cleared and native's
   holders are walked and added once more (and the few at-the-body marks checked against them), with no reach or sight query.
   That stops for a rider as soon as an enemy is held at the body only.
@@ -304,6 +305,8 @@ compile references.
 | After the round 8 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,611/0; native contract 74/0; harness bound 1,271/0; unbound 1,178/62 on the branch and on main `c7073746` (the same lines) |
 
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `750e76c5` (round 9's candidate; the head whose code the later, documentation-only commits keep) | `TIER FAST PASS=4 FAIL=0` in 5.92 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
+
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `185e157a` (round 10's candidate; documentation and records only on top of `750e76c5`) | `TIER FAST PASS=4 FAIL=0` in 5.40 min: components 1,611/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,271/0; mounted ranged provocation native contract 74/0; lifecycle contract 116/0) |
 
 The commits after `750e76c5` change this handoff and the records only. The Fast gate on such a head is recorded in the commit
 that follows it (a commit cannot record a gate on itself). The component and contract runs made directly are console output without a log; each
@@ -526,6 +529,25 @@ points in the owner playtest instructions, which the brief had asked it to read 
 | P4 (before the playtest, handoff). The Horse row accepted any `MountPrimaryNatural` terminal line, which is also printed for a Horse command that never struck | **Fixed.** The evidence is the Horse's attack roll in the combat log; the mod's line alone is stated not to be |
 | P5 (hardening, documentation). The cost paragraph omitted the per-unit re-reading of native's holders | **Fixed.** Recorded under "Cost" |
 
+### Round 10 (`185e157a`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 11.5 min): CHANGES REQUIRED (handoff only)
+
+A review of the documentation-only change, asked to follow the owner playtest step by step. It confirmed that no file under
+`src`, `tests` or `scripts` changed since round 9, and P4 and P5 resolved. Its findings are all in the handoff. Because rounds
+8 to 10 each found further gaps in individual steps, the "Owner playtest" section was rewritten whole around rules that hold
+for every graded shot, rather than amended sentence by sentence.
+
+| Finding | Disposition |
+| --- | --- |
+| Q1 (before the playtest). In the two-enemy step an enemy can stand at the Horse's edge, see Royon, and not hold him yet; the other can then come to hold him first | **Fixed.** Step 10 first establishes A alone with its own `accepted` line, keeps A in place and able to act, and only then brings B |
+| Q2 (before the playtest). The two-enemy count was not bound to one click and its requests: an arrow can drop an enemy before it is asked, several arrows fly per click, and the closing request lacked the survival condition | **Fixed.** Enemies with one reaction, counted per click; the first line of the click is the one graded; the trials that show nothing are listed; the closing request carries the same condition |
+| Q3 (before the playtest). The enemy must be still and have its reaction when native asks, not when the owner clicks; repositioning after the reaction returned can spend it | **Fixed.** "Place, then restore the reaction, then shoot" and "standing a moment after the roll" are rules for every graded shot, with how the reaction returns in each mode; where a reaction falls among the arrows is an observation, not a criterion |
+| Q4 (before the playtest). A negative control passes falsely if the accepted order ended before its first arrow | **Fixed.** Every graded shot needs Royon's attack roll in the combat log; steps 6 to 8 say so, and the log table no longer offers the two command lines as evidence of a shot |
+| Q5 (before the playtest). "More than one step" is inside a reach weapon | **Fixed.** Setup excludes reach weapons, and step 6 places the pair farther than the enemy's weapon reaches from both Royon and the Horse |
+| Q6 (documentation). The startup line is identical in 0.2.18 | **Fixed.** The row names the installed DLL's hash and the absence of the not-bound warning; the step-3 line is the candidate's own |
+| Q7 (documentation). "When no holder is missing, native's collection is returned" omitted the order condition | **Fixed.** The sentence is replaced by the condition the code applies (same units in the same order) |
+| Q8 (documentation). "Read once per tick" was true of the roster only | **Fixed.** The per-unit read of the rider's pair is named under "Cost" |
+| Q9 (documentation). The existing opportunity-attack prefix was described too narrowly | **Fixed.** Its two jobs are stated; it is not reached in the stationary bow shot |
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -544,74 +566,112 @@ archer control.
 The package and its hashes are recorded here once the candidate is frozen. Keep a copy of your current `KingmakerMountedCombat`
 mod folder to put back afterwards. Use a save you can throw away.
 
-Setup: one enemy with a melee weapon that has not acted on its reaction this round and is not surprised or waiting on initiative;
-Royon with the longbow and **without** Point-Blank Master for the positive cases; turn-based mode first.
+### Setup
 
-1. **Unmounted control.** Dismount. Let the enemy walk up to Royon and stand still (in real time: wait a moment after it has
-   stopped; an enemy still moving on the instant of the shot is asked and refuses, which is native's rule). Shoot it. Note in the
-   game's combat log whether the enemy makes an attack of opportunity before the arrow resolves, and how many for a full attack.
-   This is the result to match. For the positive cases you need a control in which the enemy **did** react: if it made no attack
-   of opportunity on foot, find out why (still moving, reaction already spent, surprised) and repeat until it does, before
-   grading any mounted shot against it. Whenever you reposition anyone between shots, end the round first so the enemy's reaction
-   is back.
-2. **Mounted, same enemy, fresh reaction.** Mount, end the round so the enemy's reaction is back, leave the enemy next to the Horse
-   (do not move away). Shoot it with one click.
-3. Expected: the same number of attacks of opportunity as step 1, each against **Royon** (the combat log names the target), at the
-   same point relative to each arrow.
+- Royon with the longbow, **without** Point-Blank Master for the positive cases.
+- Melee enemies with an ordinary weapon (not a reach weapon) and one attack of opportunity a round (no Combat Reflexes), not
+  surprised, and sturdy enough to survive the arrows of one click. An enemy that an arrow kills or drops is no longer asked, on
+  foot and mounted alike, and that trial shows nothing.
+- Turn-based mode first; real time is step 9.
+
+### Rules for every graded shot
+
+They apply on foot and mounted alike. Each is the game's own rule; the repair changes none of them.
+
+- **Place, then restore the reaction, then shoot.** Do all the moving first, Royon's, the pair's and the enemy's: moving away
+  from an enemy can draw its attack of opportunity and spend the reaction you need. Then let the reaction come back. In
+  turn-based mode it comes back with the enemy's own next turn, so let the enemy take that turn and return to Royon's. In real
+  time wait six seconds or more after the enemy's last attack of opportunity. Then shoot without moving anyone.
+- **The enemy must be standing where it is, and able to act, a moment after Royon's attack roll.** That is when the game asks
+  it, not when you click. An enemy that is walking in that instant, or stunned, prone or otherwise unable to act, is asked and
+  refuses. An enemy attacking from where it stands is fine. In real time, shoot only at an enemy that has stopped and is busy
+  fighting, not one still closing in or about to walk off.
+- **Grade only a shot whose attack roll is in the game's combat log.** An order can be accepted and end before the first arrow
+  is rolled; that provokes nothing and shows nothing. Once the roll is there, give the game a second or two before you conclude
+  that nobody reacted.
+- **Count per click.** One click can loose several arrows, and an enemy with one reaction answers once in the whole click. Note
+  where each reaction falls among the arrows, but do not grade that: the enemy's attack is its own command and runs when the
+  game gets to it.
+- **The mod's line.** `Mounted ranged provocation: …` is printed only when the repair added somebody to a shot, and only for
+  the first 200 such shots of a session (restart the game to log again). A missing line is never a result by itself: it cannot
+  tell an enemy pressed against the Horse (inside Royon's own reach, where the game asked it already in 0.2.18) from an enemy
+  out of reach, an exempt roll, or a session past its 200 lines. An entry `<enemy>:refused` means the game asked that enemy and
+  one of the game's own conditions said no (it was moving in that instant, its reaction was spent, it could not act): that is
+  the game's answer, not a failure; meet the rules above and repeat. The `riderFromMount` value on a line tells how far the
+  saddle point is from the Horse's position.
+
+### Steps
+
+1. **Unmounted control.** Dismount. Let the enemy walk up to Royon. With the rules above met, shoot it with one click. Note in
+   the game's combat log how many attacks of opportunity the enemy makes against Royon in that click. This is the result to
+   match. For the positive cases you need a control in which the enemy **did** react: if it did not, one of the rules above was
+   not met; repeat until it does, before grading any mounted shot against it.
+2. **Mounted, same enemy.** Mount. Have the enemy next to the Horse, at the Horse's edge and not pressed against it (an enemy
+   that attacks the Horse stops there). With the rules above met again (the reaction it spent in step 1 is back, it is standing),
+   shoot it with one click.
+3. Expected: the same number of attacks of opportunity as in step 1, each against **Royon** (the combat log names the target).
    **This step counts as the repair working only if the log also has a line `Mounted ranged provocation: … mountBodyThreateners=[<enemy>:accepted]`
-   for the shot.** A shot without such a line shows nothing about the repair either way: an enemy pressed tight against the Horse
-   is inside Royon's own reach and already reacted in 0.2.18, an enemy out of the Horse's reach is not asked at all, and after 200
-   lines in one session no further shot is logged (restart the game to log again). If a reaction comes without the line, the
-   likeliest reason is that the enemy was inside Royon's own reach: have it attack the Horse rather than Royon (it then stops at
-   the Horse's edge), or move the pair half a step away from it, and shoot again.
+   for the shot.** A shot without such a line shows nothing about the repair either way. If a reaction comes without the line,
+   the likeliest reason is that the enemy was inside Royon's own reach: have it attack the Horse rather than Royon (it then stops
+   at the Horse's edge), or move the pair half a step away from it, restore its reaction, and shoot again. If no reaction comes
+   and there is no line, although the same enemy reacted in step 1: check the rules above and repeat once; if it happens again,
+   the repair did not work for that shot, and I need the log.
 4. Expected: if the reaction leaves Royon able to go on, his attack finishes. If he completed his routine normally, the enemy is
    then still alive and still within the Horse's reach, and the Horse can act, the Horse makes its one attack routine on it with
    its own action, as in 0.2.18, without moving. If Royon's arrows killed the enemy, or the reaction interrupted Royon (stunned,
    knocked down, killed), the order simply ends: that is 0.2.18 too, and no Horse attack is expected.
-5. **Reaction spent.** With a full attack of two or more arrows, an enemy with one reaction answers once, as in step 1. A trace line
-   for a later arrow, when there is one, reads `refused` for that enemy (arrows that resolve in the same instant share one line).
-6. **Out of reach.** Stand the pair more than one step from the enemy (inside bow range) and shoot: no attack of opportunity.
-7. **Exemption.** With a character or respec that has Point-Blank Master for the weapon, repeat steps 1 and 2: no attack of
-   opportunity in either.
-8. **Controls.** A mounted sword attack and a Horse attack on its own (Royon's Standard spent) next to the enemy: no attack of
-   opportunity from the attack itself.
-9. **Real time.** Repeat steps 1, 2, 3 and 6 with the game unpaused, with the enemy standing still before each shot and a real-time
-   on-foot control in which it reacted (step 1). The same condition holds: the mounted positive counts only with a
-   `mountBodyThreateners=[<enemy>:accepted]` line for the shot.
-10. **Several enemies.** In a fresh encounter, with two melee enemies that each have a fresh reaction: let the first reach the
-    Horse's edge alone, in plain sight of Royon (nothing between them, no invisibility or concealment on Royon), and keep it
-    there; only then let the second reach the Horse's edge (neither pressed against it). Wait until both stand still (in real
-    time: a moment after the second has stopped), and shoot the **first** enemy once, in turn-based mode and again in real time.
-    Expected in the mod's log: one line with **both** enemies in `mountBodyThreateners`, each `accepted`, the first enemy listed
-    first (it is the one named as `targetId` on the `Mounted combat command accepted: action=RiderRanged` line just before). An
-    enemy counts as "first" from when it could both reach the Horse and see Royon, not from when it arrived.
-    Expected in the combat log: an attack of opportunity from each enemy against Royon, two in all, **provided Royon and both
-    enemies are still standing when the second one resolves**. If the first attack drops Royon, the second enemy's attack is not
-    rolled although the mod's line shows it `accepted`; the line still shows both requests and their order, and that trial does
-    not count against the repair. If an enemy reads `refused`, native asked it and one of native's own conditions said no (most often it was still
-    moving on that instant, or its reaction was already spent): that is native's answer, not a failure; repeat the shot once both
-    are settled and fresh. The line gives the order native *asked* them in; the combat log's order of the attacks themselves can differ (each
-    enemy's reaction is its own command and resolves when that command runs), so compare the combat log for who attacked whom and
-    how often, not for order. If one of the enemies appears under `riderThreateners` instead, it was inside Royon's own reach: the
-    line then says nothing about their order relative to each other; move the pair half a step and repeat.
+5. **Reaction spent.** With a full attack of two or more arrows the enemy answers once in the click, as in step 1. A line for a
+   later arrow, when there is one, reads `refused` for that enemy (arrows that resolve in the same instant share one line).
+6. **Out of reach.** Stand the pair well clear of the enemy, farther than its weapon reaches from both Royon and the Horse
+   (three steps or more for an ordinary weapon), inside bow range, and shoot. Confirm Royon's attack roll in the combat log: no
+   attack of opportunity, as on foot at the same distance.
+7. **Exemption.** With a character or respec that has Point-Blank Master for the weapon, repeat steps 1 and 2 with the same
+   enemy that reacted in steps 1 to 3, in the same places, with the rules above met. Confirm Royon's attack roll in the combat
+   log each time: no attack of opportunity in either.
+8. **Controls.** A mounted sword attack, and a Horse attack on its own (Royon's Standard spent), next to the enemy. Confirm the
+   attack roll in the combat log: no attack of opportunity from the attack itself.
+9. **Real time.** Repeat steps 1, 2, 3 and 6 with the game unpaused, each with the rules above met: in particular a real-time
+   on-foot control in which the enemy reacted, the enemy standing and fighting, and six seconds or more since its last attack of
+   opportunity. The mounted positive counts only with a `mountBodyThreateners=[<enemy>:accepted]` line for the shot.
+10. **Several enemies**, in a fresh encounter, in turn-based mode and again in real time. Call the two enemies A and B.
+    1. Bring A alone to the Horse's edge and do steps 2 and 3 with it, until a shot gives the line
+       `mountBodyThreateners=[<A>:accepted]`. That line shows A holds Royon from the Horse's edge (an enemy can stand there and
+       see him and still not hold him yet), and it gives you A's id.
+    2. Keep A where it is, able to act throughout. If it steps away, falls or is stunned, start over. Now bring B to the Horse's
+       edge, not pressed against it.
+    3. With the rules above met for both (both reactions back, both standing), shoot either of them with one click.
 
-A missing `Mounted ranged provocation:` line is never a result by itself. It appears only when the repair added somebody to a
-shot and the session has logged fewer than 200 such lines. Without it you cannot tell a pressed enemy from one out of reach, an
-exempt roll, or a session past its 200 lines; it says nothing about distances. The `riderFromMount` value on a line that is
-present tells how far the saddle point is from the Horse's position.
+    Expected in the mod's log, on the first line of that click: **both** enemies in `mountBodyThreateners`, each `accepted`, A
+    before B. That is the order the game was asked in.
+    Expected in the combat log: one attack of opportunity from each enemy against Royon, two in the click, **in a trial in which
+    Royon and both enemies stay standing until both attacks are rolled**. Trials that show nothing and are to be repeated: the
+    first attack drops Royon (the second is then not rolled, although the line shows it `accepted`); an arrow drops an enemy
+    before the game asks it (the line then lists only the other); an entry reads `refused`; an enemy appears under
+    `riderThreateners` instead (it was inside Royon's own reach, and the line then says nothing about their order; move the pair
+    half a step, restore the reactions and repeat). The two attacks themselves can appear in the combat log in either order;
+    compare the combat log for who attacked whom and how often, not for order.
 
-Log lines (`output_log.txt` or the UMM log):
+### Log lines (`output_log.txt` or the UMM log)
 
-| To show | Line |
+| To show | Evidence |
 | --- | --- |
-| The seam is installed | the line `Installed exact-token Harmony12 …` is present and no line `Mounted ranged provocation is not bound` precedes it |
-| The rider's attack | `Mounted combat command accepted: action=RiderRanged …` and `Mounted combat command terminal: action=RiderRanged …` |
-| Threat discovery, the request, the target and native's answer (required for step 3) | `Mounted ranged provocation: rider=…; mount=…; weapon=…; riderFromMount=…m; reactionTarget=rider; riderThreateners=[…]; mountBodyThreateners=[<enemy>:accepted]` |
-| Reaction refused by native (step 5) | the same line with `<enemy>:refused` |
-| Native exemption, nobody in reach, or only an enemy native already asks (steps 6, 7; an enemy pressed against the Horse) | no `Mounted ranged provocation:` line between the RiderRanged lines (in a session that has logged fewer than 200 of them): the repair added nobody. The game's combat log still shows any reaction native made by itself. The absence of a line is not evidence of anything else |
+| The candidate is what is installed | the installed `KingmakerMountedCombat.dll` has the SHA-256 recorded above for the frozen candidate, and the log has no line `Mounted ranged provocation is not bound`. The startup line `Installed exact-token Harmony12 …` is the same in 0.2.18 and does not tell the builds apart; the `Mounted ranged provocation:` line of step 3 is printed by this candidate only |
+| Royon's shot | Royon's attack roll in the game's combat log. In the mod's log `Mounted combat command accepted: action=RiderRanged …; targetId=<enemy>; …` and `Mounted combat command terminal: action=RiderRanged …` bracket the order, but both are also printed for an order that ended before its first arrow, so they alone do not show a shot |
+| Threat discovery, the request, the target and the game's answer (required for step 3) | `Mounted ranged provocation: rider=…; mount=…; weapon=…; riderFromMount=…m; reactionTarget=rider; riderThreateners=[…]; mountBodyThreateners=[<enemy>:accepted]` |
+| Reaction refused by the game (step 5) | the same line with `<enemy>:refused` |
+| Exemption, nobody in reach, or only an enemy the game already asks (steps 6, 7; an enemy pressed against the Horse) | Royon's attack roll in the combat log, no attack of opportunity after it, and no `Mounted ranged provocation:` line between the RiderRanged lines (in a session that has logged fewer than 200 of them): the repair added nobody. The absence of a line is not evidence of anything else |
 | The Horse's follow-through | the Horse's own attack roll against the rider's target in the game's combat log (hit or miss), after Royon's routine. In the mod's log the Horse's `Mounted combat command terminal: action=MountPrimaryNatural …` line follows the rider's terminal; that line alone is not the evidence, because it is also printed, with `observed=not-reached`, for a Horse command that ended before its first strike |
 
-Please send the log if step 2 differs from step 1 in either direction; if in step 10 the mod's line lists the two enemies in
-another order than they reached the Horse's edge in, or the combat log shows other attackers, another target or another number
-of attacks than the line; or if the Horse does not follow through where step 4 expects it to. A different order of the two
-attacks in the combat log is not a discrepancy.
+### What to send me
+
+Please send the log, and say which step, if with the rules above met:
+
+- the mounted count differs from the on-foot count in either direction (steps 2 and 3, 7, 9);
+- a negative control (steps 6, 7, 8) shows an attack of opportunity after a confirmed attack roll;
+- in step 10 the first line of the click lists the two enemies in another order than A, B; or, in a trial in which Royon and
+  both enemies stayed standing, the combat log shows other attackers, another target or another number of attacks than the
+  line's `accepted` entries;
+- the Horse does not follow through where step 4 expects it to.
+
+Not discrepancies: the two attacks appearing in the combat log in the other order; a `refused` entry; a missing line; a trial
+listed above as showing nothing.
