@@ -11,11 +11,12 @@ using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // The relationship facts the bridge reads for one unit: the pair's own state and exact actors.
+    // The relationship facts the bridge reads for one unit: the pair's own state, exact actors and pair generation.
     internal struct MountedProvocationPair
     {
         public bool Mounted;
         public UnitEntityData Rider, Mount;
+        public long Generation;
     }
 
     // Mounted ranged provocation (owner report 2026-12-09; docs/MOUNTED-RANGED-AOO-PROVOCATION.md).
@@ -23,27 +24,32 @@ namespace KingmakerMountedCombat.Integration
     // Native owns the whole chain and keeps it: UnitCombatEngagementController.OnEventDidTrigger(RuleAttackRoll) decides that a ranged
     // roll provokes (attack type, RuleAttackRoll.DoNotProvokeAttacksOfOpportunity as Point-Blank Master and any other rule wrote it) and
     // queues the shooter; its Tick asks every unit in the shooter's CombatState.EngagedBy through UnitCombatState.AttackOfOpportunity,
-    // which decides eligibility, spends the reaction and runs the UnitAttackOfOpportunity on the shooter.
+    // which decides eligibility, spends the reaction and runs the UnitAttackOfOpportunity on the shooter; then it clears its queue.
     //
-    // The bridge is bound at two exact call sites and adds one thing: for the exact rider of a mounted pair that native itself queued
-    // from a ranged weapon roll, the units that threaten the mount's body and are missing from the rider's own collection are appended to
-    // the candidates native enumerates on that tick. Nothing is written to any native collection, counter or cooldown, no attack rule or
-    // command is built here, and an unmounted unit, a melee roll, an exempt roll and a spell's roll get native's own collection back.
+    // The bridge is reached from three exact call sites and adds one thing: for the exact rider of a mounted pair that native itself
+    // queued from a ranged weapon roll, the units that threaten the rider at the pair's body and are missing from the rider's own
+    // collection are appended to the candidates native enumerates. Nothing is written to any native collection, counter or cooldown, no
+    // attack rule or command is built here, and an unmounted unit, a melee roll, an exempt roll and a spell's roll get native's own
+    // collection back. Unless every site is bound it does nothing at all.
     internal sealed class MountedRangedProvocationBridge
     {
         private const int MaximumReportedFaults = 3;
+        // The trace is one line per shot the bridge added candidates to; a session logs at most this many and says so once.
+        internal const int MaximumTraceLines = 200;
         private readonly Func<UnitEntityData, MountedProvocationPair> pairOf;
+        private readonly Func<bool> everySiteBound;
         private readonly IModLogger logger;
-        // Riders native queued from a ranged weapon roll and has not yet enumerated, with the roll's weapon name for the trace. The queue
-        // they shadow belongs to one native controller; entries never outlive that controller's next completed tick.
-        private readonly Dictionary<UnitEntityData, string> rangedProvokers = new Dictionary<UnitEntityData, string>();
+        // The riders in native's queue that native queued from a ranged weapon roll, each with the pair it was queued for. Entries are
+        // added only inside native's own queueing call and removed only where native clears that queue.
+        private readonly Dictionary<UnitEntityData, Record> rangedProvokers = new Dictionary<UnitEntityData, Record>();
         private UnitCombatEngagementController queueOwner;
         private Trace open;
-        private int reportedFaults;
+        private int reportedFaults, traceLines;
 
-        internal MountedRangedProvocationBridge(Func<UnitEntityData, MountedProvocationPair> pairOf, IModLogger logger)
+        internal MountedRangedProvocationBridge(Func<UnitEntityData, MountedProvocationPair> pairOf, Func<bool> everySiteBound, IModLogger logger)
         {
             this.pairOf = pairOf ?? throw new ArgumentNullException(nameof(pairOf));
+            this.everySiteBound = everySiteBound ?? throw new ArgumentNullException(nameof(everySiteBound));
             this.logger = logger;
         }
 
@@ -53,8 +59,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal string LastTrace { get; private set; }
 
-        // Called by the transpiled site right after native's own ProvokeAttackOfOpportunity(unit) in the RuleAttackRoll handler, so only for
-        // a roll native classified as provoking. A roll outside a weapon attack (a spell's ranged touch) is not this repair's subject.
+        // Called by the roll site right after native's own ProvokeAttackOfOpportunity(unit) in the RuleAttackRoll handler, so only for a
+        // roll native classified as provoking. A roll outside a weapon attack (a spell's ranged touch) is not this repair's subject.
         internal void ObserveNativeRangedRollProvocation(UnitCombatEngagementController controller, UnitEntityData unit, RuleAttackRoll rule)
         {
             try
@@ -64,13 +70,18 @@ namespace KingmakerMountedCombat.Integration
                     return;
                 }
                 var pair = pairOf(unit);
-                if (!MountedRangedProvocationPolicy.Applies(true, pair.Mounted, ReferenceEquals(pair.Rider, unit),
-                    pair.Mount != null && pair.Mount.CombatState != null))
+                if (!Applies(pair, unit))
                 {
                     return;
                 }
-                BindQueue(controller);
-                rangedProvokers[unit] = rule.Weapon?.Blueprint?.name;
+                // A new native controller (a new game or a load) starts with an empty queue; nothing recorded for another one applies.
+                if (!ReferenceEquals(queueOwner, controller))
+                {
+                    rangedProvokers.Clear();
+                    open = null;
+                    queueOwner = controller;
+                }
+                rangedProvokers[unit] = new Record(pair.Mount, pair.Generation, rule.Weapon?.Blueprint?.name);
             }
             catch (Exception error)
             {
@@ -78,9 +89,10 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // Called by the transpiled site in place of the tick's one EngagedBy read. native is that read's own result and is returned
-        // unchanged (the same object) unless this exact unit is a recorded mounted rider with mount-only threateners; then native's units
-        // come first, in native's order, followed by the mount-only units. Any failure here returns native's collection.
+        // Called by the tick site in place of the one EngagedBy read. native is that read's own result and is returned unchanged (the
+        // same object) unless this exact unit is a recorded mounted rider, still seated in the pair it was recorded for, with units
+        // threatening it at the pair's body; then native's units come first, in native's order, followed by those units. Any failure
+        // here returns native's collection.
         internal IEnumerable<UnitEntityData> Candidates(
             UnitCombatEngagementController controller,
             UnitEntityData unit,
@@ -89,51 +101,74 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 CloseTrace();
-                string weapon;
+                Record record;
                 if (unit == null || rangedProvokers.Count == 0 || !ReferenceEquals(queueOwner, controller) ||
-                    !rangedProvokers.TryGetValue(unit, out weapon))
+                    !rangedProvokers.TryGetValue(unit, out record))
                 {
                     return native;
                 }
-                // The pair is read again now: a dismount or a changed mount between the roll and this tick ends the contribution.
+                // The pair is read again now: a dismount, another mount or a displaced rider since the roll ends the contribution.
                 var pair = pairOf(unit);
                 var mount = pair.Mount;
-                if (!MountedRangedProvocationPolicy.Applies(true, pair.Mounted, ReferenceEquals(pair.Rider, unit),
-                    mount != null && mount.CombatState != null))
+                if (!Applies(pair, unit) ||
+                    !MountedRangedProvocationPolicy.SamePair(ReferenceEquals(mount, record.Mount), record.Generation, pair.Generation))
                 {
                     return native;
                 }
-                var riderThreateners = new List<UnitEntityData>(native);
-                var mountOnly = MountedRangedProvocationPolicy.MountOnlyThreateners(
-                    riderThreateners, mount.CombatState.EngagedBy, unit, mount, candidate => RiderTermsHold(candidate, unit));
-                if (riderThreateners.Count == 0 && mountOnly.Count == 0)
+                var candidates = new List<UnitEntityData>(native);
+                var asked = candidates.Count;
+                var atBody = MountedRangedProvocationPolicy.BodyThreateners(
+                    candidates, RememberedEnemies(unit), unit, mount, candidate => ThreatensRiderAtBody(candidate, unit, mount));
+                if (atBody.Count == 0)
                 {
                     return native;
                 }
-                open = new Trace(unit, mount, weapon, riderThreateners, mountOnly);
-                if (mountOnly.Count == 0)
-                {
-                    return native;
-                }
-                ContributedCandidateCount += mountOnly.Count;
-                riderThreateners.AddRange(mountOnly);
-                return riderThreateners;
+                ContributedCandidateCount += atBody.Count;
+                candidates.AddRange(atBody);
+                open = new Trace(unit, mount, record.Weapon, candidates, asked);
+                return candidates;
             }
             catch (Exception error)
             {
                 open = null;
-                Report("the mount's threateners were not added", error);
+                Report("the units at the mount's body were not added", error);
                 return native;
             }
         }
 
-        // The terms of native engagement (UnitCombatEngagementController.TickUnit, UnitEngagementExtension.IsEngage) that belong to the
-        // rider and not to the pair's body: the rider is conscious, the unit remembers the rider as an enemy, it sees the rider, and the
-        // rider is not totally concealed from it. The unit's own terms (able to act, a threat hand) and reach are native's engagement of
-        // the mount, refreshed earlier in the same tick.
-        private static bool RiderTermsHold(UnitEntityData candidate, UnitEntityData rider)
+        private bool Applies(MountedProvocationPair pair, UnitEntityData unit)
         {
-            if (candidate.CombatState == null || !rider.Descriptor.State.IsConscious || !candidate.HasLOS(rider))
+            var mount = pair.Mount;
+            return MountedRangedProvocationPolicy.Applies(
+                everySiteBound(), true, pair.Mounted, ReferenceEquals(pair.Rider, unit), mount != null && mount.CombatState != null,
+                mount != null && mount.View != null && unit.DistanceTo(mount) <= mount.View.Corpulence);
+        }
+
+        // The units the rider's group remembers as enemies (native's request requires the target to remember its attacker).
+        private static IEnumerable<UnitEntityData> RememberedEnemies(UnitEntityData rider)
+        {
+            var units = new List<UnitEntityData>();
+            foreach (var enemy in rider.Memory.Enemies)
+            {
+                units.Add(enemy.Unit);
+            }
+            return units;
+        }
+
+        // Native engagement of the rider by this unit, term for term (UnitCombatEngagementController.Tick and TickUnit,
+        // UnitEngagementExtension.IsEngage), with one substitution: reach is measured to the mount's body, where the rider sits, by
+        // native's own IsReach. The unit is alive and in combat (the units native refreshes), remembers the conscious rider as an
+        // enemy, can act, holds a threat hand, reaches the pair's body, sees the rider, and the rider is not totally concealed from it.
+        // The mount's own concealment plays no part: the rider is the one threatened.
+        private static bool ThreatensRiderAtBody(UnitEntityData candidate, UnitEntityData rider, UnitEntityData mount)
+        {
+            if (candidate.CombatState == null || candidate.Descriptor.State.IsDead || !candidate.IsInCombat ||
+                !rider.Descriptor.State.IsConscious || !candidate.Descriptor.State.CanAct)
+            {
+                return false;
+            }
+            var hand = candidate.GetThreatHand();
+            if (hand == null || !candidate.IsReach(mount, hand) || !candidate.HasLOS(rider))
             {
                 return false;
             }
@@ -149,36 +184,35 @@ namespace KingmakerMountedCombat.Integration
             return remembered && UnitPartConcealment.Calculate(candidate, rider) != Concealment.Total;
         }
 
-        // Observation only: native's own answer to each request it made for the rider of the open trace.
+        // Observation only: native's own answer to each request it makes for the rider while it enumerates that rider's candidates.
+        // A request in any later frame (a forced or movement reaction after a tick that threw) belongs to another cause.
         internal void ObserveNativeRequest(UnitEntityData attacker, UnitEntityData target, bool accepted)
         {
             var trace = open;
-            if (trace == null || attacker == null || !ReferenceEquals(target, trace.Rider))
+            if (trace == null)
             {
                 return;
             }
-            trace.Observe(attacker, accepted);
-        }
-
-        // Native's tick completed and cleared its queue: the shadow of that queue ends with it. A tick that throws runs no postfix, and
-        // native keeps its queue for the next tick; the shadow is kept with it. A completed tick of another controller means the one
-        // the shadow was recorded for is gone (the game holds one): its entries apply to nothing and are dropped too.
-        internal void CompleteNativeTick(UnitCombatEngagementController controller)
-        {
-            try
+            if (trace.Frame != Time.frameCount)
             {
                 CloseTrace();
-                rangedProvokers.Clear();
-                if (!ReferenceEquals(queueOwner, controller))
-                {
-                    queueOwner = null;
-                }
+                return;
             }
-            catch (Exception error)
+            if (attacker != null && ReferenceEquals(target, trace.Rider))
             {
-                open = null;
+                trace.Observe(attacker, accepted);
+            }
+        }
+
+        // Called by the clear site right after native's own Clear of its provocation queue: the records of that queue end exactly
+        // there. A tick that throws before it keeps native's queue, and the records with it, for native's retry; a tick that throws
+        // after it leaves nothing behind; a tick another mod skips clears neither.
+        internal void NativeQueueCleared(UnitCombatEngagementController controller)
+        {
+            CloseTrace();
+            if (ReferenceEquals(queueOwner, controller))
+            {
                 rangedProvokers.Clear();
-                Report("the tick's record was not closed", error);
             }
         }
 
@@ -189,18 +223,7 @@ namespace KingmakerMountedCombat.Integration
             queueOwner = null;
         }
 
-        // A new native controller (a new game or a load) starts with an empty queue; nothing recorded for the previous one applies to it.
-        private void BindQueue(UnitCombatEngagementController controller)
-        {
-            if (ReferenceEquals(queueOwner, controller))
-            {
-                return;
-            }
-            rangedProvokers.Clear();
-            open = null;
-            queueOwner = controller;
-        }
-
+        // Nothing the log does can reach native's loop or the candidates: formatting and both logger calls are contained here.
         private void CloseTrace()
         {
             var trace = open;
@@ -209,8 +232,23 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             open = null;
-            LastTrace = trace.Describe();
-            logger?.Info(LastTrace);
+            try
+            {
+                LastTrace = trace.Describe();
+                if (traceLines >= MaximumTraceLines)
+                {
+                    return;
+                }
+                traceLines++;
+                logger?.Info(LastTrace);
+                if (traceLines == MaximumTraceLines)
+                {
+                    logger?.Info("Mounted ranged provocation: " + MaximumTraceLines + " lines logged; further shots are not logged this session.");
+                }
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private void Report(string what, Exception error)
@@ -220,55 +258,76 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             reportedFaults++;
-            logger?.Exception("Mounted ranged provocation: " + what + " (native behavior is unchanged for this roll)", error);
+            try
+            {
+                logger?.Exception("Mounted ranged provocation: " + what + " (native behavior is unchanged for this roll)", error);
+            }
+            catch (Exception)
+            {
+            }
         }
 
-        // One line per provoking mounted ranged shot that had at least one threatener: who native already asked, who the mount's body
-        // added, and native's answer to each request.
+        private sealed class Record
+        {
+            internal readonly UnitEntityData Mount;
+            internal readonly long Generation;
+            internal readonly string Weapon;
+
+            internal Record(UnitEntityData mount, long generation, string weapon)
+            {
+                Mount = mount;
+                Generation = generation;
+                Weapon = weapon;
+            }
+        }
+
+        // One line for a provoking mounted shot the bridge added candidates to: who native already asked, who the pair's body added,
+        // and native's answer to each request.
         private sealed class Trace
         {
             private readonly UnitEntityData mount;
             private readonly string weapon;
-            private readonly List<UnitEntityData> riderThreateners, mountOnly;
+            private readonly List<UnitEntityData> candidates;
+            private readonly int nativeCount;
             private readonly Dictionary<UnitEntityData, bool> answers = new Dictionary<UnitEntityData, bool>();
-            private readonly int frame;
 
-            internal Trace(UnitEntityData rider, UnitEntityData mount, string weapon, List<UnitEntityData> riderThreateners, List<UnitEntityData> mountOnly)
+            internal Trace(UnitEntityData rider, UnitEntityData mount, string weapon, List<UnitEntityData> candidates, int nativeCount)
             {
                 Rider = rider;
                 this.mount = mount;
                 this.weapon = weapon;
-                this.riderThreateners = new List<UnitEntityData>(riderThreateners);
-                this.mountOnly = new List<UnitEntityData>(mountOnly);
-                frame = Time.frameCount;
+                this.candidates = new List<UnitEntityData>(candidates);
+                this.nativeCount = nativeCount;
+                Frame = Time.frameCount;
             }
 
             internal UnitEntityData Rider { get; }
 
+            internal int Frame { get; }
+
             internal void Observe(UnitEntityData attacker, bool accepted)
             {
-                if (!riderThreateners.Contains(attacker) && !mountOnly.Contains(attacker))
+                if (candidates.Contains(attacker) && !answers.ContainsKey(attacker))
                 {
-                    return;
+                    answers[attacker] = accepted;
                 }
-                bool earlier;
-                answers[attacker] = accepted || answers.TryGetValue(attacker, out earlier) && earlier;
             }
 
             internal string Describe()
             {
                 return "Mounted ranged provocation: rider=" + Rider.UniqueId + "; mount=" + mount.UniqueId + "; weapon=" + (weapon ?? "<unknown>") +
-                    "; frame=" + frame + "; reactionTarget=rider; riderThreateners=[" + Requests(riderThreateners) +
-                    "]; mountOnlyThreateners=[" + Requests(mountOnly) + "]";
+                    "; frame=" + Frame + "; reactionTarget=rider; riderThreateners=[" + Requests(0, nativeCount) +
+                    "]; mountBodyThreateners=[" + Requests(nativeCount, candidates.Count) + "]";
             }
 
-            private string Requests(List<UnitEntityData> units)
+            private string Requests(int from, int to)
             {
-                var parts = new List<string>(units.Count);
-                foreach (var unit in units)
+                var parts = new List<string>();
+                for (var index = from; index < to; index++)
                 {
                     bool accepted;
-                    parts.Add(unit.UniqueId + ":" + (!answers.TryGetValue(unit, out accepted) ? "not-requested" : accepted ? "accepted" : "refused"));
+                    parts.Add(candidates[index].UniqueId + ":" +
+                        (!answers.TryGetValue(candidates[index], out accepted) ? "not-requested" : accepted ? "accepted" : "refused"));
                 }
                 return string.Join(",", parts.ToArray());
             }

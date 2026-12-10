@@ -4,7 +4,7 @@
 
 The "native ranged AoO" rows qualified below used an enemy inside reach of the rider's own saddle point, which native asks
 itself. An enemy at the mount's body is outside that reach and native's provocation loop, which reads only the shooter's own
-`EngagedBy`, asked nobody. A mounted rider's ranged weapon roll now also asks the units that threaten the mount's body, through
+`EngagedBy`, asked nobody. A mounted rider's ranged weapon roll now also asks the units that threaten the rider at the mount's body, through
 native's own request and at the rider; native still owns the provocation decision, exemptions, eligibility, the reaction and the
 attack. Spell rolls and casting are unchanged. See [the handoff](../docs/MOUNTED-RANGED-AOO-PROVOCATION.md). The historical
 qualifications below are unchanged and do not qualify the new behavior.

@@ -7,19 +7,31 @@ using Harmony12;
 using Kingmaker.Controllers.Combat;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // The two exact call sites of installed UnitCombatEngagementController the mounted ranged provocation bridge is bound at
-    // (Kingmaker 2.1.7b; shapes pinned in scripts/Test-MountedRangedProvocationNativeContract.ps1):
+    // The three exact call sites of installed UnitCombatEngagementController the mounted ranged provocation bridge is reached from
+    // (Kingmaker 2.1.7b; pinned against the installed IL in scripts/Test-MountedRangedProvocationNativeContract.ps1):
     //
-    //   OnEventDidTrigger(RuleAttackRoll) 06009352: ldarg.0; ldarg.1; ldfld RulebookEvent::Initiator; call ProvokeAttackOfOpportunity
-    //     -> ldarg.0; ldarg.1; ldfld Initiator; ldarg.1; call helper(controller, unit, rule)     (the helper makes native's call first)
-    //   Tick 0600934C: ...ldfld unit; callvirt get_CombatState; callvirt get_EngagedBy; ldloc; ldftn; newobj Action; call ForEach
-    //     -> ...callvirt get_CombatState; ldarg.0; call helper(state, controller); ldloc; ldftn; newobj Action; call ForEach
+    //   OnEventDidTrigger(RuleAttackRoll) 06009352, the whole method (16 instructions):
+    //     ldarg.1; callvirt get_AttackType; ldc.i4.2; beq A; ldarg.1; callvirt get_AttackType; ldc.i4.3; bne.un R;
+    //     A: ldarg.1; callvirt get_DoNotProvokeAttacksOfOpportunity; brtrue R; ldarg.0; ldarg.1; ldfld Initiator;
+    //     call ProvokeAttackOfOpportunity; R: ret
+    //   becomes ...; ldfld Initiator; ldarg.1; call rollHelper(controller, unit, rule); R: ret      (the helper makes native's call first)
     //
-    // The repair is additive: with a site unbound the game behaves as it did before the repair. A site whose shape differs (another
-    // mod's transpiler ran first) is therefore left exactly as it was found and reported, instead of failing the mod's whole patch set.
+    //   Tick 0600934C, the provocation loop's body:
+    //     newobj closure; stloc C; ldloc C; ldloca E; call Enumerator.get_Current; stfld closure.unit;
+    //     ldloc C; ldfld closure.unit; callvirt get_CombatState; callvirt get_EngagedBy;
+    //     ldloc C; ldftn closure.<Tick>b__0; newobj Action<UnitEntityData>; call LinqExtensions.ForEach<UnitEntityData>
+    //   becomes ...; callvirt get_CombatState; ldarg.0; call candidatesHelper(state, controller); ldloc C; ...   (native's read first)
+    //
+    //   Tick, after the loop: ldarg.0; ldfld m_UnitsProvokeAttackOfOpportunity; callvirt HashSet<UnitEntityData>.Clear
+    //   becomes ...; ldfld m_UnitsProvokeAttackOfOpportunity; ldarg.0; call clearedHelper(queue, controller)   (native's clear first)
+    //
+    // The repair is additive: unbound, the game behaves as it did before it. A method that is not exactly what is written above
+    // (another mod's transpiler ran first) is therefore left exactly as found and reported, instead of failing the mod's whole patch
+    // set; and the helpers do nothing unless both methods are bound (Bound), so no half of the seam ever acts alone.
     internal static class MountedRangedProvocationSeam
     {
         internal const int RangedRollHandlerToken = 0x06009352;
@@ -29,9 +41,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal static string RollSiteStatus { get; private set; } = "not attempted";
 
-        internal static string CandidatesSiteStatus { get; private set; } = "not attempted";
+        internal static string TickSitesStatus { get; private set; } = "not attempted";
 
-        internal static bool Bound => RollSiteStatus == BoundStatus && CandidatesSiteStatus == BoundStatus;
+        internal static bool Bound => RollSiteStatus == BoundStatus && TickSitesStatus == BoundStatus;
 
         internal static List<CodeInstruction> BindRollSite(IEnumerable<CodeInstruction> instructions, MethodInfo helper)
         {
@@ -47,79 +59,143 @@ namespace KingmakerMountedCombat.Integration
             return code;
         }
 
-        internal static List<CodeInstruction> BindCandidatesSite(IEnumerable<CodeInstruction> instructions, MethodInfo helper)
+        internal static List<CodeInstruction> BindTickSites(IEnumerable<CodeInstruction> instructions, MethodInfo candidatesHelper, MethodInfo clearedHelper)
         {
             var code = instructions.ToList();
             try
             {
-                CandidatesSiteStatus = TryBindCandidatesSite(code, helper) ?? BoundStatus;
+                TickSitesStatus = TryBindTickSites(code, candidatesHelper, clearedHelper) ?? BoundStatus;
             }
             catch (Exception error)
             {
-                CandidatesSiteStatus = "unbound: " + error.GetType().Name + " " + error.Message;
+                TickSitesStatus = "unbound: " + error.GetType().Name + " " + error.Message;
             }
             return code;
         }
 
-        // Returns null when the site was rewritten, otherwise the reason it was left untouched. Every check precedes the first write.
+        // Each method returns null when it rewrote its sites, otherwise the reason everything was left untouched. Every check precedes
+        // the first write.
         private static string TryBindRollSite(List<CodeInstruction> code, MethodInfo helper)
         {
-            var provoke = typeof(UnitCombatEngagementController).GetMethod("ProvokeAttackOfOpportunity",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(UnitEntityData) }, null);
-            var initiator = typeof(RulebookEvent).GetField("Initiator", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (provoke == null || initiator == null || helper == null)
+            const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var provoke = typeof(UnitCombatEngagementController).GetMethod("ProvokeAttackOfOpportunity", Any, null, new[] { typeof(UnitEntityData) }, null);
+            var initiator = typeof(RulebookEvent).GetField("Initiator", Any);
+            var attackType = typeof(RuleAttackRoll).GetProperty("AttackType", Any)?.GetGetMethod(true);
+            var exempt = typeof(RuleAttackRoll).GetProperty("DoNotProvokeAttacksOfOpportunity", Any)?.GetGetMethod(true);
+            if (provoke == null || initiator == null || attackType == null || exempt == null || helper == null)
             {
-                return "unbound: ProvokeAttackOfOpportunity, RulebookEvent.Initiator or the helper is unresolved";
+                return "unbound: a native member of the ranged roll handler or the helper is unresolved";
             }
 
-            var sites = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], provoke)).ToList();
-            if (sites.Count != 1)
+            // The whole handler: the ranged guard, the exemption and the one queueing call, with every branch landing where native's does.
+            const int First = 8, Return = 15, Site = 14;
+            if (code.Count != 16)
             {
-                return "unbound: expected exactly one ProvokeAttackOfOpportunity call, found " + sites.Count;
+                return "unbound: the ranged roll handler has " + code.Count + " instructions, not the installed 16";
+            }
+            var shape =
+                code[0].opcode == OpCodes.Ldarg_1 && IsCall(code[1], attackType) && code[2].opcode == OpCodes.Ldc_I4_2 &&
+                Branches(code[3], OpCodes.Beq, OpCodes.Beq_S, code[First]) &&
+                code[4].opcode == OpCodes.Ldarg_1 && IsCall(code[5], attackType) && code[6].opcode == OpCodes.Ldc_I4_3 &&
+                Branches(code[7], OpCodes.Bne_Un, OpCodes.Bne_Un_S, code[Return]) &&
+                code[8].opcode == OpCodes.Ldarg_1 && IsCall(code[9], exempt) &&
+                Branches(code[10], OpCodes.Brtrue, OpCodes.Brtrue_S, code[Return]) &&
+                code[11].opcode == OpCodes.Ldarg_0 && code[12].opcode == OpCodes.Ldarg_1 &&
+                code[13].opcode == OpCodes.Ldfld && Equals(code[13].operand, initiator) &&
+                code[Site].opcode == OpCodes.Call && Equals(code[Site].operand, provoke) && code[Return].opcode == OpCodes.Ret;
+            if (!shape)
+            {
+                return "unbound: the ranged roll handler is not the installed method (ranged or ranged-touch, not exempt, then one ProvokeAttackOfOpportunity(Initiator))";
+            }
+            for (var index = 0; index < code.Count; index++)
+            {
+                if (code[index].blocks.Count != 0 || index != First && index != Return && code[index].labels.Count != 0)
+                {
+                    return "unbound: the ranged roll handler carries a label or an exception boundary the installed method does not";
+                }
             }
 
-            var site = sites[0];
-            if (site < 3 || code[site].labels.Count != 0 ||
-                code[site - 1].opcode != OpCodes.Ldfld || !Equals(code[site - 1].operand, initiator) ||
-                code[site - 2].opcode != OpCodes.Ldarg_1 || code[site - 3].opcode != OpCodes.Ldarg_0)
-            {
-                return "unbound: the call site's argument shape differs (expected ldarg.0, ldarg.1, ldfld Initiator, call ProvokeAttackOfOpportunity)";
-            }
-
-            code[site].opcode = OpCodes.Call;
-            code[site].operand = helper;
-            code.Insert(site, new CodeInstruction(OpCodes.Ldarg_1));
+            code[Site].operand = helper;
+            code.Insert(Site, new CodeInstruction(OpCodes.Ldarg_1));
             return null;
         }
 
-        private static string TryBindCandidatesSite(List<CodeInstruction> code, MethodInfo helper)
+        private static string TryBindTickSites(List<CodeInstruction> code, MethodInfo candidatesHelper, MethodInfo clearedHelper)
         {
+            const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var closure = typeof(UnitCombatEngagementController).GetNestedType("<>c__DisplayClass4_0", BindingFlags.NonPublic);
+            var closureUnit = closure?.GetField("unit", Any);
+            var closureAsk = closure?.GetMethod("<Tick>b__0", Any);
+            var closureConstructor = closure?.GetConstructor(Any, null, Type.EmptyTypes, null);
+            var queue = typeof(UnitCombatEngagementController).GetField("m_UnitsProvokeAttackOfOpportunity", Any);
             var engagedBy = typeof(UnitCombatState).GetProperty("EngagedBy", BindingFlags.Instance | BindingFlags.Public)?.GetGetMethod();
             var combatState = typeof(UnitEntityData).GetProperty("CombatState", BindingFlags.Instance | BindingFlags.Public)?.GetGetMethod();
-            if (engagedBy == null || combatState == null || helper == null)
+            var current = typeof(HashSet<UnitEntityData>.Enumerator).GetProperty("Current")?.GetGetMethod();
+            var clear = typeof(HashSet<UnitEntityData>).GetMethod("Clear", Type.EmptyTypes);
+            var action = typeof(Action<UnitEntityData>).GetConstructor(new[] { typeof(object), typeof(IntPtr) });
+            if (closureUnit == null || closureAsk == null || closureConstructor == null || queue == null || queue.FieldType != typeof(HashSet<UnitEntityData>) ||
+                engagedBy == null || combatState == null || current == null || clear == null || action == null || candidatesHelper == null || clearedHelper == null)
             {
-                return "unbound: UnitCombatState.EngagedBy, UnitEntityData.CombatState or the helper is unresolved";
+                return "unbound: a native member of the engagement tick or a helper is unresolved";
             }
 
-            var sites = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], engagedBy)).ToList();
-            if (sites.Count != 1)
+            var reads = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], engagedBy)).ToList();
+            var clears = Enumerable.Range(0, code.Count).Where(index => IsCall(code[index], clear)).ToList();
+            if (reads.Count != 1 || clears.Count != 1)
             {
-                return "unbound: expected exactly one EngagedBy read, found " + sites.Count;
+                return "unbound: expected exactly one EngagedBy read and one provocation queue Clear, found " + reads.Count + " and " + clears.Count;
             }
 
-            var site = sites[0];
-            if (site < 2 || site + 4 >= code.Count || code[site].labels.Count != 0 ||
-                !IsCall(code[site - 1], combatState) ||
-                code[site - 2].opcode != OpCodes.Ldfld || (code[site - 2].operand as FieldInfo)?.FieldType != typeof(UnitEntityData) ||
-                !IsLoadLocal(code[site + 1].opcode) || code[site + 2].opcode != OpCodes.Ldftn || !TakesOneUnit(code[site + 2].operand as MethodInfo) ||
-                code[site + 3].opcode != OpCodes.Newobj || !IsUnitForEach(code[site + 4]))
+            // The loop body, from the closure that holds the queued unit to native's own ForEach over that unit's EngagedBy: the same
+            // closure local throughout, filled from the queue's enumerator, and native's own delegate asking each unit.
+            var site = reads[0];
+            if (site < 9 || site + 4 >= code.Count)
             {
-                return "unbound: the provocation loop's shape differs (expected ldfld unit, callvirt get_CombatState, callvirt get_EngagedBy, " +
-                    "ldloc, ldftn, newobj Action, call ForEach)";
+                return "unbound: the provocation loop is not the installed one (too short)";
+            }
+            var loop =
+                code[site - 9].opcode == OpCodes.Newobj && Equals(code[site - 9].operand, closureConstructor) &&
+                IsStoreLocal(code[site - 8]) &&
+                SameLocal(code[site - 8], code[site - 7]) &&
+                (code[site - 6].opcode == OpCodes.Ldloca || code[site - 6].opcode == OpCodes.Ldloca_S) &&
+                IsCall(code[site - 5], current) &&
+                code[site - 4].opcode == OpCodes.Stfld && Equals(code[site - 4].operand, closureUnit) &&
+                SameLocal(code[site - 8], code[site - 3]) &&
+                code[site - 2].opcode == OpCodes.Ldfld && Equals(code[site - 2].operand, closureUnit) &&
+                IsCall(code[site - 1], combatState) &&
+                SameLocal(code[site - 8], code[site + 1]) &&
+                code[site + 2].opcode == OpCodes.Ldftn && Equals(code[site + 2].operand, closureAsk) &&
+                code[site + 3].opcode == OpCodes.Newobj && Equals(code[site + 3].operand, action) &&
+                IsUnitForEach(code[site + 4]);
+            if (!loop)
+            {
+                return "unbound: the provocation loop is not the installed one (closure of the queued unit, its CombatState.EngagedBy, native's delegate and ForEach)";
+            }
+            // Nothing branches into, or begins or ends an exception region inside, the rewritten stretch (the loop's own label is on
+            // its first instruction, before it).
+            for (var index = site - 8; index <= site + 4; index++)
+            {
+                if (code[index].labels.Count != 0 || code[index].blocks.Count != 0)
+                {
+                    return "unbound: the provocation loop carries a label or an exception boundary the installed method does not";
+                }
             }
 
+            // Native's clear of that same queue, after the loop.
+            var cleared = clears[0];
+            if (cleared <= site + 4 || cleared < 2 ||
+                code[cleared - 1].opcode != OpCodes.Ldfld || !Equals(code[cleared - 1].operand, queue) || code[cleared - 2].opcode != OpCodes.Ldarg_0 ||
+                code[cleared].labels.Count != 0 || code[cleared].blocks.Count != 0 || code[cleared - 1].labels.Count != 0 || code[cleared - 1].blocks.Count != 0)
+            {
+                return "unbound: the provocation queue's Clear is not the installed one (after the loop: ldarg.0, ldfld m_UnitsProvokeAttackOfOpportunity, callvirt Clear)";
+            }
+
+            // The later site first, so the earlier index stays valid.
+            code[cleared].opcode = OpCodes.Call;
+            code[cleared].operand = clearedHelper;
+            code.Insert(cleared, new CodeInstruction(OpCodes.Ldarg_0));
             code[site].opcode = OpCodes.Call;
-            code[site].operand = helper;
+            code[site].operand = candidatesHelper;
             code.Insert(site, new CodeInstruction(OpCodes.Ldarg_0));
             return null;
         }
@@ -127,14 +203,32 @@ namespace KingmakerMountedCombat.Integration
         private static bool IsCall(CodeInstruction instruction, MethodInfo method) =>
             (instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) && Equals(instruction.operand, method);
 
-        private static bool IsLoadLocal(OpCode opcode) =>
-            opcode == OpCodes.Ldloc || opcode == OpCodes.Ldloc_S || opcode == OpCodes.Ldloc_0 || opcode == OpCodes.Ldloc_1 ||
-            opcode == OpCodes.Ldloc_2 || opcode == OpCodes.Ldloc_3;
+        // A branch of this kind (either length) whose one target label is on the given instruction.
+        private static bool Branches(CodeInstruction instruction, OpCode longForm, OpCode shortForm, CodeInstruction target) =>
+            (instruction.opcode == longForm || instruction.opcode == shortForm) && instruction.operand is Label && target.labels.Contains((Label)instruction.operand);
 
-        private static bool TakesOneUnit(MethodInfo method)
+        private static bool IsStoreLocal(CodeInstruction instruction) => LocalOf(instruction, false) != null;
+
+        // Both instructions address the same local: the first stores or loads it, the second loads it.
+        private static bool SameLocal(CodeInstruction first, CodeInstruction second)
         {
-            var parameters = method?.GetParameters();
-            return parameters != null && parameters.Length == 1 && parameters[0].ParameterType == typeof(UnitEntityData);
+            var a = LocalOf(first, false) ?? LocalOf(first, true);
+            var b = LocalOf(second, true);
+            return a != null && b != null && a.Equals(b);
+        }
+
+        // The local an instruction stores (load false) or loads (load true), as a comparable key; null for anything else.
+        private static object LocalOf(CodeInstruction instruction, bool load)
+        {
+            var opcode = instruction.opcode;
+            if (opcode == (load ? OpCodes.Ldloc_0 : OpCodes.Stloc_0)) return 0;
+            if (opcode == (load ? OpCodes.Ldloc_1 : OpCodes.Stloc_1)) return 1;
+            if (opcode == (load ? OpCodes.Ldloc_2 : OpCodes.Stloc_2)) return 2;
+            if (opcode == (load ? OpCodes.Ldloc_3 : OpCodes.Stloc_3)) return 3;
+            if (opcode != (load ? OpCodes.Ldloc : OpCodes.Stloc) && opcode != (load ? OpCodes.Ldloc_S : OpCodes.Stloc_S)) return null;
+            var local = instruction.operand as LocalVariableInfo;
+            if (local != null) return local.LocalIndex;
+            return instruction.operand == null ? null : (object)Convert.ToInt32(instruction.operand);
         }
 
         // Kingmaker.Utility.LinqExtensions.ForEach<UnitEntityData>(IEnumerable<UnitEntityData>, Action<UnitEntityData>): the helper's
@@ -142,7 +236,8 @@ namespace KingmakerMountedCombat.Integration
         private static bool IsUnitForEach(CodeInstruction instruction)
         {
             var method = instruction.operand as MethodInfo;
-            if (instruction.opcode != OpCodes.Call || method == null || method.Name != "ForEach" || !method.IsStatic)
+            if (instruction.opcode != OpCodes.Call || method == null || method.Name != "ForEach" || !method.IsStatic || !method.IsGenericMethod ||
+                method.DeclaringType == null || method.DeclaringType.FullName != "Kingmaker.Utility.LinqExtensions")
             {
                 return false;
             }

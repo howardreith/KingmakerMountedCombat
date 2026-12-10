@@ -11,8 +11,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #      members, MountedPairSingleAttack and the approach prefix (counterexamples and controls).
 #   4. Test-MountedPresentationContracts.ps1: the paired prediction/action-slot presentation seams.
 #   5. Test-MountedRangedProvocationNativeContract.ps1 (owner report 2026-12-09): the installed ranged-provocation chain (the roll
-#      handler's one queueing call, the engagement tick's one EngagedBy read) and the product's two call-site rewrites on synthetic
-#      sites and, through the installed Harmony12, on the real installed methods. The behavior is in check 3's harness.
+#      handler's one queueing call, the engagement tick's one EngagedBy read and one queue Clear) and the product's rewrites on
+#      synthetic methods and, through the installed Harmony12, on the real installed methods. The behavior is in check 3's harness.
 #   Regression neighbors (preserved behavior): Test-MountedShieldNativeContract.ps1 and Test-MountedShieldSelectionRollback.ps1
 #   (Mounted Shield registration, amounts, AC/check writes, publication, embedded icon identity); Test-MountedArcheryFeatContract.ps1;
 #   chunk7\Test-Chunk7RangerSelectionContract.ps1 (Horse/Riding Dog selection); chunk7\Test-Chunk7ReplaySubscriberContract.ps1

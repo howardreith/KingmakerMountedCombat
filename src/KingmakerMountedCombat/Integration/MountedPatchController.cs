@@ -85,7 +85,7 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.Defense = defense ?? throw new ArgumentNullException(nameof(defense));
             PatchBridge.HorseCompanion = horseCompanion ?? throw new ArgumentNullException(nameof(horseCompanion));
             PatchBridge.Presentation = presentation ?? throw new ArgumentNullException(nameof(presentation));
-            PatchBridge.RangedProvocation = new MountedRangedProvocationBridge(PatchBridge.ProvocationPairOf, logger);
+            PatchBridge.RangedProvocation = new MountedRangedProvocationBridge(PatchBridge.ProvocationPairOf, () => MountedRangedProvocationSeam.Bound, logger);
             harmony = HarmonyInstance.Create(HarmonyId);
             try
             {
@@ -332,18 +332,19 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(UnitCombatState), "AttackOfOpportunity", 0x060093A1, new[] { typeof(UnitEntityData), typeof(bool) }, nameof(PatchMethods.AttackOfOpportunityPrefix));
                 // Mounted ranged provocation (owner report 2026-12-09): native asks only the shooter's own EngagedBy set for the attacks of
                 // opportunity a ranged roll provokes, and an enemy that closed on a mounted pair threatens the mount's body, not the rider's
-                // saddle point. The ranged roll handler's one ProvokeAttackOfOpportunity call and the tick's one EngagedBy read are bound
-                // (MountedRangedProvocationSeam); native keeps the provocation decision, every eligibility check, the reaction spend and the
-                // attack. The third registration only observes native's answer to each request, for the one trace line.
+                // saddle point. Three exact call sites are bound (MountedRangedProvocationSeam): the ranged roll handler's one
+                // ProvokeAttackOfOpportunity call, the tick's one EngagedBy read and the tick's one Clear of that queue. Native keeps the
+                // provocation decision, every eligibility check, the reaction spend and the attack. The third registration only observes
+                // native's answer to each request, for the trace line. Unless both methods bind, the helpers do nothing.
                 PatchExact(typeof(UnitCombatEngagementController), "OnEventDidTrigger", MountedRangedProvocationSeam.RangedRollHandlerToken,
                     new[] { typeof(RuleAttackRoll) }, null, null, nameof(PatchMethods.RangedRollProvocationTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,
-                    null, nameof(PatchMethods.EngagementTickPostfix), nameof(PatchMethods.ProvocationCandidatesTranspiler));
+                    null, null, nameof(PatchMethods.ProvocationTickTranspiler));
                 PatchExact(typeof(UnitCombatState), "AttackOfOpportunity", MountedRangedProvocationSeam.OpportunityAttackToken,
                     new[] { typeof(UnitEntityData), typeof(bool) }, null, nameof(PatchMethods.OpportunityRequestPostfix));
                 if (!MountedRangedProvocationSeam.Bound)
-                    logger.Warning("Mounted ranged provocation is not bound; mounted ranged attacks keep the game's unpatched provocation: roll site " +
-                        MountedRangedProvocationSeam.RollSiteStatus + "; candidates site " + MountedRangedProvocationSeam.CandidatesSiteStatus + ".");
+                    logger.Warning("Mounted ranged provocation is not bound; mounted ranged attacks keep the game's unpatched provocation: roll handler " +
+                        MountedRangedProvocationSeam.RollSiteStatus + "; engagement tick " + MountedRangedProvocationSeam.TickSitesStatus + ".");
                 PatchExact(typeof(UnitCombatCooldownsController), "TickOnUnit", 0x0600934A, new[] { typeof(UnitEntityData) }, nameof(PatchMethods.CombatCooldownPrefix), nameof(PatchMethods.CombatCooldownPostfix));
                 PatchExact(typeof(UnitCombatPrepareController), "Tick", 0x0600936F, Type.EmptyTypes, nameof(PatchMethods.CombatPreparePrefix));
                 PatchExact(typeof(Kingmaker.Controllers.Projectiles.Projectile), "OnHit", 0x06009270,
@@ -656,7 +657,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var owner = Owner(unit);
                 return owner == null ? default(MountedProvocationPair) : new MountedProvocationPair
-                    { Mounted = owner.State == RelationshipState.Mounted, Rider = owner.Rider, Mount = owner.Mount };
+                    { Mounted = owner.State == RelationshipState.Mounted, Rider = owner.Rider, Mount = owner.Mount, Generation = owner.MountedPairGeneration };
             }
         }
 
@@ -2373,7 +2374,7 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
 
-            // Mounted ranged provocation: the helpers the two bound call sites call, and the two observation postfixes.
+            // Mounted ranged provocation: the helpers the three bound call sites call, and the observation postfix.
             // The transpiled ranged roll handler calls this where it called ProvokeAttackOfOpportunity: native's own call first, unchanged
             // (an exception from it propagates as before), then the observation that native queued this unit for this roll.
             internal static void NativeRangedRollProvocation(UnitCombatEngagementController controller, UnitEntityData unit, RuleAttackRoll rule)
@@ -2391,8 +2392,13 @@ namespace KingmakerMountedCombat.Integration
                 return bridge == null ? native : bridge.Candidates(controller, state.Unit, native) ?? native;
             }
 
-            internal static void EngagementTickPostfix(UnitCombatEngagementController __instance) =>
-                PatchBridge.RangedProvocation?.CompleteNativeTick(__instance);
+            // The transpiled tick calls this where it cleared its provocation queue: native's own clear first, then the end of the
+            // records that shadowed that queue.
+            internal static void NativeProvocationQueueCleared(HashSet<UnitEntityData> queue, UnitCombatEngagementController controller)
+            {
+                queue.Clear();
+                PatchBridge.RangedProvocation?.NativeQueueCleared(controller);
+            }
 
             internal static void OpportunityRequestPostfix(UnitCombatState __instance, UnitEntityData target, bool simulate, bool __result)
             {
@@ -2404,9 +2410,10 @@ namespace KingmakerMountedCombat.Integration
                 MountedRangedProvocationSeam.BindRollSite(instructions,
                     typeof(PatchMethods).GetMethod(nameof(NativeRangedRollProvocation), BindingFlags.Static | BindingFlags.NonPublic));
 
-            internal static IEnumerable<CodeInstruction> ProvocationCandidatesTranspiler(IEnumerable<CodeInstruction> instructions) =>
-                MountedRangedProvocationSeam.BindCandidatesSite(instructions,
-                    typeof(PatchMethods).GetMethod(nameof(NativeProvocationCandidates), BindingFlags.Static | BindingFlags.NonPublic));
+            internal static IEnumerable<CodeInstruction> ProvocationTickTranspiler(IEnumerable<CodeInstruction> instructions) =>
+                MountedRangedProvocationSeam.BindTickSites(instructions,
+                    typeof(PatchMethods).GetMethod(nameof(NativeProvocationCandidates), BindingFlags.Static | BindingFlags.NonPublic),
+                    typeof(PatchMethods).GetMethod(nameof(NativeProvocationQueueCleared), BindingFlags.Static | BindingFlags.NonPublic));
 
             internal static void ProjectileHitPostfix(Kingmaker.Controllers.Projectiles.Projectile __instance)
             {

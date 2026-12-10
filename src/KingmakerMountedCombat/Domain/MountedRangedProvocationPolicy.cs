@@ -9,37 +9,48 @@ namespace KingmakerMountedCombat.Domain
     // Installed Kingmaker asks for the attacks of opportunity a ranged weapon roll provokes from one collection only: the shooter's own
     // CombatState.EngagedBy (UnitCombatEngagementController.Tick). A unit enters that collection when the shooter's own position is inside
     // its reach measured against the shooter's own body radius (UnitEngagementExtension.IsEngage). A seated rider's position is its saddle
-    // point inside the mount's larger body, so an enemy that closed on the pair threatens the mount and is absent from the rider's
+    // point inside the mount's larger body, so an enemy that closed on the pair threatens the mount's body and is absent from the rider's
     // collection: native asks nobody.
     //
     // This policy names the units the native collection lacks for that one reason. It decides no exemption, eligibility, reaction budget or
     // attack: native asks each returned unit through its ordinary UnitCombatState.AttackOfOpportunity(rider), which owns all of those.
     public static class MountedRangedProvocationPolicy
     {
-        // The contribution exists only for the exact rider of a mounted pair whose mount has combat state, and only for a roll native itself
-        // queued as provoking from its ranged weapon roll handler.
+        // The contribution exists only while every call site of the seam is bound, only for a roll native itself queued as provoking from
+        // its ranged weapon roll handler, and only for the exact rider of a mounted pair that is where the pair's body is: seated inside
+        // the mount's body. A rider the relationship still holds but a scene has placed elsewhere borrows nothing from the mount.
         public static bool Applies(
+            bool everySiteBound,
             bool nativeQueuedRangedWeaponRoll,
             bool relationshipMounted,
             bool provokerIsExactRider,
-            bool mountHasCombatState)
+            bool mountHasCombatState,
+            bool riderInsideMountBody)
         {
-            return nativeQueuedRangedWeaponRoll && relationshipMounted && provokerIsExactRider && mountHasCombatState;
+            return everySiteBound && nativeQueuedRangedWeaponRoll && relationshipMounted && provokerIsExactRider && mountHasCombatState &&
+                riderInsideMountBody;
         }
 
-        // The units that threaten the mount's body, in the mount collection's own order, that native's rider collection does not already
-        // hold. A unit native already asks is never returned (no second request); the pair's own actors are never returned; a unit is
-        // returned once. riderTermsHold carries the terms of native engagement that belong to the rider itself and not to the pair's
-        // body (the rider's consciousness, the unit's memory of the rider, its sight of the rider, the rider's concealment from it).
-        public static List<T> MountOnlyThreateners<T>(
+        // A record made when native queued the roll is used only for the pair it was made for: the same mount and the same pair
+        // generation. A rider that changed mounts or remounted before native enumerated its queue keeps native's own answer.
+        public static bool SamePair(bool sameMount, long recordedGeneration, long currentGeneration)
+        {
+            return sameMount && recordedGeneration == currentGeneration;
+        }
+
+        // The units that threaten the rider at the pair's body, in the order they are offered, that native's rider collection does not
+        // already hold. A unit native already asks is never returned (no second request); the pair's own actors are never returned; a
+        // unit is returned once. threatensRiderAtBody carries native's own engagement terms for the rider with the mount's body in
+        // place of the rider's for reach.
+        public static List<T> BodyThreateners<T>(
             IEnumerable<T> riderThreateners,
-            IEnumerable<T> mountThreateners,
+            IEnumerable<T> considered,
             T rider,
             T mount,
-            Func<T, bool> riderTermsHold) where T : class
+            Func<T, bool> threatensRiderAtBody) where T : class
         {
             var result = new List<T>();
-            if (mountThreateners == null || rider == null)
+            if (considered == null || rider == null || threatensRiderAtBody == null)
             {
                 return result;
             }
@@ -56,17 +67,16 @@ namespace KingmakerMountedCombat.Domain
                 }
             }
 
-            foreach (var unit in mountThreateners)
+            foreach (var unit in considered)
             {
                 if (unit == null || ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount) || !seen.Add(unit))
                 {
                     continue;
                 }
-                if (riderTermsHold != null && !riderTermsHold(unit))
+                if (threatensRiderAtBody(unit))
                 {
-                    continue;
+                    result.Add(unit);
                 }
-                result.Add(unit);
             }
             return result;
         }

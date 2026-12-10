@@ -251,15 +251,15 @@ $members=[ordered]@{
  'RUNTIME_CANCEL_MOVE_TRIGGER'=(Extract $runtimeText 'public void CancelMountMovement(CleanupTrigger trigger)')
 }
 # Mounted ranged provocation (owner report 2026-12-09): the whole production bridge (its pair facts and class) and the PatchMethods helpers the
-# two bound native call sites call, over the template's facade of the installed engagement controller. -WithoutRangedProvocationBridge
-# splices none of them and compiles the template with both call sites unbound: the installed game without the repair. That run is the
+# three bound native call sites call, over the template's facade of the installed engagement controller. -WithoutRangedProvocationBridge
+# splices none of them and compiles the template with every call site unbound: the installed game without the repair. That run is the
 # reproduction's baseline (it also accepts a -RepositoryRoot that predates the repair) and its mutation check; its failures are expected.
 $bridgePath=Join-Path $integration 'MountedRangedProvocationBridge.cs'
 if(-not$WithoutRangedProvocationBridge){
  $bridgeText=[IO.File]::ReadAllText($bridgePath)
  $members['RANGED_PROVOCATION_PAIR']=(Extract $bridgeText 'internal struct MountedProvocationPair')
  $members['RANGED_PROVOCATION_BRIDGE']=(Extract $bridgeText 'internal sealed class MountedRangedProvocationBridge')
- $members['RANGED_PROVOCATION_HOOKS']=(ExtractRegion $patch '            // Mounted ranged provocation: the helpers the two bound call sites call' '            // (end of the mounted ranged provocation helpers)')
+ $members['RANGED_PROVOCATION_HOOKS']=(ExtractRegion $patch '            // Mounted ranged provocation: the helpers the three bound call sites call' '            // (end of the mounted ranged provocation helpers)')
 }
 $text=[IO.File]::ReadAllText($TemplatePath);foreach($entry in $members.GetEnumerator()){$marker='/* '+$entry.Key+' */';if(-not$text.Contains($marker)){throw ('Template lacks '+$marker)};$text=$text.Replace($marker,$entry.Value)}
 $actual=Join-Path $OutputDirectory 'actual.cs';[IO.File]::WriteAllText($actual,$text)
@@ -276,6 +276,7 @@ $timer=[Diagnostics.Stopwatch]::StartNew();$lines=@(& $exe);$code=$LASTEXITCODE;
 $pass=@($lines|Where-Object{$_-cmatch'^PASS '}).Count;$fail=@($lines|Where-Object{$_-cmatch'^FAIL '}).Count
 $inputs=@($commandPath,$childPath,$patchPath,$probePath,$controlsPath,$lifecyclePath,$adapterPath,$controllerPath,$terminalBranchesPath,$directInputPath,(Join-Path $integration 'MountedMovementPersistence.cs'),$participationPath,$teardownPath,$worldPath,$ownershipPath,$runtimePath,$relationshipPath,$lifecycleSubscriberPath,$TemplatePath)+$(if($WithoutRangedProvocationBridge){@()}else{@($bridgePath)})+$domain+$persistenceFiles|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
 @{passes=$pass;failures=$fail;seconds=$timer.Elapsed.TotalSeconds;nativeProof=$false;exitCode=$code;rangedProvocationBridgeBound=(-not$WithoutRangedProvocationBridge);inputs=$inputs;actualSha256=(Get-FileHash -LiteralPath $actual).Hash.ToLowerInvariant()}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $OutputDirectory 'receipt.json')
-if($WithoutRangedProvocationBridge){Write-Host ('MOUNTED ATTACK PATH HARNESS WITHOUT THE RANGED PROVOCATION BRIDGE: PASS '+$pass+' FAIL '+$fail+' (the installed game without the repair; offline, not native evidence)');if($fail-ne0){exit 1};exit 0}
+# The unbound run is expected to fail its mounted cases, never to crash or to run nothing: the executable must have counted every check itself.
+if($WithoutRangedProvocationBridge){$total=@($lines|Where-Object{$_-cmatch'^TOTAL PASS=\d+ FAIL=\d+$'});if($pass-eq0 -or $total.Count-ne1 -or ($code-ne0 -and $fail-eq0) -or ($code-eq0 -and $fail-ne0)){throw 'The attack path harness without the ranged provocation bridge did not complete.'};Write-Host ('MOUNTED ATTACK PATH HARNESS WITHOUT THE RANGED PROVOCATION BRIDGE: PASS '+$pass+' FAIL '+$fail+' (the installed game without the repair; offline, not native evidence)');if($fail-ne0){exit 1};exit 0}
 if($code-ne0 -or $pass-eq0 -or $fail-ne0){throw 'Actual attack path harness regressed.'}
 Write-Host ('MOUNTED ATTACK PATH HARNESS PASS '+$pass+'/0 (offline, not native evidence)')

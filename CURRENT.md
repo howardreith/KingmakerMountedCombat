@@ -8,13 +8,16 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   opportunity a ranged roll provokes (`UnitCombatEngagementController.Tick` 0600934C). Engagement is measured to a unit's own
   position and body; a seated rider's position is its saddle point inside the Horse's larger body, so an enemy at the Horse's
   edge threatens the Horse (2.01 m) and not the rider (1.61 m). An enemy pressed against the Horse already reacts on main.
-- **Repair.** Two exact call-site bindings: the ranged roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the
-  mod what native queued; the tick's one `EngagedBy` read gets, for a recorded mounted rider only, the Horse's threateners that
-  native's list lacks. Native still decides the provocation and every exemption, eligibility, the reaction spend and the attack,
-  on the rider. Binding is soft: a differently shaped site is left untouched with one warning.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,171/21 (the 21 are the mounted cases in the band);
-  repaired 1,201/0; mutation (sites unbound on this branch) the same 21. Component tests 1,610/0. New native contract 31/0,
-  including the rewrites applied through the installed Harmony12 to the real methods. Gate and review state: the handoff.
+- **Repair.** Three exact call-site bindings: the ranged roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the
+  mod what native queued; the tick's one `EngagedBy` read gets, for a recorded seated rider only, the enemies that threaten the
+  rider at the pair's body and that native's list lacks (native's own engagement terms, reach measured to the mount's body); the
+  tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
+  spend and the attack, on the rider. Binding is exact, joint and soft: a method that is not the installed one is left untouched
+  with one warning, and nothing acts unless both methods bind.
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,171/35 (the 35 are the mounted cases in the band);
+  repaired 1,222/0; mutation (sites unbound on this branch) the same 35. Component tests 1,611/0. New native contract 45/0,
+  including the rewrites applied through the installed Harmony12 to the real methods. Gate and review state: the handoff
+  (Codex round 1: nine findings, all corrected).
 - **Native: NOT RUN.** No KMC combat fixture on this machine. Owner playtest steps are in the handoff. Not a release or install.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
