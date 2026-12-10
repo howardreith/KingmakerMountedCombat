@@ -376,13 +376,13 @@ TurnController construction computes action presentation and subscribes; Dispose
 
 P02 next implementation: a bounded version2 primitive Combat member with a version1 dispatcher, actor current state/AI obligations, roster/round/current context, saved paired activation and movement allocations. Retain existing32 KiB/4096-token/depth12 bounds and strict known-field/type validation; no CLR polymorphism. Rebind all actor/turn references from the selected new world before any grant/admission. Save/load cleanup requires its own no-gameplay reason; existing mode-exit ForceToEnd/NativeEnd must not execute for loading. PairedSnapshot already passes domain rebind/future-grant tests; native integration is still TODO.
 
-### Chunk5 native round-effect eligibility ï¿½ 2026-09-21
+### Chunk5 native round-effect eligibility — 2026-09-21
 
 Installed Kingmaker MVID07fa1e4d-8618-41b3-9b8d-faa17d3b26f7: BuffCollection.Tick06002A02 uses GameTime in RT and native TurnStartTime in TB; two get_CurrentUnit06000BFA comparisons admit the buff owner or caster (MaybeCaster060021B3). TickMechanics060029E1 remains native. Buff.RoundNumber/NextTickTime/TickTime have native JsonProperty contracts. Local proprietary IL is outsideGit in analysis-cache/chunk5-persistence/buff-tick-anchors.txt.
 
 Native19 round-effect-save-B proves rider round1/damage2 vs mount round0/damage3 despite both due and active. Original narrow repair extends only those comparisons for the exact prepared paired partner at the current boundary; timers, looping, damage/healing and expiration unchanged. Domain tests cover restored ownership, actor forfeiture, stale actors/boundaries and split/suspension. Exact production transformer contract PASS; native20 qualification pending. This is a due-effect eligibility repair, not an action grant or a scheduler rewrite.
 
-### Chunk5 native archive replacement ï¿½ 2026-09-21
+### Chunk5 native archive replacement — 2026-09-21
 
 Installed MVID07fa1e4d-8618-41b3-9b8d-faa17d3b26f7, SaveManager.SerializeAndSaveThread0600802A: after complete ISaver.Save06007FB3 and disposal, old ISaver.Clear06007FB2 precedes ZipSaver.RenameFile0600806D. Rename deletes destination before File.Move. Original signatures/IL are lab-only at analysis-cache/chunk5-persistence/save-commit-anchors.txt. ZipSaver path fieldm_FolderName04005431 is string; buffer04005432 is Ionic.Zip.ZipFile. Native SaveCreateDTO is under Persistence.SavesStorage.
 
