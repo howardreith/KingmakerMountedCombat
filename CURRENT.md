@@ -17,8 +17,8 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
   the installed one is left untouched with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,181/65 (the 65 are the mounted cases in the band);
-  repaired 1,278/0; mutation (sites unbound on this branch) the same 65. Component tests 1,614/0. New native contract 89/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,185/70 (the 70 are the mounted cases in the band);
+  repaired 1,287/0; mutation (sites unbound on this branch) the same 70. Component tests 1,617/0. New native contract 90/0,
   including the rewrites and observers applied through the installed Harmony12 to the real methods, alone and beside the
   installed Call of the Wild's own engagement patches. Gate and review state: the
   handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
@@ -38,6 +38,11 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   installed 1.14.4c-2.1 assembly); F3 clearing and rebuilding the holders lost a place native had freed (they follow native by
   difference now); F4 the trace was unconditional (it is a property of the build: on in a diagnostic candidate, off in a
   release, and a release-named package is refused while it is on). Budget `mounted-ranged-aoo-owner-review-20261210`.
+  Codex round 15 on that correction (`07561c75`): changes required, eight findings reproduced (harness 1,279/10) and corrected:
+  native's enumerator is stepped exactly as native's own walk steps it; a unit native's admission was refused for holds nobody
+  at the body; a holder that forgot the rider stays only while native registers it against the pair; the holders are an explicit
+  order of places that is never rebuilt, and a unit native newly takes goes where native walks it; the pair is rechecked before
+  each unit the body added.
 - **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
   `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
   `bf353306...`. Version unchanged; nothing installed.

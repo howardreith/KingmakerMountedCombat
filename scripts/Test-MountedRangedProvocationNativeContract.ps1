@@ -530,8 +530,8 @@ foreach ($entry in $observers.GetEnumerator()) {
 # ---- 5. composition with the installed Call of the Wild (only where it is installed; the product has no dependency on it) ---------------
 # The owner's game runs Call of the Wild. As installed, its assembly patches native engagement: the UnitCombatState.EngagedBy getter (a
 # prefix that skips the original and returns the keys of a new dictionary without the queried unit's allies), UnitEngagementExtension.
-# IsEngage (a prefix that replaces it), UnitCombatEngagementController.TickUnit (a prefix that has a unit with its "attacks of opportunity
-# against allies" part engage the units it remembers, allies included), UnitCombatState.Engage, ShouldAttackOnDisengage and IsFlanked, and a
+# IsEngage (a prefix that replaces it), UnitCombatEngagementController.TickUnit (a prefix that has a unit whose "attacks of opportunity
+# against allies" part is active engage every conscious unit it remembers and IsEngage's, allies included, before native TickUnit runs), UnitCombatState.Engage, ShouldAttackOnDisengage and IsFlanked, and a
 # transpiler of UnitCombatState.AttackOfOpportunity. Here its own patch methods are applied through the installed Harmony12 to the real
 # methods, and the product's rewrites and observers are applied on top: both sites still bind exactly (Call of the Wild patches the getter
 # the tick calls, not the tick), every observer is accepted beside the other mod's patch, and removing the product's patches leaves the
@@ -545,7 +545,27 @@ if (-not (Test-Path -LiteralPath $cotwDll -PathType Leaf)) {
     $cotwVersion = if (Test-Path -LiteralPath $cotwInfoPath) { [string](Get-Content -Raw -LiteralPath $cotwInfoPath | ConvertFrom-Json).Version } else { '<unknown>' }
     Write-Host ('INFO installed Call of the Wild ' + $cotwVersion + ', assembly sha256 ' + (Get-FileHash -Algorithm SHA256 -LiteralPath $cotwDll).Hash.ToLowerInvariant())
     $cotw = [Reflection.Assembly]::LoadFrom($cotwDll)
-    $cotwTypes = try { $cotw.GetTypes() } catch [Reflection.ReflectionTypeLoadException] { @($_.Exception.Types | Where-Object { $null -ne $_ }) }
+    $cotwPartial = $false
+    $cotwTypes = try { $cotw.GetTypes() } catch [Reflection.ReflectionTypeLoadException] { $cotwPartial = $true; @($_.Exception.Types | Where-Object { $null -ne $_ }) }
+    # The methods a method calls or constructs, by name (its own module's metadata; a token that does not resolve is left out).
+    function CalledBy([Reflection.MethodBase]$Method) {
+        $names = New-Object 'System.Collections.Generic.List[string]'
+        $body = $Method.GetMethodBody(); if ($null -eq $body) { return $names }
+        $il = $body.GetILAsByteArray(); $i = 0
+        while ($i -lt $il.Length) {
+            $op = if ($il[$i] -eq 0xFE) { $i++; $script:opTwo[[int]$il[$i]] } else { $script:opOne[[int]$il[$i]] }
+            $i++
+            if ($null -eq $op) { break }
+            $size = switch ($op.OperandType) {
+                'InlineNone' { 0 } 'ShortInlineBrTarget' { 1 } 'ShortInlineI' { 1 } 'ShortInlineVar' { 1 } 'InlineVar' { 2 } 'InlineI8' { 8 } 'InlineR' { 8 }
+                'InlineSwitch' { 4 + 4 * [BitConverter]::ToInt32($il, $i) } default { 4 } }
+            if ($op.OperandType -eq 'InlineMethod') {
+                try { $names.Add($Method.Module.ResolveMethod([BitConverter]::ToInt32($il, $i), $(if ($Method.DeclaringType.IsGenericType) { $Method.DeclaringType.GetGenericArguments() } else { $null }), $(if ($Method.IsGenericMethod) { $Method.GetGenericArguments() } else { $null })).Name) } catch { }
+            }
+            $i += $size
+        }
+        return $names
+    }
     # Every patch class the assembly declares by attribute against the three native engagement types, as 'Type.member'.
     $engagementTypes = @($controller, $state, $extension)
     $declared = New-Object 'System.Collections.Generic.List[string]'
@@ -560,12 +580,17 @@ if (-not (Test-Path -LiteralPath $cotwDll -PathType Leaf)) {
         if ($null -ne $target -and $engagementTypes -contains $target) { $declared.Add($target.Name + '.' + $member) }
     }
     $declaredText = (@($declared | Sort-Object) -join ', ')
-    Check ($declaredText -ceq 'UnitCombatEngagementController.TickUnit, UnitCombatState.AttackOfOpportunity, UnitCombatState.Engage, UnitCombatState.EngagedBy, UnitCombatState.IsFlanked, UnitCombatState.ShouldAttackOnDisengage, UnitEngagementExtension.IsEngage') ('installed Call of the Wild ' + $cotwVersion + ' declares these patches of native engagement and no others: ' + $declaredText + ' (it patches neither the engagement tick 0600934C, nor the ranged roll handler 06009352, nor UnitCombatState.Clear 060093A4)')
+    Check (-not $cotwPartial -and $declaredText -ceq 'UnitCombatEngagementController.TickUnit, UnitCombatState.AttackOfOpportunity, UnitCombatState.Engage, UnitCombatState.EngagedBy, UnitCombatState.IsFlanked, UnitCombatState.ShouldAttackOnDisengage, UnitEngagementExtension.IsEngage') ('installed Call of the Wild ' + $cotwVersion + ', every type of the assembly loaded: its patch classes declare, by attribute, these targets on the three native engagement types and no others: ' + $declaredText + ' (so, by attribute, neither the engagement tick 0600934C, nor the ranged roll handler 06009352, nor UnitCombatState.Clear 060093A4; a patch applied by code would not be listed here)')
     function CotwPatch([string]$Name, [string]$Method) { $cotw.GetType('CallOfTheWild.AooMechanics.' + $Name, $true).GetMethod($Method, $any) }
     $getterPrefix = CotwPatch 'Patch_UnitCombatState_EngagedBy' 'Prefix'
     Check ($null -ne $getterPrefix -and $getterPrefix.ReturnType -eq [bool] -and
         @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '__result' -and $_.ParameterType.IsByRef -and $_.ParameterType.GetElementType() -eq $engagedByGet.ReturnType }).Count -eq 1 -and
-        @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '___m_EngagedBy' }).Count -eq 1) 'Call of the Wild''s EngagedBy patch is a prefix that can skip the original and writes the getter''s result (by reference) from the private m_EngagedBy dictionary: native''s loop, and the product''s helper that makes native''s read, receive that result and not the live collection'
+        @($getterPrefix.GetParameters() | Where-Object { $_.Name -ceq '___m_EngagedBy' }).Count -eq 1) 'Call of the Wild''s EngagedBy patch, by its signature: a prefix that returns bool (so it can skip the original), takes the private m_EngagedBy dictionary and writes the getter''s result by reference'
+    $getterCalls = @(CalledBy $getterPrefix)
+    $getterLambdaCalls = @($cotwTypes | Where-Object { $_.DeclaringType -eq $getterPrefix.DeclaringType } | ForEach-Object { $_.GetMethods($any) } | Where-Object { $_.DeclaringType.DeclaringType -eq $getterPrefix.DeclaringType } | ForEach-Object { CalledBy $_ })
+    $getterIl = $getterPrefix.GetMethodBody().GetILAsByteArray()
+    Check ($getterCalls -ccontains 'Where' -and $getterCalls -ccontains 'ToDictionary' -and $getterCalls -ccontains 'get_Keys' -and $getterLambdaCalls -ccontains 'IsAlly' -and
+        $getterIl.Length -ge 2 -and $getterIl[$getterIl.Length - 2] -eq 0x16 -and $getterIl[$getterIl.Length - 1] -eq 0x2A) ('Call of the Wild''s EngagedBy prefix, by its body: it filters (Where, with IsAlly in its predicate), builds a new dictionary (ToDictionary), takes that dictionary''s Keys, and ends `ldc.i4.0; ret` (the original getter is skipped): native''s loop, and the product''s helper that makes native''s read, receive a copy without allies and not the live collection (calls: ' + (($getterCalls | Select-Object -Unique) -join ', ') + ')')
     $foreign = @(
         @{ Name = 'the EngagedBy getter prefix'; Target = $engagedByGet; Prefix = $getterPrefix; Transpiler = $null },
         @{ Name = 'the IsEngage prefix'; Target = $isEngage; Prefix = (CotwPatch 'Patch_UnitEngagementExtension__IsEngage__Patch' 'Prefix'); Transpiler = $null },

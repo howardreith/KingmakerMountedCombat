@@ -31,8 +31,8 @@ namespace KingmakerMountedCombat.Integration
     // The bridge keeps two things for each engagement controller and writes nothing native:
     //   - for each rider of a mounted pair, the units that hold it engaged at the pair's body (Body): native's own engagement rule with
     //     the rider's body widened to the mount's, decided where native decides its own (around native's refresh of each unit) and
-    //     ended where native ends its own (UnitCombatState.Clear). It starts from native's own holders and is kept in a dictionary
-    //     as native keeps its own, so it is walked in the order native would walk the same history. Nothing reads it but the
+    //     ended where native ends its own (UnitCombatState.Clear). It starts from native's own holders and is kept in the
+    //     order native's own dictionary would walk the same history (MountedHolderOrder). Nothing reads it but the
     //     provocation loop below;
     //   - the riders native queued from a ranged weapon roll (Record), for as long as native's queue holds them.
     // For such a rider, native's provocation loop is given the rider's holders (native's own and the body's) instead of native's own
@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
                         {
                             // Nobody has been held at the body only: the holders are native's own. Each refresh already made
                             // native's change to them; anything native changed elsewhere since is made here, as a difference (a
-                            // holder that left is removed, a new one added), so the places native's dictionary freed stay freed.
+                            // holder that left leaves, a new one is placed where native walks it), and no place is discarded.
                             body.FollowNative(rider, rider.CombatState.EngagedBy);
                         }
                         state.Riders.Add(new RiderOfTick { Rider = rider, Pair = pair, Body = body });
@@ -248,12 +248,24 @@ namespace KingmakerMountedCombat.Integration
                         refresh.Skip[index] = true;
                         continue;
                     }
+                    var mount = entry.Pair.Mount;
                     var remembers = rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider);
-                    // The terms at the body matter only for a unit that could be admitted there, or that holds the rider and was
-                    // admitted as an enemy (a unit native merely registers is native's own business and never held at the body).
-                    if (MountedRangedProvocationPolicy.ReadsBodyTerms(remembers, entry.Body != null && entry.Body.Admitted(unit)))
+                    // The terms at the body matter only for a unit that could be admitted there, or that holds the rider, was
+                    // admitted as an enemy and is still registered by native against the rider or the mount (a unit native merely
+                    // registers is native's own business and never held at the body).
+                    if (MountedRangedProvocationPolicy.ReadsBodyTerms(remembers, entry.Body != null && entry.Body.Admitted(unit),
+                        unit.CombatState.IsEngage(rider) || unit.CombatState.IsEngage(mount)))
                     {
-                        refresh.AtBody[index] = SeatedNow(entry) && EngagesAtBody(unit, rider, entry.Pair.Mount);
+                        refresh.AtBody[index] = SeatedNow(entry) && EngagesAtBody(unit, rider, mount);
+                    }
+                    if (refresh.AtBody[index])
+                    {
+                        // What native's own admission is about to decide for each actor, by native's own test as the game runs it
+                        // (UnitEngagementExtension.IsEngage, with whatever another mod made of it): a remembered conscious enemy
+                        // the unit IsEngage's is engaged in this refresh. Read before the refresh, compared with native's
+                        // registration after it.
+                        refresh.ExpectRider[index] = remembers && unit.IsEngage(rider);
+                        refresh.ExpectMount[index] = mount.Descriptor.State.IsConscious && RemembersAsEnemy(unit, mount) && unit.IsEngage(mount);
                     }
                     refresh.Remembers[index] = remembers;
                     refresh.Read[index] = true;
@@ -314,6 +326,10 @@ namespace KingmakerMountedCombat.Integration
                     }
                     var atBody = read && refresh.AtBody[index];
                     var remembers = read && refresh.Remembers[index];
+                    // Native's own admission was due for this unit and native does not register it: something native honours kept
+                    // it from engaging (another mod's veto). It holds nobody at the body either.
+                    if (atBody && MountedRangedProvocationPolicy.EngagementVetoed(refresh.ExpectRider[index], nativeHolds,
+                        refresh.ExpectMount[index], unit.CombatState.IsEngage(entry.Pair.Mount))) atBody = false;
                     var held = entry.Body != null && entry.Body.Holds(unit);
                     switch (MountedRangedProvocationPolicy.Refresh(held, nativeHolds, remembers, atBody))
                     {
@@ -325,12 +341,9 @@ namespace KingmakerMountedCombat.Integration
                                 entry.Body = new Body(entry.Pair, entry.Rider, entry.Rider.CombatState.EngagedBy);
                                 state.Bodies[entry.Rider] = entry.Body;
                             }
-                            // The holders are about to differ from native's for the first time: what native has right now, in
-                            // native's order, is what they start from.
-                            if (!nativeHolds && !entry.Body.Diverged) entry.Body.FollowNative(entry.Rider, entry.Rider.CombatState.EngagedBy, unit);
-                            // The same change native made to its own dictionary in this refresh, made to this one right after it:
-                            // the two dictionaries go through the same additions and removals in the same order.
-                            entry.Body.Hold(unit, atBody, remembers, nativeHolds);
+                            // The same change native made to its own dictionary in this refresh, made to the holders right after
+                            // it: both go through the same additions and removals in the same order.
+                            entry.Body.Hold(entry.Rider, unit, atBody, remembers, nativeHolds);
                             // Held where native does not hold: from here on the holders' history is not native's own any more.
                             if (!nativeHolds) entry.Body.Diverged = true;
                             break;
@@ -489,7 +502,7 @@ namespace KingmakerMountedCombat.Integration
                     return native;
                 }
                 var added = new List<UnitEntityData>();
-                var candidates = MountedRangedProvocationPolicy.Asked(body.Holders.Keys, Addable(body, unit, pair.Mount), native, unit, pair.Mount, added);
+                var candidates = MountedRangedProvocationPolicy.Asked(body.Holders.InOrder(), Addable(body, unit, pair.Mount), native, unit, pair.Mount, added);
                 if (added.Count == 0 && MountedRangedProvocationPolicy.SameOrder(candidates, native))
                 {
                     return native;
@@ -599,30 +612,35 @@ namespace KingmakerMountedCombat.Integration
                         return native.GetEnumerator();
                     }
                     extra = new List<UnitEntityData>();
-                    asked = MountedRangedProvocationPolicy.Asked(body.Holders.Keys, Addable(body, rider, mount), native, rider, mount, extra);
+                    asked = MountedRangedProvocationPolicy.Asked(body.Holders.InOrder(), Addable(body, rider, mount), native, rider, mount, extra);
                     walkNative = native.GetEnumerator();
                 }
                 // A line for a walk units were added to (not for one whose order alone differs), in a build that traces, while the
                 // session's lines last.
                 var trace = bridge.traceEnabled() && extra.Count != 0 && bridge.traceLines < MaximumTraceLines ? new Trace(rider, mount, record.Weapon, asked, extra) : null;
-                return bridge.Walk(state, walkNative, body, asked, extra, trace).GetEnumerator();
+                return bridge.Walk(state, walkNative, body, record, rider, asked, extra, trace).GetEnumerator();
             }
 
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
-        // The candidates as native's own loop walks them. Native walks its own collection: when that collection changes while native
-        // walks it, native's next step throws, its tick ends there and its queue keeps the unit for the next tick. That is native's
-        // own failure and it is kept: native's own enumerator (whatever the game's getter returned: the live collection, or another
-        // mod's copy, which never changes) is stepped along with the candidates, through native's last step. A change to the holders
-        // this mod keeps is not native's and throws nothing: a unit the body added that no longer holds the rider at the body when
-        // its turn comes (it died, left combat, the pair ended) is passed over, and native goes on to the next unit.
+        // The candidates as native's own loop walks them. Native walks its own collection: it takes a step before each unit and one
+        // after the last, and when its collection has changed, that step throws, its tick ends there and its queue keeps the unit
+        // for the next tick. That is native's own failure and it is kept exactly: native's own enumerator (whatever the game's getter
+        // returned: the live collection, or another mod's copy, which never changes) takes one step before each unit of native's
+        // collection and its last step right after the last of them has been asked, and is not touched again: what happens while a
+        // unit the body added is asked after that cannot fail native's walk, because native's walk is over.
+        // A change to the holders this mod keeps throws nothing: a unit the body added that no longer holds the rider at the body
+        // when its turn comes (it died, left combat), or whose pair is no longer the pair the shot was recorded for (the mount died
+        // and the rider is on foot), is passed over, and native goes on to the next unit.
         // Each walk has its own trace, open exactly while it lasts; a walk that ends while native is still asking a unit (its
         // request threw) leaves that unit unanswered.
         private IEnumerable<UnitEntityData> Walk(
             State state,
             IEnumerator<UnitEntityData> nativeWalk,
             Body body,
+            Record record,
+            UnitEntityData rider,
             List<UnitEntityData> candidates,
             List<UnitEntityData> added,
             Trace walked)
@@ -633,20 +651,30 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 if (trace != null) state.Open.Add(trace);
+                // The units of native's own collection still to come; with none, native's walk of its own collection ends at once.
+                var nativeLeft = candidates.Count - added.Count;
+                if (nativeLeft <= 0) nativeWalk.MoveNext();
                 for (var index = 0; index < candidates.Count; index++)
                 {
-                    nativeWalk.MoveNext();
                     var candidate = candidates[index];
-                    if (added.Contains(candidate) && !body.HeldAtBody(candidate))
+                    var fromBody = added.Contains(candidate);
+                    if (fromBody)
                     {
-                        continue;
+                        if (!body.HeldAtBody(candidate) || !StillThatPair(rider, record, body))
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        nativeWalk.MoveNext();
                     }
                     if (trace != null) trace.Current = candidate;
                     yield return candidate;
                     // Native came back for its next step: its request of that unit has returned.
                     if (trace != null) trace.Current = null;
+                    if (!fromBody && --nativeLeft == 0) nativeWalk.MoveNext();
                 }
-                nativeWalk.MoveNext();
                 completed = true;
             }
             finally
@@ -974,6 +1002,8 @@ namespace KingmakerMountedCombat.Integration
             // (set by Clear only, so a reading still being taken cannot undo it).
             internal bool Superseded;
             internal bool[] Skip = new bool[2], Read = new bool[2], Remembers = new bool[2], AtBody = new bool[2], Invalid = new bool[2];
+            // Whether native's own admission of the rider, and of the mount, by this unit is due in this refresh (read before it).
+            internal bool[] ExpectRider = new bool[2], ExpectMount = new bool[2];
 
             internal void Start(UnitEntityData unit, int riders)
             {
@@ -987,6 +1017,8 @@ namespace KingmakerMountedCombat.Integration
                     Remembers = new bool[riders];
                     AtBody = new bool[riders];
                     Invalid = new bool[riders];
+                    ExpectRider = new bool[riders];
+                    ExpectMount = new bool[riders];
                 }
                 for (var index = 0; index < riders; index++)
                 {
@@ -995,14 +1027,17 @@ namespace KingmakerMountedCombat.Integration
                     Remembers[index] = false;
                     AtBody[index] = false;
                     Invalid[index] = false;
+                    ExpectRider[index] = false;
+                    ExpectMount[index] = false;
                 }
             }
         }
 
-        // The units that hold one rider of one pair. Kept as native keeps its own (a dictionary, added to on engaging and removed
-        // from on disengaging, emptied by Clear), so its walking order is native's for the same history; only a unit starting or
-        // ceasing to hold changes it. Which holders engage the rider at the pair's body as of their last refresh is kept beside it
-        // (a holder without it is native's own, and native's own collection speaks for it).
+        // The units that hold one rider of one pair, in the order native would walk them (MountedHolderOrder: places taken and freed
+        // as native's own dictionary takes and frees them, emptied by Clear); only a unit starting or ceasing to hold changes it.
+        // Kept beside it: which holders engage the rider at the pair's body as of their last refresh (a holder without it is
+        // native's own, and native's own collection speaks for it), which were admitted as an enemy, and which native registered as
+        // engaging the rider at their last refresh.
         private sealed class Body
         {
             private readonly UnitEntityData mount;
@@ -1011,8 +1046,12 @@ namespace KingmakerMountedCombat.Integration
             private readonly HashSet<UnitEntityData> atBody = new HashSet<UnitEntityData>();
             // The holders admitted as enemies (MountedRangedProvocationPolicy.AdmittedAsEnemy). Only they can be held at the body.
             private readonly HashSet<UnitEntityData> admitted = new HashSet<UnitEntityData>();
-            private readonly List<UnitEntityData> gone = new List<UnitEntityData>();
-            internal readonly Dictionary<UnitEntityData, bool> Holders = new Dictionary<UnitEntityData, bool>();
+            private readonly HashSet<UnitEntityData> registered = new HashSet<UnitEntityData>();
+            private readonly List<UnitEntityData> nativeNow = new List<UnitEntityData>();
+            private readonly Predicate<UnitEntityData> notAHolder;
+            private Func<UnitEntityData, bool> stillRegistered;
+            private UnitEntityData followed;
+            internal readonly MountedHolderOrder<UnitEntityData> Holders = new MountedHolderOrder<UnitEntityData>();
             // Whether a unit has held the rider here while native did not hold it (since the holders last started from native's).
             // Until then every holder is native's own and native's collection, in native's order, is the whole answer.
             internal bool Diverged;
@@ -1022,96 +1061,40 @@ namespace KingmakerMountedCombat.Integration
                 mount = pair.Mount;
                 owner = pair.Owner;
                 generation = pair.Generation;
+                notAHolder = unit => !Holders.Contains(unit);
                 FollowNative(rider, nativeHolders);
             }
 
-            // The holders follow native's own collection (the game's getter, with whatever another mod makes of it) by difference: a
-            // holder native's collection no longer has and native no longer registers for the rider is removed, and a unit of
-            // native's collection that is not a holder is added, in native's order. Nothing else moves: a dictionary keeps the
-            // places it has freed and gives the next addition the most recently freed one, so removing and adding exactly what
-            // native removed and added leaves this dictionary walking in native's order, freed places included. (When the holders
-            // are first read, places native freed before are not known; from the moment the holders diverge, this dictionary's
-            // own history decides.) A unit of native's collection is admitted as an enemy by that fact.
-            // keep: a holder that stays whatever native's collection says (the unit whose refresh is being applied).
-            // If, after that, the holders native's collection has are not walked in native's order (places native freed before the
-            // holders were first read), the holders are put in native's order, the others after them.
-            internal void FollowNative(UnitEntityData rider, IEnumerable<UnitEntityData> nativeHolders, UnitEntityData keep = null)
+            // While every holder is native's own: the holders follow native's own collection (the game's getter, with whatever
+            // another mod makes of it) by difference. A holder native's collection no longer has, and that native no longer
+            // registers for the rider, leaves; a unit of native's collection that is not a holder is placed where native walks it;
+            // and the holders native has are walked in native's order. No place is discarded (when the holders are first read,
+            // places native freed before are not known; where native later walks a holder in such a place, the place is made). A
+            // unit of native's collection is admitted as an enemy by that fact.
+            internal void FollowNative(UnitEntityData rider, IEnumerable<UnitEntityData> nativeHolders)
             {
-                var native = nativeHolders as ICollection<UnitEntityData>;
-                if (Holders.Count != 0)
+                Read(nativeHolders);
+                followed = rider;
+                if (stillRegistered == null) stillRegistered = holder => holder.CombatState != null && holder.CombatState.IsEngage(followed);
+                Holders.Follow(nativeNow, stillRegistered);
+                for (var index = 0; index < nativeNow.Count; index++)
                 {
-                    gone.Clear();
-                    foreach (var holder in Holders.Keys)
-                    {
-                        if (ReferenceEquals(holder, keep) || (native != null ? native.Contains(holder) : Among(nativeHolders, holder)))
-                        {
-                            continue;
-                        }
-                        if (holder.CombatState == null || !holder.CombatState.IsEngage(rider)) gone.Add(holder);
-                    }
-                    for (var index = 0; index < gone.Count; index++) Release(gone[index]);
-                    gone.Clear();
+                    admitted.Add(nativeNow[index]);
+                    registered.Add(nativeNow[index]);
                 }
-                foreach (var unit in nativeHolders)
-                {
-                    if (unit == null)
-                    {
-                        continue;
-                    }
-                    if (!Holders.ContainsKey(unit)) Holders.Add(unit, false);
-                    admitted.Add(unit);
-                }
-                if (InNativeOrder(nativeHolders, native))
-                {
-                    return;
-                }
-                // The others: holders native's collection does not have (kept, or registered by native and left out of its collection).
-                gone.Clear();
-                foreach (var holder in Holders.Keys)
-                {
-                    if (!(native != null ? native.Contains(holder) : Among(nativeHolders, holder))) gone.Add(holder);
-                }
-                Holders.Clear();
-                foreach (var unit in nativeHolders)
-                {
-                    if (unit != null && !Holders.ContainsKey(unit)) Holders.Add(unit, false);
-                }
-                for (var index = 0; index < gone.Count; index++)
-                {
-                    if (!Holders.ContainsKey(gone[index])) Holders.Add(gone[index], false);
-                }
-                gone.Clear();
+                if (atBody.Count != 0) atBody.RemoveWhere(notAHolder);
+                admitted.RemoveWhere(notAHolder);
+                registered.RemoveWhere(notAHolder);
+                nativeNow.Clear();
             }
 
-            // Whether the holders native's collection has are walked in the order native's collection walks them.
-            private bool InNativeOrder(IEnumerable<UnitEntityData> nativeHolders, ICollection<UnitEntityData> native)
+            private void Read(IEnumerable<UnitEntityData> nativeHolders)
             {
-                using (var walk = nativeHolders.GetEnumerator())
+                nativeNow.Clear();
+                foreach (var unit in nativeHolders)
                 {
-                    foreach (var holder in Holders.Keys)
-                    {
-                        if (!(native != null ? native.Contains(holder) : Among(nativeHolders, holder)))
-                        {
-                            continue;
-                        }
-                        do
-                        {
-                            if (!walk.MoveNext()) return false;
-                        }
-                        while (walk.Current == null);
-                        if (!ReferenceEquals(walk.Current, holder)) return false;
-                    }
+                    if (unit != null && !nativeNow.Contains(unit)) nativeNow.Add(unit);
                 }
-                return true;
-            }
-
-            private static bool Among(IEnumerable<UnitEntityData> units, UnitEntityData unit)
-            {
-                foreach (var other in units)
-                {
-                    if (ReferenceEquals(other, unit)) return true;
-                }
-                return false;
             }
 
             internal bool Is(MountedProvocationPair pair)
@@ -1119,18 +1102,34 @@ namespace KingmakerMountedCombat.Integration
                 return MountedRangedProvocationPolicy.SamePair(ReferenceEquals(pair.Mount, mount), ReferenceEquals(pair.Owner, owner), generation, pair.Generation);
             }
 
-            internal bool Holds(UnitEntityData unit) => unit != null && Holders.ContainsKey(unit);
+            internal bool Holds(UnitEntityData unit) => unit != null && Holders.Contains(unit);
 
-            internal bool Admitted(UnitEntityData unit) => unit != null && Holders.ContainsKey(unit) && admitted.Contains(unit);
+            internal bool Admitted(UnitEntityData unit) => unit != null && Holders.Contains(unit) && admitted.Contains(unit);
 
-            internal bool HeldAtBody(UnitEntityData unit) => unit != null && Holders.ContainsKey(unit) && atBody.Contains(unit);
+            internal bool HeldAtBody(UnitEntityData unit) => unit != null && Holders.Contains(unit) && atBody.Contains(unit);
 
-            // A unit holds the rider as of its refresh: it takes its place if it has none, and whether it engages at the body, and
-            // whether it has been admitted as an enemy, are kept beside it.
-            internal void Hold(UnitEntityData unit, bool engagesAtBody, bool remembersConsciousRiderAsEnemy, bool nativeHolds)
+            // A unit holds the rider as of its refresh. A unit native has just taken into its own dictionary takes the place native
+            // walks it in (native's collection is read once, then); a unit held at the body only takes the next place, as a
+            // dictionary would give it; a holder keeps the place it has, also when native takes it or lets it go. Whether it
+            // engages at the body, and whether it has been admitted as an enemy, are kept beside it.
+            internal void Hold(UnitEntityData rider, UnitEntityData unit, bool engagesAtBody, bool remembersConsciousRiderAsEnemy, bool nativeHolds)
             {
-                if (!Holders.ContainsKey(unit)) Holders.Add(unit, false);
-                if (MountedRangedProvocationPolicy.AdmittedAsEnemy(admitted.Contains(unit), false, remembersConsciousRiderAsEnemy, nativeHolds, engagesAtBody)) admitted.Add(unit);
+                var inNativeCollection = false;
+                if (nativeHolds && !registered.Contains(unit))
+                {
+                    Read(rider.CombatState.EngagedBy);
+                    inNativeCollection = nativeNow.Contains(unit);
+                    Holders.Place(unit, nativeNow);
+                    nativeNow.Clear();
+                }
+                else
+                {
+                    Holders.Take(unit);
+                }
+                if (nativeHolds) registered.Add(unit);
+                else registered.Remove(unit);
+                if (MountedRangedProvocationPolicy.AdmittedAsEnemy(admitted.Contains(unit), inNativeCollection, remembersConsciousRiderAsEnemy, nativeHolds, engagesAtBody))
+                    admitted.Add(unit);
                 if (engagesAtBody && admitted.Contains(unit)) atBody.Add(unit);
                 else atBody.Remove(unit);
             }
@@ -1141,9 +1140,10 @@ namespace KingmakerMountedCombat.Integration
                 {
                     return;
                 }
-                Holders.Remove(unit);
+                Holders.Leave(unit);
                 atBody.Remove(unit);
                 admitted.Remove(unit);
+                registered.Remove(unit);
             }
 
             // Native's Clear: the dictionary is emptied, its freed places with it, and the history starts again as native's own.
@@ -1152,6 +1152,7 @@ namespace KingmakerMountedCombat.Integration
                 Holders.Clear();
                 atBody.Clear();
                 admitted.Clear();
+                registered.Clear();
                 Diverged = false;
             }
         }

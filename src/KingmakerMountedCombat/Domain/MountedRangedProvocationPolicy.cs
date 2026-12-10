@@ -83,11 +83,22 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // The terms at the pair's body are read, in one refresh, for a unit that could be admitted there (it remembers the conscious
-        // rider as an enemy) or that holds the rider and was admitted as an enemy. A holder without that evidence holds the rider
-        // only as long as native registers it, and never at the body.
-        public static bool ReadsBodyTerms(bool remembersConsciousRiderAsEnemy, bool heldAndAdmittedAsEnemy)
+        // rider as an enemy), or that holds the rider, was admitted as an enemy and is still registered by native as engaging the
+        // rider or the mount (native keeps a holder that has forgotten its target for as long as it engages it; a holder that has
+        // forgotten the rider and that native registers against neither actor rests on nothing native). A holder without that
+        // evidence holds the rider only as long as native registers it, and never at the body.
+        public static bool ReadsBodyTerms(bool remembersConsciousRiderAsEnemy, bool heldAndAdmittedAsEnemy, bool nativeRegistersRiderOrMount)
         {
-            return remembersConsciousRiderAsEnemy || heldAndAdmittedAsEnemy;
+            return remembersConsciousRiderAsEnemy || heldAndAdmittedAsEnemy && nativeRegistersRiderOrMount;
+        }
+
+        // Whether native's own admission was refused for this unit in this refresh. Native engages a remembered conscious enemy its
+        // unit IsEngage's, in the same refresh; so a unit for which that was true before the refresh (expected) and that native does
+        // not register afterwards was kept from engaging by something native honours (another mod's veto of Engage: Call of the
+        // Wild's "does not engage"). Such a unit holds nobody at the body in that refresh: on foot native would not hold it either.
+        public static bool EngagementVetoed(bool expectedForRider, bool nativeRegistersRider, bool expectedForMount, bool nativeRegistersMount)
+        {
+            return expectedForRider && !nativeRegistersRider || expectedForMount && !nativeRegistersMount;
         }
 
         // For a holder the rider's collection (as the game gives it) does not have: whether the game's own collections leave it
@@ -177,6 +188,180 @@ namespace KingmakerMountedCombat.Domain
             public bool Equals(T left, T right) => ReferenceEquals(left, right);
 
             public int GetHashCode(T value) => RuntimeHelpers.GetHashCode(value);
+        }
+    }
+
+    // The order in which a rider's holders are walked. Native keeps its own holders in a dictionary: a place for each in the order
+    // they were first taken; a holder that leaves frees its place; the next holder takes the most recently freed place, or a new
+    // one at the end; walking goes by place. This keeps the same thing explicitly (places, and the places freed, most recently
+    // freed last), so that it can be made to agree with native's own collection without discarding the places freed: a holder
+    // native has newly taken is put where native walks it, and where native walks it in a place nothing here freed, a place is
+    // made there (native had freed one before the holders were first read).
+    public sealed class MountedHolderOrder<T> where T : class
+    {
+        private readonly List<T> places = new List<T>();
+        private readonly List<int> freed = new List<int>();
+
+        public int Count { get; private set; }
+
+        public bool Contains(T holder) => IndexOf(holder) >= 0;
+
+        // The holders in walking order.
+        public List<T> InOrder()
+        {
+            var result = new List<T>(Count);
+            for (var index = 0; index < places.Count; index++)
+            {
+                if (places[index] != null) result.Add(places[index]);
+            }
+            return result;
+        }
+
+        // As a dictionary adds: the most recently freed place, or a new one at the end.
+        public void Take(T holder)
+        {
+            if (holder == null || Contains(holder))
+            {
+                return;
+            }
+            if (freed.Count != 0)
+            {
+                places[freed[freed.Count - 1]] = holder;
+                freed.RemoveAt(freed.Count - 1);
+            }
+            else
+            {
+                places.Add(holder);
+            }
+            Count++;
+        }
+
+        // As a dictionary removes: the place is freed.
+        public bool Leave(T holder)
+        {
+            var index = IndexOf(holder);
+            if (index < 0)
+            {
+                return false;
+            }
+            places[index] = null;
+            freed.Add(index);
+            Count--;
+            return true;
+        }
+
+        // As a dictionary clears: no places, none freed.
+        public void Clear()
+        {
+            places.Clear();
+            freed.Clear();
+            Count = 0;
+        }
+
+        // A holder native's own collection has (native, in native's walking order) takes the place native walks it in: between
+        // its nearest neighbours in native's order that are holders here, the most recently freed place; none freed there and it
+        // comes last, a new place at the end; none freed there and it does not come last, a place made just before its successor.
+        // A holder native's collection does not have, or whose neighbours here are not in native's order, takes the next place.
+        public void Place(T holder, IList<T> native)
+        {
+            if (holder == null || Contains(holder))
+            {
+                return;
+            }
+            var at = native == null ? -1 : Position(native, holder);
+            if (at < 0)
+            {
+                Take(holder);
+                return;
+            }
+            var before = -1;
+            for (var index = at - 1; index >= 0 && before < 0; index--) before = IndexOf(native[index]);
+            var after = -1;
+            for (var index = at + 1; index < native.Count && after < 0; index++) after = IndexOf(native[index]);
+            if (after < 0) after = places.Count;
+            if (before >= after)
+            {
+                Take(holder);
+                return;
+            }
+            for (var index = freed.Count - 1; index >= 0; index--)
+            {
+                if (freed[index] > before && freed[index] < after)
+                {
+                    places[freed[index]] = holder;
+                    freed.RemoveAt(index);
+                    Count++;
+                    return;
+                }
+            }
+            if (after == places.Count)
+            {
+                places.Add(holder);
+                Count++;
+                return;
+            }
+            places.Insert(after, holder);
+            for (var index = 0; index < freed.Count; index++)
+            {
+                if (freed[index] >= after) freed[index]++;
+            }
+            Count++;
+        }
+
+        // The holders become native's own, by difference: a holder native's collection lacks, and that does not stay for another
+        // reason (stays), leaves; a unit of native's collection that is not a holder is placed; and the holders native has are then
+        // walked in native's order (exchanged among the places they hold, if they were not). No place is discarded.
+        public void Follow(IList<T> native, Func<T, bool> stays)
+        {
+            for (var index = 0; index < places.Count; index++)
+            {
+                var holder = places[index];
+                if (holder != null && Position(native, holder) < 0 && (stays == null || !stays(holder))) Leave(holder);
+            }
+            for (var index = 0; index < native.Count; index++) Place(native[index], native);
+            var next = 0;
+            for (var index = 0; index < places.Count; index++)
+            {
+                if (places[index] == null || Position(native, places[index]) < 0)
+                {
+                    continue;
+                }
+                while (next < native.Count && (native[next] == null || !Contains(native[next]))) next++;
+                if (next >= native.Count)
+                {
+                    break;
+                }
+                if (!ReferenceEquals(places[index], native[next]))
+                {
+                    // Exchange: the holder native walks here comes here, and the one that was here goes where that one was.
+                    var other = IndexOf(native[next]);
+                    places[other] = places[index];
+                    places[index] = native[next];
+                }
+                next++;
+            }
+        }
+
+        private int IndexOf(T holder)
+        {
+            if (holder == null)
+            {
+                return -1;
+            }
+            for (var index = 0; index < places.Count; index++)
+            {
+                if (ReferenceEquals(places[index], holder)) return index;
+            }
+            return -1;
+        }
+
+        private static int Position(IList<T> units, T unit)
+        {
+            for (var index = 0; index < units.Count; index++)
+            {
+                if (ReferenceEquals(units[index], unit)) return index;
+            }
+            return -1;
         }
     }
 }

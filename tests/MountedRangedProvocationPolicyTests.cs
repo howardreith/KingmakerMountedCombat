@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using KingmakerMountedCombat.Domain;
 
@@ -21,7 +22,10 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("ranged provocation: every unit of native's own collection is always asked, and the pair's own actors are never added", NativeUnitsAlwaysAskedPairNeverAdded);
             runner.Run("ranged provocation: nothing held adds nothing", NothingHeldAddsNothing);
             runner.Run("ranged provocation: a holder is admitted as an enemy by native's collection or by remembering the rider as an enemy while it holds it, never by native's registration alone", AdmittedAsAnEnemyByNativesEvidence);
-            runner.Run("ranged provocation: the body's terms are read only for a unit that remembers the rider as an enemy or was admitted as one", BodyTermsNeedAnEnemy);
+            runner.Run("ranged provocation: the body's terms are read only for a unit that remembers the rider as an enemy, or was admitted as one and is still registered by native", BodyTermsNeedAnEnemy);
+            runner.Run("ranged provocation: a unit whose native admission was refused holds nobody at the body", VetoedAdmissionHoldsNobody);
+            runner.Run("ranged provocation holder order: places are taken and freed as a dictionary takes and frees them", OrderIsADictionarys);
+            runner.Run("ranged provocation holder order: a holder native newly took goes where native walks it, and no freed place is discarded", OrderFollowsNativeWithoutDiscardingPlaces);
             runner.Run("ranged provocation: a unit the game's own collections leave out is never added", LeftOutByTheGamesCollections);
         }
 
@@ -103,9 +107,88 @@ namespace KingmakerMountedCombat.Tests
 
         private static void BodyTermsNeedAnEnemy()
         {
-            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(true, false), "A unit that remembers the conscious rider as an enemy was not read at the body.");
-            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(false, true), "An admitted holder that forgot the rider was not read at the body.");
-            TestRunner.True(!MountedRangedProvocationPolicy.ReadsBodyTerms(false, false), "A unit with no evidence of being an enemy was read at the body.");
+            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(true, false, false), "A unit that remembers the conscious rider as an enemy was not read at the body.");
+            TestRunner.True(MountedRangedProvocationPolicy.ReadsBodyTerms(false, true, true),
+                "An admitted holder that forgot the rider and that native still registers against the pair was not read at the body.");
+            TestRunner.True(!MountedRangedProvocationPolicy.ReadsBodyTerms(false, true, false),
+                "An admitted holder that forgot the rider and that native registers against neither actor was read at the body (nothing native holds it).");
+            TestRunner.True(!MountedRangedProvocationPolicy.ReadsBodyTerms(false, false, true), "A unit native merely registers was read at the body.");
+        }
+
+        private static void VetoedAdmissionHoldsNobody()
+        {
+            TestRunner.True(MountedRangedProvocationPolicy.EngagementVetoed(true, false, false, false), "Native's admission of the rider was due and native does not register the unit: not seen as refused.");
+            TestRunner.True(MountedRangedProvocationPolicy.EngagementVetoed(false, false, true, false), "Native's admission of the mount was due and native does not register the unit: not seen as refused.");
+            TestRunner.True(!MountedRangedProvocationPolicy.EngagementVetoed(true, true, true, true), "An ordinary enemy native registers against both actors was seen as refused.");
+            TestRunner.True(!MountedRangedProvocationPolicy.EngagementVetoed(false, false, true, true), "An enemy at the body's edge that native registers against the mount was seen as refused.");
+            TestRunner.True(!MountedRangedProvocationPolicy.EngagementVetoed(false, false, false, false),
+                "A unit for which no native admission was due (the Horse out of its sight under a visible rider) was seen as refused.");
+        }
+
+        private static string Order(MountedHolderOrder<Unit> order) => Ids(order.InOrder());
+
+        private static void OrderIsADictionarys()
+        {
+            Unit a = new Unit("a"), b = new Unit("b"), c = new Unit("c"), d = new Unit("d"), e = new Unit("e");
+            var order = new MountedHolderOrder<Unit>();
+            var native = new Dictionary<Unit, int>(new ByReference());
+            Action<Unit> take = unit => { order.Take(unit); native.Add(unit, 0); };
+            Action<Unit> leave = unit => { order.Leave(unit); native.Remove(unit); };
+            take(a); take(b); take(c);
+            TestRunner.Equal("a,b,c", Order(order), "Holders were not walked in the order they came.");
+            leave(a); leave(b);
+            take(d);
+            take(e);
+            TestRunner.Equal(Ids(native.Keys), Order(order), "Freed places were not given out as a dictionary gives them (the most recently freed first).");
+            TestRunner.Equal("e,d,c", Order(order), "The dictionary's own order for that history is not e,d,c.");
+            order.Take(d);
+            TestRunner.Equal(3, order.Count, "A holder was taken twice.");
+            order.Clear(); native.Clear();
+            take(b); take(a);
+            TestRunner.Equal(Ids(native.Keys), Order(order), "After a clear the places did not start again.");
+        }
+
+        private static void OrderFollowsNativeWithoutDiscardingPlaces()
+        {
+            Unit a = new Unit("a"), b = new Unit("b"), c = new Unit("c"), e = new Unit("e"), body = new Unit("body");
+            // Native had [free, b, c] when the holders were first read: they are read as b, c.
+            var order = new MountedHolderOrder<Unit>();
+            order.Follow(new List<Unit> { b, c }, null);
+            TestRunner.Equal("b,c", Order(order), "The holders did not start from native's collection in native's order.");
+            // Native takes a into the place it had freed before: native walks a, b, c, and so do the holders (a place is made).
+            order.Place(a, new List<Unit> { a, b, c });
+            TestRunner.Equal("a,b,c", Order(order), "A holder native newly took was not put where native walks it.");
+            // b leaves: its place is freed, witnessed. A unit held at the body only then takes it, as native's next holder would.
+            order.Leave(b);
+            order.Take(e);
+            TestRunner.Equal("a,e,c", Order(order), "A place freed while the holders were watched was discarded.");
+            // Following native's collection again changes nothing that agrees with it, keeps a holder that stays for another
+            // reason, and lets a holder go that native no longer has.
+            order.Follow(new List<Unit> { a, c }, unit => ReferenceEquals(unit, e));
+            TestRunner.Equal("a,e,c", Order(order), "Following native's collection moved or dropped a holder that stays.");
+            order.Follow(new List<Unit> { a, c }, null);
+            TestRunner.Equal("a,c", Order(order), "A holder native no longer has, and that does not stay, was kept.");
+            order.Take(body);
+            TestRunner.Equal("a,body,c", Order(order), "The place freed by following native was not the next one given out.");
+            // The holders native has, found in another order than native's, are exchanged among the places they hold; the holder
+            // native does not have keeps its place.
+            order.Follow(new List<Unit> { c, a }, unit => ReferenceEquals(unit, body));
+            TestRunner.Equal("c,body,a", Order(order), "Holders in another order than native's were not put in native's order in their own places.");
+            // A holder native took last, with no place freed: a new place at the end.
+            var last = new MountedHolderOrder<Unit>();
+            last.Take(a);
+            last.Place(b, new List<Unit> { a, b });
+            TestRunner.Equal("a,b", Order(last), "A holder native walks last was not given a new place at the end.");
+            // A unit native's collection does not have takes the next place.
+            last.Place(c, new List<Unit> { a, b });
+            TestRunner.Equal("a,b,c", Order(last), "A unit native registers and leaves out of its collection was not given the next place.");
+        }
+
+        private sealed class ByReference : IEqualityComparer<Unit>
+        {
+            public bool Equals(Unit left, Unit right) => ReferenceEquals(left, right);
+
+            public int GetHashCode(Unit unit) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(unit);
         }
 
         private static void LeftOutByTheGamesCollections()
