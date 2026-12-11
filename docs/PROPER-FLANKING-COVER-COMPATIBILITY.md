@@ -88,9 +88,9 @@ provocation repair; Mounted Shield; everything when Proper Flanking is absent.
    partner's presence refused them.
 4. Soft-cover armour class no longer comes from the pair itself: Royon loses the +2/+4 his Horse gave him against some
    attacks, and his arrows' targets lose the +2/+4 the Horse gave them against him (the same for the Horse with Royon).
-5. Not changed, by request: Proper Flanking's Coordinated Shot still treats the Horse as in the way (`providesCoverToFrom`
-   is called directly there), so Royon does not get Coordinated Shot's bonus through his Horse. Genuine cover by other units
-   still refuses reactions and adds armour class exactly as Proper Flanking decides.
+5. Not changed, by request: Proper Flanking's Coordinated Shot asks `providesCoverToFrom` directly and reads the answer with
+   `isNone`, so the Horse blocks Royon's Coordinated Shot bonus through it only when its line tests hit (High alone reads as
+   clear there). Genuine cover by other units still refuses reactions and adds armour class exactly as Proper Flanking decides.
 6. Native exemptions remain: in turn-based round one, an enemy that has not yet acted cannot react
    (`CanActInCombat`/initiative), Point-Blank Master shots do not provoke, a spent reaction is spent.
 
@@ -104,17 +104,20 @@ them cover lines outside a request), each starting `Mounted reaction trace:` and
 - `on (...)` once at start; Proper Flanking's binding line (`Proper Flanking 2 compatibility bound (ProperFlanking20 1.0.0.0,
   mvid ...)`) or its refusal warning, in every build;
 - `ranged roll: shooter=...; target=...; weapon=...; doNotProvoke=yes|no; nativeQueuedShooter=yes|no|unknown` for a pair
-  member's ranged roll (each roll tracked separately; `unknown` when the roll site is not bound);
+  member's ranged roll (each roll tracked separately: `yes` whenever native's queueing was seen; `unknown` when the roll site is not
+  bound or too many rolls are open);
 - `provocation walk: provoker=...; threatenProvoker=[...]; partner=...; threatenPartner=[...]; addedByMountedRepair=n` when
   native asks for a queued pair member's attacks of opportunity (empty lists are written `[]`);
 - `request #n: attacker=...; target=...; reactionsBefore=a/b; canActInCombat=...; targetRemembersAttacker=...;
-  properFlankingCover=<mask>|not-asked; partnerCoverRemoved=[<partner>: <its mask>]; properFlankingDecision=native-asked|refused|not-observed;
+  properFlankingCover=<mask>|not-asked|not-observed; partnerCoverRemoved=[<partner>: <its mask>]; properFlankingDecision=allowed|refused|not-observed;
   answer=accepted|refused; refusedBy=-|proper-flanking-cover|mounted-combat-guard|native-eligibility-or-another-patch;
   reactionsAfter=c (spent)` for each request by or against a pair member. The cover answer and the decision are the ones
   Proper Flanking's own reaction prefix produced for that request: the binding observes that prefix (its UnitCombatState by
   position, its return value) and ties to it only the `hasCoverFrom` call made inside it; an armour-class question asked in
-  between is not taken for it. Previews (simulated requests) write nothing. Anything left open by a call that threw ends with
-  its frame;
+  between is not taken for it, and neither is a preview's (a simulated request has a silent scope of its own and writes
+  nothing). `allowed` means Proper Flanking's prefix let the request go on; Mounted Combat's guard or native can still refuse
+  it, which `refusedBy` says. Anything left open by a call that threw ends with its frame, and everything open is let go once
+  the session's lines are written;
 - `attack of opportunity resolved: attacker=...; target=...; weapon=...; hit=yes|no|no-roll` (a prefix and postfix on native's
   `RuleAttackWithWeapon.OnTrigger`: units and roles read before the attack runs, `no-roll` when no attack roll was made; the
   trace has no EventBus subscription, so the reviewed subscriber inventory is unchanged);
@@ -131,7 +134,7 @@ Combat's other startup lines).
 
 | Check | Result |
 | --- | --- |
-| `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; installed Proper Flanking 2, installed Harmony12, built DLL) | `PASS=118 FAIL=0` (after Codex round 1) |
+| `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; installed Proper Flanking 2, installed Harmony12, built DLL) | `PASS=120 FAIL=0` (after Codex round 2) |
 | `bin\Tests\Release\KingmakerMountedCombat.Tests.exe` (4 new `cover partner` tests) | `TOTAL PASS=1614 FAIL=0` |
 
 What the new check does: (1) pins, by IL, the installed facts above, who calls the two methods (hasCoverFrom: the reaction and
@@ -175,7 +178,7 @@ Gates, review and package identities: see "Review and delivery" below.
    until it has acted once this combat, then shoot a different wolf. Expected: the adjacent wolf attacks Royon; the log shows
    `ranged roll ... nativeQueuedShooter=yes`, `provocation walk ... threatenProvoker=[wolf...]` (or the wolf under
    `addedByMountedRepair`), and `request #n: attacker=<wolf>; target=Royon...[rider]; ... properFlankingCover=None;
-   partnerCoverRemoved=[Horse...[mount] ...: High...]; properFlankingDecision=native-asked; answer=accepted; ... (spent)`, then`r
+   partnerCoverRemoved=[Horse...[mount] ...: High...]; properFlankingDecision=allowed; answer=accepted; ... (spent)`, then`r
    `attack of opportunity resolved: ... hit=yes|no`.
 4. Repeat once in real time if convenient. Also watch for the Horse and Royon making attacks of opportunity of their own (new).
 5. If a wolf still does not react, the request line says why (`refusedBy=` and the readings before it). Send the log.
@@ -204,3 +207,21 @@ Codex round 1 (`codex exec`, read-only snapshot of `92556ddc`, 16.4 min): CHANGE
 | F9 a resolved attack could vanish or be invented | **Fixed.** Units and roles are read in a prefix before the attack runs; `no-roll` when no attack roll was made. |
 | F10 the trace-line expectation ignored early returns; the IL comparison dropped branches | **Fixed.** Expectations come from what Proper Flanking asked (new row: genuine full cover first); the IL comparison includes branch destinations, labels and exception blocks. |
 | F11 the binding line is written in a release | **Not changed.** One line at start, like Mounted Combat's other startup lines; the per-request diagnostics are diagnostic-build only. |
+
+Fast on `c5e7b688` (round-1 corrections): `TIER FAST PASS=4 FAIL=0` (5.66 min; this check 118/0, harness 1309/0, subscriber
+contract 29/0). Lab log `fast-c5e7b688.log`.
+
+Codex round 2 (read-only snapshot of `c5e7b688`, 17.7 min): CHANGES REQUIRED, 10 findings, mostly in the diagnostic trace.
+
+| Finding | Disposition |
+| --- | --- |
+| F1 a failed rollback (late ambiguity, failed start) dropped the handle, so a later unload could report success | **Fixed.** A refused removal keeps the handle (the rewrite is made inert), and the controller keeps an instance whose removal failed, so the unload retries and refuses until it succeeds. Not exercised (Harmony's removal cannot be made to fail here). |
+| F2 a nested preview could lend its answer to the enclosing real request | **Fixed.** A preview has a silent scope of its own; the answer and decision go to the innermost scope (check). |
+| F3 an attack delivered after the pair ended has no resolved line | **Not changed.** The request line already records the accepted request and the spent reaction; the resolved line is about pair members at attack time. |
+| F4 an incomplete caller scan could pass | **Fixed.** A type that does not load, an unreadable body or an unknown instruction refuses the binding. |
+| F5 the walk line reads the Horse's `EngagedBy` again (Call of the Wild's getter) | **Not changed.** A read-only getter, once per walk of a pair member, in diagnostic builds only. |
+| F6 a full line budget kept open observations (rules, units) | **Fixed.** Everything open is let go when the last line is written. |
+| F7 `native-asked` overstated the decision; a missing observer read as `not-asked` | **Fixed.** `allowed`; `not-observed` for both when the decision was not seen (checks, including guard after allowed). |
+| F8 the roll line used the joint seam status, and overflow read as `no` | **Fixed.** A seen queueing is `yes`; the roll site's own status decides `no` or `unknown`; overflow is `unknown`. |
+| F9 the ranged reaction row ran as melee | **Fixed.** The row's attack type reaches hasCoverFrom and is checked. |
+| F10 `AnyBound` stayed true while the site was hidden | **Fixed.** It follows the effective binding (checked while hidden). |

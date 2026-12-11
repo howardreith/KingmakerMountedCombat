@@ -53,7 +53,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly HashSet<RuleAttackRoll> queuedRolls = new HashSet<RuleAttackRoll>();
         private HarmonyInstance harmony;
         private int lines, coverLines, sequence, openFrame = int.MinValue;
-        private bool disposed;
+        private bool disposed, queueOverflow;
 
         // roleOf: "rider" or "mount" for a member of a current mounted pair, otherwise null. partnerOf: the other member, or null.
         // rollSiteBound: whether the ranged roll handler's call site (which reports native's queueing) is bound.
@@ -149,6 +149,7 @@ namespace KingmakerMountedCombat.Integration
                 if (Full || rule == null) return;
                 ForgetEarlierFrames();
                 if (queuedRolls.Count < MaximumOpen) queuedRolls.Add(rule);
+                else queueOverflow = true;
             }
             catch (Exception)
             {
@@ -165,12 +166,15 @@ namespace KingmakerMountedCombat.Integration
                 if (Full || rule == null) return;
                 ForgetEarlierFrames();
                 var queued = queuedRolls.Remove(rule);
+                var overflow = queueOverflow && !queued;
+                if (queuedRolls.Count == 0) queueOverflow = false;
                 if (rule.AttackType != AttackType.Ranged && rule.AttackType != AttackType.RangedTouch) return;
                 var shooter = rule.Initiator;
                 if (roleOf(shooter) == null) return;
                 Write("ranged roll: shooter=" + Name(shooter) + "; target=" + Name(rule.Target) + "; weapon=" + (rule.Weapon?.Blueprint?.name ?? "<none>") +
                     "; attackType=" + rule.AttackType + "; doNotProvoke=" + YesNo(rule.DoNotProvokeAttacksOfOpportunity) +
-                    "; nativeQueuedShooter=" + (Safe(rollSiteBound) ? YesNo(queued) : "unknown (roll site not bound)") + "; " + Context());
+                    "; nativeQueuedShooter=" + (queued ? "yes" : overflow ? "unknown (too many open rolls)" : Safe(rollSiteBound) ? "no" : "unknown (roll site not bound)") +
+                    "; " + Context());
             }
             catch (Exception)
             {
@@ -211,18 +215,22 @@ namespace KingmakerMountedCombat.Integration
         {
             try
             {
-                if (Full || simulate || state?.Unit == null || target == null) return;
+                if (Full || state?.Unit == null || target == null) return;
                 ForgetEarlierFrames();
                 var attacker = state.Unit;
                 if (roleOf(attacker) == null && roleOf(target) == null) return;
                 if (requests.Count >= MaximumOpen) requests.RemoveAt(0);
-                requests.Add(new Request
-                {
-                    State = state, Attacker = attacker, Target = target, Number = ++sequence,
-                    ReactionsBefore = Safe(() => state.AttackOfOpportunityCount),
-                    PerRound = Safe(() => state.AttackOfOpportunityPerRound),
-                    Readings = Readings(state, target)
-                });
+                // A preview (simulated request) has a silent scope of its own, so Proper Flanking's answer to it is never taken
+                // for an enclosing real request's.
+                requests.Add(simulate
+                    ? new Request { State = state, Attacker = attacker, Target = target, Simulated = true }
+                    : new Request
+                    {
+                        State = state, Attacker = attacker, Target = target, Number = ++sequence,
+                        ReactionsBefore = Safe(() => state.AttackOfOpportunityCount),
+                        PerRound = Safe(() => state.AttackOfOpportunityPerRound),
+                        Readings = Readings(state, target)
+                    });
             }
             catch (Exception)
             {
@@ -241,12 +249,13 @@ namespace KingmakerMountedCombat.Integration
         {
             try
             {
-                if (Full || simulate) return;
-                var request = Open(state, target);
+                if (Full) return;
+                var request = Open(state, target, simulate);
                 if (request == null) return;
                 requests.Remove(request);
+                if (simulate) return;
                 var after = Safe(() => state.AttackOfOpportunityCount);
-                string decision = !request.DecisionObserved ? "not-observed" : request.ProperFlankingRunsNative ? "native-asked" : "refused";
+                string decision = !request.DecisionObserved ? "not-observed" : request.ProperFlankingRunsNative ? "allowed" : "refused";
                 string refusedBy;
                 if (accepted) refusedBy = "-";
                 else if (request.DecisionObserved && !request.ProperFlankingRunsNative) refusedBy = "proper-flanking-cover";
@@ -254,7 +263,7 @@ namespace KingmakerMountedCombat.Integration
                 else refusedBy = "native-eligibility-or-another-patch";
                 Write("request #" + request.Number + ": attacker=" + Name(request.Attacker) + "; target=" + Name(request.Target) +
                     "; reactionsBefore=" + request.ReactionsBefore + "/" + request.PerRound + "; " + request.Readings +
-                    "; properFlankingCover=" + (request.CoverAsked ? MountedCoverPartnerPolicy.Describe(request.Cover) : "not-asked") +
+                    "; properFlankingCover=" + (request.CoverAsked ? MountedCoverPartnerPolicy.Describe(request.Cover) : request.DecisionObserved ? "not-asked" : "not-observed") +
                     "; partnerCoverRemoved=[" + string.Join(",", request.Removed.ToArray()) + "]; properFlankingDecision=" + decision +
                     "; answer=" + (accepted ? "accepted" : "refused") + "; refusedBy=" + refusedBy + "; reactionsAfter=" + after +
                     (after < request.ReactionsBefore ? " (spent)" : string.Empty) + "; " + Context());
@@ -265,11 +274,22 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The innermost open scope of that unit against that target (a preview's included).
         private Request Open(UnitCombatState state, UnitEntityData target)
         {
             for (var index = requests.Count - 1; index >= 0; index--)
             {
                 if (ReferenceEquals(requests[index].State, state) && ReferenceEquals(requests[index].Target, target)) return requests[index];
+            }
+            return null;
+        }
+
+        private Request Open(UnitCombatState state, UnitEntityData target, bool simulated)
+        {
+            for (var index = requests.Count - 1; index >= 0; index--)
+            {
+                var request = requests[index];
+                if (ReferenceEquals(request.State, state) && ReferenceEquals(request.Target, target) && request.Simulated == simulated) return request;
             }
             return null;
         }
@@ -444,7 +464,16 @@ namespace KingmakerMountedCombat.Integration
                 lines++;
                 LastLine = Prefix + text;
                 write(LastLine);
-                if (lines == MaximumLines) write(Prefix + MaximumLines + " lines written; nothing more is written this session.");
+                if (lines == MaximumLines)
+                {
+                    // Nothing more is collected: let go of every open observation (rules and units) now.
+                    requests.Clear();
+                    decisions.Clear();
+                    covers.Clear();
+                    attacks.Clear();
+                    queuedRolls.Clear();
+                    write(Prefix + MaximumLines + " lines written; nothing more is written this session.");
+                }
             }
             catch (Exception)
             {
@@ -499,7 +528,7 @@ namespace KingmakerMountedCombat.Integration
             internal UnitEntityData Attacker, Target;
             internal int Number, ReactionsBefore, PerRound, Cover;
             internal string Readings;
-            internal bool CoverAsked, MountedCombatRefused, DecisionObserved, ProperFlankingRunsNative;
+            internal bool CoverAsked, MountedCombatRefused, DecisionObserved, ProperFlankingRunsNative, Simulated;
             internal readonly List<string> Removed = new List<string>();
         }
 

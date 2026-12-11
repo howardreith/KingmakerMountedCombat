@@ -44,6 +44,7 @@ public static class KmcPf2Double
     public static bool IgnoreOne;
     public static Cover.UnitPartIgnoreCoverFromOneUnit IgnorePartInstance;
     public static AttackType WeaponAttackType = AttackType.Melee;
+    public static AttackType LastAttackType = AttackType.Melee;
     public static int AcBonus;
     public static int AcBonusCalls;
     public static int Redirected;
@@ -114,6 +115,7 @@ public static class KmcPf2Double
     public static Cover.CoverType Provides(UnitEntityData cover, UnitEntityData unit, UnitEntityData attacker, AttackType attackType)
     {
         ProviderCalls.Add(NameOf(cover));
+        LastAttackType = attackType;
         int mask;
         return Masks.TryGetValue(cover, out mask) ? (Cover.CoverType)mask : Cover.CoverType.None;
     }

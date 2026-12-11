@@ -322,9 +322,11 @@ else {
         foreach ($entry in $Row.Around) { [KmcPf2Double]::Around.Add($entry[0]); [KmcPf2Double]::Masks[$entry[0]] = [int]$entry[1] }
         $state = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($unitState)
         $unitState.GetField('Unit', $any).SetValue($state, $Row.At)
+        # The reacting unit's weapon attack type is the row's (ranged or melee); Proper Flanking passes it on to hasCoverFrom.
+        [KmcPf2Double]::WeaponAttackType = $(if ($Row.ContainsKey('Type') -and $Row.Type -ceq 'ranged') { $ranged } else { $melee })
         $arguments = @($state, $Row.T, $true)
         $runsNative = [bool]$aooPrefix.Invoke($null, $arguments)
-        @{ RunsNative = $runsNative; Result = [bool]$arguments[2] }
+        @{ RunsNative = $runsNative; Result = [bool]$arguments[2]; AttackType = [string][KmcPf2Double]::LastAttackType }
     }
     $acType = $game.GetType('Kingmaker.RuleSystem.Rules.RuleCalculateAC', $true)
     function Invoke-ArmourClass($Row) {
@@ -362,7 +364,8 @@ else {
     foreach ($row in $reactionRows) {
         $before = $unboundReaction[$row.Name]; $after = Invoke-Reaction $row
         $expectBefore = $row.Unbound -eq 0; $expectAfter = $row.Bound -eq 0
-        Check ($before.RunsNative -eq $expectBefore -and $after.RunsNative -eq $expectAfter -and ($before.RunsNative -or -not $before.Result) -and ($after.RunsNative -or -not $after.Result)) ('attack-of-opportunity prefix, ' + $row.Name + ': unbound ' + $(if ($before.RunsNative) { 'native asked' } else { 'refused' }) + ', bound ' + $(if ($after.RunsNative) { 'native asked' } else { 'refused' }))
+        $expectType = if ($row.ContainsKey('Type') -and $row.Type -ceq 'ranged') { 'Ranged' } else { 'Melee' }
+        Check ($before.AttackType -ceq $expectType -and $after.AttackType -ceq $expectType -and $before.RunsNative -eq $expectBefore -and $after.RunsNative -eq $expectAfter -and ($before.RunsNative -or -not $before.Result) -and ($after.RunsNative -or -not $after.Result)) ('attack-of-opportunity prefix, ' + $row.Name + ': unbound ' + $(if ($before.RunsNative) { 'native asked' } else { 'refused' }) + ', bound ' + $(if ($after.RunsNative) { 'native asked' } else { 'refused' }))
     }
     foreach ($row in $acRows) {
         $before = $unboundAc[$row.Name]; $after = Invoke-ArmourClass $row
@@ -390,10 +393,10 @@ else {
     $hider = $hiType.GetMethod('Create').Invoke($null, @('kmc.check.pf2-cover.hider'))
     $hide = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcPf2Double].GetMethod('HideSite'))); $hide.prioritiy = 800
     [void]$patchMethod.Invoke($hider, @($hasCover, $null, $null, $hide))
-    $hidden = Invoke-Cover $rows[0]; $boundHidden = [bool](Prop $compat 'Bound'); $statusHidden = [string](Prop $compat 'Status')
+    $hidden = Invoke-Cover $rows[0]; $boundHidden = [bool](Prop $compat 'Bound'); $statusHidden = [string](Prop $compat 'Status'); $anyHidden = [bool]$compatType.GetProperty('AnyBound', $any).GetValue($null, $null)
     [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($hider, @('kmc.check.pf2-cover.hider'))
     $back = Invoke-Cover $rows[0]
-    Check ($hidden.Mask -eq 16 -and -not $boundHidden -and $statusHidden.StartsWith('the rewrite was lost when the method was patched again: 0 calls of providesCoverToFrom') -and
+    Check ($hidden.Mask -eq 16 -and -not $boundHidden -and -not $anyHidden -and [bool]$compatType.GetProperty('AnyBound', $any).GetValue($null, $null) -and $statusHidden.StartsWith('the rewrite was lost when the method was patched again: 0 calls of providesCoverToFrom') -and
         $back.Mask -eq 0 -and (Prop $compat 'Bound') -and (Prop $compat 'Status') -ceq 'bound' -and @($log | Where-Object { $_.Contains('the rewrite is applied again') }).Count -eq 1) ('another owner''s earlier transpiler hides the call site: reported lost (' + $statusHidden + '), Proper Flanking''s own answer returns (' + $hidden.Mask + '); that owner removed: bound again and the partner removed again (' + $back.Mask + ')')
     # Another owner patching the method after the binding makes Harmony rebuild it with every transpiler: the rewrite is applied again.
     if (-not ('KmcPf2LaterOwner' -as [type])) { Add-Type -TypeDefinition 'public static class KmcPf2LaterOwner { public static int Calls; public static void Prefix() { Calls++; } }' }
@@ -437,18 +440,38 @@ else {
     }
     $line = @(Invoke-Request $W $R @(,@($M, $HIGH)))
     Check ($line.Count -eq 1 -and $line[0].Contains('request #') -and $line[0].Contains('target=<unnamed>#?[rider]') -and $line[0].Contains('properFlankingCover=None;') -and
-        $line[0].Contains('partnerCoverRemoved=[<unnamed>#?[mount] (partner of <unnamed>#?[rider]): High]; properFlankingDecision=native-asked;') -and $line[0].Contains('answer=accepted; refusedBy=-')) ('trace request line, Proper Flanking''s real prefix, the Horse the only provider, native accepts: ' + ($line -join ''))
+        $line[0].Contains('partnerCoverRemoved=[<unnamed>#?[mount] (partner of <unnamed>#?[rider]): High]; properFlankingDecision=allowed;') -and $line[0].Contains('answer=accepted; refusedBy=-')) ('trace request line, Proper Flanking''s real prefix, the Horse the only provider, native accepts: ' + ($line -join ''))
     $line = @(Invoke-Request $W $R @(,@($A, $PART)))
     Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=High|Center;') -and $line[0].Contains('partnerCoverRemoved=[]; properFlankingDecision=refused;') -and $line[0].Contains('answer=refused; refusedBy=proper-flanking-cover')) ('trace request line, genuine cover: Proper Flanking''s prefix refused: ' + ($line -join ''))
     $line = @(Invoke-Request $W $R $null $true $true)
-    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=not-asked') -and $line[0].Contains('properFlankingDecision=not-observed') -and $line[0].Contains('refusedBy=mounted-combat-guard')) ('trace request line, Mounted Combat''s own stock guard refused: ' + ($line -join ''))
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=not-observed') -and $line[0].Contains('properFlankingDecision=not-observed') -and $line[0].Contains('refusedBy=mounted-combat-guard')) ('trace request line, Mounted Combat''s own stock guard refused: ' + ($line -join ''))
     $line = @(Invoke-Request $W $R @(,@($M, $HIGH)) $false)
-    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=native-asked') -and $line[0].Contains('refusedBy=native-eligibility-or-another-patch')) ('trace request line, Proper Flanking let native run and native refused: ' + ($line -join ''))
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=allowed') -and $line[0].Contains('refusedBy=native-eligibility-or-another-patch')) ('trace request line, Proper Flanking let native run and native refused: ' + ($line -join ''))
     $line = @(Invoke-Request $W $R @(,@($M, $HIGH)) $true $false $false @(,@($A, $HIGH)))
-    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=native-asked') -and $line[0].Contains('answer=accepted')) ('an armour-class answer (High from a genuine provider) for the same units asked while the request is open is not taken for the decision''s: ' + ($line -join ''))
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=allowed') -and $line[0].Contains('answer=accepted')) ('an armour-class answer (High from a genuine provider) for the same units asked while the request is open is not taken for the decision''s: ' + ($line -join ''))
     $simulated = @(Invoke-Request $W $R @(,@($M, $HIGH)) $true $false $true)
     $unrelated = @(Invoke-Request $A $W @(,@($M, $PART)))
     Check ($simulated.Count -eq 0 -and $unrelated.Count -eq 0) 'no line for a simulated request (its decision''s cover answer is not written either), or for one with no mounted pair member on either side'
+    # A preview of the same request nested inside it (genuine cover, refused) does not lend the real request its answer; and
+    # Mounted Combat's guard refusing after Proper Flanking allowed is reported as the guard's refusal.
+    function Invoke-Decision($State, $Target, $Around) {
+        [KmcPf2Double]::Reset()
+        foreach ($entry in $Around) { [KmcPf2Double]::Around.Add($entry[0]); [KmcPf2Double]::Masks[$entry[0]] = [int]$entry[1] }
+        [bool]$aooPrefix.Invoke($null, @($State, $Target, $true))
+    }
+    $count = $traceLines.Count; $state = New-State $W
+    TraceCall 'RequestStarting' @($state, $R, $false)
+    TraceCall 'RequestStarting' @($state, $R, $true); [void](Invoke-Decision $state $R @(,@($A, $PART))); TraceCall 'RequestReturned' @($state, $R, $true, $false)
+    $allowed = Invoke-Decision $state $R @(,@($M, $HIGH))
+    TraceCall 'RequestReturned' @($state, $R, $false, $allowed)
+    $line = @($traceLines | Select-Object -Skip $count)
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=allowed') -and $line[0].Contains('answer=accepted')) ('a nested preview with genuine cover does not supply the real request''s answer: ' + ($line -join ''))
+    $count = $traceLines.Count; $state = New-State $W
+    TraceCall 'RequestStarting' @($state, $R, $false)
+    [void](Invoke-Decision $state $R @(,@($M, $HIGH))); TraceCall 'RequestRefusedByMountedCombat' @($state, $R)
+    TraceCall 'RequestReturned' @($state, $R, $false, $false)
+    $line = @($traceLines | Select-Object -Skip $count)
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingDecision=allowed') -and $line[0].Contains('refusedBy=mounted-combat-guard')) ('Proper Flanking allowed, then Mounted Combat''s guard refused: ' + ($line -join ''))
     Call $compat 'Dispose'
     # Installed on the real native methods: the request observer first and last around everything else, the roll observer last.
     $traceLines.Clear()

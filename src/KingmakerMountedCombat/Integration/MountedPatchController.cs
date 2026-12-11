@@ -564,14 +564,15 @@ namespace KingmakerMountedCombat.Integration
                 try
                 {
                     trace = new MountedReactionTrace(PatchBridge.PairRole, PatchBridge.PartnerOf, message => logger.Info(message),
-                        () => UnityEngine.Time.frameCount, CombatController.IsInTurnBasedCombat, () => MountedRangedProvocationSeam.Bound, ReactionTraceHarmonyId);
+                        () => UnityEngine.Time.frameCount, CombatController.IsInTurnBasedCombat, () => MountedRangedProvocationSeam.RollSiteStatus == "bound", ReactionTraceHarmonyId);
                     trace.Install();
                     PatchBridge.ReactionTrace = trace;
                 }
                 catch (Exception error)
                 {
-                    try { trace?.Dispose(); } catch (Exception) { }
-                    PatchBridge.ReactionTrace = null;
+                    // A trace whose removal Harmony refused is kept, so the unload removes it (and refuses until it can).
+                    try { trace?.Dispose(); PatchBridge.ReactionTrace = null; }
+                    catch (Exception) { PatchBridge.ReactionTrace = trace; }
                     logger.Exception("Mounted reaction trace not installed (gameplay is unchanged)", error);
                 }
             }
@@ -583,8 +584,9 @@ namespace KingmakerMountedCombat.Integration
             }
             catch (Exception error)
             {
-                try { coverCompatibility?.Dispose(); } catch (Exception) { }
-                coverCompatibility = null;
+                // An instance whose removal Harmony refused is kept, so the unload removes it (and refuses until it can).
+                try { coverCompatibility?.Dispose(); coverCompatibility = null; }
+                catch (Exception) { }
                 logger.Exception("Proper Flanking 2 compatibility not started (Proper Flanking keeps its own cover rules; Mounted Combat is otherwise unaffected)", error);
             }
         }

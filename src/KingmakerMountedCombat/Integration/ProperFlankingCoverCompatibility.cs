@@ -88,7 +88,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal long Faults { get; private set; }
 
-        internal static bool AnyBound => active != null;
+        // Whether a rewrite is registered AND in effect (a registration whose site another transpiler hides is not).
+        internal static bool AnyBound => active != null && active.Bound;
 
         internal void Start()
         {
@@ -267,7 +268,13 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             // Who sees the changed answers: exactly the reaction and armour-class prefixes (Coordinated Shot asks providesCoverToFrom).
-            var callers = string.Join(", ", CallersOf(assembly, covers[0]).OrderBy(name => name, StringComparer.Ordinal).ToArray());
+            var found = CallersOf(assembly, covers[0]);
+            if (found == null)
+            {
+                reason = "the callers of " + CoverMethodName + " could not all be read";
+                return false;
+            }
+            var callers = string.Join(", ", found.OrderBy(name => name, StringComparer.Ordinal).ToArray());
             if (callers != ExpectedCoverCallers)
             {
                 reason = CoverMethodName + " is called by [" + callers + "], not exactly [" + ExpectedCoverCallers + "]";
@@ -282,13 +289,15 @@ namespace KingmakerMountedCombat.Integration
         private static string FlagText(Type mask) =>
             string.Join(",", Enum.GetNames(mask).Select(name => name + "=" + Convert.ToInt32(Enum.Parse(mask, name))).OrderBy(text => text, StringComparer.Ordinal).ToArray());
 
-        // Every method body of the assembly that calls the target, as Type.Method, by an instruction walk of its IL.
+        // Every method body of the assembly that calls the target, as Type.Method, by an instruction walk of its IL. Null when the
+        // scan is incomplete (a type that does not load, a body that cannot be read, an instruction the walk does not know): an
+        // unseen caller cannot be ruled out, so the binding is refused.
         internal static List<string> CallersOf(Assembly assembly, MethodInfo target)
         {
             var callers = new List<string>();
             Type[] types;
             try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException partial) { types = partial.Types.Where(type => type != null).ToArray(); }
+            catch (ReflectionTypeLoadException) { return null; }
             const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             foreach (var type in types)
             {
@@ -296,8 +305,11 @@ namespace KingmakerMountedCombat.Integration
                 {
                     byte[] il;
                     try { il = method.GetMethodBody()?.GetILAsByteArray(); }
-                    catch (Exception) { il = null; }
-                    if (il != null && Calls(il, target.MetadataToken)) callers.Add(type.Name + "." + method.Name);
+                    catch (Exception) { return null; }
+                    if (il == null) continue;
+                    var calls = Calls(il, target.MetadataToken);
+                    if (!calls.HasValue) return null;
+                    if (calls.Value) callers.Add(type.Name + "." + method.Name);
                 }
             }
             return callers;
@@ -306,14 +318,15 @@ namespace KingmakerMountedCombat.Integration
         private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Select(field => (OpCode)field.GetValue(null)).GroupBy(code => code.Value).ToDictionary(group => group.Key, group => group.First());
 
-        private static bool Calls(byte[] il, int token)
+        // Whether the body calls the token; null when the walk meets an instruction it does not know.
+        private static bool? Calls(byte[] il, int token)
         {
             var index = 0;
             while (index < il.Length)
             {
                 short value = il[index] == 0xFE && index + 1 < il.Length ? (short)(0xFE00 | il[index + 1]) : il[index];
                 OpCode code;
-                if (!OpCodesByValue.TryGetValue(value, out code)) return false;
+                if (!OpCodesByValue.TryGetValue(value, out code)) return null;
                 index += code.Size;
                 if ((code == OpCodes.Call || code == OpCodes.Callvirt || code == OpCodes.Newobj || code == OpCodes.Ldftn || code == OpCodes.Ldvirtftn) &&
                     index + 4 <= il.Length && BitConverter.ToInt32(il, index) == token) return true;
@@ -356,18 +369,20 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // Removes this owner's patches (a failure is reported, and the instance is no longer the active one either way).
+        // Removes this owner's patches. The instance stops being the active one either way, so the rewritten site, if Harmony
+        // keeps it, returns Proper Flanking's own values; when Harmony refuses the removal, the handle is kept and the failure
+        // reported, so Dispose (an unload) tries again rather than report success with a patch left.
         private void Unbind()
         {
             try
             {
                 harmony?.UnpatchAll(harmonyId);
+                harmony = null;
             }
             catch (Exception error)
             {
-                Fault("the Proper Flanking rewrite was not removed", error);
+                Fault("the Proper Flanking rewrite was not removed (it is inert; an unload tries again)", error);
             }
-            harmony = null;
             if (ReferenceEquals(active, this))
             {
                 active = null;
