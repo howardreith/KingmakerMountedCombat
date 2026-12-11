@@ -1,6 +1,42 @@
+# RELEASE 0.2.20 (2026-12-11, OWNER AUTHORIZATION)
+
+Start here. The owner approved PR #86 (below) and ordered: "This is approved. Please merge and cut a new release." PR #86
+merged as `a06a2c7e`. Branch `codex/kmc-release-0.2.20` from main `a06a2c7e`:
+
+- `863c8a4d` Docs: `docs/RELEASE-NOTES-0.2.20.md`, current release links in README, CURRENT-SUPPORT and the issue ledger.
+- `9cceecef` `BuildIdentity.RangedProvocationTrace` set to `false`: the release writes no trace line (only the one-line
+  Proper Flanking binding status).
+- `d8933f25` release: version 0.2.20 (`Info.json`, `version.json`, `BuildIdentity.cs`).
+- `73499462` **the release's product commit; tagged `v0.2.20`.** With the flag a constant `false`, `if
+  (BuildIdentity.RangedProvocationTrace)` in `MountedPatchController.StartOptionalIntegrations` made the trace's start
+  unreachable code, which the build treats as an error (CS0162); the flag is now read through a method, as the 0.2.19 bridge
+  already reads it through a lambda. Found by building the release commit; every gate on PR #86 built the trace-on branch
+  only. Self-reviewed; not sent to Codex again (a one-line read of the same constant).
+- Gates at `73499462`, workflow budget `release-0.2.20`: `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused
+  Test-MmrAttackOrdersFocused.ps1` `TIER CANDIDATE PASS=8 FAIL=0` (7.39 min; the focused suite includes
+  `Test-ProperFlankingCoverCompatibility.ps1`, 120/0 with the trace off), then `-Tier Fast -Focused` TB approach, seat, Trip,
+  Bite, Mounted Shield, package admission and reuse, qualification packaging, base-game isolation and startup-smoke rewrite:
+  `TIER FAST PASS=12 FAIL=0` (15.6 min). Its first start failed before any check (module import, run in the same shell as
+  the first block; log kept as `release-rest-73499462-attempt1-import-failure.log`); the rerun in its own process passed.
+  Lab logs in `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/release-0220/`:
+  `release-candidate-73499462.log` `889d8bba...`, `release-rest-73499462.log` `910ccfa6...`, `release-package-73499462.log`
+  `a649d4b4...`. The Flight lab's private game copy was closed for the gates by agreement and the lane returned afterwards.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release` under Windows PowerShell 5.1, clean worktree on local alias
+  branch `codex/mounted-combat-release-0220-native` at `73499462`, 0.72 min): ZIP
+  `f6fde8fe81028cd4bd6d6686ef41a184fbe57273af4ae49f8c2ae8ca241bace2`, DLL
+  `0aa7c27b670714c9d8c1351373fc7222f0db96aace07813f4b0b9997b5885e67` (the DLL both gate blocks built and tested), MVID
+  `ad4ad4f1-c876-4e0b-8c94-cfa7ebb02f40`. Validator 12/0; Python's namelist is exactly the two `/` members. Redacted copies:
+  `docs/evidence/release-0.2.20/`.
+- **Startup smoke: not run** (the installed game holds the owner's playthrough; no live run without the owner's say-so). The
+  launcher's `-WhatIf` qualification of `mod-load-smoke` on the exact ZIP passed (`Runtime WhatIf purity PASS`).
+- **Not verified in the game by automation.** No KMC combat fixture exists on this machine. The diagnostic candidate
+  (`artifacts\KingmakerMountedCombat-0.2.19-pf2-cover-wolf-lair-diagnostic.zip`) was handed over for the owner's playtest;
+  no playtest result was reported before the owner approved.
+- Save format unchanged from 0.2.16 (schema 4); the change stores nothing in a save.
+
 # Proper Flanking 2 compatibility: a mounted pair is not its own cover (2026-12-11, owner mission)
 
-Start here. Owner report on 0.2.19 (Wolf Lair, turn-based): mounted Royon shooting next to wolves still draws no attack of
+Owner report on 0.2.19 (Wolf Lair, turn-based): mounted Royon shooting next to wolves still draws no attack of
 opportunity. Branch `codex/mounted-ranged-aoo-wolf-lair` from main `5d3fea44`. Read
 [the handoff](docs/PROPER-FLANKING-COVER-COMPATIBILITY.md): cause, repair, consequences, diagnostics, validation, playtest.
 
