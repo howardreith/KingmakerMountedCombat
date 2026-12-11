@@ -48,6 +48,9 @@ namespace KingmakerMountedCombat.Integration
         internal readonly UnifiedMountedTurnCoordinator UnifiedTurn;
         internal MountedPairServices Primary => pairs[0];
         internal MountedPairServices[] Pairs => pairs.ToArray();
+        // The same roster read in place (no copy), for a caller that reads it at once.
+        internal int PairCount => pairs.Count;
+        internal MountedPairServices PairAt(int index) => pairs[index];
         private MountedPairServices[] PairSnapshot => pairSnapshot ?? (pairSnapshot = pairs.ToArray());
         internal NativeMountedControlService NativeControls { get; private set; }
         internal Func<bool> AdmissionFenced

@@ -461,6 +461,17 @@ namespace KingmakerMountedCombat.Integration
         // placement clears it). Only while this synchronizer is configured for its mounting.
         internal MountedScenePlacementHold ConfiguredSceneHold => configured ? sceneHold : null;
 
+        // Mounted ranged provocation: whether the rider is where this synchronizer put it (MountedRangedProvocationPolicy.RiderSeated:
+        // configured, no scene placement held, and still at the position this synchronizer last wrote). The saddle may have been
+        // carried any distance by the mount since that write; anything else that moved the rider unseats it for this reading.
+        internal bool RiderOnSaddle()
+        {
+            if (!configured || Unit == null || Unit.EntityData == null || anchor == null) return false;
+            var written = lastWrittenEntityPosition ?? Vector3.zero;
+            return MountedRangedProvocationPolicy.RiderSeated(true, sceneHold.Pending, lastWrittenEntityPosition.HasValue,
+                (Unit.EntityData.Position - written).magnitude);
+        }
+
         // The owner refused the handoff (combat, an owned boundary): the next sample corrects the rider back onto the saddle.
         internal void ReleaseScenePlacement() => sceneHold.Release();
 

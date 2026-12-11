@@ -72,6 +72,20 @@ function Invoke-KmcQualificationPackaging {
 
     $before = Read-KmcPackageSourceState
     if ($before.status.Count -ne 0) { throw 'Qualification packaging requires a clean worktree before build.' }
+    # The mounted ranged provocation trace (one log line per shot the repair added a unit to) belongs to a diagnostic candidate.
+    # A main package without a qualifier, or with a qualifier that begins with "release" (0.2.18 was published from
+    # -ArtifactQualifier release), carries a name a release is published under: it is refused, before any build, while the
+    # source's build identity still switches the trace on.
+    if (($PackageKind -eq 'Main' -or $PackageKind -eq 'Both') -and ([string]::IsNullOrWhiteSpace($ArtifactQualifier) -or $ArtifactQualifier -imatch '^release')) {
+        $buildIdentityPath = Join-Path $repoRoot 'src\KingmakerMountedCombat\BuildIdentity.cs'
+        $traceSwitch = if (Test-Path -LiteralPath $buildIdentityPath -PathType Leaf) {
+            [Regex]::Match((Get-Content -Raw -LiteralPath $buildIdentityPath), 'internal const bool RangedProvocationTrace = (true|false);')
+        } else { $null }
+        if ($null -eq $traceSwitch -or -not $traceSwitch.Success) { throw 'Build identity source lacks its ranged provocation trace switch.' }
+        if ($traceSwitch.Groups[1].Value -ceq 'true') {
+            throw 'A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace: set BuildIdentity.RangedProvocationTrace to false for a release, or package the diagnostic candidate under another qualifier.'
+        }
+    }
     & (Join-Path $PSScriptRoot 'Build-Local.ps1') -Configuration Release
     if ($LASTEXITCODE -ne 0) { throw 'Qualification solution build failed.' }
     $after = Assert-KmcPackageSourceState $before

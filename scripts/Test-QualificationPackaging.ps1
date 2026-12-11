@@ -99,14 +99,26 @@ $cases=@(
     @{name='output-changed-between-packages';both=$true;tamperOtherOutput=$true;builds=1;expectedError='Clean build output changed before packaging.'},
     @{name='earlier-output-changed-before-manifests';both=$true;tamperEarlierOutput=$true;builds=1;expectedError='A verified build output or package changed before qualification manifests were written.'},
     @{name='source-changed-during-packaging';both=$true;dirtyDuringPackaging=$true;builds=1;expectedError='Source identity changed during qualification build or packaging.'},
-    @{name='qualifier-path-escape';both=$true;qualifier='../escape';builds=0;expectedError='*ArtifactQualifier*'}
+    @{name='qualifier-path-escape';both=$true;qualifier='../escape';builds=0;expectedError='*ArtifactQualifier*'},
+    # The ranged provocation trace switch of the build identity: a release-named (unqualified) main package is refused before any
+    # build while it is on; a qualified diagnostic candidate carries it; an observer-only package does not read it.
+    @{name='unqualified-main-refused-with-candidate-trace';omitQualifier=$true;trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='unqualified-both-refused-with-candidate-trace';both=$true;omitQualifier=$true;trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='qualified-main-with-candidate-trace';trace='true';success=$true;packages=1;builds=1},
+    # The invocation 0.2.18 was published from (-ArtifactQualifier release): refused with the trace on, packaged with it off.
+    @{name='release-qualified-main-refused-with-candidate-trace';qualifier='release';trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='release-qualified-both-refused-with-candidate-trace';both=$true;qualifier='Release-2';trace='true';builds=0;expectedError='A release-named package (no qualifier, or a qualifier beginning with "release") must not carry the ranged provocation trace*'},
+    @{name='release-qualified-main-without-trace';qualifier='release';trace='false';success=$true;packages=1;builds=1},
+    @{name='unqualified-main-refused-without-trace-switch';omitQualifier=$true;trace='absent';builds=0;expectedError='Build identity source lacks its ranged provocation trace switch.'},
+    @{name='unqualified-observer-ignores-trace-switch';entry='Observer';omitQualifier=$true;trace='true';success=$true;packages=1;builds=1}
 )
 $results=@();$timer=[Diagnostics.Stopwatch]::StartNew()
 foreach($case in $cases){
     $caseRoot=Join-Path $output $case.name
     $repo=Join-Path $caseRoot 'repo/KingmakerMountedCombat'
-    $config=[ordered]@{entry='Main';qualifier='private';omitQualifier=$false;both=$false;skip=$false;dirtyBefore=$false;commitAfter=$false;branchAfter=$false;dirtyAfter=$false;dirtyDuringPackaging=$false;buildExit=0;missingMain=$false;missingObserver=$false;validatorFailure=$false;validatorHashMismatch=$false;tamperOtherOutput=$false;tamperEarlierOutput=$false}
+    $config=[ordered]@{entry='Main';qualifier='private';omitQualifier=$false;both=$false;skip=$false;dirtyBefore=$false;commitAfter=$false;branchAfter=$false;dirtyAfter=$false;dirtyDuringPackaging=$false;buildExit=0;missingMain=$false;missingObserver=$false;validatorFailure=$false;validatorHashMismatch=$false;tamperOtherOutput=$false;tamperEarlierOutput=$false;trace='false'}
     foreach($key in $case.Keys){if($config.Contains($key)){$config[$key]=$case[$key]}}
+    if($config.trace-cne'absent'){Write-Text (Join-Path $repo 'src/KingmakerMountedCombat/BuildIdentity.cs') ('internal const string ProductVersion = "0.1.0-private";'+"`n"+'internal const bool RangedProvocationTrace = '+$config.trace+';')}
     Write-Text (Join-Path $caseRoot 'config.json') ($config|ConvertTo-Json)
     foreach($name in @('Package.ps1','Package-Observer.ps1','QualificationPackaging.ps1')){Write-Text (Join-Path $repo ('scripts/'+$name)) ([IO.File]::ReadAllText((Join-Path $PackageScriptDirectory $name)))}
     Write-Text (Join-Path $repo 'scripts/Build-Local.ps1') $buildMock

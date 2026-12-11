@@ -1,3 +1,94 @@
+# Mounted ranged attacks: attack-of-opportunity provocation (2026-12-09, owner mission)
+
+Start here. Owner report: mounted Royon fires a bow next to a melee enemy and draws no attack of opportunity. Branch
+`codex/mounted-ranged-aoo-provocation` from main `c7073746` (0.2.18). Read
+[the handoff](docs/MOUNTED-RANGED-AOO-PROVOCATION.md) first: cause, repair, evidence, limits, playtest steps.
+
+- **Cause (installed assembly, reproduced).** Native asks only the shooter's own `CombatState.EngagedBy` for the attacks of
+  opportunity a ranged roll provokes (`UnitCombatEngagementController.Tick` 0600934C). Engagement is measured to a unit's own
+  position and body; a seated rider's position is its saddle point inside the Horse's larger body, so an enemy at the Horse's
+  edge threatens the Horse (2.01 m) and not the rider (1.61 m). An enemy pressed against the Horse already reacts on main.
+- **Repair.** The mod keeps, privately and per engagement controller, who holds each mounted rider engaged at the pair's body:
+  native's own engagement rule (`TickUnit` 0600934D admission and retention, `UnitCombatState.Clear` 060093A4) applied around
+  native's own application of it, starting from native's own holders: a unit engages the rider at the body when native itself
+  registers it as engaging the mount and the rider's own terms hold (seated, seen, not totally concealed). Three exact call-site bindings use it: the ranged
+  roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the mod what native queued; the tick's one `EngagedBy` read
+  gets, for a recorded rider somebody holds at the body only, native's own collection (walked by native itself) followed by the
+  units at the body's edge; the
+  tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
+  spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
+  the installed one is left untouched with one warning, and nothing acts unless both methods bind.
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,201/76 (the 76 are the mounted cases in the band);
+  repaired 1,309/0; mutation (sites unbound on this branch) the same 76. Component tests 1,610/0. New native contract 90/0,
+  including the rewrites and observers applied through the installed Harmony12 to the real methods, alone and beside the
+  installed Call of the Wild's own engagement patches. Gate and review state: the
+  handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
+  refresh, with a ranged natural weapon kept for parity and accepted in round 4; round 4: thirteen, all corrected; round 5:
+  thirteen, two of them named as needed before the owner playtest, corrected, with three narrow limits recorded; round 6, judged
+  on the playtest decision: an ordering defect for a pair that mounts mid-fight and the playtest steps, both corrected; round 7:
+  one more ordering history corrected, one declined with a matched case and the order rule recorded, playtest steps corrected;
+  round 8: the order rule accepted, one same-tick ordering case and three playtest instructions corrected; round 9: every code
+  item resolved and nothing further found in the code, four playtest instructions corrected; round 10: code unchanged, the
+  owner playtest rewritten around rules for every graded shot; round 11: code unchanged, the playtest fought by the archer and
+  the Horse alone and graded on the first volley; round 12: code unchanged, the negative controls' own conditions stated; round 13: ACCEPT; round 14, on the commit the package is built from: ACCEPT).
+- **Owner-side review of `03f63bf7` (2026-12-10): request changes, corrected.** Four findings, each reproduced on the unchanged
+  code first (harness 1,272/8): F1 a change to the mod's own holders could throw into native's tick and let an enemy with two
+  reactions answer one arrow twice (the walk no longer enumerates the holders; only native's own collection can fail native's
+  walk); F2 an ally that Call of the Wild registers and filters out of `EngagedBy` could be added back (a holder is held at the
+  body only when admitted as an enemy, and a unit the game's own collections leave out is never added; verified against the
+  installed 1.14.4c-2.1 assembly); F3 clearing and rebuilding the holders lost a place native had freed (they follow native by
+  difference now); F4 the trace was unconditional (it is a property of the build: on in a diagnostic candidate, off in a
+  release, and a release-named package is refused while it is on). Budget `mounted-ranged-aoo-owner-review-20261210`.
+  Codex round 15 on that correction (`07561c75`): changes required, eight findings reproduced (harness 1,279/10) and corrected:
+  native's enumerator is stepped exactly as native's own walk steps it; a unit native's admission was refused for holds nobody
+  at the body; a holder that forgot the rider stays only while native registers it against the pair; the holders are an explicit
+  order of places that is never rebuilt, and a unit native newly takes goes where native walks it; the pair is rechecked before
+  each unit the body added.
+  Codex round 16 (`35a824f2`): changes required again, most of it one cause (the mod's own admission logic missing what other
+  mods do to native engagement). The rule was replaced: a unit is held at the pair's body when NATIVE ITSELF registers it as
+  engaging the mount and it sees the rider; it is added only if the mount's own collection has it. Recorded cost: an enemy that
+  sees the rider and not the Horse is not added. Also: native's enumerator is stepped right after each native unit is asked;
+  placement after every native predecessor; per-rider containment; the packaging guard covers a `release` qualifier.
+  Codex round 17 (`a5d29a50`): changes required; two ordinary pressed enemies could be asked in reverse order (the merged
+  order reconstructed by the mod had failed again). The order model is gone: NATIVE'S OWN COLLECTION IS WALKED BY NATIVE'S OWN
+  ENUMERATION, untouched, and the units at the body's edge are asked after it, in the order of the mount's own collection.
+  Recorded cost: with pressed and edge enemies mixed, the pressed ones are asked first (not in arrival order). Also: a refused
+  admission of the rider is honoured at the body; the mount's own `Clear` ends the holds at its body.
+  Codex round 18 (`5455850c`): no skipped, reordered or duplicated native unit and no enumeration failure caused by the mod;
+  changes required on when a hold at the body is kept: a refused admission stops a new hold and never ends an established one;
+  the mount's `Clear` leaves as holders only the units native registers against the rider; a registration native already has
+  against the rider counts as a hold.
+  Codex round 19 (`c42bd974`): the order rule stated as acceptable for the playtest; one blocking finding, corrected in
+  `501be277`: a refusal is remembered for the unit until native takes it again (it could be undone by one refresh at the
+  body's edge).
+  Codex round 20 (`81321e63`): two blocking findings on that refusal, corrected: it is noted for a holder too, only while
+  native keeps an earlier registration against the mount, and ends when native drops that registration or takes the unit
+  against the rider. The installed Call of the Wild gives its veto only to units that carry it for as long as they exist.
+  Codex round 21 (`ecb3f5cb`): two blocking regressions from round 20's corrections, each needing another mod's callback,
+  corrected: an admission native did not make is not made at the body in that refresh; a second roll inside a running tick
+  keeps the shot's record.
+  Codex round 22 (`d1850a81`): one blocking finding of the same kind as rounds 19 to 21 (another mod's code between this mod's
+  reading and native's refresh), answered as a kind: the TickUnit prefix has Harmony's lowest priority and the postfix the
+  highest (checked against the installed Harmony), and a new hold or a refusal needs the readings before and after to agree.
+  Codex round 23 (`691aad5d`): ACCEPT, "the owner playtest can proceed"; five findings, none blocking. One fixed in
+  production (nothing of a refresh is written when native cleared a unit while it was being read), one in the tests, the
+  others recorded; that production change is reviewed in the next round.
+  Codex round 24 (`5f5bca8b`): ACCEPT, "the owner playtest can proceed with the listed mods"; seven findings, none blocking
+  and none arising from the installed mods: five recorded and not corrected (callbacks of another mod inside this mod's own
+  readings; the handoff gives the reason), two corrected in the handoff.
+- **Candidate (2026-12-10).** `5f5bca8b`: `TIER CANDIDATE PASS=8 FAIL=0` (6.63 min). Diagnostic package
+  `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-2-diagnostic.zip` `0b7d8637...`, DLL `7d654c5a...`
+  (the DLL the Candidate tier tested), MVID `f641639c...`. It writes the trace line; the packaging refuses a release-named
+  package while that is on. Version unchanged; nothing installed.
+- **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
+  `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
+  `bf353306...`. Version unchanged; nothing installed.
+- **Native: NOT RUN.** No KMC combat fixture on this machine; the startup smoke was qualified with `-WhatIf` only and not
+  started (another lab was publishing; the installed game is the owner's). Owner playtest steps are in the handoff.
+- **Next:** the owner's playtest of the candidate above (steps in the handoff) and decision. Before a release: set
+  `BuildIdentity.RangedProvocationTrace` to `false`; the five recorded hardening items of round 24 are the first candidates
+  if a hardening pass is wanted.
+  Draft PR #84; not merged, released, tagged or installed.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #82 (below) and ordered: "This is accepted. Please merge this and cut a new release and

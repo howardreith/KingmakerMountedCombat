@@ -1,3 +1,22 @@
+# Mounted ranged attack-of-opportunity provocation (2026-12-09)
+
+Read CURRENT.md's first section and docs/MOUNTED-RANGED-AOO-PROVOCATION.md. Worktree
+`C:\Dev\KingmakerMountedCombatLab\worktrees\mounted-ranged-aoo-provocation`, branch `codex/mounted-ranged-aoo-provocation`, from main
+`c7073746`. Native ranged provocation asks only the rider's own `EngagedBy`; the repair keeps who holds the rider at the pair's body
+(native's engagement rule, observed at `TickUnit` and `UnitCombatState.Clear`), gives native those holders at three exact call sites
+of `UnitCombatEngagementController` and leaves every decision to native. Gate: `Test-Tiers.ps1 -Tier Fast -Focused
+Test-MmrAttackOrdersFocused.ps1` under budget `mounted-ranged-aoo-20261209` (wrapper, baseline and mutation logs in the lab's
+`analysis-cache/mounted-ranged-aoo-20261209/`). Review: developer self-review, then the direct read-only Codex review; record each
+round in the handoff. Native gameplay is blocked (no KMC fixture; do not use other projects' or the owner's saves). Before any native
+run on the installed game, get the lane from the other lab sessions by message. Not a release or install.
+State on 2026-12-10: review accepted (Codex rounds 13 and 14), Candidate tier passed on `e532a8e6`, diagnostic package built
+(identities in the handoff, "Owner playtest"), startup smoke not started. Then an owner-side review of `03f63bf7` asked for
+changes (F1 to F4: the handoff's "Owner-side review" section): corrected on this branch under budget
+`mounted-ranged-aoo-owner-review-20261210`; that first package is superseded and kept. The correction was reviewed in Codex
+rounds 15 to 24; rounds 23 and 24 accepted. Candidate tier passed on `5f5bca8b` and the package `ranged-aoo-provocation-2` is
+built from it (identities in the handoff, "Owner playtest"). Continue from the owner's playtest and decision; do not merge,
+release, tag, bump the version or install. A peer session relayed that the installed game holds the owner's current
+playthrough: ask the owner before any live run on it, the startup smoke included.
 # Release 0.2.18 (2026-12-09, owner authorization)
 
 Read CURRENT.md's first section. PR #82 (turn-based Horse follow-through for mounted ranged attacks) merged as

@@ -709,6 +709,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             MountedControlPlacementIntentTests.Register(runner);
             CityCompanionRosterProjectionTests.Register(runner);
             MountedDownedTargetOrderTests.Register(runner);
+            MountedRangedProvocationPolicyTests.Register(runner);
             NativeShellBindingPolicyTests.Register(runner);
             RelationshipCommandEvidenceTests.Register(runner);
             ChargeCohortTests.Register(runner);
