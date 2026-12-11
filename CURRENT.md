@@ -18,8 +18,8 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
   the installed one is left untouched with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,197/72 (the 72 are the mounted cases in the band);
-  repaired 1,301/0; mutation (sites unbound on this branch) the same 72. Component tests 1,610/0. New native contract 90/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,198/72 (the 72 are the mounted cases in the band);
+  repaired 1,302/0; mutation (sites unbound on this branch) the same 72. Component tests 1,610/0. New native contract 90/0,
   including the rewrites and observers applied through the installed Harmony12 to the real methods, alone and beside the
   installed Call of the Wild's own engagement patches. Gate and review state: the
   handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
@@ -58,6 +58,9 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   changes required on when a hold at the body is kept: a refused admission stops a new hold and never ends an established one;
   the mount's `Clear` leaves as holders only the units native registers against the rider; a registration native already has
   against the rider counts as a hold.
+  Codex round 19 (`c42bd974`): the order rule stated as acceptable for the playtest; one blocking finding, corrected in
+  `501be277`: a refusal is remembered for the unit until native takes it again (it could be undone by one refresh at the
+  body's edge).
 - **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
   `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
   `bf353306...`. Version unchanged; nothing installed.

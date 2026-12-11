@@ -74,7 +74,9 @@ the same rule, at the same moments, for each rider of a mounted pair with the ri
   (`unit.CombatState.IsEngage(rider)`) and whether it registers it as engaging the mount. A unit **engages the rider at the
   body** when the rider's own terms held and native registers it against the mount; except that a unit which does not hold the
   rider yet, for which native's admission of the rider was due and which native then does not register against him, was refused
-  by something native honours (another mod's veto) and does not come to hold him at the body either. Native's registration of
+  by something native honours (another mod's veto) and does not come to hold him at the body either; and it stays refused
+  wherever it then stands, until native itself shows that it takes the unit again (it registers it against the rider, or newly
+  registers it against the mount). Native's registration of
   the mount is native's whole decision for the mount's own body: a remembered conscious enemy the unit reaches, sees and may
   engage, with whatever another mod does to any of it. None of it is decided again here. A unit that does not hold the rider
   becomes a holder when native holds it or when it remembers the conscious rider as an enemy and engages at the body; a holder
@@ -151,7 +153,9 @@ records with it, for native's retry. Holders end where native ends engagement (a
 another pair owner or generation, checked at every tick's start) and when the seam is not bound. The holders of a rider are used
 only in a tick whose start read that rider successfully. Native's `Clear` for the rider empties them, and native's `Clear`
 for the mount ends every hold at its body. A failure inside the bridge returns native's collection and is reported (at most three times); one unit that
-cannot be read is skipped and reported while the others are still decided; nothing the log does can reach native's loop.
+cannot be read at its refresh is skipped and reported while the others are still decided; a unit that cannot be read when
+native asks, or a failing read on a later walk of the sequence, is passed over without a report; nothing the log does can reach
+native's loop.
 **Trace.** Written only by a build whose identity switches it on (`BuildIdentity.RangedProvocationTrace`). It is on in the
 diagnostic candidate handed over for the playtest; a release sets it off, and `scripts/QualificationPackaging.ps1` refuses a main
 package without a qualifier, or with a qualifier that begins with `release` (0.2.18 was published from `-ArtifactQualifier release`),
@@ -249,11 +253,18 @@ lab object with in-code defaults), so the switch is the build's own.
   contract script's survey lists patches declared by attribute; a patch a mod applies by code is not listed, and the getter
   prefix is checked by its calls and endings, not by running it. (e) None of this was run in the game, with or without Call of
   the Wild.
-- **A refused admission and an earlier registration.** A pressed unit native refuses to take against the rider in a refresh
-  (the rider is a remembered conscious enemy the unit engages by the game's own test, and native does not register it) does not
-  engage at the body in that refresh, although native may still keep an earlier registration of it against the mount. For a
-  unit at the body's edge no admission of the rider is due, so a registration against the mount that native made before another
-  mod began to keep the unit from engaging stands for as long as native keeps it.
+- **A refused admission and an earlier registration.** A pressed unit that does not hold the rider yet and that native refuses
+  to take against him (he is a remembered conscious enemy the unit engages by the game's own test, and native does not register
+  it) does not come to hold him at the body, although native may still keep an earlier registration of it against the mount; the
+  refusal is remembered until native registers the unit against the rider or newly registers it against the mount. So after the
+  other mod's veto has ended, such a unit standing at the body's edge is added again only once native has made a new
+  registration of it (the repair asks less in between). A unit that already held the rider when the veto began is kept as native
+  keeps a holder, also when it stands close: its request is then one the repair adds. And a unit that has only ever stood at the
+  body's edge was never due an admission of the rider, so a registration against the mount that native made before the veto
+  began stands for as long as native keeps it.
+- **Another mod's prefix that changes the rider's visibility.** The rider's own terms are read in this mod's `TickUnit` prefix.
+  If another mod's prefix, running after it, hides or reveals the rider alone, native's refresh decides on the new state and the
+  hold at the body on the old one, for that tick ("W5" in round 17 records the same for the mount).
 - **A reach rule that is not only an outer limit.** Whether native's admission of the rider is due is read from the game's own
   engagement test for the rider. If another mod makes that test fail for a reason other than the rider being out of the outer
   reach (a weapon with a minimum distance, say, with a saddle inside it and the Horse's centre outside), no admission is due,
@@ -287,9 +298,9 @@ builds run the same assertions; native's requests are recorded in order at the e
 
 | Run | Source | Result |
 | --- | --- | --- |
-| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,197 passed, 72 failed: main's 1,130 existing checks pass; of the 139 new behavior checks 67 pass and 72 fail |
-| Repair bound | this branch | 1,301 passed, 0 failed (the 139 behavior checks and 32 checks of the bridge's own contract) |
-| Mutation, sites unbound | this branch | 1,197 passed, 72 failed: the same 72 lines as the baseline; no other check fails |
+| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,198 passed, 72 failed: main's 1,130 existing checks pass; of the 140 new behavior checks 68 pass and 72 fail |
+| Repair bound | this branch | 1,302 passed, 0 failed (the 140 behavior checks and 32 checks of the bridge's own contract) |
+| Mutation, sites unbound | this branch | 1,198 passed, 72 failed: the same 72 lines as the baseline; no other check fails |
 
 The 72 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
 reaction count, the enemy's native spend), an enemy that is asked and refuses (spent, disabled, waiting on initiative), an immune
@@ -301,7 +312,7 @@ forgets the shooter while the pair shifts, two pressed enemies with one at the e
 natural weapon, native's motion and per-frame prevention gates, a holder witnessed while the rider was unseated or before the
 pair's first tick, the orders through a history, the shooter's engagements cleared and renewed in the tick, a holder's
 engagements cleared inside its own request, and the cases under another mod's `EngagedBy` getter whose enemy stands in the band.
-The 67 that pass on main are the controls: every unmounted case, out of reach, an
+The 68 that pass on main are the controls: every unmounted case, out of reach, an
 enemy that cannot act, Point-Blank Master, an enemy pressed against the Horse, melee and Horse-only attacks, dismount, deaths, a
 displaced or moved rider and a held scene placement before the tick, a shooter that becomes visible only after native's refresh
 or inside the enemy's own refresh, the two other native provocations, and three of the owner-review cases that native already
@@ -309,8 +320,8 @@ answers the same way without the repair (an enemy at the body's edge that dies i
 taken by a holder that presses in, an enemy at the edge that has become an ally) of the round 15 and 16 cases (a hostile unit another mod keeps from engaging, a unit engaged from outside its enemy list at
 the edge, and the like), and the recorded limit (a Horse hidden from an enemy that sees the rider: not added).
 
-Lab files (`analysis-cache/mounted-ranged-aoo-20261209/`), final template: `r19-baseline-main-c7073746.log`,
-`r19-mutation-unbound-worktree.log`, `r19-harness-bound.log`; hashes are in
+Lab files (`analysis-cache/mounted-ranged-aoo-20261209/`), final template: `r20-baseline-main-c7073746.log`,
+`r20-mutation-unbound-worktree.log`, `r20-harness-bound.log`; hashes are in
 [the validation record](evidence/mounted-ranged-aoo-provocation/windows-validation.json). The earlier reproductions are kept beside
 them and listed in the same record: the first (62 behavior checks: 41 passed and 21 failed on main), the one after round 1
 (77 behavior checks: 41 passed and 36 failed on main; bound 1,223/0), the one after round 2 (85: 44 and 41; bound 1,234/0), the
@@ -341,10 +352,11 @@ bound 1,270/0) and the one after round 8, which the first candidate package was 
 | 14 | Both combat modes | MP real time: adjacent requests and reaction equal the unmounted real-time control, out of reach none, the Horse's own attacks unchanged |
 | 15 | Both initiative arrangements | every mounted turn-based MP case |
 | 16 | Cancellation and lifecycle | MP: Stop, a click on a distant enemy during the routine (it does not replace the routine in flight here: every arrow and request stays on the adjacent enemy and the rider), a native tick that throws inside its loop (native's retry, equal to the unmounted control) and after its queue clear (nothing inherited by a provocation in the very next frame), dismount, enemy death, shooter death, displaced rider, held scene placement, the shooter's engagements cleared and the enemy engaging it again in the same tick, and the first holder's engagements cleared inside its own request (native's walk ends, native retries; equal to the unmounted control); MB: lookup failure at the tick, an enemy that cannot be read beside one that can, replaced controller (everything ended on its successor's first tick, queue empty or not), new pair generation, another pair owner, a tick that drains native's queue without the helpers (seam unbound or still bound), reset, seam not wholly bound, failing log sink, a request that throws inside native's loop, a nested request, a nested tick, the candidate sequence walked twice and abandoned, a holder that cannot be read at the shot's refresh, a rider that cannot be read at the tick's start, a tick without helpers that throws after its clear, an arrow that reaches a new controller before its first tick, and the holders' own life (reach, native `Clear`, dismount) |
+| + | Review round 19 (Y1) | MP: an enemy native refused to take against the rider steps to the body's edge and back under the veto (not asked), then the veto ends and native takes it (asked); equal to the on-foot control |
 | + | Review round 18 (X1 to X3) | MP: an enemy that already holds the shooter and that another mod then keeps from engaging (kept, under the veto and after it forgot the shooter); the mount alone leaving combat while a holder that forgot the rider stood at the edge, through native's re-registration and a second arrow; a charmed enemy native registered against the shooter before the pair's first tick, whose charm then ends |
 | + | Review round 17 (W1 to W9) | MP: two pressed enemies left after a history of edge holds, arrivals and departures (native's own collection, untouched, no line); a pressed enemy native refuses to take against the rider while it keeps an earlier registration against the Horse; the mount alone leaving combat inside the first request; the negative cases assert that native queued the shot; the mixed-order cases assert the native-first order; PT: a refused admission of the rider |
-| + | Review round 16 (V9 to V16) | MP: a pressed enemy dies inside another pressed enemy's request while an edge enemy stands between them in the order (native's failure before the edge enemy is asked); the charm cases with the arrow rolled before the next refresh; a hostile unit another mod keeps from engaging with the Horse hidden; a unit native newly takes while an earlier holder keeps its own place; a registered unit becoming visible in the game's collection in mid-tick; a unit engaged from outside its enemy list at the edge on its first approach (limit); PT: placing after every native predecessor, the exchange keeping a freed place, `EngagesAtBody`, `AddedByBody`; packaging: a `release` qualifier |
-| + | Review round 15 (V1 to V7) | MP: the pressed enemy dies inside the request of an edge enemy asked after it; the mount dies and the pair ends inside the first request; a hostile unit another mod keeps from engaging, pressed and at the edge; a unit another mod registers after the holders diverged; a place native freed before the pair's first tick filled, then the first divergence by a retained holder; a place freed while watched after that; the charm cases shot at a separate hostile, one with the Horse alone hidden; an ally that remembers the rider alone; PT: the holder order against a real dictionary, placing by native's order, following without discarding places, the native-veto rule |
+| + | Review round 16 (V9 to V16) | MP: a pressed enemy dies inside another pressed enemy's request while an edge enemy stands between them in the order (native's failure before the edge enemy is asked); the charm cases with the arrow rolled before the next refresh; a hostile unit another mod keeps from engaging with the Horse hidden; a unit native newly takes while an earlier holder keeps its own place; a registered unit becoming visible in the game's collection in mid-tick; a unit engaged from outside its enemy list at the edge on its first approach (limit); PT: `EngagesAtBody`, `AddedByBody` (the order tests of that round went with the order model in round 17); packaging: a `release` qualifier |
+| + | Review round 15 (V1 to V7) | MP: the pressed enemy dies inside the request of an edge enemy asked after it; the mount dies and the pair ends inside the first request; a hostile unit another mod keeps from engaging, pressed and at the edge; a unit another mod registers after the holders diverged; a place native freed before the pair's first tick filled, then the first divergence by a retained holder; a place freed while watched after that; the charm cases shot at a separate hostile, one with the Horse alone hidden; an ally that remembers the rider alone; (the component tests of that round, for the holder order and the first veto rule, went with the order model in round 17) |
 | + | Owner review F1 to F4 | MP: an enemy held at the body only dies inside another enemy's accepted request (no failure of the tick, nobody asked twice, an unrelated queued archer answered; both arrangements); the first holder leaving combat inside its own request (native's failure kept where native holds it, none where only the body does); another mod's `EngagedBy` getter that filters allies and returns a copy, with no ally, an ally that stays pressed, an ally that steps back to the body's edge, and an enemy at the edge that becomes an ally, each equal to the on-foot control; a place native freed taken by the next holder; MB: a build without the trace; PT: admission as an enemy, when the body's terms are read, what the game's collections leave out; NC: the installed Call of the Wild's patches applied to the real methods |
 | 17 | PR #82 regressions | the 1,130 existing harness checks; MP 2 and 9 (adjacent: provoke, then follow-through); MP 3 (distant: no approach or attack) |
 
@@ -421,6 +433,10 @@ compile references.
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `5455850c` (round 18's candidate) | `TIER FAST PASS=4 FAIL=0` in 3.19 min: components 1,610/0; Validate-Source 154/0; 15 of 15 focused children (attack-path harness 1,297/0; mounted ranged provocation native contract 90/0; lifecycle contract 116/0) |
 | Round 18, reproduction: the harness with the new cases against the previous commit's product source | `5455850c` product source (the round-18 review snapshot), working-tree template | 1,297 passed, 4 failed |
 | After the round 18 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,610/0; native contract 90/0; harness bound 1,301/0; unbound 1,197/72 on the branch and on main `c7073746` (the same lines) |
+
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `c42bd974` (round 19's candidate) | `TIER FAST PASS=4 FAIL=0` in 3.25 min: 15 of 15 focused children (attack-path harness 1,301/0; mounted ranged provocation native contract 90/0) |
+| Round 19, reproduction: the harness with the new case against the previous commit's product source | `c42bd974` product source (the round-19 review snapshot), working-tree template | 1,301 passed, 1 failed |
+| After the round 19 corrections: components, native contract, harness bound, unbound and main baseline | the working tree that became `501be277` (the code; this handoff's round 19 text follows in the next commit, because the script that writes it failed when `501be277` was made) | components 1,610/0; native contract 90/0; harness bound 1,302/0; unbound 1,198/72 on the branch and on main `c7073746` (the same lines) |
 
 The commits from `750e76c5` to `03f63bf7` change this handoff and the records only; the owner-review correction after them
 changes production code again, under the budget `mounted-ranged-aoo-owner-review-20261210` (a new assignment: the first budget
@@ -824,6 +840,26 @@ harness with the new cases against `5455850c`'s product source, 1,297 passed and
 | X6 (note). On a second enumeration a failing read of the mount's collection escaped | **Fixed.** It falls back to native's own collection |
 | X7 (note). The Repair description, the behavior matrix's statement on order, and the cost of an idle mounted rider | **Fixed.** The description states the existing-hold and refused-admission rules; the matrix states the order rule as it is; a mounted rider out of combat no longer has its collection read every tick |
 
+### Round 19 (`c42bd974`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 21.13 min): CHANGES REQUIRED
+
+X1 to X3, X5 to X7 resolved, X4 recorded, the owner's F1 to F4 corrected. For the installed synchronous walk: no skipped,
+duplicated or repositioned native unit, no enumeration failure caused by the bridge, and the order rule ("native's own first,
+then the mount's holders") stated as acceptable for the playtest. One blocking finding. Reproduced before correcting: the
+harness with the new case against `c42bd974`'s product source, 1,301 passed and 1 failed
+(`round19-reproduction-before-fix-c42bd974.log`).
+
+| Finding | Disposition |
+| --- | --- |
+| Y1 (blocking). A unit native refused to take against the rider could come to hold him by stepping to the body's edge for one refresh (no admission is due there) and back, where the hold then overrode the refusal | **Fixed.** A refusal is remembered for the unit until native registers it against the rider or newly registers it against the mount. Harness: not asked after the excursion under the veto, asked once the veto ended and native took it; equal to the on-foot control. Round 18's established-hold case still passes |
+| Y2 (should-fix, compatibility). Another mod's later `TickUnit` prefix that hides or reveals the rider alone | **Recorded** ("Another mod's prefix that changes the rider's visibility") |
+| Y3 (should-fix). A release for a rider that had no holders yet threw inside the per-rider guard | **Fixed.** The release is skipped when there is nothing to release |
+| Y4 (note). The trace line could name a unit twice when native had taken it between the handing over and the walk | **Fixed.** The line's added units are those native does not have when the walk starts; a failing read there gives no line |
+| Y5 (note). A consumer that starts its first enumeration after native cleared the shot | **Fixed.** The first enumeration checks the record, the holders and the pair as any later one does |
+| Y6 (note). Handoff: the refusal statement, the meaning of the trace's two groups, component tests listed that no longer exist, a contract label, the fault-reporting statement | **Fixed** in the scope limits, the playtest's line rule, the behavior table, the contract script's label and the lifetime paragraph |
+
+X5 and X6 (round 18) and Y3 to Y5 have no harness case of their own: each needs another patch's writer, a failing getter or a
+consumer other than native's `ForEach`.
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -917,6 +953,9 @@ whose attack is being tested: the archer, except in step 8 (Royon with the sword
   and one of the game's own conditions said no (it was moving in that instant, its reaction was spent, it could not act): that
   is the game's answer, not a failure; meet the rules above and repeat. On a later line of the same click `refused` is
   expected (step 5). The `riderFromMount` value on a line tells how far the saddle point is from the Horse's position.
+  `riderThreateners` are the units the game itself had for the rider, and
+  `mountBodyThreateners` the ones the repair added; with ordinary enemies those are the ones inside Royon's own reach and the
+  ones at the Horse's edge.
 
 ### Steps
 
