@@ -47,6 +47,12 @@ Current material comes first; the detail and the reconciliation history follow i
   body react after those that reach the saddle, a mounted rider's spells are unchanged, an enemy from which the mount
   alone is hidden does not react, and five sequences that need another mod's callback during the game's engagement
   refresh. The 0.2.16 and 0.2.18 observations and X05 are unchanged.
+- **Release 0.2.20 (2026-12-11):** with Proper Flanking 2 installed, a mounted rider and their mount no longer count as
+  cover for each other in its cover check, so attacks of opportunity against and by a mounted pair, and its soft-cover
+  armour class, no longer come from the pair itself ([notes](RELEASE-NOTES-0.2.20.md),
+  [handoff](PROPER-FLANKING-COVER-COMPATIBILITY.md)). Accepted by the owner; no automated in-game combat check was run (no
+  combat fixture on the build machine). Recorded in the notes: Coordinated Shot is unchanged, and the Horse and rider now
+  make their own attacks of opportunity. The 0.2.16, 0.2.18 and 0.2.19 observations and X05 are unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)
