@@ -186,10 +186,11 @@ namespace KingmakerMountedCombat.Integration
                             state.Bodies.Remove(rider);
                             body = null;
                         }
-                        if (body == null && (rider.IsInCombat || rider.CombatState.EngagedBy.Count != 0))
+                        if (body == null && rider.IsInCombat)
                         {
                             // The rider's holders start from native's own (so a unit native already holds keeps holding the
-                            // rider when it steps back to the body's edge, as native keeps a holder that stays in reach).
+                            // rider when it steps back to the body's edge, as native keeps a holder that stays in reach). A rider
+                            // out of combat gets them when a unit first holds it (in that unit's refresh).
                             body = new Body(pair, rider.CombatState.EngagedBy);
                             state.Bodies[rider] = body;
                         }
@@ -247,11 +248,15 @@ namespace KingmakerMountedCombat.Integration
                     var mount = entry.Pair.Mount;
                     var remembers = rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider);
                     // The rider's own terms matter only for a unit that could be admitted (it remembers the conscious rider as an
-                    // enemy) or that already holds the rider, and that native holds, or is about to hold, against the mount:
+                    // enemy) or that already holds the rider (below), and that native holds, or is about to hold, against the mount:
                     // native's registration of the mount as it stands, or the game's own engagement test for the mount (with
                     // whatever another mod made of it), which native's refresh is about to apply. They are read now, before
                     // the refresh, as native reads its own.
-                    if ((remembers || entry.Body != null && entry.Body.Holds(unit)) && (unit.CombatState.IsEngage(mount) || unit.IsEngage(mount)))
+                    // An existing hold: a holder as of its last refresh, or a unit native registers against the rider right now
+                    // (a registration from before the holders were first read, which the game's collection may have left out).
+                    var held = entry.Body != null && entry.Body.Holds(unit) || unit.CombatState.IsEngage(rider);
+                    refresh.Held[index] = held;
+                    if ((remembers || held) && (unit.CombatState.IsEngage(mount) || unit.IsEngage(mount)))
                     {
                         refresh.AtBody[index] = SeatedNow(entry) && RiderTermsHold(unit, rider);
                         // Whether native's own admission of the rider is due in this refresh: a remembered conscious enemy the
@@ -307,7 +312,7 @@ namespace KingmakerMountedCombat.Integration
                     try
                     {
                         Refreshed(state, entry, unit, known && refresh.Read[index] && !refresh.Invalid[index], known && refresh.AtBody[index],
-                            known && refresh.Remembers[index], known && refresh.ExpectRider[index]);
+                            known && refresh.Remembers[index], known && refresh.ExpectRider[index], known && refresh.Held[index]);
                     }
                     catch (Exception error)
                     {
@@ -329,7 +334,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One unit's hold on one rider, after native refreshed the unit.
-        private void Refreshed(State state, RiderOfTick entry, UnitEntityData unit, bool read, bool riderTermsHeld, bool remembered, bool riderAdmissionDue)
+        private void Refreshed(State state, RiderOfTick entry, UnitEntityData unit, bool read, bool riderTermsHeld, bool remembered, bool riderAdmissionDue,
+            bool heldBefore)
         {
             var nativeHolds = false;
             var registersMount = false;
@@ -343,10 +349,12 @@ namespace KingmakerMountedCombat.Integration
                 read = false;
                 Report("one unit's hold on one rider could not be read", error);
             }
+            var held = read && heldBefore || entry.Body != null && entry.Body.Holds(unit);
+            // A refused admission stops a unit from coming to hold the rider. A unit that already holds it is kept as native keeps
+            // a holder: for as long as it engages, whatever is refused to it now.
             var atBody = read && MountedRangedProvocationPolicy.EngagesAtBody(riderTermsHeld, registersMount) &&
-                !MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds);
+                (held || !MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds));
             var remembers = read && remembered;
-            var held = entry.Body != null && entry.Body.Holds(unit);
             switch (MountedRangedProvocationPolicy.Refresh(held, nativeHolds, remembers, atBody))
             {
                 case MountedBodyHolderChange.Admit:
@@ -413,11 +421,12 @@ namespace KingmakerMountedCombat.Integration
                     own.ReleaseAll();
                     if (state.Depth == 0) state.Bodies.Remove(unit);
                 }
-                foreach (var body in state.Bodies.Values)
+                foreach (var held in state.Bodies)
                 {
-                    body.Release(unit);
-                    // Native ended every engagement of the mount: nobody engages the rider at its body any more.
-                    if (body.MountIs(unit)) body.NobodyAtBody();
+                    held.Value.Release(unit);
+                    // Native ended every engagement of the mount: nobody engages the rider at its body any more, and a unit that
+                    // held the rider only there holds it no longer (it has to be admitted again, as after native's own Clear).
+                    if (held.Value.MountIs(unit)) held.Value.MountCleared(held.Key);
                 }
             }
             catch (Exception error)
@@ -605,8 +614,15 @@ namespace KingmakerMountedCombat.Integration
                         // The shot, the pair or the holders it was handed over for have ended: native's own collection.
                         return native.GetEnumerator();
                     }
-                    extra = Added(body, rider, mount, native);
-                    if (extra.Count == 0)
+                    try
+                    {
+                        extra = Added(body, rider, mount, native);
+                    }
+                    catch (Exception)
+                    {
+                        extra = null;
+                    }
+                    if (extra == null || extra.Count == 0)
                     {
                         return native.GetEnumerator();
                     }
@@ -655,8 +671,12 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 if (trace != null) state.Open.Add(trace);
+                // The units native's own walk yields (a unit another patch registers against the rider between the handing over
+                // and this walk is native's by now, and is not asked a second time below).
+                var yielded = new List<UnitEntityData>();
                 foreach (var unit in native)
                 {
+                    yielded.Add(unit);
                     if (trace != null) trace.Current = unit;
                     yield return unit;
                     // Native came back for its next step: its request of that unit has returned.
@@ -665,7 +685,7 @@ namespace KingmakerMountedCombat.Integration
                 for (var index = 0; index < added.Count; index++)
                 {
                     var candidate = added[index];
-                    if (!StillAdded(body, record, rider, mount, candidate))
+                    if (yielded.Contains(candidate) || !StillAdded(body, record, rider, mount, candidate))
                     {
                         continue;
                     }
@@ -1012,8 +1032,9 @@ namespace KingmakerMountedCombat.Integration
             // (set by Clear only, so a reading still being taken cannot undo it).
             internal bool Superseded;
             internal bool[] Skip = new bool[2], Read = new bool[2], Remembers = new bool[2], AtBody = new bool[2], Invalid = new bool[2];
-            // Whether native's own admission of the rider by this unit is due in this refresh (read before it).
-            internal bool[] ExpectRider = new bool[2];
+            // Whether native's own admission of the rider by this unit is due in this refresh, and whether the unit already holds
+            // the rider (both read before the refresh).
+            internal bool[] ExpectRider = new bool[2], Held = new bool[2];
 
             internal void Start(UnitEntityData unit, int riders)
             {
@@ -1028,6 +1049,7 @@ namespace KingmakerMountedCombat.Integration
                     AtBody = new bool[riders];
                     Invalid = new bool[riders];
                     ExpectRider = new bool[riders];
+                    Held = new bool[riders];
                 }
                 for (var index = 0; index < riders; index++)
                 {
@@ -1037,6 +1059,7 @@ namespace KingmakerMountedCombat.Integration
                     AtBody[index] = false;
                     Invalid[index] = false;
                     ExpectRider[index] = false;
+                    Held[index] = false;
                 }
             }
         }
@@ -1094,9 +1117,12 @@ namespace KingmakerMountedCombat.Integration
                 atBody.Remove(unit);
             }
 
-            internal void NobodyAtBody()
+            // Native's Clear of the mount: nobody engages the rider at its body, and only the units native registers against the
+            // rider itself still hold it.
+            internal void MountCleared(UnitEntityData rider)
             {
                 atBody.Clear();
+                holders.RemoveWhere(holder => holder.CombatState == null || !holder.CombatState.IsEngage(rider));
             }
 
             // Native's Clear of the rider: nobody holds it any more.
