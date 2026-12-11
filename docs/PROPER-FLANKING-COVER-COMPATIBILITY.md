@@ -179,7 +179,7 @@ Gates, review and package identities: see "Review and delivery" below.
    until it has acted once this combat, then shoot a different wolf. Expected: the adjacent wolf attacks Royon; the log shows
    `ranged roll ... nativeQueuedShooter=yes`, `provocation walk ... threatenProvoker=[wolf...]` (or the wolf under
    `addedByMountedRepair`), and `request #n: attacker=<wolf>; target=Royon...[rider]; ... properFlankingCover=None;
-   partnerCoverRemoved=[Horse...[mount] ...: High...]; properFlankingDecision=allowed; answer=accepted; ... (spent)`, then`r
+   partnerCoverRemoved=[Horse...[mount] ...: High...]; properFlankingDecision=allowed; answer=accepted; ... (spent)`, then
    `attack of opportunity resolved: ... hit=yes|no`.
 4. Repeat once in real time if convenient. Also watch for the Horse and Royon making attacks of opportunity of their own (new).
 5. At the Horse's edge (a wolf that threatens the Horse only) the walk line should show `threatenProvoker=[]`, the wolf under
