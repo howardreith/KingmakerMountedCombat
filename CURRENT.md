@@ -6,7 +6,7 @@ version number." PR #84 merged as `1fb7d0a3`. Branch `codex/kmc-release-0.2.19` 
 - `42865d48` Docs: `docs/RELEASE-NOTES-0.2.19.md`, current release links in README, CURRENT-SUPPORT and the issue ledger.
 - `c473f277` `BuildIdentity.RangedProvocationTrace` set to `false` (owner review F4): the release writes no trace line.
 - `d89f2e24` **release: version 0.2.19** (`Info.json`, `version.json`, `BuildIdentity.cs`). Tagged `v0.2.19`.
-- Gates at `d89f2e24`, workflow budget `release-0.2.19` (30.25 of 90 min spent):
+- Gates at `d89f2e24`, workflow budget `release-0.2.19` (31.57 of 90 min spent, the dry run included):
   `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1`
   `TIER CANDIDATE PASS=8 FAIL=0` (7.94 min; components 1610/0, source 154/0, attack orders 15/15 children with
   attack-path harness 1309/0 and the provocation native contract 93/0, harness 287/0, paired contracts, manifest
@@ -24,9 +24,10 @@ version number." PR #84 merged as `1fb7d0a3`. Branch `codex/kmc-release-0.2.19` 
 - **Startup smoke: NOT RUN, by the owner's decision.** Asked on 2026-12-11 whether to run the guarded startup smoke on the
   installed game before publishing, the owner chose "Publish without it" (the installed game holds the owner's
   playthrough). The build machine has therefore never loaded this build, or either diagnostic candidate, in the game.
-  The launcher's `-WhatIf` qualification of `mod-load-smoke` on the exact ZIP did NOT complete: after its 12 package
-  checks passed it refused with `Runtime state is ambiguous: Kingmaker=1` (the Flight lab's private game copy was
-  running; that session was asked for notice, not asked to stop). Nothing was launched, staged or written.
+  The launcher's `-WhatIf` qualification of `mod-load-smoke` on the exact ZIP passed on its second start (`Runtime
+  WhatIf purity PASS`; nothing launched, staged or written; lab log `release-smoke-dryrun-2.log` `9b6e5341...`). The
+  first start refused with `Runtime state is ambiguous: Kingmaker=1` while the Flight lab's private game copy was
+  running (`release-smoke-dryrun.log` `86bd5bd0...`); that session gave notice when its run had closed by itself.
 - **Not verified in the game by automation.** No KMC combat fixture exists on this machine, so no combat scenario ran.
   The native rows this change needs are listed in [the handoff](docs/MOUNTED-RANGED-AOO-PROVOCATION.md) ("Native gameplay
   evidence") for the next fixture-backed run.

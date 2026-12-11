@@ -12,8 +12,10 @@ Windows checkout: `git cat-file blob HEAD:docs/evidence/release-0.2.19/<file> | 
 
 **Startup smoke: not run.** The owner decided on 2026-12-11 to publish without a live run on the installed game, which holds
 the owner's playthrough. No game process was started for this release and nothing was staged into the Mods folder.
-The launcher's `-WhatIf` qualification of `mod-load-smoke` on the exact ZIP did not complete: it refused with `Runtime
-state is ambiguous: Kingmaker=1` while another lab's private game copy was running (lab log `release-smoke-dryrun.log`,
-SHA-256 `86bd5bd0f9625b741eb3125040201d6b6e1d02174e28e8242ff812bf1d443911`). Nothing was launched, staged or written.
+The launcher's `-WhatIf` qualification of `mod-load-smoke` on the exact ZIP passed on its second start (`Runtime WhatIf
+purity PASS`: no evidence, lock, transaction, Mods, process, game or save mutation; lab log `release-smoke-dryrun-2.log`,
+SHA-256 `9b6e534136bfd4958f89e27f575bc3e7ec3c16f9d23b0f0d7a4be34add947e1d`). Its first start refused with `Runtime state is
+ambiguous: Kingmaker=1` while another lab's private game copy was running (lab log `release-smoke-dryrun.log`, SHA-256
+`86bd5bd0f9625b741eb3125040201d6b6e1d02174e28e8242ff812bf1d443911`); nothing was launched, staged or written by either.
 
 Validator: mod 12/0. No observer ships with 0.2.19 (as for 0.2.16 to 0.2.18).

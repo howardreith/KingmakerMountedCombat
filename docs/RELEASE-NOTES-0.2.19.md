@@ -79,8 +79,8 @@ observations are unchanged. For this change:
   out; a harness check covers a build without that line (the same reactions, nothing logged).
 - **In the game: startup.** Not run for this release, by the owner's decision on 2026-12-11: the installed game on the
   build machine holds the owner's own playthrough, so the build machine has not loaded this build in the game.
-  The launcher's dry-run qualification of the startup check (which starts nothing and changes nothing) did not
-  complete: it refuses while any Kingmaker process runs, and another project's private game copy was running.
+  The launcher's dry-run qualification of the startup check on the exact ZIP passed; it starts nothing and changes
+  nothing.
 - **In the game: combat.** No automated combat check was run: the build machine has no combat fixture for this mod.
   The owner accepted the change on 2026-12-11.
 - Records: `docs/evidence/release-0.2.19/` and the first section of `CURRENT.md`.
