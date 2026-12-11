@@ -172,7 +172,8 @@ Gates, review and package identities: see "Review and delivery" below.
 ## Owner playtest (diagnostic candidate, Proper Flanking 2 enabled)
 
 1. Install the diagnostic ZIP over 0.2.19 on a copy of your save; keep Proper Flanking 2 enabled.
-2. After the game loads, `Player.log`/`output_log` should contain `Proper Flanking 2 compatibility bound (ProperFlanking20 ...)`
+2. After the game loads, `Player.log`/`output_log` should contain `Proper Flanking 2 compatibility bound (ProperFlanking20 1.0.0.0,`
+   `mvid 980f03cb-a29f-4ed1-9903-086f5ab23328, the qualified build)`
    and `Mounted reaction trace: on`.
 3. Wolf Lair, turn-based, mounted Royon: let a wolf stand next to the pair (pressed, and at the Horse's edge if you can), wait
    until it has acted once this combat, then shoot a different wolf. Expected: the adjacent wolf attacks Royon; the log shows
@@ -181,7 +182,10 @@ Gates, review and package identities: see "Review and delivery" below.
    partnerCoverRemoved=[Horse...[mount] ...: High...]; properFlankingDecision=allowed; answer=accepted; ... (spent)`, then`r
    `attack of opportunity resolved: ... hit=yes|no`.
 4. Repeat once in real time if convenient. Also watch for the Horse and Royon making attacks of opportunity of their own (new).
-5. If a wolf still does not react, the request line says why (`refusedBy=` and the readings before it). Send the log.
+5. At the Horse's edge (a wolf that threatens the Horse only) the walk line should show `threatenProvoker=[]`, the wolf under
+   `threatenPartner` and `addedByMountedRepair=1`. If another creature stands between, a remaining `High` alone still refuses the
+   reaction (Proper Flanking's own rule) and adds no armour class.. If a wolf still does not react, the request line says why (`refusedBy=`, `properFlankingDecision=` and the readings before
+   it). Send the log.
 
 ## Review and delivery
 
@@ -225,3 +229,25 @@ Codex round 2 (read-only snapshot of `c5e7b688`, 17.7 min): CHANGES REQUIRED, 10
 | F8 the roll line used the joint seam status, and overflow read as `no` | **Fixed.** A seen queueing is `yes`; the roll site's own status decides `no` or `unknown`; overflow is `unknown`. |
 | F9 the ranged reaction row ran as melee | **Fixed.** The row's attack type reaches hasCoverFrom and is checked. |
 | F10 `AnyBound` stayed true while the site was hidden | **Fixed.** It follows the effective binding (checked while hidden). |
+
+Fast on `223f755d` (round-2 corrections): `TIER FAST PASS=4 FAIL=0` (4.11 min; this check 120/0, harness 1309/0, subscriber
+contract 29/0). Lab log `fast-223f755d.log`.
+
+Codex round 3 (read-only snapshot of `223f755d`, 14.7 min, verification): **VERDICT: ACCEPT**, no new findings. Its playtest
+advice is folded into the playtest steps above.
+
+### Frozen candidate and diagnostic package
+
+- Reviewed and frozen product commit: **`223f755d54321e7bac09b05381fdf775aa3f7610`** (later commits are records only).
+- `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1` on `223f755d`:
+  `TIER CANDIDATE PASS=8 FAIL=0` (6.74 min; assembly checks 844/0, the focused suite's 16 children including this check
+  120/0). The Flight lab's private game copy was closed for it by agreement and the lane returned afterwards. Lab log
+  `candidate-223f755d.log`.
+- `scripts/Package.ps1 -ArtifactQualifier pf2-cover-wolf-lair` (Windows PowerShell 5.1, local alias branch
+  `codex/mounted-combat-wolf-lair-native` at `223f755d`, 0.71 min): `PASS diagnostic package`, validator 12/0.
+  - ZIP `C:\Dev\KingmakerMountedCombatLab\artifacts\KingmakerMountedCombat-0.2.19-pf2-cover-wolf-lair-diagnostic.zip`,
+    SHA-256 `5a629a879544c5fcbf6220e30360158256b17e1b7a45edebcf4be3f6e51fd1b4` (4,449,779 bytes; members
+    `KingmakerMountedCombat/Info.json` and `KingmakerMountedCombat/KingmakerMountedCombat.dll`).
+  - DLL SHA-256 `97257f45cb8cf4ce0e9dbe2a1227f09c375f9662a597f5222148cfe08f6f1aca`, MVID `4c193a3f-8808-4492-acee-f0b86ab72296`:
+    byte for byte the DLL the Candidate tier tested. Version label 0.2.19 (not incremented); trace on.
+- Not done, by the mission's terms: no game launch, no installation, no merge, release, tag or version change.

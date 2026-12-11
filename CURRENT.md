@@ -17,9 +17,12 @@ opportunity. Branch `codex/mounted-ranged-aoo-wolf-lair` from main `5d3fea44`. R
   attacks of opportunity; the pair no longer gives itself (or Royon's targets) +2/+4 soft-cover armour class.
 - **Diagnostic candidate.** `BuildIdentity.RangedProvocationTrace` is `true` here (a release sets it `false`):
   `Integration/MountedReactionTrace.cs` adds at most 400 `Mounted reaction trace:` lines a session.
-- **Checks so far.** `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; runs Proper Flanking's own installed methods with
-  the rewrite unbound and bound): `PASS=120 FAIL=0` after Codex rounds 1 and 2 (21 findings, mostly diagnostics: dispositions in the handoff).
-  Fast gates passed on `92556ddc` and `c5e7b688`. No game run (no combat fixture on this machine;
+- **Reviewed, frozen, packaged.** Product commit `223f755d`: Codex round 3 `VERDICT: ACCEPT` (rounds 1 and 2: 21 findings, mostly
+  diagnostics, dispositions in the handoff); `TIER CANDIDATE PASS=8 FAIL=0` (6.74 min; `Test-ProperFlankingCoverCompatibility.ps1`
+  120/0). Diagnostic ZIP `artifacts\KingmakerMountedCombat-0.2.19-pf2-cover-wolf-lair-diagnostic.zip` SHA-256 `5a629a87...e51fd1b4`,
+  DLL `97257f45...ef6f1aca` (the DLL the Candidate tier tested), MVID `4c193a3f-8808-4492-acee-f0b86ab72296`. Draft PR #86.
+  No game run (no combat fixture on this machine; the owner's playtest is the in-game evidence); nothing installed, merged,
+  released or version-bumped. No game run (no combat fixture on this machine;
   the owner's playtest is the in-game evidence).
 
 # RELEASE 0.2.19 (2026-12-11, OWNER AUTHORIZATION)
