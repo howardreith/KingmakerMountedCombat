@@ -5426,9 +5426,9 @@ namespace Harness
                 {
                     var mounted = arrangement != "unmounted control";
                     var body = mounted ? HorseBody : ArcherBody;
-                    var gap = kase.StartsWith("its reach") || mounted ? 0.5f : 0.05f;
+                    // The same gap on foot: there an ordinary weapon reaches the archer.
                     var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.5f), Beside(body, 5.6f, 0f))
-                        : UnmountedThreat(true, true, 1, Beside(body, gap), Beside(body, 5.6f, 0f));
+                        : UnmountedThreat(true, true, 1, Beside(body, 0.5f), Beside(body, 5.6f, 0f));
                     var w = t.World;
                     var ordinary = w.Target.ThreatReach;
                     if (kase.StartsWith("its reach")) w.Target.ThreatReach = 3f;
@@ -5448,20 +5448,61 @@ namespace Harness
                     };
                     // The arrow is rolled before the refresh in which the rider is seen again: its requests are made in that tick.
                     WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                    var firstQueued = t.Engagement.Queues(w.Rider);
                     ThreatFrame(t);
                     var inThatRefresh = RequestOrder();
                     ThreatFrames(t, 3);
                     WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                    var secondQueued = t.Engagement.Queues(w.Rider);
                     ThreatFrames(t, 3);
                     Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = productPrefix;
-                    changedInBetween.Add("changed " + changed + ", requests in that refresh [" + inThatRefresh + "], after a later arrow [" + RequestOrder() + "]");
+                    changedInBetween.Add("changed " + changed + ", arrows queued " + firstQueued + " and " + secondQueued + ", requests in that refresh [" + inThatRefresh +
+                        "], after a later arrow [" + RequestOrder() + "]");
                 }
-                var expected = kase.StartsWith("its reach") ? "changed True, requests in that refresh [hostile-1>rider], after a later arrow [hostile-1>rider,hostile-1>rider]"
-                    : "changed True, requests in that refresh [], after a later arrow []";
+                var expected = kase.StartsWith("its reach") ? "changed True, arrows queued True and True, requests in that refresh [hostile-1>rider], after a later arrow [hostile-1>rider,hostile-1>rider]"
+                    : "changed True, arrows queued True and True, requests in that refresh [], after a later arrow []";
                 Check(changedInBetween[0] == expected && changedInBetween[1] == expected && changedInBetween[2] == expected,
                     "mounted ranged provocation, an enemy at the body's edge first sees the shooter and, between this mod's reading and native's admission, " + kase + ": mounted {" +
                     changedInBetween[1] + "} and {" + changedInBetween[2] + "}; unmounted control {" + changedInBetween[0] + "} (a new hold needs both readings; a refusal needs both too)");
             }
+
+            // Round 23, C2: native ends the rider's engagements while this mod is reading for a hold that would begin. An enemy at
+            // the body's edge that native registers against the Horse alone (the rider was hidden from it) sees the rider again;
+            // the second time the game is asked whether the rider is concealed from it in that refresh (this mod's reading after
+            // the refresh), the answer takes the rider out of combat. Nothing of that refresh is written: nobody holds the rider
+            // after native's Clear of him, and the arrow queued for that tick asks nobody. The enemy comes to hold him again by a
+            // refresh of its own, and answers a later arrow.
+            var clearedWhileReading = new List<string>();
+            foreach (var mountFirst in new[] { false, true })
+            {
+                var t = MountedThreat(mountFirst, 1, Beside(HorseBody, 0.5f), Beside(HorseBody, 5.6f, 0f));
+                var w = t.World;
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                    ReferenceEquals(initiator, w.Target) && ReferenceEquals(target, w.Rider) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
+                ThreatFrames(t, 3);
+                var askedOfTheRider = 0; var riderCleared = false;
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                {
+                    if (riderCleared || !ReferenceEquals(initiator, w.Target) || !ReferenceEquals(target, w.Rider) || ++askedOfTheRider < 2) return Kingmaker.Enums.Concealment.None;
+                    riderCleared = true;
+                    w.Rider.CombatState.LeaveCombat();
+                    return Kingmaker.Enums.Concealment.None;
+                };
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                var queued = t.Engagement.Queues(w.Rider);
+                ThreatFrame(t);
+                var inThatRefresh = RequestOrder();
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = null;
+                ThreatFrames(t, 3);
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                clearedWhileReading.Add("the rider was cleared while this mod read " + riderCleared + ", arrow queued " + queued + ", tick faults " + t.TickFaults +
+                    ", requests in that refresh [" + inThatRefresh + "], after a later arrow [" + RequestOrder() + "]");
+            }
+            Check(clearedWhileReading[0] == "the rider was cleared while this mod read True, arrow queued True, tick faults 0, requests in that refresh [], after a later arrow [hostile-1>rider]" &&
+                clearedWhileReading[1] == clearedWhileReading[0],
+                "mounted ranged provocation, native ends the rider's engagements while this mod reads for a hold that would begin: rider-first {" + clearedWhileReading[0] +
+                "}; mount-first {" + clearedWhileReading[1] + "} (nothing of that refresh is written after native's Clear)");
 
             // X2: the mount alone leaves combat (native ends every engagement of it) while an enemy that has forgotten the rider
             // held him at the body's edge. Native registers the enemy against the Horse again on its next refresh; it does not hold

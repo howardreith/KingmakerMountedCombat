@@ -344,8 +344,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(UnitCombatEngagementController), "Tick", MountedRangedProvocationSeam.EngagementTickToken, Type.EmptyTypes,
                     nameof(PatchMethods.EngagementTickPrefix), nameof(PatchMethods.EngagementTickPostfix), nameof(PatchMethods.ProvocationTickTranspiler));
                 PatchExact(typeof(UnitCombatEngagementController), "TickUnit", MountedRangedProvocationSeam.EngagementRefreshToken,
-                    new[] { typeof(UnitEntityData) }, nameof(PatchMethods.EngagementRefreshingPrefix), nameof(PatchMethods.EngagementRefreshedPostfix), null,
-                    MountedRangedProvocationSeam.EngagementRefreshPrefixPriority, MountedRangedProvocationSeam.EngagementRefreshPostfixPriority);
+                    new[] { typeof(UnitEntityData) }, nameof(PatchMethods.EngagementRefreshingPrefix), nameof(PatchMethods.EngagementRefreshedPostfix));
                 PatchExact(typeof(UnitCombatState), "Clear", MountedRangedProvocationSeam.EngagementClearToken, Type.EmptyTypes,
                     null, nameof(PatchMethods.EngagementClearedPostfix));
                 PatchExact(typeof(UnitCombatState), "AttackOfOpportunity", MountedRangedProvocationSeam.OpportunityAttackToken,
@@ -559,9 +558,28 @@ namespace KingmakerMountedCombat.Integration
             PatchExact(typeof(ClickUnitHandler), "OnClick", 0x060093ED, new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) }, nameof(PatchMethods.UnitClickPrefix),
                 null, nameof(PatchMethods.CannotAttackApproachTranspiler));
 
-        // prefixPriority, postfixPriority: Harmony priorities for the two patch methods; below zero leaves Harmony's default.
-        private void PatchExact(Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null,
-            int prefixPriority = -1, int postfixPriority = -1)
+        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers with the seam's priorities (the prefix
+        // after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
+        // native contract script registers through this method too, so what it checks is what production registers.
+        internal static HarmonyMethod Registration(MethodInfo method)
+        {
+            if (method == null)
+            {
+                return null;
+            }
+            var registration = new HarmonyMethod(method);
+            if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshingPrefix))
+            {
+                registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPrefixPriority;
+            }
+            else if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshedPostfix))
+            {
+                registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPostfixPriority;
+            }
+            return registration;
+        }
+
+        private void PatchExact(Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null)
         {
             MethodBase original;
             if (name == ".ctor")
@@ -589,14 +607,10 @@ namespace KingmakerMountedCombat.Integration
             var transpiler = transpilerName == null ? null : typeof(PatchMethods).GetMethod(transpilerName, BindingFlags.Static | BindingFlags.NonPublic);
             try
             {
-                var before = prefix == null ? null : new HarmonyMethod(prefix);
-                var after = postfix == null ? null : new HarmonyMethod(postfix);
-                if (before != null && prefixPriority >= 0) before.prioritiy = prefixPriority;
-                if (after != null && postfixPriority >= 0) after.prioritiy = postfixPriority;
                 harmony.Patch(
                     original,
-                    before,
-                    after,
+                    Registration(prefix),
+                    Registration(postfix),
                     transpiler == null ? null : new HarmonyMethod(transpiler));
             }
             catch (Exception error)

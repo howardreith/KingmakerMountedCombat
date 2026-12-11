@@ -108,8 +108,9 @@ which are never written.
   it, and after it the units the body adds**:
   - the first part is a plain `foreach` over the object the game's getter returned. It is native's own enumerator, taking
     native's own steps at native's own moments: if native's collection changes while native walks it, the step throws as native's
-    own walk does, native's tick ends there and its queue keeps the rider for the next tick. Nothing of this mod is asked, read
-    or changed while that lasts. So the units native itself holds are asked in native's order, exactly, whatever their history;
+    own walk does, native's tick ends there and its queue keeps the rider for the next tick. While that lasts this mod only
+    notes each unit native's enumerator yields (for the second part and for the trace line); it asks, reads and changes
+    nothing of the game's. So the units native itself holds are asked in native's order, exactly, whatever their history;
   - the second part begins when native's own walk is over. The units added are those that hold the rider at the body, that
     native still registers against the mount, that the mount's own collection has, that native's collection for the rider
     lacks, and that native does not register against the rider ("Other mods that patch engagement" below). They are asked in
@@ -142,8 +143,8 @@ body (the enumerator's `Current` put in one closure local, that unit's `EngagedB
 condition advancing the same enumerator and returning to the body, the exit, and the installed queue clear after it, with no other
 label or exception boundary inside. Anything else (another mod's transpiler ran first) leaves the method exactly as found, the mod
 logs one warning (`Mounted ranged provocation is not bound; …`) when it installs its patches, and everything else loads. (Were
-another mod to rebuild one of the two methods later in a session, the helpers would stop and no second warning would be
-written.) The helpers and observers do nothing
+another mod to rebuild one of the two methods later in a session into something that no longer contains the installed
+instructions, the helpers would stop and no second warning would be written; a rebuild that still contains them binds again.) The helpers and observers do nothing
 unless both methods are bound, so no half of the seam acts alone; unbound, the game behaves as 0.2.18. The exact method tokens are
 still required, as for every other patch.
 
@@ -290,14 +291,27 @@ lab object with in-code defaults), so the switch is the build's own.
      The weapon units' own blueprints list the features that carry it (`AddFacts`; the eye's was not traced), so those units
      have it for as long as they exist and native registers them against nobody. The sequences above need the veto to begin or
      end on a unit during a fight, which nothing installed was found to do.
-- **Another mod's patches on `TickUnit`.** This mod's prefix has Harmony's lowest priority and its postfix the highest, so its
-  prefix reads after other mods' prefixes and its postfix before their postfixes (the native contract script applies both to
-  the real method beside another owner's default-priority prefix and postfix, in both registration orders, and reads the order
-  from the installed Harmony's own sorter). What can still run between this mod's readings and native's refresh is a prefix
-  that also declares the lowest priority and is registered later, or a postfix with the highest registered earlier. For that
-  case: a hold at the body begins, and a refusal is noted, only when the reading before the refresh and the reading after it
-  agree, so a change in between begins no hold and leaves no refusal unless it has been undone again by this mod's postfix; an
-  existing hold is kept or ended on the reading before the refresh, for that tick.
+- **Another mod's patches on `TickUnit`.** This mod's prefix has Harmony's lowest priority and its postfix the highest, so, among
+  patches that set no explicit `before` or `after` order, its prefix reads after other mods' prefixes and its postfix before
+  their postfixes. The native contract script registers both through production's own registration, applies them to the real
+  method beside another owner's default-priority prefix and postfix in both registration orders, and reads the order from the
+  installed Harmony's own sorter. What can still run between this mod's readings and native's own: a prefix that also declares
+  the lowest priority and is registered later, a postfix with the highest registered earlier, and a callback from inside
+  native's refresh (an engagement event of another unit). For those, two rules apply, each on both readings:
+  1. A refusal is noted only when native's admission of the rider is due before the refresh and after it.
+  2. A hold at the body begins only when the rider's terms and the unit's memory of him hold before the refresh and after it.
+
+  So a change in between that takes away the terms or the memory begins no hold, also where native, having looked before the
+  change, took the rider on foot; the unit is then not added until it remembers him again. A change that only ends the
+  admission being due (the unit's reach shortened) leaves no refusal and a hold begins, also where native had in fact refused
+  the rider under another mod's veto in that refresh. An existing hold is kept or ended on the reading before the refresh, for
+  that tick. And a registration against the mount that another mod makes in a `TickUnit` postfix is read one refresh later,
+  because this mod's postfix runs before it: an arrow drained in that tick does not have that unit added. (Call of the Wild
+  makes its registrations in a prefix.)
+- **Native ends a unit's engagements while this mod is reading.** The readings after the refresh ask the game (sight,
+  concealment, memory, the engagement test). If a callback of another mod inside one of them takes a unit out of combat,
+  nothing of that refresh is written for that unit and rider, and what the unit held of the rider ends; it comes to hold him
+  again by a refresh of its own.
 - **A reach rule that is not only an outer limit.** Whether native's admission of the rider is due is read from the game's own
   engagement test for the rider. If another mod makes that test fail for a reason other than the rider being out of the outer
   reach (a weapon with a minimum distance, say, with a saddle inside it and the Horse's centre outside), no admission is due,
@@ -337,11 +351,11 @@ builds run the same assertions; native's requests are recorded in order at the e
 
 | Run | Source | Result |
 | --- | --- | --- |
-| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,201 passed, 75 failed: main's 1,130 existing checks pass; of the 146 new behavior checks 71 pass and 75 fail |
-| Repair bound | this branch | 1,308 passed, 0 failed (the 146 behavior checks and 32 checks of the bridge's own contract) |
-| Mutation, sites unbound | this branch | 1,201 passed, 75 failed: the same 75 lines as the baseline; no other check fails |
+| Baseline, sites unbound | main `c7073746` (detached worktree), this branch's template | 1,201 passed, 76 failed: main's 1,130 existing checks pass; of the 147 new behavior checks 71 pass and 76 fail |
+| Repair bound | this branch | 1,309 passed, 0 failed (the 147 behavior checks and 32 checks of the bridge's own contract) |
+| Mutation, sites unbound | this branch | 1,201 passed, 76 failed: the same 76 lines as the baseline; no other check fails |
 
-The 75 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
+The 76 failures are exactly the mounted cases whose enemy stands 0.5 m from the Horse's body (the band): the single shot (requests,
 reaction count, the enemy's native spend), an enemy that is asked and refuses (spent, disabled, waiting on initiative), an immune
 rider, three threateners, the three-arrow routine, coalesced rolls and two shooters in one tick, the rider struck down or disabled by
 the reaction, real time, Stop and a new order after the first arrow, a native tick that throws before and after its queue clear,
@@ -359,8 +373,8 @@ answers the same way without the repair (an enemy at the body's edge that dies i
 taken by a holder that presses in, an enemy at the edge that has become an ally) of the round 15 and 16 cases (a hostile unit another mod keeps from engaging, a unit engaged from outside its enemy list at
 the edge, and the like), and the recorded limit (a Horse hidden from an enemy that sees the rider: not added).
 
-Lab files (`analysis-cache/mounted-ranged-aoo-20261209/`), final template: `r23-baseline-main-c7073746.log`,
-`r23-mutation-unbound-worktree.log`, `r23-harness-bound.log`; hashes are in
+Lab files (`analysis-cache/mounted-ranged-aoo-20261209/`), final template: `r24-baseline-main-c7073746.log`,
+`r24-mutation-unbound-worktree.log`, `r24-harness-bound.log`; hashes are in
 [the validation record](evidence/mounted-ranged-aoo-provocation/windows-validation.json). The earlier reproductions are kept beside
 them and listed in the same record: the first (62 behavior checks: 41 passed and 21 failed on main), the one after round 1
 (77 behavior checks: 41 passed and 36 failed on main; bound 1,223/0), the one after round 2 (85: 44 and 41; bound 1,234/0), the
@@ -391,6 +405,7 @@ bound 1,270/0) and the one after round 8, which the first candidate package was 
 | 14 | Both combat modes | MP real time: adjacent requests and reaction equal the unmounted real-time control, out of reach none, the Horse's own attacks unchanged |
 | 15 | Both initiative arrangements | every mounted turn-based MP case |
 | 16 | Cancellation and lifecycle | MP: Stop, a click on a distant enemy during the routine (it does not replace the routine in flight here: every arrow and request stays on the adjacent enemy and the rider), a native tick that throws inside its loop (native's retry, equal to the unmounted control) and after its queue clear (nothing inherited by a provocation in the very next frame), dismount, enemy death, shooter death, displaced rider, held scene placement, the shooter's engagements cleared and the enemy engaging it again in the same tick, and the first holder's engagements cleared inside its own request (native's walk ends, native retries; equal to the unmounted control); MB: lookup failure at the tick, an enemy that cannot be read beside one that can, replaced controller (everything ended on its successor's first tick, queue empty or not), new pair generation, another pair owner, a tick that drains native's queue without the helpers (seam unbound or still bound), reset, seam not wholly bound, failing log sink, a request that throws inside native's loop, a nested request, a nested tick, the candidate sequence walked twice and abandoned, a holder that cannot be read at the shot's refresh, a rider that cannot be read at the tick's start, a tick without helpers that throws after its clear, an arrow that reaches a new controller before its first tick, and the holders' own life (reach, native `Clear`, dismount) |
+| + | Review round 23 (C2, C4) | MP: native ends the rider's engagements while this mod reads for a hold that would begin: nobody is asked for the arrow of that tick, and the enemy answers a later one; the round-22 cases now use one gap mounted and on foot and show both arrows queued. NC: the patch-order check registers through production's own registration |
 | + | Review round 22 (B1, B2) | MP: an enemy at the body's edge that first sees the shooter while, between this mod's reading and native's admission, its reach weapon is changed for an ordinary one (asked in that refresh) or it forgets the shooter (never asked); each equal to the on-foot control. NC: the installed Harmony runs the product's `TickUnit` prefix last and its postfix first beside another owner's default-priority patches, in both registration orders |
 | + | Review round 21 (A1, A2) | MP: a pressed enemy that forgets the shooter between this mod's reading and native's admission is not asked; a second arrow rolled inside the first enemy's request leaves the enemy at the body's edge asked once; each equal to the on-foot control |
 | + | Review round 20 (Z1, Z2) | MP: a holder refused under another mod's veto whose hold then ends for one refresh is not asked from the edge or pressed, and is asked once the veto ends; an enemy refused from the start with no registration against the mount is asked from the edge once the veto ends, also when another mod's earlier prefix registers the Horse; each equal to the on-foot control. PT: `RefusalStands` |
@@ -488,6 +503,9 @@ compile references.
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `d1850a81` (round 22's candidate) | `TIER FAST PASS=4 FAIL=0` in 3.14 min: 15 of 15 focused children (attack-path harness 1,306/0; mounted ranged provocation native contract 90/0) |
 | Round 22, reproduction: the harness with the two new cases against the previous commit's product source | `d1850a81` product source (the round-22 review snapshot), working-tree template | 1,306 passed, 2 failed |
 | After the round 22 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,610/0; native contract 93/0; harness bound 1,308/0; unbound 1,201/75 on the branch and on main `c7073746` (the same lines) |
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `691aad5d` (round 23's candidate, accepted) | `TIER FAST PASS=4 FAIL=0` in 3.31 min: 15 of 15 focused children (attack-path harness 1,308/0; mounted ranged provocation native contract 93/0) |
+| Round 23, reproduction: the harness with the new case against the previous commit's product source | `691aad5d` product source (the round-23 review snapshot), working-tree template | 1,308 passed, 1 failed |
+| After the round 23 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,610/0; native contract 93/0; harness bound 1,309/0; unbound 1,201/76 on the branch and on main `c7073746` (the same lines) |
 
 The commits from `750e76c5` to `03f63bf7` change this handoff and the records only; the owner-review correction after them
 changes production code again, under the budget `mounted-ranged-aoo-owner-review-20261210` (a new assignment: the first budget
@@ -972,6 +990,26 @@ Rounds 19 to 22 each found a case of the same kind: something of another mod's r
 | B6 (note). The not-bound warning is written at installation only | **Fixed** in the binding paragraph |
 
 Also corrected: the F1 row said nothing of this mod runs inside native's own walk; it notes each unit the walk yields.
+
+### Round 23 (`691aad5d`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 14.86 min): ACCEPT
+
+"The owner playtest can proceed. I found no blocking defect for the installed configuration." B1, B2, B4, B5 and B6 resolved,
+B3 recorded, the owner's F1 to F4 corrected. For the installed single walk: no enumeration failure from the bridge, no duplicate
+request, no skipped or repositioned native holder; native's holders first, then the eligible holders of the Horse alone in the
+Horse getter's order, "suitable for the playtest". Five findings, none blocking, each needing a callback of a mod that is not
+installed or concerning tests and this handoff. The brief for this round left it to the reviewer whether a difference from the
+previous commit that needs a mod that is not installed should hold the playtest (rounds 15 to 22 counted any such difference
+as blocking).
+
+| Finding | Disposition |
+| --- | --- |
+| C1 (should-fix; "recording these is sufficient for this playtest"). A change after native's admission can reverse the answer either way: a callback that removes the rider from the unit's memory after native took him; or, under another mod's veto, a highest-priority postfix registered earlier that shortens the unit's reach after native refused | **Recorded** ("Another mod's patches on `TickUnit`") |
+| C2 (should-fix). A callback inside this mod's reading after the refresh takes the rider out of combat; the hold was then written after native's `Clear` of him | **Fixed.** Nothing of a refresh is written when native cleared a unit while it was being read. Reproduced on `691aad5d` (harness 1,308/1, `round23-reproduction-before-fix-691aad5d.log`); now nobody is asked for that tick's arrow |
+| C3 (should-fix). A registration against the Horse made in another mod's `TickUnit` postfix is seen one refresh later | **Recorded** (same paragraph) |
+| C4 (note). The patch-order check set the priorities itself; the round-22 forgetting case used another gap on foot and did not show the arrows queued | **Fixed.** Production registers through one method (`MountedPatchController.Registration`) and the contract script registers through it too; the case uses one gap and shows both arrows queued |
+| C5 (note). Handoff: what this mod does during native's own walk; a later rebuild of a patched method; the two rules for a change between the readings | **Fixed** in the tick site's description, the binding paragraph and "Another mod's patches on `TickUnit`" |
+
+The production change of this round (C2, and the one registration method) is reviewed in the next round.
 
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 

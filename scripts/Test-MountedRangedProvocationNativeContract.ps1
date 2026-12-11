@@ -536,13 +536,20 @@ if (-not ('KmcProvocationOrderProbe' -as [type])) { Add-Type -TypeDefinition 'pu
 $priorityType = $h12.GetType('Harmony12.Priority', $true)
 $prefixPriority = [int]$seam.GetField('EngagementRefreshPrefixPriority', $any).GetRawConstantValue()
 $postfixPriority = [int]$seam.GetField('EngagementRefreshPostfixPriority', $any).GetRawConstantValue()
+# Production's own registration of a patch method (MountedPatchController.Registration, which PatchExact hands to Harmony): the probe
+# below registers the product's two observers through it, so a production registration without the priorities fails here.
+$registration = $patches.DeclaringType.GetMethod('Registration', $any)
+$productionPrefix = if ($null -eq $registration) { $null } else { $registration.Invoke($null, @([Reflection.MethodInfo]$refreshingPrefix)) }
+$productionPostfix = if ($null -eq $registration) { $null } else { $registration.Invoke($null, @([Reflection.MethodInfo]$refreshedPostfix)) }
+$productionOther = if ($null -eq $registration) { $null } else { $registration.Invoke($null, @([Reflection.MethodInfo]$clearedPostfix)) }
 Check ($prefixPriority -eq [int]$priorityType.GetField('Last').GetRawConstantValue() -and $postfixPriority -eq [int]$priorityType.GetField('First').GetRawConstantValue() -and
-    $null -ne $hmType.GetField('prioritiy')) 'the seam''s priorities for TickUnit''s observers are the installed Harmony12''s Priority.Last (prefix) and Priority.First (postfix), and its HarmonyMethod carries a priority'
+    $null -ne $productionPrefix -and $null -ne $productionPostfix -and $null -ne $productionOther -and
+    [int]$hmType.GetField('prioritiy').GetValue($productionPrefix) -eq $prefixPriority -and [int]$hmType.GetField('prioritiy').GetValue($productionPostfix) -eq $postfixPriority -and
+    [int]$hmType.GetField('prioritiy').GetValue($productionOther) -eq [int]$hmType.GetField('prioritiy').GetValue([Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$clearedPostfix)))) 'production''s own registration (MountedPatchController.Registration) gives TickUnit''s prefix the installed Harmony12''s Priority.Last and its postfix Priority.First, the seam''s two constants, and leaves another observer at Harmony''s default'
 function Invoke-RealOrder([Reflection.MethodBase]$Target, [bool]$ProductFirst) {
     $ids = @('kmc.contract.ranged-provocation.order.product', 'kmc.contract.ranged-provocation.order.other', 'kmc.contract.ranged-provocation.order.boundary')
     $product = $hiType.GetMethod('Create').Invoke($null, @($ids[0])); $other = $hiType.GetMethod('Create').Invoke($null, @($ids[1])); $boundary = $hiType.GetMethod('Create').Invoke($null, @($ids[2]))
-    $pre = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$refreshingPrefix)); $hmType.GetField('prioritiy').SetValue($pre, $prefixPriority)
-    $post = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$refreshedPostfix)); $hmType.GetField('prioritiy').SetValue($post, $postfixPriority)
+    $pre = $registration.Invoke($null, @([Reflection.MethodInfo]$refreshingPrefix)); $post = $registration.Invoke($null, @([Reflection.MethodInfo]$refreshedPostfix))
     $otherPre = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationOrderProbe].GetMethod('Before')))
     $otherPost = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationOrderProbe].GetMethod('After')))
     $steps = if ($ProductFirst) { @(, @($product, $pre, $post)) + @(, @($other, $otherPre, $otherPost)) } else { @(, @($other, $otherPre, $otherPost)) + @(, @($product, $pre, $post)) }
@@ -585,7 +592,7 @@ function Invoke-RealOrder([Reflection.MethodBase]$Target, [bool]$ProductFirst) {
 }
 foreach ($productFirst in $true, $false) {
     $order = Invoke-RealOrder $tickUnit $productFirst
-    Check ($null -eq $order.Error -and $order.Prefixes -ceq 'Before,EngagementRefreshingPrefix' -and $order.Postfixes -ceq 'EngagementRefreshedPostfix,After') ('real patch order on TickUnit 0600934D, the product''s observers registered ' + $(if ($productFirst) { 'before' } else { 'after' }) + ' another owner''s default-priority prefix and postfix: the installed Harmony runs the product''s prefix last and its postfix first (prefixes ' + $order.Prefixes + '; postfixes ' + $order.Postfixes + $(if ($null -ne $order.Error) { '; ' + $order.Error.Message } else { '' }) + ')')
+    Check ($null -eq $order.Error -and $order.Prefixes -ceq 'Before,EngagementRefreshingPrefix' -and $order.Postfixes -ceq 'EngagementRefreshedPostfix,After') ('real patch order on TickUnit 0600934D, the product''s observers as production registers them, applied ' + $(if ($productFirst) { 'before' } else { 'after' }) + ' another owner''s default-priority prefix and postfix: the installed Harmony runs the product''s prefix last and its postfix first (prefixes ' + $order.Prefixes + '; postfixes ' + $order.Postfixes + $(if ($null -ne $order.Error) { '; ' + $order.Error.Message } else { '' }) + ')')
 }
 # ---- 5. composition with the installed Call of the Wild (only where it is installed; the product has no dependency on it) ---------------
 # The owner's game runs Call of the Wild. As installed, its assembly patches native engagement: the UnitCombatState.EngagedBy getter (a
