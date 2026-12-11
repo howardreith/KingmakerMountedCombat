@@ -374,6 +374,8 @@ namespace KingmakerMountedCombat
         {
             runtimeAutomation?.ObserveStartupPreHostStart();
             ThrowIfDisposed();
+            // Proper Flanking 2 compatibility: binds the mod when it loaded after this one (never throws).
+            patches.PollOptionalIntegrations();
             horseCompanion.Update();
             persistence.Update();
             // Debt retries precede the ordinary disabled/save/area/restore update gates.

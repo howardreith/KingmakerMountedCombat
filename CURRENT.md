@@ -1,6 +1,29 @@
+# Proper Flanking 2 compatibility: a mounted pair is not its own cover (2026-12-11, owner mission)
+
+Start here. Owner report on 0.2.19 (Wolf Lair, turn-based): mounted Royon shooting next to wolves still draws no attack of
+opportunity. Branch `codex/mounted-ranged-aoo-wolf-lair` from main `5d3fea44`. Read
+[the handoff](docs/PROPER-FLANKING-COVER-COMPATIBILITY.md): cause, repair, consequences, diagnostics, validation, playtest.
+
+- **Cause (installed assemblies, by IL; not observed in a game).** Proper Flanking 2 1.2.3-2.1's prefix on
+  `UnitCombatState.AttackOfOpportunity` refuses any request whose `Cover.hasCoverFrom` mask is not zero, and every provider
+  starts at `High`. A seated rider stands inside its Horse's body, so each partner counted as cover for the other: every
+  attack of opportunity against or by either member of a mounted pair was refused before native ran, whatever 0.2.19 added.
+- **Repair (owner-approved optional Harmony12 hook).** `Integration/ProperFlankingCoverCompatibility.cs` inserts, after
+  `hasCoverFrom`'s one `providesCoverToFrom` call, a filter that removes only the provider's contribution when it is the
+  target's or the attacker's own mounted partner (`Domain/MountedCoverPartnerPolicy.cs`). Both load orders; absent,
+  incompatible or ambiguous Proper Flanking is left untouched with one warning. Coordinated Shot and `providesCoverToFrom`
+  untouched; nothing saved.
+- **Consequences.** Reactions against the rider and the Horse now reach native; Royon and the Horse now make their own
+  attacks of opportunity; the pair no longer gives itself (or Royon's targets) +2/+4 soft-cover armour class.
+- **Diagnostic candidate.** `BuildIdentity.RangedProvocationTrace` is `true` here (a release sets it `false`):
+  `Integration/MountedReactionTrace.cs` adds at most 400 `Mounted reaction trace:` lines a session.
+- **Checks so far.** `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; runs Proper Flanking's own installed methods with
+  the rewrite unbound and bound): `PASS=109 FAIL=0`; component tests `TOTAL PASS=1614 FAIL=0`. No game run (no combat
+  fixture on this machine; the owner's playtest is the in-game evidence).
+
 # RELEASE 0.2.19 (2026-12-11, OWNER AUTHORIZATION)
 
-Start here. The owner accepted PR #84 (below) and ordered: "This is accepted. Please merge and release and increment the
+The owner accepted PR #84 (below) and ordered: "This is accepted. Please merge and release and increment the
 version number." PR #84 merged as `1fb7d0a3`. Branch `codex/kmc-release-0.2.19` from main `1fb7d0a3`:
 
 - `42865d48` Docs: `docs/RELEASE-NOTES-0.2.19.md`, current release links in README, CURRENT-SUPPORT and the issue ledger.
