@@ -5340,6 +5340,78 @@ namespace Harness
                 recovered[2] + "}; with the Horse registered by another mod's earlier prefix {" + recovered[3] + "} and {" + recovered[4] + "}; unmounted control {" + recovered[0] +
                 "} (a refusal with no earlier registration against the mount holds nothing back)");
 
+            // Round 21, A1: this refresh's own refusal stops a new hold whatever it came from. A pressed enemy native registers
+            // against the Horse alone (the rider was hidden from it) sees the rider again, and in that same refresh something that
+            // runs after this mod's reading and before native's admission makes it forget him: native does not take it, and it
+            // is not asked, mounted or on foot.
+            var forgottenInBetween = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody;
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.05f), Beside(body, 5.6f, 0f))
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 5.6f, 0f));
+                var w = t.World;
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                    ReferenceEquals(initiator, w.Target) && ReferenceEquals(target, w.Rider) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
+                ThreatFrames(t, 3);
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = null;
+                var productPrefix = Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix;
+                var forgot = false;
+                Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = (controller, unit) =>
+                {
+                    if (productPrefix != null) productPrefix(controller, unit);
+                    if (forgot || !ReferenceEquals(unit, w.Target)) return;
+                    forgot = true;
+                    w.Target.Group.Memory.Enemies.RemoveAll(info => ReferenceEquals(info.Unit, w.Rider));
+                };
+                ThreatFrames(t, 3);
+                var takenByNative = w.Target.CombatState.IsEngage(w.Rider);
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                var queuedByNative = t.Engagement.Queues(w.Rider);
+                ThreatFrames(t, 3);
+                Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = productPrefix;
+                forgottenInBetween.Add("forgot " + forgot + ", native took it against the shooter " + takenByNative + ", native queued the shooter " + queuedByNative +
+                    ", requests [" + RequestOrder() + "]");
+            }
+            Check(forgottenInBetween[0] == "forgot True, native took it against the shooter False, native queued the shooter True, requests []" &&
+                forgottenInBetween[1] == forgottenInBetween[0] && forgottenInBetween[2] == forgottenInBetween[0],
+                "mounted ranged provocation, a pressed enemy forgets the shooter between this mod's reading and native's admission: mounted {" + forgottenInBetween[1] + "} and {" +
+                forgottenInBetween[2] + "}; unmounted control {" + forgottenInBetween[0] + "} (an admission native did not make is not made at the body in that refresh)");
+
+            // Round 21, A2: one queue entry, one record. Inside the pressed enemy's request the shooter rolls a second arrow (a
+            // handler that answers at once): native's queue holds the shooter once, and the enemy at the body's edge is still
+            // asked, once, as the second pressed enemy is on foot.
+            var secondRollInside = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody;
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.05f), Beside(body, 0.5f, 0f), new Vector3(20f, 0f, 0f))
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 0.05f, 0f), new Vector3(20f, 0f, 0f));
+                var w = t.World; var pressed = w.Target; var distant = t.Enemies[2];
+                ThreatFrames(t, 3);
+                var rolledInside = 0;
+                Action<Kingmaker.Controllers.Combat.UnitCombatState, UnitEntityData> again = null;
+                again = (state, target) =>
+                {
+                    // The hook is one-shot: it re-arms itself until the pressed enemy's request of the shooter.
+                    if (!ReferenceEquals(state.Unit, pressed) || !ReferenceEquals(target, w.Rider)) { Kingmaker.Controllers.Combat.UnitCombatState.InsideRequest = again; return; }
+                    rolledInside++;
+                    WeaponRoll(t, w.Rider, distant, w.Rider.FirstWeapon);
+                };
+                Kingmaker.Controllers.Combat.UnitCombatState.InsideRequest = again;
+                WeaponRoll(t, w.Rider, distant, w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                Kingmaker.Controllers.Combat.UnitCombatState.InsideRequest = null;
+                secondRollInside.Add("rolled inside the request " + rolledInside + ", tick faults " + t.TickFaults + ", requests [" + RequestOrder() + "], native queue afterwards " +
+                    t.Engagement.QueuedProvocations + ", recorded afterwards " + PendingProvokers(t));
+            }
+            Check(secondRollInside[0] == "rolled inside the request 1, tick faults 0, requests [hostile-1>rider,hostile-2>rider], native queue afterwards 0, recorded afterwards 0" &&
+                secondRollInside[1] == secondRollInside[0] && secondRollInside[2] == secondRollInside[0],
+                "mounted ranged provocation, the shooter rolls a second arrow inside the first enemy's request: mounted {" + secondRollInside[1] + "} and {" + secondRollInside[2] +
+                "}; unmounted control {" + secondRollInside[0] + "} (one queue entry: the enemy at the body's edge is still asked, once)");
+
             // X2: the mount alone leaves combat (native ends every engagement of it) while an enemy that has forgotten the rider
             // held him at the body's edge. Native registers the enemy against the Horse again on its next refresh; it does not hold
             // the rider again, because it would have to be admitted afresh and does not list him as an enemy. A unit native

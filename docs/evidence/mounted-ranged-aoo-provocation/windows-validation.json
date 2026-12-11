@@ -1042,6 +1042,68 @@
         "SpiritualWeapons.init (creates the component)"
       ],
       "script": "Probe-CotwDoesNotEngage.ps1 (lab folder, not in the repository)"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "ecb3f5cb2d3643cbdd0f1b8d400be7bbdac1986b",
+      "budget": "mounted-ranged-aoo-owner-review-20261210",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 3.19,
+      "attackPathHarness": "1304/0",
+      "rangedProvocationNativeContract": "90/0",
+      "log": "fast-attack-orders-ecb3f5cb.log",
+      "logSha256": "db97cbeb11f24b5239f3455ed952a5c4582f6a7f0373dfd67e71496a3201f152"
+    },
+    {
+      "name": "round 21, reproduction: attack-path harness with the two new cases against the previous commit's product source",
+      "source": "ecb3f5cb2d3643cbdd0f1b8d400be7bbdac1986b product source (the round-21 review snapshot), working-tree test template",
+      "passes": 1304,
+      "failures": 2,
+      "note": "A1, A2",
+      "seconds": 140,
+      "log": "round21-reproduction-before-fix-ecb3f5cb.log",
+      "logSha256": "8be71e6ba520d96a74e0aa859b90c9a6c4f8e8049f8e3c0bf539e7eddafa71cc"
+    },
+    {
+      "name": "after the round 21 corrections: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1306,
+      "failures": 0,
+      "newBehaviorChecks": 144,
+      "bridgeContractChecks": 32,
+      "linesPrintedPass": 1321,
+      "seconds": 139,
+      "log": "r22-harness-bound.log",
+      "logSha256": "e0126665124f08acdfda60bd3fcb01dba6b6993f1e77cc28f798eadb89555ee6"
+    },
+    {
+      "name": "after the round 21 corrections: attack-path harness, every native call site and observer unbound (mutation)",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1200,
+      "failures": 74,
+      "newBehaviorChecksPassed": 70,
+      "newBehaviorChecksFailed": 74,
+      "seconds": 140,
+      "log": "r22-mutation-unbound-worktree.log",
+      "logSha256": "0f5581e248420c90561b2b06c5a835f7eb024476de228c7ec5c6202bab457dfb"
+    },
+    {
+      "name": "after the round 21 corrections: attack-path harness, every native call site and observer unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1200,
+      "failures": 74,
+      "existingChecks": "1130/0",
+      "note": "the same 74 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 138,
+      "log": "r22-baseline-main-c7073746.log",
+      "logSha256": "a1acc38f9f0cf3695c193ca16444e41dad24129b2275f11dfbecdfa2b6b948f2"
+    },
+    {
+      "name": "after the round 21 corrections: component tests and Test-MountedRangedProvocationNativeContract.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1610/0",
+      "rangedProvocationNativeContract": "90/0",
+      "note": "console output only; the Fast gate on the commit repeats both"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."

@@ -339,6 +339,8 @@ namespace KingmakerMountedCombat.Integration
         {
             var nativeHolds = false;
             var registersMount = false;
+            // Whether native's registrations after the refresh were read, whatever became of this mod's reading before it.
+            var registrationsRead = true;
             try
             {
                 nativeHolds = unit.CombatState != null && unit.CombatState.IsEngage(entry.Rider);
@@ -347,6 +349,7 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception error)
             {
                 read = false;
+                registrationsRead = false;
                 Report("one unit's hold on one rider could not be read", error);
             }
             var held = read && heldBefore || entry.Body != null && entry.Body.Holds(unit);
@@ -357,9 +360,11 @@ namespace KingmakerMountedCombat.Integration
             // keeps a holder (for as long as it engages, whatever is refused to it now), and once the hold has ended the refusal
             // stops a new one. The refusal ends when native registers the unit against the rider, or no longer registers it
             // against the mount (only this refresh and native's Clear end such a registration; a later one is new).
-            if (read && entry.Body != null && !MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount)) entry.Body.Permit(unit);
-            if (read && MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds) &&
-                MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount) && AdmissionStillDue(unit, entry.Rider))
+            if (registrationsRead && entry.Body != null && !MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount)) entry.Body.Permit(unit);
+            // This refresh's own refusal: the admission was due when this mod read it and native did not make it. It stops a new
+            // hold in this refresh whatever it came from; whether it is kept for later refreshes is decided below.
+            var refusedNow = read && MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds);
+            if (refusedNow && MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount) && AdmissionStillDue(unit, entry.Rider))
             {
                 if (entry.Body == null)
                 {
@@ -369,7 +374,7 @@ namespace KingmakerMountedCombat.Integration
                 entry.Body.Refuse(unit);
             }
             var atBody = read && MountedRangedProvocationPolicy.EngagesAtBody(riderTermsHeld, registersMount) &&
-                (held || entry.Body == null || !entry.Body.Refused(unit));
+                (held || !refusedNow && (entry.Body == null || !entry.Body.Refused(unit)));
             var remembers = read && remembered;
             switch (MountedRangedProvocationPolicy.Refresh(held, nativeHolds, remembers, atBody))
             {
@@ -477,6 +482,13 @@ namespace KingmakerMountedCombat.Integration
                 }
                 var state = StateOf(controller);
                 state.HeardFrame = frameNumber();
+                Record recorded;
+                if (state.Depth > 0 && state.Records.TryGetValue(unit, out recorded) && recorded.Is(pair))
+                {
+                    // A roll inside a running tick by a rider this tick still has a record for: native's queue holds the rider
+                    // once, for both rolls (the record ends where native clears it), and a walk in progress for it goes on.
+                    return;
+                }
                 state.Records[unit] = new Record(pair, rule.Weapon?.Blueprint?.name, state.Tick, state.Depth > 0);
             }
             catch (Exception error)
