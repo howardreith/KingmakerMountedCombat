@@ -13,12 +13,13 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   native's own application of it, starting from native's own holders: a unit engages the rider at the body when native itself
   registers it as engaging the mount and the rider's own terms hold (seated, seen, not totally concealed). Three exact call-site bindings use it: the ranged
   roll handler's one `ProvokeAttackOfOpportunity` call (06009352) tells the mod what native queued; the tick's one `EngagedBy` read
-  gets, for a recorded rider only, the rider's holders (native's own and the body's, in the order they came to hold it); the
+  gets, for a recorded rider somebody holds at the body only, native's own collection (walked by native itself) followed by the
+  units at the body's edge; the
   tick's one queue `Clear` ends the records. Native still decides the provocation and every exemption, eligibility, the reaction
   spend and the attack, on the rider, and no native collection is written. Binding is exact, joint and soft: a method that is not
   the installed one is left untouched with one warning, and nothing acts unless both methods bind.
-- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,193/69 (the 69 are the mounted cases in the band);
-  repaired 1,294/0; mutation (sites unbound on this branch) the same 69. Component tests 1,615/0. New native contract 90/0,
+- **Evidence.** Attack-path harness: main `c7073746` with the sites unbound 1,197/68 (the 68 are the mounted cases in the band);
+  repaired 1,297/0; mutation (sites unbound on this branch) the same 68. Component tests 1,610/0. New native contract 90/0,
   including the rewrites and observers applied through the installed Harmony12 to the real methods, alone and beside the
   installed Call of the Wild's own engagement patches. Gate and review state: the
   handoff (Codex round 1: nine findings; round 2: twelve; round 3: ten, corrected by keeping the holders in step with native's
@@ -48,6 +49,11 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   engaging the mount and it sees the rider; it is added only if the mount's own collection has it. Recorded cost: an enemy that
   sees the rider and not the Horse is not added. Also: native's enumerator is stepped right after each native unit is asked;
   placement after every native predecessor; per-rider containment; the packaging guard covers a `release` qualifier.
+  Codex round 17 (`a5d29a50`): changes required; two ordinary pressed enemies could be asked in reverse order (the merged
+  order reconstructed by the mod had failed again). The order model is gone: NATIVE'S OWN COLLECTION IS WALKED BY NATIVE'S OWN
+  ENUMERATION, untouched, and the units at the body's edge are asked after it, in the order of the mount's own collection.
+  Recorded cost: with pressed and edge enemies mixed, the pressed ones are asked first (not in arrival order). Also: a refused
+  admission of the rider is honoured at the body; the mount's own `Clear` ends the holds at its body.
 - **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
   `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
   `bf353306...`. Version unchanged; nothing installed.
