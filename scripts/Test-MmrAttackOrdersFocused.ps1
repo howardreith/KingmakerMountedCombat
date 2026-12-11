@@ -13,6 +13,9 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #   5. Test-MountedRangedProvocationNativeContract.ps1 (owner report 2026-12-09): the installed ranged-provocation chain (the roll
 #      handler's one queueing call, the engagement tick's one EngagedBy read and one queue Clear) and the product's rewrites on
 #      synthetic methods and, through the installed Harmony12, on the real installed methods. The behavior is in check 3's harness.
+#   6. Test-ProperFlankingCoverCompatibility.ps1 (owner report 2026-12-11, Wolf Lair): the optional Proper Flanking 2 cover
+#      compatibility on the installed Proper Flanking 2 assembly through the installed Harmony12 (its own methods run with the
+#      rewrite unbound and bound; absent, incompatible, ambiguous and both load orders in child processes).
 #   Regression neighbors (preserved behavior): Test-MountedShieldNativeContract.ps1 and Test-MountedShieldSelectionRollback.ps1
 #   (Mounted Shield registration, amounts, AC/check writes, publication, embedded icon identity); Test-MountedArcheryFeatContract.ps1;
 #   chunk7\Test-Chunk7RangerSelectionContract.ps1 (Horse/Riding Dog selection); chunk7\Test-Chunk7ReplaySubscriberContract.ps1
@@ -32,7 +35,7 @@ $repoRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $reference=Join-Path $repoRoot 'obj\loader-references\UnityModManager.dll'
 $children=@(
     @('Test-MmrAttackOrdersNativeContract.ps1'),@('Test-MountedAlpha2LifecycleContract.ps1'),@('Test-MountedAlpha2AttackPathHarness.ps1'),@('Test-MountedPresentationContracts.ps1'),
-    @('Test-MountedRangedProvocationNativeContract.ps1'),
+    @('Test-MountedRangedProvocationNativeContract.ps1'),@('Test-ProperFlankingCoverCompatibility.ps1'),
     @('Test-MountedShieldNativeContract.ps1'),@('Test-MountedShieldSelectionRollback.ps1'),@('Test-MountedArcheryFeatContract.ps1'),
     @('chunk7\Test-Chunk7RangerSelectionContract.ps1'),@('chunk7\Test-Chunk7ReplaySubscriberContract.ps1'),
     @('Test-FinalizeF1LocalizationKeys.ps1'),

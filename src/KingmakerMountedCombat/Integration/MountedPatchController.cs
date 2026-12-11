@@ -482,11 +482,13 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UI.Group.GroupCharacterPortraitController), "Initialize", 0x06003EF6, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.MountedBadgePostfix));
                 PatchExact(typeof(UnitActionController), "TickCommandTurnBased", 0x0600911D, new[] { typeof(UnitCommand) }, null, nameof(PatchMethods.TickCommandTurnBasedPostfix), nameof(PatchMethods.PairedEligibilityTranspiler));
                 logger.Info("Installed exact-token Harmony12 active-pair guards, unified-turn adapters, and bounded probes.");
+                StartOptionalIntegrations(logger);
             }
             catch
             {
                 try
                 {
+                    StopOptionalIntegrations(false);
                     harmony.UnpatchAll(HarmonyId);
                 }
                 finally
@@ -522,6 +524,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("Harmony guards cannot be removed while mounted cleanup residue remains.");
             }
+            // The optional integrations go first: a removal Harmony refuses throws here, before anything else is released, so the unload
+            // is not reported done while their patches remain, and a later Dispose tries again.
+            StopOptionalIntegrations(true);
             harmony.UnpatchAll(HarmonyId);
             PatchBridge.Service = null;
             PatchBridge.PlayerAction = null;
@@ -540,6 +545,77 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.RangedProvocation?.Reset();
             PatchBridge.RangedProvocation = null;
             disposed = true;
+        }
+
+        // Optional integrations (owner report 2026-12-11, Wolf Lair; docs/PROPER-FLANKING-COVER-COMPATIBILITY.md): the diagnostic
+        // build's reaction trace and the Proper Flanking 2 cover compatibility. Each has its own Harmony owner and is started only
+        // after every core patch is in place; a failure is logged and leaves the core patches, and the game, as they are.
+        internal const string ReactionTraceHarmonyId = MountedReactionTrace.ProductHarmonyId;
+        internal const string CoverCompatibilityHarmonyId = ProperFlankingCoverCompatibility.ProductHarmonyId;
+        private ProperFlankingCoverCompatibility coverCompatibility;
+
+        internal ProperFlankingCoverCompatibility CoverCompatibility => coverCompatibility;
+
+        private void StartOptionalIntegrations(IModLogger logger)
+        {
+            if (BuildIdentity.RangedProvocationTrace)
+            {
+                MountedReactionTrace trace = null;
+                try
+                {
+                    trace = new MountedReactionTrace(PatchBridge.PairRole, PatchBridge.PartnerOf, message => logger.Info(message),
+                        () => UnityEngine.Time.frameCount, CombatController.IsInTurnBasedCombat, () => MountedRangedProvocationSeam.RollSiteStatus == "bound", ReactionTraceHarmonyId);
+                    trace.Install();
+                    PatchBridge.ReactionTrace = trace;
+                }
+                catch (Exception error)
+                {
+                    // A trace whose removal Harmony refused is kept, so the unload removes it (and refuses until it can).
+                    try { trace?.Dispose(); PatchBridge.ReactionTrace = null; }
+                    catch (Exception) { PatchBridge.ReactionTrace = trace; }
+                    logger.Exception("Mounted reaction trace not installed (gameplay is unchanged)", error);
+                }
+            }
+            try
+            {
+                coverCompatibility = new ProperFlankingCoverCompatibility(PatchBridge.SameActivePair, message => logger.Info(message),
+                    message => logger.Warning(message), PatchBridge.ReactionTrace, CoverCompatibilityHarmonyId);
+                coverCompatibility.Start();
+            }
+            catch (Exception error)
+            {
+                // An instance whose removal Harmony refused is kept, so the unload removes it (and refuses until it can).
+                try { coverCompatibility?.Dispose(); coverCompatibility = null; }
+                catch (Exception) { }
+                logger.Exception("Proper Flanking 2 compatibility not started (Proper Flanking keeps its own cover rules; Mounted Combat is otherwise unaffected)", error);
+            }
+        }
+
+        // Once a frame: binds Proper Flanking 2 when it loaded after this mod.
+        internal void PollOptionalIntegrations()
+        {
+            if (disposed) return;
+            try
+            {
+                coverCompatibility?.Poll();
+            }
+            catch (Exception error)
+            {
+                PatchBridge.Logger?.Exception("Proper Flanking 2 compatibility poll", error);
+            }
+        }
+
+        // Each is let go only once its patches are removed; a failure is thrown when the caller must not go on (Dispose), and the
+        // instance is kept for the next attempt.
+        private void StopOptionalIntegrations(bool throwOnFailure)
+        {
+            Exception failure = null;
+            try { coverCompatibility?.Dispose(); coverCompatibility = null; }
+            catch (Exception error) { failure = error; }
+            try { PatchBridge.ReactionTrace?.Dispose(); PatchBridge.ReactionTrace = null; }
+            catch (Exception error) { failure = failure ?? error; }
+            if (failure != null && throwOnFailure)
+                throw new InvalidOperationException("The optional integrations' Harmony patches could not be removed; nothing else was released.", failure);
         }
 
         // PR #70 R4-F2 (round 5): the admission-aware direct input's scoped dispatch (the same bracket as native PointerController.Tick).
@@ -680,6 +756,29 @@ namespace KingmakerMountedCombat.Integration
             internal static HorseCompanionBlueprintService HorseCompanion;
             internal static MountedPairPresentation Presentation;
             internal static MountedRangedProvocationBridge RangedProvocation;
+            // The diagnostic build's reaction trace (null in a release).
+            internal static MountedReactionTrace ReactionTrace;
+            // Proper Flanking 2 compatibility: whether two distinct units are the rider and the mount of one current mounted pair (the
+            // relationship that owns the first, mounted, holds both as its exact active pair units).
+            internal static bool SameActivePair(UnitEntityData first, UnitEntityData second)
+            {
+                if (first == null || second == null || ReferenceEquals(first, second)) return false;
+                var owner = Owner(first);
+                return owner != null && owner.State == RelationshipState.Mounted && owner.IsExactActivePairUnit(first) && owner.IsExactActivePairUnit(second);
+            }
+            // The trace's reading of a unit: "rider" or "mount" of a current mounted pair, otherwise null; and the other member.
+            internal static string PairRole(UnitEntityData unit)
+            {
+                var pair = ProvocationPairOf(unit);
+                if (!pair.Mounted || unit == null) return null;
+                return ReferenceEquals(pair.Rider, unit) ? "rider" : ReferenceEquals(pair.Mount, unit) ? "mount" : null;
+            }
+            internal static UnitEntityData PartnerOf(UnitEntityData unit)
+            {
+                var pair = ProvocationPairOf(unit);
+                if (!pair.Mounted || unit == null) return null;
+                return ReferenceEquals(pair.Rider, unit) ? pair.Mount : ReferenceEquals(pair.Mount, unit) ? pair.Rider : null;
+            }
             // The pair facts of the relationship that owns this actor (none: default, which never applies).
             internal static MountedProvocationPair ProvocationPairOf(UnitEntityData unit)
             {
@@ -2417,6 +2516,7 @@ namespace KingmakerMountedCombat.Integration
                     return true;
                 }
 
+                PatchBridge.ReactionTrace?.RequestRefusedByMountedCombat(__instance, target);
                 __result = false;
                 return false;
             }
@@ -2428,6 +2528,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 controller.ProvokeAttackOfOpportunity(unit);
                 PatchBridge.RangedProvocation?.ObserveNativeRangedRollProvocation(controller, unit, rule);
+                PatchBridge.ReactionTrace?.RollQueued(unit, rule);
             }
 
             // The transpiled tick calls this where it read the queued unit's EngagedBy: native's own read first, then the units the mount's
@@ -2436,7 +2537,14 @@ namespace KingmakerMountedCombat.Integration
             {
                 var native = state.EngagedBy;
                 var bridge = PatchBridge.RangedProvocation;
-                return bridge == null ? native : bridge.Candidates(controller, state.Unit, native) ?? native;
+                var trace = PatchBridge.ReactionTrace;
+                if (trace == null) return bridge == null ? native : bridge.Candidates(controller, state.Unit, native) ?? native;
+                // Diagnostic build: the same decision, then a line about it (the trace reads native's collection; it never walks
+                // what is handed to native's loop).
+                var before = bridge?.ContributedCandidateCount ?? 0;
+                var asked = bridge == null ? native : bridge.Candidates(controller, state.Unit, native) ?? native;
+                trace.WalkStarting(state.Unit, native, (bridge?.ContributedCandidateCount ?? 0) - before);
+                return asked;
             }
 
             // The transpiled tick calls this where it cleared its provocation queue: native's own clear first, then the end of the

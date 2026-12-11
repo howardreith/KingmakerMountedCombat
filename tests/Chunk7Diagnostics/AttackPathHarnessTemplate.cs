@@ -1107,6 +1107,21 @@ namespace KingmakerMountedCombat.Integration
 
     internal sealed class HarnessCarrierHost { public bool TryTickCarriedApproach(UnitCommand command, bool shell) => false; }
 
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+    // The production MountedReactionTrace members the spliced provocation helpers call (observation only).
+    internal sealed class HarnessReactionTrace
+    {
+        internal int Rolls, Walks, WalkUnits;
+        internal void RollQueued(UnitEntityData unit, Kingmaker.RuleSystem.Rules.RuleAttackRoll rule) { Rolls++; }
+        internal void WalkStarting(UnitEntityData unit, IEnumerable<UnitEntityData> native, long added)
+        {
+            Walks++;
+            try { foreach (var each in native) if (each != null) WalkUnits++; }
+            catch (Exception) { }
+        }
+    }
+#endif
+
     internal static class PatchBridge
     {
         public static KingmakerMountedCombat.Logging.IModLogger Logger = new HarnessLogger();
@@ -1120,6 +1135,10 @@ namespace KingmakerMountedCombat.Integration
 #if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
         // Mounted ranged provocation: the production bridge the spliced helpers below reach (null: the mod's services are not installed).
         internal static MountedRangedProvocationBridge RangedProvocation;
+        // Proper Flanking 2 compatibility (2026-12-11): the diagnostic build's reaction trace, as the spliced helpers reach it. Present (as
+        // in the diagnostic candidate, BuildIdentity.RangedProvocationTrace true), so every case runs the helpers' trace branch; the facade
+        // reads native's collection once more exactly as the production MountedReactionTrace.WalkStarting does, and records nothing else.
+        internal static HarnessReactionTrace ReactionTrace = new HarnessReactionTrace();
 #endif
         /* PATCH_BRIDGE_WORLD */
         /* PATCH_BRIDGE_OWNER_COMMANDS */
