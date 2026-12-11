@@ -5265,6 +5265,81 @@ namespace Harness
                 "mounted ranged provocation, an enemy native refused to take against the rider steps to the body's edge and back under the veto, then the veto ends: mounted {" + excursion[1] +
                 "} and {" + excursion[2] + "}; unmounted control {" + excursion[0] + "} (a refusal lasts until native takes the unit again)");
 
+            // Round 20, Z1: a refusal seen while the unit holds the shooter. An enemy that holds the shooter (mounted, from the
+            // body's edge) is then kept from engaging by another mod and presses in: native refuses it against the rider and the
+            // hold is kept. The rider alone is hidden from it for one refresh, which ends the hold, and seen again with the enemy
+            // back at the edge: it is not asked there, nor when it presses in again, as on foot, where native does not take it
+            // back under the veto. Then the veto ends and native takes it: it is asked.
+            var witnessedWhileHeld = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody;
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.5f), Beside(body, 5.6f, 0f))
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 5.6f, 0f));
+                var w = t.World;
+                ThreatFrames(t, 3);
+                Kingmaker.Controllers.Combat.UnitCombatState.EngageVeto = (state, target) => ReferenceEquals(state.Unit, w.Target);
+                if (mounted) w.Target.Position = Beside(body, 0.05f);
+                ThreatFrames(t, 3);
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                    ReferenceEquals(initiator, w.Target) && ReferenceEquals(target, w.Rider) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
+                ThreatFrame(t);
+                Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = null;
+                if (mounted) w.Target.Position = Beside(body, 0.5f);
+                ThreatFrames(t, 3);
+                var keptAgainstTheHorse = mounted && w.Target.CombatState.IsEngage(w.Horse);
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                var backAtTheEdge = RequestOrder();
+                if (mounted) w.Target.Position = Beside(body, 0.05f);
+                ThreatFrames(t, 3);
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                var pressedAgain = RequestOrder();
+                Kingmaker.Controllers.Combat.UnitCombatState.EngageVeto = null;
+                ThreatFrames(t, 3);
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                witnessedWhileHeld.Add((mounted ? "native kept it against the Horse " + keptAgainstTheHorse + ", " : "") + "requests after the hold ended [" + backAtTheEdge +
+                    "], pressed again [" + pressedAgain + "], after the veto ended [" + RequestOrder() + "]");
+            }
+            Check(witnessedWhileHeld[0] == "requests after the hold ended [], pressed again [], after the veto ended [hostile-1>rider]" &&
+                witnessedWhileHeld[1] == "native kept it against the Horse True, " + witnessedWhileHeld[0] && witnessedWhileHeld[2] == witnessedWhileHeld[1],
+                "mounted ranged provocation, an enemy that holds the shooter is kept from engaging by another mod, is refused while it holds, and its hold then ends for one refresh: mounted {" +
+                witnessedWhileHeld[1] + "} and {" + witnessedWhileHeld[2] + "}; unmounted control {" + witnessedWhileHeld[0] + "} (a refusal seen while a hold lasts stops the next hold)");
+
+            // Round 20, Z2: a refusal is about an earlier registration against the mount, and there is none here. An enemy another
+            // mod keeps from engaging presses in from the start: native registers it against nobody. The veto ends and, mounted, it
+            // stands at the body's edge, where native registers it against the Horse anew: it is asked, as on foot. The same when
+            // another mod's earlier prefix makes that registration before this mod reads anything in that refresh.
+            var recovered = new List<string>();
+            foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative", "rider-first initiative, registered by another prefix",
+                "mount-first initiative, registered by another prefix" })
+            {
+                var mounted = arrangement != "unmounted control";
+                var body = mounted ? HorseBody : ArcherBody;
+                Kingmaker.Controllers.Combat.UnitCombatState.EngageVeto = (state, target) => state.Unit.UniqueId == "hostile-1";
+                var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.05f), Beside(body, 5.6f, 0f))
+                    : UnmountedThreat(true, true, 1, Beside(body, 0.05f), Beside(body, 5.6f, 0f));
+                var w = t.World;
+                Kingmaker.Controllers.Combat.UnitCombatState.EngageVeto = (state, target) => ReferenceEquals(state.Unit, w.Target);
+                ThreatFrames(t, 3);
+                var registeredUnderTheVeto = w.Target.CombatState.IsEngage(w.Rider) || mounted && w.Target.CombatState.IsEngage(w.Horse);
+                Kingmaker.Controllers.Combat.UnitCombatState.EngageVeto = null;
+                if (mounted) w.Target.Position = Beside(body, 0.5f);
+                if (arrangement.EndsWith("another prefix")) w.Target.CombatState.Engage(w.Horse);
+                ThreatFrames(t, 3);
+                WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                ThreatFrames(t, 3);
+                recovered.Add("registered under the veto " + registeredUnderTheVeto + ", requests after the veto ended [" + RequestOrder() + "]");
+            }
+            Check(recovered[0] == "registered under the veto False, requests after the veto ended [hostile-1>rider]" && recovered[1] == recovered[0] && recovered[2] == recovered[0] &&
+                recovered[3] == recovered[0] && recovered[4] == recovered[0],
+                "mounted ranged provocation, an enemy another mod kept from engaging from the start, the veto ends and it stands at the body's edge: mounted {" + recovered[1] + "} and {" +
+                recovered[2] + "}; with the Horse registered by another mod's earlier prefix {" + recovered[3] + "} and {" + recovered[4] + "}; unmounted control {" + recovered[0] +
+                "} (a refusal with no earlier registration against the mount holds nothing back)");
+
             // X2: the mount alone leaves combat (native ends every engagement of it) while an enemy that has forgotten the rider
             // held him at the body's edge. Native registers the enemy against the Horse again on its next refresh; it does not hold
             // the rider again, because it would have to be admitted afresh and does not list him as an enemy. A unit native

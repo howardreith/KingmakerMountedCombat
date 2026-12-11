@@ -99,5 +99,14 @@ namespace KingmakerMountedCombat.Domain
         {
             return admissionDue && !nativeRegistersRiderAfterRefresh;
         }
+
+        // A refusal is about one thing: a registration of the unit against the mount that native keeps from before, and that
+        // therefore does not show that native would take the unit against the rider now. It stands while native keeps that
+        // registration and does not register the unit against the rider. Once native has ended the registration against the
+        // mount, a later one is new, made by native's own Engage, and counts again.
+        public static bool RefusalStands(bool nativeRegistersRiderAfterRefresh, bool nativeRegistersMountAfterRefresh)
+        {
+            return !nativeRegistersRiderAfterRefresh && nativeRegistersMountAfterRefresh;
+        }
     }
 }

@@ -91,6 +91,12 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!MountedRangedProvocationPolicy.RiderAdmissionRefused(true, true), "A unit native took against the rider was seen as refused.");
             TestRunner.True(!MountedRangedProvocationPolicy.RiderAdmissionRefused(false, false),
                 "A unit at the body's edge, for which no native admission of the rider is due, was seen as refused.");
+            TestRunner.True(MountedRangedProvocationPolicy.RefusalStands(false, true),
+                "A refusal did not stand while native kept the unit against the mount and not against the rider.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RefusalStands(true, true), "A refusal stood for a unit native took against the rider.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RefusalStands(false, false),
+                "A refusal stood after native had ended the unit's registration against the mount.");
+            TestRunner.True(!MountedRangedProvocationPolicy.RefusalStands(true, false), "A refusal stood for a unit native holds against the rider alone.");
         }
     }
 }

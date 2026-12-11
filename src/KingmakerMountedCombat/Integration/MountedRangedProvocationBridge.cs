@@ -256,14 +256,12 @@ namespace KingmakerMountedCombat.Integration
                     // (a registration from before the holders were first read, which the game's collection may have left out).
                     var held = entry.Body != null && entry.Body.Holds(unit) || unit.CombatState.IsEngage(rider);
                     refresh.Held[index] = held;
-                    var onMount = unit.CombatState.IsEngage(mount);
-                    refresh.OnMount[index] = onMount;
-                    if ((remembers || held) && (onMount || unit.IsEngage(mount)))
+                    if ((remembers || held) && (unit.CombatState.IsEngage(mount) || unit.IsEngage(mount)))
                     {
                         refresh.AtBody[index] = SeatedNow(entry) && RiderTermsHold(unit, rider);
                         // Whether native's own admission of the rider is due in this refresh: a remembered conscious enemy the
-                        // unit engages at the rider's own position, by the game's own test.
-                        refresh.ExpectRider[index] = refresh.AtBody[index] && remembers && unit.IsEngage(rider);
+                        // unit engages at the rider's own position, by the game's own test and by nothing of this mod's.
+                        refresh.ExpectRider[index] = remembers && unit.IsEngage(rider);
                     }
                     refresh.Remembers[index] = remembers;
                     refresh.Read[index] = true;
@@ -314,8 +312,7 @@ namespace KingmakerMountedCombat.Integration
                     try
                     {
                         Refreshed(state, entry, unit, known && refresh.Read[index] && !refresh.Invalid[index], known && refresh.AtBody[index],
-                            known && refresh.Remembers[index], known && refresh.ExpectRider[index], known && refresh.Held[index],
-                            known && refresh.OnMount[index]);
+                            known && refresh.Remembers[index], known && refresh.ExpectRider[index], known && refresh.Held[index]);
                     }
                     catch (Exception error)
                     {
@@ -338,7 +335,7 @@ namespace KingmakerMountedCombat.Integration
 
         // One unit's hold on one rider, after native refreshed the unit.
         private void Refreshed(State state, RiderOfTick entry, UnitEntityData unit, bool read, bool riderTermsHeld, bool remembered, bool riderAdmissionDue,
-            bool heldBefore, bool onMountBefore)
+            bool heldBefore)
         {
             var nativeHolds = false;
             var registersMount = false;
@@ -353,12 +350,16 @@ namespace KingmakerMountedCombat.Integration
                 Report("one unit's hold on one rider could not be read", error);
             }
             var held = read && heldBefore || entry.Body != null && entry.Body.Holds(unit);
-            // A refused admission stops a unit from coming to hold the rider, and stays refused wherever the unit then stands,
-            // until native itself shows that it takes the unit again: it registers it against the rider, or it newly registers it
-            // against the mount (a registration it did not have before this refresh). A unit that already holds the rider is
-            // kept as native keeps a holder: for as long as it engages, whatever is refused to it now.
-            if (read && (nativeHolds || registersMount && !onMountBefore) && entry.Body != null) entry.Body.Permit(unit);
-            if (read && !held && MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds))
+            // A refusal: native's admission of the rider was due before the refresh and is due after it, by the game's own test
+            // both times, and native does not register the unit against the rider, while it keeps a registration of the unit
+            // against the mount. That registration then is from before whatever refuses the unit, and does not show that native
+            // would take the unit against the rider. It is noted for a unit that holds the rider too: the hold is kept as native
+            // keeps a holder (for as long as it engages, whatever is refused to it now), and once the hold has ended the refusal
+            // stops a new one. The refusal ends when native registers the unit against the rider, or no longer registers it
+            // against the mount (only this refresh and native's Clear end such a registration; a later one is new).
+            if (read && entry.Body != null && !MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount)) entry.Body.Permit(unit);
+            if (read && MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds) &&
+                MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount) && AdmissionStillDue(unit, entry.Rider))
             {
                 if (entry.Body == null)
                 {
@@ -394,6 +395,13 @@ namespace KingmakerMountedCombat.Integration
         private static bool RiderTermsHold(UnitEntityData unit, UnitEntityData rider)
         {
             return unit.HasLOS(rider) && UnitPartConcealment.Calculate(unit, rider) != Concealment.Total;
+        }
+
+        // Whether native's admission of the rider is still due after the refresh (something that ran between this mod's reading and
+        // native's refresh may have changed what native saw; a refusal is noted only when both readings agree).
+        private static bool AdmissionStillDue(UnitEntityData unit, UnitEntityData rider)
+        {
+            return rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider) && unit.IsEngage(rider);
         }
 
         private static bool RemembersAsEnemy(UnitEntityData unit, UnitEntityData target)
@@ -716,7 +724,7 @@ namespace KingmakerMountedCombat.Integration
                 for (var index = 0; index < added.Count; index++)
                 {
                     var candidate = added[index];
-                    if (yielded.Contains(candidate) || !StillAdded(body, record, rider, mount, candidate))
+                    if (yielded.Contains(candidate) || !StillAdded(state, body, record, rider, mount, candidate))
                     {
                         continue;
                     }
@@ -739,11 +747,17 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Whether a unit the body added still is to be asked when its turn comes.
-        private bool StillAdded(Body body, Record record, UnitEntityData rider, UnitEntityData mount, UnitEntityData candidate)
+        private bool StillAdded(State state, Body body, Record record, UnitEntityData rider, UnitEntityData mount, UnitEntityData candidate)
         {
             try
             {
-                return body.HeldAtBody(candidate) && candidate.CombatState != null && candidate.CombatState.IsEngage(mount) && StillThatPair(rider, record, body);
+                Record recorded;
+                Body current;
+                // The shot and the holders are still the ones this walk was started for (a consumer that keeps the enumerator
+                // past native's clearing of the shot gets no added unit).
+                return state.Records.TryGetValue(rider, out recorded) && ReferenceEquals(recorded, record) &&
+                    state.Bodies.TryGetValue(rider, out current) && ReferenceEquals(current, body) &&
+                    body.HeldAtBody(candidate) && candidate.CombatState != null && candidate.CombatState.IsEngage(mount) && StillThatPair(rider, record, body);
             }
             catch (Exception)
             {
@@ -1066,8 +1080,6 @@ namespace KingmakerMountedCombat.Integration
             // Whether native's own admission of the rider by this unit is due in this refresh, and whether the unit already holds
             // the rider (both read before the refresh).
             internal bool[] ExpectRider = new bool[2], Held = new bool[2];
-            // Whether native registered the unit against the mount before the refresh.
-            internal bool[] OnMount = new bool[2];
 
             internal void Start(UnitEntityData unit, int riders)
             {
@@ -1083,7 +1095,6 @@ namespace KingmakerMountedCombat.Integration
                     Invalid = new bool[riders];
                     ExpectRider = new bool[riders];
                     Held = new bool[riders];
-                    OnMount = new bool[riders];
                 }
                 for (var index = 0; index < riders; index++)
                 {
@@ -1094,7 +1105,6 @@ namespace KingmakerMountedCombat.Integration
                     Invalid[index] = false;
                     ExpectRider[index] = false;
                     Held[index] = false;
-                    OnMount[index] = false;
                 }
             }
         }
@@ -1108,7 +1118,8 @@ namespace KingmakerMountedCombat.Integration
             private readonly long generation;
             private readonly HashSet<UnitEntityData> holders = new HashSet<UnitEntityData>();
             private readonly HashSet<UnitEntityData> atBody = new HashSet<UnitEntityData>();
-            // The units native refused to take against the rider, until native shows that it takes them again.
+            // The units native refused to take against the rider while it kept an earlier registration of them against the mount,
+            // for as long as native keeps that registration and does not take them against the rider.
             private readonly HashSet<UnitEntityData> refused = new HashSet<UnitEntityData>();
 
             internal Body(MountedProvocationPair pair, IEnumerable<UnitEntityData> nativeHolders)
@@ -1171,6 +1182,7 @@ namespace KingmakerMountedCombat.Integration
             internal void MountCleared(UnitEntityData rider)
             {
                 atBody.Clear();
+                refused.Clear();
                 holders.RemoveWhere(holder => holder.CombatState == null || !holder.CombatState.IsEngage(rider));
             }
 

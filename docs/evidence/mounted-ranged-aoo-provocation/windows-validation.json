@@ -967,6 +967,81 @@
       "components": "1610/0",
       "rangedProvocationNativeContract": "90/0",
       "note": "console output only; the Fast gate on the commit repeats both"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "81321e63147bc631e4e51386c39e222d01bc6a41",
+      "budget": "mounted-ranged-aoo-owner-review-20261210",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 3.66,
+      "attackPathHarness": "1302/0",
+      "rangedProvocationNativeContract": "90/0",
+      "log": "fast-attack-orders-81321e63.log",
+      "logSha256": "ef6758abb81148c7209b73fe66d594682cb2fcd3f88a21e9e89e1d15337a0401"
+    },
+    {
+      "name": "round 20, reproduction: attack-path harness with the two new cases against the previous commit's product source",
+      "source": "81321e63147bc631e4e51386c39e222d01bc6a41 product source (the round-20 review snapshot), working-tree test template",
+      "passes": 1302,
+      "failures": 2,
+      "note": "Z1, Z2",
+      "seconds": 141,
+      "log": "round20-reproduction-before-fix-81321e63.log",
+      "logSha256": "4dbac96c61404ca9eec2f5951558115c999b15c389097d83906dec64990c6954"
+    },
+    {
+      "name": "after the round 20 corrections: attack-path harness, bound",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1304,
+      "failures": 0,
+      "newBehaviorChecks": 142,
+      "bridgeContractChecks": 32,
+      "linesPrintedPass": 1319,
+      "seconds": 140,
+      "log": "r21-harness-bound.log",
+      "logSha256": "ce563fbfb1819289902f09890e053d815ca96b1929e16410cf89cefcf0f7712c"
+    },
+    {
+      "name": "after the round 20 corrections: attack-path harness, every native call site and observer unbound (mutation)",
+      "source": "working tree of the commit that adds this entry",
+      "passes": 1199,
+      "failures": 73,
+      "newBehaviorChecksPassed": 69,
+      "newBehaviorChecksFailed": 73,
+      "seconds": 139,
+      "log": "r21-mutation-unbound-worktree.log",
+      "logSha256": "bfae39cd0595f74dcc648cc8d0270d164a727a4754c0ffa35f87de4034aeb820"
+    },
+    {
+      "name": "after the round 20 corrections: attack-path harness, every native call site and observer unbound (baseline)",
+      "source": "c70737461e71012ecf95af312eab23fdd54b0964 (detached worktree), with the template and script of the commit that adds this entry",
+      "passes": 1199,
+      "failures": 73,
+      "existingChecks": "1130/0",
+      "note": "the same 73 failing lines as the mutation run; no check outside the new behavior cases fails",
+      "seconds": 139,
+      "log": "r21-baseline-main-c7073746.log",
+      "logSha256": "6d41b7b767a1e51091992308040f9317a7ddc567fd0066e0efff6683630a8448"
+    },
+    {
+      "name": "after the round 20 corrections: component tests and Test-MountedRangedProvocationNativeContract.ps1 (run directly)",
+      "source": "working tree of the commit that adds this entry",
+      "components": "1610/0",
+      "rangedProvocationNativeContract": "90/0",
+      "note": "console output only; the Fast gate on the commit repeats both"
+    },
+    {
+      "name": "installed Call of the Wild: where its DoesNotEngage component and UnitPartDoesNotEngage are used (read-only scan of every method body)",
+      "source": "Mods\\CallOfTheWild\\CallOfTheWild.dll, SHA-256 4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915",
+      "methodBodiesRead": 11649,
+      "unreadable": 0,
+      "uses": [
+        "AooMechanics.DoesNotEngage.OnTurnOn and OnTurnOff (the part)",
+        "AooMechanics.Patch_UnitCombatState__Engage.Prefix (reads the part)",
+        "NewSpells.createArcaneEye (creates the component)",
+        "SpiritualWeapons.init (creates the component)"
+      ],
+      "script": "Probe-CotwDoesNotEngage.ps1 (lab folder, not in the repository)"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."
