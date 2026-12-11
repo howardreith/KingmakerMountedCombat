@@ -73,12 +73,21 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   Codex round 23 (`691aad5d`): ACCEPT, "the owner playtest can proceed"; five findings, none blocking. One fixed in
   production (nothing of a refresh is written when native cleared a unit while it was being read), one in the tests, the
   others recorded; that production change is reviewed in the next round.
+  Codex round 24 (`5f5bca8b`): ACCEPT, "the owner playtest can proceed with the listed mods"; seven findings, none blocking
+  and none arising from the installed mods: five recorded and not corrected (callbacks of another mod inside this mod's own
+  readings; the handoff gives the reason), two corrected in the handoff.
+- **Candidate (2026-12-10).** `5f5bca8b`: `TIER CANDIDATE PASS=8 FAIL=0` (6.63 min). Diagnostic package
+  `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-2-diagnostic.zip` `0b7d8637...`, DLL `7d654c5a...`
+  (the DLL the Candidate tier tested), MVID `f641639c...`. It writes the trace line; the packaging refuses a release-named
+  package while that is on. Version unchanged; nothing installed.
 - **First candidate (superseded by that correction; kept).** `e532a8e6` (code as `750e76c5`): `TIER CANDIDATE PASS=8 FAIL=0`. Diagnostic package
   `artifacts/KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` `7d19d968...`, DLL `c8aa1893...`, MVID
   `bf353306...`. Version unchanged; nothing installed.
 - **Native: NOT RUN.** No KMC combat fixture on this machine; the startup smoke was qualified with `-WhatIf` only and not
   started (another lab was publishing; the installed game is the owner's). Owner playtest steps are in the handoff.
-- **Next:** the independent review of the correction, then a new frozen candidate, then the owner's playtest and decision.
+- **Next:** the owner's playtest of the candidate above (steps in the handoff) and decision. Before a release: set
+  `BuildIdentity.RangedProvocationTrace` to `false`; the five recorded hardening items of round 24 are the first candidates
+  if a hardening pass is wanted.
   Draft PR #84; not merged, released, tagged or installed.
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 

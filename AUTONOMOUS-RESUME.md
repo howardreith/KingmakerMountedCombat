@@ -12,9 +12,10 @@ run on the installed game, get the lane from the other lab sessions by message. 
 State on 2026-12-10: review accepted (Codex rounds 13 and 14), Candidate tier passed on `e532a8e6`, diagnostic package built
 (identities in the handoff, "Owner playtest"), startup smoke not started. Then an owner-side review of `03f63bf7` asked for
 changes (F1 to F4: the handoff's "Owner-side review" section): corrected on this branch under budget
-`mounted-ranged-aoo-owner-review-20261210`; that first package is superseded and kept. Continue from the handoff's last review
-entry: independent review of the correction, then one Candidate run and a new package (qualifier `ranged-aoo-provocation-2`),
-then the owner's playtest and decision; do not merge, release, tag, bump the version or install. A peer session relayed that the installed game holds the owner's current
+`mounted-ranged-aoo-owner-review-20261210`; that first package is superseded and kept. The correction was reviewed in Codex
+rounds 15 to 24; rounds 23 and 24 accepted. Candidate tier passed on `5f5bca8b` and the package `ranged-aoo-provocation-2` is
+built from it (identities in the handoff, "Owner playtest"). Continue from the owner's playtest and decision; do not merge,
+release, tag, bump the version or install. A peer session relayed that the installed game holds the owner's current
 playthrough: ask the owner before any live run on it, the startup smoke included.
 # Release 0.2.18 (2026-12-09, owner authorization)
 

@@ -144,7 +144,9 @@ condition advancing the same enumerator and returning to the body, the exit, and
 label or exception boundary inside. Anything else (another mod's transpiler ran first) leaves the method exactly as found, the mod
 logs one warning (`Mounted ranged provocation is not bound; …`) when it installs its patches, and everything else loads. (Were
 another mod to rebuild one of the two methods later in a session into something that no longer contains the installed
-instructions, the helpers would stop and no second warning would be written; a rebuild that still contains them binds again.) The helpers and observers do nothing
+instructions, the helpers would stop and no second warning would be written; a rebuild that still contains them binds again.
+Binding is decided on the instructions Harmony presents to this mod's transpiler: a transpiler of another mod that runs after
+it and changes the loop it matched is not seen, and the helpers go on.) The helpers and observers do nothing
 unless both methods are bound, so no half of the seam acts alone; unbound, the game behaves as 0.2.18. The exact method tokens are
 still required, as for every other patch.
 
@@ -220,11 +222,13 @@ lab object with in-code defaults), so the switch is the build's own.
 - **Request order.** The units native itself holds against the rider are asked first, in native's own order, by native's own
   walk (for them the reference is the archer on foot at the rider's position, exactly). The units at the body's edge are asked
   after them, in the order native walks the mount's own holders. So when pressed enemies and enemies at the edge threaten
-  together, the pressed ones are asked first, where an archer on foot would have been asked in the order all of them came to
-  hold him. Rounds 5 to 17 tried to reconstruct that interleaved order from what the mod witnesses, and each round found another
+  together, the pressed ones are asked first, where an archer on foot would have been asked in the order of native's one
+  collection for him (the order they came to hold him, except that a unit can take a place another one freed). Rounds 5 to 17 tried to reconstruct that interleaved order from what the mod witnesses, and each round found another
   history in which the reconstruction was wrong, twice with ordinary pressed enemies reordered among themselves. It was given
   up for a rule that cannot reorder native's own units and cannot disturb native's walk. Who is asked, how often, and at whom is
-  not affected; which of two enemies' reactions is requested first, when one is pressed and one at the edge, can be.
+  not affected while the holders stay as they are through the walk; which of two enemies' reactions is requested first, when
+  one is pressed and one at the edge, can be. (A handler of another mod that, inside a pressed enemy's request, ends an edge
+  enemy's hold, by clearing the Horse, leaves that enemy unasked where, asked first, it would have answered.)
 - **Re-entrancy.** A native tick or refresh started by another mod's handler inside native's own tick is followed (a refresh has
   its own reading, and an older reading of the same unit decides nothing once a later one has returned; a tick inside a tick is
   part of it), and a walk in excess of eight nested walks has no log line. A recursive refresh of one unit whose exception a
@@ -311,7 +315,17 @@ lab object with in-code defaults), so the switch is the build's own.
 - **Native ends a unit's engagements while this mod is reading.** The readings after the refresh ask the game (sight,
   concealment, memory, the engagement test). If a callback of another mod inside one of them takes a unit out of combat,
   nothing of that refresh is written for that unit and rider, and what the unit held of the rider ends; it comes to hold him
-  again by a refresh of its own.
+  again by a refresh of its own. Round 24 named five further sequences of this kind, each needing a callback of another mod
+  inside one of this mod's own readings; they are recorded and not corrected (the reasons are in the round's record):
+  1. With two mounted riders, a callback during the reading for the first that clears the second: the reading for the second
+     starts after the count and keeps what the unit held of it before the clear.
+  2. A rider that had no holders yet gets them from the game's getter when a unit first holds it or is first refused; a
+     callback inside that getter that clears the rider is not seen, and the hold is written.
+  3. A clear of a bystander during the reading discards what was read, a refusal included: a refused unit can then be added
+     once from the body's edge.
+  4. A callback that clears the rider and then completes a refresh of the same unit that rightly begins a new hold: the outer
+     refresh ends that hold again, for that tick.
+  5. A reading that throws after native dropped a refused unit's registration against the mount leaves the refusal standing.
 - **A reach rule that is not only an outer limit.** Whether native's admission of the rider is due is read from the game's own
   engagement test for the rider. If another mod makes that test fail for a reason other than the rider being out of the outer
   reach (a weapon with a minimum distance, say, with a saddle inside it and the Horse's centre outside), no admission is due,
@@ -506,6 +520,10 @@ compile references.
 | `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `691aad5d` (round 23's candidate, accepted) | `TIER FAST PASS=4 FAIL=0` in 3.31 min: 15 of 15 focused children (attack-path harness 1,308/0; mounted ranged provocation native contract 93/0) |
 | Round 23, reproduction: the harness with the new case against the previous commit's product source | `691aad5d` product source (the round-23 review snapshot), working-tree template | 1,308 passed, 1 failed |
 | After the round 23 corrections: components, native contract, harness bound, unbound and main baseline | working tree of the commit that records this row | components 1,610/0; native contract 93/0; harness bound 1,309/0; unbound 1,201/76 on the branch and on main `c7073746` (the same lines) |
+| `Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1` | `5f5bca8b` (round 24's candidate, accepted) | `TIER FAST PASS=4 FAIL=0` in 3.12 min: 15 of 15 focused children (attack-path harness 1,309/0; mounted ranged provocation native contract 93/0) |
+| `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1` (the one Candidate run of the correction, after review acceptance) | `5f5bca8b` (the commit the package is built from) | `TIER CANDIDATE PASS=8 FAIL=0` in 6.63 min: build; components; Validate-Source; the 15 focused children (attack-path harness 1,309/0; native contract 93/0); `Test-Harness.ps1` (202 s); `Test-PairedActivationContracts.ps1`; `Test-RuntimeArtifactManifestContract.ps1`; the Kingmaker assembly target. Budget `mounted-ranged-aoo-owner-review-20261210`, 44.95 of 90 min spent after it |
+| `scripts/Package.ps1 -ArtifactQualifier ranged-aoo-provocation-2` (Windows PowerShell 5.1, local alias branch `codex/mounted-combat-ranged-aoo-native` fast-forwarded to the same commit) | `5f5bca8b` | `PASS diagnostic package` in 0.67 min; identities under "Owner playtest". The DLL is byte-identical to the one the Candidate tier tested (same SHA-256). The first package and its manifest are unchanged (same SHA-256 before and after) |
+| Startup smoke of the new package | not run | Neither the `-WhatIf` dry run nor the live smoke was run for this package: the installed game holds the owner's playthrough, and a live run needs the owner's word first |
 
 The commits from `750e76c5` to `03f63bf7` change this handoff and the records only; the owner-review correction after them
 changes production code again, under the budget `mounted-ranged-aoo-owner-review-20261210` (a new assignment: the first budget
@@ -1011,6 +1029,23 @@ as blocking).
 
 The production change of this round (C2, and the one registration method) is reviewed in the next round.
 
+### Round 24 (`5f5bca8b`, codex-cli 0.174.0, gpt-6.2-astra, max effort, 12.16 min): ACCEPT
+
+"The owner playtest can proceed with the listed mods. The new guard fixes the reproduced C2 case." C2 and C4 resolved, C1 and
+C3 recorded, C5 resolved, the owner's F1 to F4 corrected. For the installed single walk: native holders in their original
+positions, eligible additions after them in the Horse getter's order; no enumeration failure from the bridge, duplicate request
+or skipped native holder; no further ordinary loss at the edge, lifetime leak or material increase in per-tick work. Seven
+findings, none blocking: "none follows from the supplied installed contracts".
+
+| Finding | Disposition |
+| --- | --- |
+| D1 to D5 (should-fix hardening). Five sequences in which a callback of another mod, inside one of this mod's own readings, clears a unit or throws, and a hold or a refusal is then lost or restored wrongly. D3 and D5 also need a veto that begins or ends during a fight | **Recorded, not corrected** ("Native ends a unit's engagements while this mod is reading", items 1 to 5). The reason: rounds 19 to 23 each corrected sequences of this kind and each correction was followed by further ones of the same kind, several of them regressions from the correction before (D3 and D5 are, from round 23's); none can arise from the installed mods as read; and the last two reviews each accepted the commit they were given, this one included. They are the first candidates for a hardening pass if the owner wants one before a release |
+| D6 (note). A later transpiler of another mod that changes the matched loop is not seen | **Fixed** in the binding paragraph |
+| D7 (note). The on-foot order is native's collection order, in which a freed place can be reused; "who is asked" holds while the holders stay as they are through the walk | **Fixed** in "Request order" |
+
+The commit that records this round changes this handoff and the records only. `5f5bca8b` is the candidate: the Candidate tier
+passed on it and the package under "Owner playtest" is built from it.
+
 ## Native gameplay evidence: BLOCKED (no fixture on this machine)
 
 Every combat scenario of the guarded launcher needs the qualified disposable Working fixture
@@ -1033,22 +1068,28 @@ archer control.
 
 ## Owner playtest
 
-**Superseded.** The package below was built before the owner-side review; its production code has the defects F1 to F3 of
-that review. It is kept with its evidence and should not be playtested. The package of the corrected code is recorded here once
-it is frozen (after the review of the correction). Like this one it will write the trace line (the playtest needs it).
-
-**First candidate package** (diagnostic, not a release; the version stays 0.2.18), built from commit `e532a8e6` after the Candidate
-tier passed on it:
+**Candidate package** (diagnostic, not a release; the version stays 0.2.18), built from commit `5f5bca8b` after the independent
+review accepted that commit (round 24) and the Candidate tier passed on it. It carries the corrections of the owner-side review
+(F1 to F4) and writes the trace line the playtest needs:
 
 | | |
 | --- | --- |
-| Package | `C:\Dev\KingmakerMountedCombatLab\artifacts\KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip` |
-| Package SHA-256 | `7d19d96806c33dbddcbe5617ed7dad4b2103815a4ffc732e842084a0997d9355` |
-| `KingmakerMountedCombat.dll` SHA-256 | `c8aa1893fc9aaf3b535d375bc498e16af759861a7bc337f3ac7b9cd280e96872` |
-| DLL MVID | `bf353306-38cd-4883-9700-6f0659f13fc3` |
+| Package | `C:\Dev\KingmakerMountedCombatLab\artifacts\KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-2-diagnostic.zip` |
+| Package SHA-256 | `0b7d86378661a7ab0967e8a8741337aeb4c8b37ca351800a46d242d6872d00d5` |
+| `KingmakerMountedCombat.dll` SHA-256 | `7d654c5a13b512fbe952c3be80ef4ca2db085c3a35f8ece6aebc191e15b3c9e1` (the DLL the Candidate tier tested, byte for byte) |
+| DLL MVID | `f641639c-631c-4821-b088-09c4673ce817` |
 | Contents | `KingmakerMountedCombat/Info.json`, `KingmakerMountedCombat/KingmakerMountedCombat.dll` |
 
-Nothing was installed. To try it: with the game closed, copy your current `Mods\KingmakerMountedCombat` folder somewhere safe,
+It is a diagnostic build: the packaging refuses to make a release-named package while the trace is on, so a release needs
+`BuildIdentity.RangedProvocationTrace` set to `false` first.
+
+**First package, superseded and kept.** It was built from `e532a8e6`, before the owner-side review; its production code has the
+defects F1 to F3 of that review and it should not be playtested:
+`KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-diagnostic.zip`, SHA-256
+`7d19d96806c33dbddcbe5617ed7dad4b2103815a4ffc732e842084a0997d9355`, DLL
+`c8aa1893fc9aaf3b535d375bc498e16af759861a7bc337f3ac7b9cd280e96872`, MVID `bf353306-38cd-4883-9700-6f0659f13fc3`.
+
+Nothing was installed. To try the candidate package: with the game closed, copy your current `Mods\KingmakerMountedCombat` folder somewhere safe,
 then put the package's `KingmakerMountedCombat.dll` (and `Info.json`, which is unchanged) into that mod folder (the mod has no
 settings file to keep). To go back: with the game closed, put the saved folder back. Use a save you can throw away, or a copy of one: the repair
 writes nothing to a save, but a playtest fight is not one to keep.

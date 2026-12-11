@@ -1228,6 +1228,44 @@
       "components": "1610/0",
       "rangedProvocationNativeContract": "93/0",
       "note": "console output only; the Fast gate on the commit repeats both. The patch-order checks now register the product's observers through production's own MountedPatchController.Registration"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1",
+      "source": "5f5bca8b8dad32f84c9c62f401116b1695ffae4c",
+      "budget": "mounted-ranged-aoo-owner-review-20261210",
+      "verdict": "TIER FAST PASS=4 FAIL=0",
+      "minutes": 3.12,
+      "attackPathHarness": "1309/0",
+      "rangedProvocationNativeContract": "93/0",
+      "log": "fast-attack-orders-5f5bca8b.log",
+      "logSha256": "6b11de56049b6011eed4dcf9620ac3f28e169aeaae7b348970571a2b7b8d4c84"
+    },
+    {
+      "name": "Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1 (the one Candidate run of the correction, after review acceptance)",
+      "source": "5f5bca8b8dad32f84c9c62f401116b1695ffae4c",
+      "budget": "mounted-ranged-aoo-owner-review-20261210",
+      "verdict": "TIER CANDIDATE PASS=8 FAIL=0",
+      "minutes": 6.63,
+      "attackPathHarness": "1309/0",
+      "rangedProvocationNativeContract": "93/0",
+      "productSha256": "7d654c5a13b512fbe952c3be80ef4ca2db085c3a35f8ece6aebc191e15b3c9e1",
+      "productMvid": "f641639c-631c-4821-b088-09c4673ce817",
+      "log": "candidate-5f5bca8b.log",
+      "logSha256": "5bb7eb3c9a222bd9c758898187ec32df31d20a8ddb2b2bc162b3c1fb0c9241a1"
+    },
+    {
+      "name": "scripts/Package.ps1 -ArtifactQualifier ranged-aoo-provocation-2 (Windows PowerShell 5.1, local alias branch codex/mounted-combat-ranged-aoo-native at the same commit)",
+      "source": "5f5bca8b8dad32f84c9c62f401116b1695ffae4c",
+      "verdict": "PASS diagnostic package",
+      "minutes": 0.67,
+      "package": "KingmakerMountedCombat-0.2.18-ranged-aoo-provocation-2-diagnostic.zip",
+      "packageSha256": "0b7d86378661a7ab0967e8a8741337aeb4c8b37ca351800a46d242d6872d00d5",
+      "dllSha256": "7d654c5a13b512fbe952c3be80ef4ca2db085c3a35f8ece6aebc191e15b3c9e1",
+      "dllMvid": "f641639c-631c-4821-b088-09c4673ce817",
+      "manifestSha256": "865ddf0a11333aa7d6c815c5d684dac664c82f75d5494e6e4fa3991928aecca8",
+      "note": "the DLL is byte-identical to the one the Candidate tier tested; the first package (7d19d968...) is unchanged; no startup smoke, dry or live, was run for this package",
+      "log": "package-5f5bca8b.log",
+      "logSha256": "9d284bd1d78c93c19850569e90aba961cf32094315c9c27000296fb861311a57"
     }
   ],
   "limits": "The harness and component tests run production members against a facade of the engine; the native contract script reads the installed IL and applies the rewrites of both methods and the six observers through the installed Harmony12 in a detached process. None of this is gameplay."
