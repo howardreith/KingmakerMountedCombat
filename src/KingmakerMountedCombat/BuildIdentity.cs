@@ -9,6 +9,6 @@ namespace KingmakerMountedCombat
         // cover answers and attacks of opportunity around a mounted pair, at most 400 lines a session). True only in a diagnostic
         // candidate handed to the owner for a playtest; a release sets it false, and scripts/QualificationPackaging.ps1 refuses an
         // unqualified (release-named) package while it is true.
-        internal const bool RangedProvocationTrace = true;
+        internal const bool RangedProvocationTrace = false;
     }
 }
