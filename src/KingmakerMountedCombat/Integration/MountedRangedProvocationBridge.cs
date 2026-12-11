@@ -361,10 +361,11 @@ namespace KingmakerMountedCombat.Integration
             // stops a new one. The refusal ends when native registers the unit against the rider, or no longer registers it
             // against the mount (only this refresh and native's Clear end such a registration; a later one is new).
             if (registrationsRead && entry.Body != null && !MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount)) entry.Body.Permit(unit);
-            // This refresh's own refusal: the admission was due when this mod read it and native did not make it. It stops a new
-            // hold in this refresh whatever it came from; whether it is kept for later refreshes is decided below.
-            var refusedNow = read && MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds);
-            if (refusedNow && MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount) && AdmissionStillDue(unit, entry.Rider))
+            // This refresh's own refusal: the admission was due when this mod read it before the refresh, it still is after it, by
+            // the game's own test both times, and native did not make it. It stops a new hold in this refresh; it is kept for
+            // later refreshes while native keeps the earlier registration against the mount.
+            var refusedNow = read && MountedRangedProvocationPolicy.RiderAdmissionRefused(riderAdmissionDue, nativeHolds) && AdmissionStillDue(unit, entry.Rider);
+            if (refusedNow && MountedRangedProvocationPolicy.RefusalStands(nativeHolds, registersMount))
             {
                 if (entry.Body == null)
                 {
@@ -375,6 +376,10 @@ namespace KingmakerMountedCombat.Integration
             }
             var atBody = read && MountedRangedProvocationPolicy.EngagesAtBody(riderTermsHeld, registersMount) &&
                 (held || !refusedNow && (entry.Body == null || !entry.Body.Refused(unit)));
+            // A new hold at the body needs the rider's terms and the unit's memory of him as they are after the refresh as well as
+            // before it: if something changed them in between, native's refresh saw one of the two states, and a hold is begun
+            // only when both say so. (An existing hold is kept on the reading before the refresh, as it was.)
+            if (atBody && !held && !nativeHolds && remembered && !NewHoldConfirmed(entry, unit)) atBody = false;
             var remembers = read && remembered;
             switch (MountedRangedProvocationPolicy.Refresh(held, nativeHolds, remembers, atBody))
             {
@@ -407,6 +412,13 @@ namespace KingmakerMountedCombat.Integration
         private static bool AdmissionStillDue(UnitEntityData unit, UnitEntityData rider)
         {
             return rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider) && unit.IsEngage(rider);
+        }
+
+        // The rider's own terms and the unit's memory of him, read again after the refresh, for a hold that would begin now.
+        private bool NewHoldConfirmed(RiderOfTick entry, UnitEntityData unit)
+        {
+            var rider = entry.Rider;
+            return rider.Descriptor.State.IsConscious && RemembersAsEnemy(unit, rider) && SeatedNow(entry) && RiderTermsHold(unit, rider);
         }
 
         private static bool RemembersAsEnemy(UnitEntityData unit, UnitEntityData target)

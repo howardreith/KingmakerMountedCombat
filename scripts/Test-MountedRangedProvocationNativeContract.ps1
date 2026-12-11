@@ -527,6 +527,66 @@ foreach ($entry in $observers.GetEnumerator()) {
     $observed = Invoke-RealObserver $entry.Value[0] $entry.Value[1] $entry.Value[2] ('kmc.contract.ranged-provocation.observer.' + $entry.Value[0].Name)
     Check ($null -eq $observed.Error -and $observed.Owners -eq 1 -and $observed.OwnersAfter -eq 0) ('real patch, ' + $entry.Key + ': the installed Harmony12 accepts the observer''s parameters and builds the patched method; UnpatchAll leaves no patch (' + $(if ($observed.Direct) { 'detour into the live original performed' } else { 'detour into the live original skipped for this method only' }) + ')')
 }
+# The order of TickUnit's two observers among other mods' patches. The product gives its prefix the lowest Harmony priority and its
+# postfix the highest, so that its prefix reads after every other mod's prefix (what native's refresh is about to see) and its postfix
+# before every other mod's postfix (what native's refresh left). Here the product's two observers and a default-priority prefix and
+# postfix of another owner are applied to the real TickUnit through the installed Harmony12, in both registration orders, and the order
+# the installed Harmony runs them in is read from its own sorter.
+if (-not ('KmcProvocationOrderProbe' -as [type])) { Add-Type -TypeDefinition 'public static class KmcProvocationOrderProbe { public static void Before() { } public static void After() { } }' }
+$priorityType = $h12.GetType('Harmony12.Priority', $true)
+$prefixPriority = [int]$seam.GetField('EngagementRefreshPrefixPriority', $any).GetRawConstantValue()
+$postfixPriority = [int]$seam.GetField('EngagementRefreshPostfixPriority', $any).GetRawConstantValue()
+Check ($prefixPriority -eq [int]$priorityType.GetField('Last').GetRawConstantValue() -and $postfixPriority -eq [int]$priorityType.GetField('First').GetRawConstantValue() -and
+    $null -ne $hmType.GetField('prioritiy')) 'the seam''s priorities for TickUnit''s observers are the installed Harmony12''s Priority.Last (prefix) and Priority.First (postfix), and its HarmonyMethod carries a priority'
+function Invoke-RealOrder([Reflection.MethodBase]$Target, [bool]$ProductFirst) {
+    $ids = @('kmc.contract.ranged-provocation.order.product', 'kmc.contract.ranged-provocation.order.other', 'kmc.contract.ranged-provocation.order.boundary')
+    $product = $hiType.GetMethod('Create').Invoke($null, @($ids[0])); $other = $hiType.GetMethod('Create').Invoke($null, @($ids[1])); $boundary = $hiType.GetMethod('Create').Invoke($null, @($ids[2]))
+    $pre = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$refreshingPrefix)); $hmType.GetField('prioritiy').SetValue($pre, $prefixPriority)
+    $post = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo]$refreshedPostfix)); $hmType.GetField('prioritiy').SetValue($post, $postfixPriority)
+    $otherPre = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationOrderProbe].GetMethod('Before')))
+    $otherPost = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationOrderProbe].GetMethod('After')))
+    $steps = if ($ProductFirst) { @(, @($product, $pre, $post)) + @(, @($other, $otherPre, $otherPost)) } else { @(, @($other, $otherPre, $otherPost)) + @(, @($product, $pre, $post)) }
+    $result = @{ Error = $null; Prefixes = ''; Postfixes = '' }
+    $bounded = $false
+    try {
+        foreach ($step in $steps) {
+            $failure = $null
+            try { [void]$patchMethod.Invoke($step[0], @($Target, $step[1], $step[2], $null)) } catch { $failure = $_.Exception; while ($failure.InnerException) { $failure = $failure.InnerException } }
+            if ($null -ne $failure -and -not $bounded) {
+                # As above: where this detached process cannot write the jump into the live original, only that jump is skipped.
+                [KmcProvocationDetourBoundary]::Target = $Target; [KmcProvocationDetourBoundary]::Skipped = 0
+                $detour = $harmonyLib.GetType('HarmonyLib.PatchTools', $true).GetMethod('DetourMethod', [Reflection.BindingFlags]'Static,Public,NonPublic')
+                [void]$patchMethod.Invoke($boundary, @($detour, [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcProvocationDetourBoundary].GetMethod('SkipDetour'))), $null, $null))
+                $bounded = $true; $failure = $null
+                try { [void]$patchMethod.Invoke($step[0], @($Target, $step[1], $step[2], $null)) } catch { $failure = $_.Exception; while ($failure.InnerException) { $failure = $failure.InnerException } }
+            }
+            if ($null -ne $failure) { $result.Error = $failure; break }
+        }
+        if ($null -eq $result.Error) {
+            $libInfo = $harmonyLib.GetType('HarmonyLib.Harmony', $true).GetMethod('GetPatchInfo', [Reflection.BindingFlags]'Static,Public').Invoke($null, @($Target))
+            $sorter = @($harmonyLib.GetType('HarmonyLib.PatchFunctions', $true).GetMethods([Reflection.BindingFlags]'Static,Public,NonPublic') | Where-Object { $_.Name -ceq 'GetSortedPatchMethods' })[0]
+            $patchType = $harmonyLib.GetType('HarmonyLib.Patch', $true)
+            foreach ($kind in 'Prefixes', 'Postfixes') {
+                $list = @($libInfo.GetType().GetField($kind).GetValue($libInfo))
+                $array = [Array]::CreateInstance($patchType, $list.Count); for ($index = 0; $index -lt $list.Count; $index++) { $array.SetValue($list[$index], $index) }
+                $arguments = if ($sorter.GetParameters().Count -eq 3) { @($Target, $array, $false) } else { @($Target, $array) }
+                $result[$kind] = (@($sorter.Invoke($null, $arguments)) | ForEach-Object { $_.Name }) -join ','
+            }
+        }
+    }
+    catch { $result.Error = $_.Exception; while ($result.Error.InnerException) { $result.Error = $result.Error.InnerException } }
+    finally {
+        [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($product, @($ids[0]))
+        [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($other, @($ids[1]))
+        [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($boundary, @($ids[2]))
+        [KmcProvocationDetourBoundary]::Target = $null
+    }
+    $result
+}
+foreach ($productFirst in $true, $false) {
+    $order = Invoke-RealOrder $tickUnit $productFirst
+    Check ($null -eq $order.Error -and $order.Prefixes -ceq 'Before,EngagementRefreshingPrefix' -and $order.Postfixes -ceq 'EngagementRefreshedPostfix,After') ('real patch order on TickUnit 0600934D, the product''s observers registered ' + $(if ($productFirst) { 'before' } else { 'after' }) + ' another owner''s default-priority prefix and postfix: the installed Harmony runs the product''s prefix last and its postfix first (prefixes ' + $order.Prefixes + '; postfixes ' + $order.Postfixes + $(if ($null -ne $order.Error) { '; ' + $order.Error.Message } else { '' }) + ')')
+}
 # ---- 5. composition with the installed Call of the Wild (only where it is installed; the product has no dependency on it) ---------------
 # The owner's game runs Call of the Wild. As installed, its assembly patches native engagement: the UnitCombatState.EngagedBy getter (a
 # prefix that skips the original and returns the keys of a new dictionary without the queried unit's allies), UnitEngagementExtension.

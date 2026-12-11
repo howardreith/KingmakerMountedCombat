@@ -5412,6 +5412,57 @@ namespace Harness
                 "mounted ranged provocation, the shooter rolls a second arrow inside the first enemy's request: mounted {" + secondRollInside[1] + "} and {" + secondRollInside[2] +
                 "}; unmounted control {" + secondRollInside[0] + "} (one queue entry: the enemy at the body's edge is still asked, once)");
 
+            // Round 22, B1 and B2: something that runs after this mod's reading and before native's admission (another mod's later
+            // prefix) changes what native then sees, for an enemy at the body's edge that native registers against the Horse alone
+            // (the rider was hidden from it) and that sees the rider again in that refresh.
+            // B1: it held a reach weapon that reached the rider when this mod read, and an ordinary one when native looked. At the
+            // edge the ordinary one reaches the Horse, as it reaches an archer on foot at that gap: it answers an arrow rolled
+            // before that same refresh.
+            // B2: it forgets the shooter in between: it never comes to hold him, mounted or on foot.
+            foreach (var kase in new[] { "its reach weapon is changed for an ordinary one", "it forgets the shooter" })
+            {
+                var changedInBetween = new List<string>();
+                foreach (var arrangement in new[] { "unmounted control", "rider-first initiative", "mount-first initiative" })
+                {
+                    var mounted = arrangement != "unmounted control";
+                    var body = mounted ? HorseBody : ArcherBody;
+                    var gap = kase.StartsWith("its reach") || mounted ? 0.5f : 0.05f;
+                    var t = mounted ? MountedThreat(arrangement.StartsWith("mount"), 1, Beside(body, 0.5f), Beside(body, 5.6f, 0f))
+                        : UnmountedThreat(true, true, 1, Beside(body, gap), Beside(body, 5.6f, 0f));
+                    var w = t.World;
+                    var ordinary = w.Target.ThreatReach;
+                    if (kase.StartsWith("its reach")) w.Target.ThreatReach = 3f;
+                    Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = (initiator, target) =>
+                        ReferenceEquals(initiator, w.Target) && ReferenceEquals(target, w.Rider) ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None;
+                    ThreatFrames(t, 3);
+                    Kingmaker.UnitLogic.Parts.UnitPartConcealment.Rule = null;
+                    var productPrefix = Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix;
+                    var changed = false;
+                    Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = (controller, unit) =>
+                    {
+                        if (productPrefix != null) productPrefix(controller, unit);
+                        if (changed || !ReferenceEquals(unit, w.Target)) return;
+                        changed = true;
+                        if (kase.StartsWith("its reach")) w.Target.ThreatReach = ordinary;
+                        else w.Target.Group.Memory.Enemies.RemoveAll(info => ReferenceEquals(info.Unit, w.Rider));
+                    };
+                    // The arrow is rolled before the refresh in which the rider is seen again: its requests are made in that tick.
+                    WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                    ThreatFrame(t);
+                    var inThatRefresh = RequestOrder();
+                    ThreatFrames(t, 3);
+                    WeaponRoll(t, w.Rider, t.Enemies[1], w.Rider.FirstWeapon);
+                    ThreatFrames(t, 3);
+                    Kingmaker.Controllers.Combat.UnitCombatEngagementController.TickUnitPrefix = productPrefix;
+                    changedInBetween.Add("changed " + changed + ", requests in that refresh [" + inThatRefresh + "], after a later arrow [" + RequestOrder() + "]");
+                }
+                var expected = kase.StartsWith("its reach") ? "changed True, requests in that refresh [hostile-1>rider], after a later arrow [hostile-1>rider,hostile-1>rider]"
+                    : "changed True, requests in that refresh [], after a later arrow []";
+                Check(changedInBetween[0] == expected && changedInBetween[1] == expected && changedInBetween[2] == expected,
+                    "mounted ranged provocation, an enemy at the body's edge first sees the shooter and, between this mod's reading and native's admission, " + kase + ": mounted {" +
+                    changedInBetween[1] + "} and {" + changedInBetween[2] + "}; unmounted control {" + changedInBetween[0] + "} (a new hold needs both readings; a refusal needs both too)");
+            }
+
             // X2: the mount alone leaves combat (native ends every engagement of it) while an enemy that has forgotten the rider
             // held him at the body's edge. Native registers the enemy against the Horse again on its next refresh; it does not hold
             // the rider again, because it would have to be admitted afresh and does not list him as an enemy. A unit native

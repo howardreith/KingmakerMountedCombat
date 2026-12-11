@@ -44,6 +44,11 @@ namespace KingmakerMountedCombat.Integration
         // Observed, not rewritten: TickUnit (native's per-unit engagement refresh) and UnitCombatState.Clear (native's end of a unit's
         // engagements; called by LeaveCombat and the constructor only).
         internal const int EngagementRefreshToken = 0x0600934D;
+        // Harmony priorities of TickUnit's two observers. The prefix has the lowest (Priority.Last): it reads after every other
+        // mod's prefix, so what it reads is what native's refresh is about to see. The postfix has the highest (Priority.First):
+        // it reads before any other mod's postfix, so what it reads is what native's refresh left.
+        internal const int EngagementRefreshPrefixPriority = 0;
+        internal const int EngagementRefreshPostfixPriority = 800;
         internal const int EngagementClearToken = 0x060093A4;
         internal const string BoundStatus = "bound";
 
