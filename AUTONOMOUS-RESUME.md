@@ -1,3 +1,12 @@
+# Release 0.2.19 (2026-12-11, owner authorization)
+
+Read CURRENT.md's first section. PR #84 (mounted ranged attacks provoke attacks of opportunity) merged as `1fb7d0a3`;
+release commit `d89f2e24` (trace off, version 0.2.19) was packaged (ZIP `5c76ee37...`), qualified offline (Candidate and
+the remaining focused suites, ZIP validation: all PASS), tagged `v0.2.19` and marked Latest. The startup smoke was not
+run, by the owner's decision (the installed game holds the owner's playthrough: ask before any live run on it). No
+automated in-game combat check (no fixture on this machine). The five round-24 hardening items are recorded, not
+corrected.
+
 # Mounted ranged attack-of-opportunity provocation (2026-12-09)
 
 Read CURRENT.md's first section and docs/MOUNTED-RANGED-AOO-PROVOCATION.md. Worktree

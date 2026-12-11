@@ -56,3 +56,31 @@ observations are unchanged. For this change:
 3. Close the game. Unzip the `KingmakerMountedCombat` folder from `KingmakerMountedCombat-0.2.19-release-diagnostic.zip`
    into `<Kingmaker install>\Mods\`, replacing the earlier version.
 4. Start the game. UMM lists **Mr. Bard's Kingmaker Mounted Combat** with version `0.2.19`.
+
+## Testing
+
+- **Package:** `KingmakerMountedCombat-0.2.19-release-diagnostic.zip`, SHA-256
+  `5c76ee370516a896dc098c910b84da32895793881f9e21f5ff1fef7a9d1ddebf` (DLL
+  `0d3c2de7640177e5e1d2089a63f7bdd98a4b38de1bdae4fb7cfbd33848f7fa38`), validator 12/0. Its members are exactly
+  `KingmakerMountedCombat/Info.json` and `KingmakerMountedCombat/KingmakerMountedCombat.dll`, and Python's `zipfile`
+  extracts the folder with both files. The DLL is, byte for byte, the one the checks below built and tested. The release
+  tag points to the commit that built it.
+- **Candidate checks (Windows, Kingmaker), all passed on the packaged commit:** build; 1,610 component checks; 154 source
+  checks; the attack-orders suite (15 of 15 parts: attack-path harness 1,309/0, including the mounted ranged provocation
+  checks, and 93 contract checks that apply the mod's patches to the installed game's real methods); the runtime harness
+  287/0; the paired-activation contracts; the runtime-artifact manifest contract; 844 Kingmaker assembly contracts; the
+  turn-based approach suite; Horse seat; Horse Trip; Horse Bite; Mounted Shield; package admission and reuse;
+  qualification packaging; base-game isolation 121/0; and the startup-smoke rewrite check. They ran in two blocks of 7.9
+  and 22.3 minutes.
+- **The change itself, offline.** With the correction switched off, 76 of the harness checks fail, on this code and on
+  0.2.18's alike, and all pass with it on. It went through 24 rounds of independent review and one owner-side review,
+  whose four findings were corrected; the last two rounds accepted it ([handoff](MOUNTED-RANGED-AOO-PROVOCATION.md)).
+  The release differs from the accepted commit in the version label and in the diagnostic log line, which is compiled
+  out; a harness check covers a build without that line (the same reactions, nothing logged).
+- **In the game: startup.** Not run for this release, by the owner's decision on 2026-12-11: the installed game on the
+  build machine holds the owner's own playthrough, so the build machine has not loaded this build in the game.
+  The launcher's dry-run qualification of the startup check (which starts nothing and changes nothing) did not
+  complete: it refuses while any Kingmaker process runs, and another project's private game copy was running.
+- **In the game: combat.** No automated combat check was run: the build machine has no combat fixture for this mod.
+  The owner accepted the change on 2026-12-11.
+- Records: `docs/evidence/release-0.2.19/` and the first section of `CURRENT.md`.

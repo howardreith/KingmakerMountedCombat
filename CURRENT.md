@@ -1,3 +1,47 @@
+# RELEASE 0.2.19 (2026-12-11, OWNER AUTHORIZATION)
+
+Start here. The owner accepted PR #84 (below) and ordered: "This is accepted. Please merge and release and increment the
+version number." PR #84 merged as `1fb7d0a3`. Branch `codex/kmc-release-0.2.19` from main `1fb7d0a3`:
+
+- `42865d48` Docs: `docs/RELEASE-NOTES-0.2.19.md`, current release links in README, CURRENT-SUPPORT and the issue ledger.
+- `c473f277` `BuildIdentity.RangedProvocationTrace` set to `false` (owner review F4): the release writes no trace line.
+- `d89f2e24` **release: version 0.2.19** (`Info.json`, `version.json`, `BuildIdentity.cs`). Tagged `v0.2.19`.
+- Gates at `d89f2e24`, workflow budget `release-0.2.19` (30.25 of 90 min spent):
+  `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrAttackOrdersFocused.ps1`
+  `TIER CANDIDATE PASS=8 FAIL=0` (7.94 min; components 1610/0, source 154/0, attack orders 15/15 children with
+  attack-path harness 1309/0 and the provocation native contract 93/0, harness 287/0, paired contracts, manifest
+  contract, assembly 844/0), then `-Tier Fast -Focused` TB approach (31/31 children), seat, Trip, Bite, Mounted Shield,
+  package admission and reuse, qualification packaging, base-game isolation 121/0 and startup-smoke rewrite:
+  `TIER FAST PASS=12 FAIL=0` (22.31 min). Logs (lab
+  `analysis-cache/mounted-alpha2-melee-pose-20261124/decomposition/release-0219/`): `release-candidate-d89f2e24.log`
+  `037afca7...`, `release-rest-d89f2e24.log` `78d52a40...`, `release-package-d89f2e24.log` `29637821...`.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release` under Windows PowerShell 5.1, clean worktree on local alias
+  branch `codex/mounted-combat-release-0219-native` at `d89f2e24`, 1.19 min): ZIP
+  `5c76ee370516a896dc098c910b84da32895793881f9e21f5ff1fef7a9d1ddebf`, DLL
+  `0d3c2de7640177e5e1d2089a63f7bdd98a4b38de1bdae4fb7cfbd33848f7fa38` (the DLL the Candidate tier built and tested, byte
+  for byte), MVID `7465bc87-04b2-4d88-8725-f0bde08f5845`. Validator 12/0; Python's namelist is exactly the two `/`
+  members and `extractall` yields the folder. Redacted copies: `docs/evidence/release-0.2.19/`.
+- **Startup smoke: NOT RUN, by the owner's decision.** Asked on 2026-12-11 whether to run the guarded startup smoke on the
+  installed game before publishing, the owner chose "Publish without it" (the installed game holds the owner's
+  playthrough). The build machine has therefore never loaded this build, or either diagnostic candidate, in the game.
+  The launcher's `-WhatIf` qualification of `mod-load-smoke` on the exact ZIP did NOT complete: after its 12 package
+  checks passed it refused with `Runtime state is ambiguous: Kingmaker=1` (the Flight lab's private game copy was
+  running; that session was asked for notice, not asked to stop). Nothing was launched, staged or written.
+- **Not verified in the game by automation.** No KMC combat fixture exists on this machine, so no combat scenario ran.
+  The native rows this change needs are listed in [the handoff](docs/MOUNTED-RANGED-AOO-PROVOCATION.md) ("Native gameplay
+  evidence") for the next fixture-backed run.
+- **What the release differs in from the reviewed commit.** Codex rounds 23 and 24 accepted `691aad5d` and `5f5bca8b`;
+  the diagnostic candidate the owner was given was built from `5f5bca8b` with the trace on. The release has the trace
+  off and the version changed; no other product source differs. Not reviewed again by Codex (a constant and a label);
+  the harness case "a build without the trace (a release)" covers the trace-off path.
+- **Recorded, not corrected** (the notes' known observations and the handoff's scope limits): native-first reaction
+  order, a rider's spells, the hidden-Horse case, and the five round-24 hardening items (D1 to D5), which need another
+  mod's callback inside this mod's readings. The owner was told of them before ordering the release.
+- The Fast gate on PR #84's final head `bdaa3514` (records only after `5f5bca8b`) passed before the merge:
+  `TIER FAST PASS=4 FAIL=0`, 3.14 min, harness 1309/0, native contract 93/0 (lab
+  `analysis-cache/mounted-ranged-aoo-20261209/fast-attack-orders-bdaa3514.log` `f891c960...`).
+- Save format unchanged from 0.2.16 (schema 4); the repair stores nothing in a save.
+
 # Mounted ranged attacks: attack-of-opportunity provocation (2026-12-09, owner mission)
 
 Start here. Owner report: mounted Royon fires a bow next to a melee enemy and draws no attack of opportunity. Branch

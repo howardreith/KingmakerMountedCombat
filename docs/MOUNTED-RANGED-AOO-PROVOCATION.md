@@ -5,6 +5,9 @@ same shot provokes. Required behavior: the mounted shot provokes exactly when, a
 unmounted shot provoke, and the reaction is aimed at the rider. Draft PR #84, branch `codex/mounted-ranged-aoo-provocation` from
 main `c7073746` (release 0.2.18).
 
+Status (2026-12-11): the owner accepted the change; PR #84 merged as `1fb7d0a3` and it is released in 0.2.19 (release
+commit `d89f2e24`, with the trace switched off; [notes](RELEASE-NOTES-0.2.19.md)). The earlier status follows.
+
 Status (2026-12-10): implementation, reproduction and offline checks done on Windows; see [Validation](#validation) and
 [Independent review](#independent-review) for the gate and review state. Native gameplay NOT RUN (no fixture on this machine). No merge,
 release, tag, version change or installation.
