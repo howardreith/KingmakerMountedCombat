@@ -184,7 +184,8 @@ Gates, review and package identities: see "Review and delivery" below.
 4. Repeat once in real time if convenient. Also watch for the Horse and Royon making attacks of opportunity of their own (new).
 5. At the Horse's edge (a wolf that threatens the Horse only) the walk line should show `threatenProvoker=[]`, the wolf under
    `threatenPartner` and `addedByMountedRepair=1`. If another creature stands between, a remaining `High` alone still refuses the
-   reaction (Proper Flanking's own rule) and adds no armour class.. If a wolf still does not react, the request line says why (`refusedBy=`, `properFlankingDecision=` and the readings before
+   reaction (Proper Flanking's own rule) and adds no armour class.
+6. If a wolf still does not react, the request line says why (`refusedBy=`, `properFlankingDecision=` and the readings before
    it). Send the log.
 
 ## Review and delivery
