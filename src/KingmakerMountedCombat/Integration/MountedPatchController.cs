@@ -556,9 +556,12 @@ namespace KingmakerMountedCombat.Integration
 
         internal ProperFlankingCoverCompatibility CoverCompatibility => coverCompatibility;
 
+        // The build flag, read through a method so that a release (the flag false) does not make the trace's start unreachable code.
+        private static bool TraceBuild() => BuildIdentity.RangedProvocationTrace;
+
         private void StartOptionalIntegrations(IModLogger logger)
         {
-            if (BuildIdentity.RangedProvocationTrace)
+            if (TraceBuild())
             {
                 MountedReactionTrace trace = null;
                 try
