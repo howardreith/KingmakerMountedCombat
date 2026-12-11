@@ -488,7 +488,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 try
                 {
-                    StopOptionalIntegrations();
+                    StopOptionalIntegrations(false);
                     harmony.UnpatchAll(HarmonyId);
                 }
                 finally
@@ -524,6 +524,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("Harmony guards cannot be removed while mounted cleanup residue remains.");
             }
+            // The optional integrations go first: a removal Harmony refuses throws here, before anything else is released, so the unload
+            // is not reported done while their patches remain, and a later Dispose tries again.
+            StopOptionalIntegrations(true);
             harmony.UnpatchAll(HarmonyId);
             PatchBridge.Service = null;
             PatchBridge.PlayerAction = null;
@@ -541,7 +544,6 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.Presentation = null;
             PatchBridge.RangedProvocation?.Reset();
             PatchBridge.RangedProvocation = null;
-            StopOptionalIntegrations();
             disposed = true;
         }
 
@@ -562,7 +564,7 @@ namespace KingmakerMountedCombat.Integration
                 try
                 {
                     trace = new MountedReactionTrace(PatchBridge.PairRole, PatchBridge.PartnerOf, message => logger.Info(message),
-                        () => UnityEngine.Time.frameCount, CombatController.IsInTurnBasedCombat, ReactionTraceHarmonyId);
+                        () => UnityEngine.Time.frameCount, CombatController.IsInTurnBasedCombat, () => MountedRangedProvocationSeam.Bound, ReactionTraceHarmonyId);
                     trace.Install();
                     PatchBridge.ReactionTrace = trace;
                 }
@@ -601,12 +603,17 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private void StopOptionalIntegrations()
+        // Each is let go only once its patches are removed; a failure is thrown when the caller must not go on (Dispose), and the
+        // instance is kept for the next attempt.
+        private void StopOptionalIntegrations(bool throwOnFailure)
         {
-            try { coverCompatibility?.Dispose(); } catch (Exception) { }
-            coverCompatibility = null;
-            try { PatchBridge.ReactionTrace?.Dispose(); } catch (Exception) { }
-            PatchBridge.ReactionTrace = null;
+            Exception failure = null;
+            try { coverCompatibility?.Dispose(); coverCompatibility = null; }
+            catch (Exception error) { failure = error; }
+            try { PatchBridge.ReactionTrace?.Dispose(); PatchBridge.ReactionTrace = null; }
+            catch (Exception error) { failure = failure ?? error; }
+            if (failure != null && throwOnFailure)
+                throw new InvalidOperationException("The optional integrations' Harmony patches could not be removed; nothing else was released.", failure);
         }
 
         // PR #70 R4-F2 (round 5): the admission-aware direct input's scoped dispatch (the same bracket as native PointerController.Tick).

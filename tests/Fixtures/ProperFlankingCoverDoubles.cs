@@ -162,6 +162,20 @@ public static class KmcPf2Double
         }
     }
 
+    // Another owner's transpiler that runs before the product's and hides its call site: Proper Flanking's providesCoverToFrom call
+    // becomes this check's Provides (the same arguments and answer).
+    public static IEnumerable<CodeInstruction> HideSite(IEnumerable<CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            var called = instruction.operand as MethodBase;
+            if (instruction.opcode == OpCodes.Call && called != null && called.DeclaringType == typeof(Cover) && called.Name == "providesCoverToFrom")
+                yield return new CodeInstruction(OpCodes.Call, Own("Provides")) { labels = instruction.labels, blocks = instruction.blocks };
+            else
+                yield return instruction;
+        }
+    }
+
     public static IEnumerable<CodeInstruction> Redirect(IEnumerable<CodeInstruction> instructions)
     {
         foreach (var instruction in instructions)

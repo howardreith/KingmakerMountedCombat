@@ -62,12 +62,19 @@ Binding (`Start` at Mounted Combat's patch installation, `Poll` once a frame fro
 loaded assemblies, then the AppDomain's `AssemblyLoad` event (it only notes the load; binding waits for the next poll). The
 owner's log loads Mounted Combat before Proper Flanking; both orders bind. The binding requires one assembly named
 `ProperFlanking20`, one `Cover.hasCoverFrom(UnitEntityData, UnitEntityData, AttackType, ItemEntityWeapon)` and one
-`Cover.providesCoverToFrom(UnitEntityData, UnitEntityData, UnitEntityData, AttackType)` returning a 32-bit flags enum with
-`None = 0`, and exactly the call site above. Anything else is left untouched (a partial rewrite is never applied), one warning
-is logged, and Mounted Combat goes on. The rewrite has its own Harmony owner (`KingmakerMountedCombat.ProperFlankingCover`),
-started after every core patch and removed with them; a failure there cannot stop Mounted Combat from loading. If another mod
-later patches the same method and hides the site, the loss is reported. Nothing is stored in a save; no fact, buff or setting
-is added.
+`Cover.providesCoverToFrom(UnitEntityData, UnitEntityData, UnitEntityData, AttackType)` returning the installed flags exactly
+(None 0, Low 1, Left 2, Right 4, Center 8, High 16, Full 14, NoCover 17), `hasCoverFrom` called by exactly the reaction and
+armour-class prefixes (an IL walk of the whole assembly; a build where Coordinated Shot or anything else also called it would be
+refused), and exactly the call site above. Anything else is left untouched (a partial rewrite is never applied), one warning is
+logged, and Mounted Combat goes on. A second `ProperFlanking20` loaded later makes the binding ambiguous and removes it. The
+binding line says whether the assembly is the qualified build (MVID `980f03cb...`) or another with the same contract. The
+rewrite has its own Harmony owner (`KingmakerMountedCombat.ProperFlankingCover`), started after every core patch; it is removed
+first when Mounted Combat unloads, and a removal Harmony refuses is thrown before anything else is released (so the unload is
+not reported done, and a later attempt retries). A failure while starting cannot stop Mounted Combat from loading. `Bound`
+follows every rebuild Harmony makes of the method: another owner's earlier transpiler that hides the site is reported as a loss,
+and its removal restores the binding (a later transpiler that removed the four inserted instructions would not be seen).
+Nothing is stored in a save; no fact, buff or setting is added. Disabling Mounted Combat dismounts every pair, so the filter
+then returns Proper Flanking's own values.
 
 Unchanged: native reaction eligibility, spending, cooldowns, exemptions, targeting and attack execution; 0.2.19's ranged
 provocation repair; Mounted Shield; everything when Proper Flanking is absent.
@@ -96,42 +103,54 @@ them cover lines outside a request), each starting `Mounted reaction trace:` and
 
 - `on (...)` once at start; Proper Flanking's binding line (`Proper Flanking 2 compatibility bound (ProperFlanking20 1.0.0.0,
   mvid ...)`) or its refusal warning, in every build;
-- `ranged roll: shooter=...; target=...; weapon=...; doNotProvoke=yes|no; nativeQueuedShooter=yes|no` for a pair member's
-  ranged roll;
+- `ranged roll: shooter=...; target=...; weapon=...; doNotProvoke=yes|no; nativeQueuedShooter=yes|no|unknown` for a pair
+  member's ranged roll (each roll tracked separately; `unknown` when the roll site is not bound);
 - `provocation walk: provoker=...; threatenProvoker=[...]; partner=...; threatenPartner=[...]; addedByMountedRepair=n` when
   native asks for a queued pair member's attacks of opportunity (empty lists are written `[]`);
-- `request #n: attacker=...; target=...; reactionsBefore=a/b; canActInCombat=...; threatHand=...; targetRemembersAttacker=...;
-  properFlankingCover=<mask>|not-asked; partnerCoverRemoved=[<partner>: <its mask>]; answer=accepted|refused;
-  refusedBy=-|proper-flanking-cover|mounted-combat-guard|native-eligibility-or-another-patch; reactionsAfter=c (spent)` for each
-  request by or against a pair member (simulated previews are followed silently);
-- `attack of opportunity resolved: attacker=...; target=...; weapon=...; hit=yes|no` (a postfix on native's `RuleAttackWithWeapon.OnTrigger`; the trace has no EventBus subscription, so the reviewed subscriber inventory is unchanged);
+- `request #n: attacker=...; target=...; reactionsBefore=a/b; canActInCombat=...; targetRemembersAttacker=...;
+  properFlankingCover=<mask>|not-asked; partnerCoverRemoved=[<partner>: <its mask>]; properFlankingDecision=native-asked|refused|not-observed;
+  answer=accepted|refused; refusedBy=-|proper-flanking-cover|mounted-combat-guard|native-eligibility-or-another-patch;
+  reactionsAfter=c (spent)` for each request by or against a pair member. The cover answer and the decision are the ones
+  Proper Flanking's own reaction prefix produced for that request: the binding observes that prefix (its UnitCombatState by
+  position, its return value) and ties to it only the `hasCoverFrom` call made inside it; an armour-class question asked in
+  between is not taken for it. Previews (simulated requests) write nothing. Anything left open by a call that threw ends with
+  its frame;
+- `attack of opportunity resolved: attacker=...; target=...; weapon=...; hit=yes|no|no-roll` (a prefix and postfix on native's
+  `RuleAttackWithWeapon.OnTrigger`: units and roles read before the attack runs, `no-roll` when no attack roll was made; the
+  trace has no EventBus subscription, so the reviewed subscriber inventory is unchanged);
 - `cover (armour class or other check): ... partnerCoverRemoved=[...]; properFlankingCover=...` when a partner was removed from
   an answer outside a request.
 
 Units are written `Name#first-8-of-id[rider|mount]`, with `frame=` and `mode=turn-based|real-time`. Everything is observed where
 native or Proper Flanking already runs it; nothing is asked twice, nothing is written back. Every observer catches its own
-failures. With the trace off, none of these patches or subscriptions exists (checked below).
+failures, and collecting stops once the session's lines are written. With the trace off, none of these patches exists
+(checked below). The binding line and incompatibility warnings are written in every build (one line at start, as Mounted
+Combat's other startup lines).
 
 ## Validation
 
 | Check | Result |
 | --- | --- |
-| `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; installed Proper Flanking 2, installed Harmony12, built DLL) | `PASS=109 FAIL=0`, 0.07 min |
+| `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; installed Proper Flanking 2, installed Harmony12, built DLL) | `PASS=118 FAIL=0` (after Codex round 1) |
 | `bin\Tests\Release\KingmakerMountedCombat.Tests.exe` (4 new `cover partner` tests) | `TOTAL PASS=1614 FAIL=0` |
 
 What the new check does: (1) pins, by IL, the installed facts above, who calls the two methods (hasCoverFrom: the reaction and
 armour-class prefixes; providesCoverToFrom: hasCoverFrom and Coordinated Shot) and that the decision reads no turn-based state;
 (2) binds through the product's own code and shows the real method is its original IL plus exactly the four inserted
-instructions, nothing else patched, removal restoring it; (3) RUNS Proper Flanking's real `hasCoverFrom`, reaction prefix and
-armour-class prefix with the rewrite unbound and then bound, under the same scripted conditions: 22 provider combinations
+instructions (every other instruction, operand, branch destination, label and exception block compared), nothing else
+patched, removal restoring it; (3) RUNS Proper Flanking's real `hasCoverFrom`, reaction prefix and
+armour-class prefix with the rewrite unbound and then bound, under the same scripted conditions: 23 provider combinations
 (partner alone with High, full or Low; genuine cover alone; partner and genuine cover in either order; several genuine providers;
 a provider Proper Flanking itself exempts; the one-provider exemption three ways; against and by rider and mount; a pair between
-unrelated units; another pair's member; two pairs; a riderless horse; the surviving adjacent wolf), the reaction prefix on 19 of
-them and the armour-class prefix on 6; then a dismount and remount, a later owner's patch, and removal; (4) the trace on: the same
-answers, its lines, its request attribution (accepted, refused by cover, refused by Mounted Combat's guard, refused by native),
-no line for a preview or for units outside a pair, installation on the real native methods at the intended priorities, the
+unrelated units; another pair's member; two pairs; a riderless horse; genuine full cover returning before the Horse is asked; the
+surviving adjacent wolf), the reaction prefix on 20 of them and the armour-class prefix on 6; then a dismount and remount, a
+later owner's patch, another owner's site-hiding transpiler and its removal, and removal; (4) the trace on: the same answers,
+a line exactly when Proper Flanking actually asked a partner, its request lines around Proper Flanking's REAL reaction prefix
+(accepted, refused by cover, refused by Mounted Combat's guard, refused by native, an armour-class answer asked in between), no
+line for a preview or for units outside a pair, installation on the real native methods at the intended priorities, the
 400-line limit; (5) child processes: Proper Flanking absent, loaded after Mounted Combat (bound at the next poll), unloaded and
-bound again, an incompatible call site, incompatible parameters, two assemblies of that name.
+bound again, four incompatible builds (no call site, other parameters, a third caller of `hasCoverFrom`, other flag values),
+two copies before the start and a second copy after the binding.
 
 Limits, stated plainly:
 
@@ -156,10 +175,32 @@ Gates, review and package identities: see "Review and delivery" below.
    until it has acted once this combat, then shoot a different wolf. Expected: the adjacent wolf attacks Royon; the log shows
    `ranged roll ... nativeQueuedShooter=yes`, `provocation walk ... threatenProvoker=[wolf...]` (or the wolf under
    `addedByMountedRepair`), and `request #n: attacker=<wolf>; target=Royon...[rider]; ... properFlankingCover=None;
-   partnerCoverRemoved=[Horse...[mount] ...: High...]; answer=accepted; ... (spent)`, then `attack of opportunity resolved`.
+   partnerCoverRemoved=[Horse...[mount] ...: High...]; properFlankingDecision=native-asked; answer=accepted; ... (spent)`, then`r
+   `attack of opportunity resolved: ... hit=yes|no`.
 4. Repeat once in real time if convenient. Also watch for the Horse and Royon making attacks of opportunity of their own (new).
 5. If a wolf still does not react, the request line says why (`refusedBy=` and the readings before it). Send the log.
 
 ## Review and delivery
 
-Recorded after the reviews and gates (see the PR and CURRENT.md).
+Self-review, then the Fast gate (`Test-Tiers.ps1 -Tier Fast -Focused Test-MmrAttackOrdersFocused.ps1`). The first gate, on
+`be23252e`, failed twice: the replay subscriber contract refused the trace's new EventBus subscriber type, and the attack-path
+harness did not compile (the spliced helpers reach `PatchBridge.ReactionTrace`). `a067d58c` replaced the subscription by a
+postfix and gave the harness a recording trace facade, but its line-ending step wrote three files empty (a relative path); `92556ddc`
+restored them. Fast on `92556ddc`: `TIER FAST PASS=4 FAIL=0` (3.59 min; harness 1309/0 with the trace branch active, the
+provocation contract 93/0, this check 109/0, subscriber contract 29/0). Lab log `analysis-cache/mounted-ranged-aoo-wolf-lair-20261211/fast-92556ddc.log`.
+
+Codex round 1 (`codex exec`, read-only snapshot of `92556ddc`, 16.4 min): CHANGES REQUIRED, 11 findings.
+
+| Finding | Disposition |
+| --- | --- |
+| F1 an unload could report success with optional patches left | **Fixed.** Removed first in `MountedPatchController.Dispose`; a refused removal throws before anything else is released and keeps the instance for a retry (both classes unpatch before marking themselves disposed). |
+| F2 a second `ProperFlanking20` loaded after the binding escaped the ambiguity guard | **Fixed.** Every such load is noted; the next poll removes the binding as ambiguous (child check). |
+| F3 the binding verdict could disagree with a rebuild | **Fixed** for an earlier transpiler that hides the site and for its removal (`Bound` follows each rebuild; check), and for a failing success log. A later transpiler that removes the inserted instructions is recorded as not detected (no such mod is installed). |
+| F4 the trace could take an armour-class answer for the request's | **Fixed.** The binding observes Proper Flanking's own reaction prefix; only the `hasCoverFrom` call inside it is the request's, and the line carries that prefix's decision; anything left open ends with its frame. The check now runs the real prefix. |
+| F5 binding admitted builds with other flag values or other callers | **Fixed.** Exact flag values and exact callers of `hasCoverFrom` (IL walk) are required; the qualified MVID is reported. Four incompatible fakes are refused in the check. |
+| F6 disable leaves the optional patches installed | **Not changed.** A successful disable dismounts every pair, so the filter returns Proper Flanking's own values; the trace exists only in diagnostic builds. A disabled Proper Flanking is not loaded by Unity Mod Manager and cannot be toggled at run time. |
+| F7 the trace repeats gameplay queries | **Partly fixed.** It stops collecting once its lines are written and no longer reads the threat hand. It still reads the partner's `EngagedBy` through the game's getter for the walk line (a read, needed for the owner's question). |
+| F8 a nested queued roll could be logged as not provoking | **Fixed.** Queued rolls are tracked per roll; `unknown` when the roll site is not bound. |
+| F9 a resolved attack could vanish or be invented | **Fixed.** Units and roles are read in a prefix before the attack runs; `no-roll` when no attack roll was made. |
+| F10 the trace-line expectation ignored early returns; the IL comparison dropped branches | **Fixed.** Expectations come from what Proper Flanking asked (new row: genuine full cover first); the IL comparison includes branch destinations, labels and exception blocks. |
+| F11 the binding line is written in a release | **Not changed.** One line at start, like Mounted Combat's other startup lines; the per-request diagnostics are diagnostic-build only. |

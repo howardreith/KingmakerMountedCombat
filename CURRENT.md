@@ -18,8 +18,9 @@ opportunity. Branch `codex/mounted-ranged-aoo-wolf-lair` from main `5d3fea44`. R
 - **Diagnostic candidate.** `BuildIdentity.RangedProvocationTrace` is `true` here (a release sets it `false`):
   `Integration/MountedReactionTrace.cs` adds at most 400 `Mounted reaction trace:` lines a session.
 - **Checks so far.** `scripts/Test-ProperFlankingCoverCompatibility.ps1` (new; runs Proper Flanking's own installed methods with
-  the rewrite unbound and bound): `PASS=109 FAIL=0`; component tests `TOTAL PASS=1614 FAIL=0`. No game run (no combat
-  fixture on this machine; the owner's playtest is the in-game evidence).
+  the rewrite unbound and bound): `PASS=118 FAIL=0` after Codex round 1 (11 findings: 8 fixed or partly fixed, 3 declined with
+  reasons; table in the handoff). Fast gate on `92556ddc` passed before round 1. No game run (no combat fixture on this machine;
+  the owner's playtest is the in-game evidence).
 
 # RELEASE 0.2.19 (2026-12-11, OWNER AUTHORIZATION)
 

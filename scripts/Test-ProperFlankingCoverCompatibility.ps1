@@ -108,7 +108,17 @@ if ($Child) {
             Call $again 'Dispose'
             Report 'ownersAtEnd' (@(Owners $cover).Count); Report 'warnings' (@($log | Where-Object { $_.StartsWith('WARN') }).Count); Report 'infos' (@($log | Where-Object { $_.StartsWith('INFO') }).Count)
         }
-        { $_ -in 'incompatible-call', 'incompatible-parameters' } {
+        'ambiguous-after-bind' {
+            $pf2 = [Reflection.Assembly]::LoadFrom($pf2Dll)
+            Call $compat 'Start'
+            $cover = $pf2.GetType('ProperFlanking20.Cover', $true).GetMethod('hasCoverFrom', $any)
+            Report 'boundFirst' (Prop $compat 'Bound')
+            [void][Reflection.Assembly]::LoadFile($Fake)
+            Report 'boundBeforePoll' (Prop $compat 'Bound')
+            Call $compat 'Poll'
+            Report 'bound' (Prop $compat 'Bound'); Report 'status' (Prop $compat 'Status'); Report 'owners' (@(Owners $cover).Count); Report 'productMethods' (ProductMethods)
+        }
+        'incompatible' {
             $fakeAssembly = [Reflection.Assembly]::LoadFile($Fake)
             Call $compat 'Start'; Call $compat 'Poll'
             $cover = $fakeAssembly.GetType('ProperFlanking20.Cover', $true).GetMethod('hasCoverFrom', $any)
@@ -218,6 +228,20 @@ else {
     $processor = $harmonyLib.GetType('HarmonyLib.PatchProcessor', $true)
     $getCurrent = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetCurrentInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 3 })[0]
     $getOriginal = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetOriginalInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 2 })[0]
+    # Whole instruction shapes: opcode (short and long forms alike: Harmony emits the long ones when it rebuilds a method), operand,
+    # branch destination as an instruction index (mapped by $Map, for the inserted instructions), labels and exception blocks.
+    function ShapeFull($Items, [scriptblock]$Map) {
+        $list = @($Items); $at = @{}
+        for ($k = 0; $k -lt $list.Count; $k++) { foreach ($label in $list[$k].labels) { $at[$label.GetHashCode()] = $k } }
+        for ($k = 0; $k -lt $list.Count; $k++) {
+            $item = $list[$k]; $operand = $item.operand
+            $text = if ($operand -is [Reflection.MemberInfo]) { $operand.Name } elseif ($operand -is [Reflection.Emit.LocalBuilder]) { 'L' + $operand.LocalIndex }
+                elseif ($operand -is [Reflection.Emit.Label]) { '@' + (& $Map $at[$operand.GetHashCode()]) }
+                elseif ($operand -is [Reflection.Emit.Label[]]) { '@[' + ((@($operand) | ForEach-Object { & $Map $at[$_.GetHashCode()] }) -join ',') + ']' }
+                elseif ($null -ne $operand) { [string]$operand } else { '' }
+            ($item.opcode.Name -replace '\.s$', '') + ' ' + $text + ' {' + ((@($item.blocks) | ForEach-Object { $_.blockType.ToString() }) -join '+') + '} ' + $(if ($item.labels.Count -gt 0) { 'L' } else { '' })
+        }
+    }
     # Instruction shapes, short and long branch/local forms counted alike (Harmony emits the long forms when it rebuilds a method).
     function Shape($Items) { @($Items | ForEach-Object { ($_.opcode.Name -replace '\.s$', '') + $(if ($_.operand -is [Reflection.MemberInfo]) { ' ' + $_.operand.Name } elseif ($_.operand -is [Reflection.Emit.LocalBuilder]) { ' L' + $_.operand.LocalIndex } else { '' }) }) }
     $samePair = New-SamePair ([KmcPf2Double].GetMethod('SamePair'))
@@ -230,7 +254,12 @@ else {
     $original = Shape @($getOriginal.Invoke($null, @($hasCover, $null))); $current = Shape @($getCurrent.Invoke($null, @($hasCover, [int]::MaxValue, $null)))
     $site = [Array]::IndexOf([string[]]$original, 'call providesCoverToFrom')
     $expected = @($original[0..$site]) + @('ldloc L10', 'ldarg.0', 'ldarg.1', 'call Contribution') + @($original[($site + 1)..($original.Count - 1)])
-    Check ($site -gt 0 -and (($current -join ';') -ceq ($expected -join ';')) -and $original[$site - 4] -ceq 'ldloc L10') ('bound through the installed Harmony12, the real hasCoverFrom is its original IL with exactly `ldloc.s 10; ldarg.0; ldarg.1; call Contribution` inserted after its one providesCoverToFrom call (' + $original.Count + ' -> ' + $current.Count + ' instructions); nothing else moved')
+    Check ($site -gt 0 -and (($current -join ';') -ceq ($expected -join ';')) -and $original[$site - 4] -ceq 'ldloc L10') ('bound through the installed Harmony12, the real hasCoverFrom is its original IL with exactly `ldloc.s 10; ldarg.0; ldarg.1; call Contribution` inserted after its one providesCoverToFrom call (' + $original.Count + ' -> ' + $current.Count + ' instructions)')
+    $fullOriginal = @(ShapeFull @($getOriginal.Invoke($null, @($hasCover, $null))) { param($index) if ($index -gt $site) { $index + 4 } else { $index } })
+    $fullCurrent = @(ShapeFull @($getCurrent.Invoke($null, @($hasCover, [int]::MaxValue, $null))) { param($index) $index })
+    $fullExpected = @($fullOriginal[0..$site]) + @('ldloc L10 {} ', 'ldarg.0  {} ', 'ldarg.1  {} ', 'call Contribution {} ') + @($fullOriginal[($site + 1)..($fullOriginal.Count - 1)])
+    Check ((($fullCurrent -join "`n") -ceq ($fullExpected -join "`n")) -and @($fullOriginal | Where-Object { $_.Contains('{BeginExceptionBlock}') }).Count -eq 1 -and
+        @($fullOriginal | Where-Object { $_.Contains('@') }).Count -ge 10) ('nothing else moved: every other instruction, operand, branch destination, label and exception block is the original''s (' + @($fullOriginal | Where-Object { $_.Contains('@') }).Count + ' branches compared)')
     Check ((PatchCount $hasCover 'Transpilers' $productId) -eq 1 -and (PatchCount $hasCover 'Prefixes' $productId) -eq 0 -and (PatchCount $hasCover 'Postfixes' $productId) -eq 0 -and
         @(Owners $provides).Count -eq 0 -and @(Owners $aooPrefix).Count -eq 0 -and @(Owners $acPrefix).Count -eq 0 -and @(Owners $coordinated).Count -eq 0 -and
         @(PatchedMethods | Where-Object { @((PatchInfo $_).Owners) -ccontains $productId }).Count -eq 1) 'without the trace, the product patches one method only (hasCoverFrom: one transpiler, no prefix or postfix); providesCoverToFrom, the attack-of-opportunity, armour-class and Coordinated Shot prefixes carry no patch'
@@ -276,6 +305,7 @@ else {
         @{ Name = 'second pair: its own partner removed, the first pair''s mount kept'; T = $R2; At = $W; Around = @(@($M2, $HIGH), @($M, $PART)); Ignore = $false; Unbound = 24; Bound = 24 },
         @{ Name = 'second pair: its own partner the only provider'; T = $R2; At = $W; Around = @(,@($M2, $HIGH)); Ignore = $false; Unbound = 16; Bound = 0 },
         @{ Name = 'unmounted control: a riderless horse beside a unit on foot keeps its cover'; T = $X; At = $W; Around = @(,@($H, $HIGH)); Ignore = $false; Unbound = 16; Bound = 16 },
+        @{ Name = 'genuine full cover first: Proper Flanking returns before it asks the Horse'; T = $R; At = $W; Around = @(@($A, $FULL), @($M, $HIGH)); Ignore = $false; Unbound = 30; Bound = 30 },
         @{ Name = 'adjacent wolf survives the shot that killed another (dead units are not around): the Horse the only provider'; T = $R; At = $W; Around = @(,@($M, $HIGH)); Ignore = $false; Unbound = 16; Bound = 0 }
     )
     function Invoke-Cover($Row) {
@@ -350,10 +380,21 @@ else {
     $traceLines = New-Object 'System.Collections.Generic.List[string]'
     $roleOf = [Delegate]::CreateDelegate([Func[object, object]].GetGenericTypeDefinition().MakeGenericType($unitType, [string]), [KmcPf2Double].GetMethod('Role'))
     $partnerOf = [Delegate]::CreateDelegate([Func[object, object]].GetGenericTypeDefinition().MakeGenericType($unitType, $unitType), [KmcPf2Double].GetMethod('Partner'))
-    $trace = $traceType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0].Invoke(@($roleOf, $partnerOf, [Action[string]]{ param($m) $traceLines.Add($m) }, [Func[int]]{ 7 }, [Func[bool]]{ $true }, 'kmc.check.pf2-cover.trace'))
+    $trace = $traceType.GetConstructors([Reflection.BindingFlags]'Instance,NonPublic')[0].Invoke(@($roleOf, $partnerOf, [Action[string]]{ param($m) $traceLines.Add($m) }, [Func[int]]{ 7 }, [Func[bool]]{ $true }, [Func[bool]]{ $true }, 'kmc.check.pf2-cover.trace'))
     $compat = New-Compatibility $samePair $log $trace $productId
     Call $compat 'Start'
-    Check ((Prop $compat 'Bound') -and (PatchCount $hasCover 'Transpilers' $productId) -eq 1 -and (PatchCount $hasCover 'Prefixes' $productId) -eq 1 -and (PatchCount $hasCover 'Postfixes' $productId) -eq 1) 'with the trace, the same rewrite plus one observing prefix and one observing postfix on hasCoverFrom (the postfix takes the answer as object; the installed Harmony accepts it)'
+    Check ((Prop $compat 'Bound') -and (PatchCount $hasCover 'Transpilers' $productId) -eq 1 -and (PatchCount $hasCover 'Prefixes' $productId) -eq 1 -and (PatchCount $hasCover 'Postfixes' $productId) -eq 1 -and
+        (PatchCount $aooPrefix 'Prefixes' $productId) -eq 1 -and (PatchCount $aooPrefix 'Postfixes' $productId) -eq 1 -and @(Owners $coordinated).Count -eq 0 -and
+        -not ($log[$log.Count - 1]).Contains('not observed')) 'with the trace, the same rewrite plus an observing prefix and postfix on hasCoverFrom (the postfix takes the answer as object) and on Proper Flanking''s own reaction prefix (its decision, by position and return value); the installed Harmony accepts them; Coordinated Shot untouched'
+    # An earlier transpiler of another owner that hides the site: Bound follows Harmony's rebuild, and comes back when that owner leaves.
+    $hider = $hiType.GetMethod('Create').Invoke($null, @('kmc.check.pf2-cover.hider'))
+    $hide = [Activator]::CreateInstance($hmType, @([Reflection.MethodInfo][KmcPf2Double].GetMethod('HideSite'))); $hide.prioritiy = 800
+    [void]$patchMethod.Invoke($hider, @($hasCover, $null, $null, $hide))
+    $hidden = Invoke-Cover $rows[0]; $boundHidden = [bool](Prop $compat 'Bound'); $statusHidden = [string](Prop $compat 'Status')
+    [void]$hiType.GetMethod('UnpatchAll', [Type[]]@([string])).Invoke($hider, @('kmc.check.pf2-cover.hider'))
+    $back = Invoke-Cover $rows[0]
+    Check ($hidden.Mask -eq 16 -and -not $boundHidden -and $statusHidden.StartsWith('the rewrite was lost when the method was patched again: 0 calls of providesCoverToFrom') -and
+        $back.Mask -eq 0 -and (Prop $compat 'Bound') -and (Prop $compat 'Status') -ceq 'bound' -and @($log | Where-Object { $_.Contains('the rewrite is applied again') }).Count -eq 1) ('another owner''s earlier transpiler hides the call site: reported lost (' + $statusHidden + '), Proper Flanking''s own answer returns (' + $hidden.Mask + '); that owner removed: bound again and the partner removed again (' + $back.Mask + ')')
     # Another owner patching the method after the binding makes Harmony rebuild it with every transpiler: the rewrite is applied again.
     if (-not ('KmcPf2LaterOwner' -as [type])) { Add-Type -TypeDefinition 'public static class KmcPf2LaterOwner { public static int Calls; public static void Prefix() { Calls++; } }' }
     $laterOwner = $hiType.GetMethod('Create').Invoke($null, @('kmc.check.pf2-cover.later-owner'))
@@ -364,8 +405,9 @@ else {
     $traced = 0
     foreach ($row in $rows) {
         $count = $traceLines.Count; $after = Invoke-Cover $row
-        # A line is due when a provider Proper Flanking asked was the target's or the attacker's partner and contributed something.
-        $due = @($row.Around | Where-Object { [int]$_[1] -ne 0 -and ([KmcPf2Double]::SamePair($_[0], $row.T) -or [KmcPf2Double]::SamePair($_[0], $row.At)) }).Count -gt 0
+        # A line is due when a provider Proper Flanking actually asked was the target's or the attacker's partner and contributed something.
+        $asked = @($after.Asked -split ',')
+        $due = @($row.Around | Where-Object { $asked -ccontains [KmcPf2Double]::NameOf($_[0]) -and [int]$_[1] -ne 0 -and ([KmcPf2Double]::SamePair($_[0], $row.T) -or [KmcPf2Double]::SamePair($_[0], $row.At)) }).Count -gt 0
         $written = $traceLines.Count - $count
         Check ($after.Mask -eq $row.Bound -and $written -eq $(if ($due) { 1 } else { 0 })) ('trace on, hasCoverFrom, ' + $row.Name + ': bound ' + $after.Mask + ' as without the trace; ' + $written + ' trace line(s)')
         $traced += $written
@@ -373,30 +415,40 @@ else {
     $partnerLine = @($traceLines | Where-Object { $_.StartsWith('Mounted reaction trace: cover (armour class or other check): ') -and $_.Contains('[mount] (partner of ') -and $_.Contains('[rider]): High]') -and $_.Contains('properFlankingCover=None (armour-class reading none)') -and $_.Contains('mode=turn-based') })
     Check ($traced -ge 10 -and $partnerLine.Count -ge 1) ('the trace''s line names the partner, its removed contribution and the answer that remains (' + $traced + ' lines; e.g. ' + $partnerLine[0] + ')')
     # The trace's request lines: its request observers, called as its installed prefix and postfix call them, around Proper Flanking's
-    # real hasCoverFrom (whose answer inside an open request belongs to that request).
+    # REAL reaction prefix (observed by the binding: its hasCoverFrom answer and its decision belong to that request). This check
+    # cannot run native's request: whether native accepts once Proper Flanking lets it run is scripted ($NativeAccepts).
     $traceFlags = [Reflection.BindingFlags]'Instance,NonPublic'
     function TraceCall([string]$Name, [object[]]$Arguments) { [void]$traceType.GetMethod($Name, $traceFlags).Invoke($trace, $Arguments) }
     function New-State($Attacker) { $state = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($unitState); $unitState.GetField('Unit', $any).SetValue($state, $Attacker); $state }
-    function Invoke-Request($Attacker, $Target, $Around, [bool]$Accepted, [bool]$Guard = $false, [bool]$Simulate = $false) {
+    function Invoke-Request($Attacker, $Target, $Around, [bool]$NativeAccepts = $true, [bool]$Guard = $false, [bool]$Simulate = $false, $ArmourClassFirst = $null) {
         $count = $traceLines.Count; $state = New-State $Attacker
         TraceCall 'RequestStarting' @($state, $Target, $Simulate)
-        if ($Guard) { TraceCall 'RequestRefusedByMountedCombat' @($state, $Target) }
-        elseif ($null -ne $Around) { [void](Invoke-Cover @{ T = $Target; At = $Attacker; Around = $Around; Ignore = $false }) }
-        TraceCall 'RequestReturned' @($state, $Target, $Simulate, $Accepted)
+        # An armour-class question about the same two units asked while the request is open (not inside Proper Flanking's decision).
+        if ($null -ne $ArmourClassFirst) { [void](Invoke-Cover @{ T = $Target; At = $Attacker; Around = $ArmourClassFirst; Ignore = $false }) }
+        $runsNative = $true
+        if ($Guard) { TraceCall 'RequestRefusedByMountedCombat' @($state, $Target); $runsNative = $false }
+        elseif ($null -ne $Around) {
+            [KmcPf2Double]::Reset()
+            foreach ($entry in $Around) { [KmcPf2Double]::Around.Add($entry[0]); [KmcPf2Double]::Masks[$entry[0]] = [int]$entry[1] }
+            $runsNative = [bool]$aooPrefix.Invoke($null, @($state, $Target, $true))
+        }
+        TraceCall 'RequestReturned' @($state, $Target, $Simulate, ($runsNative -and $NativeAccepts))
         @($traceLines | Select-Object -Skip $count)
     }
-    $line = @(Invoke-Request $W $R @(,@($M, $HIGH)) $true)
+    $line = @(Invoke-Request $W $R @(,@($M, $HIGH)))
     Check ($line.Count -eq 1 -and $line[0].Contains('request #') -and $line[0].Contains('target=<unnamed>#?[rider]') -and $line[0].Contains('properFlankingCover=None;') -and
-        $line[0].Contains('partnerCoverRemoved=[<unnamed>#?[mount] (partner of <unnamed>#?[rider]): High]') -and $line[0].Contains('answer=accepted; refusedBy=-')) ('trace request line, the Horse the only provider, native accepted: ' + ($line -join ''))
-    $line = @(Invoke-Request $W $R @(,@($A, $PART)) $false)
-    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=High|Center;') -and $line[0].Contains('partnerCoverRemoved=[]') -and $line[0].Contains('answer=refused; refusedBy=proper-flanking-cover')) ('trace request line, genuine cover: refused by Proper Flanking''s cover: ' + ($line -join ''))
-    $line = @(Invoke-Request $W $R $null $false $true)
-    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=not-asked') -and $line[0].Contains('refusedBy=mounted-combat-guard')) ('trace request line, Mounted Combat''s own stock guard refused: ' + ($line -join ''))
-    $line = @(Invoke-Request $W $R @() $false)
-    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('refusedBy=native-eligibility-or-another-patch')) ('trace request line, no cover and refused: native''s eligibility (or another patch) said no: ' + ($line -join ''))
+        $line[0].Contains('partnerCoverRemoved=[<unnamed>#?[mount] (partner of <unnamed>#?[rider]): High]; properFlankingDecision=native-asked;') -and $line[0].Contains('answer=accepted; refusedBy=-')) ('trace request line, Proper Flanking''s real prefix, the Horse the only provider, native accepts: ' + ($line -join ''))
+    $line = @(Invoke-Request $W $R @(,@($A, $PART)))
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=High|Center;') -and $line[0].Contains('partnerCoverRemoved=[]; properFlankingDecision=refused;') -and $line[0].Contains('answer=refused; refusedBy=proper-flanking-cover')) ('trace request line, genuine cover: Proper Flanking''s prefix refused: ' + ($line -join ''))
+    $line = @(Invoke-Request $W $R $null $true $true)
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=not-asked') -and $line[0].Contains('properFlankingDecision=not-observed') -and $line[0].Contains('refusedBy=mounted-combat-guard')) ('trace request line, Mounted Combat''s own stock guard refused: ' + ($line -join ''))
+    $line = @(Invoke-Request $W $R @(,@($M, $HIGH)) $false)
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=native-asked') -and $line[0].Contains('refusedBy=native-eligibility-or-another-patch')) ('trace request line, Proper Flanking let native run and native refused: ' + ($line -join ''))
+    $line = @(Invoke-Request $W $R @(,@($M, $HIGH)) $true $false $false @(,@($A, $HIGH)))
+    Check ($line.Count -eq 1 -and $line[0].Contains('properFlankingCover=None;') -and $line[0].Contains('properFlankingDecision=native-asked') -and $line[0].Contains('answer=accepted')) ('an armour-class answer (High from a genuine provider) for the same units asked while the request is open is not taken for the decision''s: ' + ($line -join ''))
     $simulated = @(Invoke-Request $W $R @(,@($M, $HIGH)) $true $false $true)
-    $unrelated = @(Invoke-Request $A $W @(,@($M, $PART)) $false)
-    Check ($simulated.Count -eq 0 -and $unrelated.Count -eq 0) 'no request line for a simulated request, or for one with no mounted pair member on either side'
+    $unrelated = @(Invoke-Request $A $W @(,@($M, $PART)))
+    Check ($simulated.Count -eq 0 -and $unrelated.Count -eq 0) 'no line for a simulated request (its decision''s cover answer is not written either), or for one with no mounted pair member on either side'
     Call $compat 'Dispose'
     # Installed on the real native methods: the request observer first and last around everything else, the roll observer last.
     $traceLines.Clear()
@@ -434,18 +486,41 @@ try {
     $absent = Invoke-ChildCheck 'absent'
     Check ($absent.pf2Loaded -eq '0' -and $absent.bound -eq 'False' -and $absent.status -ceq 'waiting: Proper Flanking 2 is not loaded' -and $absent.productMethods -eq '0' -and $absent.log -eq '0') ('Proper Flanking absent: nothing bound, nothing patched, nothing logged, after a start and three polls (status ' + $absent.status + ')')
     $fakeRefs = @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'))
-    $fakeHeader = 'using Kingmaker.EntitySystem.Entities; using Kingmaker.Items; using Kingmaker.RuleSystem; namespace ProperFlanking20 { public static class Cover { [System.Flags] public enum CoverType { None = 0, High = 16 } '
-    $fakeCallDir = Join-Path $scratch 'call'; $fakeParamDir = Join-Path $scratch 'parameters'; [void][IO.Directory]::CreateDirectory($fakeCallDir); [void][IO.Directory]::CreateDirectory($fakeParamDir)
-    $fakeCall = Join-Path $fakeCallDir 'ProperFlanking20.dll'; $fakeParam = Join-Path $fakeParamDir 'ProperFlanking20.dll'
-    Add-Type -TypeDefinition ($fakeHeader + 'internal static CoverType hasCoverFrom(UnitEntityData unit, UnitEntityData attacker, AttackType attack_type, ItemEntityWeapon weapon) { return unit == attacker ? CoverType.None : CoverType.High; } internal static CoverType providesCoverToFrom(UnitEntityData cover, UnitEntityData unit, UnitEntityData attacker, AttackType attack_type) { return CoverType.High; } } }') -ReferencedAssemblies $fakeRefs -OutputAssembly $fakeCall -OutputType Library
-    Add-Type -TypeDefinition ($fakeHeader + 'internal static CoverType hasCoverFrom(UnitEntityData unit, UnitEntityData attacker, AttackType attack_type) { return providesCoverToFrom(attacker, unit, attacker, attack_type); } internal static CoverType providesCoverToFrom(UnitEntityData cover, UnitEntityData unit, UnitEntityData attacker, AttackType attack_type) { return CoverType.High; } } }') -ReferencedAssemblies $fakeRefs -OutputAssembly $fakeParam -OutputType Library
-    $call = Invoke-ChildCheck 'incompatible-call' $fakeCall
-    Check ($call.bound -eq 'False' -and $call.status.StartsWith('incompatible Proper Flanking (ProperFlanking20 ') -and $call.status.EndsWith('): 0 calls of providesCoverToFrom (one expected)') -and $call.owners -eq '0' -and $call.productMethods -eq '0' -and $call.warnings -eq '1' -and
-        $call.warning.Contains('Proper Flanking keeps its own cover rules')) ('a Proper Flanking whose hasCoverFrom has no providesCoverToFrom call: refused after Harmony applied the identity, the patch removed, one warning, the product goes on (' + $call.status + ')')
-    $param = Invoke-ChildCheck 'incompatible-parameters' $fakeParam
-    Check ($param.bound -eq 'False' -and $param.status.EndsWith('): unexpected parameters') -and $param.owners -eq '0' -and $param.productMethods -eq '0' -and $param.warnings -eq '1') ('a Proper Flanking whose hasCoverFrom has other parameters: refused before any patch, one warning (' + $param.status + ')')
+    # Stand-ins named ProperFlanking20, each differing from the installed contract in one way. $callers holds the classes that call
+    # hasCoverFrom (the installed two by default), $flags the cover flags (the installed values by default).
+    function New-Fake([string]$Name, [string]$Body, [string]$Arguments = 't, a, AttackType.Melee, null', [string]$Callers = '', [string]$Flags = 'None = 0, Low = 1, Left = 2, Right = 4, Center = 8, High = 16, Full = 14, NoCover = 17') {
+        $dir = Join-Path $scratch $Name; [void][IO.Directory]::CreateDirectory($dir); $path = Join-Path $dir 'ProperFlanking20.dll'
+        $caller = { param($type) 'public static class ' + $type + ' { public static Cover.CoverType Prefix(UnitEntityData t, UnitEntityData a) { return Cover.hasCoverFrom(' + $Arguments + '); } } ' }
+        $source = 'using Kingmaker.EntitySystem.Entities; using Kingmaker.Items; using Kingmaker.RuleSystem; namespace ProperFlanking20 { ' +
+            (& $caller 'UnitCombatState__AttackOfOpportunity__Patch') + (& $caller 'RuleCalculateAC__OnTrigger__CoverFix') + $(if ($Callers) { & $caller $Callers } else { '' }) +
+            'public static class Cover { [System.Flags] public enum CoverType { ' + $Flags + ' } ' + $Body +
+            ' internal static CoverType providesCoverToFrom(UnitEntityData cover, UnitEntityData unit, UnitEntityData attacker, AttackType attack_type) { return CoverType.High; } } }'
+        Add-Type -TypeDefinition $source -ReferencedAssemblies $fakeRefs -OutputAssembly $path -OutputType Library
+        $path
+    }
+    $fourParameters = 'internal static CoverType hasCoverFrom(UnitEntityData unit, UnitEntityData attacker, AttackType attack_type, ItemEntityWeapon weapon) { return providesCoverToFrom(attacker, unit, attacker, attack_type); }'
+    $fakeCall = New-Fake 'call' 'internal static CoverType hasCoverFrom(UnitEntityData unit, UnitEntityData attacker, AttackType attack_type, ItemEntityWeapon weapon) { return unit == attacker ? CoverType.None : CoverType.High; }'
+    $fakeParam = New-Fake 'parameters' 'internal static CoverType hasCoverFrom(UnitEntityData unit, UnitEntityData attacker, AttackType attack_type) { return providesCoverToFrom(attacker, unit, attacker, attack_type); }' 't, a, AttackType.Melee'
+    $fakeCallers = New-Fake 'callers' $fourParameters 't, a, AttackType.Melee, null' 'CoordinatedShotAttcakBonus_OnEventAboutToTrigger_Patch'
+    $fakeFlags = New-Fake 'flags' $fourParameters 't, a, AttackType.Melee, null' '' 'None = 0, Low = 1, Left = 2, Right = 4, Center = 8, High = 32, Full = 14, NoCover = 33'
+    $expectedRefusals = [ordered]@{
+        'hasCoverFrom without a providesCoverToFrom call: refused after Harmony applied the identity, the patch removed' = @($fakeCall, '): 0 calls of providesCoverToFrom (one expected)')
+        'hasCoverFrom with other parameters: refused before any patch' = @($fakeParam, '): unexpected parameters')
+        'a third caller of hasCoverFrom (Coordinated Shot would see the changed answers): refused before any patch' = @($fakeCallers, '): hasCoverFrom is called by [CoordinatedShotAttcakBonus_OnEventAboutToTrigger_Patch.Prefix, RuleCalculateAC__OnTrigger__CoverFix.Prefix, UnitCombatState__AttackOfOpportunity__Patch.Prefix], not exactly [RuleCalculateAC__OnTrigger__CoverFix.Prefix, UnitCombatState__AttackOfOpportunity__Patch.Prefix]')
+        'other cover flag values: refused before any patch' = @($fakeFlags, '): the cover flags are not Center=8,Full=14,High=16,Left=2,Low=1,NoCover=17,None=0,Right=4 returned by both methods')
+    }
+    foreach ($entry in $expectedRefusals.GetEnumerator()) {
+        $refused = Invoke-ChildCheck 'incompatible' $entry.Value[0]
+        Check ($refused.bound -eq 'False' -and $refused.status.StartsWith('incompatible Proper Flanking (ProperFlanking20 0.0.0.0, mvid ') -and $refused.status.EndsWith($entry.Value[1]) -and $refused.owners -eq '0' -and
+            $refused.productMethods -eq '0' -and $refused.warnings -eq '1' -and $refused.warning.Contains('Proper Flanking keeps its own cover rules')) ('an incompatible Proper Flanking, ' + $entry.Key + '; one warning; the product goes on (' + $refused.status + ')')
+    }
     $ambiguous = Invoke-ChildCheck 'ambiguous' $fakeCall $fakeParam
     Check ($ambiguous.pf2Loaded -eq '2' -and $ambiguous.bound -eq 'False' -and $ambiguous.status -ceq 'ambiguous: 2 assemblies named ProperFlanking20 are loaded' -and $ambiguous.productMethods -eq '0') ('two assemblies named ProperFlanking20: refused as ambiguous, nothing patched')
+    if ($haveInstalled) {
+        $late = Invoke-ChildCheck 'ambiguous-after-bind' $fakeCall
+        Check ($late.boundFirst -eq 'True' -and $late.boundBeforePoll -eq 'True' -and $late.bound -eq 'False' -and $late.status -ceq 'ambiguous: 2 assemblies named ProperFlanking20 are loaded' -and
+            $late.owners -eq '0' -and $late.productMethods -eq '0') 'a second assembly named ProperFlanking20 loaded after the binding: at the next poll the binding is removed as ambiguous, nothing left patched'
+    }
     if ($haveInstalled) {
         $order = Invoke-ChildCheck 'kmc-first'
         Check ($order.boundBeforeLoad -eq 'False' -and $order.statusBeforeLoad.StartsWith('waiting') -and $order.boundAfterLoadBeforePoll -eq 'False' -and $order.boundAfterPoll -eq 'True' -and
