@@ -40,6 +40,13 @@ Current material comes first; the detail and the reconciliation history follow i
   combat fixture on the build machine). Three observations are recorded in the notes without a repair: an interrupted
   rider ends the order before the Horse attacks, two real-time behaviors that predate the change, and a short cursor
   delay. The 0.2.16 observations and X05 are unchanged.
+- **Release 0.2.19 (2026-12-11):** a mounted archer's ranged attack provokes attacks of opportunity from the enemies at
+  the mount, as the same shot does on foot ([notes](RELEASE-NOTES-0.2.19.md),
+  [handoff](MOUNTED-RANGED-AOO-PROVOCATION.md)). Accepted by the owner; no automated in-game combat check was run (no
+  combat fixture on the build machine). Recorded in the notes without a repair: enemies that reach only the mount's
+  body react after those that reach the saddle, a mounted rider's spells are unchanged, an enemy from which the mount
+  alone is hidden does not react, and five sequences that need another mod's callback during the game's engagement
+  refresh. The 0.2.16 and 0.2.18 observations and X05 are unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)

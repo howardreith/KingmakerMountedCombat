@@ -1,0 +1,3 @@
+names ['KingmakerMountedCombat/Info.json', 'KingmakerMountedCombat/KingmakerMountedCombat.dll']
+KingmakerMountedCombat/Info.json acb7291cdfdfe5f3
+KingmakerMountedCombat/KingmakerMountedCombat.dll 0d3c2de7640177e5
