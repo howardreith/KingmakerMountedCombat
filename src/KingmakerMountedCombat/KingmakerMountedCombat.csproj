@@ -468,6 +468,8 @@
     <Compile Include="Domain\MountedRiderFallPolicy.cs" />
     <Compile Include="Domain\HorseCompanionLifeTransitionPolicy.cs" />
     <Compile Include="Domain\HorseCompanionProgressionPolicy.cs" />
+    <Compile Include="Domain\CavalierProgressionTable.cs" />
+    <Compile Include="Domain\CavalierBlueprintIds.cs" />
     <Compile Include="Domain\HorseCompanionScenarioDeadlinePolicy.cs" />
     <Compile Include="Domain\IMountedPairRuntime.cs" />
     <Compile Include="Domain\MountedPair.cs" />
@@ -630,6 +632,8 @@
     <Compile Include="Diagnostics\Sprint5BootObservation.cs" />
     <Compile Include="Integration\HorseCompanionAddPet.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
+    <Compile Include="Integration\CavalierClassBlueprints.cs" />
+    <Compile Include="Integration\CavalierClassService.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedArcheryFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedShieldFeat.cs" />

@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Localization;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Logging;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Integration
+{
+    internal enum CavalierClassState { Pending, Registered, Faulted, Disposed }
+
+    // Sprint 01 chassis: registers the Cavalier graph once the native library and localization exist, and owns the only
+    // route that can put the class into the native class list: a private, exact lease used by the isolated test registration.
+    // Ordinary play never takes it, so an intermediate build offers no unfinished class. The registered blueprints stay in
+    // the library while the process lives, so a save that names them still loads (charter safety rule 4).
+    internal sealed class CavalierClassService : IDisposable
+    {
+        private const int LocalizedStringKeyFieldToken = 0x04004C56;
+        private static readonly FieldInfo LocalizedStringKeyField = ResolveKeyField();
+
+        private readonly IModLogger logger;
+        private readonly List<UnityEngine.Object> ownedObjects = new List<UnityEngine.Object>();
+        private LocalizationPack localizedPack;
+        private ExactAppendOnlyArrayLease<BlueprintCharacterClass> publication;
+        private Func<BlueprintCharacterClass[]> readClasses;
+        private Action<BlueprintCharacterClass[]> writeClasses;
+
+        internal CavalierClassService(IModLogger logger)
+        {
+            this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            State = CavalierClassState.Pending;
+        }
+
+        internal CavalierClassState State { get; private set; }
+        internal string Failure { get; private set; }
+        internal CavalierClassGraph Graph { get; private set; }
+        internal bool PrivatelyPublished => publication != null && readClasses != null && publication.MatchesAppended(readClasses());
+
+        internal void Update()
+        {
+            if (State == CavalierClassState.Registered)
+            {
+                if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
+                return;
+            }
+            if (State != CavalierClassState.Pending) return;
+            var library = ResourcesLibrary.LibraryObject;
+            if (library == null || library.BlueprintsByAssetId == null || library.BlueprintsByAssetId.Count == 0) return;
+            try
+            {
+                if (!EnsureLocalization()) return;
+                var all = library.GetAllBlueprints();
+                if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
+                Graph = CavalierClassBlueprints.Register(library.BlueprintsByAssetId, all, ProductionHost());
+                State = CavalierClassState.Registered;
+                logger.Info("Registered the unpublished Cavalier class graph (" + Graph.Registered.Count + " blueprints, " + CavalierBlueprintIds.Reserved.Count() +
+                    " reserved identities free); native inputs: " + string.Join("; ", Graph.NativeInputs) + ". Not offered in ordinary play.");
+            }
+            catch (Exception exception)
+            {
+                // The builder has already removed whatever it added; the owned objects of the attempt go too.
+                Failure = exception.Message;
+                Graph = null;
+                DestroyOwnedObjects();
+                State = CavalierClassState.Faulted;
+                logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message);
+            }
+        }
+
+        // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease,
+        // or withdraws exactly that append. Another mod's later change of the list is reported and never overwritten.
+        internal bool SetPrivatePublication(bool published, out string error) =>
+            SetPrivatePublication(published, () => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses,
+                value => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses = value, out error);
+
+        internal bool SetPrivatePublication(bool published, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, out string error)
+        {
+            error = null;
+            if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
+            if (read == null || write == null) { error = "The native class list is unavailable."; return false; }
+            var current = read();
+            if (published)
+            {
+                if (publication != null && publication.MatchesAppended(current)) return true;
+                if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class))) { error = "The native class list already holds the Cavalier outside the private lease."; return false; }
+                publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
+                readClasses = read; writeClasses = write;
+                write(publication.CreateAppendedValue());
+                return true;
+            }
+            if (publication == null) return true;
+            if (!publication.TryRestore(current, out var restored, out var leaseError)) { error = "Cavalier private publication withdrawal refused: " + leaseError; return false; }
+            write(restored);
+            publication = null; readClasses = null; writeClasses = null;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (State == CavalierClassState.Disposed) return;
+            if (publication != null && readClasses != null && writeClasses != null)
+            {
+                if (!SetPrivatePublication(false, readClasses, writeClasses, out var error)) logger.Error(error);
+            }
+            State = CavalierClassState.Disposed;
+        }
+
+        private bool EnsureLocalization()
+        {
+            var pack = LocalizationManager.CurrentPack;
+            if (pack == null || pack.Strings == null) return false;
+            foreach (var entry in CavalierClassBlueprints.EnglishText)
+            {
+                if (pack.Strings.TryGetValue(entry.Key, out var current))
+                {
+                    // A translation of a Cavalier key keeps its own text.
+                    continue;
+                }
+                pack.Strings.Add(entry.Key, entry.Value);
+            }
+            localizedPack = pack;
+            return true;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void DestroyOwnedObjects()
+        {
+            for (var index = ownedObjects.Count - 1; index >= 0; index--) if (ownedObjects[index] != null) UnityEngine.Object.Destroy(ownedObjects[index]);
+            ownedObjects.Clear();
+        }
+
+        internal static LocalizedString NewText(string key)
+        {
+            var value = new LocalizedString();
+            LocalizedStringKeyField.SetValue(value, key);
+            return value;
+        }
+
+        private static FieldInfo ResolveKeyField()
+        {
+            var field = typeof(LocalizedString).GetField("m_Key", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (field == null || field.MetadataToken != LocalizedStringKeyFieldToken || field.FieldType != typeof(string))
+                throw new MissingFieldException(typeof(LocalizedString).FullName, "m_Key exact token " + LocalizedStringKeyFieldToken.ToString("X8"));
+            return field;
+        }
+
+        private CavalierBlueprintHost ProductionHost() => new CavalierBlueprintHost((type, objectName) =>
+        {
+            var value = ScriptableObject.CreateInstance(type);
+            value.name = objectName;
+            value.hideFlags = HideFlags.HideAndDontSave;
+            ownedObjects.Add(value);
+            return value;
+        }, value => value == null ? "<destroyed>" : value.name, NewText);
+    }
+}

@@ -99,6 +99,27 @@
         "a refusal happens before any lock, staging or launch and never interrupts a running transaction",
         "plan-only invocations build nothing, lock nothing and start no game"
       ]
+    },
+    {
+      "id": "cavalier-class",
+      "title": "Cavalier class graph, orders, private publication and bond",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/Cavalier*.cs",
+        "src/KingmakerMountedCombat/Integration/Cavalier*.cs"
+      ],
+      "focusedTests": [
+        "Test-CavalierChassis.ps1"
+      ],
+      "nativeRoutes": [
+        "pending: a private level-up fixture (no qualified disposable KMC fixture on this machine; charter Sprint 01 milestone demonstration)"
+      ],
+      "neighbors": [
+        "Mounted Combat selection rollback and presentation (Test-MountedShieldSelectionRollback.ps1, Test-MountedPresentationContracts.ps1)",
+        "removal guard identities (MountedRemovalPreparation.RegisteredBlueprintGuids)"
+      ],
+      "safetyChecks": [
+        "the class is offered only through CavalierClassService's private exact lease; registration never writes the native class list"
+      ]
     }
   ]
 }

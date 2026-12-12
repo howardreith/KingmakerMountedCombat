@@ -173,6 +173,9 @@
     <Compile Include="Finalize4OrdersAiTransitionsTests.cs" />
     <Compile Include="MountedChargeSafetyTests.cs" />
     <Compile Include="DivineMountPolicyTests.cs" />
+    <Compile Include="CavalierProgressionTableTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierProgressionTable.cs"><Link>Shared\Domain\CavalierProgressionTable.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBlueprintIds.cs"><Link>Shared\Domain\CavalierBlueprintIds.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\FeatSelectorSelectionPolicy.cs" />
     <Compile Include="FeatSelectorSelectionPolicyTests.cs" />
     <Compile Include="MountedChargePolicyTests.cs" />

@@ -1,0 +1,461 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Prerequisites;
+using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Items.Armors;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Localization;
+using Kingmaker.RuleSystem;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Class.LevelUp;
+using Kingmaker.UnitLogic.FactLogic;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // The engine boundary of the Cavalier builder: object creation and Unity names. Production creates owned
+    // ScriptableObjects (CavalierClassService); the detached gate (scripts/Test-CavalierChassis.ps1) supplies genuine
+    // Kingmaker objects created without the engine, so the same builder runs offline on the real types.
+    internal sealed class CavalierBlueprintHost
+    {
+        private readonly Func<Type, string, UnityEngine.ScriptableObject> create;
+        private readonly Func<UnityEngine.Object, string> nameOf;
+        private readonly Func<string, LocalizedString> text;
+
+        internal CavalierBlueprintHost(Func<Type, string, UnityEngine.ScriptableObject> create, Func<UnityEngine.Object, string> nameOf, Func<string, LocalizedString> text)
+        {
+            this.create = create ?? throw new ArgumentNullException(nameof(create));
+            this.nameOf = nameOf ?? throw new ArgumentNullException(nameof(nameOf));
+            this.text = text ?? throw new ArgumentNullException(nameof(text));
+        }
+
+        internal T Create<T>(string objectName) where T : UnityEngine.ScriptableObject
+        {
+            var value = create(typeof(T), objectName) as T;
+            if (ReferenceEquals(value, null)) throw new InvalidOperationException("The blueprint host did not create a " + typeof(T).Name + ".");
+            return value;
+        }
+
+        internal string NameOf(UnityEngine.Object value) => nameOf(value);
+        internal LocalizedString Text(string key) => text(key);
+    }
+
+    internal sealed class CavalierClassGraph
+    {
+        internal BlueprintCharacterClass Class;
+        internal BlueprintProgression Progression;
+        internal BlueprintFeature Proficiencies;
+        internal BlueprintFeatureSelection OrderSelection;
+        internal readonly Dictionary<CavalierOrder, BlueprintProgression> Orders = new Dictionary<CavalierOrder, BlueprintProgression>();
+        internal BlueprintFeatureSelection CombatPick;
+        internal BlueprintRace HalflingRace;
+        internal BlueprintCharacterClass AnimalClass;
+        // Every blueprint this graph registered, in registration order.
+        internal readonly List<BlueprintScriptableObject> Registered = new List<BlueprintScriptableObject>();
+        // The native blueprints the graph borrows, as observed ("role=guid/name"), for the record.
+        internal readonly List<string> NativeInputs = new List<string>();
+    }
+
+    // Sprint 01 chassis (charter 01A): the level 1-20 class, its six mutually exclusive orders and the base combat picks,
+    // registered as one transaction. Nothing here publishes the class: the native class list is CavalierClassService's
+    // private, test-only lease, so an ordinary build offers no Cavalier.
+    internal static class CavalierClassBlueprints
+    {
+        // Native blueprints borrowed by GUID (the same identities the Gunslinger mod's class has used in play since 2026;
+        // armor and shield proficiency are additionally checked by what they grant).
+        internal const string FighterClassGuid = "48ac8db94d5de7645906c7d0ad3bcfbd";
+        internal const string AnimalClassGuid = "4cd1757a0eea7694ba5c933729a53920";
+        internal const string FullBabGuid = "b3057560ffff3514299e8b93e7648a9d";
+        internal const string GoodSaveGuid = "ff4662bde9e75f145853417313842751";
+        internal const string PoorSaveGuid = "dc0c7c1aba755c54f96c089cdf7d14a3";
+        internal const string SimpleWeaponsGuid = "e70ecf1ed95ca2f40b754f1adb22bbdd";
+        internal const string MartialWeaponsGuid = "203992ef5b35c864390b4e4a1e200629";
+        internal const string LightArmorGuid = "6d3728d4e9c9898458fe5e9532951132";
+        internal const string MediumArmorGuid = "46f4fb320f35704488ba3d513397789d";
+        internal const string HeavyArmorGuid = "1b0f68188dcc435429fb87a022239681";
+        internal const string ShieldsGuid = "cb8686e7357a68c42bdd9d4e65334633";
+        internal const string CombatPickGuid = "41c8486641f7d6d4283ca9dae4147a9f";
+        internal const string HalflingRaceGuid = "b0c3ef2729c498f47970bb50fa1acd30";
+
+        private const int DisplayNameFieldToken = 0x04006955;
+        private const int DescriptionFieldToken = 0x04006956;
+        private const int IconFieldToken = 0x04006957;
+        private static readonly FieldInfo DisplayNameField = ResolveField(typeof(BlueprintUnitFact), "m_DisplayName", DisplayNameFieldToken, typeof(LocalizedString));
+        private static readonly FieldInfo DescriptionField = ResolveField(typeof(BlueprintUnitFact), "m_Description", DescriptionFieldToken, typeof(LocalizedString));
+        private static readonly FieldInfo IconField = ResolveField(typeof(BlueprintUnitFact), "m_Icon", IconFieldToken, typeof(UnityEngine.Sprite));
+
+        internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "KMC.Cavalier.Name", "Cavalier" },
+            { "KMC.Cavalier.Description", "Cavaliers are mounted warriors sworn to an order. They lead from the saddle, challenge a chosen foe and ride down their enemies. This class is under construction and is not yet offered in ordinary play." },
+            { "KMC.Cavalier.Proficiencies.Name", "Cavalier Proficiencies" },
+            { "KMC.Cavalier.Proficiencies.Description", "A cavalier is proficient with all simple and martial weapons, with all types of armor (heavy, light and medium) and with shields (except tower shields)." },
+            { "KMC.Cavalier.Order.Name", "Order" },
+            { "KMC.Cavalier.Order.Description", "At 1st level, a cavalier pledges to one order. The order grants additional class skills now and its own abilities at higher levels. A cavalier belongs to exactly one order; the choice can only be changed by retraining." },
+            { "KMC.Cavalier.NotPet", "Not an animal companion" },
+            { "KMC.Cavalier.Order.Sword.Name", "Order of the Sword" },
+            { "KMC.Cavalier.Order.Sword.Description", "Knights of the sword fight for honor and the ideals of chivalry. Class skill: Lore (Religion). The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Lion.Name", "Order of the Lion" },
+            { "KMC.Cavalier.Order.Lion.Description", "Cavaliers of the lion serve a sovereign and protect their liege. Class skill: Knowledge (World). The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Cockatrice.Name", "Order of the Cockatrice" },
+            { "KMC.Cavalier.Order.Cockatrice.Description", "Cavaliers of the cockatrice seek personal glory above all. This order grants no additional class skill. The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Shroud.Name", "Order of the Shroud" },
+            { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Paw.Name", "Order of the Paw" },
+            { "KMC.Cavalier.Order.Paw.Description", "Halfling cavaliers of the paw ride war dogs to defend their communities. Only a halfling can join this order. Class skill: Lore (Nature). The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Flame.Name", "Order of the Flame" },
+            { "KMC.Cavalier.Order.Flame.Description", "Cavaliers of the flame chase glory from one victory to the next. Class skills: Knowledge (World) and Lore (Nature). The order's abilities are added in a later version." }
+        };
+
+        internal static StatType ToStat(CavalierSkill skill)
+        {
+            switch (skill)
+            {
+                case CavalierSkill.Athletics: return StatType.SkillAthletics;
+                case CavalierSkill.Mobility: return StatType.SkillMobility;
+                case CavalierSkill.Persuasion: return StatType.SkillPersuasion;
+                case CavalierSkill.LoreReligion: return StatType.SkillLoreReligion;
+                case CavalierSkill.KnowledgeWorld: return StatType.SkillKnowledgeWorld;
+                case CavalierSkill.LoreNature: return StatType.SkillLoreNature;
+                default: throw new ArgumentOutOfRangeException(nameof(skill), skill, "Unknown Cavalier skill.");
+            }
+        }
+
+        // One transaction: every check precedes the first library write, and a failure during the writes removes exactly
+        // what this call added. On success every active identity is registered once; on any failure none is.
+        internal static CavalierClassGraph Register(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host)
+        {
+            if (byId == null || all == null || host == null) throw new InvalidOperationException("The Cavalier registration surface is unavailable.");
+            foreach (var identity in CavalierBlueprintIds.All) RequireAbsent(byId, all, identity, host);
+
+            var graph = new CavalierClassGraph();
+            var fighter = Require<BlueprintCharacterClass>(byId, FighterClassGuid, "fighter class (starting kit and appearance)", host, graph);
+            graph.AnimalClass = Require<BlueprintCharacterClass>(byId, AnimalClassGuid, "animal companion class (excluded)", host, graph);
+            var bab = Require<BlueprintStatProgression>(byId, FullBabGuid, "full base attack bonus", host, graph);
+            var good = Require<BlueprintStatProgression>(byId, GoodSaveGuid, "good save", host, graph);
+            var poor = Require<BlueprintStatProgression>(byId, PoorSaveGuid, "poor save", host, graph);
+            var proficiencies = new[]
+            {
+                RequireProficiency(byId, SimpleWeaponsGuid, "simple weapon proficiency", null, host, graph),
+                RequireProficiency(byId, MartialWeaponsGuid, "martial weapon proficiency", null, host, graph),
+                RequireProficiency(byId, LightArmorGuid, "light armor proficiency", new[] { ArmorProficiencyGroup.Light }, host, graph),
+                RequireProficiency(byId, MediumArmorGuid, "medium armor proficiency", new[] { ArmorProficiencyGroup.Medium }, host, graph),
+                RequireProficiency(byId, HeavyArmorGuid, "heavy armor proficiency", new[] { ArmorProficiencyGroup.Heavy }, host, graph),
+                RequireProficiency(byId, ShieldsGuid, "shield proficiency (no tower shield)", new[] { ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }, host, graph)
+            };
+            graph.CombatPick = Require<BlueprintFeatureSelection>(byId, CombatPickGuid, "fighter bonus combat feat selection", host, graph);
+            graph.HalflingRace = Require<BlueprintRace>(byId, HalflingRaceGuid, "halfling race (Order of the Paw)", host, graph);
+            RequireTable(bab, CavalierProgressionTable.BaseAttackBonus, "full base attack bonus");
+            RequireTable(good, CavalierProgressionTable.GoodSave, "good save");
+            RequireTable(poor, CavalierProgressionTable.PoorSave, "poor save");
+
+            Build(graph, fighter, bab, good, poor, proficiencies, host);
+            Validate(graph, byId: null, all: null);
+
+            var added = new List<BlueprintScriptableObject>();
+            try
+            {
+                foreach (var blueprint in graph.Registered)
+                {
+                    if (byId.ContainsKey(blueprint.AssetGuid)) throw new InvalidOperationException("Cavalier blueprint GUID " + blueprint.AssetGuid + " was taken during registration.");
+                    byId.Add(blueprint.AssetGuid, blueprint);
+                    all.Add(blueprint);
+                    added.Add(blueprint);
+                }
+                Validate(graph, byId, all);
+            }
+            catch
+            {
+                Remove(byId, all, added);
+                throw;
+            }
+            return graph;
+        }
+
+        // Removes exactly these objects: a GUID now held by another object is left with that object.
+        internal static void Remove(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, IEnumerable<BlueprintScriptableObject> blueprints)
+        {
+            foreach (var blueprint in blueprints.Reverse().ToArray())
+            {
+                if (byId != null && byId.TryGetValue(blueprint.AssetGuid, out var current) && ReferenceEquals(current, blueprint)) byId.Remove(blueprint.AssetGuid);
+                if (all == null) continue;
+                for (var index = all.Count - 1; index >= 0; index--) if (ReferenceEquals(all[index], blueprint)) all.RemoveAt(index);
+            }
+        }
+
+        private static void Build(CavalierClassGraph graph, BlueprintCharacterClass fighter, BlueprintStatProgression bab, BlueprintStatProgression good,
+            BlueprintStatProgression poor, BlueprintFeature[] proficiencyFacts, CavalierBlueprintHost host)
+        {
+            var characterClass = host.Create<BlueprintCharacterClass>("CavalierClass");
+            var progression = host.Create<BlueprintProgression>("CavalierProgression");
+            graph.Class = characterClass;
+            graph.Progression = progression;
+
+            graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
+            InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
+            var facts = host.Create<AddFacts>("$KMC_Cavalier_Proficiencies_AddFacts");
+            facts.Facts = proficiencyFacts.Cast<BlueprintUnitFact>().ToArray();
+            facts.DoNotRestoreMissingFacts = false;
+            graph.Proficiencies.ComponentsArray = new BlueprintComponent[] { facts };
+
+            foreach (var order in CavalierProgressionTable.Orders)
+            {
+                var orderProgression = host.Create<BlueprintProgression>("CavalierOrder" + order + "Progression");
+                InitializeFeature(orderProgression, CavalierBlueprintIds.OrderKey(order), "KMC.Cavalier.Order." + order, fighter.m_Icon, host);
+                orderProgression.Classes = new[] { characterClass };
+                orderProgression.Archetypes = new BlueprintArchetype[0];
+                orderProgression.LevelEntries = new LevelEntry[0];
+                orderProgression.UIDeterminatorsGroup = new BlueprintFeatureBase[0];
+                orderProgression.UIGroups = new UIGroup[0];
+                orderProgression.ExclusiveProgression = null;
+                graph.Orders.Add(order, orderProgression);
+            }
+            foreach (var order in CavalierProgressionTable.Orders)
+            {
+                var components = new List<BlueprintComponent>();
+                foreach (var skill in CavalierProgressionTable.OrderClassSkills(order))
+                {
+                    var classSkill = host.Create<AddClassSkill>("$KMC_Cavalier_" + order + "_ClassSkill_" + skill);
+                    classSkill.Skill = ToStat(skill);
+                    components.Add(classSkill);
+                }
+                if (CavalierOrderPolicy.RequiresHalfling(order))
+                {
+                    var halfling = host.Create<PrerequisiteFeature>("$KMC_Cavalier_" + order + "_Halfling");
+                    halfling.Feature = graph.HalflingRace;
+                    halfling.Group = Prerequisite.GroupType.All;
+                    halfling.HideInUI = false;
+                    components.Add(halfling);
+                }
+                foreach (var other in CavalierProgressionTable.Orders.Where(value => value != order))
+                {
+                    var exclusive = host.Create<PrerequisiteNoFeature>("$KMC_Cavalier_" + order + "_Not" + other);
+                    exclusive.Feature = graph.Orders[other];
+                    exclusive.Group = Prerequisite.GroupType.All;
+                    exclusive.HideInUI = true;
+                    components.Add(exclusive);
+                }
+                graph.Orders[order].ComponentsArray = components.ToArray();
+            }
+
+            graph.OrderSelection = host.Create<BlueprintFeatureSelection>("CavalierOrderSelection");
+            InitializeFeature(graph.OrderSelection, "OrderSelection", "KMC.Cavalier.Order", fighter.m_Icon, host);
+            graph.OrderSelection.IgnorePrerequisites = false;
+            graph.OrderSelection.Obligatory = true;
+            graph.OrderSelection.Mode = SelectionMode.Default;
+            graph.OrderSelection.Group = FeatureGroup.None;
+            graph.OrderSelection.Group2 = FeatureGroup.None;
+            graph.OrderSelection.AllFeatures = CavalierProgressionTable.Orders.Select(order => (BlueprintFeature)graph.Orders[order]).ToArray();
+            graph.OrderSelection.Features = graph.OrderSelection.AllFeatures.ToArray();
+            graph.OrderSelection.ComponentsArray = new BlueprintComponent[0];
+
+            InitializeFeature(progression, "Progression", "KMC.Cavalier", fighter.m_Icon, host);
+            progression.Classes = new[] { characterClass };
+            progression.Archetypes = new BlueprintArchetype[0];
+            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[0];
+            progression.UIGroups = new[] { new UIGroup { Features = CavalierProgressionTable.BaseCombatPickLevels.Select(_ => (BlueprintFeatureBase)graph.CombatPick).ToList() } };
+            progression.ExclusiveProgression = null;
+            progression.ComponentsArray = new BlueprintComponent[0];
+            progression.LevelEntries = Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).Select(level =>
+                new LevelEntry { Level = level, Features = CavalierProgressionTable.BoundGrants(level).Select(grant => Bind(graph, grant)).ToList() }).ToArray();
+
+            characterClass.AssetGuid = CavalierBlueprintIds.Guid("Class");
+            characterClass.LocalizedName = host.Text("KMC.Cavalier.Name");
+            characterClass.LocalizedDescription = host.Text("KMC.Cavalier.Description");
+            characterClass.m_Icon = fighter.m_Icon;
+            characterClass.SkillPoints = CavalierProgressionTable.SkillRanksPerLevel;
+            characterClass.HitDie = DiceType.D10;
+            characterClass.HideIfRestricted = false;
+            characterClass.PrestigeClass = false;
+            characterClass.DlcType = Kingmaker.Blueprints.Root.DlcType.None;
+            characterClass.BaseAttackBonus = bab;
+            characterClass.FortitudeSave = CavalierProgressionTable.Fortitude == CavalierSave.Good ? good : poor;
+            characterClass.ReflexSave = CavalierProgressionTable.Reflex == CavalierSave.Good ? good : poor;
+            characterClass.WillSave = CavalierProgressionTable.Will == CavalierSave.Good ? good : poor;
+            characterClass.Progression = progression;
+            characterClass.Spellbook = null;
+            characterClass.ClassSkills = CavalierProgressionTable.BaseClassSkills.Select(ToStat).ToArray();
+            characterClass.IsDivineCaster = false;
+            characterClass.IsArcaneCaster = false;
+            characterClass.Archetypes = new BlueprintArchetype[0];
+            characterClass.StartingGold = fighter.StartingGold;
+            characterClass.StartingItems = Clone(fighter.StartingItems);
+            characterClass.PrimaryColor = fighter.PrimaryColor;
+            characterClass.SecondaryColor = fighter.SecondaryColor;
+            characterClass.EquipmentEntities = Clone(fighter.EquipmentEntities);
+            characterClass.MaleEquipmentEntities = Clone(fighter.MaleEquipmentEntities);
+            characterClass.FemaleEquipmentEntities = Clone(fighter.FemaleEquipmentEntities);
+            characterClass.RecommendedAttributes = new[] { StatType.Strength, StatType.Constitution, StatType.Charisma };
+            characterClass.NotRecommendedAttributes = new StatType[0];
+            characterClass.DefaultBuild = null;
+            var noAnimalLevels = host.Create<PrerequisiteNoClassLevel>("$KMC_Cavalier_NoAnimalClassLevel");
+            noAnimalLevels.CharacterClass = graph.AnimalClass;
+            noAnimalLevels.Group = Prerequisite.GroupType.All;
+            noAnimalLevels.HideInUI = false;
+            var notPet = host.Create<CavalierNotPetPrerequisite>("$KMC_Cavalier_NotPet");
+            notPet.Group = Prerequisite.GroupType.All;
+            notPet.HideInUI = false;
+            notPet.Text = host.Text("KMC.Cavalier.NotPet");
+            characterClass.ComponentsArray = new BlueprintComponent[] { noAnimalLevels, notPet };
+
+            graph.Registered.Add(characterClass);
+            graph.Registered.Add(progression);
+            graph.Registered.Add(graph.Proficiencies);
+            graph.Registered.Add(graph.OrderSelection);
+            foreach (var order in CavalierProgressionTable.Orders) graph.Registered.Add(graph.Orders[order]);
+        }
+
+        private static BlueprintFeatureBase Bind(CavalierClassGraph graph, CavalierGrant grant)
+        {
+            switch (grant)
+            {
+                case CavalierGrant.Proficiencies: return graph.Proficiencies;
+                case CavalierGrant.OrderSelection: return graph.OrderSelection;
+                case CavalierGrant.BaseCombatPick: return graph.CombatPick;
+                default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
+            }
+        }
+
+        private static void InitializeFeature(BlueprintFeature feature, string key, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
+        {
+            feature.AssetGuid = CavalierBlueprintIds.Guid(key);
+            feature.Groups = new FeatureGroup[0];
+            feature.Ranks = 1;
+            feature.ReapplyOnLevelUp = false;
+            feature.IsClassFeature = true;
+            feature.HideInUI = false;
+            feature.HideInCharacterSheetAndLevelUp = false;
+            feature.HideNotAvailibleInUI = false;
+            feature.DlcType = Kingmaker.Blueprints.Root.DlcType.None;
+            DisplayNameField.SetValue(feature, host.Text(textKey + ".Name"));
+            DescriptionField.SetValue(feature, host.Text(textKey + ".Description"));
+            IconField.SetValue(feature, icon);
+        }
+
+        // The graph's own contract, checked before the first write and again against the library after the last.
+        internal static void Validate(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
+        {
+            var problems = new List<string>();
+            void Need(bool ok, string text) { if (!ok) problems.Add(text); }
+            var c = graph?.Class;
+            Need(c != null && graph.Progression != null && graph.Proficiencies != null && graph.OrderSelection != null && graph.Orders.Count == 6, "graph incomplete");
+            if (problems.Count == 0)
+            {
+                Need(c.HitDie == DiceType.D10 && c.SkillPoints == 4 && !c.PrestigeClass && c.Spellbook == null, "class numbers");
+                Need(ReferenceEquals(c.Progression, graph.Progression) && graph.Progression.Classes.Length == 1 && ReferenceEquals(graph.Progression.Classes[0], c), "class progression link");
+                Need(c.ClassSkills.SequenceEqual(CavalierProgressionTable.BaseClassSkills.Select(ToStat)), "base class skills");
+                Need(ReferenceEquals(c.FortitudeSave, c.ReflexSave) == false && ReferenceEquals(c.ReflexSave, c.WillSave), "save progressions");
+                Need(c.ComponentsArray.Length == 2 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
+                    c.ComponentsArray[1] is CavalierNotPetPrerequisite, "pet exclusion");
+                Need(c.Archetypes.Length == 0, "no archetype yet");
+                Need(graph.Progression.LevelEntries.Length == CavalierProgressionTable.MaximumLevel, "twenty level entries");
+                for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
+                {
+                    var entry = graph.Progression.LevelEntries[level - 1];
+                    var expected = CavalierProgressionTable.BoundGrants(level).Select(grant => Bind(graph, grant)).ToArray();
+                    Need(entry.Level == level && entry.Features.Count == expected.Length && entry.Features.Zip(expected, ReferenceEquals).All(same => same), "level " + level + " entry");
+                }
+                Need(graph.OrderSelection.AllFeatures.Length == 6 && graph.OrderSelection.Obligatory &&
+                    graph.OrderSelection.AllFeatures.Distinct().Count() == 6, "order selection");
+                foreach (var order in CavalierProgressionTable.Orders)
+                {
+                    var feature = graph.Orders[order];
+                    var skills = feature.ComponentsArray.OfType<AddClassSkill>().Select(value => value.Skill).ToArray();
+                    var exclusions = feature.ComponentsArray.OfType<PrerequisiteNoFeature>().Select(value => value.Feature).ToArray();
+                    var halfling = feature.ComponentsArray.OfType<PrerequisiteFeature>().ToArray();
+                    Need(skills.SequenceEqual(CavalierProgressionTable.OrderClassSkills(order).Select(ToStat)), order + " class skills");
+                    Need(exclusions.Length == 5 && !exclusions.Contains(feature) && exclusions.Distinct().Count() == 5, order + " exclusivity");
+                    Need(CavalierOrderPolicy.RequiresHalfling(order) ? halfling.Length == 1 && ReferenceEquals(halfling[0].Feature, graph.HalflingRace) : halfling.Length == 0, order + " race rule");
+                    Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c) && feature.LevelEntries.Length == 0, order + " progression shell");
+                }
+            }
+            if (byId != null)
+            {
+                foreach (var blueprint in graph.Registered)
+                    Need(byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint) && all.Count(item => ReferenceEquals(item, blueprint)) == 1,
+                        "library holds " + blueprint.AssetGuid + " once");
+                Need(CavalierBlueprintIds.Reserved.All(identity => !byId.ContainsKey(identity.Guid)), "reserved identities stay unregistered");
+                Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
+                    graph.Registered.Select(item => item.AssetGuid).OrderBy(item => item, StringComparer.Ordinal)
+                        .SequenceEqual(CavalierBlueprintIds.Active.Select(item => item.Guid).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
+            }
+            if (problems.Count > 0) throw new InvalidOperationException("The Cavalier class graph failed self-validation: " + string.Join("; ", problems) + ".");
+        }
+
+        private static void RequireAbsent(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintId identity, CavalierBlueprintHost host)
+        {
+            byId.TryGetValue(identity.Guid, out var holder);
+            holder = holder ?? all.FirstOrDefault(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, identity.Guid, StringComparison.Ordinal));
+            if (ReferenceEquals(holder, null)) return;
+            throw new InvalidOperationException("Cavalier was not registered: its " + (identity.Active ? "" : "reserved ") + "identity " + identity.Key + " (" + identity.Guid +
+                ") is already held by " + holder.GetType().Name + " '" + host.NameOf(holder) + "'. Another mod or an earlier initialization in this process uses it; " +
+                "nothing was changed. Remove the conflicting mod or restart the game.");
+        }
+
+        private static T Require<T>(IDictionary<string, BlueprintScriptableObject> byId, string guid, string role, CavalierBlueprintHost host, CavalierClassGraph graph)
+            where T : BlueprintScriptableObject
+        {
+            if (!byId.TryGetValue(guid, out var value) || ReferenceEquals(value, null))
+                throw new InvalidOperationException("Cavalier was not registered: the required native " + role + " " + guid + " is missing; nothing was changed.");
+            if (!(value is T typed) || value.GetType() != typeof(T))
+                throw new InvalidOperationException("Cavalier was not registered: the native " + role + " " + guid + " is a " + value.GetType().Name + ", not a " + typeof(T).Name + "; nothing was changed.");
+            graph.NativeInputs.Add(role + "=" + guid + "/" + host.NameOf(value));
+            return typed;
+        }
+
+        private static BlueprintFeature RequireProficiency(IDictionary<string, BlueprintScriptableObject> byId, string guid, string role, ArmorProficiencyGroup[] armor,
+            CavalierBlueprintHost host, CavalierClassGraph graph)
+        {
+            var feature = Require<BlueprintFeature>(byId, guid, role, host, graph);
+            var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
+            var granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
+            // Armor features grant exactly their groups (a shield feature may add the buckler); none grants tower shields.
+            var ok = grants.Length > 0 && !granted.Contains(ArmorProficiencyGroup.TowerShield) && (armor == null
+                ? granted.Length == 0 && grants.Any(value => value.WeaponProficiencies != null && value.WeaponProficiencies.Length > 0)
+                : armor.All(granted.Contains) && granted.All(value => armor.Contains(value) ||
+                    value == ArmorProficiencyGroup.Buckler && armor.Contains(ArmorProficiencyGroup.LightShield)));
+            if (!ok) throw new InvalidOperationException("Cavalier was not registered: the native " + role + " " + guid + " grants " + (grants.Length == 0 ? "no proficiency" :
+                "armor [" + string.Join(",", granted) + "]") + ", not what the class needs; nothing was changed.");
+            return feature;
+        }
+
+        private static void RequireTable(BlueprintStatProgression progression, Func<int, int> expected, string role)
+        {
+            var bonuses = progression.Bonuses;
+            if (bonuses == null || bonuses.Length <= CavalierProgressionTable.MaximumLevel)
+                throw new InvalidOperationException("Cavalier was not registered: the native " + role + " table has no value for every level 1-20; nothing was changed.");
+            for (var level = 1; level <= CavalierProgressionTable.MaximumLevel; level++)
+                if (bonuses[level] != expected(level))
+                    throw new InvalidOperationException("Cavalier was not registered: the native " + role + " table gives " + bonuses[level] + " at level " + level + ", not " + expected(level) + "; nothing was changed.");
+        }
+
+        private static T[] Clone<T>(T[] value) => value == null ? new T[0] : (T[])value.Clone();
+
+        private static FieldInfo ResolveField(Type declaringType, string name, int token, Type fieldType)
+        {
+            var field = declaringType.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+            if (field == null || field.MetadataToken != token || field.FieldType != fieldType)
+                throw new MissingFieldException(declaringType.FullName, name + " exact token " + token.ToString("X8"));
+            return field;
+        }
+    }
+
+    // A pet never takes a Cavalier level (charter C01A-2). The native PrerequisiteNoClassLevel(animal) beside it is the
+    // Gunslinger fix and the vanilla player-class rule; this one also covers a pet levelled without animal levels (Call of the
+    // Wild's level-up screen for companions, or another mod's pet class).
+    internal sealed class CavalierNotPetPrerequisite : Prerequisite
+    {
+        public LocalizedString Text;
+
+        public override bool Check(FeatureSelectionState selectionState, UnitDescriptor unit, LevelUpState state) =>
+            CavalierClassEligibility.MayTakeLevel(unit.IsPet);
+
+        public override string GetUIText() => Text == null ? "Not an animal companion" : (string)Text;
+    }
+}
