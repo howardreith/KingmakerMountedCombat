@@ -210,3 +210,12 @@ real types; their names and table values are the probe's own (what the real blue
   - Declined: S5 (a different `-ProductDll` could publish in `Update`). The source pins describe the checkout the gate
     builds; `-ProductDll` exists for old/new comparisons, not to certify a foreign build.
   Gate on `ff1957ad`: `TIER FAST PASS=6 FAIL=0` (0.44 min; chassis 100/0). Log `fast-ff1957ad.log`.
+- **Codex round 6** on `d774bb4c` (8.4 min): CHANGES REQUIRED, 1 blocking, 2 should-fix, 1 note. Corrections in `bc740e96`:
+  - B1 a failed attempt destroys only the objects it created; an earlier committed graph in another library keeps its own
+    (gate: a sentinel owned object survives a failing attempt).
+  - S2 a fault belongs to its library: a replaced library is tried again (native `Update` path, not exercised offline).
+  - S3 validation (and so adoption and publication) requires every referenced native blueprint (tables, animal class,
+    combat pick, halfling race, the six proficiency facts) to resolve to itself under its own identity.
+  - Note 4: `PrivatelyPublished` reports a held lease whatever happened to the list, so the unload warning cannot be
+    skipped.
+  Gate on `bc740e96`: `TIER FAST PASS=6 FAIL=0` (0.46 min; chassis 103/0). Log `fast-bc740e96.log`.
