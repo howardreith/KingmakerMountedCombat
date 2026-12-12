@@ -281,6 +281,11 @@ namespace KingmakerMountedCombat.Integration
                         typeof(AutoSaveMode), typeof(bool), typeof(SaveInfo) }, nameof(PatchMethods.AreaTransitionPrefix));
                 PatchExact(typeof(Kingmaker.Game), "OnAreaLoaded", 0x06000CD7, Type.EmptyTypes,
                     null, nameof(PatchMethods.AreaEntitiesReadyPostfix));
+                // Travel-encounter repair: UnitCombatJoinController.Tick runs in Default only, after SleepingUnitsController
+                // in the same GameMode.Tick, and its TickUnit is the only caller of UnitEntityData.JoinCombat. Its prefix is
+                // the one point after a world-map arrival's wake and before any enrolment in the encounter.
+                PatchExact(typeof(Kingmaker.Controllers.Combat.UnitCombatJoinController), "Tick", 0x06009360, Type.EmptyTypes,
+                    nameof(PatchMethods.CombatJoinTickPrefix));
                 // Ratnook door repair: Game.LoadArea(enterPoint, mode) 06000CC9 sends an enter point of the loaded area to
                 // Game.Teleport, which never reaches the full LoadArea or OnAreaLoaded. Its dispatch binds the transfer's
                 // route; ITeleportHandler.HandlePartyTeleport (MountedLifecycleSubscriber) is that route's placement.
@@ -2733,6 +2738,12 @@ namespace KingmakerMountedCombat.Integration
                 // Observation only: the native teleport always runs. A fault here must never stop the party's move.
                 try { PatchBridge.Persistence?.ObserveLocalTeleportDispatch(areaEnterPoint); }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Mounted local teleport dispatch was not observed", error); }
+            }
+            // Observation and restoration only: the native combat join always runs, and a fault never stops it.
+            internal static void CombatJoinTickPrefix()
+            {
+                try { PatchBridge.Persistence?.RestoreFreshTravelBeforeCombatJoin(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Mounted travel arrival restore before the native combat join failed", error); }
             }
             internal static void AreaEntitiesReadyPostfix()
             {

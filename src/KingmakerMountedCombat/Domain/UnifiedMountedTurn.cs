@@ -92,6 +92,33 @@ namespace KingmakerMountedCombat.Domain
         {
             return hasPendingSplit && (!turnBasedCombat || currentRound > splitRound);
         }
+
+        // The out-of-combat arming of a mounted pair for the next native encounter (MountedPairTurnParticipant.
+        // ArmPairedEncounter): both actors present and the party, rider and mount all outside combat. It prepares nothing.
+        public static bool ShouldArmPairedEncounter(
+            bool pairedLifecycleEnabled,
+            bool riderPresent,
+            bool mountPresent,
+            bool riderInCombat,
+            bool mountInCombat,
+            bool partyInCombatOrUnknown)
+        {
+            return pairedLifecycleEnabled && riderPresent && mountPresent && !riderInCombat && !mountInCombat && !partyInCombatOrUnknown;
+        }
+
+        // Whether a native turn-based combat start (CombatController.HandleCombatStart prefix, before the roster) is owned
+        // by this pair as one paired activation: the pair was armed outside combat in this session and is still the exact
+        // mounted pair it armed, and no activation already exists. Otherwise native schedules rider and mount separately.
+        public static bool ShouldOwnNativeEncounterStart(
+            bool pairedLifecycleEnabled,
+            bool activationExists,
+            bool armed,
+            bool armedInThisSession,
+            bool mounted,
+            bool armedPairIsCurrentPair)
+        {
+            return pairedLifecycleEnabled && !activationExists && armed && armedInThisSession && mounted && armedPairIsCurrentPair;
+        }
     }
 
     public static class MountedFiveFootStepPolicy

@@ -21,6 +21,7 @@ namespace KingmakerMountedCombat.Tests
         public static void Register(TestRunner runner)
         {
             RegisterSaveAndLoad(runner);
+            RegisterTravelEncounter(runner);
             runner.Run("S02 restore readiness is exactly what the mounted invariant accepts in ordinary play, for all thirty-two observations", ReadinessIsTheSettledInvariant);
             runner.Run("S02 the prior arrival decision reproduces the recorded dismount; the readiness term attaches nothing to inactive views", PriorDecisionReproducesRecordedDismount);
             runner.Run("S02 1 recorded ordering: the pair attaches once when its exact views become active and stays valid", RecordedOrdering);
@@ -46,6 +47,8 @@ namespace KingmakerMountedCombat.Tests
             internal Actor(string id = null) { Id = id ?? Guid.NewGuid().ToString(); }
             internal View View = new View();
             internal bool Present = true, Controllable = true, Alive = true;
+            // UnitEntityData.IsInCombat (travel-encounter repair: the native combat join enrols the unit).
+            internal bool InCombat;
             // Position along one axis, in metres.
             internal float X;
             // Native "sleeping": UnitEntityData.IsViewActive is false, so the view object is inactive.
@@ -73,6 +76,10 @@ namespace KingmakerMountedCombat.Tests
             internal MountedPairOwner<Actor, object> Owner;
             internal CleanupTrigger? LastTrigger;
             internal int VoluntaryMounts, SavedRestores;
+            // MountedPairTurnParticipant: armed for the next native encounter (armedRider, armedMount, activationSession)
+            // and the paired activation a native turn-based combat start created (travel-encounter repair).
+            internal bool Armed; internal object ArmedSession;
+            internal PairedActivation<Actor, object> Activation;
             internal Pair(string riderId = null, string mountId = null)
             {
                 Rider = new Actor(riderId); Mount = new Actor(mountId);
@@ -88,6 +95,11 @@ namespace KingmakerMountedCombat.Tests
             // AreaPair.Arrival: the production record of where native arrival placed the rider and mount of a pair
             // deferred for its views (null for every other row).
             internal MountedRetainedArrivalPlacement Arrival;
+            // AreaPair.Participation: the settled participation captured at suspension (an armed pair carries its arming;
+            // a row adopted from a save carries none). AreaPair.FreshTravelTransfer/FreshTravelAreaId: this row's own
+            // fresh world-map arrival evidence (travel-encounter repair), never saved and never copied.
+            internal bool Participation;
+            internal string FreshTravelArea;
         }
 
         private sealed partial class Harness
@@ -138,6 +150,8 @@ namespace KingmakerMountedCombat.Tests
                 Registry.Commit(owner);
                 pair.Owner = owner; pair.VoluntaryMounts++;
                 pair.CapturedRider = pair.Rider.View; pair.CapturedMount = pair.Mount.View;
+                // MountedPairActivated: HandleMountedPairActivated arms the pair outside combat.
+                Arm(pair);
             }
 
             private void Detach(Pair pair, CleanupTrigger trigger)
@@ -146,12 +160,14 @@ namespace KingmakerMountedCombat.Tests
                 pair.LastTrigger = result.Trigger;
                 if (pair.Owner != null && Registry.Owns(pair.Owner)) Registry.Detach(pair.Owner);
                 pair.Owner = null; pair.CapturedRider = null; pair.CapturedMount = null;
+                // The dismounted relationship no longer holds the pair's participation.
+                pair.Armed = false; pair.ArmedSession = null;
             }
 
             // The area suspension that precedes world-map travel: the exact owner identity is captured, the pair is dismounted.
             internal Row Suspend(Pair pair)
             {
-                var row = new Row { Pair = pair, OwnerId = pair.Owner.Id, Generation = pair.Owner.Generation, World = World };
+                var row = new Row { Pair = pair, OwnerId = pair.Owner.Id, Generation = pair.Owner.Generation, World = World, Participation = pair.Armed };
                 Detach(pair, CleanupTrigger.AreaSuspension);
                 Retained.Add(row);
                 return row;
@@ -179,6 +195,9 @@ namespace KingmakerMountedCombat.Tests
                 {
                     Registry.Commit(owner);
                     pair.Owner = owner; pair.CapturedRider = pair.Rider.View; pair.CapturedMount = pair.Mount.View;
+                    // RestoreParticipation rebinds the captured arming; then ArmRestoredPairOutsideCombat.
+                    if (row.Participation) { pair.Armed = true; pair.ArmedSession = World; }
+                    if (ArmOnRestore) Arm(pair);
                     return MountedRetainedRestoreOutcome.Restored;
                 }
                 Registry.Detach(owner);
@@ -206,10 +225,14 @@ namespace KingmakerMountedCombat.Tests
                     var arrival = ConsultViews
                         ? MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false, viewRefusal)
                         : MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false);
+                    // A newer transfer's copy carries no fresh-travel evidence either.
+                    row.FreshTravelArea = null;
                     if (arrival == MountedCarriedArrivalDecision.Retain)
                     {
                         // MarkArrivalDeferred: only a pair that nothing but its views held back.
                         if (viewRefusal != null) row.Arrival = new MountedRetainedArrivalPlacement(Area, pair.Rider.X, 0f, 0f, pair.Mount.X, 0f, 0f);
+                        // MarkFreshTravelArrival.
+                        if (MountedTravelEncounterPolicy.MarksFreshArrival(FreshWorldMapTravel, arrival, false, refusal, viewRefusal)) row.FreshTravelArea = Area;
                         continue;
                     }
                     Retained.Remove(row);
@@ -237,24 +260,37 @@ namespace KingmakerMountedCombat.Tests
             }
 
             // RestoreRetainedIntentCore: one evaluation of the retained custody at the given unscaled time.
-            internal void Evaluate(float now)
+            // beforeCombatJoin: the travel-encounter evaluation at the native combat-join prefix (RestoreRetainedIntentCore(true)).
+            internal void Evaluate(float now, bool beforeCombatJoin = false)
             {
                 if (Retained.Count == 0) return;
                 var sameWorld = Retained.All(row => ReferenceEquals(row.World, World));
                 var decision = MountedRetainedIntentPolicy.Decide(Kind, sameWorld, Combat, false, Mode, false, Loading, BoundaryOwned, false);
-                if (decision == MountedRetainedIntentDecision.Cancel) { Dropped.AddRange(Retained.Select(row => "cancelled")); Retained.Clear(); ResetSettle(); return; }
+                if (beforeCombatJoin)
+                {
+                    var marked = Retained.Where(row => row.FreshTravelArea != null).ToArray();
+                    LastTravelDecision = MountedTravelEncounterPolicy.DecideBeforeCombatJoin(marked.Length != 0,
+                        marked.All(row => row.FreshTravelArea == Area), Mode, TransferRetired, decision, CampEncounter, Combat,
+                        marked.Any(row => row.Pair.Rider.InCombat || row.Pair.Mount.InCombat));
+                    if (LastTravelDecision != MountedTravelArrivalDecision.Restore) return;
+                }
+                else if (decision == MountedRetainedIntentDecision.Cancel) { Dropped.AddRange(Retained.Select(row => "cancelled")); Retained.Clear(); ResetSettle(); return; }
                 if (decision == MountedRetainedIntentDecision.Hold) { ResetSettle(); return; }
-                if (settledSince < 0f) settledSince = now;
-                if (!MountedRetainedIntentPolicy.Settled(++settledFrames, now - settledSince)) return;
+                if (!beforeCombatJoin)
+                {
+                    if (settledSince < 0f) settledSince = now;
+                    if (!MountedRetainedIntentPolicy.Settled(++settledFrames, now - settledSince)) return;
+                }
                 foreach (var row in Retained.ToArray())
                 {
+                    if (beforeCombatJoin && row.FreshTravelArea != Area) continue;
                     var pair = row.Pair;
                     var present = pair.Rider.Present && pair.Mount.Present;
                     var candidate = present ? Candidate(pair, Mode) : null;
                     var refusal = candidate?.ValidateSavedRelationship();
                     var viewRefusal = ConsultViews && candidate != null && refusal == null ? ViewRefusal(pair) : null;
-                    if (row.EligibleSince < 0f) row.EligibleSince = now;
-                    var expired = MountedRetainedIntentPolicy.PatienceExpired(row.EligibleSince, now);
+                    if (!beforeCombatJoin && row.EligibleSince < 0f) row.EligibleSince = now;
+                    var expired = MountedRetainedIntentPolicy.PatienceExpired(row.EligibleSince, now) && !beforeCombatJoin;
                     var permanent = candidate != null && (!candidate.ExactReciprocalCompanionRelationship ||
                         !candidate.RiderIsAliveAndConscious || !candidate.MountIsAliveAndConscious);
                     var alreadyMounted = Pairs.Any(other => other.Coordinator.State != RelationshipState.Unmounted &&
@@ -264,6 +300,7 @@ namespace KingmakerMountedCombat.Tests
                     var pairDecision = MountedRetainedIntentPolicy.DecidePair(candidate != null, candidate != null, alreadyMounted, permanent,
                         refusal, Math.Abs(pair.Rider.X - pair.Mount.X), MountedRetainedIntentPolicy.MaximumSeparationMetres(Kind), true, expired,
                         false, MountedRegroupState.Unavailable, false, viewRefusal, held);
+                    if (beforeCombatJoin && !MountedTravelEncounterPolicy.RestoresPairBeforeCombatJoin(pairDecision)) continue;
                     if (pairDecision == MountedRetainedPairDecision.Retry) continue;
                     if (pairDecision == MountedRetainedPairDecision.Drop)
                     {
