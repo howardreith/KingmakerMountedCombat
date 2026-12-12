@@ -419,13 +419,13 @@ namespace KingmakerMountedCombat.Integration
         private sealed class FreshTravelPlacementRow
         {
             internal AreaPair Pair; internal bool InFlight; internal UnityEngine.Vector3 Rider, Mount; internal float RiderFacing, MountFacing;
+            // Review R5 F3: each actor is captured and judged on its own.
+            internal bool RiderSeen, MountSeen;
         }
         // Review R4 F8: one snapshot per native operation in flight (prefix pushes, postfix pops), so a nested operation
         // never loses the outer one's capture. Bounded: a postfix that never ran cannot grow it past the cap.
         private readonly Stack<List<FreshTravelPlacementRow>> freshTravelPlacements = new Stack<List<FreshTravelPlacementRow>>();
         private const int FreshTravelPlacementDepth = 8;
-        private const float FreshTravelPlacementToleranceMetres = 0.01f;
-        private const float FreshTravelPlacementToleranceDegrees = 1f;
 
         internal void CaptureFreshTravelPlacement()
         {
@@ -448,11 +448,20 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 var rider = ResolveUnique(game, pair.RiderId); var mount = ResolveUnique(game, pair.MountId);
-                if (rider == null || mount == null) return;
-                rows.Add(new FreshTravelPlacementRow { Pair = pair, InFlight = inFlight, Rider = rider.Position, Mount = mount.Position,
-                    RiderFacing = rider.Orientation, MountFacing = mount.Orientation });
+                if (rider == null && mount == null) return;
+                var row = new FreshTravelPlacementRow { Pair = pair, InFlight = inFlight, RiderSeen = rider != null, MountSeen = mount != null };
+                if (rider != null) { row.Rider = rider.Position; row.RiderFacing = rider.Orientation; }
+                if (mount != null) { row.Mount = mount.Position; row.MountFacing = mount.Orientation; }
+                rows.Add(row);
             }
             catch (Exception) { }
+        }
+
+        private static bool ActorPlaced(UnitEntityData unit, UnityEngine.Vector3 before, float facingBefore)
+        {
+            var now = unit.Position;
+            return MountedSceneContinuityPolicy.PositionWritten(now.x - before.x, now.y - before.y, now.z - before.z) ||
+                MountedSceneContinuityPolicy.OrientationWritten(facingBefore, unit.Orientation);
         }
 
         internal void CompleteFreshTravelPlacement()
@@ -467,19 +476,17 @@ namespace KingmakerMountedCombat.Integration
                 try
                 {
                     var rider = ResolveUnique(game, row.Pair.RiderId); var mount = ResolveUnique(game, row.Pair.MountId);
-                    // Review R4 F2 and F5: an actor that is still unresolved is not judged; a position or a facing written
-                    // by the operation is a placement.
-                    moved = rider != null && mount != null &&
-                        ((rider.Position - row.Rider).magnitude > FreshTravelPlacementToleranceMetres ||
-                         (mount.Position - row.Mount).magnitude > FreshTravelPlacementToleranceMetres ||
-                         Math.Abs(UnityEngine.Mathf.DeltaAngle(rider.Orientation, row.RiderFacing)) > FreshTravelPlacementToleranceDegrees ||
-                         Math.Abs(UnityEngine.Mathf.DeltaAngle(mount.Orientation, row.MountFacing)) > FreshTravelPlacementToleranceDegrees);
+                    // Review R4 F2/F5 and R5 F2/F3: each actor seen before and after is judged on its own, with the scene
+                    // placement attribution's own written-position and written-facing rules; an unresolved actor is not judged.
+                    moved = row.RiderSeen && rider != null && ActorPlaced(rider, row.Rider, row.RiderFacing) ||
+                        row.MountSeen && mount != null && ActorPlaced(mount, row.Mount, row.MountFacing);
                 }
                 catch (Exception) { moved = true; }
                 if (!moved) continue;
                 if (row.InFlight)
                 {
-                    // Review R4 F2: only the moved row of the in-flight transfer loses its eligibility.
+                    // Review R4 F2: only the moved row of the in-flight transfer loses its eligibility (logged once, R5 F5).
+                    if (row.Pair.ScenePlacedInFlight) continue;
                     row.Pair.ScenePlacedInFlight = true;
                     try { TraceAreaTransfer(areaTransfer, "a scripted placement moved " + row.Pair.RiderId + "/" + row.Pair.MountId + "; that row is not marked"); }
                     catch { }

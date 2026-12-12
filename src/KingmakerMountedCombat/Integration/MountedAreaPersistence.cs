@@ -365,8 +365,10 @@ namespace KingmakerMountedCombat.Integration
                                     carriedViewRefusal = KingmakerMountedPairRuntime.RestoreViewReadinessRefusal(carriedRider, carriedMount, out carriedViews);
                                 // Review R2 F6: a rider of this encounter's own entry waits for the native wake of its actual
                                 // views; the party selector's allowance never attaches it to sleeping views at placement.
+                                // Review R5 F1: only a row that can still be marked waits; a row a scripted placement moved keeps
+                                // the ordinary readiness (it gets no mark, so it must not lose the immediate restore either).
                                 if (carriedRefusal == null && carriedViewRefusal == null && transfer.FreshWorldMapTravel && pair.RodeMounted &&
-                                    !KingmakerMountedPairRuntime.BothViewsActive(carriedRider, carriedMount))
+                                    !pair.ScenePlacedInFlight && !KingmakerMountedPairRuntime.BothViewsActive(carriedRider, carriedMount))
                                 {
                                     carriedViewRefusal = MountedRestoreViewReadinessPolicy.NotReady;
                                     carriedViews = (carriedViews ?? "") + ";actualViewsAsleep=True";

@@ -38,6 +38,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Travel encounter (review F1): the evidence waits, bounded, for the arrival's own transfer and deferred save, then restores", TravelWaitsForOwnTransferAndSave);
             runner.Run("Travel encounter (review F2, F6, F7): a peaceful exit, another destination, staged rows and a held owner are never marked", TravelEvidenceNeedsTheEncounterRider);
             runner.Run("Travel encounter (review F3, F5, F8): a scene spends the evidence, a fighting actor or a selector-covered sleeper is left alone", TravelSceneCombatAndSelector);
+            runner.Run("Travel encounter (review R5 F1): a rider a scripted placement moved before arrival keeps the ordinary selector restore beside a marked rider", TravelScenePlacedRiderUnderSelector);
             runner.Run("Travel encounter (review R3 F2): a walker in custody beside a rider is never attached at the encounter's entry, even with the selector open", TravelWalkerHeldAtEntry);
             runner.Run("Travel encounter (review R2 F1, F5, F6): an actor already fighting loses its evidence during a wait, a scene between two updates spends it, a selector open at placement attaches nothing", TravelRoundTwo);
         }
@@ -557,6 +558,23 @@ namespace KingmakerMountedCombat.Tests
             var holder = held.Add(); held.MountByPlayer(holder); held.Suspend(holder); holder.Rider.Sleep(); holder.Mount.Sleep();
             Travel(held, new[] { holder });
             TestRunner.True(held.Retained.Single().FreshTravelArea == null, "A pair held by detached cleanup was marked.");
+        }
+
+        private static void TravelScenePlacedRiderUnderSelector()
+        {
+            var harness = new Harness { Area = WorldMapArea, PartySelector = true };
+            var moved = harness.Add(); harness.MountByPlayer(moved); var movedRow = harness.Suspend(moved);
+            var still = harness.Add(); harness.MountByPlayer(still); var stillRow = harness.Suspend(still);
+            foreach (var pair in new[] { moved, still }) { pair.Rider.Sleep(); pair.Mount.Sleep(); }
+            // A scripted placement moved the first pair during the load, before the placement (CompleteFreshTravelPlacement).
+            movedRow.ScenePlacedInFlight = true;
+            Travel(harness, new[] { moved, still });
+            TestRunner.True(moved.Mounted && moved.SavedRestores == 1 && movedRow.FreshTravelArea == null,
+                "The moved rider lost the ordinary selector restore at placement.");
+            TestRunner.True(!still.Mounted && stillRow.FreshTravelArea == EncounterArea, "The untouched rider was not held for the travel restore.");
+            FirstDefaultTick(harness, 2f, true, moved, still);
+            AssertRestoredBeforeJoin(harness, still, stillRow, "Untouched rider beside a moved one");
+            TestRunner.True(moved.Mounted && moved.SavedRestores == 1, "The moved rider was restored twice or lost.");
         }
 
         private static void TravelWalkerHeldAtEntry()

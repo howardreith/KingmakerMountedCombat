@@ -102,6 +102,8 @@ namespace KingmakerMountedCombat.Tests
             internal string FreshTravelArea;
             // AreaPair.RodeMounted: the pair was mounted when it entered this custody (not handed in by scene staging).
             internal bool RodeMounted;
+            // AreaPair.ScenePlacedInFlight: a scripted placement moved this row before its transfer's placement.
+            internal bool ScenePlacedInFlight;
         }
 
         private sealed partial class Harness
@@ -227,7 +229,7 @@ namespace KingmakerMountedCombat.Tests
                     var viewRefusal = ConsultViews && present && refusal == null ? ViewRefusal(pair) : null;
                     // Review R2 F6: a rider of the encounter's own entry waits for its actual views, whatever the selector says.
                     if (ConsultViews && present && refusal == null && viewRefusal == null && FreshWorldMapTravel && row.RodeMounted &&
-                        !(pair.Rider.View.Active && pair.Mount.View.Active))
+                        !row.ScenePlacedInFlight && !(pair.Rider.View.Active && pair.Mount.View.Active))
                         viewRefusal = MountedRestoreViewReadinessPolicy.NotReady;
                     var arrival = ConsultViews
                         ? MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false, viewRefusal)
@@ -242,7 +244,8 @@ namespace KingmakerMountedCombat.Tests
                         // MarkArrivalDeferred: only a pair that nothing but its views held back.
                         if (viewRefusal != null) row.Arrival = new MountedRetainedArrivalPlacement(Area, pair.Rider.X, 0f, 0f, pair.Mount.X, 0f, 0f);
                         // MarkFreshTravelArrival.
-                        if (MountedTravelEncounterPolicy.MarksFreshArrival(FreshWorldMapTravel, row.RodeMounted, arrival, HeldByCleanup, refusal, viewRefusal))
+                        if (MountedTravelEncounterPolicy.MarksFreshArrival(FreshWorldMapTravel, row.RodeMounted && !row.ScenePlacedInFlight, arrival,
+                                HeldByCleanup, refusal, viewRefusal))
                             row.FreshTravelArea = Area;
                         continue;
                     }
