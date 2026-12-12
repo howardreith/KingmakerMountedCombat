@@ -123,3 +123,21 @@ mixed-class route; removal preparation with a Cavalier present.
     Horse service holds the same captured rank and does not follow a mutation either.
   Gate on `c97725b7`: `TIER FAST PASS=8 FAIL=0` (0.55 min; bond 54/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-c97725b7.log`.
+- **Codex round 3** on `6a75bab8` (12.2 min): CHANGES REQUIRED, 3 blocking, 6 should-fix. Corrections in `482d8358`:
+  - B1 (supersedes round 2's B3 decline) when the Horse service faulted, the Cavalier service reads the native companion
+    rank and the stock Ranger selection from the library itself and registers the graph without the missing KMC mounts, so
+    a Cavalier who continued a stock companion still loads; no new Horse (or Riding Dog) is offered and the class is not
+    offered.
+  - B2 while the services are on, the offer also requires Call of the Wild's mixed-class list (when present) to hold the
+    Cavalier companions, so a Divine Bond rollback or another mod's edit that removed them refuses the offer.
+  - B3 the benefit flag now records the pet it was added to (its unique id); a replacement pet's own benefit is never
+    removed.
+  - S4 the Divine Mount no longer removes a pet benefit the owner's Cavalier bond also grants.
+  - S5 more than one companion source is ambiguous (admits nothing), whatever species they name.
+  - S6 the five non-Paw orders are refused before commit to a character whose companion Cavalier ranks cannot advance (the
+    mandatory bond choice would otherwise be empty).
+  - S7 the continue text names the Small riders the rigs support (halflings and gnomes).
+  - S8 the gate checks that no bond choice leaf grants a rank of its own.
+  - S9 the live synchronization lookup is exercised: an owner's Cavalier Horse is found once the bond is attached.
+  Gate on `482d8358`: `TIER FAST PASS=8 FAIL=0` (0.81 min; bond 59/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-482d8358.log`.
