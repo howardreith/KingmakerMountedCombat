@@ -228,3 +228,8 @@ real types; their names and table values are the probe's own (what the real blue
   - Notes: success clears the failed library and its message; a validation fault (a null grant) is reported as drift and
     so withdraws a held publication instead of escaping.
   Gate on `27c31d27`: `TIER FAST PASS=6 FAIL=0` (0.44 min; chassis 106/0). Log `fast-27c31d27.log`.
+- **Codex round 8** on `bc00249c` (10.5 min): CHANGES REQUIRED, 4 should-fix. Corrections in `39c3e25f`: a fault is retried
+  when the library or the root's companion class changes, and waiting for the companion class is reported once; every
+  option of the combat pick must resolve to itself; adoption requires a non-empty starting kit; the rollback test now
+  records each created object and requires exactly one destruction of each. Gate on `39c3e25f`: `TIER FAST PASS=6 FAIL=0`
+  (0.81 min; chassis 108/0). Log `fast-39c3e25f.log`.
