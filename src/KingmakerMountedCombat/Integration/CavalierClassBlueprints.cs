@@ -138,9 +138,12 @@ namespace KingmakerMountedCombat.Integration
             // A later service in the same process (the mod reloaded) finds its own retained graph and adopts it unchanged.
             foreach (var retained in RetainedGraphs)
             {
-                if (!retained.Registered.All(blueprint => byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint)) ||
+                if (!ReferenceEquals(retained.AnimalClass, rootAnimalCompanion) ||
+                    !retained.Registered.All(blueprint => byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint)) ||
                     !CavalierBlueprintIds.Active.All(identity => retained.Registered.Any(blueprint => blueprint.AssetGuid == identity.Guid))) continue;
                 Validate(retained, byId, all);
+                var drift = LibraryDrift(retained, byId, all);
+                if (drift != null) throw new InvalidOperationException("Cavalier was not adopted: " + drift + "; nothing was changed.");
                 return retained;
             }
             foreach (var identity in CavalierBlueprintIds.Active) RequireAbsent(byId, all, identity, host);
@@ -187,6 +190,8 @@ namespace KingmakerMountedCombat.Integration
             if (!ReferenceEquals(fighter.BaseAttackBonus, bab) || !ReferenceEquals(fighter.FortitudeSave, good) || !ReferenceEquals(fighter.ReflexSave, poor) ||
                 !ReferenceEquals(fighter.WillSave, poor) || fighter.StartingItems == null || fighter.StartingItems.Length == 0 || fighter.StartingItems.Any(item => ReferenceEquals(item, null)))
                 throw new InvalidOperationException("Cavalier was not registered: the native class " + FighterClassGuid + " is not the fighter (its tables or its starting kit differ); nothing was changed.");
+            // The copied kit goes into the registration log, so the first game run records it.
+            graph.NativeInputs.Add("starting kit=" + string.Join(",", fighter.StartingItems.Select(item => item.AssetGuid + "/" + host.NameOf(item))));
 
             Build(graph, fighter, bab, good, poor, proficiencies, host);
             Validate(graph, byId: null, all: null);
@@ -216,6 +221,20 @@ namespace KingmakerMountedCombat.Integration
         // The graphs this process registered (one per library); each stays in its library (saves name it) and a later service
         // registering into the same library adopts it.
         internal static readonly List<CavalierClassGraph> RetainedGraphs = new List<CavalierClassGraph>();
+
+        // What has changed in the library since this graph was registered: an active identity no longer held by the graph's own
+        // object, or a reserved identity now held by another blueprint. Null when nothing has.
+        internal static string LibraryDrift(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
+        {
+            if (graph == null || byId == null || all == null) return "the Cavalier library binding is unavailable";
+            foreach (var blueprint in graph.Registered)
+                if (!byId.TryGetValue(blueprint.AssetGuid, out var held) || !ReferenceEquals(held, blueprint) ||
+                    all.Count(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, blueprint.AssetGuid, StringComparison.Ordinal)) != 1)
+                    return "the Cavalier identity " + blueprint.AssetGuid + " is no longer held only by the Cavalier blueprint";
+            foreach (var identity in CavalierBlueprintIds.Reserved)
+                if (!ReferenceEquals(Holder(byId, all, identity), null)) return "the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by another blueprint";
+            return null;
+        }
 
         // Removes exactly these objects: a GUID now held by another object is left with that object.
         internal static void Remove(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, IEnumerable<BlueprintScriptableObject> blueprints)
@@ -387,6 +406,9 @@ namespace KingmakerMountedCombat.Integration
             if (problems.Count == 0)
             {
                 Need(c.HitDie == DiceType.D10 && c.SkillPoints == 4 && !c.PrestigeClass && c.Spellbook == null, "class numbers");
+                Need(Matches(c.BaseAttackBonus, CavalierProgressionTable.BaseAttackBonus) && Matches(c.FortitudeSave, CavalierProgressionTable.GoodSave) &&
+                    Matches(c.ReflexSave, CavalierProgressionTable.PoorSave) && Matches(c.WillSave, CavalierProgressionTable.PoorSave), "BAB and save tables at levels 1-20");
+                Need(!graph.OrderSelection.IgnorePrerequisites && graph.OrderSelection.Mode == SelectionMode.Default, "order prerequisites honored");
                 Need(ReferenceEquals(c.Progression, graph.Progression) && graph.Progression.Classes.Length == 1 && ReferenceEquals(graph.Progression.Classes[0], c), "class progression link");
                 Need(c.ClassSkills.SequenceEqual(CavalierProgressionTable.BaseClassSkills.Select(ToStat)), "base class skills");
                 Need(ReferenceEquals(c.FortitudeSave, c.ReflexSave) == false && ReferenceEquals(c.ReflexSave, c.WillSave), "save progressions");
@@ -496,6 +518,10 @@ namespace KingmakerMountedCombat.Integration
                 if (bonuses[level] != expected(level))
                     throw new InvalidOperationException("Cavalier was not registered: the native " + role + " table gives " + bonuses[level] + " at level " + level + ", not " + expected(level) + "; nothing was changed.");
         }
+
+        private static bool Matches(BlueprintStatProgression table, Func<int, int> expected) =>
+            table?.Bonuses != null && table.Bonuses.Length > CavalierProgressionTable.MaximumLevel &&
+            Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).All(level => table.Bonuses[level] == expected(level));
 
         private static T[] Clone<T>(T[] value) => value == null ? new T[0] : (T[])value.Clone();
 

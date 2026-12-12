@@ -292,7 +292,13 @@ namespace KingmakerMountedCombat
                 if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError);
                 return root.horseCompanion.SetSelectionEnabled(false);
             }
-            public void StopRepair() => root.horseCompanion.OnServicesStopped();
+            // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.
+            public void StopRepair()
+            {
+                try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
+                catch (Exception exception) { root.logger.Exception("Cavalier private publication withdrawal", exception); }
+                root.horseCompanion.OnServicesStopped();
+            }
             public void DisableServices() => root.DisableRemainingServices();
             public void Error(string message) => root.logger.Error(message);
             public Exception[] VisitPairsForFailureCleanup(out int awaitingStickMovement)

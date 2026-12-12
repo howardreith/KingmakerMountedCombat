@@ -27,6 +27,8 @@ namespace KingmakerMountedCombat.Integration
         private LocalizationPack localizedPack;
         private ExactAppendOnlyArrayLease<BlueprintCharacterClass> publication;
         private Func<BlueprintCharacterClass[]> readClasses;
+        private IDictionary<string, BlueprintScriptableObject> libraryById;
+        private IList<BlueprintScriptableObject> libraryAll;
         private Action<BlueprintCharacterClass[]> writeClasses;
 
         internal CavalierClassService(IModLogger logger)
@@ -66,6 +68,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
                 Graph = CavalierClassBlueprints.Register(byId, all, host, rootAnimalCompanion);
+                libraryById = byId; libraryAll = all;
             }
             catch (Exception exception)
             {
@@ -92,9 +95,13 @@ namespace KingmakerMountedCombat.Integration
 
         // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease.
         // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.
-        internal bool PublishPrivately(out string error) =>
-            PublishPrivately(() => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses,
-                value => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses = value, out error);
+        internal bool PublishPrivately(out string error)
+        {
+            // The progression root of this publication is captured, so withdrawal acts on it even if the root is replaced.
+            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
+            if (root == null) { error = "The native class list is unavailable."; return false; }
+            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, out error);
+        }
 
         internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, out string error)
         {
@@ -102,6 +109,9 @@ namespace KingmakerMountedCombat.Integration
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
             // A reserved identity held by another blueprint keeps saved Cavaliers loadable but allows no new selection.
             if (Graph.Warnings.Count > 0) { error = "The Cavalier class is not offered: " + string.Join("; ", Graph.Warnings) + "."; return false; }
+            // The library is checked again now: an identity claimed by another mod after registration refuses publication.
+            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll);
+            if (drift != null) { error = "The Cavalier class is not offered: " + drift + "."; return false; }
             if (read == null || write == null) { error = "The native class list is unavailable."; return false; }
             if (publication != null)
             {
@@ -115,7 +125,14 @@ namespace KingmakerMountedCombat.Integration
             readClasses = read; writeClasses = write;
             // The lease is held before the write, so even a write that fails after assigning can be withdrawn.
             try { write(publication.CreateAppendedValue()); }
-            catch (Exception exception) { error = "The private publication write failed: " + exception.Message; return false; }
+            catch (Exception exception)
+            {
+                // A write that failed after assigning is taken back at once: a failed publication never leaves the class offered.
+                error = "The private publication write failed: " + exception.Message;
+                try { WithdrawPrivatePublication(out var withdrawal); if (withdrawal != null) error += " " + withdrawal; }
+                catch (Exception withdrawalException) { error += " Its withdrawal failed too: " + withdrawalException.Message; }
+                return false;
+            }
             return true;
         }
 
@@ -139,8 +156,9 @@ namespace KingmakerMountedCombat.Integration
         public void Dispose()
         {
             if (State == CavalierClassState.Disposed) return;
-            if (!WithdrawPrivatePublication(out var error)) logger.Info(error);
-            State = CavalierClassState.Disposed;
+            try { if (!WithdrawPrivatePublication(out var error)) logger.Info(error); }
+            catch (Exception exception) { try { logger.Exception("Cavalier private publication withdrawal at teardown", exception); } catch { } }
+            finally { State = CavalierClassState.Disposed; }
         }
 
         private bool EnsureLocalization()
