@@ -225,6 +225,10 @@ namespace KingmakerMountedCombat.Tests
                     // scripts/Test-PostLoadViewReadinessContracts.ps1.
                     row.Arrival = null;
                     var viewRefusal = ConsultViews && present && refusal == null ? ViewRefusal(pair) : null;
+                    // Review R2 F6: a rider of the encounter's own entry waits for its actual views, whatever the selector says.
+                    if (ConsultViews && present && refusal == null && viewRefusal == null && FreshWorldMapTravel && row.RodeMounted &&
+                        !(pair.Rider.View.Active && pair.Mount.View.Active))
+                        viewRefusal = MountedRestoreViewReadinessPolicy.NotReady;
                     var arrival = ConsultViews
                         ? MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false, viewRefusal)
                         : MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false);
@@ -276,6 +280,9 @@ namespace KingmakerMountedCombat.Tests
                     foreach (var row in Retained) row.FreshTravelArea = null;
                 if (beforeCombatJoin)
                 {
+                    // Review R2 F1: a marked row whose rider or mount is already in combat loses its evidence at once.
+                    foreach (var row in Retained.Where(row => row.FreshTravelArea != null && (row.Pair.Rider.InCombat || row.Pair.Mount.InCombat)))
+                        row.FreshTravelArea = null;
                     var marked = Retained.Where(row => row.FreshTravelArea != null).ToArray();
                     LastTravelDecision = MountedTravelEncounterPolicy.DecideBeforeCombatJoin(marked.Length != 0,
                         marked.All(row => row.FreshTravelArea == Area), Mode, SceneOrRest, CampEncounter, Combat, BoundaryOwned,

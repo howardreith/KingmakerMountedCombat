@@ -38,6 +38,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Travel encounter (review F1): the evidence waits, bounded, for the arrival's own transfer and deferred save, then restores", TravelWaitsForOwnTransferAndSave);
             runner.Run("Travel encounter (review F2, F6, F7): a peaceful exit, another destination, staged rows and a held owner are never marked", TravelEvidenceNeedsTheEncounterRider);
             runner.Run("Travel encounter (review F3, F5, F8): a scene spends the evidence, a fighting actor or a selector-covered sleeper is left alone", TravelSceneCombatAndSelector);
+            runner.Run("Travel encounter (review R2 F1, F5, F6): an actor already fighting loses its evidence during a wait, a scene between two updates spends it, a selector open at placement attaches nothing", TravelRoundTwo);
         }
 
         private const string WorldMapArea = "9abcdef0123456789abcdef012345678", EncounterArea = "456789abcdef0123456789abcdef0123";
@@ -58,6 +59,13 @@ namespace KingmakerMountedCombat.Tests
             internal bool SaveOwned;
             // A native scene (Dialog, Cutscene, the cutscene lock) or Rest is active.
             internal bool SceneOrRest;
+
+            // MountedLifecycleSubscriber.OnGameModeStart: a scene or Rest spends the travel evidence at its start.
+            internal void ModeStart(string mode)
+            {
+                if (MountedTravelEncounterPolicy.SpentByNativeScene(MountedSceneContinuityPolicy.IsSceneMode(mode), mode == "Rest"))
+                    foreach (var row in Retained) row.FreshTravelArea = null;
+            }
             // PairHeldByDetachedCleanup at placement.
             internal bool HeldByCleanup;
             internal int FreshTravelWaits;
@@ -495,7 +503,8 @@ namespace KingmakerMountedCombat.Tests
             fight.Loading = false; fighters[0].Rider.Wake(); fighters[0].Mount.Wake(); fight.SaveOwned = true;
             fight.BeforeCombatJoin(2f); fight.JoinCombat(true);
             fight.BeforeCombatJoin(2.1f);
-            TestRunner.True(fight.LastTravelDecision == MountedTravelArrivalDecision.Expire && !fighters[0].Mounted &&
+            TestRunner.True(fight.LastTravelDecision != MountedTravelArrivalDecision.Restore && fight.LastTravelDecision != MountedTravelArrivalDecision.Wait &&
+                !fighters[0].Mounted &&
                 fight.Retained.Single().FreshTravelArea == null, "A fight during the save was entered mounted or kept the evidence.");
             // The wait is bounded.
             var stuck = CaughtOnTheRoad(1, out var stuckPairs, out _);
@@ -538,6 +547,45 @@ namespace KingmakerMountedCombat.Tests
             var holder = held.Add(); held.MountByPlayer(holder); held.Suspend(holder); holder.Rider.Sleep(); holder.Mount.Sleep();
             Travel(held, new[] { holder });
             TestRunner.True(held.Retained.Single().FreshTravelArea == null, "A pair held by detached cleanup was marked.");
+        }
+
+        private static void TravelRoundTwo()
+        {
+            // R2 F1: during the save wait one pair's mount is enrolled while the party flag is still clear: only that row
+            // loses its evidence, and it never restores through the travel path afterwards.
+            var harness = CaughtOnTheRoad(2, out var pairs, out var rows);
+            harness.Loading = false; harness.SaveOwned = true;
+            foreach (var pair in pairs) { pair.Rider.Wake(); pair.Mount.Wake(); }
+            pairs[1].Mount.InCombat = true;
+            harness.BeforeCombatJoin(2f);
+            TestRunner.True(harness.LastTravelDecision == MountedTravelArrivalDecision.Wait &&
+                harness.Retained.Single(row => row.Pair == pairs[0]).FreshTravelArea == EncounterArea &&
+                harness.Retained.Single(row => row.Pair == pairs[1]).FreshTravelArea == null, "The fighting pair kept its evidence, or the other lost it.");
+            pairs[1].Mount.InCombat = false; harness.SaveOwned = false;
+            harness.BeforeCombatJoin(2.1f);
+            AssertRestoredBeforeJoin(harness, pairs[0], rows[0], "The pair beside a briefly fighting mount");
+            TestRunner.True(!pairs[1].Mounted && pairs[1].SavedRestores == 0, "A pair whose mount had fought restored through the travel path.");
+
+            // R2 F5: a Dialog that starts and stops between two mod updates spends the evidence at its start.
+            var brief = CaughtOnTheRoad(1, out var briefPairs, out _);
+            brief.ModeStart("Dialog");
+            TestRunner.True(brief.Retained.Single().FreshTravelArea == null, "A brief scene left the evidence intact.");
+            var calm = CaughtOnTheRoad(1, out _, out _);
+            calm.ModeStart("Pause"); calm.ModeStart("Default");
+            TestRunner.True(calm.Retained.Single().FreshTravelArea == EncounterArea, "A pause spent the evidence.");
+
+            // R2 F6: the party selector already open at placement over sleeping views: nothing attaches at placement; the
+            // pair is marked and restores once native wakes it, before the join.
+            var open = new Harness { Area = WorldMapArea, PartySelector = true };
+            var rider = open.Add(); open.MountByPlayer(rider); var riderRow = open.Suspend(rider); rider.Rider.Sleep(); rider.Mount.Sleep();
+            Travel(open, new[] { rider });
+            TestRunner.True(!rider.Mounted && rider.SavedRestores == 0 && open.Retained.Single().FreshTravelArea == EncounterArea,
+                "The selector attached sleeping views at placement or the rider was not marked.");
+            FirstDefaultTick(open, 2f, true, rider);
+            AssertRestoredBeforeJoin(open, rider, riderRow, "Selector open at placement");
+            // And an ordinary arrival under the selector keeps its S02 behaviour (attached at placement, as the invariant allows).
+            var ordinary = ArriveFromWorldMap(out var under, out _, partySelector: true);
+            TestRunner.True(under.Mounted && under.SavedRestores == 1, "The S02 selector allowance changed for an ordinary arrival.");
         }
 
         private static void TravelSceneCombatAndSelector()

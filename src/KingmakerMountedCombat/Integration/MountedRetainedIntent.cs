@@ -381,12 +381,15 @@ namespace KingmakerMountedCombat.Integration
 
         private static void SpendFreshTravel(AreaTransfer custody)
         {
-            foreach (var pair in custody?.Pairs ?? new AreaPair[0]) { pair.FreshTravelTransfer = -1; pair.FreshTravelAreaId = null; }
+            foreach (var pair in custody?.Pairs ?? new AreaPair[0]) SpendFreshTravelRow(pair);
         }
+
+        private static void SpendFreshTravelRow(AreaPair pair) { pair.FreshTravelTransfer = -1; pair.FreshTravelAreaId = null; }
 
         // Review F3: a placement or scene that is not the encounter's arrival spends the evidence of the current custody.
         private void SpendFreshTravelAt(string boundary)
         {
+            ClearFreshTravelTrace();
             var custody = retainedIntent;
             if (!AnyFreshTravel(custody)) return;
             SpendFreshTravel(custody);
@@ -395,39 +398,63 @@ namespace KingmakerMountedCombat.Integration
             catch { }
         }
 
+        // Review R2 F5: the native mode start of a scene or Rest, and a scripted scene placement, spend the evidence.
+        internal void SpendFreshTravelAtScenePlacement(string boundary) => SpendFreshTravelAt(boundary);
+
+        internal void ClearFreshTravelTrace()
+        {
+            freshTravelTraceOwners.Clear();
+            freshTravelTraceTransfer = -1;
+        }
+
         private static bool FreshTravelObservedIn(AreaPair pair, Kingmaker.Blueprints.Area.BlueprintArea area) =>
             pair.HasFreshTravel && area != null && string.Equals(pair.FreshTravelAreaId, area.AssetGuidThreadSafe, StringComparison.Ordinal);
 
         // The evaluation gate before the combat join, with one bounded line per evaluation (only rows that carry the
-        // evidence reach it; a waiting evaluation logs its first and its last occurrence only).
+        // evidence reach it; a waiting evaluation logs and formats only its first occurrence, review R2 F10).
         private MountedTravelArrivalDecision DecideFreshTravelArrival(AreaTransfer custody, Game game, Kingmaker.Blueprints.Area.BlueprintArea area,
-            MountedRetainedIntentDecision ordinary)
+            MountedRetainedIntentDecision ordinary, bool campAssemblyPending)
         {
-            var marked = custody.Pairs.Where(p => p.HasFreshTravel).ToArray();
             var player = game?.Player;
+            // Review R2 F1: a marked row whose own rider or mount is already enrolled loses its evidence at once, whatever
+            // the others do (the native party flag follows every controllable character's group, so this is an
+            // uncontrollable actor or a tick between enrolment and that flag).
+            var marked = 0; var observedHere = true; var actorSpent = 0;
+            foreach (var pair in custody.Pairs)
+            {
+                if (pair == null || !pair.HasFreshTravel) continue;
+                if ((ResolveUnique(game, pair.RiderId)?.IsInCombat ?? false) || (ResolveUnique(game, pair.MountId)?.IsInCombat ?? false))
+                {
+                    SpendFreshTravelRow(pair); actorSpent++;
+                    TraceFreshTravelPair(pair, "evidence spent: its rider or mount is already in combat");
+                    continue;
+                }
+                marked++;
+                if (!FreshTravelObservedIn(pair, area)) observedHere = false;
+            }
             var campEncounter = game?.State?.LoadedAreaState?.Encounter?.RestStatus != null;
             var mode = game == null ? "None" : game.CurrentMode.ToString();
             var sceneOrRest = game != null && MountedTravelEncounterPolicy.SpentByNativeScene(SceneActive(game), game.IsModeActive(GameModeType.Rest));
-            var otherBoundary = presentationPending || CombatSemanticRestorationPending || CampAssemblyPending(custody, game);
+            var otherBoundary = presentationPending || CombatSemanticRestorationPending || campAssemblyPending;
             var saveOwned = HasActiveSaveScope || SaveDraining || SaveSuspended || HasSaveAdmissionFence;
-            var arrival = MountedTravelEncounterPolicy.DecideBeforeCombatJoin(marked.Length != 0, marked.All(p => FreshTravelObservedIn(p, area)),
+            var arrival = MountedTravelEncounterPolicy.DecideBeforeCombatJoin(marked != 0, observedHere,
                 mode, sceneOrRest, campEncounter, player?.IsInCombat ?? false, otherBoundary, areaTransfer == null, saveOwned, freshTravelWaits, ordinary);
             if (arrival == MountedTravelArrivalDecision.Wait) { freshTravelKeep = true; FreshTravelWaitCount++; }
             var waited = freshTravelWaits;
             freshTravelWaits = arrival == MountedTravelArrivalDecision.Wait ? waited + 1 : 0;
-            LastFreshTravelObservation = "decision=" + arrival + ";ordinary=" + ordinary + ";marked=" + marked.Length + ";mode=" + mode +
-                ";sceneOrRest=" + sceneOrRest + ";transferRetired=" + (areaTransfer == null) + ";saveOwned=" + saveOwned + ";otherBoundary=" + otherBoundary +
-                ";waited=" + waited + ";campEncounter=" + campEncounter + ";partyInCombat=" + (player?.IsInCombat ?? false) +
+            if (arrival == MountedTravelArrivalDecision.Wait && waited != 0) return arrival;
+            LastFreshTravelObservation = "decision=" + arrival + ";ordinary=" + ordinary + ";marked=" + marked + ";actorSpent=" + actorSpent +
+                ";mode=" + mode + ";sceneOrRest=" + sceneOrRest + ";transferRetired=" + (areaTransfer == null) + ";saveOwned=" + saveOwned +
+                ";otherBoundary=" + otherBoundary + ";waited=" + waited + ";campEncounter=" + campEncounter + ";partyInCombat=" + (player?.IsInCombat ?? false) +
                 ";loading=" + (LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess) +
                 ";frame=" + UnityEngine.Time.frameCount + ";" + BoundaryStateDetail();
-            if (arrival != MountedTravelArrivalDecision.Wait || waited == 0)
-                try
-                {
-                    logger.Info("Mounted travel arrival before the native combat join: " + LastFreshTravelObservation + "; pairs=" +
-                        string.Join(", ", marked.Select(p => p.RiderId + "/" + p.MountId + "@" + p.FreshTravelTransfer +
-                            (FreshTravelObservedIn(p, area) ? "" : "(other area)")).ToArray()) + ".");
-                }
-                catch { }
+            try
+            {
+                logger.Info("Mounted travel arrival before the native combat join: " + LastFreshTravelObservation + "; pairs=" +
+                    string.Join(", ", custody.Pairs.Where(p => p.HasFreshTravel).Select(p => p.RiderId + "/" + p.MountId + "@" + p.FreshTravelTransfer +
+                        (FreshTravelObservedIn(p, area) ? "" : "(other area)")).ToArray()) + ".");
+            }
+            catch { }
             return arrival;
         }
 
@@ -505,6 +532,7 @@ namespace KingmakerMountedCombat.Integration
             var player = game?.Player;
             var sameWorld = Enabled && player != null && ReferenceEquals(custody.World.Target, player) && player.GameId == custody.CampaignId;
             var area = game?.CurrentlyLoadedArea;
+            var campAssembly = CampAssemblyPending(custody, game);
             var decision = MountedRetainedIntentPolicy.Decide(
                 retainedIntentKind,
                 sameWorld,
@@ -515,7 +543,7 @@ namespace KingmakerMountedCombat.Integration
                 LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess,
                 (areaTransfer != null) || HasActiveSaveScope || SaveDraining || SaveSuspended || HasSaveAdmissionFence || presentationPending ||
                     CombatSemanticRestorationPending,
-                CampAssemblyPending(custody, game));
+                campAssembly);
             // Travel-encounter repair (review F3): a native scene or Rest after the arrival spends its evidence; the mod
             // update runs in those modes while the native combat-join controller does not.
             if (!beforeCombatJoin && AnyFreshTravel(custody) && game != null &&
@@ -523,7 +551,7 @@ namespace KingmakerMountedCombat.Integration
                 SpendFreshTravelAt("a native scene or rest before the combat join");
             if (beforeCombatJoin)
             {
-                var arrival = DecideFreshTravelArrival(custody, game, area, decision);
+                var arrival = DecideFreshTravelArrival(custody, game, area, decision, campAssembly);
                 if (arrival != MountedTravelArrivalDecision.Restore)
                 {
                     if (arrival == MountedTravelArrivalDecision.Expire) FreshTravelExpiredCount++;
@@ -566,6 +594,8 @@ namespace KingmakerMountedCombat.Integration
             var remaining = new List<AreaPair>();
             var restored = new List<AreaPair>();
             var dropped = new List<string>();
+            // Review R2 F2: once a residue latch is taken, nothing after it is evaluated, even if its report fails.
+            var latched = false;
             foreach (var pair in custody.Pairs)
             {
                 try
@@ -695,6 +725,10 @@ namespace KingmakerMountedCombat.Integration
                         // cleanup ownership (and its own retry); the latch blocks saving and new native participation.
                         retainedIntent = null;
                         ResetRetainedSettle();
+                        latched = true;
+                        // Review R2 F2: before the combat join, pairs this evaluation already restored keep their control
+                        // slots; the ordinary evaluation keeps its established order.
+                        if (beforeCombatJoin) RestoreRetainedSlots(custody, restored);
                         LatchRetainedResidue(custody, DescribePair(rider, mount, pair), detail);
                         return;
                     }
@@ -703,7 +737,7 @@ namespace KingmakerMountedCombat.Integration
                     if (patienceExpired) dropped.Add(DescribePair(rider, mount, pair) + " (" + detail + ")");
                     else remaining.Add(pair);
                 }
-                catch (Exception error) when (beforeCombatJoin)
+                catch (Exception error) when (beforeCombatJoin && !latched)
                 {
                     // Review F4: one pair's fault before the combat join leaves that pair to the ordinary restore and never
                     // the others; a pair already restored stays restored and is finalized below with its control slots.
@@ -712,12 +746,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!restored.Contains(pair) && !remaining.Contains(pair)) remaining.Add(pair);
                 }
             }
-            if (restored.Count != 0)
-            {
-                var ids = new HashSet<string>(restored.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
-                try { controls.RestorePersistentSlots(custody.Slots.Where(s => ids.Contains(s.ActorId)).ToArray(), false); }
-                catch (Exception error) { logger.Exception("Mounted control slots were not restored after retained remount", error); }
-            }
+            RestoreRetainedSlots(custody, restored);
             RetainedRestoreCount += restored.Count;
             RetainedDropCount += dropped.Count;
             custody.Pairs = remaining.ToArray();
@@ -728,6 +757,14 @@ namespace KingmakerMountedCombat.Integration
                             Describe(retainedIntentKind)) + " without Mount or preparation." : "") +
                     (dropped.Count != 0 ? (restored.Count != 0 ? " " : "") + "Stayed dismounted: " + string.Join(", ", dropped.ToArray()) +
                         ". Mount again when ready." : ""), dropped.Count == 0);
+        }
+
+        private void RestoreRetainedSlots(AreaTransfer custody, List<AreaPair> restored)
+        {
+            if (restored.Count == 0) return;
+            var ids = new HashSet<string>(restored.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
+            try { controls.RestorePersistentSlots(custody.Slots.Where(s => ids.Contains(s.ActorId)).ToArray(), false); }
+            catch (Exception error) { try { logger.Exception("Mounted control slots were not restored after retained remount", error); } catch { } }
         }
 
         // Review findings 1 and 4: one restoration attempt for a retained pair through the established lifecycle. The

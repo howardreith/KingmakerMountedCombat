@@ -206,11 +206,12 @@ namespace KingmakerMountedCombat.Integration
                 (carried?.Slots ?? new SavedMountedSlot[0]).Select(s => new MountedRetainedIntentSlotRecord { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }))
                 .Select(s => new SavedMountedSlot { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }).ToArray();
             // Travel-encounter repair: the entry of a non-camp world-map encounter into this area, observed on this
-            // transfer itself (GlobalMapRules.EnterEncounter loads the area while its encounter is current).
+            // transfer itself (GlobalMapRules.EnterEncounter loads exactly the encounter's selected entrance while it is
+            // current; review R2 F4: another entrance of the same area is not that entry).
             var encounter = world.GlobalMap?.CurrentEncounterData;
             var freshWorldMapTravel = MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(IsWorldMapArea(Game.Instance.CurrentlyLoadedArea),
-                carried != null, retainedIntentKind, encounter != null, EncounterLeadsTo(encounter, area), encounter?.RestStatus != null,
-                Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Rest));
+                carried != null, retainedIntentKind, encounter != null, nativeDispatch && IsEncounterEntrance(encounter, area, enterPoint),
+                encounter?.RestStatus != null, Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Rest));
             areaTransfer = new AreaTransfer {
                 Lifecycle = new MountedAreaTransferLifecycle(nativeDispatch ? MountedAreaTransferRoute.FullLoad : MountedAreaTransferRoute.Requested),
                 Sequence = ++areaTransferSequence, DepartureAreaId = Game.Instance.CurrentlyLoadedArea?.AssetGuidThreadSafe,
@@ -224,6 +225,8 @@ namespace KingmakerMountedCombat.Integration
                 FreshWorldMapTravel = freshWorldMapTravel
             };
             if (carried != null) { retainedIntent = null; ResetRetainedSettle(); }
+            // Review R2 F9: a new transfer ends the correlation trace of an earlier travel restore.
+            ClearFreshTravelTrace();
             TraceAreaTransfer(areaTransfer, nativeDispatch ? "began at full area load" : "began at party leave");
         }
 
@@ -351,6 +354,14 @@ namespace KingmakerMountedCombat.Integration
                                     IsCapitalControlRetirement(area, carriedRider, carriedMount, carriedCandidate, carriedRefusal);
                                 if (carriedRefusal == null)
                                     carriedViewRefusal = KingmakerMountedPairRuntime.RestoreViewReadinessRefusal(carriedRider, carriedMount, out carriedViews);
+                                // Review R2 F6: a rider of this encounter's own entry waits for the native wake of its actual
+                                // views; the party selector's allowance never attaches it to sleeping views at placement.
+                                if (carriedRefusal == null && carriedViewRefusal == null && transfer.FreshWorldMapTravel && pair.RodeMounted &&
+                                    !KingmakerMountedPairRuntime.BothViewsActive(carriedRider, carriedMount))
+                                {
+                                    carriedViewRefusal = MountedRestoreViewReadinessPolicy.NotReady;
+                                    carriedViews = (carriedViews ?? "") + ";actualViewsAsleep=True";
+                                }
                                 // Review of 119088ed: only an override owned by this pair's retained cleanup qualifies.
                                 carriedHeldAgentOnly = carriedHeld && carriedRefusal != null &&
                                     relationship.ArrivalRefusedOnlyForRetainedAgent(carriedRider, carriedMount, pair.OwnerId, pair.Generation, carriedCandidate);
@@ -692,18 +703,24 @@ namespace KingmakerMountedCombat.Integration
             catch { }
         }
 
-        // Whether the world-map encounter's own entry leads to the area being loaded: a randomized combat's default or
-        // good-avoidance enter point, or a custom encounter's entrance (GlobalMapRules.EnterEncounter).
-        private static bool EncounterLeadsTo(Kingmaker.Controllers.GlobalMap.RandomEncounterData encounter, BlueprintArea area)
+        // Whether this full load is exactly the world-map encounter's selected entrance, as GlobalMapRules.EnterEncounter
+        // selects it: a randomized combat's good-avoidance enter point after a passed check (when it has one), otherwise its
+        // default enter point; a custom encounter's entrance. The loaded enter point and its area must both match.
+        private static bool IsEncounterEntrance(Kingmaker.Controllers.GlobalMap.RandomEncounterData encounter, BlueprintArea area,
+            BlueprintAreaEnterPoint enterPoint)
         {
             var blueprint = encounter?.Blueprint;
-            if (blueprint == null || area == null) return false;
-            bool Leads(BlueprintAreaEnterPoint point) => point != null && point.Area != null &&
-                string.Equals(point.Area.AssetGuidThreadSafe, area.AssetGuidThreadSafe, StringComparison.Ordinal);
-            if (blueprint.IsRandomizedCombat)
-                return blueprint.CombatSettings != null && (Leads(blueprint.CombatSettings.DefaultEnterPoint) ||
-                    Leads(blueprint.CombatSettings.GoodAvoidanceCheckEnterPoint));
-            return blueprint.IsCustom && Leads(blueprint.AreaEntrance);
+            if (blueprint == null || area == null || enterPoint == null) return false;
+            BlueprintAreaEnterPoint selected = null;
+            if (blueprint.IsRandomizedCombat && blueprint.CombatSettings != null)
+            {
+                var good = blueprint.CombatSettings.GoodAvoidanceCheckEnterPoint;
+                selected = good != null && encounter.AvoidanceCheckResult == Kingmaker.Controllers.GlobalMap.RandomEncounterAvoidanceCheckResult.Success
+                    ? good : blueprint.CombatSettings.DefaultEnterPoint;
+            }
+            else if (blueprint.IsCustom) selected = blueprint.AreaEntrance;
+            return selected != null && ReferenceEquals(selected, enterPoint) && selected.Area != null &&
+                string.Equals(selected.Area.AssetGuidThreadSafe, area.AssetGuidThreadSafe, StringComparison.Ordinal);
         }
 
         private void CancelAreaTransition()

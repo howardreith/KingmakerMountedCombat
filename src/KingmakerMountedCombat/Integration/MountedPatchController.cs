@@ -1379,6 +1379,10 @@ namespace KingmakerMountedCombat.Integration
             internal static object CaptureScenePlacement(MountedScenePlacementSource source, Kingmaker.AreaLogic.Cutscenes.CommandBase command,
                 Kingmaker.AreaLogic.Cutscenes.CutscenePlayerData player)
             {
+                // Travel-encounter repair (review R2 F5): a scripted placement can move dismounted, retained actors too; it
+                // is not the encounter's arrival, so it spends any travel evidence first (a fault there changes nothing native).
+                try { PatchBridge.Persistence?.SpendFreshTravelAtScenePlacement(source.ToString()); }
+                catch { }
                 try
                 {
                     var owners = PatchBridge.World == null ? new[] { PatchBridge.Service } : PatchBridge.World.Pairs.Select(pair => pair.Relationship);
@@ -2722,7 +2726,8 @@ namespace KingmakerMountedCombat.Integration
                         PatchBridge.NativeControls == null ? __result : PatchBridge.NativeControls.WrapSaveRoutine(__result);
             }
 
-            internal static bool AreaTransitionPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, SaveInfo saveInfo)
+            internal static bool AreaTransitionPrefix(Kingmaker.Blueprints.Area.BlueprintArea area,
+                Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, SaveInfo saveInfo)
             {
                 // Save/load repair: Game.LoadGame (06000CE0) reaches this full LoadArea with the selected SaveInfo. That is a
                 // saved-world replacement, admitted by its own load policy and released through load housekeeping; only
@@ -2730,7 +2735,8 @@ namespace KingmakerMountedCombat.Integration
                 if (MountedWorldBoundaryAdmissionPolicy.Classify(saveInfo != null) == MountedWorldBoundaryKind.SavedWorldReplacement)
                     return PatchBridge.Persistence?.AdmitSavedWorldReplacement(area, saveInfo) != false;
                 if (PatchBridge.Persistence?.AdmitChargeAreaTransition() == false) return false;
-                PatchBridge.Persistence?.BeginAreaTransition(area, saveInfo, true);
+                // Travel-encounter repair (review R2 F4): the loaded enter point travels with the transfer.
+                PatchBridge.Persistence?.BeginAreaTransition(area, saveInfo, true, enterPoint);
                 return true;
             }
             internal static void LocalTeleportDispatchPrefix(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint areaEnterPoint)

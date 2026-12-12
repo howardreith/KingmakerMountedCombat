@@ -176,8 +176,10 @@ public static class KmcPostLoadViewReadinessProbe
                         throw new InvalidOperationException("unreadable IL: "+type.FullName+"."+method.Name);
                     continue;
                 }
+                // call, callvirt, newobj; review R2 F8: and delegate bindings (ldftn FE 06, ldvirtftn FE 07).
                 for(var i=0;i+4<il.Length;i++)
-                    if((il[i]==0x28 || il[i]==0x6F || il[i]==0x73) && il[i+1]==bytes[0] && il[i+2]==bytes[1] && il[i+3]==bytes[2] && il[i+4]==bytes[3])
+                    if(((il[i]==0x28 || il[i]==0x6F || il[i]==0x73) && il[i+1]==bytes[0] && il[i+2]==bytes[1] && il[i+3]==bytes[2] && il[i+4]==bytes[3]) ||
+                        (i+5<il.Length && il[i]==0xFE && (il[i+1]==0x06 || il[i+1]==0x07) && il[i+2]==bytes[0] && il[i+3]==bytes[1] && il[i+4]==bytes[2] && il[i+5]==bytes[3]))
                     { callers.Add(type.FullName+"."+method.Name+"#"+method.MetadataToken.ToString("X8")); break; }
             }
         }
@@ -333,8 +335,18 @@ public static class KmcPostLoadViewReadinessProbe
                 var register=Body(Method(factory,"Register",2));
                 var create=Body(Method(factory,"Create",1));
                 var modeTick=Body(Method(native.GetType("Kingmaker.GameModes.GameMode",true),"Tick",0));
-                foreach(var ins in create) if(ins.Call!=null && ins.Call.Name.StartsWith("OrderBy",StringComparison.Ordinal)) throw new InvalidOperationException("Create orders the controllers");
-                var ldelem=false; foreach(var ins in modeTick) if(ins.Op==OpCodes.Ldelem_Ref) ldelem=true;
+                foreach(var ins in create)
+                    if(ins.Call!=null && (ins.Call.Name.StartsWith("OrderBy",StringComparison.Ordinal) || ins.Call.Name=="Reverse" || ins.Call.Name.StartsWith("ThenBy",StringComparison.Ordinal)))
+                        throw new InvalidOperationException("Create reorders the controllers");
+                // Review R2 F8: GameMode.Tick walks the array forward: index from 0, step +1, bound by the length, no subtraction.
+                var ldelem=false; var add=false; var sub=false; var ldlen=false; var zero=false;
+                for(var i=0;i<modeTick.Count;i++)
+                {
+                    var op=modeTick[i].Op;
+                    if(op==OpCodes.Ldelem_Ref) ldelem=true; if(op==OpCodes.Add) add=true; if(op==OpCodes.Sub) sub=true; if(op==OpCodes.Ldlen) ldlen=true;
+                    if(op==OpCodes.Ldc_I4_0 && i+1<modeTick.Count && modeTick[i+1].Op.Name.StartsWith("stloc",StringComparison.Ordinal)) zero=true;
+                }
+                if(!(add && ldlen && zero) || sub) throw new InvalidOperationException("GameMode.Tick does not walk its controllers forward");
                 return wake>=0 && join>wake && Find(register,null,"Add").Count==1 && Find(create,"Enumerable","Where").Count==1 &&
                     ldelem && One(modeTick,"IController","Tick")>0;
             });
@@ -774,8 +786,16 @@ public static class KmcPostLoadViewReadinessProbe
             ()=>{
                 var body=Body(Method(persistence,"RestoreRetainedIntentCore",1));
                 var gate=One(body,"MountedPersistenceService","DecideFreshTravelArrival");
-                var gateBody=Body(Method(persistence,"DecideFreshTravelArrival",4));
+                var gateBody=Body(Method(persistence,"DecideFreshTravelArrival",5));
                 var scene=One(body,"MountedPersistenceService","SpendFreshTravelAt");
+                // Review R2 F7: the settle wait is guarded by the before-join argument (ldarg.1; brtrue) just before it.
+                var settledAt=One(body,"MountedRetainedIntentPolicy","Settled");
+                var guarded=false;
+                for(var i=Math.Max(0,settledAt-30);i+1<settledAt;i++)
+                    if(body[i].Op==OpCodes.Ldarg_1 && (body[i+1].Op==OpCodes.Brtrue || body[i+1].Op==OpCodes.Brtrue_S)) guarded=true;
+                if(!guarded) throw new InvalidOperationException("the settle wait is not guarded by the before-join argument");
+                // Review R2 F2: restored rows keep their slots on the residue path before the join and at the end.
+                if(Find(body,"MountedPersistenceService","RestoreRetainedSlots").Count!=2) throw new InvalidOperationException("restored slots are not replayed on both paths");
                 return One(body,"MountedRetainedIntentPolicy","Decide")<scene && scene<gate && gate<One(body,"MountedRetainedIntentPolicy","Settled") &&
                     One(body,"MountedRetainedIntentPolicy","DecidePair")<One(body,"KingmakerMountedPairRuntime","BothViewsActive") &&
                     One(body,"KingmakerMountedPairRuntime","BothViewsActive")<One(body,"MountedTravelEncounterPolicy","RestoresPairBeforeCombatJoin") &&
@@ -803,7 +823,16 @@ public static class KmcPostLoadViewReadinessProbe
                 var adopt=Body(Method(persistence,"AdoptLoadedRetainedIntent",0));
                 var rodeWriters=0;
                 foreach(var ins in adopt) if(ins.Op==OpCodes.Stfld && ins.Field!=null && ins.Field.Name=="RodeMounted") rodeWriters++;
-                return One(begin,"MountedTravelEncounterPolicy","DepartsFreshWorldMapTravel")>One(begin,"MountedPersistenceService","EncounterLeadsTo") &&
+                var prefix=Body(Method(patchMethods,"AreaTransitionPrefix",3));
+                var sceneCapture=Body(Method(patchMethods,"CaptureScenePlacement",3));
+                var placementViews=Find(arrival,"KingmakerMountedPairRuntime","BothViewsActive");
+                if(placementViews.Count!=1 || placementViews[0]>marks) throw new InvalidOperationException("the placement does not read the actual views before marking");
+                if(One(sceneCapture,"MountedPersistenceService","SpendFreshTravelAtScenePlacement")>Find(sceneCapture,"MountedScenePlacementAttribution","Take")[0])
+                    throw new InvalidOperationException("a scene placement does not spend the evidence first");
+                var bound=One(prefix,"MountedPersistenceService","BeginAreaTransition");
+                if(!(prefix[bound-1].Op==OpCodes.Ldarg_1 || prefix[bound-1].Op==OpCodes.Ldarg_S && Convert.ToInt32(prefix[bound-1].Operand is ParameterInfo ? ((ParameterInfo)prefix[bound-1].Operand).Position : -1)==1))
+                    throw new InvalidOperationException("the full-load prefix does not hand its enter point to the transfer");
+                return One(begin,"MountedTravelEncounterPolicy","DepartsFreshWorldMapTravel")>One(begin,"MountedPersistenceService","IsEncounterEntrance") &&
                     One(teleport,"MountedPersistenceService","SpendFreshTravelAt")<One(teleport,"MountedPersistenceService","RestoreAreaPair") &&
                     rodeWriters==1 &&
                     One(arrival,"MountedRetainedIntentPolicy","DeferHeldCarriedArrival")<marks &&
@@ -829,7 +858,7 @@ public static class KmcPostLoadViewReadinessProbe
                     }
                 writers.Sort(StringComparer.Ordinal);
                 var names=string.Join(",",writers.ToArray());
-                if(names!=".ctor,MarkFreshTravelArrival,SpendFreshTravel") throw new InvalidOperationException("written by "+names);
+                if(names!=".ctor,MarkFreshTravelArrival,SpendFreshTravelRow") throw new InvalidOperationException("written by "+names);
                 foreach(var forbidden in new[]{"CarriedCopy","ToRecords","ToAdoptedPairs","CaptureRetainedIntentRecord","AdoptLoadedRetainedIntent","SuspendPairs"})
                     foreach(var reader in readers)
                         if(reader.IndexOf(forbidden,StringComparison.Ordinal)>=0) throw new InvalidOperationException(reader+" reads the evidence");
