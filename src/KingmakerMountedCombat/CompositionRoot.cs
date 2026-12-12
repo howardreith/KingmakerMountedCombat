@@ -504,6 +504,8 @@ namespace KingmakerMountedCombat
             lifecycle.Dispose();
             world.Dispose();
             cavalierClass.Dispose();
+            // The unload cannot retry a failed withdrawal of the test publication: report it.
+            if (cavalierClass.PrivatelyPublished) logger.Error("The Cavalier test publication could not be withdrawn at unload; restart the game before ordinary play.");
             horseCompanion.Dispose();
             IsEnabled = false;
             disposed = true;

@@ -420,6 +420,14 @@ public static class CavalierChassisProbe
         BlueprintCharacterClass shadow = New<BlueprintCharacterClass>("ShadowClass"); shadow.AssetGuid = c.AssetGuid; a.All.Add(shadow);
         string shadowed = Refusal(a.ById, a.All);
         a.All.Remove(shadow);
+        BlueprintProgression sword = (BlueprintProgression)orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Sword")];
+        PrerequisiteNoFeature exclusion = sword.ComponentsArray.OfType<PrerequisiteNoFeature>().First(); BlueprintFeature keptTarget = exclusion.Feature;
+        exclusion.Feature = New<BlueprintFeature>("DodgeFeature"); string lostExclusion = Refusal(a.ById, a.All); exclusion.Feature = keptTarget;
+        Check(lostExclusion != null && lostExclusion.Contains("excludes exactly the other five orders"), "C01A-3 a retained order whose exclusion was retargeted is not adopted: " + lostExclusion);
+        BlueprintFeature lateReserved = New<BlueprintFeature>("LateReservedFeature"); a.Add(Ids(false)[1], lateReserved);
+        object readopted = Register(a.ById, a.All);
+        Check(ReferenceEquals(readopted, graph) && ((List<string>)Get(readopted, "Warnings")).Any(warning => warning.Contains(Ids(false)[1])), "C01A-3 a later adoption reports a reserved identity claimed since registration");
+        a.ById.Remove(Ids(false)[1]); a.All.Remove(lateReserved); Register(a.ById, a.All);
         rootAnimalOverride = null;
         Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
         foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
@@ -440,13 +448,14 @@ public static class CavalierChassisProbe
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
-        foreach (string[] corrupt in new[] { new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+        foreach (string[] corrupt in new[] { new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
             new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
             new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
         {
             Natives x = NativeLibrary();
             if (corrupt[0] == "race") x.Halfling.RaceId = Race.Gnome;
+            if (corrupt[0] == "identity") x.Simple.AssetGuid = "00000000000000000000000000000bad";
             rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
             if (corrupt[0] == "kit") x.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
             if (corrupt[0] == "pickNull") x.CombatPick.AllFeatures = new BlueprintFeature[] { x.CombatPick.AllFeatures[0], null };

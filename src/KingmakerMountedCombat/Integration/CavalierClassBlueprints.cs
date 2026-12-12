@@ -144,6 +144,14 @@ namespace KingmakerMountedCombat.Integration
                 Validate(retained, byId, all);
                 var drift = LibraryDrift(retained, byId, all);
                 if (drift != null) throw new InvalidOperationException("Cavalier was not adopted: " + drift + "; nothing was changed.");
+                // The reserved-identity report describes the library as it is now.
+                retained.Warnings.Clear();
+                foreach (var identity in CavalierBlueprintIds.Reserved)
+                {
+                    var holder = Holder(byId, all, identity);
+                    if (!ReferenceEquals(holder, null))
+                        retained.Warnings.Add("the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by " + holder.GetType().Name + " '" + host.NameOf(holder) + "'");
+                }
                 return retained;
             }
             foreach (var identity in CavalierBlueprintIds.Active) RequireAbsent(byId, all, identity, host);
@@ -443,7 +451,8 @@ namespace KingmakerMountedCombat.Integration
                     var exclusions = feature.ComponentsArray.OfType<PrerequisiteNoFeature>().Select(value => value.Feature).ToArray();
                     var halfling = feature.ComponentsArray.OfType<PrerequisiteFeature>().ToArray();
                     Need(skills.SequenceEqual(CavalierProgressionTable.OrderClassSkills(order).Select(ToStat)), order + " class skills");
-                    Need(exclusions.Length == 5 && !exclusions.Contains(feature) && exclusions.Distinct().Count() == 5, order + " exclusivity");
+                    var others = CavalierProgressionTable.Orders.Where(value => value != order).Select(value => (BlueprintFeature)graph.Orders[value]).ToArray();
+                    Need(exclusions.Length == 5 && others.All(other => exclusions.Count(target => ReferenceEquals(target, other)) == 1), order + " excludes exactly the other five orders");
                     Need(CavalierOrderPolicy.RequiresHalfling(order) ? halfling.Length == 1 && ReferenceEquals(halfling[0].Feature, graph.HalflingRace) : halfling.Length == 0, order + " race rule");
                     Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c) && feature.LevelEntries.Length == 0, order + " progression shell");
                 }
@@ -482,6 +491,9 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!byId.TryGetValue(guid, out var value) || ReferenceEquals(value, null))
                 throw new InvalidOperationException("Cavalier was not registered: the required native " + role + " " + guid + " is missing; nothing was changed.");
+            // The object must carry the identity it is found under: a save names the object's own GUID.
+            if (!string.Equals(value.AssetGuid, guid, StringComparison.Ordinal))
+                throw new InvalidOperationException("Cavalier was not registered: the native " + role + " found under " + guid + " carries the identity " + value.AssetGuid + "; nothing was changed.");
             if (!(value is T typed) || value.GetType() != typeof(T))
                 throw new InvalidOperationException("Cavalier was not registered: the native " + role + " " + guid + " is a " + value.GetType().Name + ", not a " + typeof(T).Name + "; nothing was changed.");
             graph.NativeInputs.Add(role + "=" + guid + "/" + host.NameOf(value));

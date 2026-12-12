@@ -47,8 +47,20 @@ namespace KingmakerMountedCombat.Integration
         {
             if (State == CavalierClassState.Registered)
             {
-                if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
-                return;
+                // A replaced blueprint library needs the graph too (saves name it): register or adopt again there. A held
+                // private publication belongs to the old library and is withdrawn first.
+                var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
+                if (active != null && active.Count > 0 && !ReferenceEquals(active, libraryById))
+                {
+                    WithdrawPrivatePublication(out _);
+                    State = CavalierClassState.Pending;
+                    Graph = null;
+                }
+                else
+                {
+                    if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
+                    return;
+                }
             }
             if (State != CavalierClassState.Pending) return;
             var library = ResourcesLibrary.LibraryObject;
