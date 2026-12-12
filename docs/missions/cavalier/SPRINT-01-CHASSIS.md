@@ -243,3 +243,9 @@ real types; their names and table values are the probe's own (what the real blue
   changes its identity and its evidence. Cavalier removal evidence belongs to the charter's Sprint 08B scenarios and readers;
   the in-game guard (`RegisteredBlueprintGuids`, archive scan included) is authoritative. Gate on `9c3cab73`:
   `TIER FAST PASS=6 FAIL=0` (0.91 min; chassis 109/0). Log `fast-9c3cab73.log`.
+- **Codex round 10** on `bdccafe1` (18.0 min): CHANGES REQUIRED, 3 should-fix, 1 note, all about a library changed inside one
+  process (the game loads it once). Corrections in `49e1f3ee`: a fault in an unchanged library is retried at most every 30 s
+  and a repeated failure is not reported again; a library rebuilt in place is noticed by a constant-time check of the class
+  identity and registered again; validation reruns the six donor checks and the combat-pick check, so a shared donor edited
+  after registration is caught on adoption and publication; the source pin counts every assignment to a class list. Gate on
+  `49e1f3ee`: `TIER FAST PASS=6 FAIL=0` (0.42 min; chassis 111/0). Log `fast-49e1f3ee.log`.
