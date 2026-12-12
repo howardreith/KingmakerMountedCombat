@@ -533,6 +533,15 @@ namespace KingmakerMountedCombat.Integration
                     if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Divine Mount pet benefits", exception);
                 }
             }
+            foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>().ToArray())
+            {
+                try { benefit.TryApply(); }
+                catch (Exception exception)
+                {
+                    settled = false;
+                    if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Cavalier mount pet benefits", exception);
+                }
+            }
             if (settled) divineMountPetByOwner[owner.UniqueId] = new KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int>(pet, hitDice);
         }
 

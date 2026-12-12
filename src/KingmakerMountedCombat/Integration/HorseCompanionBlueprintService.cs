@@ -530,6 +530,7 @@ namespace KingmakerMountedCombat.Integration
 
             // Successful teardown only: the Mounted Shield selection check no longer names this service.
             ReleaseMountedShieldSelectable();
+            ReleaseCavalierEmptyLease();
             // Blueprint facts may already be serialized into the active Working
             // process. Keep the exact KMC definitions in the in-memory library
             // until process exit; only the selectable Ranger surface is leased.

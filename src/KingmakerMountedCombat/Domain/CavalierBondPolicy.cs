@@ -47,8 +47,9 @@ namespace KingmakerMountedCombat.Domain
         {
             switch (pet)
             {
-                case CavalierExistingPet.KmcHorse:
-                case CavalierExistingPet.SupportedMammoth: return true;
+                case CavalierExistingPet.KmcHorse: return true;
+                // The supported Mammoth seats Medium riders only (no Small seat in the rider profiles).
+                case CavalierExistingPet.SupportedMammoth: return !smallRider;
                 case CavalierExistingPet.KmcRidingDog: return smallRider;
                 default: return false;
             }

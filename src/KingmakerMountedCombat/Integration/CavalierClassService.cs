@@ -137,7 +137,7 @@ namespace KingmakerMountedCombat.Integration
             }
             State = CavalierClassState.Registered;
             failedLibrary = null; failedRoot = null; Failure = null;
-            try { companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }); }
+            try { companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }, byId); }
             catch (Exception exception) { try { logger.Exception("Cavalier bond synchronization", exception); } catch { } }
             try
             {

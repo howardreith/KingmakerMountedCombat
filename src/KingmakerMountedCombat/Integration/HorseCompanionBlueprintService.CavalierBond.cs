@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes.Prerequisites;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.EntitySystem.Entities;
@@ -14,12 +17,23 @@ namespace KingmakerMountedCombat.Integration
     {
         private BlueprintFeature[] cavalierCompanionFeatures = new BlueprintFeature[0];
         private BlueprintFeatureSelection[] cavalierBondSelections = new BlueprintFeatureSelection[0];
+        // Set when the Cavalier, not the Divine Mount, holds the mixed-class list's lease; it is withdrawn at teardown.
+        private bool cavalierOwnsEmptyLease;
+
+        internal void ReleaseCavalierEmptyLease()
+        {
+            if (!cavalierOwnsEmptyLease || emptyCompanionList == null || emptyCompanionLease == null) return;
+            if (emptyCompanionLease.TryRestore(emptyCompanionList.Features, out var restored, out var error)) emptyCompanionList.Features = restored;
+            else logger.Error("Call of the Wild's mixed-class companion list changed after the Cavalier lease; it was left as found: " + error);
+            cavalierOwnsEmptyLease = false;
+        }
 
         internal BlueprintFeatureSelection CompanionSelection => rangerSelection;
         internal string CavalierBondFailure { get; private set; }
 
-        // What the Cavalier bond needs from this service, or null while any of it is missing.
-        internal CavalierBondInputs CavalierBondInputs() => state != HorseCompanionBlueprintState.Registered || horseUnit == null || ridingDogUnit == null ? null : new CavalierBondInputs
+        // What the Cavalier bond needs from this service, or null without the Horse. A missing Riding Dog is passed as null: the
+        // Cavalier then registers (saves load) but is not offered.
+        internal CavalierBondInputs CavalierBondInputs() => state != HorseCompanionBlueprintState.Registered || horseUnit == null ? null : new CavalierBondInputs
         {
             HorseUnit = horseUnit, HorseUpgrade = horseUpgrade, RidingDogUnit = ridingDogUnit, RidingDogUpgrade = ridingDogUpgrade,
             LevelRank = levelRank, StockSelection = rangerSelection, HorseIcon = horseIcon, RidingDogIcon = ridingDogFeature?.Icon
@@ -28,13 +42,29 @@ namespace KingmakerMountedCombat.Integration
         // Called once the Cavalier graph is registered. The mixed-class list keeps one exact lease: it is rebuilt with the
         // Cavalier companions appended, from the same original, and left applied or withdrawn as it was found. Drift by
         // another mod is reported and nothing is overwritten.
-        internal bool AttachCavalierBond(BlueprintFeature horseChoice, BlueprintFeature ridingDogChoice, BlueprintFeatureSelection[] bondSelections)
+        internal bool AttachCavalierBond(BlueprintFeature horseChoice, BlueprintFeature ridingDogChoice, BlueprintFeatureSelection[] bondSelections,
+            IDictionary<string, BlueprintScriptableObject> byId = null)
         {
-            if (horseChoice == null || ridingDogChoice == null || bondSelections == null || bondSelections.Any(item => item == null))
+            if (ReferenceEquals(horseChoice, null) || bondSelections == null || bondSelections.Any(item => ReferenceEquals(item, null)))
                 throw new ArgumentNullException(nameof(bondSelections));
-            cavalierCompanionFeatures = new[] { horseChoice, ridingDogChoice };
+            cavalierCompanionFeatures = new[] { horseChoice, ridingDogChoice }.Where(item => !ReferenceEquals(item, null)).ToArray();
             cavalierBondSelections = bondSelections.ToArray();
-            if (emptyCompanionList == null || emptyCompanionLease == null) return true;
+            if (ReferenceEquals(emptyCompanionList, null) || emptyCompanionLease == null)
+            {
+                // The Divine Mount (which normally leases Call of the Wild's mixed-class list) did not register: the Cavalier
+                // takes its own exact lease of that list, so a Cavalier's companion can still be advanced by a later class.
+                if (byId == null || !byId.TryGetValue(EmptyCompanionGuid, out var empty) || !(empty is BlueprintFeature emptyFeature)) return true;
+                var list = emptyFeature.GetComponent<PrerequisiteFeaturesFromList>();
+                if (ReferenceEquals(list, null) || list.Features == null || list.Features.Any(item => ReferenceEquals(item, null))) return true;
+                var items = new[] { horseFeature, ridingDogFeature }.Concat(cavalierCompanionFeatures).Where(item => !ReferenceEquals(item, null) && Array.IndexOf(list.Features, item) < 0).ToArray();
+                if (items.Length == 0) return true;
+                emptyCompanionList = list;
+                emptyCompanionItems = items;
+                emptyCompanionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(list.Features, items);
+                list.Features = emptyCompanionLease.CreateAppendedValue();
+                cavalierOwnsEmptyLease = true;
+                return true;
+            }
             var current = emptyCompanionList.Features;
             var applied = emptyCompanionLease.MatchesAppended(current);
             if (!applied && !emptyCompanionLease.MatchesOriginal(current))

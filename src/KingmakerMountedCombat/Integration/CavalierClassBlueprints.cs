@@ -155,7 +155,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (!ReferenceEquals(retained.AnimalClass, rootAnimalCompanion) ||
                     !retained.Registered.All(blueprint => byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint)) ||
-                    !CavalierBlueprintIds.Active.All(identity => retained.Registered.Any(blueprint => blueprint.AssetGuid == identity.Guid))) continue;
+                    !ExpectedActive(retained).All(guid => retained.Registered.Any(blueprint => blueprint.AssetGuid == guid))) continue;
                 Validate(retained, byId, all);
                 var drift = LibraryDrift(retained, byId, all);
                 if (drift != null) throw new InvalidOperationException("Cavalier was not adopted: " + drift + "; nothing was changed.");
@@ -487,11 +487,19 @@ namespace KingmakerMountedCombat.Integration
 
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
-                Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
+                Need(graph.Registered.Count == ExpectedActive(graph).Count() &&
                     graph.Registered.Select(item => item.AssetGuid).OrderBy(item => item, StringComparer.Ordinal)
-                        .SequenceEqual(CavalierBlueprintIds.Active.Select(item => item.Guid).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
+                        .SequenceEqual(ExpectedActive(graph).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
             }
             if (problems.Count > 0) throw new InvalidOperationException("The Cavalier class graph failed self-validation: " + string.Join("; ", problems) + ".");
+        }
+
+        // The active identities this graph registers: all of them, except the bond's Riding Dog when the KMC Riding Dog is missing
+        // (the class then registers without it and is not offered).
+        internal static IEnumerable<string> ExpectedActive(CavalierClassGraph graph)
+        {
+            var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
+            return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid => guid != dog || graph == null || graph.Bond == null || !ReferenceEquals(graph.BondRidingDog, null));
         }
 
         // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry
@@ -645,6 +653,7 @@ namespace KingmakerMountedCombat.Integration
                     problems.Add("the starting kit is empty or names an item the library does not hold");
             }
             catch (Exception exception) { problems.Add("the borrowed blueprints could not be checked (" + exception.Message + ")"); }
+            problems.AddRange(CavalierBondBlueprints.Problems(graph));
             return problems;
         }
 
