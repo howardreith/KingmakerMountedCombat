@@ -271,3 +271,13 @@ real types; their names and table values are the probe's own (what the real blue
   refused; the combat pick must honor feat prerequisites (`IgnorePrerequisites` false); another class with the Cavalier
   identity in the published list withdraws the Cavalier at a repeated publication. Gate on `26eee24b`:
   `TIER FAST PASS=6 FAIL=0` (0.49 min; chassis 119/0). Log `fast-26eee24b.log`.
+- **Codex round 15** on `1a558f0f` (12.2 min): CHANGES REQUIRED, 2 should-fix, 1 note. Rounds 12 to 15 alternated between a
+  donor check too strict (a harmless component stopped registration, so a saved Cavalier could not load) and too loose (the
+  Cavalier would receive something wrong). Correction in `d21e1eb5`, a split by consequence: registration refuses only on
+  structural problems (an identity collision, a missing or wrongly typed native blueprint, a blueprint carrying another
+  identity, the wrong root animal class). Everything about what the borrowed blueprints contain (the six proficiency donors
+  and their components, the BAB and save tables, the combat pick, now also requiring a base-game combat feat, the halfling
+  race, the fighter's tables and kit) is `DonorProblems`: logged at registration with the offending component types, and
+  rechecked live, refusing the offer (private publication) while any holds. Adoption therefore accepts such a graph and the
+  offer refuses it. The impostor-withdrawal case now checks the foreign class is kept by reference. Gate on `d21e1eb5`:
+  `TIER FAST PASS=6 FAIL=0` (0.93 min; chassis 120/0). Log `fast-d21e1eb5.log`.
