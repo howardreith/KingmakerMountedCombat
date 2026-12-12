@@ -55,34 +55,45 @@ log of a failed ambush on 0.2.20 exists yet.
 ## Repair
 
 - **Departure evidence, on the transfer itself.** `MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel`: the departure
-  area is the world map, the transfer carries this world's world-map custody (an empty transfer's `WorldMapTravel` kind is
-  only a default and never counts), the encounter is not a camp encounter (`RandomEncounterData.RestStatus`) and Rest is
-  not active. A refused, undispatched transfer that restores in place clears it.
-- **Per-pair arrival mark.** At placement, `MarksFreshArrival` marks only a carried pair that nothing but its sleeping views
-  held back (no refusal, no held earlier owner). The mark (`AreaPair.FreshTravelTransfer`, `FreshTravelAreaId`) is never
-  saved, adopted or copied into a newer transfer (contract-checked), unlike the arrival placement, which a save carries.
-- **The callback.** A void prefix on `UnitCombatJoinController.Tick` (06009360), thin and guarded
-  (`PatchMethods.CombatJoinTickPrefix` to `MountedPersistenceService.RestoreFreshTravelBeforeCombatJoin`). It runs in
-  Default only, after the wake of the same native tick and before any enrolment. It first lets the finished arrival
-  transfer retire through `CompleteAreaTransitionIfReady` (its existing idle path), then evaluates the marked rows once
-  through the shared `RestoreRetainedIntentCore(beforeCombatJoin: true)`: the same `Decide` (same world, not in combat,
-  Default, no event mode, no load, save or area boundary, no camp assembly), plus the gate `DecideBeforeCombatJoin` (mark
-  observed in the loaded area, transfer retired, not a camp encounter, party, rider and mount outside combat); the same
-  per-pair checks (identities, profile, reciprocal companion, alive, not already in a relationship, current views,
-  separation or original arrival placement, staging); `RestoreRetainedPair` with the captured owner and generation. It
-  skips only the settle wait and does not start or spend patience. Only a per-pair `Restore` is acted on; a retry, drop
-  or regroup is left to the ordinary path with its own message. The marks are spent whatever happens. A view is never
-  forced active; control slots are restored as before.
+  area is the world map; the transfer carries this world's world-map custody (an empty transfer's `WorldMapTravel` kind is
+  only a default and never counts); the world map holds a current encounter (`GlobalMap.CurrentEncounterData`, which
+  `EnterEncounter` loads under) whose own entry leads to the area being loaded (a randomized combat's default or
+  good-avoidance enter point, or a custom encounter's entrance); it is not a camp encounter (`RestStatus`) and Rest is not
+  active. A peaceful world-map exit is never marked. A refused, undispatched transfer that restores in place clears it.
+- **Per-pair arrival mark.** At placement, `MarksFreshArrival` marks only a carried pair that itself rode onto the world map
+  (`AreaPair.RodeMounted`: mounted at a transfer's departure, or adopted from a world-map record; a row handed in by scene
+  staging or the camp never is), that no earlier owner still holds for cleanup, and that nothing but its sleeping views held
+  back. The mark (`AreaPair.FreshTravelTransfer`, `FreshTravelAreaId`) is never saved, adopted or copied into a newer
+  transfer (contract-checked), unlike the arrival placement, which a save carries. A native scene (Dialog, Cutscene, the
+  cutscene lock) or Rest seen by the ordinary update, and a native party teleport, spend it; a pause or a menu keeps it.
+- **The callback.** A void prefix on `UnitCombatJoinController.Tick` (06009360), thin and guarded (its own error logging is
+  guarded too): `PatchMethods.CombatJoinTickPrefix` to `MountedPersistenceService.RestoreFreshTravelBeforeCombatJoin`. It runs
+  in Default only, after the wake of the same native tick and before any enrolment. It first lets the finished arrival
+  transfer retire through `CompleteAreaTransitionIfReady` (its existing idle path), then evaluates the marked rows through
+  the shared `RestoreRetainedIntentCore(beforeCombatJoin: true)`. The gate `DecideBeforeCombatJoin`: the mark observed in the
+  loaded area, Default, no scene or Rest, not a camp encounter, the party outside combat, no load restoration or camp
+  assembly pending, and the ordinary `Decide` not cancelling. While only the arrival's own transfer or a save (the deferred
+  after-entry autosave) still owns the boundary, it **waits** (marks kept, at most 600 native Default ticks); otherwise the
+  ordinary `Decide` must admit restoration. Then the same per-pair checks as the ordinary restore (identities, profile,
+  reciprocal companion, alive, not already in a relationship, current views, separation or original arrival placement,
+  staging) and, per pair, the rider and mount outside combat and both actual view objects active (the party selector's
+  allowance does not count). `RestoreRetainedPair` with the captured owner and generation. It skips only the settle wait;
+  it starts no patience or staging clock. Only a per-pair `Restore` is acted on; a retry, drop or regroup is left to the
+  ordinary path with its own message. Each pair's evaluation is fault-isolated: a restored pair is finalized with its control
+  slots, an unevaluated one stays in custody; the entry never drops the custody. The marks are spent at the first evaluation
+  that does not wait. A view is never forced active.
 - **Ready for paired initiative in the same callback.** `RestoreRetainedPair` now calls
   `MountedPairTurnParticipant.ArmRestoredPairOutsideCombat` after the participation import: the established
   `ArmPairedEncounter` (outside combat only; it prepares nothing and writes no native resource). Its guard and
   `BeginNativeEncounter`'s are now the domain predicates `UnifiedMountedTurnPolicy.ShouldArmPairedEncounter` and
   `ShouldOwnNativeEncounterStart`, with the same conditions (component-checked over every input).
 - **Diagnostics, bounded to this transfer.** "Mounted travel arrival marked" (once per marked pair), "Mounted travel arrival
-  before the native combat join" (once per evaluation: decision, ordinary decision, mode, transfer, loader and save state,
-  combat flags, frame), "Mounted travel arrival pair" (restored with owner, participation, initiative arming and combat
-  flags, or left to the ordinary restore and why), and "Mounted travel arrival encounter began" (once, at the first combat
-  within 600 Default ticks in the same area: turn-based, round, current turn, pair state and `LastInitiativeObservation`).
+  before the native combat join" (once per evaluation, a wait only at its first tick: decision, ordinary decision, mode,
+  scene, transfer, loader and save state, combat flags, frame), "Mounted travel arrival evidence spent at ..." (a scene, Rest
+  or teleport), "Mounted travel arrival pair" (restored with owner, participation, initiative arming and combat flags, or left
+  to the ordinary restore and why), and "Mounted travel arrival encounter began" (once, at the first combat within 600
+  Default ticks of the same transfer, player instance and area: turn-based, round, current turn, pair state, owner and
+  `LastInitiativeObservation`).
 
 Never: cancelling a native join, rerolling initiative, the Mount ability, native preparation, merging a running turn,
 refunds, or a save-format change (save format unchanged, schema 4).
@@ -101,10 +112,24 @@ refunds, or a save-format change (save format unchanged, schema 4).
 | Camp ambush (world map or local) | Unchanged: not marked, dismounted |
 | Scene-staging custody | Unchanged: never world-map evidence, held through the fight |
 | Replaced world | Gate refuses; the ordinary path cancels |
-| Save loaded from an ongoing fight, or the encounter's after-entry autosave | No transfer, no mark; ordinary rules (see open branches) |
+| Save loaded in the encounter area (an ongoing fight, or the after-entry autosave) | No transfer, no mark; ordinary rules (see open branches) |
+| A peaceful world-map exit, or an encounter whose entry leads elsewhere | Not marked; ordinary settle wait |
+| A pair already held by scene staging when another rider leaves for the world map | Not marked (provenance kept per row) |
+| The deferred after-entry autosave still running at the first Default tick | Marks wait (nobody fighting), restore at the first tick after it |
+| A scene, Rest or party teleport between arrival and the join | Marks spent; ordinary rules |
+| One pair's rider or mount already in combat | That pair is left to the ordinary path; the others restore |
 | Views still asleep at the prefix | Nothing attached; the mark is spent; combat then cancels (the S02 safety control) |
 
 ## Open branches
+
+- **A fight during the deferred save.** If native enrols the party while the after-entry autosave still owns the boundary,
+  nothing restores into it (the save fence stays authoritative); the pair then follows the ordinary rules.
+- **Ordinary fallback with an actor in combat (pre-existing, review F5).** The ordinary retained restore judges combat by the
+  party flag only; this change adds the per-actor check to the before-join path and leaves the ordinary path as it was.
+- **Rows adopted from a world-map save** count as having ridden (the save format keeps only the record's kind); a scene-staged
+  pair saved in a world-map record therefore counts as a rider after a reload. Unchanged save format.
+- **Surprise and the candidate filter are modelled offline.** The component case shows the pairing is taken at combat start,
+  before the roster; native surprise eligibility and the production candidate filter need the native first round.
 
 - **Native confirmation.** The first round of a caught party has not been observed. The repair assumes the party's views are
   active at the combat-join prefix of the tick that wakes them (`ShouldBeSleeping` is false for an in-game party unit
@@ -118,6 +143,16 @@ refunds, or a save-format change (save format unchanged, schema 4).
 - **Combat before the wake.** Not possible by the installed order (the wake precedes the only enrolment in the same tick).
   If native evidence ever shows otherwise, preserving the pair before native enrolment with presentation delayed is the
   branch to investigate; a timer change is not a fix for it.
+
+## Independent review
+
+Codex round 1 (`bd050771`, read-only, 15.9 min): CHANGES REQUIRED, F1 to F11 and note F12. All accepted and corrected in
+`6e8e768a` (see that commit message): F1 wait for the arrival's own transfer and save; F2 positive encounter evidence; F3
+scene, Rest and teleport spend the marks; F4 per-pair fault isolation, no custody drop, guarded prefix logging; F5 and F8
+per-pair combat and actual-view checks; F6 per-row provenance; F7 held-cleanup observation; F9 staging clock; F10 and F11
+stricter contracts; F12 trace binding and an allocation-free idle scan. Coverage gaps it named are answered by the three
+new component cases; its surprise-round and fight-save notes are recorded above as offline limits. Lab evidence:
+`analysis-cache/travel-encounter-mounted-20261211/codex-r01/`.
 
 ## Validation (focused; Fast tier)
 

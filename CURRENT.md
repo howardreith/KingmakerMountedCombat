@@ -26,6 +26,11 @@ its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
   packaged). The post-load contracts against the 0.2.20 DLL (`0aa7c27b...`): every native check passes, the seven new
   product checks fail, and so does the existing settle-order check, which now pins the core's one parameter
   (`postload-contracts-base-0220.log`).
+- **Codex round 1** on `bd050771`: CHANGES REQUIRED (F1 to F12, all accepted). Corrections `6e8e768a` (encounter evidence,
+  wait for the arrival's own save, scene/Rest/teleport spending, per-pair combat and view checks, row provenance, fault
+  isolation, stricter contracts): `TIER FAST PASS=8 FAIL=0` (0.59 min; components 1627/0 with 13 travel cases, post-load
+  contracts 38/0, the 0.2.20 DLL fails 8). Log `fast-6e8e768a.log` `7272e375...`; DLL
+  `e3dc9260ced8b5652a4ed4940c5a2295632bb5832e7a56e1cbcc1d49a02796eb`, MVID `ef49a036-a20a-4161-8db3-68015395acd3`.
 - **Not run in the game** (no combat fixture on this machine; the installed game holds the owner's playthrough). No native
   ordering of a caught party has been observed; the open branches are in the handoff. Nothing packaged, installed, merged,
   released or version-bumped. Save format unchanged (schema 4).
