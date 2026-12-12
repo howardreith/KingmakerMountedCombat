@@ -76,6 +76,8 @@ namespace KingmakerMountedCombat.Integration
             if (library == null || library.BlueprintsByAssetId == null || library.BlueprintsByAssetId.Count == 0) return;
             // The text is added to the pack only once the graph is registered; registration waits for a pack.
             if (LocalizationManager.CurrentPack?.Strings == null) return;
+            // The progression root names the animal companion class the pet rule excludes: wait for it too.
+            if (Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion == null) return;
             TryRegister(library.BlueprintsByAssetId, library.GetAllBlueprints(), ProductionHost(),
                 Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion);
         }
@@ -99,13 +101,14 @@ namespace KingmakerMountedCombat.Integration
                 // The builder has already removed whatever it added; the owned objects of the attempt go too.
                 Failure = exception.Message;
                 Graph = null;
-                if (ownedObjects.Count > attemptStart) DestroyOwnedObjects(attemptStart);
+                DestroyOwnedObjects(attemptStart);
                 failedLibrary = byId;
                 State = CavalierClassState.Faulted;
                 try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message); } catch { }
                 return;
             }
             State = CavalierClassState.Registered;
+            failedLibrary = null; Failure = null;
             try
             {
                 EnsureLocalization();
@@ -216,12 +219,17 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        // The engine's destruction, kept out of line (and replaceable by the detached gate, which has no engine).
+        internal Action<UnityEngine.Object> DestroyObject = DestroyNative;
+
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void DestroyNative(UnityEngine.Object value) => UnityEngine.Object.Destroy(value);
+
         private void DestroyOwnedObjects(int from)
         {
             for (var index = ownedObjects.Count - 1; index >= from; index--)
             {
-                if (ownedObjects[index] != null) UnityEngine.Object.Destroy(ownedObjects[index]);
+                if (!ReferenceEquals(ownedObjects[index], null)) DestroyObject(ownedObjects[index]);
                 ownedObjects.RemoveAt(index);
             }
         }

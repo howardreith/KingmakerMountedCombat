@@ -51,6 +51,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintCharacterClass Class;
         internal BlueprintProgression Progression;
         internal BlueprintFeature Proficiencies;
+        // The six native proficiency facts the proficiency feature grants, in order (simple, martial, light, medium, heavy, shields).
+        internal BlueprintFeature[] ProficiencyDonors;
         internal BlueprintFeatureSelection OrderSelection;
         internal readonly Dictionary<CavalierOrder, BlueprintProgression> Orders = new Dictionary<CavalierOrder, BlueprintProgression>();
         internal BlueprintFeatureSelection CombatPick;
@@ -198,7 +200,8 @@ namespace KingmakerMountedCombat.Integration
             RequireTable(poor, CavalierProgressionTable.PoorSave, "poor save");
             // The kit donor is the fighter by what it is: full BAB, good Fortitude, poor Reflex and Will, and a starting kit.
             if (!ReferenceEquals(fighter.BaseAttackBonus, bab) || !ReferenceEquals(fighter.FortitudeSave, good) || !ReferenceEquals(fighter.ReflexSave, poor) ||
-                !ReferenceEquals(fighter.WillSave, poor) || fighter.StartingItems == null || fighter.StartingItems.Length == 0 || fighter.StartingItems.Any(item => ReferenceEquals(item, null)))
+                !ReferenceEquals(fighter.WillSave, poor) || fighter.StartingItems == null || fighter.StartingItems.Length == 0 || fighter.StartingItems.Any(item => ReferenceEquals(item, null) ||
+                !byId.TryGetValue(item.AssetGuid ?? "", out var heldItem) || !ReferenceEquals(heldItem, item)))
                 throw new InvalidOperationException("Cavalier was not registered: the native class " + FighterClassGuid + " is not the fighter (its tables or its starting kit differ); nothing was changed.");
             // The copied kit goes into the registration log, so the first game run records it.
             graph.NativeInputs.Add("starting kit=" + string.Join(",", fighter.StartingItems.Select(item => item.AssetGuid + "/" + host.NameOf(item))));
@@ -242,7 +245,7 @@ namespace KingmakerMountedCombat.Integration
                     all.Count(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, blueprint.AssetGuid, StringComparison.Ordinal)) != 1)
                     return "the Cavalier identity " + blueprint.AssetGuid + " is no longer held only by the Cavalier blueprint";
             try { Validate(graph, byId, all); }
-            catch (InvalidOperationException exception) { return exception.Message; }
+            catch (Exception exception) { return exception.Message; }
             return null;
         }
 
@@ -280,6 +283,7 @@ namespace KingmakerMountedCombat.Integration
             facts.Facts = proficiencyFacts.Cast<BlueprintUnitFact>().ToArray();
             facts.DoNotRestoreMissingFacts = false;
             graph.Proficiencies.ComponentsArray = new BlueprintComponent[] { facts };
+            graph.ProficiencyDonors = proficiencyFacts.ToArray();
 
             foreach (var order in CavalierProgressionTable.Orders)
             {
@@ -434,6 +438,9 @@ namespace KingmakerMountedCombat.Integration
                 Need(c.ComponentsArray.Length == 2 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
                     c.ComponentsArray[1] is CavalierNotPetPrerequisite, "pet exclusion");
                 Need(c.Archetypes.Length == 0, "no archetype yet");
+                var grantedFacts = graph.Proficiencies.ComponentsArray.OfType<AddFacts>().ToArray();
+                Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 && grantedFacts.Length == 1 && grantedFacts[0].Facts != null &&
+                    grantedFacts[0].Facts.Length == 6 && grantedFacts[0].Facts.Zip(graph.ProficiencyDonors, ReferenceEquals).All(same => same), "proficiencies grant exactly the six donors");
                 Need(graph.Progression.LevelEntries.Length == CavalierProgressionTable.MaximumLevel, "twenty level entries");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
@@ -467,7 +474,7 @@ namespace KingmakerMountedCombat.Integration
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
                 var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
                     graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
-                    .Concat(graph.Proficiencies?.ComponentsArray.OfType<AddFacts>().SelectMany(value => value.Facts) ?? new BlueprintUnitFact[0]).ToArray();
+                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.Class?.StartingItems ?? new BlueprintItem[0]).ToArray();
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
                 Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
