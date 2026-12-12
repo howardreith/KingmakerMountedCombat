@@ -236,9 +236,10 @@ public static class CavalierChassisProbe
     }
     static string Publish(object service, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write)
     {
-        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 3);
-        object[] args = { read, write, null };
-        return (bool)method.Invoke(service, args) ? null : (string)args[2];
+        // The list's identity is its read accessor: the same delegate is the same list.
+        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 4);
+        object[] args = { read, write, read, null };
+        return (bool)method.Invoke(service, args) ? null : (string)args[3];
     }
     static string Withdraw(object service)
     {
@@ -485,7 +486,7 @@ public static class CavalierChassisProbe
         Check(Get(service, "State").ToString() == "Registered" && ReferenceEquals(z.ById[c2.AssetGuid], c2) && loggerThrew, "C01A-3 a registration report that throws leaves the committed graph registered and kept");
         Func<BlueprintCharacterClass[]> read = () => roster;
         Action<BlueprintCharacterClass[]> write = value => roster = value;
-        Check(ReferenceEquals(roster, original) && roster.Length == 2 && !roster.Contains(c2), "C01A-3 registered and unpublished: the class list made before registration is the same array, unchanged");
+        Check(ReferenceEquals(roster, original) && roster.Length == 2 && !roster.Contains(c2), "C01A-3 registered and unpublished: registration has no access to a class list (the source pin covers Update and TryRegister); the list is unchanged");
         Check(Publish(service, read, write) == null && roster.Length == 3 && ReferenceEquals(roster[2], c2) && roster.Take(2).SequenceEqual(original), "C01A-3 private test publication appends the class once");
         Check(Publish(service, read, write) == null && roster.Count(x => ReferenceEquals(x, c2)) == 1, "C01A-3 a repeated private publication adds nothing");
         BlueprintCharacterClass[] other = { z.Fighter, z.Animal }; BlueprintCharacterClass[] otherOriginal = other;
@@ -524,6 +525,29 @@ public static class CavalierChassisProbe
         BlueprintCharacterClass[] rr = { zr.Fighter }; string reservedMessage = Publish(reservedService, () => rr, v => rr = v);
         Check(Get(reservedService, "State").ToString() == "Registered" && reservedMessage != null && reservedMessage.Contains("not offered") && rr.Length == 1,
             "C01A-3 with a reserved identity held by another mod, saved Cavaliers load but the class is not offered: " + reservedMessage);
+        object adoptingService = NewService(false); rootAnimalOverride = zr.Animal;
+        InvokeOn(adoptingService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal); rootAnimalOverride = null;
+        Check(Get(adoptingService, "State").ToString() == "Registered" && ReferenceEquals(Get(adoptingService, "Graph"), Get(reservedService, "Graph")), "C01A-3 a second service adopts the graph despite the reserved clash (repeatable)");
+        BlueprintScriptableObject reservedHolder = zr.ById[Ids(false).First()]; zr.ById.Remove(Ids(false).First()); zr.All.Remove(reservedHolder);
+        Func<BlueprintCharacterClass[]> rread = () => rr; string cleared = Publish(reservedService, rread, v => rr = v);
+        Check(cleared == null && rr.Length == 2, "C01A-3 once the reserved identity is free again, the class can be published: " + cleared);
+        zd.ById[lion] = ((IDictionary)Get(Get(driftService, "Graph"), "Orders"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Lion")] as BlueprintScriptableObject;
+        Func<BlueprintCharacterClass[]> dread = () => dr; Action<BlueprintCharacterClass[]> dwrite = v => dr = v;
+        Check(Publish(driftService, dread, dwrite) == null && dr.Length == 2, "control: the drift service publishes once the Lion identity is its own again");
+        zd.ById[lion] = New<BlueprintFeature>("ForeignLionFeature2");
+        string republish = Publish(driftService, dread, dwrite);
+        Check(republish != null && dr.Length == 1 && !(bool)Get(driftService, "PrivatelyPublished"), "C01A-3 a collision found at a repeated publication withdraws the existing one: " + republish);
+        object mutatedService = NewService(false); Natives zm = NativeLibrary(); InvokeOn(mutatedService, "TryRegister", zm.ById, zm.All, Host(), zm.Animal);
+        ((BlueprintFeatureSelection)Get(Get(mutatedService, "Graph"), "OrderSelection")).IgnorePrerequisites = true;
+        BlueprintCharacterClass[] mr = { zm.Fighter }; string mutated = Publish(mutatedService, () => mr, v => mr = v);
+        Check(mutated != null && mutated.Contains("prerequisites") && mr.Length == 1, "C01A-3 a graph changed after registration (order menu ignoring prerequisites) is not published: " + mutated);
+        object stuckService = NewService(false); Natives zs = NativeLibrary(); InvokeOn(stuckService, "TryRegister", zs.ById, zs.All, Host(), zs.Animal);
+        BlueprintCharacterClass[] sr = { zs.Fighter }; int stuckWrites = 0;
+        Publish(stuckService, () => sr, v => { if (stuckWrites++ == 1) throw new InvalidOperationException("withdrawal write fault"); sr = v; });
+        ((IDisposable)stuckService).Dispose();
+        Check(Get(stuckService, "State").ToString() != "Disposed" && (bool)Get(stuckService, "PrivatelyPublished"), "C01A-3 a teardown whose withdrawal write failed stays undisposed with its publication held");
+        ((IDisposable)stuckService).Dispose();
+        Check(Get(stuckService, "State").ToString() == "Disposed" && sr.Length == 1, "C01A-3 a later teardown retries and withdraws");
 
         // Identities: no clash with an existing KMC blueprint identity; the removal guard knows every registered one.
         HashSet<string> cavalier = new HashSet<string>(Ids(null));

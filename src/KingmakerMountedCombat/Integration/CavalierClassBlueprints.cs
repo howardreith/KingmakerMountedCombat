@@ -180,6 +180,8 @@ namespace KingmakerMountedCombat.Integration
                 graph.CombatPick.Group != FeatureGroup.CombatFeat && graph.CombatPick.Group2 != FeatureGroup.CombatFeat)
                 throw new InvalidOperationException("Cavalier was not registered: the native fighter bonus combat feat selection " + CombatPickGuid + " is not a non-empty combat feat choice (group " +
                     graph.CombatPick.Group + "/" + graph.CombatPick.Group2 + "); nothing was changed.");
+            graph.NativeInputs[graph.NativeInputs.Count - 1] += " offers " + graph.CombatPick.AllFeatures.Length + " feats, " +
+                graph.CombatPick.AllFeatures.Count(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) + " in the combat feat group";
             graph.HalflingRace = Require<BlueprintRace>(byId, HalflingRaceGuid, "halfling race (Order of the Paw)", host, graph);
             if (graph.HalflingRace.RaceId != Kingmaker.Blueprints.Race.Halfling)
                 throw new InvalidOperationException("Cavalier was not registered: the native race " + HalflingRaceGuid + " is " + graph.HalflingRace.RaceId + ", not the halfling; nothing was changed.");
@@ -231,6 +233,15 @@ namespace KingmakerMountedCombat.Integration
                 if (!byId.TryGetValue(blueprint.AssetGuid, out var held) || !ReferenceEquals(held, blueprint) ||
                     all.Count(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, blueprint.AssetGuid, StringComparison.Ordinal)) != 1)
                     return "the Cavalier identity " + blueprint.AssetGuid + " is no longer held only by the Cavalier blueprint";
+            try { Validate(graph, byId, all); }
+            catch (InvalidOperationException exception) { return exception.Message; }
+            return null;
+        }
+
+        // A reserved identity now held by another blueprint: saved Cavaliers still load, but no new selection is offered.
+        internal static string ReservedHolders(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
+        {
+            if (byId == null || all == null) return "the Cavalier library binding is unavailable";
             foreach (var identity in CavalierBlueprintIds.Reserved)
                 if (!ReferenceEquals(Holder(byId, all, identity), null)) return "the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by another blueprint";
             return null;

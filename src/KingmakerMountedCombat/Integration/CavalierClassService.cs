@@ -29,6 +29,7 @@ namespace KingmakerMountedCombat.Integration
         private Func<BlueprintCharacterClass[]> readClasses;
         private IDictionary<string, BlueprintScriptableObject> libraryById;
         private IList<BlueprintScriptableObject> libraryAll;
+        private object publishedTarget;
         private Action<BlueprintCharacterClass[]> writeClasses;
 
         internal CavalierClassService(IModLogger logger)
@@ -100,29 +101,35 @@ namespace KingmakerMountedCombat.Integration
             // The progression root of this publication is captured, so withdrawal acts on it even if the root is replaced.
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
             if (root == null) { error = "The native class list is unavailable."; return false; }
-            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, out error);
+            // Only into the library the graph was registered in.
+            if (!ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, libraryById)) { error = "The blueprint library changed since the Cavalier registered; it is not offered."; return false; }
+            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, root, out error);
         }
 
-        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, out string error)
+        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, object target, out string error)
         {
             error = null;
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
-            // A reserved identity held by another blueprint keeps saved Cavaliers loadable but allows no new selection.
-            if (Graph.Warnings.Count > 0) { error = "The Cavalier class is not offered: " + string.Join("; ", Graph.Warnings) + "."; return false; }
-            // The library is checked again now: an identity claimed by another mod after registration refuses publication.
-            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll);
-            if (drift != null) { error = "The Cavalier class is not offered: " + drift + "."; return false; }
-            if (read == null || write == null) { error = "The native class list is unavailable."; return false; }
+            // The library and graph are checked again now: an identity claimed by another mod, a changed graph or a reserved
+            // identity held by another blueprint refuses publication, and an existing publication is withdrawn.
+            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll) ?? CavalierClassBlueprints.ReservedHolders(libraryById, libraryAll);
+            if (drift != null)
+            {
+                error = "The Cavalier class is not offered: " + drift + ".";
+                if (publication != null && !WithdrawPrivatePublication(out var withdrawal)) error += " " + withdrawal;
+                return false;
+            }
+            if (read == null || write == null || target == null) { error = "The native class list is unavailable."; return false; }
             if (publication != null)
             {
-                if (publication.MatchesAppended(read()) && publication.MatchesAppended(readClasses())) return true;
+                if (ReferenceEquals(target, publishedTarget) && publication.MatchesAppended(readClasses())) return true;
                 error = "A private publication is already held in another list."; return false;
             }
             var current = read();
             if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class) || item != null && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
             { error = "The native class list already holds the Cavalier, or a class with its identity, outside the private lease."; return false; }
             publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
-            readClasses = read; writeClasses = write;
+            readClasses = read; writeClasses = write; publishedTarget = target;
             // The lease is held before the write, so even a write that fails after assigning can be withdrawn.
             try { write(publication.CreateAppendedValue()); }
             catch (Exception exception)
@@ -149,16 +156,23 @@ namespace KingmakerMountedCombat.Integration
                 error = "The native class list changed after the private publication (" + leaseError + "); the other changes were kept and only the Cavalier entry was withdrawn.";
                 if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) writeClasses(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
             }
-            publication = null; readClasses = null; writeClasses = null;
+            publication = null; readClasses = null; writeClasses = null; publishedTarget = null;
             return error == null;
         }
 
         public void Dispose()
         {
             if (State == CavalierClassState.Disposed) return;
-            try { if (!WithdrawPrivatePublication(out var error)) logger.Info(error); }
-            catch (Exception exception) { try { logger.Exception("Cavalier private publication withdrawal at teardown", exception); } catch { } }
-            finally { State = CavalierClassState.Disposed; }
+            string error;
+            try { WithdrawPrivatePublication(out error); }
+            catch (Exception exception)
+            {
+                // The publication is still held: the service stays undisposed, so a later Dispose (or stop) retries the withdrawal.
+                try { logger.Exception("Cavalier private publication withdrawal at teardown", exception); } catch { }
+                return;
+            }
+            State = CavalierClassState.Disposed;
+            if (error != null) try { logger.Info(error); } catch { }
         }
 
         private bool EnsureLocalization()

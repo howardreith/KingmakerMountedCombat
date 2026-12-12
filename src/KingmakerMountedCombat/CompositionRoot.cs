@@ -289,14 +289,15 @@ namespace KingmakerMountedCombat
             // selection's answer: an unfinished class never stays selectable after a disable or a session stop.
             public bool DisableSelection()
             {
-                if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError);
+                try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
+                catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
                 return root.horseCompanion.SetSelectionEnabled(false);
             }
             // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.
             public void StopRepair()
             {
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
-                catch (Exception exception) { root.logger.Exception("Cavalier private publication withdrawal", exception); }
+                catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
                 root.horseCompanion.OnServicesStopped();
             }
             public void DisableServices() => root.DisableRemainingServices();
