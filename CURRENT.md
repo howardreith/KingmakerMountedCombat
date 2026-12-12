@@ -1,3 +1,35 @@
+# Travel encounters: riders who were riding start the fight mounted (2026-12-12, owner mission)
+
+Start here. Owner task: a mounted party caught on the world map by a random encounter (a failed avoidance included) loses
+its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
+[the handoff](docs/TRAVEL-ENCOUNTER-MOUNTED.md): stages, installed order, repair, cases, open branches, playtest.
+
+- **Cause (installed assembly, by IL; not observed in a game).** `OnAreaLoaded` of the encounter only seeds the enemies'
+  memory and enrols nobody; the party arrives with sleeping views, so its pairs are deferred (S02). The first Default
+  `GameMode.Tick` after the loader is idle wakes the party (`SleepingUnitsController` 060090B1) and then enrols it
+  (`UnitCombatJoinController` 06009360, whose `TickUnit` 06009361 is the only caller of `UnitEntityData.JoinCombat`
+  06008355). The retained restore's five-frame, 0.3 s settle loses that race and combat cancels world-map custody
+  ("Automatic remount cancelled because combat began"). A pair restored later was also armed for paired initiative only by
+  the next update.
+- **Repair.** Per-transfer departure evidence (world map, carrying world-map custody, not camp or Rest) and a per-pair mark
+  for pairs held back only by sleeping views (never saved or copied); a thin void prefix on `UnitCombatJoinController.Tick`
+  evaluates the marked rows once through the shared restore core (every ordinary check but the settle wait; only a per-pair
+  Restore acted on; marks spent whatever happens); `RestoreRetainedPair` arms the restored pair at once with the existing
+  out-of-combat arming. Arming and encounter-ownership guards became domain predicates with the same conditions.
+- **Commit `8d83210a`**, pushed. `Test-Tiers.ps1 -Tier Fast -Focused Test-PostLoadViewReadinessContracts.ps1,
+  Test-ScenePlacementAttributionContracts.ps1, Test-ContinuousDriveContracts.ps1, Test-PersistenceContracts.ps1,
+  Test-PairedActivationContracts.ps1` (budget `travel-encounter-mounted-20261211`, lab wrapper
+  `analysis-cache/travel-encounter-mounted-20261211/Gate-TravelEncounter.ps1`): `TIER FAST PASS=8 FAIL=0` (0.63 min;
+  components 1624/0 with the 10 new travel-encounter cases, source 154/0, post-load contracts 38/0, scene placement 24/0,
+  continuous drive 59/0, persistence 228/0, paired activation all groups). Log `fast-8d83210a.log` `43c64000...`. DLL
+  `69aced20689e2724cb3659a2acb3319930371e66a150988ace0a0f9274adce46`, MVID `c700dc61-247a-42fa-9bd2-0eb3d877abf6` (not
+  packaged). The post-load contracts against the 0.2.20 DLL (`0aa7c27b...`): every native check passes, the seven new
+  product checks fail, and so does the existing settle-order check, which now pins the core's one parameter
+  (`postload-contracts-base-0220.log`).
+- **Not run in the game** (no combat fixture on this machine; the installed game holds the owner's playthrough). No native
+  ordering of a caught party has been observed; the open branches are in the handoff. Nothing packaged, installed, merged,
+  released or version-bumped. Save format unchanged (schema 4).
+
 # RELEASE 0.2.20 (2026-12-11, OWNER AUTHORIZATION)
 
 Start here. The owner approved PR #86 (below) and ordered: "This is approved. Please merge and cut a new release." PR #86
