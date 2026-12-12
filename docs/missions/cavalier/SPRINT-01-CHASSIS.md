@@ -184,3 +184,18 @@ real types; their names and table values are the probe's own (what the real blue
     errs toward refusal when another mod owns a Cavalier identity) is the deliberate trade-off of round 2 B1.
   Gate on `4c555791`: `TIER FAST PASS=6 FAIL=0` (0.79 min; chassis 90/0, components 1637/0, selection rollback 68/0).
   Log `fast-4c555791.log`.
+- **Codex round 4** on `895001d0` (12.6 min): CHANGES REQUIRED, 1 blocking, 6 should-fix, 1 note, now about the test-only
+  publication. Corrections in `efa4eb4d`:
+  - B1 a collision found at a repeated publication withdraws the existing publication.
+  - S2 the production publication refuses when the active library is not the one the graph registered in, and a held
+    publication answers only for the root it was made in.
+  - S3 publication revalidates the whole graph against the library (`LibraryDrift` runs `Validate`): a changed order menu
+    or a substituted object in the canonical list refuses.
+  - S4 reserved clashes are checked live at publication (not the registration-time warning), and adoption no longer treats
+    them as drift, so a second service adopts and the class becomes publishable once the identity is free.
+  - S5 a teardown whose withdrawal fails stays undisposed with its publication held, so a later teardown retries.
+  - S6 the withdrawal report in the disable step cannot interrupt the disable sequence.
+  - Note 8: the registration log records how many feats the combat pick offers and how many are in the combat feat group.
+  - Declined: S7 (the "registered and unpublished" check observes a local list). Registration code has no route to a class
+    list; the source pin over `Update` and `TryRegister` is the check for that path.
+  Gate on `efa4eb4d`: `TIER FAST PASS=6 FAIL=0` (0.89 min; chassis 97/0). Log `fast-efa4eb4d.log`.
