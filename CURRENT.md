@@ -1,3 +1,14 @@
+# Cavalier Sprint 01B: bond (2026-12-12, owner launch)
+
+Start here for the Cavalier bond. Stacked on the chassis (below): branch `codex/kmc-cav-01-bond` from the chassis's reviewed
+source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `ac4b11f6`). Read
+[the handoff](docs/missions/cavalier/SPRINT-01-BOND.md).
+
+- `f636d391`: each order's level 1 entry resolves one companion (KMC Horse; KMC Riding Dog for Paw; or the existing companion
+  continued), one native companion rank per Cavalier level, Paw refused for other companions, synchronization sources,
+  Call of the Wild's mixed-class list, removal guards, gate `scripts/Test-CavalierBond.ps1`.
+- Not run in the game (no KMC fixture). Nothing packaged, installed, merged, released or version-bumped.
+
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
 Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassis" then "bond"); the charter is

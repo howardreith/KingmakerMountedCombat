@@ -1,0 +1,82 @@
+# Cavalier Sprint 01B: bond (handoff)
+
+Charter: `docs/missions/cavalier/Kingmaker-Cavalier-Charter.md` (revision 1, draft PR #90), Sprint 01, child `bond`, acceptance
+IDs C01B-1 to C01B-3. Stacked on the chassis (draft PR #91): branch `codex/kmc-cav-01-bond` starts at the chassis's reviewed
+source commit H and its draft PR targets `codex/kmc-cav-01-chassis` (archive commit A). The H and A identities are recorded in
+the chassis handoff (`SPRINT-01-CHASSIS.md`, "Finalization"). Process and owner decisions are the chassis's (contracts from
+the charter, direct Codex review, budget `cavalier-sprint01-20261212`).
+
+## What the bond delivers
+
+- `src/KingmakerMountedCombat/Domain/CavalierBondPolicy.cs`: one effective companion rank per Cavalier level (the bond
+  choice gives level 1, the bond progression one per level 2 to 20), added to the Paladin's Divine Mount ranks and any other
+  contributor on the same native rank, capped by the native mapping (rank 20, 16 Hit Dice); the choices per order and
+  existing companion; who can ride what.
+- `src/KingmakerMountedCombat/Integration/CavalierBondBlueprints.cs`: the bond graph, built in the same registration
+  transaction as the chassis.
+  - Each order's own level 1 entry holds its bond choice, so the order is resolved before the companion inside the same
+    native level-up: the native `SelectFeature` applies a chosen progression's level 1 entry (`LevelUpHelper.UpdateProgression`,
+    installed 2.1.7b), and changing the order in the preview takes the child choice with it.
+  - Sword, Lion, Cockatrice, Shroud and Flame: `CavalierMountSelection` = continue the current companion (needs one) or the
+    KMC Horse (needs none). Paw: `CavalierPawMountSelection` = continue the KMC Riding Dog (needs exactly that companion) or
+    the KMC Riding Dog (needs none). Each case has exactly one legal choice, so nothing is replaced, duplicated or traded.
+  - Order of the Paw itself is refused before commit to a character whose companion is anything but the KMC Riding Dog
+    (its own or the Divine Mount's); the other orders stay open.
+  - The choice adds one native `AnimalCompanionRank` and the bond progression; the stock Ranger selection's owner and pet
+    benefits are copied as the Divine Mount copies them.
+  - The continue choice says before commit that Mounted Combat seats a rider only on its Horse, its Riding Dog (Small riders)
+    or a supported Mammoth; another companion still advances.
+- `HorseCompanionBlueprintService.CavalierBond.cs`: the Cavalier companion features join the Horse service's synchronization
+  sources (deferred `AddPet` progression: six sources now) and the stock pet-benefit sync, and Call of the Wild's mixed-class
+  companion list (the exact lease is rebuilt from the same original with the two Cavalier companions appended, applied or
+  withdrawn as found; drift by another mod is reported and not overwritten).
+- The Cavalier registers only when the Horse service has registered its Horse and Riding Dog: no order is published without
+  its companion.
+- Removal: the serialized guard and the live scan name every active Cavalier identity, the bond's included, for any
+  character the scan reaches (benched companions' owners too, through `Player.AllCharacters`).
+
+## Evidence by acceptance ID (offline)
+
+Gate: `scripts/Test-Tiers.ps1 -Tier Fast -Focused Test-CavalierBond.ps1, Test-CavalierChassis.ps1,
+Test-PersistenceContracts.ps1, Test-PostLoadViewReadinessContracts.ps1, Test-MountedShieldSelectionRollback.ps1`
+(results in "Reviews"). `Test-CavalierBond.ps1` runs the compiled builder on genuine Kingmaker objects and decides every
+case with the native `PrerequisitePet`, `PrerequisiteFeature` and the bond's companion rule on characters owning real
+companion facts (KMC `HorseCompanionAddPet` and native `AddPet`).
+
+- **C01B-1**: each bond choice adds exactly one native rank and the bond progression; the progression adds one rank at each
+  Cavalier level 2 to 20, counted by Cavalier levels only. Cavalier 1, 4 and 20 give rank 1, 4 and 20 and 2, 4 and 16 Hit
+  Dice through the product's own rank mapping. Paladin 5 plus Cavalier 1 gives rank 6 in either order; Paladin 4 adds
+  nothing; the cap holds (rank 20, 16 Hit Dice). Both companions read the same native rank the bond adds; no Cavalier
+  blueprint has more than one rank. Component tests check every level and the mixed cases.
+- **C01B-2**: Paw accepts a fresh halfling and a halfling continuing the KMC Riding Dog (its own or the Divine Mount's), and
+  refuses a halfling with the Horse, a stock Dog or another companion; the other five orders stay open for all of them.
+  Paw without a companion offers only the new Riding Dog; with the Riding Dog only continuing it. Another order without a
+  companion offers only the Horse; with any companion only continuing it. The continue choice states the riding limits.
+- **C01B-3**: the class holds no bond choice of its own (each order resolves its own); the serialized removal scan names
+  every bond identity; the live scan reports an unmounted Cavalier's class, order and bond facts with no pair present, and
+  a character without Cavalier content stays clean; the mixed-class list gains the two Cavalier companions after the
+  existing KMC ones and still withdraws to its exact original; a drifted list is reported and kept; without the KMC Riding
+  Dog the Cavalier is not registered at all.
+
+## Not verified (native or human)
+
+No game run (no qualified disposable KMC fixture on this machine; the installed game holds the owner's playthrough). Pending
+native observations: the order-before-companion flow in the level-up preview (choose, switch and back out of an order; the
+child choice follows); pet creation, advancement at levels 1, 4 and 20 and with Paladin 5 in both orders; a respec; death and
+recovery of the companion; a save and cold load of the pair through the production persistence; Call of the Wild's
+mixed-class route; removal preparation with a Cavalier present.
+
+## Owner playtest (when a disposable save or the private publication is available)
+
+1. With the private publication (test registration) active, create a human Cavalier of the Lion: one order choice, then the
+   mount choice offering only the Horse. Commit; the Horse appears at 2 Hit Dice.
+2. Create a halfling of the Paw: only the Riding Dog. A halfling who already has the Horse cannot pick Paw (tooltip: "No
+   animal companion, or the riding dog"); Lion stays open and continues the Horse.
+3. Level a Paladin 5 to Cavalier 1, and a Cavalier 1 to Paladin 5 (Divine Mount: keep the companion): the companion has
+   rank 6 either way.
+4. Switch the order in the level-up preview and back out: no second choice, no extra companion.
+5. Save, quit, cold-load: one pair, the same companion, the same rank.
+
+## Reviews
+
+(Recorded per round below.)
