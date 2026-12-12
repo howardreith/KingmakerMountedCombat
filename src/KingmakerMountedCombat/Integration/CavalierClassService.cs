@@ -100,7 +100,18 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             TryRegister(library.BlueprintsByAssetId, library.GetAllBlueprints(), ProductionHost(),
-                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion, companions.CavalierBondInputs());
+                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion, BondInputs(library.BlueprintsByAssetId));
+        }
+
+        // The Horse service's companions, or (when it faulted) the native rank and stock selection read from the library, so the
+        // class still registers and a Cavalier who continued a stock companion still loads; the missing mounts refuse the offer.
+        private CavalierBondInputs BondInputs(IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var inputs = companions.CavalierBondInputs() ?? new CavalierBondInputs();
+            if (ReferenceEquals(inputs.LevelRank, null) && byId.TryGetValue(HorseCompanionBlueprintService.LevelRankGuid, out var rank)) inputs.LevelRank = rank as BlueprintFeature;
+            if (ReferenceEquals(inputs.StockSelection, null) && byId.TryGetValue(HorseCompanionBlueprintService.RangerSelectionGuid, out var selection))
+                inputs.StockSelection = selection as Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection;
+            return inputs;
         }
 
         // One registration attempt and its report. A failure leaves the library as found; after a commit nothing (a failing
@@ -214,6 +225,8 @@ namespace KingmakerMountedCombat.Integration
             var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
             // A refused or drifted Call of the Wild list keeps a Cavalier's companion from being advanced by a later class.
             if (!string.IsNullOrEmpty(companions.CavalierBondFailure)) problems.Add(companions.CavalierBondFailure);
+            var listProblem = companions.CavalierListProblem();
+            if (listProblem != null) problems.Add(listProblem);
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
 

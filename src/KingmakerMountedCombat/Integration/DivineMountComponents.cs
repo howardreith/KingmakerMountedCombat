@@ -47,8 +47,12 @@ namespace KingmakerMountedCombat.Integration
             var features = RealPetFeatures();
             if (features == null) return;
             foreach (var feature in new[] { Feature, StandardTier, GreaterTier })
-                if (feature != null && features.HasFact(feature)) features.RemoveFact(feature);
+                // A benefit the owner's Cavalier bond also grants stays on the pet (Cavalier Sprint 01 bond).
+                if (feature != null && features.HasFact(feature) && !CavalierBondGrants(feature)) features.RemoveFact(feature);
         }
+
+        private bool CavalierBondGrants(BlueprintFeature feature) =>
+            Owner.Progression.Features.SelectFactComponents<CavalierPetBenefit>().Any(benefit => ReferenceEquals(benefit.Feature, feature));
 
         internal void TryApply()
         {

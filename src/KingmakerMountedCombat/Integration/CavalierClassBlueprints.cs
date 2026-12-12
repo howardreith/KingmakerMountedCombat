@@ -499,7 +499,10 @@ namespace KingmakerMountedCombat.Integration
         internal static IEnumerable<string> ExpectedActive(CavalierClassGraph graph)
         {
             var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
-            return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid => guid != dog || graph == null || graph.Bond == null || !ReferenceEquals(graph.BondRidingDog, null));
+            var horse = CavalierBlueprintIds.Guid("Bond.Horse");
+            var bonded = graph != null && graph.Bond != null;
+            return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid =>
+                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)));
         }
 
         // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry

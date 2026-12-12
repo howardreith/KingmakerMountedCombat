@@ -61,7 +61,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool AttachCavalierBond(BlueprintFeature horseChoice, BlueprintFeature ridingDogChoice, BlueprintFeatureSelection[] bondSelections,
             IDictionary<string, BlueprintScriptableObject> byId = null)
         {
-            if (ReferenceEquals(horseChoice, null) || bondSelections == null || bondSelections.Any(item => ReferenceEquals(item, null)))
+            if (bondSelections == null || bondSelections.Any(item => ReferenceEquals(item, null)))
                 throw new ArgumentNullException(nameof(bondSelections));
             cavalierCompanionFeatures = new[] { horseChoice, ridingDogChoice }.Where(item => !ReferenceEquals(item, null)).ToArray();
             cavalierBondSelections = bondSelections.ToArray();
@@ -95,15 +95,22 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
-        private Kingmaker.Blueprints.Facts.Fact CavalierCompanionFact(UnitEntityData owner)
+        private Kingmaker.Blueprints.Facts.Fact CavalierCompanionFact(UnitEntityData owner) => FindCompanionFact(owner?.Descriptor, cavalierCompanionFeatures);
+
+        internal static Kingmaker.Blueprints.Facts.Fact FindCompanionFact(UnitDescriptor descriptor, BlueprintFeature[] features)
         {
-            if (owner?.Descriptor == null) return null;
-            foreach (var feature in cavalierCompanionFeatures)
-            {
-                var fact = owner.Descriptor.GetFact(feature);
-                if (fact != null) return fact;
-            }
-            return null;
+            if (descriptor?.Progression == null || features == null) return null;
+            return descriptor.Progression.Features.Enumerable.FirstOrDefault(fact => features.Any(feature => ReferenceEquals(fact.Blueprint, feature)));
+        }
+
+        // While the services are on and a mixed-class list exists, it must still hold the Cavalier companions (a Divine Bond
+        // rollback or another mod can take them out): otherwise a later class could not advance a Cavalier's companion.
+        internal string CavalierListProblem()
+        {
+            if (!selectionDesired || ReferenceEquals(emptyCompanionList, null) || cavalierCompanionFeatures.Length == 0) return null;
+            var list = emptyCompanionList.Features ?? new BlueprintFeature[0];
+            return cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0) ? null
+                : "Call of the Wild's mixed-class companion list does not hold the Cavalier companions";
         }
     }
 }

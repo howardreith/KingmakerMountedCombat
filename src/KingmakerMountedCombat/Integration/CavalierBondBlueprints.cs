@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Bond.RidingDog.Name", "Mount: Riding Dog" },
             { "KMC.Cavalier.Bond.RidingDog.Description", "Your mount is a Medium riding dog. It can carry a Small rider such as a halfling." },
             { "KMC.Cavalier.Bond.Continue.Name", "Mount: Your Current Companion" },
-            { "KMC.Cavalier.Bond.Continue.Description", "Your existing animal companion becomes your mount, and your cavalier levels advance it. Mounted Combat can seat a rider only on its horse, on its riding dog (Small riders only) or on a supported mammoth (Medium riders only): any other companion still advances, but you cannot ride it." },
+            { "KMC.Cavalier.Bond.Continue.Description", "Your existing animal companion becomes your mount, and your cavalier levels advance it. Mounted Combat can seat a rider only on its horse (Medium riders, or halfling and gnome Small riders), on its riding dog (halfling and gnome Small riders) or on a supported mammoth (Medium riders): any other companion still advances, but you cannot ride it." },
             { "KMC.Cavalier.Bond.ContinueDog.Name", "Mount: Your Riding Dog" },
             { "KMC.Cavalier.Bond.ContinueDog.Description", "Your existing riding dog becomes your mount, and your cavalier levels advance it." },
             { "KMC.Cavalier.Bond.Progression.Name", "Mount Advancement" },
@@ -57,7 +57,8 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.PawCompanion", "No animal companion, or the riding dog" },
             { "KMC.Cavalier.ExistingRidingDog", "Has the riding dog as animal companion" },
             { "KMC.Cavalier.ExistingCompanion", "Has an animal companion that cavalier levels can advance" },
-            { "KMC.Cavalier.NoCompanion", "No animal companion" }
+            { "KMC.Cavalier.NoCompanion", "No animal companion" },
+            { "KMC.Cavalier.OrderCompanion", "No animal companion, or one cavalier levels can advance" }
         };
 
         internal static void Build(CavalierClassGraph graph, CavalierBondInputs bond, CavalierBlueprintHost host)
@@ -76,7 +77,10 @@ namespace KingmakerMountedCombat.Integration
                 .Select(level => new LevelEntry { Level = level, Features = new List<BlueprintFeatureBase> { bond.LevelRank } }).ToArray();
             graph.BondProgression = progression;
 
-            graph.BondHorse = NewCompanion("CavalierMountHorse", "Bond.Horse", "KMC.Cavalier.Bond.Horse", bond.HorseIcon, bond.HorseUnit, bond.HorseUpgrade, bond, host);
+            // Without the KMC Horse (the Horse service faulted) the graph still registers, so a Cavalier who continued a stock
+            // companion still loads; no new Horse is offered and the class is not offered (Problems).
+            graph.BondHorse = ReferenceEquals(bond.HorseUnit, null) || ReferenceEquals(bond.HorseUpgrade, null) ? null :
+                NewCompanion("CavalierMountHorse", "Bond.Horse", "KMC.Cavalier.Bond.Horse", bond.HorseIcon, bond.HorseUnit, bond.HorseUpgrade, bond, host);
             // Without the KMC Riding Dog the graph still registers (a saved Cavalier must load), Paw offers no new dog and the class
             // is not offered (BondProblems).
             graph.BondRidingDog = ReferenceEquals(bond.RidingDogUnit, null) || ReferenceEquals(bond.RidingDogUpgrade, null) ? null :
@@ -104,7 +108,7 @@ namespace KingmakerMountedCombat.Integration
             graph.BondContinueDog.ComponentsArray = new BlueprintComponent[] { hasDog };
 
             graph.BondSelection = NewSelection("CavalierMountSelection", "Bond.Selection", "KMC.Cavalier.Bond", bond.HorseIcon,
-                new[] { graph.BondContinue, graph.BondHorse }, graph, bond, host);
+                new[] { graph.BondContinue, graph.BondHorse }.Where(item => !ReferenceEquals(item, null)).ToArray(), graph, bond, host);
             graph.BondPawSelection = NewSelection("CavalierPawMountSelection", "Bond.PawSelection", "KMC.Cavalier.PawBond", bond.RidingDogIcon,
                 new[] { graph.BondContinueDog, graph.BondRidingDog }.Where(item => !ReferenceEquals(item, null)).ToArray(), graph, bond, host);
 
@@ -115,7 +119,19 @@ namespace KingmakerMountedCombat.Integration
                 {
                     new LevelEntry { Level = CavalierProgressionTable.OrderSelectionLevel, Features = new List<BlueprintFeatureBase> { order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection } }
                 };
-                if (order != CavalierOrder.Paw) continue;
+                if (order != CavalierOrder.Paw)
+                {
+                    // An order whose bond could only fail (a companion Cavalier ranks cannot advance) is refused before commit.
+                    var advanceable = host.Create<CavalierExistingPetPrerequisite>("$KMC_Cavalier_" + order + "_Companion");
+                    advanceable.AllowNone = true;
+                    advanceable.AnyPet = true;
+                    advanceable.RequiredRank = bond.LevelRank;
+                    advanceable.Text = host.Text("KMC.Cavalier.OrderCompanion");
+                    advanceable.Group = Prerequisite.GroupType.All;
+                    advanceable.HideInUI = false;
+                    orderProgression.ComponentsArray = orderProgression.ComponentsArray.Concat(new BlueprintComponent[] { advanceable }).ToArray();
+                    continue;
+                }
                 // Paw is refused before commit to a character whose companion is not the KMC Riding Dog.
                 var pawCompanion = host.Create<CavalierExistingPetPrerequisite>("$KMC_Cavalier_Paw_Companion");
                 pawCompanion.AllowNone = true;
@@ -137,6 +153,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (graph?.Bond == null) yield break;
             if (ReferenceEquals(graph.BondRidingDog, null)) yield return "the KMC Riding Dog is not registered, so Order of the Paw has no mount";
+            if (ReferenceEquals(graph.BondHorse, null)) yield return "the KMC Horse is not registered, so a cavalier without a companion has no mount";
         }
 
         internal static void Validate(CavalierClassGraph graph, List<string> problems)
@@ -145,8 +162,10 @@ namespace KingmakerMountedCombat.Integration
             var bond = graph.Bond;
             Need(bond != null && graph.BondSelection != null && graph.BondPawSelection != null && graph.BondProgression != null, "bond incomplete");
             if (problems.Count > 0) return;
-            Need(graph.BondSelection.AllFeatures.Length == 2 && ReferenceEquals(graph.BondSelection.AllFeatures[0], graph.BondContinue) &&
-                ReferenceEquals(graph.BondSelection.AllFeatures[1], graph.BondHorse) && graph.BondSelection.Obligatory && !graph.BondSelection.IgnorePrerequisites, "bond choice: continue or the Horse");
+            var choices = new[] { graph.BondContinue, graph.BondHorse }.Where(item => !ReferenceEquals(item, null)).ToArray();
+            Need(graph.BondSelection.AllFeatures.Length == choices.Length && graph.BondSelection.AllFeatures.Zip(choices, ReferenceEquals).All(same => same) &&
+                graph.BondSelection.Obligatory && !graph.BondSelection.IgnorePrerequisites && (ReferenceEquals(graph.BondHorse, null) == ReferenceEquals(bond.HorseUnit, null)),
+                "bond choice: continue or the Horse");
             var pawChoices = new[] { graph.BondContinueDog, graph.BondRidingDog }.Where(item => !ReferenceEquals(item, null)).ToArray();
             Need(graph.BondPawSelection.AllFeatures.Length == pawChoices.Length && graph.BondPawSelection.AllFeatures.Zip(pawChoices, ReferenceEquals).All(same => same) &&
                 graph.BondPawSelection.Obligatory && !graph.BondPawSelection.IgnorePrerequisites &&
@@ -175,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
                     ReferenceEquals(entries[0].Features[0], order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection), order + " resolves its own bond choice at level 1");
                 var companion = graph.Orders[order].ComponentsArray.OfType<CavalierExistingPetPrerequisite>().ToArray();
                 Need(order == CavalierOrder.Paw ? companion.Length == 1 && companion[0].AllowNone && companion[0].Pets.SequenceEqual(ReferenceEquals(bond.RidingDogUnit, null) ? new BlueprintUnit[0] : new[] { bond.RidingDogUnit })
-                    : companion.Length == 0, order + " companion rule");
+                    : companion.Length == 1 && companion[0].AllowNone && companion[0].AnyPet && ReferenceEquals(companion[0].RequiredRank, bond.LevelRank), order + " companion rule");
             }
         }
 
@@ -185,7 +204,6 @@ namespace KingmakerMountedCombat.Integration
             if (bond == null) missing.Add("all companion inputs");
             else
             {
-                if (ReferenceEquals(bond.HorseUnit, null) || ReferenceEquals(bond.HorseUpgrade, null)) missing.Add("the KMC Horse");
                 if (ReferenceEquals(bond.LevelRank, null)) missing.Add("the native companion rank");
                 if (ReferenceEquals(bond.StockSelection, null)) missing.Add("the stock companion selection");
             }
@@ -283,7 +301,8 @@ namespace KingmakerMountedCombat.Integration
             var selected = selectionState?.SelectedItem?.Feature;
             var sources = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected))
                 .Select(fact => fact.Get<AddPet>()).ToArray();
-            ambiguous = sources.Select(source => source.Pet).Distinct().Count() > 1;
+            // More than one companion source is not an ordinary state (a second class takes the empty companion): ambiguous.
+            ambiguous = sources.Length > 1;
             var linked = unit.Pet?.Blueprint;
             // A linked pet with no companion source the bond can read (another provider's link), or one that differs from the
             // source, is a companion the bond cannot classify: it admits nothing, not even "no companion".
@@ -320,15 +339,18 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Whether this bond added the benefit (saved with the fact): a benefit the pet already had is never taken away by the bond.
+        // The pet (by unique id) the bond added the benefit to; a replacement pet's own fact is not the bond's to take away.
         [Newtonsoft.Json.JsonProperty]
-        private bool added;
+        private string addedTo;
 
         public override void OnFactDeactivate()
         {
             var features = PetFeatures();
-            if (features == null || ReferenceEquals(Feature, null) || !ShouldRemove(added, features.HasFact(Feature), OtherSourceGrants(Owner, Fact, Feature))) return;
+            var petId = Owner.Pet?.UniqueId;
+            if (features == null || ReferenceEquals(Feature, null) ||
+                !ShouldRemove(petId != null && string.Equals(addedTo, petId, StringComparison.Ordinal), features.HasFact(Feature), OtherSourceGrants(Owner, Fact, Feature))) return;
             features.RemoveFact(Feature);
-            added = false;
+            addedTo = null;
         }
 
         internal void TryApply()
@@ -336,7 +358,7 @@ namespace KingmakerMountedCombat.Integration
             var features = PetFeatures();
             if (features == null || ReferenceEquals(Feature, null) || features.HasFact(Feature)) return;
             features.AddFeature(Feature);
-            added = true;
+            addedTo = Owner.Pet?.UniqueId;
         }
 
         internal static bool ShouldRemove(bool addedByBond, bool petHasIt, bool otherSourceGrants) => addedByBond && petHasIt && !otherSourceGrants;
