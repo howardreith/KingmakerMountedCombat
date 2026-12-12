@@ -136,7 +136,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 EnsureLocalization();
                 logger.Info("Registered the unpublished Cavalier class graph (" + Graph.Registered.Count + " blueprints); native inputs: " + string.Join("; ", Graph.NativeInputs) +
-                    (Graph.Warnings.Count == 0 ? "" : "; warnings: " + string.Join("; ", Graph.Warnings)) + ". Not offered in ordinary play.");
+                    (Graph.Warnings.Count == 0 ? "" : "; warnings: " + string.Join("; ", Graph.Warnings)) +
+                    (Graph.DonorWarnings.Count == 0 ? "" : "; cannot be offered: " + string.Join("; ", Graph.DonorWarnings)) + ". Not offered in ordinary play.");
             }
             catch (Exception exception)
             {
@@ -162,7 +163,7 @@ namespace KingmakerMountedCombat.Integration
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
             // The library and graph are checked again now: an identity claimed by another mod, a changed graph or a reserved
             // identity held by another blueprint refuses publication, and an existing publication is withdrawn.
-            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll) ?? CavalierClassBlueprints.ReservedHolders(libraryById, libraryAll);
+            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll) ?? CavalierClassBlueprints.ReservedHolders(libraryById, libraryAll) ?? DonorDrift();
             if (drift != null)
             {
                 error = "The Cavalier class is not offered: " + drift + ".";
@@ -199,6 +200,12 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             return true;
+        }
+
+        private string DonorDrift()
+        {
+            var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
+            return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
 
         // Withdraws the private publication from the list it was made in. Another mod's later change stays; only the Cavalier

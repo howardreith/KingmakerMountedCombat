@@ -68,6 +68,9 @@ namespace KingmakerMountedCombat.Integration
         internal readonly List<string> NativeInputs = new List<string>();
         // Reported conditions that did not stop registration (a reserved identity held by another blueprint).
         internal readonly List<string> Warnings = new List<string>();
+        // What the borrowed blueprints contain that the class cannot offer (logged; publication refuses while any holds).
+        internal readonly List<string> DonorWarnings = new List<string>();
+        internal BlueprintCharacterClass Fighter;
     }
 
     // Sprint 01 chassis (charter 01A): the level 1-20 class, its six mutually exclusive orders and the base combat picks,
@@ -190,30 +193,19 @@ namespace KingmakerMountedCombat.Integration
                 RequireProficiency(byId, ShieldsGuid, "shield proficiency (no tower shield)", new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }, host, graph)
             };
             graph.CombatPick = Require<BlueprintFeatureSelection>(byId, CombatPickGuid, "fighter bonus combat feat selection", host, graph);
-            if (!CombatPickFits(graph.CombatPick) || graph.CombatPick.AllFeatures.Any(feature => ReferenceEquals(feature, null)) ||
-                !graph.CombatPick.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) ||
-                graph.CombatPick.AllFeatures.Any(feature => !byId.TryGetValue(feature.AssetGuid ?? "", out var heldFeat) || !ReferenceEquals(heldFeat, feature)) ||
-                graph.CombatPick.Group != FeatureGroup.CombatFeat && graph.CombatPick.Group2 != FeatureGroup.CombatFeat)
-                throw new InvalidOperationException("Cavalier was not registered: the native fighter bonus combat feat selection " + CombatPickGuid + " is not a non-empty combat feat choice (group " +
-                    graph.CombatPick.Group + "/" + graph.CombatPick.Group2 + "); nothing was changed.");
-            graph.NativeInputs[graph.NativeInputs.Count - 1] += " offers " + graph.CombatPick.AllFeatures.Length + " feats, " +
-                graph.CombatPick.AllFeatures.Count(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) + " in the combat feat group";
+            graph.NativeInputs[graph.NativeInputs.Count - 1] += " offers " + (graph.CombatPick.AllFeatures?.Length ?? 0) + " feats, " +
+                (graph.CombatPick.AllFeatures ?? new BlueprintFeature[0]).Count(feature => !ReferenceEquals(feature, null) && feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) +
+                " in the combat feat group";
             graph.HalflingRace = Require<BlueprintRace>(byId, HalflingRaceGuid, "halfling race (Order of the Paw)", host, graph);
-            if (graph.HalflingRace.RaceId != Kingmaker.Blueprints.Race.Halfling)
-                throw new InvalidOperationException("Cavalier was not registered: the native race " + HalflingRaceGuid + " is " + graph.HalflingRace.RaceId + ", not the halfling; nothing was changed.");
-            RequireTable(bab, CavalierProgressionTable.BaseAttackBonus, "full base attack bonus");
-            RequireTable(good, CavalierProgressionTable.GoodSave, "good save");
-            RequireTable(poor, CavalierProgressionTable.PoorSave, "poor save");
-            // The kit donor is the fighter by what it is: full BAB, good Fortitude, poor Reflex and Will, and a starting kit.
-            if (!ReferenceEquals(fighter.BaseAttackBonus, bab) || !ReferenceEquals(fighter.FortitudeSave, good) || !ReferenceEquals(fighter.ReflexSave, poor) ||
-                !ReferenceEquals(fighter.WillSave, poor) || fighter.StartingItems == null || fighter.StartingItems.Length == 0 || fighter.StartingItems.Any(item => ReferenceEquals(item, null) ||
-                !byId.TryGetValue(item.AssetGuid ?? "", out var heldItem) || !ReferenceEquals(heldItem, item)))
-                throw new InvalidOperationException("Cavalier was not registered: the native class " + FighterClassGuid + " is not the fighter (its tables or its starting kit differ); nothing was changed.");
+            graph.Fighter = fighter;
             // The copied kit goes into the registration log, so the first game run records it.
-            graph.NativeInputs.Add("starting kit=" + string.Join(",", fighter.StartingItems.Select(item => item.AssetGuid + "/" + host.NameOf(item))));
+            graph.NativeInputs.Add("starting kit=" + string.Join(",", (fighter.StartingItems ?? new BlueprintItem[0]).Select(item => ReferenceEquals(item, null) ? "<null>" : item.AssetGuid + "/" + host.NameOf(item))));
 
             Build(graph, fighter, bab, good, poor, proficiencies, host);
             Validate(graph, byId: null, all: null);
+            // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
+            // a save that names the Cavalier must still load. The problems are logged and refuse publication.
+            graph.DonorWarnings.AddRange(DonorProblems(graph, byId));
 
             var added = new List<BlueprintScriptableObject>();
             try
@@ -439,8 +431,6 @@ namespace KingmakerMountedCombat.Integration
             if (problems.Count == 0)
             {
                 Need(c.HitDie == DiceType.D10 && c.SkillPoints == 4 && !c.PrestigeClass && c.Spellbook == null, "class numbers");
-                Need(Matches(c.BaseAttackBonus, CavalierProgressionTable.BaseAttackBonus) && Matches(c.FortitudeSave, CavalierProgressionTable.GoodSave) &&
-                    Matches(c.ReflexSave, CavalierProgressionTable.PoorSave) && Matches(c.WillSave, CavalierProgressionTable.PoorSave), "BAB and save tables at levels 1-20");
                 Need(!graph.OrderSelection.IgnorePrerequisites && graph.OrderSelection.Mode == SelectionMode.Default, "order prerequisites honored");
                 Need(ReferenceEquals(c.Progression, graph.Progression) && graph.Progression.Classes.Length == 1 && ReferenceEquals(graph.Progression.Classes[0], c), "class progression link");
                 Need(c.ClassSkills.SequenceEqual(CavalierProgressionTable.BaseClassSkills.Select(ToStat)), "base class skills");
@@ -484,14 +474,8 @@ namespace KingmakerMountedCombat.Integration
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
                 var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
                     graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
-                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.Class?.StartingItems ?? new BlueprintItem[0])
-                    .Concat(graph.CombatPick?.AllFeatures ?? new BlueprintFeature[0]).ToArray();
-                Need(graph.Class?.StartingItems != null && graph.Class.StartingItems.Length > 0, "a starting kit");
-                Need(CombatPickFits(graph.CombatPick), "a combat pick offering combat feats");
-                // The donors still grant what the class needs (a later edit of a shared donor is caught on adoption and publication).
-                Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 &&
-                    graph.ProficiencyDonors.Select((donor, index) => !ReferenceEquals(donor, null) && ProficiencyFits(donor, DonorArmor[index], DonorWeapons[index], out _, out _)).All(fits => fits),
-                    "the proficiency donors still grant what the class needs");
+                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).ToArray();
+
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
                 Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
@@ -583,8 +567,6 @@ namespace KingmakerMountedCombat.Integration
             var ok = ProficiencyFits(feature, armor, weapons, out var granted, out var weaponGrants);
             // The full grant goes into the registration log, so the first game run records what each donor actually grants.
             graph.NativeInputs[graph.NativeInputs.Count - 1] += " grants armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]";
-            if (!ok) throw new InvalidOperationException("Cavalier was not registered: the native " + role + " " + guid + " grants " + (!feature.ComponentsArray.OfType<AddProficiencies>().Any() ? "no proficiency" :
-                "armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]") + ", not what the class needs; nothing was changed.");
             return feature;
         }
 
@@ -617,22 +599,49 @@ namespace KingmakerMountedCombat.Integration
                 : armor.All(armorGranted.Contains) && armorGranted.All(armor.Contains) && weaponsGranted.Length == 0);
         }
 
+        // What the borrowed blueprints hold that the class cannot offer, recomputed from the live library: the six proficiency
+        // donors' grants (and any component that would grant more), the BAB and save tables, the combat pick, the halfling race
+        // and the fighter's kit. Empty when the class may be offered.
+        internal static List<string> DonorProblems(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var problems = new List<string>();
+            try
+            {
+                string[] roles = { "simple weapon", "martial weapon", "light armor", "medium armor", "heavy armor", "shield" };
+                for (var index = 0; index < 6; index++)
+                {
+                    var donor = graph.ProficiencyDonors?[index];
+                    if (ReferenceEquals(donor, null)) { problems.Add("the " + roles[index] + " proficiency donor is missing"); continue; }
+                    if (!ProficiencyFits(donor, DonorArmor[index], DonorWeapons[index], out var armor, out var weapons))
+                        problems.Add("the " + roles[index] + " proficiency " + donor.AssetGuid + " grants armor [" + string.Join(",", armor) + "] weapons [" + string.Join(",", weapons) +
+                            "] with components [" + string.Join(",", donor.ComponentsArray.Select(component => ReferenceEquals(component, null) ? "null" : component.GetType().Name)) + "]");
+                }
+                var c = graph.Class;
+                if (!Matches(c.BaseAttackBonus, CavalierProgressionTable.BaseAttackBonus) || !Matches(c.FortitudeSave, CavalierProgressionTable.GoodSave) ||
+                    !Matches(c.ReflexSave, CavalierProgressionTable.PoorSave) || !Matches(c.WillSave, CavalierProgressionTable.PoorSave))
+                    problems.Add("a BAB or save table differs from the charter at some level 1-20");
+                var pick = graph.CombatPick;
+                if (!CombatPickFits(pick) || pick.AllFeatures.Any(feature => !byId.TryGetValue(feature.AssetGuid ?? "", out var held) || !ReferenceEquals(held, feature)) ||
+                    !pick.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat) && feature.DlcType == Kingmaker.Blueprints.Root.DlcType.None))
+                    problems.Add("the combat pick " + CombatPickGuid + " offers no resolvable base-game combat feat with prerequisites honored");
+                if (graph.HalflingRace.RaceId != Kingmaker.Blueprints.Race.Halfling) problems.Add("the race " + HalflingRaceGuid + " is " + graph.HalflingRace.RaceId + ", not the halfling");
+                var fighter = graph.Fighter;
+                if (ReferenceEquals(fighter, null) || !ReferenceEquals(fighter.BaseAttackBonus, c.BaseAttackBonus) || !ReferenceEquals(fighter.FortitudeSave, c.FortitudeSave) ||
+                    !ReferenceEquals(fighter.ReflexSave, c.ReflexSave) || !ReferenceEquals(fighter.WillSave, c.WillSave))
+                    problems.Add("the class " + FighterClassGuid + " is not the fighter (its tables differ)");
+                if (c.StartingItems == null || c.StartingItems.Length == 0 || c.StartingItems.Any(item => ReferenceEquals(item, null) || !byId.TryGetValue(item.AssetGuid ?? "", out var held) || !ReferenceEquals(held, item)))
+                    problems.Add("the starting kit is empty or names an item the library does not hold");
+            }
+            catch (Exception exception) { problems.Add("the borrowed blueprints could not be checked (" + exception.Message + ")"); }
+            return problems;
+        }
+
         // The fighter's combat choice: non-empty, no null entry, at least one combat feat, and the selection itself in the combat
         // feat group (Group or Group2).
         internal static bool CombatPickFits(BlueprintFeatureSelection selection) =>
             selection?.AllFeatures != null && selection.AllFeatures.Length > 0 && selection.AllFeatures.All(feature => !ReferenceEquals(feature, null)) &&
             selection.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) &&
             (selection.Group == FeatureGroup.CombatFeat || selection.Group2 == FeatureGroup.CombatFeat) && !selection.IgnorePrerequisites;
-
-        private static void RequireTable(BlueprintStatProgression progression, Func<int, int> expected, string role)
-        {
-            var bonuses = progression.Bonuses;
-            if (bonuses == null || bonuses.Length <= CavalierProgressionTable.MaximumLevel)
-                throw new InvalidOperationException("Cavalier was not registered: the native " + role + " table has no value for every level 1-20; nothing was changed.");
-            for (var level = 1; level <= CavalierProgressionTable.MaximumLevel; level++)
-                if (bonuses[level] != expected(level))
-                    throw new InvalidOperationException("Cavalier was not registered: the native " + role + " table gives " + bonuses[level] + " at level " + level + ", not " + expected(level) + "; nothing was changed.");
-        }
 
         private static bool Matches(BlueprintStatProgression table, Func<int, int> expected) =>
             table?.Bonuses != null && table.Bonuses.Length > CavalierProgressionTable.MaximumLevel &&
