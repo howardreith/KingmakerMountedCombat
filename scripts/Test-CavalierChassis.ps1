@@ -489,7 +489,7 @@ public static class CavalierChassisProbe
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
-        foreach (string[] corrupt in new[] { new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+        foreach (string[] corrupt in new[] { new[] { "armorWeapon", "a shield donor that also grants an exotic weapon" }, new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
             new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
             new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
@@ -497,8 +497,10 @@ public static class CavalierChassisProbe
             Natives x = NativeLibrary();
             if (corrupt[0] == "race") x.Halfling.RaceId = Race.Gnome;
             if (corrupt[0] == "identity") x.Simple.AssetGuid = "00000000000000000000000000000bad";
-            if (corrupt[0] == "extraFact") { AddFacts towerFact = New<AddFacts>("$TowerShieldGrant"); towerFact.Facts = new BlueprintUnitFact[] { New<BlueprintFeature>("TowerShieldProficiency") };
+            if (corrupt[0] == "extraFact") { BlueprintFeature tower = Proficiency("TowerShieldProficiency", new[] { ArmorProficiencyGroup.TowerShield }, new WeaponCategory[0]); x.Add("0000000000000000000000000000a006", tower);
+                AddFacts towerFact = New<AddFacts>("$TowerShieldGrant"); towerFact.Facts = new BlueprintUnitFact[] { tower };
                 x.Shields.ComponentsArray = x.Shields.ComponentsArray.Concat(new BlueprintComponent[] { towerFact }).ToArray(); }
+            if (corrupt[0] == "armorWeapon") x.Shields.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Fauchard };
             if (corrupt[0] == "kitItem") { x.ById.Remove(x.Longsword.AssetGuid); x.All.Remove(x.Longsword); }
             if (corrupt[0] == "pickUnresolved") { BlueprintFeature option = x.CombatPick.AllFeatures[0]; x.ById.Remove(option.AssetGuid); x.All.Remove(option); }
             rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
@@ -513,6 +515,10 @@ public static class CavalierChassisProbe
             rootAnimalOverride = null;
             Check(xm != null && xm.Contains("nothing was changed") && Snapshot(x) == xs && Ids(null).All(g => !x.ById.ContainsKey(g)), "C01A-3 a wrong native identity is refused (" + corrupt[1] + "): " + xm);
         }
+        Natives empty = NativeLibrary(); AddFacts emptyGrant = New<AddFacts>("$EmptyGrant"); emptyGrant.Facts = new BlueprintUnitFact[0];
+        empty.Shields.ComponentsArray = empty.Shields.ComponentsArray.Concat(new BlueprintComponent[] { emptyGrant }).ToArray();
+        string emptyMessage = Refusal(empty.ById, empty.All);
+        Check(emptyMessage == null && Ids(true).All(g => empty.ById.ContainsKey(g)), "C01A-3 a donor carrying an AddFacts that grants nothing still registers: " + emptyMessage);
         Natives t = NativeLibrary(); t.Good.Bonuses[20] = 11; string ts = Snapshot(t); string tm = Refusal(t.ById, t.All);
         Check(tm != null && tm.Contains("level 20") && Snapshot(t) == ts, "C01A-3 a changed native save table is refused: " + tm);
         Natives w = NativeLibrary(); w.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield, ArmorProficiencyGroup.TowerShield };

@@ -246,12 +246,15 @@ namespace KingmakerMountedCombat.Integration
         internal static string LibraryDrift(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
         {
             if (graph == null || byId == null || all == null) return "the Cavalier library binding is unavailable";
-            var counts = ListCounts(graph, all);
-            foreach (var blueprint in graph.Registered)
-                if (!byId.TryGetValue(blueprint.AssetGuid, out var held) || !ReferenceEquals(held, blueprint) || counts[blueprint.AssetGuid].Value != 1)
-                    return "the Cavalier identity " + blueprint.AssetGuid + " is no longer held only by the Cavalier blueprint";
-            try { Validate(graph, byId, all); }
-            catch (Exception exception) { return exception.Message; }
+            try
+            {
+                var counts = ListCounts(graph, all);
+                foreach (var blueprint in graph.Registered)
+                    if (!byId.TryGetValue(blueprint.AssetGuid, out var held) || !ReferenceEquals(held, blueprint) || counts[blueprint.AssetGuid].Value != 1)
+                        return "the Cavalier identity " + blueprint.AssetGuid + " is no longer held only by the Cavalier blueprint";
+                Validate(graph, byId, all);
+            }
+            catch (Exception exception) { return "the Cavalier graph no longer validates (" + exception.Message + ")"; }
             return null;
         }
 
@@ -601,15 +604,17 @@ namespace KingmakerMountedCombat.Integration
             var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
             // A donor that also grants other facts (an AddFacts or AddFeature component, for example a tower shield proficiency)
             // would hand those to the Cavalier too.
+            // An AddFacts that grants nothing is harmless; one that grants a fact, or any AddFeature component, is not.
             var grantsOther = feature.ComponentsArray.Any(component => component != null && !(component is AddProficiencies) &&
-                (component is AddFacts || component.GetType().Name.StartsWith("AddFeature", StringComparison.Ordinal) || component.GetType().Name.StartsWith("AddFact", StringComparison.Ordinal)));
+                (component is AddFacts addFacts ? addFacts.Facts != null && addFacts.Facts.Any(fact => !ReferenceEquals(fact, null))
+                    : component.GetType().Name.StartsWith("AddFeature", StringComparison.Ordinal) || component.GetType().Name.StartsWith("AddFact", StringComparison.Ordinal)));
             granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
             weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
             var armorGranted = granted; var weaponsGranted = weaponGrants;
             return grants.Length > 0 && !grantsOther && !granted.Contains(ArmorProficiencyGroup.TowerShield) && (armor == null
                 ? granted.Length == 0 && weapons != null && weapons.All(weaponsGranted.Contains) &&
                   (!ReferenceEquals(weapons, SimpleWeaponWitnesses) || !MartialWeaponWitnesses.Any(weaponsGranted.Contains))
-                : armor.All(armorGranted.Contains) && armorGranted.All(armor.Contains));
+                : armor.All(armorGranted.Contains) && armorGranted.All(armor.Contains) && weaponsGranted.Length == 0);
         }
 
         // The fighter's combat choice: non-empty, no null entry, at least one combat feat, and the selection itself in the combat
