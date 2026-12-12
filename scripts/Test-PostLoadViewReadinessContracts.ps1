@@ -836,6 +836,12 @@ public static class KmcPostLoadViewReadinessProbe
                     throw new InvalidOperationException("a scene placement does not spend exactly the rows it moved");
                 if(Find(arrival,"MountedTravelEncounterPolicy","HoldsWalkerAtEncounterEntry").Count!=1)
                     throw new InvalidOperationException("the encounter entry does not hold walkers at placement");
+                // Review R6 F1: a row a scripted placement moved is excluded both from the placement's wake override and from
+                // marking, both before the marking decision.
+                var placed=new List<int>();
+                for(var i=0;i<arrival.Count;i++) if(arrival[i].Op==OpCodes.Ldfld && arrival[i].Field!=null && arrival[i].Field.Name=="ScenePlacedInFlight") placed.Add(i);
+                if(placed.Count!=2 || placed[0]>placementViews[0] || placed[1]>marks)
+                    throw new InvalidOperationException("ScenePlacedInFlight is read "+placed.Count+" times in the placement, expected for the wake override and the mark");
                 // Review R4 F7: the entrance is chosen by the tested domain selection, and Harmony binds the prefix's enterPoint to
                 // native parameter 1 of Game.LoadArea (06000CD5) by name.
                 var entrance=Body(Method(persistence,"IsEncounterEntrance",3));
