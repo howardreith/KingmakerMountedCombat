@@ -154,7 +154,9 @@ namespace KingmakerMountedCombat.Integration
                 Validate(retained, byId, all);
                 var drift = LibraryDrift(retained, byId, all);
                 if (drift != null) throw new InvalidOperationException("Cavalier was not adopted: " + drift + "; nothing was changed.");
-                // The reserved-identity report describes the library as it is now.
+                // The reports describe the library as it is now.
+                retained.DonorWarnings.Clear();
+                retained.DonorWarnings.AddRange(DonorProblems(retained, byId));
                 retained.Warnings.Clear();
                 foreach (var identity in CavalierBlueprintIds.Reserved)
                 {
@@ -564,7 +566,9 @@ namespace KingmakerMountedCombat.Integration
             CavalierBlueprintHost host, CavalierClassGraph graph, Kingmaker.Enums.WeaponCategory[] weapons = null)
         {
             var feature = Require<BlueprintFeature>(byId, guid, role, host, graph);
-            var ok = ProficiencyFits(feature, armor, weapons, out var granted, out var weaponGrants);
+            // Only for the registration log: a malformed donor is a DonorProblems entry (offer refused), never a registration fault.
+            ArmorProficiencyGroup[] granted = new ArmorProficiencyGroup[0]; Kingmaker.Enums.WeaponCategory[] weaponGrants = new Kingmaker.Enums.WeaponCategory[0];
+            try { ProficiencyFits(feature, armor, weapons, out granted, out weaponGrants); } catch (Exception) { }
             // The full grant goes into the registration log, so the first game run records what each donor actually grants.
             graph.NativeInputs[graph.NativeInputs.Count - 1] += " grants armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]";
             return feature;
@@ -583,12 +587,13 @@ namespace KingmakerMountedCombat.Integration
         internal static bool ProficiencyFits(BlueprintFeature feature, ArmorProficiencyGroup[] armor, Kingmaker.Enums.WeaponCategory[] weapons,
             out ArmorProficiencyGroup[] granted, out Kingmaker.Enums.WeaponCategory[] weaponGrants)
         {
-            var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
+            var components = feature.ComponentsArray ?? new BlueprintComponent[0];
+            var grants = components.OfType<AddProficiencies>().ToArray();
             // A donor that also grants other facts (an AddFacts or AddFeature component, for example a tower shield proficiency)
             // would hand those to the Cavalier too.
             // The Cavalier receives the whole donor, so the donor may carry only its proficiency grants, prerequisites (which grant
             // nothing) and an AddFacts that grants nothing. Anything else (a class skill, another fact, a feature) is refused.
-            var grantsOther = feature.ComponentsArray.Any(component => !ReferenceEquals(component, null) && !(component is AddProficiencies) && !(component is Prerequisite) &&
+            var grantsOther = components.Any(component => !ReferenceEquals(component, null) && !(component is AddProficiencies) && !(component is Prerequisite) &&
                 !(component is AddFacts addFacts && (addFacts.Facts == null || addFacts.Facts.All(fact => ReferenceEquals(fact, null)))));
             granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
             weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();

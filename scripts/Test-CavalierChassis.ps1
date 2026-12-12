@@ -231,13 +231,19 @@ public static class CavalierChassisProbe
         return K("KingmakerMountedCombat.Integration.CavalierBlueprintHost").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { create, nameOf, text });
     }
     // The offer gate: a fresh service registers the library and tries the private publication; null when offered.
+    // Requires registration (or adoption) to succeed with every active identity resolving, then a refused offer that leaves
+    // the class list as it was; returns the refusal, or a "NOT REFUSED"/"NOT REGISTERED" marker the callers' checks reject.
+    static object lastOfferGraph;
     static string OfferRefusal(Natives x)
     {
         object offerService = NewService(false);
         InvokeOn(offerService, "TryRegister", x.ById, x.All, Host(), x.Animal);
-        if (Get(offerService, "State").ToString() != "Registered") return "registration " + Get(offerService, "Failure");
-        BlueprintCharacterClass[] list = { x.Fighter };
-        return Publish(offerService, () => list, v => list = v);
+        lastOfferGraph = Get(offerService, "Graph");
+        if (Get(offerService, "State").ToString() != "Registered" || !Ids(true).All(g => x.ById.ContainsKey(g))) return "NOT REGISTERED " + Get(offerService, "Failure");
+        BlueprintCharacterClass[] list = { x.Fighter }; BlueprintCharacterClass[] before = list;
+        string refusal = Publish(offerService, () => list, v => list = v);
+        if (refusal == null) return null;
+        return ReferenceEquals(list, before) ? refusal : "LIST CHANGED " + refusal;
     }
     static string Problems(object graph, Natives n)
     {
@@ -439,8 +445,8 @@ public static class CavalierChassisProbe
         rootAnimalOverride = a.Animal;
         Check(wrongRoot != null && Snapshot(a) == snapshotA, "C01A-3 a retained graph is not adopted under another root animal class: " + wrongRoot);
         BlueprintStatProgression keptBab = c.BaseAttackBonus; c.BaseAttackBonus = a.Poor;
-        string brokenBab = Problems(graph, a); c.BaseAttackBonus = keptBab;
-        Check(brokenBab != null && brokenBab.Contains("table"), "C01A-3 a retained graph with a changed BAB table is adopted (saves load) but listed as unfit to offer: " + brokenBab);
+        string brokenBab = OfferRefusal(a); bool brokenBabAdopted = ReferenceEquals(lastOfferGraph, graph); c.BaseAttackBonus = keptBab;
+        Check(brokenBabAdopted && brokenBab != null && brokenBab.StartsWith("The Cavalier class is not offered") && brokenBab.Contains("table"), "C01A-3 a retained graph with a changed BAB table is adopted (saves load) but listed as unfit to offer: " + brokenBab);
         orderSelection.IgnorePrerequisites = true; string ignoring = Refusal(a.ById, a.All); orderSelection.IgnorePrerequisites = false;
         Check(ignoring != null && ignoring.Contains("prerequisites"), "C01A-3 a retained graph whose order menu ignores prerequisites is not adopted: " + ignoring);
         BlueprintFeature[] menu = orderSelection.AllFeatures;
@@ -472,17 +478,17 @@ public static class CavalierChassisProbe
         Check(nullFacts != null, "C01A-3 a malformed proficiency grant is refused, not thrown: " + nullFacts);
         AddProficiencies shieldGrant = a.Shields.ComponentsArray.OfType<AddProficiencies>().Single(); ArmorProficiencyGroup[] keptShields = shieldGrant.ArmorProficiencies;
         shieldGrant.ArmorProficiencies = keptShields.Concat(new[] { ArmorProficiencyGroup.TowerShield }).ToArray();
-        string towerLater = Problems(graph, a); shieldGrant.ArmorProficiencies = keptShields;
-        Check(towerLater != null && towerLater.Contains("TowerShield"), "C01A-3 a shared shield donor edited to grant tower shields after registration is adopted (saves load) but listed as unfit to offer: " + towerLater);
+        string towerLater = OfferRefusal(a); bool towerLaterAdopted = ReferenceEquals(lastOfferGraph, graph); shieldGrant.ArmorProficiencies = keptShields;
+        Check(towerLaterAdopted && towerLater != null && towerLater.StartsWith("The Cavalier class is not offered") && towerLater.Contains("TowerShield"), "C01A-3 a shared shield donor edited to grant tower shields after registration is adopted (saves load) but listed as unfit to offer: " + towerLater);
         FeatureGroup keptGroup = a.CombatPick.Group; a.CombatPick.Group = FeatureGroup.Feat;
-        string featGroup = Problems(graph, a); a.CombatPick.Group = keptGroup;
-        Check(featGroup != null && featGroup.Contains("combat pick"), "C01A-3 a fighter selection moved out of the combat feat group after registration is adopted (saves load) but listed as unfit to offer: " + featGroup);
+        string featGroup = OfferRefusal(a); bool featGroupAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.Group = keptGroup;
+        Check(featGroupAdopted && featGroup != null && featGroup.StartsWith("The Cavalier class is not offered") && featGroup.Contains("combat pick"), "C01A-3 a fighter selection moved out of the combat feat group after registration is adopted (saves load) but listed as unfit to offer: " + featGroup);
         BlueprintFeature[] keptOptions = a.CombatPick.AllFeatures; a.CombatPick.AllFeatures = new BlueprintFeature[0];
-        string noOptions = Problems(graph, a); a.CombatPick.AllFeatures = keptOptions;
-        Check(noOptions != null && noOptions.Contains("combat pick"), "C01A-3 a retained graph whose combat pick was emptied is adopted (saves load) but listed as unfit to offer: " + noOptions);
+        string noOptions = OfferRefusal(a); bool noOptionsAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.AllFeatures = keptOptions;
+        Check(noOptionsAdopted && noOptions != null && noOptions.StartsWith("The Cavalier class is not offered") && noOptions.Contains("combat pick"), "C01A-3 a retained graph whose combat pick was emptied is adopted (saves load) but listed as unfit to offer: " + noOptions);
         Kingmaker.Blueprints.Items.BlueprintItem[] keptKit = c.StartingItems; c.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
-        string noKit = Problems(graph, a); c.StartingItems = keptKit;
-        Check(noKit != null && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is adopted (saves load) but listed as unfit to offer: " + noKit);
+        string noKit = OfferRefusal(a); bool noKitAdopted = ReferenceEquals(lastOfferGraph, graph); c.StartingItems = keptKit;
+        Check(noKitAdopted && noKit != null && noKit.StartsWith("The Cavalier class is not offered") && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is adopted (saves load) but listed as unfit to offer: " + noKit);
         rootAnimalOverride = null;
         Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
         foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
@@ -537,7 +543,7 @@ public static class CavalierChassisProbe
             {
                 // Content problems never stop registration (a saved Cavalier must still load); they refuse the offer.
                 string offer = OfferRefusal(x);
-                Check(xm == null && Ids(true).All(g => x.ById.ContainsKey(g)) && offer != null && offer.Contains("do not fit"),
+                Check(xm == null && Ids(true).All(g => x.ById.ContainsKey(g)) && offer != null && offer.StartsWith("The Cavalier class is not offered") && offer.Contains("do not fit"),
                     "C01A-3 a native donor that does not fit is registered (saves load) but the class is not offered (" + corrupt[1] + "): " + offer);
             }
         }
@@ -550,10 +556,10 @@ public static class CavalierChassisProbe
         string emptyMessage = Refusal(empty.ById, empty.All);
         Check(emptyMessage == null && Ids(true).All(g => empty.ById.ContainsKey(g)), "C01A-3 a donor carrying an AddFacts that grants nothing still registers: " + emptyMessage);
         Natives t = NativeLibrary(); t.Good.Bonuses[20] = 11; string tm = OfferRefusal(t);
-        Check(tm != null && tm.Contains("save table"), "C01A-3 a changed native save table refuses the offer: " + tm);
+        Check(tm != null && tm.StartsWith("The Cavalier class is not offered") && tm.Contains("do not fit") && tm.Contains("save table"), "C01A-3 a changed native save table registers but refuses the offer: " + tm);
         Natives w = NativeLibrary(); w.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield, ArmorProficiencyGroup.TowerShield };
         string wm = OfferRefusal(w);
-        Check(wm != null && wm.Contains("TowerShield"), "C01A-3 a shield proficiency that grants tower shields refuses the offer: " + wm);
+        Check(wm != null && wm.StartsWith("The Cavalier class is not offered") && wm.Contains("do not fit") && wm.Contains("TowerShield"), "C01A-3 a shield proficiency that grants tower shields registers but refuses the offer: " + wm);
         Natives fl = NativeLibrary(); FaultingDictionary faulting = new FaultingDictionary(fl.ById); faulting.FailOnAdd = 6; string fs = Snapshot(fl);
         string fm = Refusal(faulting, fl.All);
         Check(fm != null && fm.Contains("injected") && Snapshot(fl) == fs && Ids(null).All(g => !fl.ById.ContainsKey(g)), "C01A-3 a fault at the sixth dictionary write removes the five already written");
