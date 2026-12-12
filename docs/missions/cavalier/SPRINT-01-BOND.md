@@ -104,3 +104,22 @@ mixed-class route; removal preparation with a Cavalier present.
     "Not verified" and in the owner playtest; the offline gate checks the graph and arithmetic they rest on.
   Gate on `394a2265`: `TIER FAST PASS=8 FAIL=0` (0.51 min; bond 50/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0, selection rollback 68/0). Log `bond-fast-394a2265.log`.
+- **Codex round 2** on `9fc83e0c` (14.9 min): CHANGES REQUIRED, 4 blocking, 5 should-fix. Corrections in `c97725b7`:
+  - B1 a pet linked to the owner without a companion fact the bond can read (another provider's link) admits nothing: not
+    Paw, not a continue choice, not a new Horse or Riding Dog (the new-mount choices now use the bond's own rule, which reads
+    the linked pet, instead of the native `PrerequisitePet`, which reads only facts).
+  - B2 `CavalierPetBenefit` records whether the bond added a benefit (a saved flag on the fact's component, as
+    `DivineMountSmiteBonus` saves its target) and removes it only then, and only if no other source grants it.
+  - B4 a refused or drifted Call of the Wild list (`CavalierBondFailure`) refuses the offer.
+  - S5 the Cavalier's own list lease follows the services: appended while enabled, withdrawn on disable, released at teardown.
+  - S6 Paw also requires the existing Riding Dog to be advanced by the native rank (otherwise its mandatory continue choice
+    would be impossible).
+  - S8 the Horse choice says Medium riders and halfling or gnome Small riders (the declared Small rigs).
+  - S9 the gate pins the live synchronization lookup's call of `CavalierCompanionFact` (deferred `AddPet` progression).
+  - Declined: B3 (saved Cavaliers when the Horse service's Riding Dog or Ranger lease faults). The Cavalier's mount bond
+    depends on the Horse service; when that service faults, KMC reports it and existing saves with KMC companions are
+    affected in the same way. A missing Riding Dog already keeps the class registered and unoffered; registering a
+    dog-less `Bond.RidingDog` placeholder would hand saves a mount with no pet. S7 (a rank replaced in the same library): the
+    Horse service holds the same captured rank and does not follow a mutation either.
+  Gate on `c97725b7`: `TIER FAST PASS=8 FAIL=0` (0.55 min; bond 54/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-c97725b7.log`.
