@@ -636,19 +636,31 @@ namespace KingmakerMountedCombat.Integration
 
         private void ArmPairedEncounter(UnitEntityData rider, UnitEntityData mount)
         {
-            if (!PairedLifecycleEnabled || rider == null || mount == null || rider.IsInCombat || mount.IsInCombat ||
-                (Game.Instance?.Player?.IsInCombat ?? true)) return;
+            if (!UnifiedMountedTurnPolicy.ShouldArmPairedEncounter(PairedLifecycleEnabled, rider != null, mount != null,
+                    rider?.IsInCombat ?? false, mount?.IsInCombat ?? false, Game.Instance?.Player?.IsInCombat ?? true)) return;
             armedRider = rider;
             armedMount = mount;
             activationSession = Game.Instance.Player;
             LastInitiativeObservation = "armed-before-encounter;rider-principal=" + rider.UniqueId;
         }
 
+        // Travel-encounter repair: a pair re-attached by the retained-intent restore (RestoreSavedPair raises no
+        // MountedPairActivated) is armed at once by the same out-of-combat arming MaintainPairedLifetime uses, so a native
+        // combat start later in the same native tick finds it ready for paired initiative. Outside combat only (the arming
+        // checks it); it prepares no actor and writes no native resource. True when the current pair is armed.
+        internal bool ArmRestoredPairOutsideCombat()
+        {
+            if (activation == null && relationship.State == RelationshipState.Mounted)
+                ArmPairedEncounter(relationship.Rider, relationship.Mount);
+            return activation == null && armedRider != null && ReferenceEquals(armedRider, relationship.Rider) &&
+                ReferenceEquals(armedMount, relationship.Mount);
+        }
+
         internal void BeginNativeEncounter(CombatController controller, bool isPartyCombatStateChanged)
         {
-            if (!PairedLifecycleEnabled || activation != null || armedRider == null || armedMount == null ||
-                activationSession != Game.Instance?.Player || relationship.State != RelationshipState.Mounted ||
-                relationship.Rider != armedRider || relationship.Mount != armedMount) return;
+            if (!UnifiedMountedTurnPolicy.ShouldOwnNativeEncounterStart(PairedLifecycleEnabled, activation != null,
+                    armedRider != null && armedMount != null, activationSession == Game.Instance?.Player,
+                    relationship.State == RelationshipState.Mounted, relationship.Rider == armedRider && relationship.Mount == armedMount)) return;
             // The relationship was armed outside combat. This hook precedes the
             // controller roster and first native selection, including fixture TB entry.
             if (controller.CurrentTurn != null) throw new InvalidOperationException("Paired ownership cannot replace a running native turn.");

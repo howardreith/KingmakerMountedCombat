@@ -90,7 +90,9 @@ namespace KingmakerMountedCombat.Tests
                         Pairs.Add(pair);
                     }
                     Retained.Add(new Row { Pair = pair, OwnerId = saved.OwnerId != null ? Guid.ParseExact(saved.OwnerId, "N") : Guid.Empty,
-                        Generation = saved.Generation, World = World, Arrival = saved.Arrival });
+                        Generation = saved.Generation, World = World, Arrival = saved.Arrival,
+                        // AdoptLoadedRetainedIntent (travel-encounter repair): a world-map record's rows rode onto the world map.
+                        RodeMounted = record.Kind == MountedRetainedIntentKind.WorldMapTravel });
                 }
                 Slots.AddRange(MountedRetainedIntentAdoption.Slots(record, adopted));
                 Kind = record.Kind;

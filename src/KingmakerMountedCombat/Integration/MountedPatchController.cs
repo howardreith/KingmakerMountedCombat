@@ -281,6 +281,11 @@ namespace KingmakerMountedCombat.Integration
                         typeof(AutoSaveMode), typeof(bool), typeof(SaveInfo) }, nameof(PatchMethods.AreaTransitionPrefix));
                 PatchExact(typeof(Kingmaker.Game), "OnAreaLoaded", 0x06000CD7, Type.EmptyTypes,
                     null, nameof(PatchMethods.AreaEntitiesReadyPostfix));
+                // Travel-encounter repair: UnitCombatJoinController.Tick runs in Default only, after SleepingUnitsController
+                // in the same GameMode.Tick, and its TickUnit is the only caller of UnitEntityData.JoinCombat. Its prefix is
+                // the one point after a world-map arrival's wake and before any enrolment in the encounter.
+                PatchExact(typeof(Kingmaker.Controllers.Combat.UnitCombatJoinController), "Tick", 0x06009360, Type.EmptyTypes,
+                    nameof(PatchMethods.CombatJoinTickPrefix));
                 // Ratnook door repair: Game.LoadArea(enterPoint, mode) 06000CC9 sends an enter point of the loaded area to
                 // Game.Teleport, which never reaches the full LoadArea or OnAreaLoaded. Its dispatch binds the transfer's
                 // route; ITeleportHandler.HandlePartyTeleport (MountedLifecycleSubscriber) is that route's placement.
@@ -1374,6 +1379,10 @@ namespace KingmakerMountedCombat.Integration
             internal static object CaptureScenePlacement(MountedScenePlacementSource source, Kingmaker.AreaLogic.Cutscenes.CommandBase command,
                 Kingmaker.AreaLogic.Cutscenes.CutscenePlayerData player)
             {
+                // Travel-encounter repair (review R2 F5, R3 F3): a scripted placement can move dismounted, retained actors too;
+                // the rows it actually moves lose their travel evidence (positions captured here, compared in the postfix).
+                try { PatchBridge.Persistence?.CaptureFreshTravelPlacement(); }
+                catch { }
                 try
                 {
                     var owners = PatchBridge.World == null ? new[] { PatchBridge.Service } : PatchBridge.World.Pairs.Select(pair => pair.Relationship);
@@ -1398,6 +1407,8 @@ namespace KingmakerMountedCombat.Integration
 
             private static void AttributeScenePlacement(object state)
             {
+                try { PatchBridge.Persistence?.CompleteFreshTravelPlacement(); }
+                catch { }
                 try { MountedScenePlacementAttribution.Attribute(state as MountedScenePlacementAttribution.Capture, PatchBridge.Logger); }
                 catch (Exception error) { ReportScenePlacementFault("Mounted scene placement: the placement was left unattributed", error); }
             }
@@ -2717,7 +2728,8 @@ namespace KingmakerMountedCombat.Integration
                         PatchBridge.NativeControls == null ? __result : PatchBridge.NativeControls.WrapSaveRoutine(__result);
             }
 
-            internal static bool AreaTransitionPrefix(Kingmaker.Blueprints.Area.BlueprintArea area, SaveInfo saveInfo)
+            internal static bool AreaTransitionPrefix(Kingmaker.Blueprints.Area.BlueprintArea area,
+                Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint enterPoint, SaveInfo saveInfo)
             {
                 // Save/load repair: Game.LoadGame (06000CE0) reaches this full LoadArea with the selected SaveInfo. That is a
                 // saved-world replacement, admitted by its own load policy and released through load housekeeping; only
@@ -2725,7 +2737,8 @@ namespace KingmakerMountedCombat.Integration
                 if (MountedWorldBoundaryAdmissionPolicy.Classify(saveInfo != null) == MountedWorldBoundaryKind.SavedWorldReplacement)
                     return PatchBridge.Persistence?.AdmitSavedWorldReplacement(area, saveInfo) != false;
                 if (PatchBridge.Persistence?.AdmitChargeAreaTransition() == false) return false;
-                PatchBridge.Persistence?.BeginAreaTransition(area, saveInfo, true);
+                // Travel-encounter repair (review R2 F4): the loaded enter point travels with the transfer.
+                PatchBridge.Persistence?.BeginAreaTransition(area, saveInfo, true, enterPoint);
                 return true;
             }
             internal static void LocalTeleportDispatchPrefix(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint areaEnterPoint)
@@ -2733,6 +2746,16 @@ namespace KingmakerMountedCombat.Integration
                 // Observation only: the native teleport always runs. A fault here must never stop the party's move.
                 try { PatchBridge.Persistence?.ObserveLocalTeleportDispatch(areaEnterPoint); }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Mounted local teleport dispatch was not observed", error); }
+            }
+            // Observation and restoration only: the native combat join always runs, and a fault never stops it.
+            internal static void CombatJoinTickPrefix()
+            {
+                try { PatchBridge.Persistence?.RestoreFreshTravelBeforeCombatJoin(); }
+                catch (Exception error)
+                {
+                    try { PatchBridge.Logger?.Exception("Mounted travel arrival restore before the native combat join failed", error); }
+                    catch { }
+                }
             }
             internal static void AreaEntitiesReadyPostfix()
             {

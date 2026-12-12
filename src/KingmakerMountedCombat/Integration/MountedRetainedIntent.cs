@@ -302,7 +302,7 @@ namespace KingmakerMountedCombat.Integration
         internal void TryRestoreRetainedIntent()
         {
             if (retainedIntent == null) return;
-            try { RestoreRetainedIntentCore(); }
+            try { RestoreRetainedIntentCore(false); }
             catch (Exception error)
             {
                 // Review finding 5: a fault while deciding restoration never becomes a per-frame mod update failure.
@@ -313,7 +313,320 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private void RestoreRetainedIntentCore()
+        internal int FreshTravelEvaluationCount { get; private set; }
+        internal int FreshTravelRestoreCount { get; private set; }
+        internal int FreshTravelExpiredCount { get; private set; }
+        internal int FreshTravelWaitCount { get; private set; }
+        internal int FreshTravelSceneSpendCount { get; private set; }
+        internal string LastFreshTravelObservation { get; private set; } = "none";
+        // Evaluations the current marks have waited for their own transfer or save (MountedTravelEncounterPolicy.Wait).
+        private int freshTravelWaits;
+        // Set by the before-join gate when the marks are kept for the next native combat-join prefix.
+        private bool freshTravelKeep;
+        // Bounded correlation of the pairs one transfer restored before the combat join with the first native encounter
+        // start that follows (one line, within FreshTravelTraceTicks native Default ticks, same player instance and area).
+        private const int FreshTravelTraceTicks = 600;
+        private readonly List<string> freshTravelTraceOwners = new List<string>();
+        private WeakReference freshTravelTracePlayer;
+        private string freshTravelTraceArea;
+        private long freshTravelTraceTransfer = -1;
+        private int freshTravelTraceTicksLeft;
+
+        // Travel-encounter repair. Native UnitCombatJoinController.Tick (06009360) prefix: in the installed Default mode
+        // this controller runs after SleepingUnitsController (060090B1) in the same GameMode.Tick, and its TickUnit
+        // (06009361) is the only caller of UnitEntityData.JoinCombat (06008355). So here, and only here, the party has been
+        // woken and nobody has been enrolled in the encounter yet. Rows marked by their own encounter arrival are restored
+        // through the ordinary checks without the settle wait. The evidence is spent at the first evaluation that does not
+        // wait for the arrival's own transfer or save. A fault leaves every unrestored row to the ordinary restore.
+        internal void RestoreFreshTravelBeforeCombatJoin()
+        {
+            TraceFreshTravelEncounterStart();
+            var custody = retainedIntent;
+            if (!AnyFreshTravel(custody)) return;
+            FreshTravelEvaluationCount++;
+            freshTravelKeep = false;
+            try
+            {
+                // The completed arrival transfer retires through its established idle path first (the mod update of a
+                // frame in which the loader was already idle may not have run yet). An unfinished transfer keeps it.
+                CompleteAreaTransitionIfReady();
+                RestoreRetainedIntentCore(true);
+            }
+            catch (Exception error)
+            {
+                // Review F4: nothing is dropped here. Each pair's own evaluation is isolated inside the core (a restored
+                // pair is finalized, an unevaluated one stays in custody), so what reaches this catch attached nothing.
+                try { logger.Exception("Retained mounted intent restoration before the native combat join failed; the ordinary restore keeps the pairs", error); }
+                catch { }
+                freshTravelKeep = false;
+            }
+            finally
+            {
+                if (!freshTravelKeep)
+                {
+                    SpendFreshTravel(custody);
+                    if (retainedIntent != null && !ReferenceEquals(retainedIntent, custody)) SpendFreshTravel(retainedIntent);
+                }
+            }
+        }
+
+        // Indexed scan: the prefix runs every native Default tick, so the idle case allocates nothing.
+        private static bool AnyFreshTravel(AreaTransfer custody)
+        {
+            var pairs = custody?.Pairs;
+            if (pairs == null) return false;
+            for (var i = 0; i < pairs.Length; i++) if (pairs[i] != null && pairs[i].HasFreshTravel) return true;
+            return false;
+        }
+
+        private static void SpendFreshTravel(AreaTransfer custody)
+        {
+            foreach (var pair in custody?.Pairs ?? new AreaPair[0]) SpendFreshTravelRow(pair);
+        }
+
+        private static void SpendFreshTravelRow(AreaPair pair) { pair.FreshTravelTransfer = -1; pair.FreshTravelAreaId = null; }
+
+        // Review F3: a placement or scene that is not the encounter's arrival spends the evidence of the current custody.
+        private void SpendFreshTravelAt(string boundary)
+        {
+            ClearFreshTravelTrace();
+            // Review R3 F4: a scene before the arrival's placement withdraws the in-flight transfer's evidence too, so the
+            // placement cannot mark a pair the scene may already have staged.
+            WithdrawInFlightTravelEvidence(boundary);
+            var custody = retainedIntent;
+            if (!AnyFreshTravel(custody)) return;
+            SpendFreshTravel(custody);
+            FreshTravelSceneSpendCount++;
+            try { logger.Info("Mounted travel arrival evidence spent at " + boundary + "; the ordinary restore keeps the pairs."); }
+            catch { }
+        }
+
+        // Review R2 F5: the native mode start of a scene or Rest spends the evidence.
+        internal void SpendFreshTravelAtScenePlacement(string boundary) => SpendFreshTravelAt(boundary);
+
+        private void WithdrawInFlightTravelEvidence(string boundary)
+        {
+            var transfer = areaTransfer;
+            if (transfer == null || !transfer.FreshWorldMapTravel || transfer.Lifecycle.ResumeAttempted) return;
+            transfer.FreshWorldMapTravel = false;
+            try { TraceAreaTransfer(transfer, "travel evidence withdrawn at " + boundary); } catch { }
+        }
+
+        // Review R3 F3: a scripted placement (TranslocateUnit, CommandMoveUnit, CommandTeleportParty) spends only the rows
+        // whose own rider or mount it actually moved (an NPC's command, or a poll that writes nothing, spends nothing). The
+        // positions of the marked rows and of an in-flight encounter transfer's pairs are taken before the operation and
+        // compared after it. Allocates only while evidence exists.
+        private sealed class FreshTravelPlacementRow
+        {
+            internal AreaPair Pair; internal bool InFlight; internal UnityEngine.Vector3 Rider, Mount; internal float RiderFacing, MountFacing;
+            // Review R5 F3: each actor is captured and judged on its own.
+            internal bool RiderSeen, MountSeen;
+        }
+        // Review R4 F8: one snapshot per native operation in flight (prefix pushes, postfix pops), so a nested operation
+        // never loses the outer one's capture. Bounded: a postfix that never ran cannot grow it past the cap.
+        private readonly Stack<List<FreshTravelPlacementRow>> freshTravelPlacements = new Stack<List<FreshTravelPlacementRow>>();
+        private const int FreshTravelPlacementDepth = 8;
+
+        internal void CaptureFreshTravelPlacement()
+        {
+            if (freshTravelPlacements.Count >= FreshTravelPlacementDepth) freshTravelPlacements.Clear();
+            var custody = retainedIntent;
+            var transfer = areaTransfer != null && areaTransfer.FreshWorldMapTravel && !areaTransfer.Lifecycle.ResumeAttempted ? areaTransfer : null;
+            if (!AnyFreshTravel(custody) && transfer == null) { freshTravelPlacements.Push(null); return; }
+            var game = Game.Instance;
+            var rows = new List<FreshTravelPlacementRow>();
+            foreach (var pair in custody?.Pairs ?? new AreaPair[0])
+                if (pair != null && pair.HasFreshTravel) AddPlacementSnapshot(rows, game, pair, false);
+            foreach (var pair in transfer?.Pairs ?? new AreaPair[0])
+                if (pair != null) AddPlacementSnapshot(rows, game, pair, true);
+            freshTravelPlacements.Push(rows);
+        }
+
+        // Review R4 F9: one row's unreadable actor drops that row's snapshot only (it cannot be judged moved).
+        private static void AddPlacementSnapshot(List<FreshTravelPlacementRow> rows, Game game, AreaPair pair, bool inFlight)
+        {
+            try
+            {
+                var rider = ResolveUnique(game, pair.RiderId); var mount = ResolveUnique(game, pair.MountId);
+                if (rider == null && mount == null) return;
+                var row = new FreshTravelPlacementRow { Pair = pair, InFlight = inFlight, RiderSeen = rider != null, MountSeen = mount != null };
+                if (rider != null) { row.Rider = rider.Position; row.RiderFacing = rider.Orientation; }
+                if (mount != null) { row.Mount = mount.Position; row.MountFacing = mount.Orientation; }
+                rows.Add(row);
+            }
+            catch (Exception) { }
+        }
+
+        private static bool ActorPlaced(UnitEntityData unit, UnityEngine.Vector3 before, float facingBefore)
+        {
+            var now = unit.Position;
+            return MountedSceneContinuityPolicy.PositionWritten(now.x - before.x, now.y - before.y, now.z - before.z) ||
+                MountedSceneContinuityPolicy.OrientationWritten(facingBefore, unit.Orientation);
+        }
+
+        internal void CompleteFreshTravelPlacement()
+        {
+            if (freshTravelPlacements.Count == 0) return;
+            var rows = freshTravelPlacements.Pop();
+            if (rows == null) return;
+            var game = Game.Instance;
+            foreach (var row in rows)
+            {
+                bool moved;
+                try
+                {
+                    var rider = ResolveUnique(game, row.Pair.RiderId); var mount = ResolveUnique(game, row.Pair.MountId);
+                    // Review R4 F2/F5 and R5 F2/F3: each actor seen before and after is judged on its own, with the scene
+                    // placement attribution's own written-position and written-facing rules; an unresolved actor is not judged.
+                    moved = row.RiderSeen && rider != null && ActorPlaced(rider, row.Rider, row.RiderFacing) ||
+                        row.MountSeen && mount != null && ActorPlaced(mount, row.Mount, row.MountFacing);
+                }
+                catch (Exception) { moved = true; }
+                if (!moved) continue;
+                if (row.InFlight)
+                {
+                    // Review R4 F2: only the moved row of the in-flight transfer loses its eligibility (logged once, R5 F5).
+                    if (row.Pair.ScenePlacedInFlight) continue;
+                    row.Pair.ScenePlacedInFlight = true;
+                    try { TraceAreaTransfer(areaTransfer, "a scripted placement moved " + row.Pair.RiderId + "/" + row.Pair.MountId + "; that row is not marked"); }
+                    catch { }
+                    continue;
+                }
+                if (!row.Pair.HasFreshTravel) continue;
+                SpendFreshTravelRow(row.Pair);
+                FreshTravelSceneSpendCount++;
+                TraceFreshTravelPair(row.Pair, "evidence spent: a scripted scene placement moved it");
+            }
+        }
+
+        internal void ClearFreshTravelTrace()
+        {
+            freshTravelTraceOwners.Clear();
+            freshTravelTraceTransfer = -1;
+        }
+
+        private static bool FreshTravelObservedIn(AreaPair pair, Kingmaker.Blueprints.Area.BlueprintArea area) =>
+            pair.HasFreshTravel && area != null && string.Equals(pair.FreshTravelAreaId, area.AssetGuidThreadSafe, StringComparison.Ordinal);
+
+        // The evaluation gate before the combat join, with one bounded line per evaluation (only rows that carry the
+        // evidence reach it; a waiting evaluation logs and formats only its first occurrence, review R2 F10).
+        private MountedTravelArrivalDecision DecideFreshTravelArrival(AreaTransfer custody, Game game, Kingmaker.Blueprints.Area.BlueprintArea area,
+            MountedRetainedIntentDecision ordinary, bool campAssemblyPending)
+        {
+            var player = game?.Player;
+            // Review R2 F1: a marked row whose own rider or mount is already enrolled loses its evidence at once, whatever
+            // the others do (the native party flag follows every controllable character's group, so this is an
+            // uncontrollable actor or a tick between enrolment and that flag).
+            var marked = 0; var observedHere = true; var actorSpent = 0;
+            foreach (var pair in custody.Pairs)
+            {
+                if (pair == null || !pair.HasFreshTravel) continue;
+                // Review R3 F7: one row's unreadable actor spends that row only.
+                bool fighting;
+                try { fighting = (ResolveUnique(game, pair.RiderId)?.IsInCombat ?? false) || (ResolveUnique(game, pair.MountId)?.IsInCombat ?? false); }
+                catch (Exception) { fighting = true; }
+                if (fighting)
+                {
+                    SpendFreshTravelRow(pair); actorSpent++;
+                    TraceFreshTravelPair(pair, "evidence spent: its rider or mount is already in combat or unreadable");
+                    continue;
+                }
+                marked++;
+                if (!FreshTravelObservedIn(pair, area)) observedHere = false;
+            }
+            var campEncounter = game?.State?.LoadedAreaState?.Encounter?.RestStatus != null;
+            var mode = game == null ? "None" : game.CurrentMode.ToString();
+            var sceneOrRest = game != null && MountedTravelEncounterPolicy.SpentByNativeScene(SceneActive(game), game.IsModeActive(GameModeType.Rest));
+            var otherBoundary = presentationPending || CombatSemanticRestorationPending || campAssemblyPending;
+            var saveOwned = HasActiveSaveScope || SaveDraining || SaveSuspended || HasSaveAdmissionFence;
+            var arrival = MountedTravelEncounterPolicy.DecideBeforeCombatJoin(marked != 0, observedHere,
+                mode, sceneOrRest, campEncounter, player?.IsInCombat ?? false, otherBoundary, areaTransfer == null, saveOwned, freshTravelWaits, ordinary);
+            if (arrival == MountedTravelArrivalDecision.Wait) { freshTravelKeep = true; FreshTravelWaitCount++; }
+            var waited = freshTravelWaits;
+            freshTravelWaits = arrival == MountedTravelArrivalDecision.Wait ? waited + 1 : 0;
+            if (arrival == MountedTravelArrivalDecision.Wait && waited != 0) return arrival;
+            LastFreshTravelObservation = "decision=" + arrival + ";ordinary=" + ordinary + ";marked=" + marked + ";actorSpent=" + actorSpent +
+                ";mode=" + mode + ";sceneOrRest=" + sceneOrRest + ";transferRetired=" + (areaTransfer == null) + ";saveOwned=" + saveOwned +
+                ";otherBoundary=" + otherBoundary + ";waited=" + waited + ";campEncounter=" + campEncounter + ";partyInCombat=" + (player?.IsInCombat ?? false) +
+                ";loading=" + (LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess) +
+                ";frame=" + UnityEngine.Time.frameCount + ";" + BoundaryStateDetail();
+            try
+            {
+                logger.Info("Mounted travel arrival before the native combat join: " + LastFreshTravelObservation + "; pairs=" +
+                    string.Join(", ", custody.Pairs.Where(p => p.HasFreshTravel).Select(p => p.RiderId + "/" + p.MountId + "@" + p.FreshTravelTransfer +
+                        (FreshTravelObservedIn(p, area) ? "" : "(other area)")).ToArray()) + ".");
+            }
+            catch { }
+            return arrival;
+        }
+
+        private void TraceFreshTravelPair(AreaPair pair, string outcome)
+        {
+            try { logger.Info("Mounted travel arrival pair: rider=" + pair.RiderId + "; mount=" + pair.MountId + "; " + outcome + "."); }
+            catch { }
+        }
+
+        // A pair restored before the combat join: its pairing for initiative is recorded now, and the first native
+        // encounter start in this area is recorded once (TraceFreshTravelEncounterStart). Review F12: the trace belongs to
+        // one transfer and one player instance; a later transfer replaces it.
+        private void ObserveFreshTravelRestore(AreaPair pair, UnitEntityData rider, UnitEntityData mount)
+        {
+            FreshTravelRestoreCount++;
+            var participant = unifiedTurn.SnapshotParticipants.FirstOrDefault(p => ReferenceEquals(p.Relationship?.Rider, rider) &&
+                ReferenceEquals(p.Relationship?.Mount, mount));
+            TraceFreshTravelPair(pair, "restored; owner=" + (pair.OwnerId ?? "none") + "/" + pair.Generation + "; participation=" +
+                (pair.Participation != null) + "; initiative=" + (participant?.LastInitiativeObservation ?? "no participant") +
+                "; riderInCombat=" + rider.IsInCombat + "; mountInCombat=" + mount.IsInCombat);
+            if (freshTravelTraceTransfer != pair.FreshTravelTransfer)
+            {
+                freshTravelTraceOwners.Clear();
+                freshTravelTraceTransfer = pair.FreshTravelTransfer;
+                freshTravelTracePlayer = new WeakReference(Game.Instance?.Player);
+                freshTravelTraceArea = Game.Instance?.CurrentlyLoadedArea?.AssetGuidThreadSafe;
+                freshTravelTraceTicksLeft = FreshTravelTraceTicks;
+            }
+            freshTravelTraceOwners.Add(rider.UniqueId + "/" + mount.UniqueId + "@" + (pair.OwnerId ?? "none") + "/" + pair.Generation);
+        }
+
+        private void TraceFreshTravelEncounterStart()
+        {
+            if (freshTravelTraceOwners.Count == 0) return;
+            var game = Game.Instance;
+            if (--freshTravelTraceTicksLeft < 0 || game?.Player == null || !ReferenceEquals(freshTravelTracePlayer?.Target, game.Player) ||
+                game.CurrentlyLoadedArea?.AssetGuidThreadSafe != freshTravelTraceArea)
+            {
+                freshTravelTraceOwners.Clear();
+                freshTravelTraceTransfer = -1;
+                return;
+            }
+            if (!game.Player.IsInCombat) return;
+            try
+            {
+                var turnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
+                var controller = game.TurnBasedCombatController;
+                logger.Info("Mounted travel arrival encounter began: transfer=" + freshTravelTraceTransfer + "; turnBased=" + turnBased +
+                    "; round=" + (controller?.RoundNumber.ToString() ?? "none") +
+                    "; currentTurn=" + (controller?.CurrentTurn?.Unit?.UniqueId ?? "none") + "; frame=" + UnityEngine.Time.frameCount + "; " +
+                    string.Join(", ", freshTravelTraceOwners.Select(entry =>
+                    {
+                        var ids = entry.Substring(0, entry.IndexOf('@'));
+                        var participant = unifiedTurn.SnapshotParticipants.FirstOrDefault(p =>
+                            (p.Relationship?.Rider?.UniqueId + "/" + p.Relationship?.Mount?.UniqueId) == ids);
+                        var owner = participant?.Relationship?.PairOwner;
+                        return entry + " state=" + (participant?.Relationship?.State.ToString() ?? "none") + " owner=" +
+                            (owner == null ? "none" : owner.Id.ToString("N") + "/" + owner.Generation) + " initiative=" +
+                            (participant?.LastInitiativeObservation ?? "no participant");
+                    }).ToArray()) + ".");
+            }
+            catch { }
+            freshTravelTraceOwners.Clear();
+            freshTravelTraceTransfer = -1;
+        }
+
+        // beforeCombatJoin (travel-encounter repair): the one evaluation at the native combat-join prefix for rows that carry
+        // their own fresh world-map arrival evidence. It uses every check below except the settle wait, acts only on a
+        // per-pair Restore, and leaves every hold, cancellation, drop and retry to the ordinary evaluation.
+        private void RestoreRetainedIntentCore(bool beforeCombatJoin)
         {
             var custody = retainedIntent;
             if (custody == null) return;
@@ -321,6 +634,7 @@ namespace KingmakerMountedCombat.Integration
             var player = game?.Player;
             var sameWorld = Enabled && player != null && ReferenceEquals(custody.World.Target, player) && player.GameId == custody.CampaignId;
             var area = game?.CurrentlyLoadedArea;
+            var campAssembly = CampAssemblyPending(custody, game);
             var decision = MountedRetainedIntentPolicy.Decide(
                 retainedIntentKind,
                 sameWorld,
@@ -331,8 +645,22 @@ namespace KingmakerMountedCombat.Integration
                 LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess,
                 (areaTransfer != null) || HasActiveSaveScope || SaveDraining || SaveSuspended || HasSaveAdmissionFence || presentationPending ||
                     CombatSemanticRestorationPending,
-                CampAssemblyPending(custody, game));
-            if (decision == MountedRetainedIntentDecision.Cancel)
+                campAssembly);
+            // Travel-encounter repair (review F3): a native scene or Rest after the arrival spends its evidence; the mod
+            // update runs in those modes while the native combat-join controller does not.
+            if (!beforeCombatJoin && AnyFreshTravel(custody) && game != null &&
+                MountedTravelEncounterPolicy.SpentByNativeScene(SceneActive(game), game.IsModeActive(GameModeType.Rest)))
+                SpendFreshTravelAt("a native scene or rest before the combat join");
+            if (beforeCombatJoin)
+            {
+                var arrival = DecideFreshTravelArrival(custody, game, area, decision, campAssembly);
+                if (arrival != MountedTravelArrivalDecision.Restore)
+                {
+                    if (arrival == MountedTravelArrivalDecision.Expire) FreshTravelExpiredCount++;
+                    return;
+                }
+            }
+            else if (decision == MountedRetainedIntentDecision.Cancel)
             {
                 DropRetainedIntent(!sameWorld ? "the world changed" : "combat began");
                 return;
@@ -355,139 +683,194 @@ namespace KingmakerMountedCombat.Integration
             }
             combatHoldNotifier.Evaluate(custody, false, false, null, null);
             var now = UnityEngine.Time.unscaledTime;
-            if (retainedSettledSince < 0f) retainedSettledSince = now;
-            if (!MountedRetainedIntentPolicy.Settled(++retainedSettledFrames, now - retainedSettledSince)) return;
+            // Travel-encounter repair: the verified fresh arrival skips only this wait. Native has just woken the party
+            // and enrols it in the encounter later in the same GameMode.Tick, before any later frame could settle.
+            if (!beforeCombatJoin)
+            {
+                if (retainedSettledSince < 0f) retainedSettledSince = now;
+                if (!MountedRetainedIntentPolicy.Settled(++retainedSettledFrames, now - retainedSettledSince)) return;
+            }
             var sceneActive = SceneActive(game);
             var maximumSeparation = MountedRetainedIntentPolicy.MaximumSeparationMetres(retainedIntentKind);
 
             var remaining = new List<AreaPair>();
             var restored = new List<AreaPair>();
             var dropped = new List<string>();
+            // Review R2 F2: once a residue latch is taken, nothing after it is evaluated, even if its report fails.
+            var latched = false;
             foreach (var pair in custody.Pairs)
             {
-                var rider = ResolveUnique(game, pair.RiderId);
-                var mount = ResolveUnique(game, pair.MountId);
-                var candidate = rider != null && mount != null ? KingmakerMountedPairRuntime.CreateCandidate(rider, mount) : null;
-                var refusal = candidate?.ValidateSavedRelationship();
-                // Known issues S02: the exact current views are read at every evaluation and never remembered, so a
-                // replaced view is judged as itself. Nothing is attached to views that are not active.
-                string views = null;
-                var viewRefusal = candidate != null && refusal == null
-                    ? KingmakerMountedPairRuntime.RestoreViewReadinessRefusal(rider, mount, out views) : null;
-                var separation = rider != null && mount != null
-                    ? new UnityEngine.Vector2(rider.Position.x - mount.Position.x, rider.Position.z - mount.Position.z).magnitude
-                    : float.PositiveInfinity;
-                var sameArea = rider != null && mount != null && SameNavmeshArea(rider, mount);
-                // Cutscene continuity repair: staging ownership and the regroup walk are per pair, read from native state.
-                var stagingOwned = ActorStagingOwned(rider, sceneActive) || ActorStagingOwned(mount, sceneActive);
-                var regroupLive = pair.RegroupMove != null && !pair.RegroupMove.IsFinished && mount != null && mount.Commands.Contains(pair.RegroupMove);
-                var regroup = MountedSceneContinuityPolicy.RegroupAvailability(retainedIntentKind, player.IsInCombat, pair.RegroupAttempts, regroupLive);
-                if (regroupLive)
+                try
                 {
-                    // The deadline is measured in native game time, so a pause or a scene that holds the walk spends none of it.
-                    var step = MountedSceneContinuityPolicy.StepRegroup(true,
-                        (float)(game.TimeController.GameTime.TotalSeconds - pair.RegroupStartedAt), separation, maximumSeparation);
-                    if (step != MountedRegroupStep.Wait)
+                    // Only a row marked by its own fresh arrival into the area now loaded is judged before the combat join.
+                    if (beforeCombatJoin && !FreshTravelObservedIn(pair, area)) { remaining.Add(pair); continue; }
+                    var rider = ResolveUnique(game, pair.RiderId);
+                    var mount = ResolveUnique(game, pair.MountId);
+                    var candidate = rider != null && mount != null ? KingmakerMountedPairRuntime.CreateCandidate(rider, mount) : null;
+                    var refusal = candidate?.ValidateSavedRelationship();
+                    // Known issues S02: the exact current views are read at every evaluation and never remembered, so a
+                    // replaced view is judged as itself. Nothing is attached to views that are not active.
+                    string views = null;
+                    var viewRefusal = candidate != null && refusal == null
+                        ? KingmakerMountedPairRuntime.RestoreViewReadinessRefusal(rider, mount, out views) : null;
+                    var separation = rider != null && mount != null
+                        ? new UnityEngine.Vector2(rider.Position.x - mount.Position.x, rider.Position.z - mount.Position.z).magnitude
+                        : float.PositiveInfinity;
+                    var sameArea = rider != null && mount != null && SameNavmeshArea(rider, mount);
+                    // Cutscene continuity repair: staging ownership and the regroup walk are per pair, read from native state.
+                    var stagingOwned = ActorStagingOwned(rider, sceneActive) || ActorStagingOwned(mount, sceneActive);
+                    var regroupLive = pair.RegroupMove != null && !pair.RegroupMove.IsFinished && mount != null && mount.Commands.Contains(pair.RegroupMove);
+                    var regroup = MountedSceneContinuityPolicy.RegroupAvailability(retainedIntentKind, player.IsInCombat, pair.RegroupAttempts, regroupLive);
+                    if (regroupLive)
                     {
-                        // Arrived: the walk ends here, so restoration never re-attaches a pair whose mount is still walking.
-                        // Abandoned (deadline, replaced, unmeasurable): the attempt is spent; a remaining attempt may walk again.
-                        pair.RegroupMove.Interrupt();
-                        regroupLive = false;
-                        regroup = MountedSceneContinuityPolicy.RegroupAvailability(retainedIntentKind, player.IsInCombat, pair.RegroupAttempts, false);
+                        // The deadline is measured in native game time, so a pause or a scene that holds the walk spends none of it.
+                        var step = MountedSceneContinuityPolicy.StepRegroup(true,
+                            (float)(game.TimeController.GameTime.TotalSeconds - pair.RegroupStartedAt), separation, maximumSeparation);
+                        if (step != MountedRegroupStep.Wait)
+                        {
+                            // Arrived: the walk ends here, so restoration never re-attaches a pair whose mount is still walking.
+                            // Abandoned (deadline, replaced, unmeasurable): the attempt is spent; a remaining attempt may walk again.
+                            pair.RegroupMove.Interrupt();
+                            regroupLive = false;
+                            regroup = MountedSceneContinuityPolicy.RegroupAvailability(retainedIntentKind, player.IsInCombat, pair.RegroupAttempts, false);
+                        }
                     }
+                    if (!regroupLive) pair.RegroupMove = null;
+                    // Patience counts only this pair's own settled, unowned, non-regrouping play. The evaluation before the
+                    // combat join is not settled play: it neither starts nor spends patience.
+                    if (!beforeCombatJoin)
+                    {
+                        if (stagingOwned || regroup == MountedRegroupState.InProgress) pair.EligibleSince = -1f;
+                        else if (pair.EligibleSince < 0f) pair.EligibleSince = now;
+                    }
+                    var patienceExpired = MountedRetainedIntentPolicy.PatienceExpired(pair.EligibleSince, now) && !beforeCombatJoin;
+                    // A scene that keeps control in settled ordinary play is bounded too (native game time).
+                    var gameSeconds = game.TimeController.GameTime.TotalSeconds;
+                    // Review F9: the staging clock runs only in settled ordinary evaluations.
+                    if (!beforeCombatJoin)
+                    {
+                        if (!stagingOwned) pair.StagingOwnedSince = -1d;
+                        else if (pair.StagingOwnedSince < 0d) pair.StagingOwnedSince = gameSeconds;
+                    }
+                    var stagingExpired = stagingOwned && pair.StagingOwnedSince >= 0d &&
+                        gameSeconds - pair.StagingOwnedSince > MountedSceneContinuityPolicy.StagingPatienceSeconds;
+                    var unknown = new UnityEngine.Vector3(float.NaN, float.NaN, float.NaN);
+                    var riderAt = rider != null ? rider.Position : unknown;
+                    var mountAt = mount != null ? mount.Position : unknown;
+                    var pairDecision = MountedRetainedIntentPolicy.DecidePair(
+                        candidate != null,
+                        candidate != null && SupportedMountedProfiles.Resolve(rider, mount)?.Id == pair.ProfileId,
+                        candidate != null && InAnyRelationship(rider, mount),
+                        PermanentlyIneligible(candidate),
+                        refusal,
+                        separation,
+                        maximumSeparation,
+                        sameArea,
+                        patienceExpired,
+                        stagingOwned,
+                        regroup,
+                        stagingExpired,
+                        viewRefusal,
+                        // A pair deferred at arrival that has not moved since keeps the arrival placement's own geometry
+                        // (review R1: from the recorded placement, in the session of the arrival and after loading a save
+                        // written before the remount alike).
+                        MountedRetainedIntentPolicy.StandsAtArrivalPlacement(pair.Arrival, area?.AssetGuidThreadSafe, rider != null && mount != null,
+                            riderAt.x, riderAt.y, riderAt.z, mountAt.x, mountAt.y, mountAt.z));
+                    // Before the combat join only a per-pair Restore is acted on; the ordinary evaluation decides the rest.
+                    // Review F5 and F8: this pair's own rider and mount outside combat, and both actual views awake.
+                    var pairInCombat = beforeCombatJoin && ((rider?.IsInCombat ?? false) || (mount?.IsInCombat ?? false));
+                    var viewsAwake = beforeCombatJoin && KingmakerMountedPairRuntime.BothViewsActive(rider, mount);
+                    if (beforeCombatJoin && !MountedTravelEncounterPolicy.RestoresPairBeforeCombatJoin(pairDecision,
+                            rider?.IsInCombat ?? false, mount?.IsInCombat ?? false, viewsAwake))
+                    {
+                        TraceFreshTravelPair(pair, "left to the ordinary restore: " + pairDecision + (refusal != null ? " (" + refusal + ")" :
+                            viewRefusal != null ? " (" + viewRefusal + "; " + views + ")" : "") + "; actorInCombat=" + pairInCombat +
+                            "; viewsAwake=" + viewsAwake);
+                        remaining.Add(pair);
+                        continue;
+                    }
+                    if (pairDecision == MountedRetainedPairDecision.Retry) { remaining.Add(pair); continue; }
+                    if (pairDecision == MountedRetainedPairDecision.Regroup)
+                    {
+                        StartRegroup(pair, rider, mount, separation, game.TimeController.GameTime.TotalSeconds);
+                        remaining.Add(pair);
+                        continue;
+                    }
+                    if (pairDecision == MountedRetainedPairDecision.Drop)
+                    {
+                        var separated = candidate != null && (separation > maximumSeparation || !sameArea);
+                        var reason = stagingExpired ? "a scene kept control of the pair" : refusal ?? (separated
+                            ? (pair.RegroupAttempts != 0 ? "the mount could not regroup with its rider" : "rider and mount were separated by the event")
+                            : viewRefusal != null ? viewRefusal + " (" + views + ")" : "the pair is no longer eligible");
+                        if (pair.RegroupMove != null && !pair.RegroupMove.IsFinished) pair.RegroupMove.Interrupt();
+                        logger.Info("Retained mounted restoration refused: rider=" + pair.RiderId + ";mount=" + pair.MountId +
+                            ";boundary=" + (pair.StagingBoundary ?? Describe(retainedIntentKind)) + ";separation=" + separation.ToString("0.0") +
+                            ";reason=" + reason + ".");
+                        dropped.Add(DescribePair(rider, mount, pair) + " (" + reason + ")");
+                        continue;
+                    }
+                    var resolved = new Dictionary<string, UnitEntityData>(StringComparer.Ordinal) { { pair.RiderId, rider }, { pair.MountId, mount } };
+                    string detail;
+                    var outcome = RestoreRetainedPair(pair, rider, mount, resolved, false, out detail);
+                    if (outcome == MountedRetainedRestoreOutcome.Restored)
+                    {
+                        restored.Add(pair);
+                        logger.Info("Retained mounted pair restored: rider=" + pair.RiderId + ";mount=" + pair.MountId + ";owner=" + pair.OwnerId +
+                            "/" + pair.Generation + ";boundary=" + (pair.StagingBoundary ?? Describe(retainedIntentKind)) +
+                            ";regroups=" + pair.RegroupAttempts + (beforeCombatJoin ? ";beforeNativeCombatJoin=True" : "") + ".");
+                        if (beforeCombatJoin) ObserveFreshTravelRestore(pair, rider, mount);
+                        continue;
+                    }
+                    if (outcome == MountedRetainedRestoreOutcome.RetainedResidue)
+                    {
+                        // Review finding 1: never reported as a clean dismount. The faulted relationship keeps its exact
+                        // cleanup ownership (and its own retry); the latch blocks saving and new native participation.
+                        retainedIntent = null;
+                        ResetRetainedSettle();
+                        latched = true;
+                        // Review R3 F6: the protective latch is taken first, from the stored identities if a display name
+                        // cannot be read; then (before the combat join) the pairs already restored get their control slots.
+                        string described;
+                        try { described = DescribePair(rider, mount, pair); }
+                        catch (Exception) { described = pair.RiderId + " and " + pair.MountId; }
+                        // Review R4 F6: the slots of already restored pairs are replayed even if the latch's report throws.
+                        try { LatchRetainedResidue(custody, described, detail); }
+                        finally { if (beforeCombatJoin) RestoreRetainedSlots(custody, restored); }
+                        return;
+                    }
+                    // A clean refusal (for example the previous owner identity has not yet retired) is retried while the
+                    // bounded patience lasts; afterwards the cleanly dismounted pair is released.
+                    if (patienceExpired) dropped.Add(DescribePair(rider, mount, pair) + " (" + detail + ")");
+                    else remaining.Add(pair);
                 }
-                if (!regroupLive) pair.RegroupMove = null;
-                // Patience counts only this pair's own settled, unowned, non-regrouping play.
-                if (stagingOwned || regroup == MountedRegroupState.InProgress) pair.EligibleSince = -1f;
-                else if (pair.EligibleSince < 0f) pair.EligibleSince = now;
-                var patienceExpired = MountedRetainedIntentPolicy.PatienceExpired(pair.EligibleSince, now);
-                // A scene that keeps control in settled ordinary play is bounded too (native game time).
-                var gameSeconds = game.TimeController.GameTime.TotalSeconds;
-                if (!stagingOwned) pair.StagingOwnedSince = -1d;
-                else if (pair.StagingOwnedSince < 0d) pair.StagingOwnedSince = gameSeconds;
-                var stagingExpired = stagingOwned && gameSeconds - pair.StagingOwnedSince > MountedSceneContinuityPolicy.StagingPatienceSeconds;
-                var unknown = new UnityEngine.Vector3(float.NaN, float.NaN, float.NaN);
-                var riderAt = rider != null ? rider.Position : unknown;
-                var mountAt = mount != null ? mount.Position : unknown;
-                var pairDecision = MountedRetainedIntentPolicy.DecidePair(
-                    candidate != null,
-                    candidate != null && SupportedMountedProfiles.Resolve(rider, mount)?.Id == pair.ProfileId,
-                    candidate != null && InAnyRelationship(rider, mount),
-                    PermanentlyIneligible(candidate),
-                    refusal,
-                    separation,
-                    maximumSeparation,
-                    sameArea,
-                    patienceExpired,
-                    stagingOwned,
-                    regroup,
-                    stagingExpired,
-                    viewRefusal,
-                    // A pair deferred at arrival that has not moved since keeps the arrival placement's own geometry
-                    // (review R1: from the recorded placement, in the session of the arrival and after loading a save
-                    // written before the remount alike).
-                    MountedRetainedIntentPolicy.StandsAtArrivalPlacement(pair.Arrival, area?.AssetGuidThreadSafe, rider != null && mount != null,
-                        riderAt.x, riderAt.y, riderAt.z, mountAt.x, mountAt.y, mountAt.z));
-                if (pairDecision == MountedRetainedPairDecision.Retry) { remaining.Add(pair); continue; }
-                if (pairDecision == MountedRetainedPairDecision.Regroup)
+                catch (Exception error) when (beforeCombatJoin && !latched)
                 {
-                    StartRegroup(pair, rider, mount, separation, game.TimeController.GameTime.TotalSeconds);
-                    remaining.Add(pair);
-                    continue;
+                    // Review F4: one pair's fault before the combat join leaves that pair to the ordinary restore and never
+                    // the others; a pair already restored stays restored and is finalized below with its control slots.
+                    try { logger.Exception("Mounted travel arrival pair was not evaluated before the native combat join: " + pair.RiderId + "/" + pair.MountId, error); }
+                    catch { }
+                    if (!restored.Contains(pair) && !remaining.Contains(pair)) remaining.Add(pair);
                 }
-                if (pairDecision == MountedRetainedPairDecision.Drop)
-                {
-                    var separated = candidate != null && (separation > maximumSeparation || !sameArea);
-                    var reason = stagingExpired ? "a scene kept control of the pair" : refusal ?? (separated
-                        ? (pair.RegroupAttempts != 0 ? "the mount could not regroup with its rider" : "rider and mount were separated by the event")
-                        : viewRefusal != null ? viewRefusal + " (" + views + ")" : "the pair is no longer eligible");
-                    if (pair.RegroupMove != null && !pair.RegroupMove.IsFinished) pair.RegroupMove.Interrupt();
-                    logger.Info("Retained mounted restoration refused: rider=" + pair.RiderId + ";mount=" + pair.MountId +
-                        ";boundary=" + (pair.StagingBoundary ?? Describe(retainedIntentKind)) + ";separation=" + separation.ToString("0.0") +
-                        ";reason=" + reason + ".");
-                    dropped.Add(DescribePair(rider, mount, pair) + " (" + reason + ")");
-                    continue;
-                }
-                var resolved = new Dictionary<string, UnitEntityData>(StringComparer.Ordinal) { { pair.RiderId, rider }, { pair.MountId, mount } };
-                string detail;
-                var outcome = RestoreRetainedPair(pair, rider, mount, resolved, false, out detail);
-                if (outcome == MountedRetainedRestoreOutcome.Restored)
-                {
-                    restored.Add(pair);
-                    logger.Info("Retained mounted pair restored: rider=" + pair.RiderId + ";mount=" + pair.MountId + ";owner=" + pair.OwnerId +
-                        "/" + pair.Generation + ";boundary=" + (pair.StagingBoundary ?? Describe(retainedIntentKind)) +
-                        ";regroups=" + pair.RegroupAttempts + ".");
-                    continue;
-                }
-                if (outcome == MountedRetainedRestoreOutcome.RetainedResidue)
-                {
-                    // Review finding 1: never reported as a clean dismount. The faulted relationship keeps its exact
-                    // cleanup ownership (and its own retry); the latch blocks saving and new native participation.
-                    retainedIntent = null;
-                    ResetRetainedSettle();
-                    LatchRetainedResidue(custody, DescribePair(rider, mount, pair), detail);
-                    return;
-                }
-                // A clean refusal (for example the previous owner identity has not yet retired) is retried while the
-                // bounded patience lasts; afterwards the cleanly dismounted pair is released.
-                if (patienceExpired) dropped.Add(DescribePair(rider, mount, pair) + " (" + detail + ")");
-                else remaining.Add(pair);
             }
-            if (restored.Count != 0)
-            {
-                var ids = new HashSet<string>(restored.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
-                try { controls.RestorePersistentSlots(custody.Slots.Where(s => ids.Contains(s.ActorId)).ToArray(), false); }
-                catch (Exception error) { logger.Exception("Mounted control slots were not restored after retained remount", error); }
-            }
+            RestoreRetainedSlots(custody, restored);
             RetainedRestoreCount += restored.Count;
             RetainedDropCount += dropped.Count;
             custody.Pairs = remaining.ToArray();
             if (remaining.Count == 0) { retainedIntent = null; ResetRetainedSettle(); }
             if (restored.Count != 0 || dropped.Count != 0)
                 Report((restored.Count != 0 ? restored.Count + " mounted relationship" + (restored.Count == 1 ? "" : "s") +
-                        " restored after " + Describe(retainedIntentKind) + " without Mount or preparation." : "") +
+                        (beforeCombatJoin ? " restored on arrival from the world map, before the encounter began," : " restored after " +
+                            Describe(retainedIntentKind)) + " without Mount or preparation." : "") +
                     (dropped.Count != 0 ? (restored.Count != 0 ? " " : "") + "Stayed dismounted: " + string.Join(", ", dropped.ToArray()) +
                         ". Mount again when ready." : ""), dropped.Count == 0);
+        }
+
+        private void RestoreRetainedSlots(AreaTransfer custody, List<AreaPair> restored)
+        {
+            if (restored.Count == 0) return;
+            var ids = new HashSet<string>(restored.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
+            try { controls.RestorePersistentSlots(custody.Slots.Where(s => ids.Contains(s.ActorId)).ToArray(), false); }
+            catch (Exception error) { try { logger.Exception("Mounted control slots were not restored after retained remount", error); } catch { } }
         }
 
         // Review findings 1 and 4: one restoration attempt for a retained pair through the established lifecycle. The
@@ -542,6 +925,11 @@ namespace KingmakerMountedCombat.Integration
                             unifiedTurn.SnapshotParticipants.Single(p => ReferenceEquals(p.Relationship, owner))
                                 .RestoreParticipation(pair.Participation, resolved, turnBased);
                         owner.CompleteSavedParticipationImport();
+                        // Travel-encounter repair: RestoreSavedPair raises no MountedPairActivated, and a row adopted from
+                        // a world-map save carries no participation, so the pair is armed for paired initiative here, at
+                        // once, by the established out-of-combat arming (outside combat only; it grants nothing). Waiting
+                        // for the next update could let a native combat start in the same tick find two independent turns.
+                        unifiedTurn.SnapshotParticipants.SingleOrDefault(p => ReferenceEquals(p.Relationship, owner))?.ArmRestoredPairOutsideCombat();
                         return MountedRetainedRestoreOutcome.Restored;
                     }
                     catch (Exception participation)
@@ -783,6 +1171,9 @@ namespace KingmakerMountedCombat.Integration
                     game.TimeController.GameTime.Ticks, archived);
                 var pairs = ToAdoptedPairs(adopted);
                 if (pairs.Length == 0) return;
+                // Travel-encounter repair (review F6): a save keeps only its record's kind, so rows adopted from a world-map
+                // travel record count as having ridden onto the world map; every other kind does not.
+                foreach (var pair in pairs) pair.RodeMounted = record.Kind == MountedRetainedIntentKind.WorldMapTravel;
                 retainedIntent = new AreaTransfer { World = new WeakReference(player), CampaignId = player.GameId, AreaId = record.AreaId,
                     Pairs = pairs, Slots = MountedRetainedIntentAdoption.Slots(record, adopted)
                         .Select(s => new SavedMountedSlot { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }).ToArray() };

@@ -153,6 +153,40 @@ public static class KmcPostLoadViewReadinessProbe
         throw new InvalidOperationException(controller.Name+" is not registered");
     }
 
+    // Travel-encounter repair: every method of the module whose raw IL calls (call, callvirt or newobj) the given token.
+    // A stray byte pattern can only add a caller, so an exact caller set cannot pass by accident.
+    private static List<string> Callers(Module module, int token)
+    {
+        var callers=new List<string>();
+        var bytes=BitConverter.GetBytes(token);
+        // Review F11: an incomplete enumeration or an unreadable body fails the check instead of hiding a caller.
+        var types=module.GetTypes();
+        foreach(var type in types)
+        {
+            foreach(var member in type.GetMembers(All))
+            {
+                var method=member as MethodBase;
+                if(method==null) continue;
+                var body=method.GetMethodBody();
+                var il=body==null?null:body.GetILAsByteArray();
+                if(il==null)
+                {
+                    if(body!=null || (!method.IsAbstract && (method.GetMethodImplementationFlags()&(MethodImplAttributes.InternalCall|MethodImplAttributes.Runtime))==0 &&
+                        (method.Attributes&MethodAttributes.PinvokeImpl)==0))
+                        throw new InvalidOperationException("unreadable IL: "+type.FullName+"."+method.Name);
+                    continue;
+                }
+                // call, callvirt, newobj; review R2 F8: and delegate bindings (ldftn FE 06, ldvirtftn FE 07).
+                for(var i=0;i+4<il.Length;i++)
+                    if(((il[i]==0x28 || il[i]==0x6F || il[i]==0x73) && il[i+1]==bytes[0] && il[i+2]==bytes[1] && il[i+3]==bytes[2] && il[i+4]==bytes[3]) ||
+                        (i+5<il.Length && il[i]==0xFE && (il[i+1]==0x06 || il[i+1]==0x07) && il[i+2]==bytes[0] && il[i+3]==bytes[1] && il[i+4]==bytes[2] && il[i+5]==bytes[3]))
+                    { callers.Add(type.FullName+"."+method.Name+"#"+method.MetadataToken.ToString("X8")); break; }
+            }
+        }
+        callers.Sort(StringComparer.Ordinal);
+        return callers;
+    }
+
     private static int Constant(Ins ins)
     {
         if(ins.Op==OpCodes.Ldc_I4_0) return 0; if(ins.Op==OpCodes.Ldc_I4_1) return 1; if(ins.Op==OpCodes.Ldc_I4_2) return 2;
@@ -252,6 +286,87 @@ public static class KmcPostLoadViewReadinessProbe
                     Find(body,"UnitEntityData","set_IsSleeping").Count==0 && Find(body,null,"UpdateViewActive").Count==0;
             });
 
+        // ---- NATIVE TRAVEL: the installed order behind the travel-encounter repair ----
+        var combatJoin=native.GetType("Kingmaker.Controllers.Combat.UnitCombatJoinController",true);
+        var encounterInitializer=native.GetType("Kingmaker.Globalmap.CombatEncounterInitializer",true);
+        Check("NATIVE TRAVEL UnitEntityData.JoinCombat (06008355) has one caller, UnitCombatJoinController.TickUnit (06009361), whose one caller is Tick (06009360)",
+            ()=>{
+                var join=native.ManifestModule.ResolveMethod(0x06008355);
+                var tickUnit=native.ManifestModule.ResolveMethod(0x06009361);
+                var tick=native.ManifestModule.ResolveMethod(0x06009360);
+                if(join.Name!="JoinCombat" || join.DeclaringType!=unit || tickUnit.Name!="TickUnit" || tickUnit.DeclaringType!=combatJoin ||
+                    tick.Name!="Tick" || tick.DeclaringType!=combatJoin) throw new InvalidOperationException("the pinned tokens moved");
+                var joinCallers=string.Join(",",Callers(native.ManifestModule,0x06008355).ToArray());
+                var tickUnitCallers=string.Join(",",Callers(native.ManifestModule,0x06009361).ToArray());
+                if(joinCallers!="Kingmaker.Controllers.Combat.UnitCombatJoinController.TickUnit#06009361") throw new InvalidOperationException("JoinCombat callers: "+joinCallers);
+                if(tickUnitCallers!="Kingmaker.Controllers.Combat.UnitCombatJoinController.Tick#06009360") throw new InvalidOperationException("TickUnit callers: "+tickUnitCallers);
+                return true;
+            });
+        Check("NATIVE TRAVEL UnitCombatState.JoinCombat, which enrols a unit, is called only by UnitEntityData.JoinCombat in the game assembly",
+            ()=>{
+                var state=native.GetType("Kingmaker.Controllers.Combat.UnitCombatState",true);
+                var enrol=Method(state,"JoinCombat",0);
+                var callers=string.Join(",",Callers(native.ManifestModule,enrol.MetadataToken).ToArray());
+                if(callers!="Kingmaker.EntitySystem.Entities.UnitEntityData.JoinCombat#06008355") throw new InvalidOperationException("callers: "+callers);
+                return true;
+            });
+        Check("NATIVE TRAVEL the combat-join controller runs in exactly Default, and is registered after the waking controller, so it ticks after it in each Default GameMode.Tick",
+            ()=>{
+                var initialize=Body(Method(factory,"Initialize",0));
+                // A one-mode registration is a one-element array stored element by element: newarr, dup, 0, mode, stelem.
+                var modes="";
+                for(var i=0;i<initialize.Count;i++)
+                {
+                    if(initialize[i].Op!=OpCodes.Newobj || initialize[i].Call==null || initialize[i].Call.DeclaringType!=combatJoin) continue;
+                    if(Constant(initialize[i+1])!=1 || initialize[i+2].Op!=OpCodes.Newarr || initialize[i+3].Op!=OpCodes.Dup ||
+                        Constant(initialize[i+4])!=0 || initialize[i+6].Op!=OpCodes.Stelem_I4 || !Is(initialize[i+7],"GameModesFactory","Register"))
+                        throw new InvalidOperationException("the registration of the combat-join controller is not one constant mode");
+                    modes+=Enum.GetName(modeType,Constant(initialize[i+5]));
+                }
+                if(modes!="Default") throw new InvalidOperationException("registered for "+modes);
+                int wake=-1, join=-1;
+                for(var i=0;i<initialize.Count;i++)
+                    if(initialize[i].Op==OpCodes.Newobj && initialize[i].Call!=null)
+                    {
+                        if(initialize[i].Call.DeclaringType==sleeping) wake=i;
+                        if(initialize[i].Call.DeclaringType==combatJoin) join=i;
+                    }
+                // Register appends; Create keeps that order (a Where over the list, no ordering); GameMode.Tick walks the array.
+                var register=Body(Method(factory,"Register",2));
+                var create=Body(Method(factory,"Create",1));
+                var modeTick=Body(Method(native.GetType("Kingmaker.GameModes.GameMode",true),"Tick",0));
+                foreach(var ins in create)
+                    if(ins.Call!=null && (ins.Call.Name.StartsWith("OrderBy",StringComparison.Ordinal) || ins.Call.Name=="Reverse" || ins.Call.Name.StartsWith("ThenBy",StringComparison.Ordinal)))
+                        throw new InvalidOperationException("Create reorders the controllers");
+                // Review R2 F8: GameMode.Tick walks the array forward: index from 0, step +1, bound by the length, no subtraction.
+                var ldelem=false; var add=false; var sub=false; var ldlen=false; var zero=false;
+                for(var i=0;i<modeTick.Count;i++)
+                {
+                    var op=modeTick[i].Op;
+                    if(op==OpCodes.Ldelem_Ref) ldelem=true; if(op==OpCodes.Add) add=true; if(op==OpCodes.Sub) sub=true; if(op==OpCodes.Ldlen) ldlen=true;
+                    if(op==OpCodes.Ldc_I4_0 && i+1<modeTick.Count && modeTick[i+1].Op.Name.StartsWith("stloc",StringComparison.Ordinal)) zero=true;
+                }
+                if(!(add && ldlen && zero) || sub) throw new InvalidOperationException("GameMode.Tick does not walk its controllers forward");
+                return wake>=0 && join>wake && Find(register,null,"Add").Count==1 && Find(create,"Enumerable","Where").Count==1 &&
+                    ldelem && One(modeTick,"IController","Tick")>0;
+            });
+        Check("NATIVE TRAVEL a randomized encounter loads its area through Game.LoadArea(enter point, mode) and only then subscribes its initializer",
+            ()=>{
+                var rules=native.GetType("Kingmaker.Globalmap.GlobalMapRules",true);
+                var enter=Body(Method(rules,"EnterEncounter",0));
+                var loads=Find(enter,"Game","LoadArea");
+                var subscribe=One(enter,"CombatEncounterInitializer","InitializeOnAreaLoaded");
+                return loads.Count==2 && loads[1]<subscribe;
+            });
+        Check("NATIVE TRAVEL Game.OnAreaLoaded (06000CD7) seeds a failed avoidance as enemy memory only (StartCombatIfNeeded adds to memory, enrols nobody)",
+            ()=>{
+                var loaded=Body(native.ManifestModule.ResolveMethod(0x06000CD7));
+                var start=Body(Method(encounterInitializer,"StartCombatIfNeeded",0));
+                return One(loaded,"CombatEncounterInitializer","StartCombatIfNeeded")>One(loaded,"Game","StartMode") &&
+                    Find(start,"UnitMemoryController","AddToMemory").Count==1 && Find(start,null,"JoinCombat").Count==0 &&
+                    Find(start,null,"get_AvoidanceCheckResult").Count==1;
+            });
+
         // ---- PRODUCT: the compiled mod ----
         var runtime=product.GetType("KingmakerMountedCombat.Integration.KingmakerMountedPairRuntime",true);
         var persistence=product.GetType("KingmakerMountedCombat.Integration.MountedPersistenceService",true);
@@ -295,7 +410,7 @@ public static class KmcPostLoadViewReadinessProbe
             });
         Check("PRODUCT the in-area retry waits for settled play, reads the views at every evaluation, then decides, then attaches",
             ()=>{
-                var body=Body(Method(persistence,"RestoreRetainedIntentCore",0));
+                var body=Body(Method(persistence,"RestoreRetainedIntentCore",1));
                 var decide=One(body,"MountedRetainedIntentPolicy","Decide");
                 var settled=One(body,"MountedRetainedIntentPolicy","Settled");
                 var views=One(body,"KingmakerMountedPairRuntime",Adapter);
@@ -612,6 +727,171 @@ public static class KmcPostLoadViewReadinessProbe
                 return (int)storage.GetField("MaximumRetainedIntentBytes",All).GetRawConstantValue()==4096 &&
                     (int)intentRecord.GetField("MaximumCharacters").GetRawConstantValue()==4096 &&
                     (string)storage.GetField("RetainedIntentMember",All).GetRawConstantValue()=="kmc-retained-intent";
+            });
+        // ---- PRODUCT TRAVEL: the compiled travel-encounter repair ----
+        var patches=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true);
+        var patchMethods=patches.GetNestedType("PatchMethods",BindingFlags.Public|BindingFlags.NonPublic);
+        Check("PRODUCT TRAVEL the patch controller installs CombatJoinTickPrefix as the prefix argument of PatchExact for exactly UnitCombatJoinController.Tick (06009360)",
+            ()=>{
+                var found=0;
+                foreach(var member in patches.GetMembers(All))
+                {
+                    var method=member as MethodBase;
+                    if(method==null || method.GetMethodBody()==null) continue;
+                    var body=Body(method);
+                    for(var i=0;i<body.Count;i++)
+                    {
+                        if(body[i].Op!=OpCodes.Ldstr || (string)body[i].Operand!="CombatJoinTickPrefix") continue;
+                        // Review F10: ldtoken type, ldstr "Tick", ldc.i4 token, ldsfld Type.EmptyTypes, ldstr prefix, null postfix,
+                        // null transpiler, call PatchExact: the name is the prefix argument, not a later one.
+                        if(!(i>=4 && body[i-4].Op==OpCodes.Ldtoken && body[i-4].Operand is Type &&
+                            ((Type)body[i-4].Operand).FullName=="Kingmaker.Controllers.Combat.UnitCombatJoinController" &&
+                            Is(body[i-3],"Type","GetTypeFromHandle") || i>=5 && body[i-5].Op==OpCodes.Ldtoken && body[i-5].Operand is Type &&
+                            ((Type)body[i-5].Operand).FullName=="Kingmaker.Controllers.Combat.UnitCombatJoinController" && Is(body[i-4],"Type","GetTypeFromHandle")))
+                            throw new InvalidOperationException("the prefix is not bound to the exact native type");
+                        if(!(body[i-1].Op==OpCodes.Ldsfld && body[i-1].Field!=null && body[i-1].Field.Name=="EmptyTypes" &&
+                            body[i-2].Op==OpCodes.Ldc_I4 && Convert.ToInt32(body[i-2].Operand)==0x06009360 &&
+                            body[i-3].Op==OpCodes.Ldstr && (string)body[i-3].Operand=="Tick" &&
+                            body[i+1].Op==OpCodes.Ldnull && body[i+2].Op==OpCodes.Ldnull && Is(body[i+3],"MountedPatchController","PatchExact")))
+                            throw new InvalidOperationException("the prefix name is not the prefix argument of the exact PatchExact call");
+                        found++;
+                    }
+                }
+                return found==1;
+            });
+        Check("PRODUCT TRAVEL the prefix cannot skip the native join: void, parameterless, one guarded call into the persistence service",
+            ()=>{
+                var prefix=(MethodInfo)Method(patchMethods,"CombatJoinTickPrefix",0);
+                var body=Body(prefix);
+                // The outer catch reports through a logger call that is itself guarded (two catch clauses, no finally).
+                var clauses=prefix.GetMethodBody().ExceptionHandlingClauses;
+                var catches=0; foreach(var clause in clauses) if(clause.Flags==ExceptionHandlingClauseOptions.Clause) catches++;
+                return prefix.ReturnType==typeof(void) && prefix.GetParameters().Length==0 &&
+                    One(body,"MountedPersistenceService","RestoreFreshTravelBeforeCombatJoin")>=0 && clauses.Count==2 && catches==2;
+            });
+        Check("PRODUCT TRAVEL the before-join entry retires a finished transfer through its idle path first, evaluates once, and always spends the evidence",
+            ()=>{
+                var entry=Method(persistence,"RestoreFreshTravelBeforeCombatJoin",0);
+                var body=Body(entry);
+                var finallies=0; foreach(var clause in entry.GetMethodBody().ExceptionHandlingClauses) if(clause.Flags==ExceptionHandlingClauseOptions.Finally) finallies++;
+                // Review F10: the entry asks for the before-join evaluation (true) and the ordinary update for the ordinary one.
+                var core=One(body,"MountedPersistenceService","RestoreRetainedIntentCore");
+                var ordinary=Body(Method(persistence,"TryRestoreRetainedIntent",0));
+                var ordinaryCore=One(ordinary,"MountedPersistenceService","RestoreRetainedIntentCore");
+                return One(body,"MountedPersistenceService","CompleteAreaTransitionIfReady")<core && body[core-1].Op==OpCodes.Ldc_I4_1 &&
+                    ordinary[ordinaryCore-1].Op==OpCodes.Ldc_I4_0 && Find(body,"MountedPersistenceService","SpendFreshTravel").Count==2 && finallies==1 &&
+                    Find(body,"MountedRetainedIntentPolicy","Settled").Count==0 && Find(body,"MountedPersistenceService","DropRetainedIntent").Count==0;
+            });
+        Check("PRODUCT TRAVEL the shared restore core gates the before-join evaluation after the ordinary decision and acts only on a per-pair Restore",
+            ()=>{
+                var body=Body(Method(persistence,"RestoreRetainedIntentCore",1));
+                var gate=One(body,"MountedPersistenceService","DecideFreshTravelArrival");
+                var gateBody=Body(Method(persistence,"DecideFreshTravelArrival",5));
+                var scene=One(body,"MountedPersistenceService","SpendFreshTravelAt");
+                // Review R2 F7: the settle wait is guarded by the before-join argument (ldarg.1; brtrue) just before it.
+                var settledAt=One(body,"MountedRetainedIntentPolicy","Settled");
+                var guarded=false;
+                for(var i=Math.Max(0,settledAt-30);i+1<settledAt;i++)
+                    if(body[i].Op==OpCodes.Ldarg_1 && (body[i+1].Op==OpCodes.Brtrue || body[i+1].Op==OpCodes.Brtrue_S)) guarded=true;
+                if(!guarded) throw new InvalidOperationException("the settle wait is not guarded by the before-join argument");
+                // Review R2 F2: restored rows keep their slots on the residue path before the join and at the end.
+                if(Find(body,"MountedPersistenceService","RestoreRetainedSlots").Count!=2) throw new InvalidOperationException("restored slots are not replayed on both paths");
+                return One(body,"MountedRetainedIntentPolicy","Decide")<scene && scene<gate && gate<One(body,"MountedRetainedIntentPolicy","Settled") &&
+                    One(body,"MountedRetainedIntentPolicy","DecidePair")<One(body,"KingmakerMountedPairRuntime","BothViewsActive") &&
+                    One(body,"KingmakerMountedPairRuntime","BothViewsActive")<One(body,"MountedTravelEncounterPolicy","RestoresPairBeforeCombatJoin") &&
+                    One(body,"MountedTravelEncounterPolicy","RestoresPairBeforeCombatJoin")<One(body,"MountedPersistenceService","RestoreRetainedPair") &&
+                    One(gateBody,"MountedTravelEncounterPolicy","DecideBeforeCombatJoin")>0;
+            });
+        Check("PRODUCT TRAVEL every retained restoration arms the pair for paired initiative in the same call, after its participation import",
+            ()=>{
+                var body=Body(Method(persistence,"RestoreRetainedPair",6));
+                var arm=One(body,"MountedPairTurnParticipant","ArmRestoredPairOutsideCombat");
+                var participant=product.GetType("KingmakerMountedCombat.Integration.MountedPairTurnParticipant",true);
+                var armBody=Body(Method(participant,"ArmRestoredPairOutsideCombat",0));
+                var armed=Body(Method(participant,"ArmPairedEncounter",2));
+                return One(body,"GameMountedRelationshipService","CompleteSavedParticipationImport")<arm &&
+                    One(armBody,"MountedPairTurnParticipant","ArmPairedEncounter")>=0 &&
+                    One(armed,"UnifiedMountedTurnPolicy","ShouldArmPairedEncounter")>=0 &&
+                    One(Body(Method(participant,"BeginNativeEncounter",2)),"UnifiedMountedTurnPolicy","ShouldOwnNativeEncounterStart")>=0;
+            });
+        Check("PRODUCT TRAVEL the departure records the evidence on the transfer and the arrival marks only from the carried decision",
+            ()=>{
+                var begin=Body(Method(persistence,"BeginAreaTransition",4));
+                var arrival=Body(Method(persistence,"RestoreAreaPair",0));
+                var marks=One(arrival,"MountedTravelEncounterPolicy","MarksFreshArrival");
+                var teleport=Body(Method(persistence,"CompleteLocalTeleportPlacement",0));
+                var adopt=Body(Method(persistence,"AdoptLoadedRetainedIntent",0));
+                var rodeWriters=0;
+                foreach(var ins in adopt) if(ins.Op==OpCodes.Stfld && ins.Field!=null && ins.Field.Name=="RodeMounted") rodeWriters++;
+                var prefix=Body(Method(patchMethods,"AreaTransitionPrefix",3));
+                var sceneCapture=Body(Method(patchMethods,"CaptureScenePlacement",3));
+                var placementViews=Find(arrival,"KingmakerMountedPairRuntime","BothViewsActive");
+                if(placementViews.Count!=1 || placementViews[0]>marks) throw new InvalidOperationException("the placement does not read the actual views before marking");
+                // Review R3 F3: positions are captured before the operation and only the rows it moved are spent after it.
+                var sceneAttribute=Body(Method(patchMethods,"AttributeScenePlacement",1));
+                var complete=Body(Method(persistence,"CompleteFreshTravelPlacement",0));
+                if(One(sceneCapture,"MountedPersistenceService","CaptureFreshTravelPlacement")>Find(sceneCapture,"MountedScenePlacementAttribution","Take")[0] ||
+                    One(sceneAttribute,"MountedPersistenceService","CompleteFreshTravelPlacement")>One(sceneAttribute,"MountedScenePlacementAttribution","Attribute") ||
+                    One(complete,"MountedPersistenceService","SpendFreshTravelRow")<0)
+                    throw new InvalidOperationException("a scene placement does not spend exactly the rows it moved");
+                if(Find(arrival,"MountedTravelEncounterPolicy","HoldsWalkerAtEncounterEntry").Count!=1)
+                    throw new InvalidOperationException("the encounter entry does not hold walkers at placement");
+                // Review R6 F1: a row a scripted placement moved is excluded both from the placement's wake override and from
+                // marking, both before the marking decision.
+                var placed=new List<int>();
+                for(var i=0;i<arrival.Count;i++) if(arrival[i].Op==OpCodes.Ldfld && arrival[i].Field!=null && arrival[i].Field.Name=="ScenePlacedInFlight") placed.Add(i);
+                if(placed.Count!=2 || placed[0]>placementViews[0] || placed[1]>marks)
+                    throw new InvalidOperationException("ScenePlacedInFlight is read "+placed.Count+" times in the placement, expected for the wake override and the mark");
+                // Review R4 F7: the entrance is chosen by the tested domain selection, and Harmony binds the prefix's enterPoint to
+                // native parameter 1 of Game.LoadArea (06000CD5) by name.
+                var entrance=Body(Method(persistence,"IsEncounterEntrance",4));
+                if(One(entrance,"MountedTravelEncounterPolicy","SelectEncounterEntrance")<0) throw new InvalidOperationException("the entrance selection is not the domain policy");
+                var nativeLoad=native.ManifestModule.ResolveMethod(0x06000CD5);
+                var prefixParameters=Method(patchMethods,"AreaTransitionPrefix",3).GetParameters();
+                if(nativeLoad.GetParameters()[1].Name!="enterPoint" || prefixParameters[1].Name!="enterPoint" ||
+                    prefixParameters[1].ParameterType!=nativeLoad.GetParameters()[1].ParameterType)
+                    throw new InvalidOperationException("the prefix's enterPoint does not bind to native parameter 1");
+                var bound=One(prefix,"MountedPersistenceService","BeginAreaTransition");
+                if(!(prefix[bound-1].Op==OpCodes.Ldarg_1 || prefix[bound-1].Op==OpCodes.Ldarg_S && Convert.ToInt32(prefix[bound-1].Operand is ParameterInfo ? ((ParameterInfo)prefix[bound-1].Operand).Position : -1)==1))
+                    throw new InvalidOperationException("the full-load prefix does not hand its enter point to the transfer");
+                return One(begin,"MountedTravelEncounterPolicy","DepartsFreshWorldMapTravel")>One(begin,"MountedPersistenceService","IsEncounterEntrance") &&
+                    One(teleport,"MountedPersistenceService","SpendFreshTravelAt")<One(teleport,"MountedPersistenceService","RestoreAreaPair") &&
+                    rodeWriters==1 &&
+                    One(arrival,"MountedRetainedIntentPolicy","DeferHeldCarriedArrival")<marks &&
+                    marks<One(arrival,"MountedPersistenceService","MarkFreshTravelArrival") &&
+                    marks<One(arrival,"MountedRetainedIntentPolicy","DecideDepartingArrival");
+            });
+        Check("PRODUCT TRAVEL the evidence is written only where it is marked and spent, never saved, adopted or copied into a newer transfer",
+            ()=>{
+                var types=new List<Type>{persistence};
+                types.AddRange(persistence.GetNestedTypes(BindingFlags.Public|BindingFlags.NonPublic));
+                var writers=new List<string>(); var readers=new List<string>();
+                foreach(var type in types)
+                    foreach(var member in type.GetMembers(All))
+                    {
+                        var method=member as MethodBase;
+                        if(method==null || method.GetMethodBody()==null) continue;
+                        foreach(var ins in Body(method))
+                        {
+                            var evidence=ins.Field!=null && ins.Field.DeclaringType==pairType && ins.Field.Name.StartsWith("FreshTravel",StringComparison.Ordinal);
+                            if(evidence && ins.Op==OpCodes.Stfld && !writers.Contains(method.Name)) writers.Add(method.Name);
+                            if((evidence && ins.Op==OpCodes.Ldfld || Is(ins,"AreaPair","get_HasFreshTravel")) && !readers.Contains(method.Name)) readers.Add(method.Name);
+                        }
+                    }
+                writers.Sort(StringComparer.Ordinal);
+                var names=string.Join(",",writers.ToArray());
+                if(names!=".ctor,MarkFreshTravelArrival,SpendFreshTravelRow") throw new InvalidOperationException("written by "+names);
+                foreach(var forbidden in new[]{"CarriedCopy","ToRecords","ToAdoptedPairs","CaptureRetainedIntentRecord","AdoptLoadedRetainedIntent","SuspendPairs"})
+                    foreach(var reader in readers)
+                        if(reader.IndexOf(forbidden,StringComparison.Ordinal)>=0) throw new InvalidOperationException(reader+" reads the evidence");
+                var row=custodyRow(null);
+                pairType.GetField("FreshTravelTransfer",All).SetValue(row,7L);
+                pairType.GetField("FreshTravelAreaId",All).SetValue(row,SavedArea);
+                var copied=Method(pairType,"CarriedCopy",0).Invoke(row,null);
+                if((long)pairType.GetField("FreshTravelTransfer",All).GetValue(copied)!=-1L || pairType.GetField("FreshTravelAreaId",All).GetValue(copied)!=null)
+                    throw new InvalidOperationException("a carried copy kept the evidence");
+                var fresh=Activator.CreateInstance(pairType,true);
+                return (long)pairType.GetField("FreshTravelTransfer",All).GetValue(fresh)==-1L;
             });
         Console.WriteLine("POST-LOAD VIEW READINESS CONTRACT PASS="+passes+" FAIL="+failures+"; installed-assembly and compiled-product contracts, not native gameplay evidence");
         return failures==0?0:1;

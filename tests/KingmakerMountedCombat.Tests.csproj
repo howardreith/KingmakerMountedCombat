@@ -134,6 +134,7 @@
     <Compile Include="MountedRiderGroundingPolicyTests.cs" />
     <Compile Include="MountedStabilizationPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedRetainedIntentPolicy.cs"><Link>Shared\Domain\MountedRetainedIntentPolicy.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedTravelEncounterPolicy.cs"><Link>Shared\Domain\MountedTravelEncounterPolicy.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedSceneContinuityPolicy.cs"><Link>Shared\Domain\MountedSceneContinuityPolicy.cs</Link></Compile>
     <Compile Include="CutsceneContinuityTests.cs" />
     <Compile Include="BaldHilltopMountAdmissionTests.cs" />
@@ -153,6 +154,7 @@
     <Compile Include="RatnookDoorRepairTests.cs" />
     <Compile Include="PostLoadViewReadinessTests.cs" />
     <Compile Include="DeferredArrivalSaveLoadTests.cs" />
+    <Compile Include="TravelEncounterArrivalTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedWorldBoundaryAdmissionPolicy.cs"><Link>Shared\Domain\MountedWorldBoundaryAdmissionPolicy.cs</Link></Compile>
     <Compile Include="SaveLoadEntranceRepairTests.cs" />
     <Compile Include="SaveRequestObservationTests.cs" />

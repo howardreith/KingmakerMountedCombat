@@ -439,6 +439,11 @@ namespace KingmakerMountedCombat.Integration
             // updates the retained intent of this world even though nothing is physically mounted any more.
             if (MountedRetainedIntentPolicy.SuspendsForEvent(gameMode.ToString()))
                 persistence.PromoteRetainedIntent(MountedRetainedIntentKind.Camp);
+            // Travel-encounter repair (review R2 F5): a scene or Rest that starts after an encounter arrival spends its
+            // travel evidence at the mode start itself, however briefly it runs.
+            if (boundary == NativeLifecycleBoundary.GameModeStarted &&
+                MountedTravelEncounterPolicy.SpentByNativeScene(MountedSceneContinuityPolicy.IsSceneMode(gameMode.ToString()), gameMode == GameModeType.Rest))
+                persistence.SpendFreshTravelAtScenePlacement("IGameModeHandler.OnGameModeStart(" + gameMode + ")");
             // Cutscene continuity repair: Dialog and Cutscene only take the camera and input, so the attachment is kept
             // (MountedGameModeDisposition.PreserveScriptedScene). Staging of a pair member is handed off at its own
             // native operation (UnitCommands.Run, IInGameHandler), never at the mode boundary.

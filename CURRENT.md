@@ -1,3 +1,85 @@
+# Travel encounters: riders who were riding start the fight mounted (2026-12-12, owner mission)
+
+Start here. Owner task: a mounted party caught on the world map by a random encounter (a failed avoidance included) loses
+its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
+[the handoff](docs/TRAVEL-ENCOUNTER-MOUNTED.md): stages, installed order, repair, cases, open branches, playtest.
+
+- **Owner review (2026-12-12, relayed from Pro).** The save-format behaviour for the cutscene-suspended pair is accepted; no
+  save-format change. Approved for a diagnostic playtest package after: (1) a bounded departure diagnostic ("Mounted travel
+  departure", at most 64 per session: qualified or the first refusing condition, selected and received entrance identities,
+  reference equality, travel custody, camp status), added with `MountedTravelEncounterPolicy.FreshWorldMapTravelRefusal`
+  (component-tested against the decision for every input); (2) to (4) the playtest now requires a failed avoidance with
+  immediate combat and autosaves on, a voluntarily accepted encounter as a control, a reload of a world-map save, and a
+  reload of the encounter's own arrival autosave, whose limitation is recorded as unresolved. No further general review
+  loop unless these changes introduce a substantive defect. The owner then ordered: do that, "then go ahead and merge and
+  cut a new release".
+- **`4c5b4f35`** (departure diagnostic, playtest steps), pushed. Gates (lab wrapper `Gate-TravelEncounter.ps1`, budget
+  `travel-encounter-mounted-20261211`): `-Tier Fast -Focused` (the five travel suites) `TIER FAST PASS=8 FAIL=0` (0.68 min;
+  components 1630/0, post-load contracts 38/0), then `-Tier Candidate -AssemblyTarget Kingmaker -Focused` (same suites)
+  `TIER CANDIDATE PASS=11 FAIL=0` (6.74 min; adds Test-Harness, paired activation, runtime manifest, Kingmaker assembly
+  contracts). Logs `fast-4c5b4f35.log` `09e415a1...`, `candidate-4c5b4f35.log` `ccf3b4e3...`. Diagnostic playtest package
+  (`Package.ps1 -ArtifactQualifier travel-encounter`, Windows PowerShell 5.1, local alias branch
+  `codex/mounted-combat-travel-encounter-native` at `4c5b4f35`, 1.38 min, log `package-4c5b4f35.log` `b6f83b55...`):
+  `artifacts/KingmakerMountedCombat-0.2.20-travel-encounter-diagnostic.zip`
+  `9489166c6ec56c4afd79ffda1bdefd7664cb6dce54887263f0c088f6fab5a59d`, DLL
+  `d6f55fb3082176d8ad8aeb708c5c312b9ab6a4784a85d1006e3585eda1b0a293` (the DLL both gates built), MVID
+  `60c1d694-1ec6-48cc-af4e-056567475f4b`; validator 12/0; Python's namelist is exactly the two members. Not installed and
+  not run in the game; no further Codex round (the change adds one read-only log line and its tested refusal text).
+- **Cause (installed assembly, by IL; not observed in a game).** `OnAreaLoaded` of the encounter only seeds the enemies'
+  memory and enrols nobody; the party arrives with sleeping views, so its pairs are deferred (S02). The first Default
+  `GameMode.Tick` after the loader is idle wakes the party (`SleepingUnitsController` 060090B1) and then enrols it
+  (`UnitCombatJoinController` 06009360, whose `TickUnit` 06009361 is the only caller of `UnitEntityData.JoinCombat`
+  06008355). The retained restore's five-frame, 0.3 s settle loses that race and combat cancels world-map custody
+  ("Automatic remount cancelled because combat began"). A pair restored later was also armed for paired initiative only by
+  the next update.
+- **Repair.** Per-transfer departure evidence (world map, carrying world-map custody, not camp or Rest) and a per-pair mark
+  for pairs held back only by sleeping views (never saved or copied); a thin void prefix on `UnitCombatJoinController.Tick`
+  evaluates the marked rows once through the shared restore core (every ordinary check but the settle wait; only a per-pair
+  Restore acted on; marks spent whatever happens); `RestoreRetainedPair` arms the restored pair at once with the existing
+  out-of-combat arming. Arming and encounter-ownership guards became domain predicates with the same conditions.
+- **Commit `8d83210a`**, pushed. `Test-Tiers.ps1 -Tier Fast -Focused Test-PostLoadViewReadinessContracts.ps1,
+  Test-ScenePlacementAttributionContracts.ps1, Test-ContinuousDriveContracts.ps1, Test-PersistenceContracts.ps1,
+  Test-PairedActivationContracts.ps1` (budget `travel-encounter-mounted-20261211`, lab wrapper
+  `analysis-cache/travel-encounter-mounted-20261211/Gate-TravelEncounter.ps1`): `TIER FAST PASS=8 FAIL=0` (0.63 min;
+  components 1624/0 with the 10 new travel-encounter cases, source 154/0, post-load contracts 38/0, scene placement 24/0,
+  continuous drive 59/0, persistence 228/0, paired activation all groups). Log `fast-8d83210a.log` `43c64000...`. DLL
+  `69aced20689e2724cb3659a2acb3319930371e66a150988ace0a0f9274adce46`, MVID `c700dc61-247a-42fa-9bd2-0eb3d877abf6` (not
+  packaged). The post-load contracts against the 0.2.20 DLL (`0aa7c27b...`): every native check passes, the seven new
+  product checks fail, and so does the existing settle-order check, which now pins the core's one parameter
+  (`postload-contracts-base-0220.log`).
+- **Codex round 1** on `bd050771`: CHANGES REQUIRED (F1 to F12, all accepted). Corrections `6e8e768a` (encounter evidence,
+  wait for the arrival's own save, scene/Rest/teleport spending, per-pair combat and view checks, row provenance, fault
+  isolation, stricter contracts): `TIER FAST PASS=8 FAIL=0` (0.59 min; components 1627/0 with 13 travel cases, post-load
+  contracts 38/0, the 0.2.20 DLL fails 8). Log `fast-6e8e768a.log` `7272e375...`; DLL
+  `e3dc9260ced8b5652a4ed4940c5a2295632bb5832e7a56e1cbcc1d49a02796eb`, MVID `ef49a036-a20a-4161-8db3-68015395acd3`.
+- **Codex round 2** on `7ae80b5b`: CHANGES REQUIRED (F1 to F8, notes F9 to F11). Corrections `7cba999d` (exact encounter
+  entrance, per-row combat spend, terminal residue with slots, mode-start and scripted-placement spending, actual views at
+  placement, stricter contracts with a mutation control): `TIER FAST PASS=8 FAIL=0` (0.6 min; components 1628/0 with 14
+  travel cases, post-load contracts 38/0). Log `fast-7cba999d.log` `8949856b...`; DLL
+  `bbe15e1c7a5b4fa68722a059fd19cba5f668603d58b040884c7fc5448c2cf5ca`, MVID `9a963c91-dfbf-4c35-a0fc-e6365e3adb4e`. Open:
+  F3 (a save keeps one custody kind; needs an owner decision on the record format), F11 (stale T07 harness, 63 to 71).
+- **Codex round 3** on `d546179c`: CHANGES REQUIRED. Corrections `5cb4cf3c` (walkers held at the encounter's entry,
+  placement spends only moved rows, in-flight withdrawal, superseding entrance, latch order, per-row isolation):
+  `TIER FAST PASS=8 FAIL=0` (0.63 min; components 1629/0 with 15 travel cases, post-load contracts 38/0). Log
+  `fast-5cb4cf3c.log` `4e6501b8...`; DLL `36aa4370d232a7569027ba7a025aac267b23a8064fc16711f90149e0572de1ba`, MVID
+  `3e90a0bf-79c3-4f7f-8d23-a44ed1bf3dd3`. Recorded, not changed: R3 F1 (save format, owner decision), F8, F9, F10.
+- **Codex round 4** on `b5d27417`: CHANGES REQUIRED. Corrections `8a21cecb` (per-row in-flight withdrawal, facing, latch
+  finally, tested entrance selection with a Harmony binding pin, snapshot stack, per-row snapshot isolation):
+  `TIER FAST PASS=8 FAIL=0` (0.63 min; components 1629/0, post-load contracts 38/0). Log `fast-8a21cecb.log`
+  `9cb8719b...`; DLL `4e05fdd0573c0fe41b6a5c4da025751e09b2b5bb2cfd923babaa3a82e1060cb4`, MVID
+  `d6392af2-145f-4fd7-bcba-9bba37f20bc8`. Declined with reasons in the handoff: R4 F1, F3, F4.
+- **Codex round 5** on `efc957e7`: CHANGES REQUIRED (one blocking). Corrections `4e872c02`: `TIER FAST PASS=8 FAIL=0`
+  (0.58 min; components 1630/0 with 16 travel cases, post-load contracts 38/0). Log `fast-4e872c02.log` `ec7a24b7...`;
+  DLL `d949c70c903ab1360209bbc34b18d9f47d27ac0183750449c1a79bb1c53a29af`, MVID `6a97e003-ac54-4bd1-afab-8da9c752c714`.
+- **Codex round 6** on `3323d0a2`: **VERDICT: ACCEPT** (two notes: a compiled check for the moved-rider guard, added in
+  `0d56b208` with a mutation control; the travel case count, corrected to 16 above). Final checkpoint `0d56b208`:
+  `TIER FAST PASS=8 FAIL=0` (0.57 min; components 1630/0, post-load contracts 38/0). Log `fast-0d56b208.log`
+  `0f20d12c...`; DLL `d949c70c...` (byte-identical to `4e872c02`), MVID `6a97e003-ac54-4bd1-afab-8da9c752c714`. Budget
+  4.23 of 90 min. Open for the owner: the save-format decision (Codex round 2 F3 / round 3 F1) and the in-game first round.
+- **Not run in the game** (no combat fixture on this machine; the installed game holds the owner's playthrough). No native
+  ordering of a caught party has been observed; the open branches are in the handoff. Nothing packaged, installed, merged,
+  released or version-bumped. Save format unchanged (schema 4).
+
 # RELEASE 0.2.20 (2026-12-11, OWNER AUTHORIZATION)
 
 Start here. The owner approved PR #86 (below) and ordered: "This is approved. Please merge and cut a new release." PR #86
