@@ -303,9 +303,10 @@ real types; their names and table values are the probe's own (what the real blue
 - Reviewed source **H = `0db3c37804d20a846f3e3c337827d049782cbfdc`** (accepted by Codex round 18; its product commit is
   `6ca32d05`, the last gate `TIER FAST PASS=6 FAIL=0`, chassis 120/0, components 1637/0, selection rollback 68/0,
   presentation contracts all pass; DLL not packaged).
-- Archive commit **A**: the commit that adds this section (the head of `codex/kmc-cav-01-chassis`, draft PR #91). It changes
-  only this handoff and CURRENT.md.
+- Archive commit **A**: the head of `codex/kmc-cav-01-chassis` (draft PR #91) after this section: `2c234ca3` added it and the
+  commit correcting its review total is A. Both change only this handoff and CURRENT.md.
 - The bond child starts at H, and its draft PR targets this branch. This branch stays frozen while the bond draft exists.
-- Review totals: 18 Codex rounds, 2 h 54 min of review time, findings fixed or declined as recorded above. Workflow budget
+- Review totals: 18 Codex rounds, 4 h 4 min of review time (the per-round minutes above), findings fixed or declined as
+  recorded above. Workflow budget
   `cavalier-sprint01-20261212`: offline gates only; no native run.
 - Still pending (native or human): everything under "Not verified".
