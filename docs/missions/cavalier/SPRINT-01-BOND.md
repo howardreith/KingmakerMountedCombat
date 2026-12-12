@@ -84,3 +84,23 @@ mixed-class route; removal preparation with a Cavalier present.
   chassis round 18 note: donors with a feat prerequisite or an empty `AddFacts` are offered), chassis 120/0, persistence
   contracts 228/0, post-load view readiness 38/0, selection rollback 68/0, tier selection 30/0 (the impact map gained the bond
   gate). Log `analysis-cache/cavalier-sprint01-20261212/bond-fast-79511d18.log`. Draft PR #92.
+- **Codex round 1** on `b1f5c9d3` (13.0 min; lab `bond-codex-r01/`): CHANGES REQUIRED, 3 blocking, 8 should-fix. Corrections in
+  `394a2265`:
+  - B1 the bond's copied stock pet benefits use a new `CavalierPetBenefit`, which takes a benefit off the pet only when no
+    other fact of the owner (a Ranger's or Druid's selection, the Divine Mount) grants the same one; the Horse service syncs it.
+  - B2 continuing requires a companion whose source advances it by the native companion rank the bond adds (an Eidolon-like
+    companion on another rank cannot be continued, and no Horse is added beside it).
+  - B3 when the Divine Mount holds no lease of Call of the Wild's mixed-class list, the Cavalier leases that list itself (the
+    KMC Horse and Riding Dog plus the Cavalier's two), and withdraws it exactly at teardown.
+  - S4 companion sources that disagree (with each other or with the linked pet) admit neither Paw nor a continue choice.
+  - S6 a missing KMC Riding Dog no longer stops registration (saved Cavaliers load): Paw then offers no new dog and the class
+    is not offered (the offer gate's bond problems).
+  - S7 the bond choices must honor prerequisites (adoption and the offer check it).
+  - S8 the live removal scan also names a native fact whose recorded source is a Cavalier blueprint.
+  - S9 a supported Mammoth seats Medium riders only: `CanRide` and the continue text say so.
+  - Declined: S5 (a replaced blueprint library): the Horse service registers once per process and does not follow a library
+    replacement either; the Cavalier's bond inputs come from it. S10 and S11 (order-dependent or repeated native grants, the
+    preview's withdrawal of the child choice, reload through the production persistence): native behaviors, listed under
+    "Not verified" and in the owner playtest; the offline gate checks the graph and arithmetic they rest on.
+  Gate on `394a2265`: `TIER FAST PASS=8 FAIL=0` (0.51 min; bond 50/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0, selection rollback 68/0). Log `bond-fast-394a2265.log`.
