@@ -165,3 +165,22 @@ real types; their names and table values are the probe's own (what the real blue
     documentation case (the rule reads only the race fact).
   Gate on `f975aa19`: `TIER FAST PASS=6 FAIL=0` (0.51 min; chassis 85/0, components 1637/0, selection rollback 68/0).
   Log `fast-f975aa19.log`.
+- **Codex round 3** on `d49b8dd1` (11.9 min): CHANGES REQUIRED, 3 blocking, 9 should-fix, 1 note. Corrections in `4c555791`:
+  - B1 a publication write that fails after assigning is taken back at once; a failed publication never leaves the class.
+  - B2 every service stop (disable, session stop, update-failure cleanup) withdraws the publication: it is in `StopRepair`,
+    which all three run, as well as in the disable step.
+  - B3 publication and adoption check the library again (`LibraryDrift`): an active identity no longer held only by the
+    Cavalier blueprint, or a reserved one now held by another, refuses.
+  - S4 the production publication captures the progression root it published into.
+  - S5 adoption requires the same root animal class; S6 adoption validates the BAB and save tables at every level and the
+    order menu's prerequisites (no `IgnorePrerequisites`).
+  - S10 teardown completes (state Disposed) even when its report throws.
+  - S11 the "registered and unpublished" check now uses a list made before registration.
+  - S12 the documented native GUIDs are pinned literally in the gate.
+  - Declined, with reasons: S7 (complete weapon families) and S8 (only combat feats in the fighter's selection) and S9 (a
+    melee item in the fighter's kit). The donors are the game's own Fighter blueprints, identified by GUID and checked by
+    what they are; their exact contents are the game's and cannot be known offline. Requiring more would risk refusing the
+    real donors. The registration log records every grant and the kit, so the first game run settles them. Note 13 (removal
+    errs toward refusal when another mod owns a Cavalier identity) is the deliberate trade-off of round 2 B1.
+  Gate on `4c555791`: `TIER FAST PASS=6 FAIL=0` (0.79 min; chassis 90/0, components 1637/0, selection rollback 68/0).
+  Log `fast-4c555791.log`.
