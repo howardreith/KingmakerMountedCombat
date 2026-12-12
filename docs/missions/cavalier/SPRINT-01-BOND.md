@@ -141,3 +141,22 @@ mixed-class route; removal preparation with a Cavalier present.
   - S9 the live synchronization lookup is exercised: an owner's Cavalier Horse is found once the bond is attached.
   Gate on `482d8358`: `TIER FAST PASS=8 FAIL=0` (0.81 min; bond 59/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-482d8358.log`.
+- **Codex round 4** on `bca4ea5f` (16.9 min): CHANGES REQUIRED, 2 blocking, 7 should-fix. Corrections in `e5c3c218`:
+  - B1 a pet link the bond cannot read (a `PetUniqueId` with no readable companion source, even while the pet is not
+    resolved) admits nothing.
+  - B2 when the Divine Bond's rollback restores Call of the Wild's mixed-class list, the Cavalier companions are listed again
+    under the Cavalier's own lease, so an existing Cavalier's companion can still be advanced by a later class.
+  - S3 the bond's Horse and Riding Dog choices keep the KMC companions' `ReapplyOnLevelUp` (the native level-up refresh
+    `Feature.Reapply` then `AddPet.TryUpdatePet`, observed on the KMC Horse).
+  - S5 a benefit another owner source (the Divine Mount) also grants is shared: the bond records the pet, so whichever source
+    leaves last takes it away; a benefit the pet had of its own is still never claimed.
+  - S7 a list reconciled again clears the earlier failure.
+  - S8 the continue text says the Mammoth carries a Medium rider once it has grown larger than its rider.
+  - S9 the per-update synchronization lookup is a plain loop with no allocation.
+  - S6 (test half): the gate now exercises the production fallback that reads the rank and stock selection from the library.
+  - Declined: S4 (a pet detached alive keeps a benefit the bond granted): the native `AddFeatureToCompanion` behaves the same,
+    the bond follows the owner's current pet. S6 (runtime half: retrying a late-arriving pet's benefit while the Horse
+    service is faulted): with that service faulted the class is not offered; a saved character's benefit is applied again
+    when the pet is present at load (`OnTurnOn`).
+  Gate on `e5c3c218`: `TIER FAST PASS=8 FAIL=0` (0.86 min; bond 63/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-e5c3c218.log`.
