@@ -249,3 +249,9 @@ real types; their names and table values are the probe's own (what the real blue
   identity and registered again; validation reruns the six donor checks and the combat-pick check, so a shared donor edited
   after registration is caught on adoption and publication; the source pin counts every assignment to a class list. Gate on
   `49e1f3ee`: `TIER FAST PASS=6 FAIL=0` (0.42 min; chassis 111/0). Log `fast-49e1f3ee.log`.
+- **Codex round 11** on `353ec07e` (15.5 min): CHANGES REQUIRED, 1 should-fix, 3 notes. Corrections in `c9a45b8c`: the identity
+  checks index the canonical list once per registration (one scan instead of one per identity, which mattered for the
+  30-second retry); a failure report is recorded only after the logger succeeds; the source pin also counts writes to a
+  class-list slot. Declined: note 2 (4 + Int skill ranks). The class sets the native `SkillPoints = 4`; the Intelligence
+  modifier is the engine's own level-up arithmetic, a native observation listed under "Not verified". Gate on `c9a45b8c`:
+  `TIER FAST PASS=6 FAIL=0` (0.46 min; chassis 111/0). Log `fast-c9a45b8c.log`.
