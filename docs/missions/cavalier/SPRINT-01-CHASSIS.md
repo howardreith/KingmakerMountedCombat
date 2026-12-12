@@ -260,3 +260,8 @@ real types; their names and table values are the probe's own (what the real blue
   refused, since the Cavalier would receive it too; validation and drift count the canonical list in one pass; a reserved
   identity held only in the canonical list (not the dictionary) has its own refusal case. Gate on `a266cc6c`:
   `TIER FAST PASS=6 FAIL=0` (0.45 min; chassis 113/0). Log `fast-a266cc6c.log`.
+- **Codex round 13** on `6b8a007b` (15.4 min): CHANGES REQUIRED, 2 should-fix, 2 notes. Corrections in `7544d27f`: only donor
+  components that actually grant something are refused (an `AddFacts` with no facts registers; round 12's rule was too
+  broad); armor and shield donors must grant no weapons; any fault while checking drift is reported as drift (and so
+  withdraws a held publication). The nested tower-shield case now uses a registered feature that really grants tower
+  shields. Gate on `7544d27f`: `TIER FAST PASS=6 FAIL=0` (0.49 min; chassis 115/0). Log `fast-7544d27f.log`.
