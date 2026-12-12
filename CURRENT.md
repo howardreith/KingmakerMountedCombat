@@ -13,6 +13,18 @@ its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
   reload of the encounter's own arrival autosave, whose limitation is recorded as unresolved. No further general review
   loop unless these changes introduce a substantive defect. The owner then ordered: do that, "then go ahead and merge and
   cut a new release".
+- **`4c5b4f35`** (departure diagnostic, playtest steps), pushed. Gates (lab wrapper `Gate-TravelEncounter.ps1`, budget
+  `travel-encounter-mounted-20261211`): `-Tier Fast -Focused` (the five travel suites) `TIER FAST PASS=8 FAIL=0` (0.68 min;
+  components 1630/0, post-load contracts 38/0), then `-Tier Candidate -AssemblyTarget Kingmaker -Focused` (same suites)
+  `TIER CANDIDATE PASS=11 FAIL=0` (6.74 min; adds Test-Harness, paired activation, runtime manifest, Kingmaker assembly
+  contracts). Logs `fast-4c5b4f35.log` `09e415a1...`, `candidate-4c5b4f35.log` `ccf3b4e3...`. Diagnostic playtest package
+  (`Package.ps1 -ArtifactQualifier travel-encounter`, Windows PowerShell 5.1, local alias branch
+  `codex/mounted-combat-travel-encounter-native` at `4c5b4f35`, 1.38 min, log `package-4c5b4f35.log` `b6f83b55...`):
+  `artifacts/KingmakerMountedCombat-0.2.20-travel-encounter-diagnostic.zip`
+  `9489166c6ec56c4afd79ffda1bdefd7664cb6dce54887263f0c088f6fab5a59d`, DLL
+  `d6f55fb3082176d8ad8aeb708c5c312b9ab6a4784a85d1006e3585eda1b0a293` (the DLL both gates built), MVID
+  `60c1d694-1ec6-48cc-af4e-056567475f4b`; validator 12/0; Python's namelist is exactly the two members. Not installed and
+  not run in the game; no further Codex round (the change adds one read-only log line and its tested refusal text).
 - **Cause (installed assembly, by IL; not observed in a game).** `OnAreaLoaded` of the encounter only seeds the enemies'
   memory and enrols nobody; the party arrives with sleeping views, so its pairs are deferred (S02). The first Default
   `GameMode.Tick` after the loader is idle wakes the party (`SleepingUnitsController` 060090B1) and then enrols it
