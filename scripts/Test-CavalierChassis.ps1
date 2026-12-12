@@ -489,7 +489,7 @@ public static class CavalierChassisProbe
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
-        foreach (string[] corrupt in new[] { new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+        foreach (string[] corrupt in new[] { new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
             new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
             new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
@@ -497,6 +497,8 @@ public static class CavalierChassisProbe
             Natives x = NativeLibrary();
             if (corrupt[0] == "race") x.Halfling.RaceId = Race.Gnome;
             if (corrupt[0] == "identity") x.Simple.AssetGuid = "00000000000000000000000000000bad";
+            if (corrupt[0] == "extraFact") { AddFacts towerFact = New<AddFacts>("$TowerShieldGrant"); towerFact.Facts = new BlueprintUnitFact[] { New<BlueprintFeature>("TowerShieldProficiency") };
+                x.Shields.ComponentsArray = x.Shields.ComponentsArray.Concat(new BlueprintComponent[] { towerFact }).ToArray(); }
             if (corrupt[0] == "kitItem") { x.ById.Remove(x.Longsword.AssetGuid); x.All.Remove(x.Longsword); }
             if (corrupt[0] == "pickUnresolved") { BlueprintFeature option = x.CombatPick.AllFeatures[0]; x.ById.Remove(option.AssetGuid); x.All.Remove(option); }
             rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
@@ -573,6 +575,10 @@ public static class CavalierChassisProbe
         zl.Add(Ids(false).First(), New<BlueprintFeature>("LateForeignFeature"));
         BlueprintCharacterClass[] lr = { zl.Fighter }; string lateMessage = Publish(lateService, () => lr, v => lr = v);
         Check(lateMessage != null && lateMessage.Contains("reserved") && lr.Length == 1, "C01A-3 a reserved identity claimed after registration refuses publication: " + lateMessage);
+        object listOnlyService = NewService(false); Natives zo = NativeLibrary(); InvokeOn(listOnlyService, "TryRegister", zo.ById, zo.All, Host(), zo.Animal);
+        BlueprintFeature listOnly = New<BlueprintFeature>("ListOnlyFeature"); listOnly.AssetGuid = Ids(false)[2]; zo.All.Add(listOnly);
+        BlueprintCharacterClass[] lo = { zo.Fighter }; string listOnlyMessage = Publish(listOnlyService, () => lo, v => lo = v);
+        Check(listOnlyMessage != null && listOnlyMessage.Contains(Ids(false)[2]) && lo.Length == 1, "C01A-3 a reserved identity held only in the canonical list (not the dictionary) refuses publication: " + listOnlyMessage);
         object sentinelService = NewService(false);
         IList owned = (IList)Get(sentinelService, "ownedObjects"); object sentinel = NewNative(typeof(BlueprintFeature), "EarlierCommittedObject"); owned.Add(sentinel);
         Natives zbad = NativeLibrary(); zbad.All.Remove(zbad.ById[(string)Get(blueprints, "ShieldsGuid")]); zbad.ById.Remove((string)Get(blueprints, "ShieldsGuid"));

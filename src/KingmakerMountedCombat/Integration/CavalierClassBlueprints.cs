@@ -246,9 +246,9 @@ namespace KingmakerMountedCombat.Integration
         internal static string LibraryDrift(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
         {
             if (graph == null || byId == null || all == null) return "the Cavalier library binding is unavailable";
+            var counts = ListCounts(graph, all);
             foreach (var blueprint in graph.Registered)
-                if (!byId.TryGetValue(blueprint.AssetGuid, out var held) || !ReferenceEquals(held, blueprint) ||
-                    all.Count(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, blueprint.AssetGuid, StringComparison.Ordinal)) != 1)
+                if (!byId.TryGetValue(blueprint.AssetGuid, out var held) || !ReferenceEquals(held, blueprint) || counts[blueprint.AssetGuid].Value != 1)
                     return "the Cavalier identity " + blueprint.AssetGuid + " is no longer held only by the Cavalier blueprint";
             try { Validate(graph, byId, all); }
             catch (Exception exception) { return exception.Message; }
@@ -473,9 +473,9 @@ namespace KingmakerMountedCombat.Integration
             }
             if (byId != null)
             {
+                var counts = ListCounts(graph, all);
                 foreach (var blueprint in graph.Registered)
-                    Need(byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint) && all.Count(item => ReferenceEquals(item, blueprint)) == 1 &&
-                        all.Count(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, blueprint.AssetGuid, StringComparison.Ordinal)) == 1,
+                    Need(byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint) && counts[blueprint.AssetGuid].Key == 1 && counts[blueprint.AssetGuid].Value == 1,
                         "library holds " + blueprint.AssetGuid + " once, and nothing else carries that identity");
                 Need(CavalierBlueprintIds.Reserved.All(identity => !byId.TryGetValue(identity.Guid, out var held) || !graph.Registered.Any(item => ReferenceEquals(item, held))), "reserved identities stay unregistered");
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
@@ -496,6 +496,23 @@ namespace KingmakerMountedCombat.Integration
                         .SequenceEqual(CavalierBlueprintIds.Active.Select(item => item.Guid).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
             }
             if (problems.Count > 0) throw new InvalidOperationException("The Cavalier class graph failed self-validation: " + string.Join("; ", problems) + ".");
+        }
+
+        // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry
+        // that identity at all.
+        private static Dictionary<string, KeyValuePair<int, int>> ListCounts(CavalierClassGraph graph, IList<BlueprintScriptableObject> all)
+        {
+            var mine = graph.Registered.ToDictionary(blueprint => blueprint.AssetGuid, blueprint => blueprint, StringComparer.Ordinal);
+            var same = mine.Keys.ToDictionary(guid => guid, guid => 0, StringComparer.Ordinal);
+            var carrying = mine.Keys.ToDictionary(guid => guid, guid => 0, StringComparer.Ordinal);
+            foreach (var item in all)
+            {
+                var guid = ReferenceEquals(item, null) ? null : item.AssetGuid;
+                if (guid == null || !mine.TryGetValue(guid, out var expected)) continue;
+                carrying[guid]++;
+                if (ReferenceEquals(item, expected)) same[guid]++;
+            }
+            return mine.Keys.ToDictionary(guid => guid, guid => new KeyValuePair<int, int>(same[guid], carrying[guid]), StringComparer.Ordinal);
         }
 
         // One pass over the canonical list for every Cavalier identity (active and reserved), so the identity checks cost one
@@ -582,10 +599,14 @@ namespace KingmakerMountedCombat.Integration
             out ArmorProficiencyGroup[] granted, out Kingmaker.Enums.WeaponCategory[] weaponGrants)
         {
             var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
+            // A donor that also grants other facts (an AddFacts or AddFeature component, for example a tower shield proficiency)
+            // would hand those to the Cavalier too.
+            var grantsOther = feature.ComponentsArray.Any(component => component != null && !(component is AddProficiencies) &&
+                (component is AddFacts || component.GetType().Name.StartsWith("AddFeature", StringComparison.Ordinal) || component.GetType().Name.StartsWith("AddFact", StringComparison.Ordinal)));
             granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
             weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
             var armorGranted = granted; var weaponsGranted = weaponGrants;
-            return grants.Length > 0 && !granted.Contains(ArmorProficiencyGroup.TowerShield) && (armor == null
+            return grants.Length > 0 && !grantsOther && !granted.Contains(ArmorProficiencyGroup.TowerShield) && (armor == null
                 ? granted.Length == 0 && weapons != null && weapons.All(weaponsGranted.Contains) &&
                   (!ReferenceEquals(weapons, SimpleWeaponWitnesses) || !MartialWeaponWitnesses.Any(weaponsGranted.Contains))
                 : armor.All(armorGranted.Contains) && armorGranted.All(armor.Contains));
