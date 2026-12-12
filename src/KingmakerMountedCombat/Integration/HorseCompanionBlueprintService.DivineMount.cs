@@ -499,6 +499,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 foreach (var lease in divineBondLeases) lease.TryApply(false);
                 if (emptyCompanionList != null && emptyCompanionLease.MatchesAppended(emptyCompanionList.Features)) emptyCompanionList.Features = emptyCompanionLease.CreateOriginalValue();
+                // The Divine Bond's rollback restored the mixed-class list; the Cavalier companions are listed again under the
+                // Cavalier's own lease, so an existing Cavalier's companion can still be advanced by a later class.
+                KeepCavalierCompanionsListed();
             }
             if (refused.Count == 0) return;
             divineMountFailure = "A Divine Bond level-5 slot changed outside KMC; no overwrite was attempted: " + string.Join(",", refused);

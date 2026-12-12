@@ -26,14 +26,28 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!cavalierOwnsEmptyLease || ReferenceEquals(emptyCompanionList, null) || emptyCompanionLease == null) return;
             var current = emptyCompanionList.Features;
-            if (desired ? emptyCompanionLease.MatchesAppended(current) : emptyCompanionLease.MatchesOriginal(current)) return;
+            if (desired ? emptyCompanionLease.MatchesAppended(current) : emptyCompanionLease.MatchesOriginal(current)) { CavalierBondFailure = null; return; }
             if (desired ? emptyCompanionLease.MatchesOriginal(current) : emptyCompanionLease.MatchesAppended(current))
             {
                 emptyCompanionList.Features = desired ? emptyCompanionLease.CreateAppendedValue() : emptyCompanionLease.CreateOriginalValue();
+                CavalierBondFailure = null;
                 return;
             }
             CavalierBondFailure = "Call of the Wild's mixed-class companion list changed outside KMC; the Cavalier lease left it as found.";
             logger.Error(CavalierBondFailure);
+        }
+
+        private void KeepCavalierCompanionsListed()
+        {
+            if (!selectionDesired || cavalierCompanionFeatures.Length == 0 || ReferenceEquals(emptyCompanionList, null)) return;
+            var list = emptyCompanionList.Features;
+            if (list == null || list.Any(item => ReferenceEquals(item, null)) || cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0)) return;
+            emptyCompanionItems = new[] { horseFeature, ridingDogFeature }.Concat(cavalierCompanionFeatures)
+                .Where(item => !ReferenceEquals(item, null) && Array.IndexOf(list, item) < 0).Distinct().ToArray();
+            emptyCompanionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(list, emptyCompanionItems);
+            cavalierOwnsEmptyLease = true;
+            emptyCompanionList.Features = emptyCompanionLease.CreateAppendedValue();
+            CavalierBondFailure = null;
         }
 
         internal void ReleaseCavalierEmptyLease()
@@ -52,7 +66,8 @@ namespace KingmakerMountedCombat.Integration
         internal CavalierBondInputs CavalierBondInputs() => state != HorseCompanionBlueprintState.Registered || horseUnit == null ? null : new CavalierBondInputs
         {
             HorseUnit = horseUnit, HorseUpgrade = horseUpgrade, RidingDogUnit = ridingDogUnit, RidingDogUpgrade = ridingDogUpgrade,
-            LevelRank = levelRank, StockSelection = rangerSelection, HorseIcon = horseIcon, RidingDogIcon = ridingDogFeature?.Icon
+            LevelRank = levelRank, StockSelection = rangerSelection, HorseIcon = horseIcon, RidingDogIcon = ridingDogFeature?.Icon,
+            CompanionReapplyOnLevelUp = horseFeature != null && horseFeature.ReapplyOnLevelUp
         };
 
         // Called once the Cavalier graph is registered. The mixed-class list keeps one exact lease: it is rebuilt with the
@@ -97,10 +112,19 @@ namespace KingmakerMountedCombat.Integration
 
         private Kingmaker.Blueprints.Facts.Fact CavalierCompanionFact(UnitEntityData owner) => FindCompanionFact(owner?.Descriptor, cavalierCompanionFeatures);
 
+        // Runs every update for every party member: a plain loop over the owner's facts against the (at most two) Cavalier
+        // companion features, with no allocation.
         internal static Kingmaker.Blueprints.Facts.Fact FindCompanionFact(UnitDescriptor descriptor, BlueprintFeature[] features)
         {
-            if (descriptor?.Progression == null || features == null) return null;
-            return descriptor.Progression.Features.Enumerable.FirstOrDefault(fact => features.Any(feature => ReferenceEquals(fact.Blueprint, feature)));
+            if (descriptor?.Progression == null || features == null || features.Length == 0) return null;
+            var facts = descriptor.Progression.Features.RawFacts;
+            for (var index = 0; index < facts.Count; index++)
+            {
+                var blueprint = facts[index]?.Blueprint;
+                for (var candidate = 0; candidate < features.Length; candidate++)
+                    if (ReferenceEquals(blueprint, features[candidate])) return facts[index];
+            }
+            return null;
         }
 
         // While the services are on and a mixed-class list exists, it must still hold the Cavalier companions (a Divine Bond

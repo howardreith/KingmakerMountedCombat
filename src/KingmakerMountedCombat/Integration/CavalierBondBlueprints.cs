@@ -28,6 +28,9 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeatureSelection StockSelection;
         internal UnityEngine.Sprite HorseIcon;
         internal UnityEngine.Sprite RidingDogIcon;
+        // The KMC companion features' native level-up refresh (Feature.Reapply then AddPet.TryUpdatePet), kept on the bond's
+        // own pet-granting choices.
+        internal bool CompanionReapplyOnLevelUp;
     }
 
     // Cavalier charter 01B. Each order's own level 1 entry holds its bond choice, so the order is resolved before the companion
@@ -49,7 +52,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Bond.RidingDog.Name", "Mount: Riding Dog" },
             { "KMC.Cavalier.Bond.RidingDog.Description", "Your mount is a Medium riding dog. It can carry a Small rider such as a halfling." },
             { "KMC.Cavalier.Bond.Continue.Name", "Mount: Your Current Companion" },
-            { "KMC.Cavalier.Bond.Continue.Description", "Your existing animal companion becomes your mount, and your cavalier levels advance it. Mounted Combat can seat a rider only on its horse (Medium riders, or halfling and gnome Small riders), on its riding dog (halfling and gnome Small riders) or on a supported mammoth (Medium riders): any other companion still advances, but you cannot ride it." },
+            { "KMC.Cavalier.Bond.Continue.Description", "Your existing animal companion becomes your mount, and your cavalier levels advance it. Mounted Combat can seat a rider only on its horse (Medium riders, or halfling and gnome Small riders), on its riding dog (halfling and gnome Small riders) or on a supported mammoth (Medium riders, once it has grown larger than its rider): any other companion still advances, but you cannot ride it." },
             { "KMC.Cavalier.Bond.ContinueDog.Name", "Mount: Your Riding Dog" },
             { "KMC.Cavalier.Bond.ContinueDog.Description", "Your existing riding dog becomes your mount, and your cavalier levels advance it." },
             { "KMC.Cavalier.Bond.Progression.Name", "Mount Advancement" },
@@ -185,7 +188,8 @@ namespace KingmakerMountedCombat.Integration
                 var addPet = pair.feature.ComponentsArray.OfType<HorseCompanionAddPet>().SingleOrDefault();
                 var noPet = pair.feature.ComponentsArray.OfType<CavalierExistingPetPrerequisite>().SingleOrDefault();
                 Need(addPet != null && ReferenceEquals(addPet.Pet, pair.unit) && ReferenceEquals(addPet.LevelRank, bond.LevelRank) && ReferenceEquals(addPet.UpgradeFeature, pair.upgrade) &&
-                    addPet.UpgradeLevel == 4 && noPet != null && noPet.AllowNone && !noPet.AnyPet && noPet.Pets.Length == 0, pair.feature.AssetGuid + " grants its companion only to a character without one");
+                    addPet.UpgradeLevel == 4 && noPet != null && noPet.AllowNone && !noPet.AnyPet && noPet.Pets.Length == 0 && pair.feature.ReapplyOnLevelUp == bond.CompanionReapplyOnLevelUp,
+                    pair.feature.AssetGuid + " grants its companion only to a character without one, refreshed at level-up like the KMC companions");
             }
             foreach (var order in CavalierProgressionTable.Orders)
             {
@@ -230,6 +234,7 @@ namespace KingmakerMountedCombat.Integration
             addPet.UpgradeFeature = upgrade;
             addPet.UpgradeLevel = 4;
             feature.ComponentsArray = new BlueprintComponent[] { noPet, addPet };
+            feature.ReapplyOnLevelUp = bond.CompanionReapplyOnLevelUp;
             return feature;
         }
 
@@ -304,9 +309,10 @@ namespace KingmakerMountedCombat.Integration
             // More than one companion source is not an ordinary state (a second class takes the empty companion): ambiguous.
             ambiguous = sources.Length > 1;
             var linked = unit.Pet?.Blueprint;
-            // A linked pet with no companion source the bond can read (another provider's link), or one that differs from the
-            // source, is a companion the bond cannot classify: it admits nothing, not even "no companion".
-            if (!ambiguous && !ReferenceEquals(linked, null) && (sources.Length == 0 || !ReferenceEquals(linked, sources[0].Pet))) ambiguous = true;
+            // A linked pet with no companion source the bond can read (another provider's link, even one not resolved right now),
+            // or one that differs from the source, is a companion the bond cannot classify: it admits nothing.
+            if (!ambiguous && sources.Length == 0 && (!ReferenceEquals(linked, null) || !string.IsNullOrEmpty(unit.PetUniqueId))) ambiguous = true;
+            if (!ambiguous && sources.Length > 0 && !ReferenceEquals(linked, null) && !ReferenceEquals(linked, sources[0].Pet)) ambiguous = true;
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
@@ -356,7 +362,14 @@ namespace KingmakerMountedCombat.Integration
         internal void TryApply()
         {
             var features = PetFeatures();
-            if (features == null || ReferenceEquals(Feature, null) || features.HasFact(Feature)) return;
+            if (features == null || ReferenceEquals(Feature, null)) return;
+            if (features.HasFact(Feature))
+            {
+                // Granted by another owner source too (the Divine Mount): the bond shares the grant, so whichever source leaves
+                // last takes it away. A benefit the pet had of its own is not claimed.
+                if (OtherSourceGrants(Owner, Fact, Feature)) addedTo = Owner.Pet?.UniqueId;
+                return;
+            }
             features.AddFeature(Feature);
             addedTo = Owner.Pet?.UniqueId;
         }

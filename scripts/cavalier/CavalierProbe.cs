@@ -179,6 +179,8 @@ public static class CavalierChassisProbe
         AddFeatureToCompanion toPet = New<AddFeatureToCompanion>("$StockToPet"); toPet.Feature = n.StockBenefit;
         n.StockSelection.ComponentsArray = new BlueprintComponent[] { toPet };
         n.StockSelection.Group = FeatureGroup.AnimalCompanion; n.StockSelection.Mode = SelectionMode.Default;
+        Type horseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService");
+        n.Add((string)Get(horseService, "LevelRankGuid"), n.LevelRank); n.Add((string)Get(horseService, "RangerSelectionGuid"), n.StockSelection);
         n.Add("0000000000000000000000000000a003", n.Longsword);
         n.Add("0000000000000000000000000000a004", n.CombatPick.AllFeatures[0]);
         return n;
@@ -246,6 +248,7 @@ public static class CavalierChassisProbe
         object inputs = K("KingmakerMountedCombat.Integration.CavalierBondInputs").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[0]);
         SetMember(inputs, "HorseUnit", n.HorseUnit); SetMember(inputs, "HorseUpgrade", n.HorseUpgrade); SetMember(inputs, "RidingDogUnit", n.DogUnit);
         SetMember(inputs, "RidingDogUpgrade", n.DogUpgrade); SetMember(inputs, "LevelRank", n.LevelRank); SetMember(inputs, "StockSelection", n.StockSelection);
+        SetMember(inputs, "CompanionReapplyOnLevelUp", true);
         return inputs;
     }
     static bool loggerThrew;
@@ -834,6 +837,24 @@ public static class CavalierChassisProbe
         Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
+        // Round 4 corrections.
+        Check(horse.ReapplyOnLevelUp && dog.ReapplyOnLevelUp, "C01B-1 the bond's Horse and Riding Dog keep the KMC companions' native level-up refresh (ReapplyOnLevelUp)");
+        object fallbackService = NewService(false);
+        object fallbackInputs = fallbackService.GetType().GetMethod("BondInputs", F).Invoke(fallbackService, new object[] { a.ById });
+        Check(ReferenceEquals(Get(fallbackInputs, "LevelRank"), a.LevelRank) && ReferenceEquals(Get(fallbackInputs, "StockSelection"), a.StockSelection) && Get(fallbackInputs, "HorseUnit") == null,
+            "C01B-3 with the Horse service not registered, the bond inputs read the native rank and stock selection from the library (production fallback)");
+        object keepService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        SetMember(keepService, "selectionDesired", true);
+        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null });
+        PrerequisiteFeaturesFromList restoredList = New<PrerequisiteFeaturesFromList>("$RestoredList"); BlueprintFeature stockOnly = New<BlueprintFeature>("StockOnly");
+        restoredList.Features = new[] { stockOnly };
+        SetMember(keepService, "emptyCompanionList", restoredList);
+        keepService.GetType().GetMethod("KeepCavalierCompanionsListed", F).Invoke(keepService, null);
+        Check(restoredList.Features.Contains(horse) && restoredList.Features.Contains(dog) && ReferenceEquals(restoredList.Features[0], stockOnly) && (bool)Get(keepService, "cavalierOwnsEmptyLease"),
+            "C01B-3 after a Divine Bond rollback restored the mixed-class list, the Cavalier companions are listed again under the Cavalier's own lease");
+        SetMember(keepService, "CavalierBondFailure", "stale failure");
+        keepService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(keepService, new object[] { true });
+        Check(Get(keepService, "CavalierBondFailure") == null, "C01B-3 a list reconciled again clears the earlier failure, so the offer is no longer refused for it");
         // Round 3 corrections.
         Natives noHorse = NativeLibrary(); noHorse.HorseUnit = null; noHorse.HorseUpgrade = null;
         string noHorseRegistration = Refusal(noHorse.ById, noHorse.All); string noHorseOffer = OfferRefusal(noHorse);
@@ -889,7 +910,7 @@ public static class CavalierChassisProbe
         Check(sourced.Any(x => x.Contains("granted by the KMC Cavalier Bond.Progression")), "C01B-3 the live removal scan names a native fact whose source is a Cavalier blueprint: " + string.Join("; ", sourced));
         Check(!(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), true) &&
             (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), false) &&
-            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("supported mammoth (Medium riders)") && ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("halfling and gnome Small riders"),
+            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("supported mammoth (Medium riders, once it has grown larger than its rider)") && ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("halfling and gnome Small riders"),
             "C01B-2 a Small rider is told before commit that the Mammoth cannot carry them");
         object leaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         BlueprintFeature emptyCompanion = New<BlueprintFeature>("AnimalCompanionEmptyCompanion"); PrerequisiteFeaturesFromList emptyList = New<PrerequisiteFeaturesFromList>("$EmptyList");
