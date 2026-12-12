@@ -112,4 +112,29 @@ real types; their names and table values are the probe's own (what the real blue
 
 ## Reviews
 
-(Recorded per round below.)
+- **Codex round 1** on `a728c85f` (12.8 min, read-only snapshot; brief, result and events in the lab's
+  `analysis-cache/cavalier-sprint01-20261212/chassis-codex-r01/`): CHANGES REQUIRED, 3 blocking, 9 should-fix, 1 note.
+  Corrections in `e77042f0`:
+  - B1 a list write fault after the dictionary write left the class registered: each blueprint is tracked before either
+    write, and rollback takes it out of both (gate: a fault injected at the first list write).
+  - B2 teardown after a foreign edit left the class published: withdrawal keeps the other mod's change and takes out only
+    the Cavalier entry (gate: foreign edit, then withdrawal).
+  - B3 a foreign blueprint on a reserved identity stopped registration and so the loading of saved Cavaliers: reserved
+    clashes are now warnings in the registration log; only an active clash refuses.
+  - S1 a second service faulted on its own retained graph: the process-wide retained graph is adopted unchanged when the
+    library still holds exactly it.
+  - S2 a logging fault after commit destroyed the committed graph: state is committed first; reporting cannot undo it.
+  - S3 publication now also refuses a list that holds another class with the Cavalier identity.
+  - S4 and S5 borrowed identities are checked by what they are: the race must be `Race.Halfling`, the combat pick a
+    non-empty combat feat choice, the weapon families must each include named witnesses (simple: dagger, club,
+    quarterstaff, spear, light crossbow, and no martial witness; martial: longsword, greatsword, scimitar, longbow), the
+    shield feature exactly buckler, light and heavy shield. Each wrong donor has a refusal case.
+  - S6 the removal guard names Cavalier identities only when this process registered them.
+  - S7 the gate pins the service: only its two overloads and Dispose name the publication, and `Update` touches no class
+    list.
+  - S8 the gate checks the order menu holds exactly the six order progressions by reference.
+  - Note: Cavalier text is added to the localization pack only after a committed registration.
+  - S9 (the preview transition of an order change is not exercised) is accepted as a limit, not corrected: it needs the
+    native level-up. The gate's labels now say "structure", and the transition is listed as a pending native check.
+  Gate on `e77042f0`: `TIER FAST PASS=6 FAIL=0` (0.49 min; chassis 72/0, components 1637/0, selection rollback 68/0,
+  presentation contracts all pass). Log `fast-e77042f0.log`.
