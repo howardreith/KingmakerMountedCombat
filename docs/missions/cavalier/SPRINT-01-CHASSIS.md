@@ -233,3 +233,13 @@ real types; their names and table values are the probe's own (what the real blue
   option of the combat pick must resolve to itself; adoption requires a non-empty starting kit; the rollback test now
   records each created object and requires exactly one destruction of each. Gate on `39c3e25f`: `TIER FAST PASS=6 FAIL=0`
   (0.81 min; chassis 108/0). Log `fast-39c3e25f.log`.
+- **Codex round 9** on `ef395576` (13.6 min): CHANGES REQUIRED, 4 should-fix, 1 note. Corrections in `9c3cab73`: a library
+  repaired in place (its blueprint count changed) is retried after a fault; validation (so adoption and publication)
+  requires a combat pick offering combat feats; the service now tracks every object an attempt creates through
+  `CavalierBlueprintHost.Tracking`, whichever host creates it, and the gate's recording host no longer fills the service's
+  list; the "non-combat pick" and "missing greatsword" cases each isolate their one condition. Declined: S3 (the PowerShell
+  archive scanner `scripts/runtime/CurrentRemovalEvidence.ps1` lacks the Cavalier identities). It is the frozen reader of the
+  historical P07 removal scenario and already lacks the later Riding Dog and Divine Mount identities; changing a reader
+  changes its identity and its evidence. Cavalier removal evidence belongs to the charter's Sprint 08B scenarios and readers;
+  the in-game guard (`RegisteredBlueprintGuids`, archive scan included) is authoritative. Gate on `9c3cab73`:
+  `TIER FAST PASS=6 FAIL=0` (0.91 min; chassis 109/0). Log `fast-9c3cab73.log`.
