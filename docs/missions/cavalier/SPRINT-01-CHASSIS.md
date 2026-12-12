@@ -265,3 +265,9 @@ real types; their names and table values are the probe's own (what the real blue
   broad); armor and shield donors must grant no weapons; any fault while checking drift is reported as drift (and so
   withdraws a held publication). The nested tower-shield case now uses a registered feature that really grants tower
   shields. Gate on `7544d27f`: `TIER FAST PASS=6 FAIL=0` (0.49 min; chassis 115/0). Log `fast-7544d27f.log`.
+- **Codex round 14** on `0f235d8f` (13.1 min): CHANGES REQUIRED, 2 should-fix, 1 note. Corrections in `26eee24b`: a proficiency
+  donor may carry only its `AddProficiencies` grants, prerequisites (they grant nothing; a donor with its own feat
+  prerequisite still registers) and an `AddFacts` that grants nothing; anything else (a class skill, a fact, a feature) is
+  refused; the combat pick must honor feat prerequisites (`IgnorePrerequisites` false); another class with the Cavalier
+  identity in the published list withdraws the Cavalier at a repeated publication. Gate on `26eee24b`:
+  `TIER FAST PASS=6 FAIL=0` (0.49 min; chassis 119/0). Log `fast-26eee24b.log`.
