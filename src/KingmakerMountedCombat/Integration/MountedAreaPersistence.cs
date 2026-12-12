@@ -169,6 +169,10 @@ namespace KingmakerMountedCombat.Integration
                     TraceAreaTransfer(areaTransfer, "a superseding dispatch through another entrance; travel evidence withdrawn");
                 }
                 if (nativeDispatch && areaTransfer.Lifecycle.ObserveFullLoadDispatch()) TraceAreaTransfer(areaTransfer, "full area load dispatched");
+                if (nativeDispatch)
+                    TraceTravelDeparture(areaTransfer, area, enterPoint, true, areaTransfer.Pairs?.Any(p => p.Carried) == true,
+                        areaTransfer.CarriedKind, "a full-load dispatch into transfer " + areaTransfer.Sequence +
+                        ", which already began; its evidence stands as decided at its beginning");
                 return;
             }
             CancelAreaTransition();
@@ -189,14 +193,22 @@ namespace KingmakerMountedCombat.Integration
             var carried = retainedIntent != null && ReferenceEquals(retainedIntent.World.Target, world) &&
                 retainedIntent.CampaignId == world.GameId ? retainedIntent : null;
             if (retainedIntent != null && carried == null) DropRetainedIntent("the world changed");
-            if (mounted.Length == 0 && carried == null) return;
+            if (mounted.Length == 0 && carried == null)
+            {
+                TraceTravelDeparture(null, area, enterPoint, nativeDispatch, false, retainedIntentKind, "nothing was mounted or carried; no transfer");
+                return;
+            }
             if (world.IsInCombat || mounted.Any(r => r.Rider.IsInCombat || r.Mount.IsInCombat))
             {
+                TraceTravelDeparture(null, area, enterPoint, nativeDispatch, carried != null, retainedIntentKind,
+                    "combat had already begun at departure; no transfer");
                 if (carried != null) DropRetainedIntent("combat began");
                 return;
             }
             if (SaveDraining || SaveSuspended || HasSaveAdmissionFence)
             {
+                TraceTravelDeparture(null, area, enterPoint, nativeDispatch, carried != null, retainedIntentKind,
+                    "a mounted save was still owned; no transfer");
                 RefusedAreaTransferCount++;
                 if (carried != null) DropRetainedIntent("a mounted save is still owned");
                 Report("A mounted save is still owned; pairs are not carried across this area change.");
@@ -221,7 +233,7 @@ namespace KingmakerMountedCombat.Integration
             // current; review R2 F4: another entrance of the same area is not that entry).
             var encounter = world.GlobalMap?.CurrentEncounterData;
             var freshWorldMapTravel = MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(IsWorldMapArea(Game.Instance.CurrentlyLoadedArea),
-                carried != null, retainedIntentKind, encounter != null, nativeDispatch && IsEncounterEntrance(encounter, area, enterPoint),
+                carried != null, retainedIntentKind, encounter != null, nativeDispatch && IsEncounterEntrance(encounter, area, enterPoint, out _),
                 encounter?.RestStatus != null, Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Rest));
             areaTransfer = new AreaTransfer {
                 Lifecycle = new MountedAreaTransferLifecycle(nativeDispatch ? MountedAreaTransferRoute.FullLoad : MountedAreaTransferRoute.Requested),
@@ -235,8 +247,51 @@ namespace KingmakerMountedCombat.Integration
                 CarriedKind = carried != null ? retainedIntentKind : MountedRetainedIntentKind.WorldMapTravel,
                 FreshWorldMapTravel = freshWorldMapTravel
             };
+            TraceTravelDeparture(areaTransfer, area, enterPoint, nativeDispatch, carried != null, areaTransfer.CarriedKind, null);
             if (carried != null) { retainedIntent = null; ResetRetainedSettle(); }
             TraceAreaTransfer(areaTransfer, nativeDispatch ? "began at full area load" : "began at party leave");
+        }
+
+        private const int MaximumTravelDepartureTraces = 64;
+        internal int TravelDepartureTraceCount { get; private set; }
+
+        // Diagnostic playtest (owner review 2026-12-12): one line per departure from the world map, or while a world-map
+        // encounter is current, bounded per session. It records whether the transfer qualified for the travel-encounter
+        // restore and, if not, why (the first refusing condition of MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel,
+        // or the reason no transfer began), with the encounter's selected and the received entrance identities, their
+        // reference equality, the carried travel custody and the camp status. It re-reads the same native state the
+        // departure read and never changes a decision; a failure to describe is swallowed.
+        private void TraceTravelDeparture(AreaTransfer transfer, BlueprintArea area, BlueprintAreaEnterPoint enterPoint,
+            bool nativeDispatch, bool carriesCustody, MountedRetainedIntentKind carriedKind, string outcome)
+        {
+            try
+            {
+                if (TravelDepartureTraceCount >= MaximumTravelDepartureTraces) return;
+                var departureIsWorldMap = IsWorldMapArea(Game.Instance.CurrentlyLoadedArea);
+                var encounter = Game.Instance.Player?.GlobalMap?.CurrentEncounterData;
+                if (!departureIsWorldMap && encounter == null) return;
+                TravelDepartureTraceCount++;
+                var entranceMatches = IsEncounterEntrance(encounter, area, enterPoint, out var selected);
+                var camp = encounter?.RestStatus != null;
+                var rest = Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Rest);
+                var evaluation = MountedTravelEncounterPolicy.FreshWorldMapTravelRefusal(departureIsWorldMap, carriesCustody, carriedKind,
+                    encounter != null, nativeDispatch && entranceMatches, camp, rest);
+                var qualified = transfer != null && transfer.FreshWorldMapTravel;
+                string Describe(BlueprintAreaEnterPoint point) => point != null
+                    ? point.name + "/" + point.AssetGuidThreadSafe + "@" + (point.Area != null ? point.Area.AssetGuidThreadSafe : "none") : "none";
+                logger.Info("Mounted travel departure: transfer=" + (transfer != null ? transfer.Sequence.ToString() : "none") +
+                    "; qualified=" + qualified + "; reason=" + (outcome ?? (qualified ? "qualified" : evaluation ?? "refused")) +
+                    "; evaluation=" + (evaluation ?? "qualifies") + "; dispatch=" + (nativeDispatch ? "full-load" : "party-leave") +
+                    "; from=" + (Game.Instance.CurrentlyLoadedArea?.AssetGuidThreadSafe ?? "none") + "; worldMap=" + departureIsWorldMap +
+                    "; to=" + (area?.AssetGuidThreadSafe ?? "none") +
+                    "; encounter=" + (encounter?.Blueprint != null ? encounter.Blueprint.name + "/" + encounter.Blueprint.AssetGuidThreadSafe : "none") +
+                    "; avoidance=" + (encounter != null ? encounter.AvoidanceCheckResult.ToString() : "none") +
+                    "; selected=" + Describe(selected) + "; received=" + Describe(enterPoint != null ? enterPoint : null) +
+                    "; sameReference=" + (selected != null && ReferenceEquals(selected, enterPoint)) + "; entranceMatches=" + entranceMatches +
+                    "; custody=" + (carriesCustody ? carriedKind.ToString() : "none") + "; camp=" + camp + "; rest=" + rest +
+                    "; pairs=" + (transfer?.Pairs?.Length ?? 0) + "; trace=" + TravelDepartureTraceCount + "/" + MaximumTravelDepartureTraces + ".");
+            }
+            catch { }
         }
 
         internal bool SuspendAreaPair()
@@ -728,16 +783,18 @@ namespace KingmakerMountedCombat.Integration
         // selects it: a randomized combat's good-avoidance enter point after a passed check (when it has one), otherwise its
         // default enter point; a custom encounter's entrance. The loaded enter point and its area must both match.
         private static bool IsEncounterEntrance(Kingmaker.Controllers.GlobalMap.RandomEncounterData encounter, BlueprintArea area,
-            BlueprintAreaEnterPoint enterPoint)
+            BlueprintAreaEnterPoint enterPoint, out BlueprintAreaEnterPoint selected)
         {
+            selected = null;
             var blueprint = encounter?.Blueprint;
-            if (blueprint == null || area == null || enterPoint == null) return false;
+            if (blueprint == null) return false;
             // Unity's own null test normalizes a missing reference before the domain selection compares references.
             BlueprintAreaEnterPoint Present(BlueprintAreaEnterPoint point) => point != null ? point : null;
             var settings = blueprint.CombatSettings;
-            var selected = MountedTravelEncounterPolicy.SelectEncounterEntrance(blueprint.IsRandomizedCombat && settings != null, blueprint.IsCustom,
+            selected = MountedTravelEncounterPolicy.SelectEncounterEntrance(blueprint.IsRandomizedCombat && settings != null, blueprint.IsCustom,
                 encounter.AvoidanceCheckResult == Kingmaker.Controllers.GlobalMap.RandomEncounterAvoidanceCheckResult.Success,
                 Present(settings?.GoodAvoidanceCheckEnterPoint), Present(settings?.DefaultEnterPoint), Present(blueprint.AreaEntrance));
+            if (area == null || enterPoint == null) return false;
             return selected != null && ReferenceEquals(selected, enterPoint) && selected.Area != null &&
                 string.Equals(selected.Area.AssetGuidThreadSafe, area.AssetGuidThreadSafe, StringComparison.Ordinal);
         }

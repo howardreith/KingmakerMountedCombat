@@ -844,7 +844,7 @@ public static class KmcPostLoadViewReadinessProbe
                     throw new InvalidOperationException("ScenePlacedInFlight is read "+placed.Count+" times in the placement, expected for the wake override and the mark");
                 // Review R4 F7: the entrance is chosen by the tested domain selection, and Harmony binds the prefix's enterPoint to
                 // native parameter 1 of Game.LoadArea (06000CD5) by name.
-                var entrance=Body(Method(persistence,"IsEncounterEntrance",3));
+                var entrance=Body(Method(persistence,"IsEncounterEntrance",4));
                 if(One(entrance,"MountedTravelEncounterPolicy","SelectEncounterEntrance")<0) throw new InvalidOperationException("the entrance selection is not the domain policy");
                 var nativeLoad=native.ManifestModule.ResolveMethod(0x06000CD5);
                 var prefixParameters=Method(patchMethods,"AreaTransitionPrefix",3).GetParameters();

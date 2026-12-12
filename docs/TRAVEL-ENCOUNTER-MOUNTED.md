@@ -103,6 +103,12 @@ log of a failed ambush on 0.2.20 exists yet.
   to the ordinary restore and why), and "Mounted travel arrival encounter began" (once, at the first combat within 600
   Default ticks of the same transfer, player instance and area: turn-based, round, current turn, pair state, owner and
   `LastInitiativeObservation`).
+- Departure (owner review, diagnostic playtest): "Mounted travel departure" once per departure from the world map, or while a
+  world-map encounter is current, at most 64 per session: whether the transfer qualified and, if not, why (the first
+  refusing condition of `DepartsFreshWorldMapTravel`, from `FreshWorldMapTravelRefusal`, or why no transfer began), the
+  dispatch route, the encounter and its avoidance result, the selected and the received entrance (name/guid@area), their
+  reference equality, the carried travel custody, camp and Rest. A full-load dispatch into a transfer that already began
+  logs its own line. It re-reads the state the departure read and decides nothing.
 
 Never: cancelling a native join, rerolling initiative, the Mount ability, native preparation, merging a running turn,
 refunds, or a save-format change (save format unchanged, schema 4).
@@ -151,9 +157,11 @@ refunds, or a save-format change (save format unchanged, schema 4).
 - **Same-tick placement.** Restoration seats the rider through the established attachment; within the remainder of that
   native tick the rider's stock agent is already disabled and avoidance-leased (so a turn-based start does not block
   navigation with it), but its exact position before the next synchronizer update is unmeasured.
-- **The encounter's after-entry autosave.** Loading the autosave written on arrival (before the first Default tick)
-  restores its pair through the ordinary path, which combat still cancels. The evidence is deliberately per transfer and
-  not saved; covering that load needs its own decision.
+- **Unresolved: the encounter's own arrival autosave.** Loading the autosave the game writes on arrival in the encounter
+  area (before the first Default tick) has no transfer and no mark: its pair restores through the ordinary path, which
+  combat still cancels, so the pair starts that fight dismounted. The evidence is deliberately per transfer and not saved;
+  covering that load needs its own design (and probably a save-format decision). Recorded as a known issue for the
+  release; the owner's playtest checks that this load is otherwise safe.
 - **Combat before the wake.** Not possible by the installed order (the wake precedes the only enrolment in the same tick).
   If native evidence ever shows otherwise, preserving the pair before native enrolment with presentation delayed is the
   branch to investigate; a timer change is not a fix for it.
@@ -221,12 +229,33 @@ post-load contract script gained the NATIVE TRAVEL and PRODUCT TRAVEL groups; ag
 native checks pass and the seven product travel checks fail, plus the existing settle-order check, which now pins the
 core's one parameter.
 
-## Playtest (owner)
+## Playtest (owner, diagnostic package)
 
-1. Mount a pair, leave to the world map, travel until a random encounter; try to avoid it and fail (or accept it).
-2. Expected: "N mounted relationship(s) restored on arrival from the world map, before the encounter began, without Mount
-   or preparation." Turn-based: the rider's turn carries the Horse; the Horse has no turn of its own. Real-time: the pair
-   fights mounted from the first second.
-3. Repeat after loading a world-map save; once with a walker in the party; once camping on the world map and being
-   attacked (the sleepers stay dismounted).
-4. Send the `UnityModManager` log: the four "Mounted travel arrival" lines above show each decision.
+Before starting: **autosaves enabled** in the game options (the after-entry autosave is part of the tested path), the
+diagnostic package installed, at least one pair mounted, and preferably one companion on foot.
+
+1. **Required: a failed avoidance with immediate combat.** Ride onto the world map and travel until a random combat
+   encounter. Let the avoidance check run and **fail** (do not accept the encounter), so the fight starts on arrival.
+   Turn-based once and real-time once if you can. Expected:
+   - log: "Mounted travel departure: ... qualified=True; reason=qualified; ... avoidance=Fail (or CriticalFail) ...; sameReference=True;
+     entranceMatches=True; custody=WorldMapTravel; camp=False", then "Mounted travel arrival marked", "Mounted travel arrival
+     before the native combat join: ... Restore ...", "Mounted travel arrival pair: ... restored ...", and "Mounted travel
+     arrival encounter began";
+   - in game: "N mounted relationship(s) restored on arrival from the world map, before the encounter began, without Mount
+     or preparation." Turn-based: surprise, initiative order, actions and reactions as for a party that was already
+     mounted; the rider's turn carries the Horse and the Horse has no turn of its own. Real-time: the pair fights mounted
+     from the first second;
+   - the companion on foot stays on foot.
+2. **Control: a voluntarily accepted encounter.** The same journey, but accept the encounter. Expected: the same result;
+   the departure line records whatever avoidance result native keeps for an accepted encounter.
+3. **After reloading a world-map save.** Save on the world map while riding, load that save, travel and fail the avoidance
+   as in step 1. Expected: the same as step 1 (the departure line shows `custody=WorldMapTravel`).
+4. **After reloading the encounter's own arrival autosave (known limitation).** After step 1's fight has begun, load the
+   autosave the game wrote on arrival in the encounter area. Expected with this build: the pair is **not** restored before
+   the fight ("Automatic remount cancelled because combat began"); this is the unresolved issue under Open branches. Please
+   note whether anything else misbehaves: rider and Horse both present and controllable, no duplicated or missing turns,
+   nothing stuck.
+5. **Established rules.** Camp on the world map and be attacked: the sleepers stay dismounted. A peaceful arrival at a
+   location: the ordinary remount once play settles.
+6. Send the `UnityModManager` log. If a failed-avoidance departure says `qualified=False`, its `reason`, the selected and
+   received entrances and `sameReference` show which condition refused.

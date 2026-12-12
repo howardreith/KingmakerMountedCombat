@@ -4,6 +4,15 @@ Start here. Owner task: a mounted party caught on the world map by a random enco
 its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
 [the handoff](docs/TRAVEL-ENCOUNTER-MOUNTED.md): stages, installed order, repair, cases, open branches, playtest.
 
+- **Owner review (2026-12-12, relayed from Pro).** The save-format behaviour for the cutscene-suspended pair is accepted; no
+  save-format change. Approved for a diagnostic playtest package after: (1) a bounded departure diagnostic ("Mounted travel
+  departure", at most 64 per session: qualified or the first refusing condition, selected and received entrance identities,
+  reference equality, travel custody, camp status), added with `MountedTravelEncounterPolicy.FreshWorldMapTravelRefusal`
+  (component-tested against the decision for every input); (2) to (4) the playtest now requires a failed avoidance with
+  immediate combat and autosaves on, a voluntarily accepted encounter as a control, a reload of a world-map save, and a
+  reload of the encounter's own arrival autosave, whose limitation is recorded as unresolved. No further general review
+  loop unless these changes introduce a substantive defect. The owner then ordered: do that, "then go ahead and merge and
+  cut a new release".
 - **Cause (installed assembly, by IL; not observed in a game).** `OnAreaLoaded` of the encounter only seeds the enemies'
   memory and enrols nobody; the party arrives with sleeping views, so its pairs are deferred (S02). The first Default
   `GameMode.Tick` after the loader is idle wakes the party (`SleepingUnitsController` 060090B1) and then enrols it

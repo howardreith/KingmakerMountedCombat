@@ -38,8 +38,25 @@ namespace KingmakerMountedCombat.Domain
             MountedRetainedIntentKind carriedKind, bool encounterCurrent, bool encounterLeadsToDestination, bool campEncounter,
             bool restModeActive)
         {
-            return departureIsWorldMap && carriesRetainedIntent && carriedKind == MountedRetainedIntentKind.WorldMapTravel &&
-                encounterCurrent && encounterLeadsToDestination && !campEncounter && !restModeActive;
+            return FreshWorldMapTravelRefusal(departureIsWorldMap, carriesRetainedIntent, carriedKind, encounterCurrent,
+                encounterLeadsToDestination, campEncounter, restModeActive) == null;
+        }
+
+        // Diagnostic playtest (owner review 2026-12-12): the first condition of DepartsFreshWorldMapTravel that refuses, in
+        // its order, or null when the departure qualifies. Logged once per departure (MountedPersistenceService
+        // .TraceTravelDeparture); it never changes the decision.
+        public static string FreshWorldMapTravelRefusal(bool departureIsWorldMap, bool carriesRetainedIntent,
+            MountedRetainedIntentKind carriedKind, bool encounterCurrent, bool encounterLeadsToDestination, bool campEncounter,
+            bool restModeActive)
+        {
+            if (!departureIsWorldMap) return "the departure is not the world map";
+            if (!carriesRetainedIntent) return "no world-map travel custody is carried";
+            if (carriedKind != MountedRetainedIntentKind.WorldMapTravel) return "the carried custody is " + carriedKind + ", not world-map travel";
+            if (!encounterCurrent) return "no world-map encounter is current";
+            if (!encounterLeadsToDestination) return "the loaded entrance is not the current encounter's selected entrance (or this is not the full-load dispatch)";
+            if (campEncounter) return "the encounter is a camp encounter";
+            if (restModeActive) return "Rest is active";
+            return null;
         }
 
         // Review R4 F7: the entrance GlobalMapRules.EnterEncounter loads for the current encounter: a randomized combat's

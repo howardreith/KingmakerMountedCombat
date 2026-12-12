@@ -191,6 +191,16 @@ namespace KingmakerMountedCombat.Tests
                     TestRunner.Equal(worldMap && carried && kind == MountedRetainedIntentKind.WorldMapTravel && encounter && leads && !camp && !rest,
                         MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(worldMap, carried, kind, encounter, leads, camp, rest),
                         "Departure evidence misjudged for " + bits + "/" + kind + ".");
+                    // Diagnostic playtest: the logged refusal is null exactly when the departure qualifies, and names the first
+                    // refusing condition otherwise.
+                    var refusal = MountedTravelEncounterPolicy.FreshWorldMapTravelRefusal(worldMap, carried, kind, encounter, leads, camp, rest);
+                    TestRunner.Equal(MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(worldMap, carried, kind, encounter, leads, camp, rest),
+                        refusal == null, "The departure refusal disagrees with the decision for " + bits + "/" + kind + ".");
+                    var expected = !worldMap ? "not the world map" : !carried ? "no world-map travel custody" :
+                        kind != MountedRetainedIntentKind.WorldMapTravel ? "carried custody is" : !encounter ? "no world-map encounter" :
+                        !leads ? "selected entrance" : camp ? "camp encounter" : rest ? "Rest is active" : null;
+                    TestRunner.True(expected == null ? refusal == null : refusal != null && refusal.Contains(expected),
+                        "The departure refusal for " + bits + "/" + kind + " named the wrong condition: " + (refusal ?? "none") + ".");
                 }
             // A transfer that carries nothing has the WorldMapTravel kind only as a default, and a peaceful exit has no
             // encounter: neither is evidence.
