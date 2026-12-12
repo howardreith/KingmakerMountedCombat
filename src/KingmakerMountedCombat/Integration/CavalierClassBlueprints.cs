@@ -190,7 +190,7 @@ namespace KingmakerMountedCombat.Integration
                 RequireProficiency(byId, ShieldsGuid, "shield proficiency (no tower shield)", new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }, host, graph)
             };
             graph.CombatPick = Require<BlueprintFeatureSelection>(byId, CombatPickGuid, "fighter bonus combat feat selection", host, graph);
-            if (graph.CombatPick.AllFeatures == null || graph.CombatPick.AllFeatures.Length == 0 || graph.CombatPick.AllFeatures.Any(feature => ReferenceEquals(feature, null)) ||
+            if (!CombatPickFits(graph.CombatPick) || graph.CombatPick.AllFeatures.Any(feature => ReferenceEquals(feature, null)) ||
                 !graph.CombatPick.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) ||
                 graph.CombatPick.AllFeatures.Any(feature => !byId.TryGetValue(feature.AssetGuid ?? "", out var heldFeat) || !ReferenceEquals(heldFeat, feature)) ||
                 graph.CombatPick.Group != FeatureGroup.CombatFeat && graph.CombatPick.Group2 != FeatureGroup.CombatFeat)
@@ -604,10 +604,10 @@ namespace KingmakerMountedCombat.Integration
             var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
             // A donor that also grants other facts (an AddFacts or AddFeature component, for example a tower shield proficiency)
             // would hand those to the Cavalier too.
-            // An AddFacts that grants nothing is harmless; one that grants a fact, or any AddFeature component, is not.
-            var grantsOther = feature.ComponentsArray.Any(component => component != null && !(component is AddProficiencies) &&
-                (component is AddFacts addFacts ? addFacts.Facts != null && addFacts.Facts.Any(fact => !ReferenceEquals(fact, null))
-                    : component.GetType().Name.StartsWith("AddFeature", StringComparison.Ordinal) || component.GetType().Name.StartsWith("AddFact", StringComparison.Ordinal)));
+            // The Cavalier receives the whole donor, so the donor may carry only its proficiency grants, prerequisites (which grant
+            // nothing) and an AddFacts that grants nothing. Anything else (a class skill, another fact, a feature) is refused.
+            var grantsOther = feature.ComponentsArray.Any(component => !ReferenceEquals(component, null) && !(component is AddProficiencies) && !(component is Prerequisite) &&
+                !(component is AddFacts addFacts && (addFacts.Facts == null || addFacts.Facts.All(fact => ReferenceEquals(fact, null)))));
             granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
             weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
             var armorGranted = granted; var weaponsGranted = weaponGrants;
@@ -622,7 +622,7 @@ namespace KingmakerMountedCombat.Integration
         internal static bool CombatPickFits(BlueprintFeatureSelection selection) =>
             selection?.AllFeatures != null && selection.AllFeatures.Length > 0 && selection.AllFeatures.All(feature => !ReferenceEquals(feature, null)) &&
             selection.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) &&
-            (selection.Group == FeatureGroup.CombatFeat || selection.Group2 == FeatureGroup.CombatFeat);
+            (selection.Group == FeatureGroup.CombatFeat || selection.Group2 == FeatureGroup.CombatFeat) && !selection.IgnorePrerequisites;
 
         private static void RequireTable(BlueprintStatProgression progression, Func<int, int> expected, string role)
         {

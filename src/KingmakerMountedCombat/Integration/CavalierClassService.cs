@@ -172,7 +172,15 @@ namespace KingmakerMountedCombat.Integration
             if (read == null || write == null || target == null) { error = "The native class list is unavailable."; return false; }
             if (publication != null)
             {
-                if (ReferenceEquals(target, publishedTarget) && publication.MatchesAppended(readClasses())) return true;
+                var held = readClasses();
+                // Another class carrying the Cavalier identity in the published list: withdraw rather than leave both offered.
+                if (held != null && held.Any(item => !ReferenceEquals(item, null) && !ReferenceEquals(item, Graph.Class) && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
+                {
+                    error = "Another class carries the Cavalier identity in the published list; the Cavalier was withdrawn.";
+                    if (!WithdrawPrivatePublication(out var withdrawal)) error += " " + withdrawal;
+                    return false;
+                }
+                if (ReferenceEquals(target, publishedTarget) && publication.MatchesAppended(held)) return true;
                 error = "A private publication is already held in another list."; return false;
             }
             var current = read();

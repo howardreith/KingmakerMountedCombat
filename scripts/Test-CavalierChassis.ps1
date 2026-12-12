@@ -489,7 +489,7 @@ public static class CavalierChassisProbe
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
-        foreach (string[] corrupt in new[] { new[] { "armorWeapon", "a shield donor that also grants an exotic weapon" }, new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+        foreach (string[] corrupt in new[] { new[] { "donorSkill", "a shield donor that also grants a class skill" }, new[] { "pickIgnores", "a combat pick that ignores feat prerequisites" }, new[] { "armorWeapon", "a shield donor that also grants an exotic weapon" }, new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
             new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
             new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
@@ -500,6 +500,9 @@ public static class CavalierChassisProbe
             if (corrupt[0] == "extraFact") { BlueprintFeature tower = Proficiency("TowerShieldProficiency", new[] { ArmorProficiencyGroup.TowerShield }, new WeaponCategory[0]); x.Add("0000000000000000000000000000a006", tower);
                 AddFacts towerFact = New<AddFacts>("$TowerShieldGrant"); towerFact.Facts = new BlueprintUnitFact[] { tower };
                 x.Shields.ComponentsArray = x.Shields.ComponentsArray.Concat(new BlueprintComponent[] { towerFact }).ToArray(); }
+            if (corrupt[0] == "donorSkill") { AddClassSkill extraSkill = New<AddClassSkill>("$DonorSkill"); extraSkill.Skill = StatType.SkillLoreNature;
+                x.Shields.ComponentsArray = x.Shields.ComponentsArray.Concat(new BlueprintComponent[] { extraSkill }).ToArray(); }
+            if (corrupt[0] == "pickIgnores") x.CombatPick.IgnorePrerequisites = true;
             if (corrupt[0] == "armorWeapon") x.Shields.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Fauchard };
             if (corrupt[0] == "kitItem") { x.ById.Remove(x.Longsword.AssetGuid); x.All.Remove(x.Longsword); }
             if (corrupt[0] == "pickUnresolved") { BlueprintFeature option = x.CombatPick.AllFeatures[0]; x.ById.Remove(option.AssetGuid); x.All.Remove(option); }
@@ -515,6 +518,10 @@ public static class CavalierChassisProbe
             rootAnimalOverride = null;
             Check(xm != null && xm.Contains("nothing was changed") && Snapshot(x) == xs && Ids(null).All(g => !x.ById.ContainsKey(g)), "C01A-3 a wrong native identity is refused (" + corrupt[1] + "): " + xm);
         }
+        Natives withPrerequisite = NativeLibrary(); PrerequisiteFeature needsMedium = New<PrerequisiteFeature>("$NeedsMedium"); needsMedium.Feature = withPrerequisite.Medium;
+        withPrerequisite.Heavy.ComponentsArray = withPrerequisite.Heavy.ComponentsArray.Concat(new BlueprintComponent[] { needsMedium }).ToArray();
+        string prerequisiteMessage = Refusal(withPrerequisite.ById, withPrerequisite.All);
+        Check(prerequisiteMessage == null, "C01A-3 a donor carrying its own feat prerequisite (heavy armor needs medium) still registers: " + prerequisiteMessage);
         Natives empty = NativeLibrary(); AddFacts emptyGrant = New<AddFacts>("$EmptyGrant"); emptyGrant.Facts = new BlueprintUnitFact[0];
         empty.Shields.ComponentsArray = empty.Shields.ComponentsArray.Concat(new BlueprintComponent[] { emptyGrant }).ToArray();
         string emptyMessage = Refusal(empty.ById, empty.All);
@@ -549,6 +556,11 @@ public static class CavalierChassisProbe
         Check(ReferenceEquals(roster, original) && roster.Length == 2 && !roster.Contains(c2), "C01A-3 registered and unpublished: registration has no access to a class list (the source pin covers Update and TryRegister); the list is unchanged");
         Check(Publish(service, read, write) == null && roster.Length == 3 && ReferenceEquals(roster[2], c2) && roster.Take(2).SequenceEqual(original), "C01A-3 private test publication appends the class once");
         Check(Publish(service, read, write) == null && roster.Count(x => ReferenceEquals(x, c2)) == 1, "C01A-3 a repeated private publication adds nothing");
+        BlueprintCharacterClass impostorInList = New<BlueprintCharacterClass>("ImpostorInList"); impostorInList.AssetGuid = c2.AssetGuid;
+        roster = roster.Concat(new[] { impostorInList }).ToArray();
+        string impostorRepublish = Publish(service, read, write);
+        Check(impostorRepublish != null && !roster.Contains(c2) && (bool)Get(service, "PrivatelyPublished") == false, "C01A-3 another class with the Cavalier identity in the published list withdraws the Cavalier: " + impostorRepublish);
+        roster = original; Publish(service, read, write);
         BlueprintCharacterClass[] other = { z.Fighter, z.Animal }; BlueprintCharacterClass[] otherOriginal = other;
         Check(Publish(service, () => other, v => other = v) != null && ReferenceEquals(other, otherOriginal), "C01A-3 a second list cannot take a publication while one is held");
         BlueprintCharacterClass foreignClass = New<BlueprintCharacterClass>("ForeignClass");
