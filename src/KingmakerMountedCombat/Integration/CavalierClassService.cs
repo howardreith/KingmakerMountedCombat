@@ -212,6 +212,8 @@ namespace KingmakerMountedCombat.Integration
         private string DonorDrift()
         {
             var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
+            // A refused or drifted Call of the Wild list keeps a Cavalier's companion from being advanced by a later class.
+            if (!string.IsNullOrEmpty(companions.CavalierBondFailure)) problems.Add(companions.CavalierBondFailure);
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
 

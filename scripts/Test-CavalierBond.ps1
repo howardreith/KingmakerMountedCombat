@@ -33,6 +33,9 @@ $kmc = [Reflection.Assembly]::LoadFile($dll)
 # The live removal scan reaches every character, benched companions included, through one enumeration.
 $scan = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedRemovalPreparation.cs')
 $scanSources = @([regex]::Matches($scan, 'units\.AddRange\(game\.Player\.AllCharacters') | ForEach-Object { $_.Value })
+# The live synchronization lookup reaches the Cavalier companions (deferred AddPet progression).
+$sync = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\HorseCompanionBlueprintService.cs')
+if ($sync -notmatch 'GetFact\(divineMountRidingDog\)\)\s*\?\?\s*CavalierCompanionFact\(owner\)') { $scanSources += 'MISSING: the live synchronization lookup does not reach CavalierCompanionFact' }
 # The probe (shared with Test-CavalierChassis.ps1): scripts/cavalier/CavalierProbe.cs.
 Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
 

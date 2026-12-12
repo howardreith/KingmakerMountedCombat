@@ -690,6 +690,18 @@ public static class CavalierChassisProbe
         return feature;
     }
 
+    // Links a live pet of the given unit blueprint to the owner, as another companion provider might, without any fact.
+    static void LinkPet(UnitDescriptor owner, BlueprintUnit petBlueprint)
+    {
+        UnitDescriptor petDescriptor = (UnitDescriptor)FormatterServices.GetUninitializedObject(typeof(UnitDescriptor));
+        typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(petDescriptor, new object[] { petBlueprint });
+        UnitEntityData pet = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(pet, new object[] { petDescriptor });
+        object reference = Activator.CreateInstance(typeof(UnitReference));
+        typeof(UnitReference).GetField("m_Unit", F).SetValue(reference, pet);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(owner, reference);
+    }
+
     static bool Offers(BlueprintFeatureSelection selection, BlueprintFeature choice, UnitDescriptor unit)
     {
         return selection.AllFeatures.Contains(choice) && Admits(choice, unit);
@@ -780,7 +792,7 @@ public static class CavalierChassisProbe
         string[] found = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { benchedCavalier })).ToArray();
         Check(found.Any(x => x.Contains("class levels")) && found.Count(x => x.Contains("fact")) == 3, "C01B-3 the live removal scan reports an unmounted Cavalier's class, order and bond facts with no pair present: " + string.Join("; ", found));
         Check(!((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { cleanOwner })).Any(), "C01B-3 a character without Cavalier content stays clean (an older save stays clean)");
-        Check(scanSources.Length == 1, "C01B-3 the live scan covers every character, benched companions included (game.Player.AllCharacters): " + scanSources.Length);
+        Check(scanSources.Length == 1 && !scanSources[0].StartsWith("MISSING"), "C01B-3 the live scan covers every character, benched companions included (game.Player.AllCharacters), and the live synchronization lookup reaches the Cavalier companions: " + string.Join("; ", scanSources));
 
         // The Call of the Wild mixed-class list and synchronization: the Horse service's exact lease grows by the two Cavalier companions.
         object service = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
@@ -820,6 +832,15 @@ public static class CavalierChassisProbe
         Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
+        // Round 2 corrections.
+        UnitDescriptor linkedStockDog = Unit(a.Halfling, false, null, 0); LinkPet(linkedStockDog, a.StockDogUnit);
+        Check(!Admits(paw, linkedStockDog) && !Offers(pawBond, dog, linkedStockDog) && !Offers(bond, horse, linkedStockDog), "C01B-2 a pet linked by another provider without a companion fact admits neither Paw nor a new mount");
+        BlueprintFeature dogOtherRank = PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true); dogOtherRank.ComponentsArray.OfType<AddPet>().Single().LevelRank = New<BlueprintFeature>("OtherRank2");
+        Check(!Admits(paw, Unit(a.Halfling, false, null, 0, dogOtherRank)), "C01B-2 Paw is refused when the existing Riding Dog is advanced by another rank (its continue choice would be impossible)");
+        MethodInfo shouldRemove = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetMethod("ShouldRemove", F);
+        Func<bool, bool, bool, bool> remove = (added, has, other) => (bool)shouldRemove.Invoke(null, new object[] { added, has, other });
+        Check(!remove(false, true, false) && remove(true, true, false) && !remove(true, true, true) && !remove(true, false, false),
+            "C01B-3 the bond removes a pet benefit only if it added it and no other source grants it (a benefit the pet already had survives)");
         // Round 1 corrections.
         BlueprintFeature otherRank = New<BlueprintFeature>("OtherCompanionRank");
         BlueprintFeature eidolonSource = PetFeature("EidolonFeature", a.WolfUnit, false); eidolonSource.ComponentsArray.OfType<AddPet>().Single().LevelRank = otherRank;
@@ -853,9 +874,13 @@ public static class CavalierChassisProbe
         BlueprintFeature stockCompanion = New<BlueprintFeature>("StockCompanionFeature"); emptyList.Features = new[] { stockCompanion }; emptyCompanion.ComponentsArray = new BlueprintComponent[] { emptyList };
         Dictionary<string, BlueprintScriptableObject> leaseLibrary = new Dictionary<string, BlueprintScriptableObject>();
         leaseLibrary.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), "EmptyCompanionGuid"), emptyCompanion);
+        SetMember(leaseService, "selectionDesired", true); // the services are on, as in play
         MethodInfo attachWith = leaseService.GetType().GetMethod("AttachCavalierBond", F);
         attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion, horse, dog }), "C01B-3 without the Divine Mount's lease the Cavalier leases Call of the Wild's mixed-class list itself");
+        leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { false });
+        Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 disabling the services withdraws the Cavalier's own lease");
+        leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { true });
         leaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(leaseService, null);
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 the Cavalier's own lease withdraws to the exact original list");
         Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);

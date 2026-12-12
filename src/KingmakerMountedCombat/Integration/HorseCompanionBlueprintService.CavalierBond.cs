@@ -20,6 +20,22 @@ namespace KingmakerMountedCombat.Integration
         // Set when the Cavalier, not the Divine Mount, holds the mixed-class list's lease; it is withdrawn at teardown.
         private bool cavalierOwnsEmptyLease;
 
+        // The Cavalier's own lease follows the services like the other KMC selection surfaces: appended while enabled, withdrawn
+        // to the exact original when disabled. Drift by another mod is reported and left as found.
+        private void ApplyCavalierEmptyLease(bool desired)
+        {
+            if (!cavalierOwnsEmptyLease || ReferenceEquals(emptyCompanionList, null) || emptyCompanionLease == null) return;
+            var current = emptyCompanionList.Features;
+            if (desired ? emptyCompanionLease.MatchesAppended(current) : emptyCompanionLease.MatchesOriginal(current)) return;
+            if (desired ? emptyCompanionLease.MatchesOriginal(current) : emptyCompanionLease.MatchesAppended(current))
+            {
+                emptyCompanionList.Features = desired ? emptyCompanionLease.CreateAppendedValue() : emptyCompanionLease.CreateOriginalValue();
+                return;
+            }
+            CavalierBondFailure = "Call of the Wild's mixed-class companion list changed outside KMC; the Cavalier lease left it as found.";
+            logger.Error(CavalierBondFailure);
+        }
+
         internal void ReleaseCavalierEmptyLease()
         {
             if (!cavalierOwnsEmptyLease || emptyCompanionList == null || emptyCompanionLease == null) return;
@@ -61,8 +77,8 @@ namespace KingmakerMountedCombat.Integration
                 emptyCompanionList = list;
                 emptyCompanionItems = items;
                 emptyCompanionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(list.Features, items);
-                list.Features = emptyCompanionLease.CreateAppendedValue();
                 cavalierOwnsEmptyLease = true;
+                ApplyCavalierEmptyLease(selectionDesired);
                 return true;
             }
             var current = emptyCompanionList.Features;

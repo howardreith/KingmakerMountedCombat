@@ -848,6 +848,7 @@ namespace KingmakerMountedCombat.Integration
             ApplyRidingDogSelectionsReported(selectionDesired);
             ApplyMountedCombatSelectionsReported(selectionDesired);
             ApplyDivineBondReported(selectionDesired);
+            ApplyCavalierEmptyLease(selectionDesired);
             return ApplyRangerSelection(out error);
         }
 
@@ -933,6 +934,7 @@ namespace KingmakerMountedCombat.Integration
             ApplyRidingDogSelectionsReported(false);
             ApplyMountedCombatSelectionsReported(false);
             ApplyDivineBondReported(false);
+            ApplyCavalierEmptyLease(false);
             return TryRestoreRangerSelection(out error);
         }
 
