@@ -57,15 +57,19 @@ log of a failed ambush on 0.2.20 exists yet.
 - **Departure evidence, on the transfer itself.** `MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel`: the departure
   area is the world map; the transfer carries this world's world-map custody (an empty transfer's `WorldMapTravel` kind is
   only a default and never counts); the world map holds a current encounter (`GlobalMap.CurrentEncounterData`, which
-  `EnterEncounter` loads under) whose own entry leads to the area being loaded (a randomized combat's default or
-  good-avoidance enter point, or a custom encounter's entrance); it is not a camp encounter (`RestStatus`) and Rest is not
-  active. A peaceful world-map exit is never marked. A refused, undispatched transfer that restores in place clears it.
+  `EnterEncounter` loads under) and the full load's own enter point (now handed over by the `Game.LoadArea` prefix) is
+  exactly the entrance `EnterEncounter` selects for it (a randomized combat's good-avoidance enter point after a passed check
+  when it has one, otherwise its default enter point; a custom encounter's entrance); it is not a camp encounter
+  (`RestStatus`) and Rest is not active. A peaceful world-map exit is never marked. A refused, undispatched transfer that restores in place clears it.
 - **Per-pair arrival mark.** At placement, `MarksFreshArrival` marks only a carried pair that itself rode onto the world map
   (`AreaPair.RodeMounted`: mounted at a transfer's departure, or adopted from a world-map record; a row handed in by scene
   staging or the camp never is), that no earlier owner still holds for cleanup, and that nothing but its sleeping views held
   back. The mark (`AreaPair.FreshTravelTransfer`, `FreshTravelAreaId`) is never saved, adopted or copied into a newer
-  transfer (contract-checked), unlike the arrival placement, which a save carries. A native scene (Dialog, Cutscene, the
-  cutscene lock) or Rest seen by the ordinary update, and a native party teleport, spend it; a pause or a menu keeps it.
+  transfer (contract-checked), unlike the arrival placement, which a save carries. At placement such a rider also waits for
+  its actual views even under the party selector (ordinary arrivals keep the S02 allowance). A Dialog, Cutscene or Rest mode
+  start, a native scene or Rest seen by the ordinary update, every scripted scene placement (`TranslocateUnit`,
+  `CommandMoveUnit`, `CommandTeleportParty`) and a native party teleport spend it; a pause or a menu keeps it. A marked row
+  whose own rider or mount is already in combat loses its mark at once.
 - **The callback.** A void prefix on `UnitCombatJoinController.Tick` (06009360), thin and guarded (its own error logging is
   guarded too): `PatchMethods.CombatJoinTickPrefix` to `MountedPersistenceService.RestoreFreshTravelBeforeCombatJoin`. It runs
   in Default only, after the wake of the same native tick and before any enrolment. It first lets the finished arrival
@@ -80,7 +84,8 @@ log of a failed ambush on 0.2.20 exists yet.
   allowance does not count). `RestoreRetainedPair` with the captured owner and generation. It skips only the settle wait;
   it starts no patience or staging clock. Only a per-pair `Restore` is acted on; a retry, drop or regroup is left to the
   ordinary path with its own message. Each pair's evaluation is fault-isolated: a restored pair is finalized with its control
-  slots, an unevaluated one stays in custody; the entry never drops the custody. The marks are spent at the first evaluation
+  slots, an unevaluated one stays in custody; the entry never drops the custody. A residue latch ends the evaluation even if
+  its report fails, after the pairs it already restored got their slots. The marks are spent at the first evaluation
   that does not wait. A view is never forced active.
 - **Ready for paired initiative in the same callback.** `RestoreRetainedPair` now calls
   `MountedPairTurnParticipant.ArmRestoredPairOutsideCombat` after the participation import: the established
@@ -127,7 +132,12 @@ refunds, or a save-format change (save format unchanged, schema 4).
 - **Ordinary fallback with an actor in combat (pre-existing, review F5).** The ordinary retained restore judges combat by the
   party flag only; this change adds the per-actor check to the before-join path and leaves the ordinary path as it was.
 - **Rows adopted from a world-map save** count as having ridden (the save format keeps only the record's kind); a scene-staged
-  pair saved in a world-map record therefore counts as a rider after a reload. Unchanged save format.
+  pair saved in a world-map record therefore counts as a rider after a reload (Codex round 2 F3). Keeping the per-row status
+  across a save needs a retained-intent record change; that is the owner's decision and is not made here. The existing code
+  already remounts such a pair at any later peaceful arrival (the world-map custody has one kind), so the travel path
+  extends that existing outcome to the encounter after a reload; in memory, staged rows are never marked.
+- **The chunk-7 area-preflight adapter (T07, a known stale harness)** fails on 0.2.20 with 63 compiler diagnostics and here
+  with 71; the 8 new ones are the same missing-facade class (the new policy, fields and helpers). Not repaired here.
 - **Surprise and the candidate filter are modelled offline.** The component case shows the pairing is taken at combat start,
   before the roster; native surprise eligibility and the production candidate filter need the native first round.
 
@@ -153,6 +163,13 @@ per-pair combat and actual-view checks; F6 per-row provenance; F7 held-cleanup o
 stricter contracts; F12 trace binding and an allocation-free idle scan. Coverage gaps it named are answered by the three
 new component cases; its surprise-round and fight-save notes are recorded above as offline limits. Lab evidence:
 `analysis-cache/travel-encounter-mounted-20261211/codex-r01/`.
+
+Codex round 2 (`7ae80b5b`, 15.5 min): CHANGES REQUIRED, F1 to F8 and notes F9 to F11. Corrected in `7cba999d`: F1 per-row
+spend for an actor already in combat; F2 terminal residue with slots of already restored pairs; F4 exact encounter entrance;
+F5 mode-start and scripted-placement spending; F6 actual views at placement for encounter riders; F7 the settle guard pinned
+(a build with an unconditional settle fails the contract: `postload-contracts-mutation-settle.log`); F8 forward traversal and
+delegate bindings in the contracts; F9 trace cleared by a new transfer or a spend; F10 no allocation while waiting. F3 is
+recorded as an open branch (save format), F11 as the known stale T07 harness. Evidence: `codex-r02/`.
 
 ## Validation (focused; Fast tier)
 
