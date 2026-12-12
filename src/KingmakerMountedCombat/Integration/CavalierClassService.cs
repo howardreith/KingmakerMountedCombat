@@ -41,7 +41,9 @@ namespace KingmakerMountedCombat.Integration
         internal CavalierClassState State { get; private set; }
         internal string Failure { get; private set; }
         internal CavalierClassGraph Graph { get; private set; }
-        internal bool PrivatelyPublished => publication != null && readClasses != null && publication.MatchesAppended(readClasses());
+        // A held lease, whatever another mod did to the list since: withdrawal is still owed.
+        internal bool PrivatelyPublished => publication != null;
+        private object failedLibrary;
 
         internal void Update()
         {
@@ -62,6 +64,13 @@ namespace KingmakerMountedCombat.Integration
                     return;
                 }
             }
+            if (State == CavalierClassState.Faulted)
+            {
+                // A failure belongs to the library it was made in: a replaced library is tried again.
+                var replacement = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
+                if (replacement == null || replacement.Count == 0 || ReferenceEquals(replacement, failedLibrary)) return;
+                State = CavalierClassState.Pending;
+            }
             if (State != CavalierClassState.Pending) return;
             var library = ResourcesLibrary.LibraryObject;
             if (library == null || library.BlueprintsByAssetId == null || library.BlueprintsByAssetId.Count == 0) return;
@@ -77,6 +86,8 @@ namespace KingmakerMountedCombat.Integration
             BlueprintCharacterClass rootAnimalCompanion)
         {
             if (State != CavalierClassState.Pending) return;
+            // Only the objects this attempt creates are destroyed if it fails; an earlier committed graph keeps its own.
+            var attemptStart = ownedObjects.Count;
             try
             {
                 if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
@@ -88,7 +99,8 @@ namespace KingmakerMountedCombat.Integration
                 // The builder has already removed whatever it added; the owned objects of the attempt go too.
                 Failure = exception.Message;
                 Graph = null;
-                DestroyOwnedObjects();
+                if (ownedObjects.Count > attemptStart) DestroyOwnedObjects(attemptStart);
+                failedLibrary = byId;
                 State = CavalierClassState.Faulted;
                 try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message); } catch { }
                 return;
@@ -205,10 +217,13 @@ namespace KingmakerMountedCombat.Integration
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private void DestroyOwnedObjects()
+        private void DestroyOwnedObjects(int from)
         {
-            for (var index = ownedObjects.Count - 1; index >= 0; index--) if (ownedObjects[index] != null) UnityEngine.Object.Destroy(ownedObjects[index]);
-            ownedObjects.Clear();
+            for (var index = ownedObjects.Count - 1; index >= from; index--)
+            {
+                if (ownedObjects[index] != null) UnityEngine.Object.Destroy(ownedObjects[index]);
+                ownedObjects.RemoveAt(index);
+            }
         }
 
         internal static LocalizedString NewText(string key)

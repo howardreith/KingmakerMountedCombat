@@ -428,6 +428,9 @@ public static class CavalierChassisProbe
         object readopted = Register(a.ById, a.All);
         Check(ReferenceEquals(readopted, graph) && ((List<string>)Get(readopted, "Warnings")).Any(warning => warning.Contains(Ids(false)[1])), "C01A-3 a later adoption reports a reserved identity claimed since registration");
         a.ById.Remove(Ids(false)[1]); a.All.Remove(lateReserved); Register(a.ById, a.All);
+        string keptSimpleGuid = a.Simple.AssetGuid; a.Simple.AssetGuid = "00000000000000000000000000000bad";
+        string movedDonor = Refusal(a.ById, a.All); a.Simple.AssetGuid = keptSimpleGuid;
+        Check(movedDonor != null && movedDonor.Contains("resolves to itself"), "C01A-3 a retained graph whose borrowed donor no longer carries its own identity is not adopted: " + movedDonor);
         rootAnimalOverride = null;
         Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
         foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
@@ -502,6 +505,7 @@ public static class CavalierChassisProbe
         Check(Publish(service, () => other, v => other = v) != null && ReferenceEquals(other, otherOriginal), "C01A-3 a second list cannot take a publication while one is held");
         BlueprintCharacterClass foreignClass = New<BlueprintCharacterClass>("ForeignClass");
         roster = roster.Concat(new[] { foreignClass }).ToArray();
+        Check((bool)Get(service, "PrivatelyPublished"), "C01A-3 a held publication still reports as held after another mod changed the list");
         string withdrawn = Withdraw(service);
         Check(withdrawn != null && withdrawn.Contains("only the Cavalier entry") && roster.SequenceEqual(original.Concat(new[] { foreignClass })),
             "C01A-3 after a foreign edit, withdrawal keeps the other mod's change and still removes the Cavalier: " + withdrawn);
@@ -529,6 +533,11 @@ public static class CavalierChassisProbe
         zl.Add(Ids(false).First(), New<BlueprintFeature>("LateForeignFeature"));
         BlueprintCharacterClass[] lr = { zl.Fighter }; string lateMessage = Publish(lateService, () => lr, v => lr = v);
         Check(lateMessage != null && lateMessage.Contains("reserved") && lr.Length == 1, "C01A-3 a reserved identity claimed after registration refuses publication: " + lateMessage);
+        object sentinelService = NewService(false);
+        IList owned = (IList)Get(sentinelService, "ownedObjects"); object sentinel = NewNative(typeof(BlueprintFeature), "EarlierCommittedObject"); owned.Add(sentinel);
+        Natives zbad = NativeLibrary(); zbad.All.Remove(zbad.ById[(string)Get(blueprints, "ShieldsGuid")]); zbad.ById.Remove((string)Get(blueprints, "ShieldsGuid"));
+        InvokeOn(sentinelService, "TryRegister", zbad.ById, zbad.All, Host(), zbad.Animal);
+        Check(Get(sentinelService, "State").ToString() == "Faulted" && owned.Count == 1 && ReferenceEquals(owned[0], sentinel), "C01A-3 a failed attempt destroys only its own objects, never an earlier committed graph's");
         object reservedService = NewService(false); Natives zr = NativeLibrary(); zr.Add(Ids(false).First(), New<BlueprintFeature>("ForeignModFeature"));
         InvokeOn(reservedService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal);
         BlueprintCharacterClass[] rr = { zr.Fighter }; string reservedMessage = Publish(reservedService, () => rr, v => rr = v);

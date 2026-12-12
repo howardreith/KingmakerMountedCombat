@@ -464,6 +464,12 @@ namespace KingmakerMountedCombat.Integration
                         all.Count(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, blueprint.AssetGuid, StringComparison.Ordinal)) == 1,
                         "library holds " + blueprint.AssetGuid + " once, and nothing else carries that identity");
                 Need(CavalierBlueprintIds.Reserved.All(identity => !byId.TryGetValue(identity.Guid, out var held) || !graph.Registered.Any(item => ReferenceEquals(item, held))), "reserved identities stay unregistered");
+                // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
+                var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
+                    graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
+                    .Concat(graph.Proficiencies?.ComponentsArray.OfType<AddFacts>().SelectMany(value => value.Facts) ?? new BlueprintUnitFact[0]).ToArray();
+                Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
+                    "every referenced native blueprint resolves to itself in the library");
                 Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
                     graph.Registered.Select(item => item.AssetGuid).OrderBy(item => item, StringComparer.Ordinal)
                         .SequenceEqual(CavalierBlueprintIds.Active.Select(item => item.Guid).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
