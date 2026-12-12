@@ -35,7 +35,7 @@ $sourceRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat'
 $writers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match 'CharacterClasses\s*=(?!=)' } | ForEach-Object { $_.Name })
 $serviceText = Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Integration\CavalierClassService.cs')
 $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
-$classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*=\s*value') }).Count
+$classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*=(?!=)') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
 $publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
@@ -456,6 +456,13 @@ public static class CavalierChassisProbe
         proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = null;
         string nullFacts = Refusal(a.ById, a.All); proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = keptFacts;
         Check(nullFacts != null, "C01A-3 a malformed proficiency grant is refused, not thrown: " + nullFacts);
+        AddProficiencies shieldGrant = a.Shields.ComponentsArray.OfType<AddProficiencies>().Single(); ArmorProficiencyGroup[] keptShields = shieldGrant.ArmorProficiencies;
+        shieldGrant.ArmorProficiencies = keptShields.Concat(new[] { ArmorProficiencyGroup.TowerShield }).ToArray();
+        string towerLater = Refusal(a.ById, a.All); shieldGrant.ArmorProficiencies = keptShields;
+        Check(towerLater != null && towerLater.Contains("donors still grant"), "C01A-3 a shared shield donor edited to grant tower shields after registration is caught on adoption: " + towerLater);
+        FeatureGroup keptGroup = a.CombatPick.Group; a.CombatPick.Group = FeatureGroup.Feat;
+        string featGroup = Refusal(a.ById, a.All); a.CombatPick.Group = keptGroup;
+        Check(featGroup != null && featGroup.Contains("combat pick"), "C01A-3 a fighter selection moved out of the combat feat group after registration is caught on adoption: " + featGroup);
         BlueprintFeature[] keptOptions = a.CombatPick.AllFeatures; a.CombatPick.AllFeatures = new BlueprintFeature[0];
         string noOptions = Refusal(a.ById, a.All); a.CombatPick.AllFeatures = keptOptions;
         Check(noOptions != null && noOptions.Contains("combat pick offering combat feats"), "C01A-3 a retained graph whose combat pick was emptied is not adopted: " + noOptions);

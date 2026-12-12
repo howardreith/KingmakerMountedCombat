@@ -482,8 +482,11 @@ namespace KingmakerMountedCombat.Integration
                     .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.Class?.StartingItems ?? new BlueprintItem[0])
                     .Concat(graph.CombatPick?.AllFeatures ?? new BlueprintFeature[0]).ToArray();
                 Need(graph.Class?.StartingItems != null && graph.Class.StartingItems.Length > 0, "a starting kit");
-                Need(graph.CombatPick?.AllFeatures != null && graph.CombatPick.AllFeatures.Length > 0 && graph.CombatPick.AllFeatures.All(feature => !ReferenceEquals(feature, null)) &&
-                    graph.CombatPick.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)), "a combat pick offering combat feats");
+                Need(CombatPickFits(graph.CombatPick), "a combat pick offering combat feats");
+                // The donors still grant what the class needs (a later edit of a shared donor is caught on adoption and publication).
+                Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 &&
+                    graph.ProficiencyDonors.Select((donor, index) => !ReferenceEquals(donor, null) && ProficiencyFits(donor, DonorArmor[index], DonorWeapons[index], out _, out _)).All(fits => fits),
+                    "the proficiency donors still grant what the class needs");
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
                 Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
@@ -539,20 +542,43 @@ namespace KingmakerMountedCombat.Integration
             CavalierBlueprintHost host, CavalierClassGraph graph, Kingmaker.Enums.WeaponCategory[] weapons = null)
         {
             var feature = Require<BlueprintFeature>(byId, guid, role, host, graph);
-            var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
-            var granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
-            // Armor features grant exactly their groups (a shield feature may add the buckler); none grants tower shields.
-            var weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
-            var ok = grants.Length > 0 && !granted.Contains(ArmorProficiencyGroup.TowerShield) && (armor == null
-                ? granted.Length == 0 && weapons != null && weapons.All(weaponGrants.Contains) &&
-                  (!ReferenceEquals(weapons, SimpleWeaponWitnesses) || !MartialWeaponWitnesses.Any(weaponGrants.Contains))
-                : armor.All(granted.Contains) && granted.All(armor.Contains));
+            var ok = ProficiencyFits(feature, armor, weapons, out var granted, out var weaponGrants);
             // The full grant goes into the registration log, so the first game run records what each donor actually grants.
             graph.NativeInputs[graph.NativeInputs.Count - 1] += " grants armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]";
-            if (!ok) throw new InvalidOperationException("Cavalier was not registered: the native " + role + " " + guid + " grants " + (grants.Length == 0 ? "no proficiency" :
+            if (!ok) throw new InvalidOperationException("Cavalier was not registered: the native " + role + " " + guid + " grants " + (!feature.ComponentsArray.OfType<AddProficiencies>().Any() ? "no proficiency" :
                 "armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]") + ", not what the class needs; nothing was changed.");
             return feature;
         }
+
+        // What each of the six donors must grant, in donor order (simple, martial, light, medium, heavy, shields).
+        private static readonly ArmorProficiencyGroup[][] DonorArmor =
+        {
+            null, null, new[] { ArmorProficiencyGroup.Light }, new[] { ArmorProficiencyGroup.Medium }, new[] { ArmorProficiencyGroup.Heavy },
+            new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }
+        };
+        private static readonly Kingmaker.Enums.WeaponCategory[][] DonorWeapons = { SimpleWeaponWitnesses, MartialWeaponWitnesses, null, null, null, null };
+
+        // Armor features grant exactly their groups; weapon features grant every witness (simple: no martial witness); none grants
+        // tower shields.
+        internal static bool ProficiencyFits(BlueprintFeature feature, ArmorProficiencyGroup[] armor, Kingmaker.Enums.WeaponCategory[] weapons,
+            out ArmorProficiencyGroup[] granted, out Kingmaker.Enums.WeaponCategory[] weaponGrants)
+        {
+            var grants = feature.ComponentsArray.OfType<AddProficiencies>().ToArray();
+            granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
+            weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
+            var armorGranted = granted; var weaponsGranted = weaponGrants;
+            return grants.Length > 0 && !granted.Contains(ArmorProficiencyGroup.TowerShield) && (armor == null
+                ? granted.Length == 0 && weapons != null && weapons.All(weaponsGranted.Contains) &&
+                  (!ReferenceEquals(weapons, SimpleWeaponWitnesses) || !MartialWeaponWitnesses.Any(weaponsGranted.Contains))
+                : armor.All(armorGranted.Contains) && armorGranted.All(armor.Contains));
+        }
+
+        // The fighter's combat choice: non-empty, no null entry, at least one combat feat, and the selection itself in the combat
+        // feat group (Group or Group2).
+        internal static bool CombatPickFits(BlueprintFeatureSelection selection) =>
+            selection?.AllFeatures != null && selection.AllFeatures.Length > 0 && selection.AllFeatures.All(feature => !ReferenceEquals(feature, null)) &&
+            selection.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) &&
+            (selection.Group == FeatureGroup.CombatFeat || selection.Group2 == FeatureGroup.CombatFeat);
 
         private static void RequireTable(BlueprintStatProgression progression, Func<int, int> expected, string role)
         {

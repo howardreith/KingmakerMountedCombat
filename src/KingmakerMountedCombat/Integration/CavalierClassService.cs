@@ -45,7 +45,10 @@ namespace KingmakerMountedCombat.Integration
         internal bool PrivatelyPublished => publication != null;
         private object failedLibrary, failedRoot;
         private int failedCount;
+        private DateTime failedAtUtc;
+        private const double RetrySeconds = 30;
         private bool waitingReported;
+        private string reportedFailure;
 
         internal void Update()
         {
@@ -54,7 +57,10 @@ namespace KingmakerMountedCombat.Integration
                 // A replaced blueprint library needs the graph too (saves name it): register or adopt again there. A held
                 // private publication belongs to the old library and is withdrawn first.
                 var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
-                if (active != null && active.Count > 0 && !ReferenceEquals(active, libraryById))
+                // The same library rebuilt in place no longer holds the class either (a constant-time check of one identity).
+                var rebuilt = active != null && ReferenceEquals(active, libraryById) && Graph != null &&
+                    (!active.TryGetValue(Graph.Class.AssetGuid, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
+                if (active != null && active.Count > 0 && (!ReferenceEquals(active, libraryById) || rebuilt))
                 {
                     WithdrawPrivatePublication(out _);
                     State = CavalierClassState.Pending;
@@ -71,9 +77,10 @@ namespace KingmakerMountedCombat.Integration
                 // A failure belongs to the library and root it was made with: a replaced library or companion class is tried again.
                 var replacement = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
                 var companionClass = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion;
-                // The same library repaired in place (blueprints added since) is tried again too.
-                if (replacement == null || replacement.Count == 0 || ReferenceEquals(replacement, failedLibrary) && ReferenceEquals(companionClass, failedRoot) &&
-                    replacement.Count == failedCount) return;
+                // The same library repaired in place is tried again too: at once when it visibly changed, otherwise at most every
+                // RetrySeconds (a failure seen again is not reported again).
+                var unchanged = ReferenceEquals(replacement, failedLibrary) && ReferenceEquals(companionClass, failedRoot) && replacement != null && replacement.Count == failedCount;
+                if (replacement == null || replacement.Count == 0 || unchanged && (DateTime.UtcNow - failedAtUtc).TotalSeconds < RetrySeconds) return;
                 State = CavalierClassState.Pending;
             }
             if (State != CavalierClassState.Pending) return;
@@ -113,9 +120,14 @@ namespace KingmakerMountedCombat.Integration
                 Failure = exception.Message;
                 Graph = null;
                 DestroyOwnedObjects(attemptStart);
-                failedLibrary = byId; failedRoot = rootAnimalCompanion; failedCount = byId?.Count ?? 0;
+                failedLibrary = byId; failedRoot = rootAnimalCompanion; failedCount = byId?.Count ?? 0; failedAtUtc = DateTime.UtcNow;
                 State = CavalierClassState.Faulted;
-                try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message); } catch { }
+                var message = exception.GetType().Name + ": " + exception.Message;
+                if (!string.Equals(message, reportedFailure, StringComparison.Ordinal))
+                {
+                    reportedFailure = message;
+                    try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + message); } catch { }
+                }
                 return;
             }
             State = CavalierClassState.Registered;
