@@ -138,3 +138,30 @@ real types; their names and table values are the probe's own (what the real blue
     native level-up. The gate's labels now say "structure", and the transition is listed as a pending native check.
   Gate on `e77042f0`: `TIER FAST PASS=6 FAIL=0` (0.49 min; chassis 72/0, components 1637/0, selection rollback 68/0,
   presentation contracts all pass). Log `fast-e77042f0.log`.
+- **Codex round 2** on `b105d13a` (14.8 min): CHANGES REQUIRED, 2 blocking, 9 should-fix, 1 note. Corrections in `f975aa19`:
+  - B1 (reverses round 1 S6) the removal guard always names the active Cavalier identities, registered or not: a save from an
+    earlier run can name them, and removal must err toward refusal. A foreign blueprint on a Cavalier identity can then cause
+    a false refusal, never a false approval.
+  - B2 disabling KMC (and the session stop that uses the same step) withdraws the private publication before the Horse
+    selection's disable, whatever that answers. Not exercised offline (the composition root needs the game); the service's
+    withdrawal itself is.
+  - S3 publication binds its list's accessors; withdrawal and Dispose use only those, so they always act on the published
+    list; the lease is held before the write, so a write that fails after assigning is still withdrawn.
+  - S4 a reserved-identity clash keeps saved Cavaliers loadable but refuses new publication.
+  - S5 retained graphs are kept per library (A, B, A adopts A's graph).
+  - S6 adoption validates the order menu by reference and that no other object carries a Cavalier identity in the canonical
+    list.
+  - S7 more weapon witnesses (heavy crossbow, shortbow), and the registration log now records every armor and weapon each
+    donor grants, so the first game run shows the actual families. Completeness against the real donors is a native
+    observation.
+  - S8 the combat pick must hold no null entry and at least one combat feat.
+  - S9 the animal class must be the native root's animal companion class; the fighter donor must use full BAB, good
+    Fortitude, poor Reflex and Will and carry a starting kit.
+  - S10 the live removal assessment names a party Cavalier's class levels and active Cavalier facts.
+  - S11 the gate drives the service: `TryRegister` with a report that throws, publication into a list, foreign edit and
+    withdrawal, `Dispose` on a published list, a write that throws after assigning, a reserved-identity clash. Source pins:
+    the publication is named only by its two overloads and one assignment writes the class list.
+  - Note: the tower-shield case keeps the buckler, so it fails only for the tower shield; the reduced human remains a
+    documentation case (the rule reads only the race fact).
+  Gate on `f975aa19`: `TIER FAST PASS=6 FAIL=0` (0.51 min; chassis 85/0, components 1637/0, selection rollback 68/0).
+  Log `fast-f975aa19.log`.
