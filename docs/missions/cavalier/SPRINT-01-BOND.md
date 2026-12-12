@@ -79,4 +79,8 @@ mixed-class route; removal preparation with a Cavalier present.
 
 ## Reviews
 
-(Recorded per round below.)
+- Self-review gate on `79511d18` (implementation `f636d391`; budget `cavalier-sprint01-20261212`):
+  `TIER FAST PASS=9 FAIL=0` (5.62 min): components 1639/0 (2 new bond cases), Validate-Source 154/0, bond 41/0 (including the
+  chassis round 18 note: donors with a feat prerequisite or an empty `AddFacts` are offered), chassis 120/0, persistence
+  contracts 228/0, post-load view readiness 38/0, selection rollback 68/0, tier selection 30/0 (the impact map gained the bond
+  gate). Log `analysis-cache/cavalier-sprint01-20261212/bond-fast-79511d18.log`. Draft PR #92.
