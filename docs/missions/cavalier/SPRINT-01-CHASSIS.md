@@ -219,3 +219,12 @@ real types; their names and table values are the probe's own (what the real blue
   - Note 4: `PrivatelyPublished` reports a held lease whatever happened to the list, so the unload warning cannot be
     skipped.
   Gate on `bc740e96`: `TIER FAST PASS=6 FAIL=0` (0.46 min; chassis 103/0). Log `fast-bc740e96.log`.
+- **Codex round 7** on `5f9646b7` (14.2 min): CHANGES REQUIRED, no blocking, 4 should-fix, 2 notes. Corrections in `27c31d27`:
+  - S1 registration also waits for the progression root (the animal companion class), not only the library and text.
+  - S2 every copied starting item must resolve to itself in the library (before the first write, and on adoption).
+  - S3 the proficiency feature must grant exactly the six donors, in order.
+  - S4 destruction is injectable; the gate now fails an attempt after it created its objects (a write fault at the sixth
+    dictionary write through `TryRegister`) and checks exactly those are destroyed and an earlier owned object is not.
+  - Notes: success clears the failed library and its message; a validation fault (a null grant) is reported as drift and
+    so withdraws a held publication instead of escaping.
+  Gate on `27c31d27`: `TIER FAST PASS=6 FAIL=0` (0.44 min; chassis 106/0). Log `fast-27c31d27.log`.
