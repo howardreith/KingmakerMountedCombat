@@ -210,11 +210,19 @@ public static class CavalierChassisProbe
         n.Add((string)Get(b, "CombatPickGuid"), n.CombatPick); n.Add((string)Get(b, "HalflingRaceGuid"), n.Halfling);
         n.Add("0000000000000000000000000000a001", n.Human); n.Add("0000000000000000000000000000a002", n.Gnome);
         n.Add("0000000000000000000000000000a003", n.Longsword);
+        n.Add("0000000000000000000000000000a004", n.CombatPick.AllFeatures[0]);
         return n;
     }
 
     // A host whose created objects are owned by the given service, as the production host's are.
-    static object OwningHost(IList owned)
+    // Adds to the service's own list and records every creation independently.
+    sealed class OwnedRecorder
+    {
+        public readonly IList Owned; public readonly List<object> Created;
+        public OwnedRecorder(IList owned, List<object> created) { Owned = owned; Created = created; }
+        public void Add(object value) { Owned.Add(value); Created.Add(value); }
+    }
+    static object OwningHost(OwnedRecorder owned)
     {
         Func<Type, string, UnityEngine.ScriptableObject> create = (type, name) => { UnityEngine.ScriptableObject value = (UnityEngine.ScriptableObject)NewNative(type, name); owned.Add(value); return value; };
         Func<UnityEngine.Object, string> nameOf = value => { string name; return names.TryGetValue(value, out name) ? name : "<unnamed>"; };
@@ -448,6 +456,9 @@ public static class CavalierChassisProbe
         proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = null;
         string nullFacts = Refusal(a.ById, a.All); proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = keptFacts;
         Check(nullFacts != null, "C01A-3 a malformed proficiency grant is refused, not thrown: " + nullFacts);
+        Kingmaker.Blueprints.Items.BlueprintItem[] keptKit = c.StartingItems; c.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
+        string noKit = Refusal(a.ById, a.All); c.StartingItems = keptKit;
+        Check(noKit != null && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is not adopted: " + noKit);
         rootAnimalOverride = null;
         Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
         foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
@@ -468,7 +479,7 @@ public static class CavalierChassisProbe
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
-        foreach (string[] corrupt in new[] { new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+        foreach (string[] corrupt in new[] { new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
             new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
             new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
@@ -477,6 +488,7 @@ public static class CavalierChassisProbe
             if (corrupt[0] == "race") x.Halfling.RaceId = Race.Gnome;
             if (corrupt[0] == "identity") x.Simple.AssetGuid = "00000000000000000000000000000bad";
             if (corrupt[0] == "kitItem") { x.ById.Remove(x.Longsword.AssetGuid); x.All.Remove(x.Longsword); }
+            if (corrupt[0] == "pickUnresolved") { BlueprintFeature option = x.CombatPick.AllFeatures[0]; x.ById.Remove(option.AssetGuid); x.All.Remove(option); }
             rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
             if (corrupt[0] == "kit") x.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
             if (corrupt[0] == "pickNull") x.CombatPick.AllFeatures = new BlueprintFeature[] { x.CombatPick.AllFeatures[0], null };
@@ -557,9 +569,12 @@ public static class CavalierChassisProbe
         List<UnityEngine.Object> destroyed = new List<UnityEngine.Object>();
         SetMember(sentinelService, "DestroyObject", new Action<UnityEngine.Object>(value => destroyed.Add(value)));
         Natives zfault = NativeLibrary(); FaultingDictionary late = new FaultingDictionary(zfault.ById); late.FailOnAdd = 6;
-        InvokeOn(sentinelService, "TryRegister", late, zfault.All, OwningHost(owned), zfault.Animal);
-        Check(Get(sentinelService, "State").ToString() == "Faulted" && destroyed.Count > 10 && !destroyed.Contains((UnityEngine.Object)sentinel) && owned.Count == 1 && ReferenceEquals(owned[0], sentinel),
-            "C01A-3 an attempt that fails after creating its objects destroys exactly those (" + destroyed.Count + "), never an earlier committed graph's");
+        List<object> created = new List<object>();
+        OwnedRecorder recorder = new OwnedRecorder(owned, created);
+        InvokeOn(sentinelService, "TryRegister", late, zfault.All, OwningHost(recorder), zfault.Animal);
+        Check(Get(sentinelService, "State").ToString() == "Faulted" && created.Count > 10 && destroyed.Count == created.Count &&
+            created.All(x => destroyed.Count(d => ReferenceEquals(d, x)) == 1) && owned.Count == 1 && ReferenceEquals(owned[0], sentinel),
+            "C01A-3 an attempt that fails after creating its objects destroys each of them exactly once (" + created.Count + "), never an earlier committed graph's");
         object reservedService = NewService(false); Natives zr = NativeLibrary(); zr.Add(Ids(false).First(), New<BlueprintFeature>("ForeignModFeature"));
         InvokeOn(reservedService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal);
         BlueprintCharacterClass[] rr = { zr.Fighter }; string reservedMessage = Publish(reservedService, () => rr, v => rr = v);

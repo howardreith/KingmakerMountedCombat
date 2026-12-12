@@ -43,7 +43,8 @@ namespace KingmakerMountedCombat.Integration
         internal CavalierClassGraph Graph { get; private set; }
         // A held lease, whatever another mod did to the list since: withdrawal is still owed.
         internal bool PrivatelyPublished => publication != null;
-        private object failedLibrary;
+        private object failedLibrary, failedRoot;
+        private bool waitingReported;
 
         internal void Update()
         {
@@ -66,9 +67,10 @@ namespace KingmakerMountedCombat.Integration
             }
             if (State == CavalierClassState.Faulted)
             {
-                // A failure belongs to the library it was made in: a replaced library is tried again.
+                // A failure belongs to the library and root it was made with: a replaced library or companion class is tried again.
                 var replacement = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
-                if (replacement == null || replacement.Count == 0 || ReferenceEquals(replacement, failedLibrary)) return;
+                var companionClass = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion;
+                if (replacement == null || replacement.Count == 0 || ReferenceEquals(replacement, failedLibrary) && ReferenceEquals(companionClass, failedRoot)) return;
                 State = CavalierClassState.Pending;
             }
             if (State != CavalierClassState.Pending) return;
@@ -77,7 +79,11 @@ namespace KingmakerMountedCombat.Integration
             // The text is added to the pack only once the graph is registered; registration waits for a pack.
             if (LocalizationManager.CurrentPack?.Strings == null) return;
             // The progression root names the animal companion class the pet rule excludes: wait for it too.
-            if (Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion == null) return;
+            if (Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion == null)
+            {
+                if (!waitingReported) { waitingReported = true; try { logger.Info("Cavalier registration is waiting for the native animal companion class."); } catch { } }
+                return;
+            }
             TryRegister(library.BlueprintsByAssetId, library.GetAllBlueprints(), ProductionHost(),
                 Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion);
         }
@@ -102,13 +108,13 @@ namespace KingmakerMountedCombat.Integration
                 Failure = exception.Message;
                 Graph = null;
                 DestroyOwnedObjects(attemptStart);
-                failedLibrary = byId;
+                failedLibrary = byId; failedRoot = rootAnimalCompanion;
                 State = CavalierClassState.Faulted;
                 try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message); } catch { }
                 return;
             }
             State = CavalierClassState.Registered;
-            failedLibrary = null; Failure = null;
+            failedLibrary = null; failedRoot = null; Failure = null;
             try
             {
                 EnsureLocalization();

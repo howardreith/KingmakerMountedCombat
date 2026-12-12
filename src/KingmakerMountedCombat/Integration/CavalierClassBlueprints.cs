@@ -187,6 +187,7 @@ namespace KingmakerMountedCombat.Integration
             graph.CombatPick = Require<BlueprintFeatureSelection>(byId, CombatPickGuid, "fighter bonus combat feat selection", host, graph);
             if (graph.CombatPick.AllFeatures == null || graph.CombatPick.AllFeatures.Length == 0 || graph.CombatPick.AllFeatures.Any(feature => ReferenceEquals(feature, null)) ||
                 !graph.CombatPick.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) ||
+                graph.CombatPick.AllFeatures.Any(feature => !byId.TryGetValue(feature.AssetGuid ?? "", out var heldFeat) || !ReferenceEquals(heldFeat, feature)) ||
                 graph.CombatPick.Group != FeatureGroup.CombatFeat && graph.CombatPick.Group2 != FeatureGroup.CombatFeat)
                 throw new InvalidOperationException("Cavalier was not registered: the native fighter bonus combat feat selection " + CombatPickGuid + " is not a non-empty combat feat choice (group " +
                     graph.CombatPick.Group + "/" + graph.CombatPick.Group2 + "); nothing was changed.");
@@ -474,7 +475,9 @@ namespace KingmakerMountedCombat.Integration
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
                 var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
                     graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
-                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.Class?.StartingItems ?? new BlueprintItem[0]).ToArray();
+                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.Class?.StartingItems ?? new BlueprintItem[0])
+                    .Concat(graph.CombatPick?.AllFeatures ?? new BlueprintFeature[0]).ToArray();
+                Need(graph.Class?.StartingItems != null && graph.Class.StartingItems.Length > 0, "a starting kit");
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
                 Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
