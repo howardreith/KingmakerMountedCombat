@@ -287,3 +287,8 @@ real types; their names and table values are the probe's own (what the real blue
   identities resolving, a refusal that starts "The Cavalier class is not offered", and an unchanged class list; the
   retained-graph cases keep their change while a second service adopts the same graph object and attempts publication.
   Gate on `f706c66f`: `TIER FAST PASS=6 FAIL=0` (0.76 min; chassis 120/0). Log `fast-f706c66f.log`.
+- **Codex round 17** on `379a5d65` (14.3 min): CHANGES REQUIRED, 1 should-fix (test strength), 2 notes. Corrections in
+  `6ca32d05`: a refused offer must leave the class list's own entry (the fighter, by reference), not only the same array;
+  donor diagnostics are null-safe, so one malformed donor does not hide the others; the retained-shield case checks the
+  adopted graph's refreshed donor warnings. Gate on `6ca32d05`: `TIER FAST PASS=6 FAIL=0` (1.39 min; chassis 120/0). Log
+  `fast-6ca32d05.log`.
