@@ -199,3 +199,14 @@ real types; their names and table values are the probe's own (what the real blue
   - Declined: S7 (the "registered and unpublished" check observes a local list). Registration code has no route to a class
     list; the source pin over `Update` and `TryRegister` is the check for that path.
   Gate on `efa4eb4d`: `TIER FAST PASS=6 FAIL=0` (0.89 min; chassis 97/0). Log `fast-efa4eb4d.log`.
+- **Codex round 5** on `cfd63ecd` (14.3 min): CHANGES REQUIRED, no blocking, 6 should-fix. Corrections in `ff1957ad`:
+  - S1 a replaced blueprint library is noticed in `Update`: the publication is withdrawn and the graph registered (or
+    adopted) again in the new library. Not exercised offline (it reads the native library).
+  - S2 a borrowed blueprint must carry the identity it is found under.
+  - S3 each order's exclusions are checked by reference against the other five orders.
+  - S6 adoption re-reports reserved identities claimed since registration.
+  - S4 the unload cannot retry a failed withdrawal of the test publication; the composition root now logs an error telling
+    the player to restart. Accepted as a limit of the test-only surface.
+  - Declined: S5 (a different `-ProductDll` could publish in `Update`). The source pins describe the checkout the gate
+    builds; `-ProductDll` exists for old/new comparisons, not to certify a foreign build.
+  Gate on `ff1957ad`: `TIER FAST PASS=6 FAIL=0` (0.44 min; chassis 100/0). Log `fast-ff1957ad.log`.
