@@ -37,6 +37,11 @@ its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
   travel cases, post-load contracts 38/0). Log `fast-7cba999d.log` `8949856b...`; DLL
   `bbe15e1c7a5b4fa68722a059fd19cba5f668603d58b040884c7fc5448c2cf5ca`, MVID `9a963c91-dfbf-4c35-a0fc-e6365e3adb4e`. Open:
   F3 (a save keeps one custody kind; needs an owner decision on the record format), F11 (stale T07 harness, 63 to 71).
+- **Codex round 3** on `d546179c`: CHANGES REQUIRED. Corrections `5cb4cf3c` (walkers held at the encounter's entry,
+  placement spends only moved rows, in-flight withdrawal, superseding entrance, latch order, per-row isolation):
+  `TIER FAST PASS=8 FAIL=0` (0.63 min; components 1629/0 with 15 travel cases, post-load contracts 38/0). Log
+  `fast-5cb4cf3c.log` `4e6501b8...`; DLL `36aa4370d232a7569027ba7a025aac267b23a8064fc16711f90149e0572de1ba`, MVID
+  `3e90a0bf-79c3-4f7f-8d23-a44ed1bf3dd3`. Recorded, not changed: R3 F1 (save format, owner decision), F8, F9, F10.
 - **Not run in the game** (no combat fixture on this machine; the installed game holds the owner's playthrough). No native
   ordering of a caught party has been observed; the open branches are in the handoff. Nothing packaged, installed, merged,
   released or version-bumped. Save format unchanged (schema 4).

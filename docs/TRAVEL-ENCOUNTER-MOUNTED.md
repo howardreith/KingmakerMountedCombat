@@ -67,9 +67,12 @@ log of a failed ambush on 0.2.20 exists yet.
   back. The mark (`AreaPair.FreshTravelTransfer`, `FreshTravelAreaId`) is never saved, adopted or copied into a newer
   transfer (contract-checked), unlike the arrival placement, which a save carries. At placement such a rider also waits for
   its actual views even under the party selector (ordinary arrivals keep the S02 allowance). A Dialog, Cutscene or Rest mode
-  start, a native scene or Rest seen by the ordinary update, every scripted scene placement (`TranslocateUnit`,
-  `CommandMoveUnit`, `CommandTeleportParty`) and a native party teleport spend it; a pause or a menu keeps it. A marked row
-  whose own rider or mount is already in combat loses its mark at once.
+  start, a native scene or Rest seen by the ordinary update, and a native party teleport spend it (and withdraw an in-flight
+  transfer's evidence before its placement); a scripted scene placement (`TranslocateUnit`, `CommandMoveUnit`,
+  `CommandTeleportParty`) spends only the rows whose rider or mount it actually moved; a pause or a menu keeps it. A marked
+  row whose own rider or mount is already in combat (or unreadable) loses its mark at once. A second dispatch into the same
+  unfinished transfer through another entrance withdraws the evidence. At the encounter's entry a carried row that did not
+  ride onto the world map is never attached at placement, even with its views active or the selector open.
 - **The callback.** A void prefix on `UnitCombatJoinController.Tick` (06009360), thin and guarded (its own error logging is
   guarded too): `PatchMethods.CombatJoinTickPrefix` to `MountedPersistenceService.RestoreFreshTravelBeforeCombatJoin`. It runs
   in Default only, after the wake of the same native tick and before any enrolment. It first lets the finished arrival
@@ -170,6 +173,15 @@ F5 mode-start and scripted-placement spending; F6 actual views at placement for 
 (a build with an unconditional settle fails the contract: `postload-contracts-mutation-settle.log`); F8 forward traversal and
 delegate bindings in the contracts; F9 trace cleared by a new transfer or a spend; F10 no allocation while waiting. F3 is
 recorded as an open branch (save format), F11 as the known stale T07 harness. Evidence: `codex-r02/`.
+
+Codex round 3 (`d546179c`, 16.3 min): CHANGES REQUIRED, F1 to F9 and notes F10, F11. Corrected in `5cb4cf3c`: F2 walkers
+held at the encounter's entry; F3 a scripted placement spends only the rows it moved; F4 in-flight evidence withdrawn by a
+scene or placement before the arrival's placement; F5 superseding dispatch; F6 residue latch before display names; F7
+per-row isolation of actor reads; F11 trace cleared at every accepted departure. Recorded, not changed: F1 (the same save
+format question as round 2 F3), F8 (a slot replay that faults part-way is logged and not retried; the ordinary path has the
+same established behaviour), F9 (the bounded wait resolves actors through the existing allocating lookup, at most 600
+ticks), F10 (combat is sampled at each prefix; a join and leave between two prefixes during a save wait is not seen).
+Evidence: `codex-r03/`.
 
 ## Validation (focused; Fast tier)
 
