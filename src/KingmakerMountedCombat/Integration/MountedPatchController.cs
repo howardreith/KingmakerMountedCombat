@@ -1379,9 +1379,9 @@ namespace KingmakerMountedCombat.Integration
             internal static object CaptureScenePlacement(MountedScenePlacementSource source, Kingmaker.AreaLogic.Cutscenes.CommandBase command,
                 Kingmaker.AreaLogic.Cutscenes.CutscenePlayerData player)
             {
-                // Travel-encounter repair (review R2 F5): a scripted placement can move dismounted, retained actors too; it
-                // is not the encounter's arrival, so it spends any travel evidence first (a fault there changes nothing native).
-                try { PatchBridge.Persistence?.SpendFreshTravelAtScenePlacement(source.ToString()); }
+                // Travel-encounter repair (review R2 F5, R3 F3): a scripted placement can move dismounted, retained actors too;
+                // the rows it actually moves lose their travel evidence (positions captured here, compared in the postfix).
+                try { PatchBridge.Persistence?.CaptureFreshTravelPlacement(); }
                 catch { }
                 try
                 {
@@ -1407,6 +1407,8 @@ namespace KingmakerMountedCombat.Integration
 
             private static void AttributeScenePlacement(object state)
             {
+                try { PatchBridge.Persistence?.CompleteFreshTravelPlacement(); }
+                catch { }
                 try { MountedScenePlacementAttribution.Attribute(state as MountedScenePlacementAttribution.Capture, PatchBridge.Logger); }
                 catch (Exception error) { ReportScenePlacementFault("Mounted scene placement: the placement was left unattributed", error); }
             }

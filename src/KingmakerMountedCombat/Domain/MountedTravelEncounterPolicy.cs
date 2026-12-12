@@ -53,6 +53,14 @@ namespace KingmakerMountedCombat.Domain
                 !heldByDetachedCleanup && eligibilityRefusal == null && viewReadinessRefusal != null;
         }
 
+        // Review R3 F2: at the encounter's own entry, a carried row that did not ride onto the world map is never attached at
+        // placement (it would otherwise be restored at once when its views were already active or the party selector open).
+        public static bool HoldsWalkerAtEncounterEntry(bool transferIsFreshWorldMapTravel, bool rowRodeOntoWorldMap,
+            MountedCarriedArrivalDecision arrival)
+        {
+            return transferIsFreshWorldMapTravel && !rowRodeOntoWorldMap && arrival == MountedCarriedArrivalDecision.Restore;
+        }
+
         // A native scene (Dialog, Cutscene, the cutscene lock) or Rest between the arrival and the combat join can move or
         // stage the party and is not this arrival any more: the evidence is spent (the ordinary restore keeps its rules).
         // A pause, a menu or a full-screen UI moves nobody and keeps it.

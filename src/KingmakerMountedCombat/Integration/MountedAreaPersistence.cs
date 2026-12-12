@@ -160,6 +160,14 @@ namespace KingmakerMountedCombat.Integration
             if (areaTransfer != null && areaTransfer.World.Target == world && areaTransfer.AreaId == area?.AssetGuidThreadSafe &&
                 !areaTransfer.Lifecycle.ResumeAttempted)
             {
+                // Travel-encounter repair (review R3 F5): another dispatch into the same unfinished transfer through a
+                // different entrance is not the encounter's single entry any more.
+                if (nativeDispatch && areaTransfer.FreshWorldMapTravel &&
+                    !string.Equals(areaTransfer.EnterPointId, enterPoint?.AssetGuidThreadSafe, StringComparison.Ordinal))
+                {
+                    areaTransfer.FreshWorldMapTravel = false;
+                    TraceAreaTransfer(areaTransfer, "a superseding dispatch through another entrance; travel evidence withdrawn");
+                }
                 if (nativeDispatch && areaTransfer.Lifecycle.ObserveFullLoadDispatch()) TraceAreaTransfer(areaTransfer, "full area load dispatched");
                 return;
             }
@@ -170,6 +178,9 @@ namespace KingmakerMountedCombat.Integration
                 presentationPending = false; restoredActors.Clear(); loaded = null; ClearArchiveRestoration(); loadSequence++;
             }
             if (!Enabled || world == null || area == null) return;
+            // Review R2 F9 and R3 F11: every accepted departure, an empty one included, ends the correlation trace of an
+            // earlier travel restore.
+            ClearFreshTravelTrace();
             if (HasAreaParticipationObligations())
                 throw new InvalidOperationException("Area transfer cannot discard retained native participation.");
             var mounted = WorldRelationships.Where(r => r.State == RelationshipState.Mounted).ToArray();
@@ -225,8 +236,6 @@ namespace KingmakerMountedCombat.Integration
                 FreshWorldMapTravel = freshWorldMapTravel
             };
             if (carried != null) { retainedIntent = null; ResetRetainedSettle(); }
-            // Review R2 F9: a new transfer ends the correlation trace of an earlier travel restore.
-            ClearFreshTravelTrace();
             TraceAreaTransfer(areaTransfer, nativeDispatch ? "began at full area load" : "began at party leave");
         }
 
@@ -372,6 +381,15 @@ namespace KingmakerMountedCombat.Integration
                             carriedRefusal, capitalRetirement, carriedViewRefusal);
                         var arrival = MountedRetainedIntentPolicy.DeferHeldCarriedArrival(carriedHeld, carriedHeldAgentOnly, decided);
                         var heldDeferral = MountedRetainedIntentPolicy.HeldCarriedArrivalPlacement(carriedHeld, carriedHeldAgentOnly, decided, arrival);
+                        // Travel-encounter repair (review R3 F2): at a world-map encounter's own entry, a carried row that did
+                        // not ride onto the world map (handed in by scene staging or the camp) is never attached at placement;
+                        // it keeps the established retained-intent rules (and is cancelled if the encounter begins).
+                        if (MountedTravelEncounterPolicy.HoldsWalkerAtEncounterEntry(transfer.FreshWorldMapTravel, pair.RodeMounted, arrival))
+                        {
+                            arrival = MountedCarriedArrivalDecision.Retain;
+                            try { logger.Info("Mounted travel arrival: rider=" + pair.RiderId + "; mount=" + pair.MountId +
+                                " did not ride onto the world map; not attached at the encounter's entry."); } catch { }
+                        }
                         if (arrival == MountedCarriedArrivalDecision.Restore) restore.Add(pair);
                         // The established capital retirement, with its clean-separation checks below; never pending intent.
                         else if (arrival == MountedCarriedArrivalDecision.Retire) retire.Add(pair);

@@ -38,6 +38,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Travel encounter (review F1): the evidence waits, bounded, for the arrival's own transfer and deferred save, then restores", TravelWaitsForOwnTransferAndSave);
             runner.Run("Travel encounter (review F2, F6, F7): a peaceful exit, another destination, staged rows and a held owner are never marked", TravelEvidenceNeedsTheEncounterRider);
             runner.Run("Travel encounter (review F3, F5, F8): a scene spends the evidence, a fighting actor or a selector-covered sleeper is left alone", TravelSceneCombatAndSelector);
+            runner.Run("Travel encounter (review R3 F2): a walker in custody beside a rider is never attached at the encounter's entry, even with the selector open", TravelWalkerHeldAtEntry);
             runner.Run("Travel encounter (review R2 F1, F5, F6): an actor already fighting loses its evidence during a wait, a scene between two updates spends it, a selector open at placement attaches nothing", TravelRoundTwo);
         }
 
@@ -547,6 +548,33 @@ namespace KingmakerMountedCombat.Tests
             var holder = held.Add(); held.MountByPlayer(holder); held.Suspend(holder); holder.Rider.Sleep(); holder.Mount.Sleep();
             Travel(held, new[] { holder });
             TestRunner.True(held.Retained.Single().FreshTravelArea == null, "A pair held by detached cleanup was marked.");
+        }
+
+        private static void TravelWalkerHeldAtEntry()
+        {
+            for (var bits = 0; bits < 8; bits++)
+                foreach (MountedCarriedArrivalDecision arrival in Enum.GetValues(typeof(MountedCarriedArrivalDecision)))
+                {
+                    bool fresh = (bits & 1) != 0, rodeOnto = (bits & 2) != 0;
+                    TestRunner.Equal(fresh && !rodeOnto && arrival == MountedCarriedArrivalDecision.Restore,
+                        MountedTravelEncounterPolicy.HoldsWalkerAtEncounterEntry(fresh, rodeOnto, arrival), "Walker hold misjudged for " + bits + "/" + arrival + ".");
+                }
+            var mixed = new Harness { Area = WorldMapArea, PartySelector = true };
+            var rode = mixed.Add(); mixed.MountByPlayer(rode); var rodeRow = mixed.Suspend(rode);
+            var staged = mixed.Add(); mixed.MountByPlayer(staged); mixed.Suspend(staged, rodeMounted: false);
+            foreach (var pair in new[] { rode, staged }) { pair.Rider.Sleep(); pair.Mount.Sleep(); }
+            Travel(mixed, new[] { rode, staged });
+            TestRunner.True(!staged.Mounted && staged.SavedRestores == 0 && !rode.Mounted, "The selector attached a pair at the encounter's entry.");
+            FirstDefaultTick(mixed, 2f, true, rode, staged);
+            mixed.Frame(2.1f);
+            AssertRestoredBeforeJoin(mixed, rode, rodeRow, "Rider beside a walker under the selector");
+            TestRunner.True(!staged.Mounted && staged.SavedRestores == 0, "The walker entered the encounter mounted.");
+            // Without an encounter (a peaceful arrival) the same walker keeps the established immediate restore.
+            var peaceful = new Harness { Area = WorldMapArea, PartySelector = true };
+            var walker = peaceful.Add(); peaceful.MountByPlayer(walker); peaceful.Suspend(walker, rodeMounted: false);
+            walker.Rider.Sleep(); walker.Mount.Sleep();
+            Travel(peaceful, new[] { walker }, encounter: false);
+            TestRunner.True(walker.Mounted && walker.SavedRestores == 1, "A peaceful arrival's established restore changed.");
         }
 
         private static void TravelRoundTwo()

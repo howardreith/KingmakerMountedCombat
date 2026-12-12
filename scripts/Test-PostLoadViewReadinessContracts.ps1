@@ -827,8 +827,15 @@ public static class KmcPostLoadViewReadinessProbe
                 var sceneCapture=Body(Method(patchMethods,"CaptureScenePlacement",3));
                 var placementViews=Find(arrival,"KingmakerMountedPairRuntime","BothViewsActive");
                 if(placementViews.Count!=1 || placementViews[0]>marks) throw new InvalidOperationException("the placement does not read the actual views before marking");
-                if(One(sceneCapture,"MountedPersistenceService","SpendFreshTravelAtScenePlacement")>Find(sceneCapture,"MountedScenePlacementAttribution","Take")[0])
-                    throw new InvalidOperationException("a scene placement does not spend the evidence first");
+                // Review R3 F3: positions are captured before the operation and only the rows it moved are spent after it.
+                var sceneAttribute=Body(Method(patchMethods,"AttributeScenePlacement",1));
+                var complete=Body(Method(persistence,"CompleteFreshTravelPlacement",0));
+                if(One(sceneCapture,"MountedPersistenceService","CaptureFreshTravelPlacement")>Find(sceneCapture,"MountedScenePlacementAttribution","Take")[0] ||
+                    One(sceneAttribute,"MountedPersistenceService","CompleteFreshTravelPlacement")>One(sceneAttribute,"MountedScenePlacementAttribution","Attribute") ||
+                    One(complete,"MountedPersistenceService","SpendFreshTravelRow")<0)
+                    throw new InvalidOperationException("a scene placement does not spend exactly the rows it moved");
+                if(Find(arrival,"MountedTravelEncounterPolicy","HoldsWalkerAtEncounterEntry").Count!=1)
+                    throw new InvalidOperationException("the encounter entry does not hold walkers at placement");
                 var bound=One(prefix,"MountedPersistenceService","BeginAreaTransition");
                 if(!(prefix[bound-1].Op==OpCodes.Ldarg_1 || prefix[bound-1].Op==OpCodes.Ldarg_S && Convert.ToInt32(prefix[bound-1].Operand is ParameterInfo ? ((ParameterInfo)prefix[bound-1].Operand).Position : -1)==1))
                     throw new InvalidOperationException("the full-load prefix does not hand its enter point to the transfer");

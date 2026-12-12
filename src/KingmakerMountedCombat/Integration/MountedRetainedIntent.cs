@@ -390,6 +390,9 @@ namespace KingmakerMountedCombat.Integration
         private void SpendFreshTravelAt(string boundary)
         {
             ClearFreshTravelTrace();
+            // Review R3 F4: a scene before the arrival's placement withdraws the in-flight transfer's evidence too, so the
+            // placement cannot mark a pair the scene may already have staged.
+            WithdrawInFlightTravelEvidence(boundary);
             var custody = retainedIntent;
             if (!AnyFreshTravel(custody)) return;
             SpendFreshTravel(custody);
@@ -398,8 +401,70 @@ namespace KingmakerMountedCombat.Integration
             catch { }
         }
 
-        // Review R2 F5: the native mode start of a scene or Rest, and a scripted scene placement, spend the evidence.
+        // Review R2 F5: the native mode start of a scene or Rest spends the evidence.
         internal void SpendFreshTravelAtScenePlacement(string boundary) => SpendFreshTravelAt(boundary);
+
+        private void WithdrawInFlightTravelEvidence(string boundary)
+        {
+            var transfer = areaTransfer;
+            if (transfer == null || !transfer.FreshWorldMapTravel || transfer.Lifecycle.ResumeAttempted) return;
+            transfer.FreshWorldMapTravel = false;
+            try { TraceAreaTransfer(transfer, "travel evidence withdrawn at " + boundary); } catch { }
+        }
+
+        // Review R3 F3: a scripted placement (TranslocateUnit, CommandMoveUnit, CommandTeleportParty) spends only the rows
+        // whose own rider or mount it actually moved (an NPC's command, or a poll that writes nothing, spends nothing). The
+        // positions of the marked rows and of an in-flight encounter transfer's pairs are taken before the operation and
+        // compared after it. Allocates only while evidence exists.
+        private sealed class FreshTravelPlacementRow
+        {
+            internal AreaPair Pair; internal bool InFlight; internal UnityEngine.Vector3 Rider, Mount; internal bool Resolved;
+        }
+        private List<FreshTravelPlacementRow> freshTravelPlacement;
+        private const float FreshTravelPlacementToleranceMetres = 0.01f;
+
+        internal void CaptureFreshTravelPlacement()
+        {
+            freshTravelPlacement = null;
+            var custody = retainedIntent;
+            var transfer = areaTransfer != null && areaTransfer.FreshWorldMapTravel && !areaTransfer.Lifecycle.ResumeAttempted ? areaTransfer : null;
+            if (!AnyFreshTravel(custody) && transfer == null) return;
+            var game = Game.Instance;
+            var rows = new List<FreshTravelPlacementRow>();
+            foreach (var pair in custody?.Pairs ?? new AreaPair[0])
+                if (pair != null && pair.HasFreshTravel) rows.Add(SnapshotPlacement(game, pair, false));
+            foreach (var pair in transfer?.Pairs ?? new AreaPair[0])
+                if (pair != null) rows.Add(SnapshotPlacement(game, pair, true));
+            freshTravelPlacement = rows;
+        }
+
+        private static FreshTravelPlacementRow SnapshotPlacement(Game game, AreaPair pair, bool inFlight)
+        {
+            var rider = ResolveUnique(game, pair.RiderId); var mount = ResolveUnique(game, pair.MountId);
+            return new FreshTravelPlacementRow { Pair = pair, InFlight = inFlight, Resolved = rider != null && mount != null,
+                Rider = rider != null ? rider.Position : default(UnityEngine.Vector3), Mount = mount != null ? mount.Position : default(UnityEngine.Vector3) };
+        }
+
+        internal void CompleteFreshTravelPlacement()
+        {
+            var rows = freshTravelPlacement;
+            freshTravelPlacement = null;
+            if (rows == null) return;
+            var game = Game.Instance;
+            foreach (var row in rows)
+            {
+                var rider = ResolveUnique(game, row.Pair.RiderId); var mount = ResolveUnique(game, row.Pair.MountId);
+                var moved = !row.Resolved || rider == null || mount == null ||
+                    (rider.Position - row.Rider).magnitude > FreshTravelPlacementToleranceMetres ||
+                    (mount.Position - row.Mount).magnitude > FreshTravelPlacementToleranceMetres;
+                if (!moved) continue;
+                if (row.InFlight) { WithdrawInFlightTravelEvidence("a scripted placement of " + row.Pair.RiderId + "/" + row.Pair.MountId); continue; }
+                if (!row.Pair.HasFreshTravel) continue;
+                SpendFreshTravelRow(row.Pair);
+                FreshTravelSceneSpendCount++;
+                TraceFreshTravelPair(row.Pair, "evidence spent: a scripted scene placement moved it");
+            }
+        }
 
         internal void ClearFreshTravelTrace()
         {
@@ -423,10 +488,14 @@ namespace KingmakerMountedCombat.Integration
             foreach (var pair in custody.Pairs)
             {
                 if (pair == null || !pair.HasFreshTravel) continue;
-                if ((ResolveUnique(game, pair.RiderId)?.IsInCombat ?? false) || (ResolveUnique(game, pair.MountId)?.IsInCombat ?? false))
+                // Review R3 F7: one row's unreadable actor spends that row only.
+                bool fighting;
+                try { fighting = (ResolveUnique(game, pair.RiderId)?.IsInCombat ?? false) || (ResolveUnique(game, pair.MountId)?.IsInCombat ?? false); }
+                catch (Exception) { fighting = true; }
+                if (fighting)
                 {
                     SpendFreshTravelRow(pair); actorSpent++;
-                    TraceFreshTravelPair(pair, "evidence spent: its rider or mount is already in combat");
+                    TraceFreshTravelPair(pair, "evidence spent: its rider or mount is already in combat or unreadable");
                     continue;
                 }
                 marked++;
@@ -726,10 +795,13 @@ namespace KingmakerMountedCombat.Integration
                         retainedIntent = null;
                         ResetRetainedSettle();
                         latched = true;
-                        // Review R2 F2: before the combat join, pairs this evaluation already restored keep their control
-                        // slots; the ordinary evaluation keeps its established order.
+                        // Review R3 F6: the protective latch is taken first, from the stored identities if a display name
+                        // cannot be read; then (before the combat join) the pairs already restored get their control slots.
+                        string described;
+                        try { described = DescribePair(rider, mount, pair); }
+                        catch (Exception) { described = pair.RiderId + " and " + pair.MountId; }
+                        LatchRetainedResidue(custody, described, detail);
                         if (beforeCombatJoin) RestoreRetainedSlots(custody, restored);
-                        LatchRetainedResidue(custody, DescribePair(rider, mount, pair), detail);
                         return;
                     }
                     // A clean refusal (for example the previous owner identity has not yet retired) is retried while the

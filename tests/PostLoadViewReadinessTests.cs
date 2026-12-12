@@ -232,6 +232,9 @@ namespace KingmakerMountedCombat.Tests
                     var arrival = ConsultViews
                         ? MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false, viewRefusal)
                         : MountedRetainedIntentPolicy.DecideCarriedArrival(Combat, present, present, permanent, refusal, false);
+                    // Review R3 F2: a walker is never attached at the encounter's entry.
+                    if (MountedTravelEncounterPolicy.HoldsWalkerAtEncounterEntry(FreshWorldMapTravel, row.RodeMounted, arrival))
+                        arrival = MountedCarriedArrivalDecision.Retain;
                     // A newer transfer's copy carries no fresh-travel evidence either.
                     row.FreshTravelArea = null;
                     if (arrival == MountedCarriedArrivalDecision.Retain)
