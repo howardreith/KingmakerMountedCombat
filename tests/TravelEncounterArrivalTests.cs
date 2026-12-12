@@ -28,13 +28,16 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Travel encounter: departure evidence, arrival marking and the before-join gate are exact", TravelPolicyIsExact);
             runner.Run("Travel encounter: without the combat-join restore the caught pair is cancelled by combat, as reported on 0.2.20", TravelPriorFlowLosesThePair);
             runner.Run("Travel encounter: uninterrupted travel, turn-based: one restoration before the join, same owner, no Mount, no pending row, one paired first turn", TravelUninterruptedTurnBased);
-            runner.Run("Travel encounter: a surprise round in which the enemies act first is paired at combat start all the same", TravelSurpriseRoundEnemiesFirst);
+            runner.Run("Travel encounter: the pairing is taken at combat start, before the roster, so a modelled enemies-first surprise order keeps one paired turn", TravelSurpriseRoundEnemiesFirst);
             runner.Run("Travel encounter: real-time: the pair is mounted before the join and stays mounted in the fight", TravelRealTime);
             runner.Run("Travel encounter: a reloaded world-map save restores before the join and is armed in the same callback", TravelReloadedWorldMapSave);
             runner.Run("Travel encounter: several riders with one invalid pair: the valid pairs restore, the invalid pair keeps its ordinary outcome", TravelSeveralRidersOneInvalid);
             runner.Run("Travel encounter: ordinary arrivals, an on-foot traveler and a manual dismount are unchanged", TravelOrdinaryCasesUnchanged);
-            runner.Run("Travel encounter: a camp ambush, a staged scene, a replaced world and a fight loaded from a save keep their established rules", TravelEstablishedRulesKept);
-            runner.Run("Travel encounter: the evidence is one-shot, bound to its area and to a retired transfer, and never attaches to sleeping views", TravelEvidenceIsBounded);
+            runner.Run("Travel encounter: a camp ambush, a staged scene, a replaced world and a save loaded in the encounter area keep their established rules", TravelEstablishedRulesKept);
+            runner.Run("Travel encounter: the evidence is spent once, bound to its area, and never attaches to sleeping views", TravelEvidenceIsBounded);
+            runner.Run("Travel encounter (review F1): the evidence waits, bounded, for the arrival's own transfer and deferred save, then restores", TravelWaitsForOwnTransferAndSave);
+            runner.Run("Travel encounter (review F2, F6, F7): a peaceful exit, another destination, staged rows and a held owner are never marked", TravelEvidenceNeedsTheEncounterRider);
+            runner.Run("Travel encounter (review F3, F5, F8): a scene spends the evidence, a fighting actor or a selector-covered sleeper is left alone", TravelSceneCombatAndSelector);
         }
 
         private const string WorldMapArea = "9abcdef0123456789abcdef012345678", EncounterArea = "456789abcdef0123456789abcdef0123";
@@ -51,6 +54,13 @@ namespace KingmakerMountedCombat.Tests
             internal bool TransferRetired = true;
             // Game.State.LoadedAreaState.Encounter.RestStatus != null (an attack while resting).
             internal bool CampEncounter;
+            // A save owns the boundary (HasActiveSaveScope, SaveDraining, SaveSuspended, HasSaveAdmissionFence).
+            internal bool SaveOwned;
+            // A native scene (Dialog, Cutscene, the cutscene lock) or Rest is active.
+            internal bool SceneOrRest;
+            // PairHeldByDetachedCleanup at placement.
+            internal bool HeldByCleanup;
+            internal int FreshTravelWaits;
             internal MountedTravelArrivalDecision LastTravelDecision = MountedTravelArrivalDecision.NotApplicable;
             internal int PrefixEvaluations;
 
@@ -68,7 +78,7 @@ namespace KingmakerMountedCombat.Tests
                 if (!CombatJoinPrefix || !Retained.Any(row => row.FreshTravelArea != null)) return;
                 PrefixEvaluations++;
                 try { Evaluate(now, true); }
-                finally { foreach (var row in Retained) row.FreshTravelArea = null; }
+                finally { if (LastTravelDecision != MountedTravelArrivalDecision.Wait) foreach (var row in Retained) row.FreshTravelArea = null; }
             }
 
             // The rest of that native tick: UnitCombatJoinController enrols every awake party unit (rider and mount share
@@ -120,10 +130,10 @@ namespace KingmakerMountedCombat.Tests
         }
 
         // GlobalMapRules.EnterEncounter: Game.LoadArea from the world map (departure evidence), then OnAreaLoaded's placement.
-        private static void Travel(Harness harness, Pair[] pairs, bool camp = false, bool rest = false)
+        private static void Travel(Harness harness, Pair[] pairs, bool camp = false, bool rest = false, bool encounter = true, bool leadsHere = true)
         {
             harness.FreshWorldMapTravel = MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(harness.Area == WorldMapArea,
-                harness.Retained.Count != 0, harness.Kind, camp, rest);
+                harness.Retained.Count != 0, harness.Kind, encounter, leadsHere, camp, rest);
             harness.Area = EncounterArea;
             for (var i = 0; i < pairs.Length; i++) { pairs[i].Rider.X = 3f * i; pairs[i].Mount.X = 3f * i + 1.5f; }
             harness.Loading = true;
@@ -163,45 +173,60 @@ namespace KingmakerMountedCombat.Tests
         private static void TravelPolicyIsExact()
         {
             var kinds = (MountedRetainedIntentKind[])Enum.GetValues(typeof(MountedRetainedIntentKind));
-            for (var bits = 0; bits < 16; bits++)
+            for (var bits = 0; bits < 64; bits++)
                 foreach (var kind in kinds)
                 {
-                    bool worldMap = (bits & 1) != 0, carried = (bits & 2) != 0, camp = (bits & 4) != 0, rest = (bits & 8) != 0;
-                    TestRunner.Equal(worldMap && carried && kind == MountedRetainedIntentKind.WorldMapTravel && !camp && !rest,
-                        MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(worldMap, carried, kind, camp, rest),
+                    bool worldMap = (bits & 1) != 0, carried = (bits & 2) != 0, camp = (bits & 4) != 0, rest = (bits & 8) != 0,
+                        encounter = (bits & 16) != 0, leads = (bits & 32) != 0;
+                    TestRunner.Equal(worldMap && carried && kind == MountedRetainedIntentKind.WorldMapTravel && encounter && leads && !camp && !rest,
+                        MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(worldMap, carried, kind, encounter, leads, camp, rest),
                         "Departure evidence misjudged for " + bits + "/" + kind + ".");
                 }
-            // A transfer that carries nothing has the WorldMapTravel kind only as a default: never evidence.
-            TestRunner.True(!MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(true, false, MountedRetainedIntentKind.WorldMapTravel, false, false),
-                "The default kind of an empty transfer was taken as evidence.");
+            // A transfer that carries nothing has the WorldMapTravel kind only as a default, and a peaceful exit has no
+            // encounter: neither is evidence.
+            TestRunner.True(!MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(true, false, MountedRetainedIntentKind.WorldMapTravel, true, true, false, false) &&
+                !MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(true, true, MountedRetainedIntentKind.WorldMapTravel, false, false, false, false),
+                "An empty transfer or a peaceful exit was taken as evidence.");
 
             foreach (MountedCarriedArrivalDecision arrival in Enum.GetValues(typeof(MountedCarriedArrivalDecision)))
-                for (var bits = 0; bits < 16; bits++)
+                for (var bits = 0; bits < 32; bits++)
                 {
-                    bool fresh = (bits & 1) != 0, held = (bits & 2) != 0;
+                    bool fresh = (bits & 1) != 0, held = (bits & 2) != 0, rode = (bits & 16) != 0;
                     var refusal = (bits & 4) != 0 ? "refused" : null;
                     var views = (bits & 8) != 0 ? MountedRestoreViewReadinessPolicy.NotReady : null;
-                    TestRunner.Equal(fresh && arrival == MountedCarriedArrivalDecision.Retain && !held && refusal == null && views != null,
-                        MountedTravelEncounterPolicy.MarksFreshArrival(fresh, arrival, held, refusal, views),
+                    TestRunner.Equal(fresh && rode && arrival == MountedCarriedArrivalDecision.Retain && !held && refusal == null && views != null,
+                        MountedTravelEncounterPolicy.MarksFreshArrival(fresh, rode, arrival, held, refusal, views),
                         "Arrival marking misjudged for " + arrival + "/" + bits + ".");
                 }
+            for (var bits = 0; bits < 4; bits++)
+                TestRunner.Equal(bits != 0, MountedTravelEncounterPolicy.SpentByNativeScene((bits & 1) != 0, (bits & 2) != 0), "Scene spending misjudged for " + bits + ".");
 
             var modes = new[] { "Default", "Pause", "Dialog", "Cutscene", "Rest", "GlobalMap", "None" };
             foreach (MountedRetainedIntentDecision ordinary in Enum.GetValues(typeof(MountedRetainedIntentDecision)))
                 foreach (var mode in modes)
-                    for (var bits = 0; bits < 64; bits++)
-                    {
-                        bool present = (bits & 1) != 0, sameArea = (bits & 2) != 0, retired = (bits & 4) != 0, camp = (bits & 8) != 0,
-                            party = (bits & 16) != 0, actors = (bits & 32) != 0;
-                        var expected = !present ? MountedTravelArrivalDecision.NotApplicable
-                            : sameArea && mode == "Default" && retired && ordinary == MountedRetainedIntentDecision.Restore && !camp && !party && !actors
-                                ? MountedTravelArrivalDecision.Restore : MountedTravelArrivalDecision.Expire;
-                        TestRunner.Equal(expected, MountedTravelEncounterPolicy.DecideBeforeCombatJoin(present, sameArea, mode, retired, ordinary, camp, party, actors),
-                            "The before-join gate misjudged " + ordinary + "/" + mode + "/" + bits + ".");
-                    }
+                    foreach (var waited in new[] { 0, MountedTravelEncounterPolicy.MaximumWaitEvaluations - 1, MountedTravelEncounterPolicy.MaximumWaitEvaluations })
+                        for (var bits = 0; bits < 256; bits++)
+                        {
+                            bool present = (bits & 1) != 0, sameArea = (bits & 2) != 0, scene = (bits & 4) != 0, camp = (bits & 8) != 0,
+                                party = (bits & 16) != 0, other = (bits & 32) != 0, retired = (bits & 64) != 0, save = (bits & 128) != 0;
+                            MountedTravelArrivalDecision expected;
+                            if (!present) expected = MountedTravelArrivalDecision.NotApplicable;
+                            else if (!sameArea || mode != "Default" || scene || camp || party || other || ordinary == MountedRetainedIntentDecision.Cancel)
+                                expected = MountedTravelArrivalDecision.Expire;
+                            else if (!retired || save)
+                                expected = waited < MountedTravelEncounterPolicy.MaximumWaitEvaluations ? MountedTravelArrivalDecision.Wait : MountedTravelArrivalDecision.Expire;
+                            else expected = ordinary == MountedRetainedIntentDecision.Restore ? MountedTravelArrivalDecision.Restore : MountedTravelArrivalDecision.Expire;
+                            TestRunner.Equal(expected, MountedTravelEncounterPolicy.DecideBeforeCombatJoin(present, sameArea, mode, scene, camp, party, other,
+                                retired, save, waited, ordinary), "The before-join gate misjudged " + ordinary + "/" + mode + "/" + waited + "/" + bits + ".");
+                        }
             foreach (MountedRetainedPairDecision decision in Enum.GetValues(typeof(MountedRetainedPairDecision)))
-                TestRunner.Equal(decision == MountedRetainedPairDecision.Restore, MountedTravelEncounterPolicy.RestoresPairBeforeCombatJoin(decision),
-                    "Only a per-pair Restore may act before the join: " + decision + ".");
+                for (var bits = 0; bits < 8; bits++)
+                {
+                    bool riderFight = (bits & 1) != 0, mountFight = (bits & 2) != 0, awake = (bits & 4) != 0;
+                    TestRunner.Equal(decision == MountedRetainedPairDecision.Restore && !riderFight && !mountFight && awake,
+                        MountedTravelEncounterPolicy.RestoresPairBeforeCombatJoin(decision, riderFight, mountFight, awake),
+                        "The per-pair filter misjudged " + decision + "/" + bits + ".");
+                }
 
             // The extracted arming and encounter-ownership predicates keep the integration's prior conditions exactly.
             for (var bits = 0; bits < 64; bits++)
@@ -410,8 +435,8 @@ namespace KingmakerMountedCombat.Tests
             loaded.Play(0.1f, 20);
             TestRunner.True(loaded.PrefixEvaluations == 0 && !reloaded.Mounted && reloaded.SavedRestores == 0,
                 "A save loaded from a fight was restored by the travel-encounter path.");
-            TestRunner.Equal(MountedTravelArrivalDecision.Expire, MountedTravelEncounterPolicy.DecideBeforeCombatJoin(true, true, "Default", true,
-                MountedRetainedIntentDecision.Cancel, false, true, true), "A running fight was admitted at the gate.");
+            TestRunner.Equal(MountedTravelArrivalDecision.Expire, MountedTravelEncounterPolicy.DecideBeforeCombatJoin(true, true, "Default", false,
+                false, true, false, true, false, 0, MountedRetainedIntentDecision.Cancel), "A running fight was admitted at the gate.");
         }
 
         private static void TravelEvidenceIsBounded()
@@ -438,24 +463,120 @@ namespace KingmakerMountedCombat.Tests
             asleep.Play(2f, 100);
             TestRunner.True(!sleepers[0].Mounted && sleepers[0].SavedRestores == 0 && asleep.Retained.Count == 0, "A late restore adopted the encounter.");
 
-            // An unretired transfer, another area and a mode other than Default spend the evidence without restoring.
-            var unretired = CaughtOnTheRoad(1, out var held, out _);
-            unretired.TransferRetired = false;
-            FirstDefaultTick(unretired, 2f, true, held);
-            TestRunner.True(unretired.LastTravelDecision == MountedTravelArrivalDecision.Expire && !held[0].Mounted, "An unretired transfer was crossed.");
+            // Another area spends the evidence without restoring.
             var elsewhere = CaughtOnTheRoad(1, out var moved, out _);
             elsewhere.Area = OtherArea;
             FirstDefaultTick(elsewhere, 2f, true, moved);
             TestRunner.True(elsewhere.LastTravelDecision == MountedTravelArrivalDecision.Expire && !moved[0].Mounted, "Evidence from another area was used.");
-            var paused = CaughtOnTheRoad(1, out var still, out _);
-            paused.Loading = false; still[0].Rider.Wake(); still[0].Mount.Wake(); paused.Mode = "Pause";
-            paused.BeforeCombatJoin(2f);
-            TestRunner.True(paused.LastTravelDecision == MountedTravelArrivalDecision.Expire && !still[0].Mounted && paused.Retained.Single().FreshTravelArea == null,
-                "A non-Default evaluation restored or kept the evidence.");
-            // The ordinary path still restores that pair once settled play holds (no fight began).
+        }
+
+        private static void TravelWaitsForOwnTransferAndSave()
+        {
+            // The deferred after-entry autosave (the loader reports idle, Default ticks, the transfer cannot retire yet):
+            // the marks wait while nobody fights, and the first tick after the save restores.
+            foreach (var saveOnly in new[] { false, true })
+            {
+                var harness = CaughtOnTheRoad(1, out var pairs, out var rows);
+                var pair = pairs[0];
+                harness.Loading = false;
+                pair.Rider.Wake(); pair.Mount.Wake();
+                if (saveOnly) harness.SaveOwned = true; else { harness.TransferRetired = false; harness.SaveOwned = true; }
+                for (var i = 0; i < 30; i++) { harness.BeforeCombatJoin(2f + i * 0.01f); harness.Frame(2f + i * 0.01f); }
+                TestRunner.True(harness.LastTravelDecision == MountedTravelArrivalDecision.Wait && !pair.Mounted &&
+                    harness.Retained.Single().FreshTravelArea == EncounterArea, "The evidence did not wait for the arrival's own save (" + saveOnly + ").");
+                harness.TransferRetired = true; harness.SaveOwned = false;
+                harness.BeforeCombatJoin(2.5f);
+                harness.JoinCombat(true);
+                AssertRestoredBeforeJoin(harness, pair, rows[0], "After the deferred save");
+                AssertPairedFirstTurn(pair, "After the deferred save");
+            }
+            // A fight that native begins while the save still owns the boundary: nothing restores into it.
+            var fight = CaughtOnTheRoad(1, out var fighters, out _);
+            fight.Loading = false; fighters[0].Rider.Wake(); fighters[0].Mount.Wake(); fight.SaveOwned = true;
+            fight.BeforeCombatJoin(2f); fight.JoinCombat(true);
+            fight.BeforeCombatJoin(2.1f);
+            TestRunner.True(fight.LastTravelDecision == MountedTravelArrivalDecision.Expire && !fighters[0].Mounted &&
+                fight.Retained.Single().FreshTravelArea == null, "A fight during the save was entered mounted or kept the evidence.");
+            // The wait is bounded.
+            var stuck = CaughtOnTheRoad(1, out var stuckPairs, out _);
+            stuck.Loading = false; stuckPairs[0].Rider.Wake(); stuckPairs[0].Mount.Wake(); stuck.TransferRetired = false;
+            for (var i = 0; i <= MountedTravelEncounterPolicy.MaximumWaitEvaluations; i++) stuck.BeforeCombatJoin(2f);
+            TestRunner.True(stuck.LastTravelDecision == MountedTravelArrivalDecision.Expire && stuck.Retained.Single().FreshTravelArea == null &&
+                stuck.PrefixEvaluations == MountedTravelEncounterPolicy.MaximumWaitEvaluations + 1, "The wait was not bounded.");
+        }
+
+        private static void TravelEvidenceNeedsTheEncounterRider()
+        {
+            // A peaceful world-map exit (no current encounter) and an encounter whose entry leads elsewhere: no evidence;
+            // the ordinary settle wait applies exactly as before.
+            foreach (var peaceful in new[] { true, false })
+            {
+                var harness = new Harness { Area = WorldMapArea };
+                var pair = harness.Add(); harness.MountByPlayer(pair); harness.Suspend(pair); pair.Rider.Sleep(); pair.Mount.Sleep();
+                Travel(harness, new[] { pair }, encounter: !peaceful, leadsHere: !peaceful ? false : true);
+                TestRunner.True(!harness.FreshWorldMapTravel && harness.Retained.Single().FreshTravelArea == null,
+                    "A " + (peaceful ? "peaceful exit" : "transfer to another destination") + " was marked.");
+                harness.Loading = false; pair.Rider.Wake(); pair.Mount.Wake();
+                harness.BeforeCombatJoin(2f);
+                TestRunner.True(!pair.Mounted && harness.PrefixEvaluations == 0, "An unmarked arrival was restored before settled play.");
+                harness.Play(2f, 10);
+                TestRunner.True(pair.Mounted && pair.SavedRestores == 1, "The ordinary arrival no longer restores in settled play.");
+            }
+            // Mixed custody: a rider who left mounted beside a pair already held by scene staging. Only the rider is marked.
+            var mixed = new Harness { Area = WorldMapArea };
+            var rode = mixed.Add(); mixed.MountByPlayer(rode); var rodeRow = mixed.Suspend(rode);
+            var staged = mixed.Add(); mixed.MountByPlayer(staged); mixed.Suspend(staged, rodeMounted: false);
+            foreach (var pair in new[] { rode, staged }) { pair.Rider.Sleep(); pair.Mount.Sleep(); }
+            Travel(mixed, new[] { rode, staged });
+            TestRunner.True(mixed.Retained.Single(row => row.Pair == rode).FreshTravelArea == EncounterArea &&
+                mixed.Retained.Single(row => row.Pair == staged).FreshTravelArea == null, "Mixed custody marked the staged pair or missed the rider.");
+            FirstDefaultTick(mixed, 2f, true, rode, staged);
+            AssertRestoredBeforeJoin(mixed, rode, rodeRow, "Mixed custody rider");
+            TestRunner.True(!staged.Mounted && staged.SavedRestores == 0, "The staged pair took the travel path.");
+            // An earlier owner still holding its cleanup at placement: never marked.
+            var held = new Harness { Area = WorldMapArea, HeldByCleanup = true };
+            var holder = held.Add(); held.MountByPlayer(holder); held.Suspend(holder); holder.Rider.Sleep(); holder.Mount.Sleep();
+            Travel(held, new[] { holder });
+            TestRunner.True(held.Retained.Single().FreshTravelArea == null, "A pair held by detached cleanup was marked.");
+        }
+
+        private static void TravelSceneCombatAndSelector()
+        {
+            // A scene (or Rest) between the arrival and the first Default tick spends the evidence; a pause keeps it.
+            foreach (var mode in new[] { "Dialog", "Cutscene", "Rest" })
+            {
+                var harness = CaughtOnTheRoad(1, out var pairs, out _);
+                harness.Loading = false;
+                harness.Mode = mode; harness.SceneOrRest = true;
+                harness.Frame(2f);
+                TestRunner.True(harness.Retained.Single().FreshTravelArea == null, mode + " did not spend the evidence.");
+                harness.Mode = "Default"; harness.SceneOrRest = false;
+                pairs[0].Rider.Wake(); pairs[0].Mount.Wake();
+                harness.BeforeCombatJoin(2.1f); harness.JoinCombat(true);
+                TestRunner.True(!pairs[0].Mounted && harness.PrefixEvaluations == 0, "A pair restored after " + mode + " through the travel path.");
+            }
+            var paused = CaughtOnTheRoad(1, out var still, out var stillRows);
+            paused.Loading = false; paused.Mode = "Pause";
+            paused.Play(2f, 20);
+            TestRunner.True(paused.Retained.Single().FreshTravelArea == EncounterArea, "A pause spent the evidence.");
             paused.Mode = "Default";
-            paused.Play(2f, 10);
-            TestRunner.True(still[0].Mounted && still[0].SavedRestores == 1, "The ordinary fallback no longer restores after spent evidence.");
+            FirstDefaultTick(paused, 4.1f, true, still);
+            AssertRestoredBeforeJoin(paused, still[0], stillRows[0], "After a pause");
+
+            // One pair's mount is already in combat while the party flag is clear: only that pair is left alone.
+            var mixed = CaughtOnTheRoad(2, out var pairs2, out var rows2);
+            mixed.Loading = false;
+            foreach (var pair in pairs2) { pair.Rider.Wake(); pair.Mount.Wake(); }
+            pairs2[1].Mount.InCombat = true;
+            mixed.BeforeCombatJoin(2f);
+            AssertRestoredBeforeJoin(mixed, pairs2[0], rows2[0], "The healthy pair beside a fighting mount");
+            TestRunner.True(!pairs2[1].Mounted && pairs2[1].SavedRestores == 0, "A pair whose mount was in combat was restored before the join.");
+
+            // The native party selector over sleeping views: the ordinary readiness admits them, the travel path does not.
+            var covered = CaughtOnTheRoad(1, out var sleepers, out _);
+            covered.Loading = false; covered.PartySelector = true;
+            covered.BeforeCombatJoin(2f);
+            TestRunner.True(!sleepers[0].Mounted && sleepers[0].SavedRestores == 0, "Selector-covered sleeping views were attached before the join.");
         }
     }
 }

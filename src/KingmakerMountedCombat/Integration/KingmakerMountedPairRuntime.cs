@@ -308,6 +308,16 @@ namespace KingmakerMountedCombat.Integration
                 riderActiveSelf, mountActiveSelf, riderActiveInHierarchy, mountActiveInHierarchy, nativePartySelectorActive);
         }
 
+        // Travel-encounter repair (review F8): both exact view objects are themselves active (native woke both units). The
+        // native party selector's allowance, which the restore readiness above grants to inactive views, does not count.
+        internal static bool BothViewsActive(UnitEntityData riderUnit, UnitEntityData mountUnit)
+        {
+            var riderObject = riderUnit?.View != null ? riderUnit.View.gameObject : null;
+            var mountObject = mountUnit?.View != null ? mountUnit.View.gameObject : null;
+            return riderObject != null && mountObject != null && riderObject.activeSelf && riderObject.activeInHierarchy &&
+                mountObject.activeSelf && mountObject.activeInHierarchy;
+        }
+
         // Set by the pair's relationship service: whether an override of the mount is its bound live stick movement.
         internal Func<object, bool> MountOverrideOwner { get; set; }
 

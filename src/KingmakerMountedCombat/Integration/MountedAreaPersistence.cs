@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
             var departing = mounted.Select(r => new AreaPair { RiderId = r.Rider.UniqueId, MountId = r.Mount.UniqueId,
                 ProfileId = r.Runtime.MountProfileId, OwnerId = r.PairOwner?.Id.ToString("N"),
                 Generation = r.PairOwner?.Generation ?? 0, Participation = unifiedTurn.SnapshotParticipants
-                    .Single(p => ReferenceEquals(p.Relationship, r)).CaptureParticipation() }).ToArray();
+                    .Single(p => ReferenceEquals(p.Relationship, r)).CaptureParticipation(), RodeMounted = true }).ToArray();
             var departingIds = new HashSet<string>(departing.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
             var carriedPairs = (carried?.Pairs ?? new AreaPair[0])
                 .Where(p => !departingIds.Contains(p.RiderId) && !departingIds.Contains(p.MountId))
@@ -205,9 +205,11 @@ namespace KingmakerMountedCombat.Integration
                 slots.Select(s => new MountedRetainedIntentSlotRecord { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }),
                 (carried?.Slots ?? new SavedMountedSlot[0]).Select(s => new MountedRetainedIntentSlotRecord { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }))
                 .Select(s => new SavedMountedSlot { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }).ToArray();
-            // Travel-encounter repair: genuine world-map travel into a local area, observed on this transfer itself.
+            // Travel-encounter repair: the entry of a non-camp world-map encounter into this area, observed on this
+            // transfer itself (GlobalMapRules.EnterEncounter loads the area while its encounter is current).
+            var encounter = world.GlobalMap?.CurrentEncounterData;
             var freshWorldMapTravel = MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(IsWorldMapArea(Game.Instance.CurrentlyLoadedArea),
-                carried != null, retainedIntentKind, world.GlobalMap?.CurrentEncounterData?.RestStatus != null,
+                carried != null, retainedIntentKind, encounter != null, EncounterLeadsTo(encounter, area), encounter?.RestStatus != null,
                 Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Rest));
             areaTransfer = new AreaTransfer {
                 Lifecycle = new MountedAreaTransferLifecycle(nativeDispatch ? MountedAreaTransferRoute.FullLoad : MountedAreaTransferRoute.Requested),
@@ -369,8 +371,8 @@ namespace KingmakerMountedCombat.Integration
                                 MarkArrivalDeferred(transfer, pair, carriedRider, carriedMount, carriedViews, heldDeferral);
                             // Travel-encounter repair: this pair rode in from the world map and only its sleeping views held
                             // it back; it may restore at the native combat-join prefix once native has woken it.
-                            if (MountedTravelEncounterPolicy.MarksFreshArrival(transfer.FreshWorldMapTravel, arrival, heldDeferral,
-                                    carriedRefusal, carriedViewRefusal))
+                            if (MountedTravelEncounterPolicy.MarksFreshArrival(transfer.FreshWorldMapTravel, pair.RodeMounted, arrival,
+                                    carriedHeld, carriedRefusal, carriedViewRefusal))
                                 MarkFreshTravelArrival(transfer, pair);
                         }
                         else
@@ -554,6 +556,8 @@ namespace KingmakerMountedCombat.Integration
         // own teleport, inside the native loading process exactly as OnAreaLoaded is for a full load.
         internal void CompleteLocalTeleportPlacement()
         {
+            // Travel-encounter repair: a native party teleport is a placement that is not the encounter's arrival.
+            SpendFreshTravelAt("a native party teleport");
             var transfer = areaTransfer;
             if (transfer == null || transfer.World.Target != Game.Instance?.Player) return;
             // Review P2: a TeleportParty still queued places the party later; restore only at the last one.
@@ -677,6 +681,7 @@ namespace KingmakerMountedCombat.Integration
             pair.FreshTravelTransfer = transfer.Sequence;
             pair.FreshTravelAreaId = transfer.AreaId;
             FreshTravelArrivalMarkCount++;
+            freshTravelWaits = 0;
             try
             {
                 logger.Info("Mounted travel arrival marked: transfer=" + transfer.Sequence + "; from=" + (transfer.DepartureAreaId ?? "none") +
@@ -685,6 +690,20 @@ namespace KingmakerMountedCombat.Integration
                     "; frame=" + UnityEngine.Time.frameCount + "; the pair restores before the native combat join once native wakes it.");
             }
             catch { }
+        }
+
+        // Whether the world-map encounter's own entry leads to the area being loaded: a randomized combat's default or
+        // good-avoidance enter point, or a custom encounter's entrance (GlobalMapRules.EnterEncounter).
+        private static bool EncounterLeadsTo(Kingmaker.Controllers.GlobalMap.RandomEncounterData encounter, BlueprintArea area)
+        {
+            var blueprint = encounter?.Blueprint;
+            if (blueprint == null || area == null) return false;
+            bool Leads(BlueprintAreaEnterPoint point) => point != null && point.Area != null &&
+                string.Equals(point.Area.AssetGuidThreadSafe, area.AssetGuidThreadSafe, StringComparison.Ordinal);
+            if (blueprint.IsRandomizedCombat)
+                return blueprint.CombatSettings != null && (Leads(blueprint.CombatSettings.DefaultEnterPoint) ||
+                    Leads(blueprint.CombatSettings.GoodAvoidanceCheckEnterPoint));
+            return blueprint.IsCustom && Leads(blueprint.AreaEntrance);
         }
 
         private void CancelAreaTransition()
@@ -717,11 +736,15 @@ namespace KingmakerMountedCombat.Integration
             internal long FreshTravelTransfer = -1;
             internal string FreshTravelAreaId;
             internal bool HasFreshTravel => FreshTravelTransfer >= 0;
+            // Travel-encounter repair (review F6): this row's pair was physically mounted when it entered this custody line
+            // (mounted at a transfer's departure, or adopted from a world-map record), not handed in by scene staging or
+            // the camp. Carried through every copy; a save carries it only as its record's kind.
+            internal bool RodeMounted;
 
             // This row as a newer transfer, the world-map custody or a deferral carries it: its identity and captured
             // participation, as carried intent. Nothing transient travels, and never an arrival placement.
             internal AreaPair CarriedCopy() => new AreaPair { RiderId = RiderId, MountId = MountId, ProfileId = ProfileId,
-                OwnerId = OwnerId, Generation = Generation, Participation = Participation, Carried = true };
+                OwnerId = OwnerId, Generation = Generation, Participation = Participation, Carried = true, RodeMounted = RodeMounted };
         }
         private sealed class AreaTransfer
         {

@@ -100,6 +100,8 @@ namespace KingmakerMountedCombat.Tests
             // fresh world-map arrival evidence (travel-encounter repair), never saved and never copied.
             internal bool Participation;
             internal string FreshTravelArea;
+            // AreaPair.RodeMounted: the pair was mounted when it entered this custody (not handed in by scene staging).
+            internal bool RodeMounted;
         }
 
         private sealed partial class Harness
@@ -165,9 +167,10 @@ namespace KingmakerMountedCombat.Tests
             }
 
             // The area suspension that precedes world-map travel: the exact owner identity is captured, the pair is dismounted.
-            internal Row Suspend(Pair pair)
+            internal Row Suspend(Pair pair, bool rodeMounted = true)
             {
-                var row = new Row { Pair = pair, OwnerId = pair.Owner.Id, Generation = pair.Owner.Generation, World = World, Participation = pair.Armed };
+                var row = new Row { Pair = pair, OwnerId = pair.Owner.Id, Generation = pair.Owner.Generation, World = World, Participation = pair.Armed,
+                    RodeMounted = rodeMounted };
                 Detach(pair, CleanupTrigger.AreaSuspension);
                 Retained.Add(row);
                 return row;
@@ -232,7 +235,8 @@ namespace KingmakerMountedCombat.Tests
                         // MarkArrivalDeferred: only a pair that nothing but its views held back.
                         if (viewRefusal != null) row.Arrival = new MountedRetainedArrivalPlacement(Area, pair.Rider.X, 0f, 0f, pair.Mount.X, 0f, 0f);
                         // MarkFreshTravelArrival.
-                        if (MountedTravelEncounterPolicy.MarksFreshArrival(FreshWorldMapTravel, arrival, false, refusal, viewRefusal)) row.FreshTravelArea = Area;
+                        if (MountedTravelEncounterPolicy.MarksFreshArrival(FreshWorldMapTravel, row.RodeMounted, arrival, HeldByCleanup, refusal, viewRefusal))
+                            row.FreshTravelArea = Area;
                         continue;
                     }
                     Retained.Remove(row);
@@ -265,13 +269,18 @@ namespace KingmakerMountedCombat.Tests
             {
                 if (Retained.Count == 0) return;
                 var sameWorld = Retained.All(row => ReferenceEquals(row.World, World));
-                var decision = MountedRetainedIntentPolicy.Decide(Kind, sameWorld, Combat, false, Mode, false, Loading, BoundaryOwned, false);
+                var decision = MountedRetainedIntentPolicy.Decide(Kind, sameWorld, Combat, false, Mode, SceneOrRest, Loading,
+                    BoundaryOwned || !TransferRetired || SaveOwned, false);
+                // A native scene or Rest before the combat join spends the travel evidence (SpendFreshTravelAt).
+                if (!beforeCombatJoin && MountedTravelEncounterPolicy.SpentByNativeScene(SceneOrRest && Mode != "Rest", Mode == "Rest"))
+                    foreach (var row in Retained) row.FreshTravelArea = null;
                 if (beforeCombatJoin)
                 {
                     var marked = Retained.Where(row => row.FreshTravelArea != null).ToArray();
                     LastTravelDecision = MountedTravelEncounterPolicy.DecideBeforeCombatJoin(marked.Length != 0,
-                        marked.All(row => row.FreshTravelArea == Area), Mode, TransferRetired, decision, CampEncounter, Combat,
-                        marked.Any(row => row.Pair.Rider.InCombat || row.Pair.Mount.InCombat));
+                        marked.All(row => row.FreshTravelArea == Area), Mode, SceneOrRest, CampEncounter, Combat, BoundaryOwned,
+                        TransferRetired, SaveOwned, FreshTravelWaits, decision);
+                    FreshTravelWaits = LastTravelDecision == MountedTravelArrivalDecision.Wait ? FreshTravelWaits + 1 : 0;
                     if (LastTravelDecision != MountedTravelArrivalDecision.Restore) return;
                 }
                 else if (decision == MountedRetainedIntentDecision.Cancel) { Dropped.AddRange(Retained.Select(row => "cancelled")); Retained.Clear(); ResetSettle(); return; }
@@ -300,7 +309,8 @@ namespace KingmakerMountedCombat.Tests
                     var pairDecision = MountedRetainedIntentPolicy.DecidePair(candidate != null, candidate != null, alreadyMounted, permanent,
                         refusal, Math.Abs(pair.Rider.X - pair.Mount.X), MountedRetainedIntentPolicy.MaximumSeparationMetres(Kind), true, expired,
                         false, MountedRegroupState.Unavailable, false, viewRefusal, held);
-                    if (beforeCombatJoin && !MountedTravelEncounterPolicy.RestoresPairBeforeCombatJoin(pairDecision)) continue;
+                    if (beforeCombatJoin && !MountedTravelEncounterPolicy.RestoresPairBeforeCombatJoin(pairDecision, pair.Rider.InCombat,
+                            pair.Mount.InCombat, pair.Rider.View.Active && pair.Mount.View.Active)) continue;
                     if (pairDecision == MountedRetainedPairDecision.Retry) continue;
                     if (pairDecision == MountedRetainedPairDecision.Drop)
                     {

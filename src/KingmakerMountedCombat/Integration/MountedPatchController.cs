@@ -2743,7 +2743,11 @@ namespace KingmakerMountedCombat.Integration
             internal static void CombatJoinTickPrefix()
             {
                 try { PatchBridge.Persistence?.RestoreFreshTravelBeforeCombatJoin(); }
-                catch (Exception error) { PatchBridge.Logger?.Exception("Mounted travel arrival restore before the native combat join failed", error); }
+                catch (Exception error)
+                {
+                    try { PatchBridge.Logger?.Exception("Mounted travel arrival restore before the native combat join failed", error); }
+                    catch { }
+                }
             }
             internal static void AreaEntitiesReadyPostfix()
             {

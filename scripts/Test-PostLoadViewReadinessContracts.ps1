@@ -159,20 +159,23 @@ public static class KmcPostLoadViewReadinessProbe
     {
         var callers=new List<string>();
         var bytes=BitConverter.GetBytes(token);
-        Type[] types;
-        try { types=module.GetTypes(); }
-        catch(ReflectionTypeLoadException partial) { types=partial.Types; }
+        // Review F11: an incomplete enumeration or an unreadable body fails the check instead of hiding a caller.
+        var types=module.GetTypes();
         foreach(var type in types)
         {
-            if(type==null) continue;
             foreach(var member in type.GetMembers(All))
             {
                 var method=member as MethodBase;
                 if(method==null) continue;
-                byte[] il;
-                try { var body=method.GetMethodBody(); il=body==null?null:body.GetILAsByteArray(); }
-                catch(Exception) { continue; }
-                if(il==null) continue;
+                var body=method.GetMethodBody();
+                var il=body==null?null:body.GetILAsByteArray();
+                if(il==null)
+                {
+                    if(body!=null || (!method.IsAbstract && (method.GetMethodImplementationFlags()&(MethodImplAttributes.InternalCall|MethodImplAttributes.Runtime))==0 &&
+                        (method.Attributes&MethodAttributes.PinvokeImpl)==0))
+                        throw new InvalidOperationException("unreadable IL: "+type.FullName+"."+method.Name);
+                    continue;
+                }
                 for(var i=0;i+4<il.Length;i++)
                     if((il[i]==0x28 || il[i]==0x6F || il[i]==0x73) && il[i+1]==bytes[0] && il[i+2]==bytes[1] && il[i+3]==bytes[2] && il[i+4]==bytes[3])
                     { callers.Add(type.FullName+"."+method.Name+"#"+method.MetadataToken.ToString("X8")); break; }
@@ -716,7 +719,7 @@ public static class KmcPostLoadViewReadinessProbe
         // ---- PRODUCT TRAVEL: the compiled travel-encounter repair ----
         var patches=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true);
         var patchMethods=patches.GetNestedType("PatchMethods",BindingFlags.Public|BindingFlags.NonPublic);
-        Check("PRODUCT TRAVEL the patch controller installs a prefix, CombatJoinTickPrefix, on exactly UnitCombatJoinController.Tick (06009360)",
+        Check("PRODUCT TRAVEL the patch controller installs CombatJoinTickPrefix as the prefix argument of PatchExact for exactly UnitCombatJoinController.Tick (06009360)",
             ()=>{
                 var found=0;
                 foreach(var member in patches.GetMembers(All))
@@ -727,14 +730,18 @@ public static class KmcPostLoadViewReadinessProbe
                     for(var i=0;i<body.Count;i++)
                     {
                         if(body[i].Op!=OpCodes.Ldstr || (string)body[i].Operand!="CombatJoinTickPrefix") continue;
-                        var type=false; var name=false; var token=false;
-                        for(var j=Math.Max(0,i-12);j<i;j++)
-                        {
-                            if(body[j].Op==OpCodes.Ldtoken && body[j].Operand is Type && ((Type)body[j].Operand).FullName=="Kingmaker.Controllers.Combat.UnitCombatJoinController") type=true;
-                            if(body[j].Op==OpCodes.Ldstr && (string)body[j].Operand=="Tick") name=true;
-                            if(body[j].Op==OpCodes.Ldc_I4 && Convert.ToInt32(body[j].Operand)==0x06009360) token=true;
-                        }
-                        if(!(type && name && token)) throw new InvalidOperationException("the prefix is not bound to the exact native method");
+                        // Review F10: ldtoken type, ldstr "Tick", ldc.i4 token, ldsfld Type.EmptyTypes, ldstr prefix, null postfix,
+                        // null transpiler, call PatchExact: the name is the prefix argument, not a later one.
+                        if(!(i>=4 && body[i-4].Op==OpCodes.Ldtoken && body[i-4].Operand is Type &&
+                            ((Type)body[i-4].Operand).FullName=="Kingmaker.Controllers.Combat.UnitCombatJoinController" &&
+                            Is(body[i-3],"Type","GetTypeFromHandle") || i>=5 && body[i-5].Op==OpCodes.Ldtoken && body[i-5].Operand is Type &&
+                            ((Type)body[i-5].Operand).FullName=="Kingmaker.Controllers.Combat.UnitCombatJoinController" && Is(body[i-4],"Type","GetTypeFromHandle")))
+                            throw new InvalidOperationException("the prefix is not bound to the exact native type");
+                        if(!(body[i-1].Op==OpCodes.Ldsfld && body[i-1].Field!=null && body[i-1].Field.Name=="EmptyTypes" &&
+                            body[i-2].Op==OpCodes.Ldc_I4 && Convert.ToInt32(body[i-2].Operand)==0x06009360 &&
+                            body[i-3].Op==OpCodes.Ldstr && (string)body[i-3].Operand=="Tick" &&
+                            body[i+1].Op==OpCodes.Ldnull && body[i+2].Op==OpCodes.Ldnull && Is(body[i+3],"MountedPatchController","PatchExact")))
+                            throw new InvalidOperationException("the prefix name is not the prefix argument of the exact PatchExact call");
                         found++;
                     }
                 }
@@ -744,25 +751,34 @@ public static class KmcPostLoadViewReadinessProbe
             ()=>{
                 var prefix=(MethodInfo)Method(patchMethods,"CombatJoinTickPrefix",0);
                 var body=Body(prefix);
-                return prefix.ReturnType==typeof(void) && One(body,"MountedPersistenceService","RestoreFreshTravelBeforeCombatJoin")>=0 &&
-                    prefix.GetMethodBody().ExceptionHandlingClauses.Count==1;
+                // The outer catch reports through a logger call that is itself guarded (two catch clauses, no finally).
+                var clauses=prefix.GetMethodBody().ExceptionHandlingClauses;
+                var catches=0; foreach(var clause in clauses) if(clause.Flags==ExceptionHandlingClauseOptions.Clause) catches++;
+                return prefix.ReturnType==typeof(void) && prefix.GetParameters().Length==0 &&
+                    One(body,"MountedPersistenceService","RestoreFreshTravelBeforeCombatJoin")>=0 && clauses.Count==2 && catches==2;
             });
         Check("PRODUCT TRAVEL the before-join entry retires a finished transfer through its idle path first, evaluates once, and always spends the evidence",
             ()=>{
                 var entry=Method(persistence,"RestoreFreshTravelBeforeCombatJoin",0);
                 var body=Body(entry);
                 var finallies=0; foreach(var clause in entry.GetMethodBody().ExceptionHandlingClauses) if(clause.Flags==ExceptionHandlingClauseOptions.Finally) finallies++;
-                return One(body,"MountedPersistenceService","CompleteAreaTransitionIfReady")<One(body,"MountedPersistenceService","RestoreRetainedIntentCore") &&
-                    Find(body,"MountedPersistenceService","SpendFreshTravel").Count==2 && finallies==1 &&
-                    Find(body,"MountedRetainedIntentPolicy","Settled").Count==0;
+                // Review F10: the entry asks for the before-join evaluation (true) and the ordinary update for the ordinary one.
+                var core=One(body,"MountedPersistenceService","RestoreRetainedIntentCore");
+                var ordinary=Body(Method(persistence,"TryRestoreRetainedIntent",0));
+                var ordinaryCore=One(ordinary,"MountedPersistenceService","RestoreRetainedIntentCore");
+                return One(body,"MountedPersistenceService","CompleteAreaTransitionIfReady")<core && body[core-1].Op==OpCodes.Ldc_I4_1 &&
+                    ordinary[ordinaryCore-1].Op==OpCodes.Ldc_I4_0 && Find(body,"MountedPersistenceService","SpendFreshTravel").Count==2 && finallies==1 &&
+                    Find(body,"MountedRetainedIntentPolicy","Settled").Count==0 && Find(body,"MountedPersistenceService","DropRetainedIntent").Count==0;
             });
         Check("PRODUCT TRAVEL the shared restore core gates the before-join evaluation after the ordinary decision and acts only on a per-pair Restore",
             ()=>{
                 var body=Body(Method(persistence,"RestoreRetainedIntentCore",1));
                 var gate=One(body,"MountedPersistenceService","DecideFreshTravelArrival");
                 var gateBody=Body(Method(persistence,"DecideFreshTravelArrival",4));
-                return One(body,"MountedRetainedIntentPolicy","Decide")<gate && gate<One(body,"MountedRetainedIntentPolicy","Settled") &&
-                    One(body,"MountedRetainedIntentPolicy","DecidePair")<One(body,"MountedTravelEncounterPolicy","RestoresPairBeforeCombatJoin") &&
+                var scene=One(body,"MountedPersistenceService","SpendFreshTravelAt");
+                return One(body,"MountedRetainedIntentPolicy","Decide")<scene && scene<gate && gate<One(body,"MountedRetainedIntentPolicy","Settled") &&
+                    One(body,"MountedRetainedIntentPolicy","DecidePair")<One(body,"KingmakerMountedPairRuntime","BothViewsActive") &&
+                    One(body,"KingmakerMountedPairRuntime","BothViewsActive")<One(body,"MountedTravelEncounterPolicy","RestoresPairBeforeCombatJoin") &&
                     One(body,"MountedTravelEncounterPolicy","RestoresPairBeforeCombatJoin")<One(body,"MountedPersistenceService","RestoreRetainedPair") &&
                     One(gateBody,"MountedTravelEncounterPolicy","DecideBeforeCombatJoin")>0;
             });
@@ -783,7 +799,13 @@ public static class KmcPostLoadViewReadinessProbe
                 var begin=Body(Method(persistence,"BeginAreaTransition",4));
                 var arrival=Body(Method(persistence,"RestoreAreaPair",0));
                 var marks=One(arrival,"MountedTravelEncounterPolicy","MarksFreshArrival");
-                return One(begin,"MountedTravelEncounterPolicy","DepartsFreshWorldMapTravel")>=0 &&
+                var teleport=Body(Method(persistence,"CompleteLocalTeleportPlacement",0));
+                var adopt=Body(Method(persistence,"AdoptLoadedRetainedIntent",0));
+                var rodeWriters=0;
+                foreach(var ins in adopt) if(ins.Op==OpCodes.Stfld && ins.Field!=null && ins.Field.Name=="RodeMounted") rodeWriters++;
+                return One(begin,"MountedTravelEncounterPolicy","DepartsFreshWorldMapTravel")>One(begin,"MountedPersistenceService","EncounterLeadsTo") &&
+                    One(teleport,"MountedPersistenceService","SpendFreshTravelAt")<One(teleport,"MountedPersistenceService","RestoreAreaPair") &&
+                    rodeWriters==1 &&
                     One(arrival,"MountedRetainedIntentPolicy","DeferHeldCarriedArrival")<marks &&
                     marks<One(arrival,"MountedPersistenceService","MarkFreshTravelArrival") &&
                     marks<One(arrival,"MountedRetainedIntentPolicy","DecideDepartingArrival");

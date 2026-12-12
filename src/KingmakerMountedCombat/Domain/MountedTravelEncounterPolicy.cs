@@ -6,64 +6,87 @@ namespace KingmakerMountedCombat.Domain
     // UnitCombatJoinController.Tick (06009360) enrols the party in the fight that CombatEncounterInitializer seeded
     // during OnAreaLoaded. The ordinary retained-intent restore waits for settled play (MountedRetainedIntentPolicy.Settled)
     // and is cancelled by combat, so the pair was lost. This policy names the one verified case in which that wait is
-    // skipped: a pair carried from the world map into this arrival, held back at placement only because its views were
-    // asleep, restored at the native combat-join prefix after the wake and before any enrolment. Every other check of
-    // the ordinary restore still applies; nothing here grants an action, preparation or turn.
+    // skipped: a pair that rode onto the world map, carried by the transfer of a non-camp encounter into this area, held
+    // back at placement only because its views were asleep, restored at the native combat-join prefix after the wake and
+    // before any enrolment. Every other check of the ordinary restore still applies; nothing here grants an action,
+    // preparation or turn.
     public enum MountedTravelArrivalDecision
     {
-        // No pair carries evidence of a fresh world-map arrival.
+        // No pair carries evidence of a fresh encounter arrival.
         NotApplicable,
         // The evidence is spent without a restoration; the ordinary retained-intent path keeps the pairs.
         Expire,
+        // The arrival's own transfer or save still owns the boundary while nobody is in combat: keep the evidence, try
+        // again at the next native combat-join prefix (bounded by MaximumWaitEvaluations).
+        Wait,
         // Restore the marked pairs now, through the ordinary restore checks, without the settle wait.
         Restore
     }
 
     public static class MountedTravelEncounterPolicy
     {
-        // At the departure of an area transfer (Game.LoadArea 06000CD5 prefix): genuine world-map travel into a local
-        // area. The departure must be the world map itself and the transfer must carry this world's world-map travel
-        // custody. A transfer that carries nothing has the WorldMapTravel kind only as a default, so the kind alone is
-        // not evidence. A camp encounter (its RandomEncounterData carries a RestStatus) or a departure while Rest is
-        // active keeps the established rules for an attack while resting; a saved world is never a transfer.
+        // Native Default ticks (combat-join prefix evaluations) the evidence may wait for its own transfer or save.
+        public const int MaximumWaitEvaluations = 600;
+
+        // At the departure of an area transfer (Game.LoadArea 06000CD5 prefix): the entry of a world-map encounter into
+        // this area. The departure must be the world map itself, the transfer must carry this world's world-map travel
+        // custody (a transfer that carries nothing has the WorldMapTravel kind only as a default), the world map must hold
+        // a current encounter (GlobalMapRules.EnterEncounter loads its area while it is current) whose own entry leads to
+        // the area being loaded, and that encounter must not be a camp encounter (its RandomEncounterData carries a
+        // RestStatus) nor Rest active. A peaceful world-map exit, a door, a teleport or a saved world never qualifies.
         public static bool DepartsFreshWorldMapTravel(bool departureIsWorldMap, bool carriesRetainedIntent,
-            MountedRetainedIntentKind carriedKind, bool campEncounter, bool restModeActive)
+            MountedRetainedIntentKind carriedKind, bool encounterCurrent, bool encounterLeadsToDestination, bool campEncounter,
+            bool restModeActive)
         {
             return departureIsWorldMap && carriesRetainedIntent && carriedKind == MountedRetainedIntentKind.WorldMapTravel &&
-                !campEncounter && !restModeActive;
+                encounterCurrent && encounterLeadsToDestination && !campEncounter && !restModeActive;
         }
 
-        // At that transfer's native placement (RestoreAreaPair): only a carried pair that nothing but its sleeping views
-        // held back is marked. A refusal, a held earlier owner or a pair already restored is never marked.
-        public static bool MarksFreshArrival(bool transferIsFreshWorldMapTravel, MountedCarriedArrivalDecision arrival,
-            bool heldByDetachedCleanup, string eligibilityRefusal, string viewReadinessRefusal)
+        // At that transfer's native placement (RestoreAreaPair): only a carried pair that itself rode onto the world map,
+        // and that nothing but its sleeping views held back, is marked. A refusal, an earlier owner still holding cleanup
+        // (held at all, whatever the deferral bookkeeping), a pair already restored, or a row that entered the custody
+        // through scene staging or the camp is never marked.
+        public static bool MarksFreshArrival(bool transferIsFreshWorldMapTravel, bool rowRodeOntoWorldMap,
+            MountedCarriedArrivalDecision arrival, bool heldByDetachedCleanup, string eligibilityRefusal, string viewReadinessRefusal)
         {
-            return transferIsFreshWorldMapTravel && arrival == MountedCarriedArrivalDecision.Retain && !heldByDetachedCleanup &&
-                eligibilityRefusal == null && viewReadinessRefusal != null;
+            return transferIsFreshWorldMapTravel && rowRodeOntoWorldMap && arrival == MountedCarriedArrivalDecision.Retain &&
+                !heldByDetachedCleanup && eligibilityRefusal == null && viewReadinessRefusal != null;
         }
 
-        // At the native combat-join prefix. The evidence is one-shot: it is spent at the first evaluation in the native
-        // Default tick, restored or not, so it can never outlive the arrival it describes. The area transfer must have
-        // retired through its established idle path, the evidence must have been observed in the area now loaded, the
-        // ordinary restore decision must already admit restoration (same world, no combat, Default, no event mode, no
-        // load, save or area boundary, no camp assembly), and the party, rider and mount must all be outside combat.
+        // A native scene (Dialog, Cutscene, the cutscene lock) or Rest between the arrival and the combat join can move or
+        // stage the party and is not this arrival any more: the evidence is spent (the ordinary restore keeps its rules).
+        // A pause, a menu or a full-screen UI moves nobody and keeps it.
+        public static bool SpentByNativeScene(bool sceneActive, bool restActive)
+        {
+            return sceneActive || restActive;
+        }
+
+        // At the native combat-join prefix (Default only, after the wake of the same native tick). The evidence is spent at
+        // the first evaluation that is not Wait. Wait only while the arrival's own transfer has not retired or a save owns
+        // the boundary (the deferred after-entry autosave), nobody is in combat, nothing else refuses, and the bound holds.
         public static MountedTravelArrivalDecision DecideBeforeCombatJoin(bool evidencePresent, bool evidenceObservedInLoadedArea,
-            string currentModeName, bool areaTransferRetired, MountedRetainedIntentDecision ordinaryDecision, bool campEncounter,
-            bool partyInCombat, bool anyMarkedActorInCombat)
+            string currentModeName, bool sceneOrRestActive, bool campEncounter, bool partyInCombat, bool otherBoundaryOwned,
+            bool areaTransferRetired, bool saveBoundaryOwned, int waitedEvaluations, MountedRetainedIntentDecision ordinaryDecision)
         {
             if (!evidencePresent) return MountedTravelArrivalDecision.NotApplicable;
             if (!evidenceObservedInLoadedArea || !string.Equals(currentModeName, "Default", System.StringComparison.Ordinal) ||
-                !areaTransferRetired || ordinaryDecision != MountedRetainedIntentDecision.Restore || campEncounter ||
-                partyInCombat || anyMarkedActorInCombat)
+                sceneOrRestActive || campEncounter || partyInCombat || otherBoundaryOwned ||
+                ordinaryDecision == MountedRetainedIntentDecision.Cancel)
                 return MountedTravelArrivalDecision.Expire;
-            return MountedTravelArrivalDecision.Restore;
+            if (!areaTransferRetired || saveBoundaryOwned)
+                return waitedEvaluations < MaximumWaitEvaluations ? MountedTravelArrivalDecision.Wait : MountedTravelArrivalDecision.Expire;
+            return ordinaryDecision == MountedRetainedIntentDecision.Restore ? MountedTravelArrivalDecision.Restore
+                : MountedTravelArrivalDecision.Expire;
         }
 
-        // Per marked pair inside that evaluation: only the ordinary per-pair Restore is acted on. Every other per-pair
-        // decision (retry, drop, regroup) is left to the ordinary path, unchanged and with its own message.
-        public static bool RestoresPairBeforeCombatJoin(MountedRetainedPairDecision ordinaryPairDecision)
+        // Per marked pair inside a Restore evaluation: only the ordinary per-pair Restore is acted on, and only when this
+        // pair's rider and mount are both outside combat and both of their actual view objects are active (the native
+        // party selector's allowance, which the ordinary readiness grants to inactive views, is not a wake). Every other
+        // case (retry, drop, regroup, an actor in combat, a view still asleep) is left to the ordinary path.
+        public static bool RestoresPairBeforeCombatJoin(MountedRetainedPairDecision ordinaryPairDecision, bool riderInCombat,
+            bool mountInCombat, bool bothViewsActive)
         {
-            return ordinaryPairDecision == MountedRetainedPairDecision.Restore;
+            return ordinaryPairDecision == MountedRetainedPairDecision.Restore && !riderInCombat && !mountInCombat && bothViewsActive;
         }
     }
 }
