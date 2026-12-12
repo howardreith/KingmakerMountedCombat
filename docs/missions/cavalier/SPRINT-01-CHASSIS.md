@@ -281,3 +281,9 @@ real types; their names and table values are the probe's own (what the real blue
   rechecked live, refusing the offer (private publication) while any holds. Adoption therefore accepts such a graph and the
   offer refuses it. The impostor-withdrawal case now checks the foreign class is kept by reference. Gate on `d21e1eb5`:
   `TIER FAST PASS=6 FAIL=0` (0.93 min; chassis 120/0). Log `fast-d21e1eb5.log`.
+- **Codex round 16** on `c27402b6` (11.5 min): CHANGES REQUIRED, 3 should-fix, 1 note. Corrections in `f706c66f`: the donor
+  reading for the registration log cannot fault registration (a malformed donor is only a `DonorProblems` entry); adoption
+  recomputes the donor warnings; every offer-gate case now requires a successful registration or adoption with all active
+  identities resolving, a refusal that starts "The Cavalier class is not offered", and an unchanged class list; the
+  retained-graph cases keep their change while a second service adopts the same graph object and attempts publication.
+  Gate on `f706c66f`: `TIER FAST PASS=6 FAIL=0` (0.76 min; chassis 120/0). Log `fast-f706c66f.log`.
