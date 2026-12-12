@@ -16,6 +16,9 @@ namespace KingmakerMountedCombat
         private readonly RuntimeSaveAuthorization saveAuthorization;
         private readonly DiagnosticSettings settings;
         private readonly HorseCompanionBlueprintService horseCompanion;
+        // Cavalier Sprint 01: the unpublished class graph and its private test publication.
+        private readonly CavalierClassService cavalierClass;
+        internal CavalierClassService CavalierClass => cavalierClass;
         // PR-4 round 12 (OWNER AMENDMENT revision 1): the repair-only maintenance surface drawn in the Unity Mod Manager window.
         internal void DrawMaintenanceGui() => horseCompanion?.DrawTripRepairGui();
         private readonly MountedWorldService world;
@@ -57,6 +60,7 @@ namespace KingmakerMountedCombat
             {
                 settings = new DiagnosticSettings();
                 horseCompanion = new HorseCompanionBlueprintService(logger);
+                cavalierClass = new CavalierClassService(logger);
                 var blueprintText = horseCompanion;
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
@@ -165,6 +169,7 @@ namespace KingmakerMountedCombat
                 try { world?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { nativeControls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { lifecycle?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { cavalierClass?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { horseCompanion?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 if (rollbackException != null)
                 {
@@ -377,6 +382,7 @@ namespace KingmakerMountedCombat
             // Proper Flanking 2 compatibility: binds the mod when it loaded after this one (never throws).
             patches.PollOptionalIntegrations();
             horseCompanion.Update();
+            cavalierClass.Update();
             persistence.Update();
             // Debt retries precede the ordinary disabled/save/area/restore update gates.
             if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup());
@@ -484,6 +490,7 @@ namespace KingmakerMountedCombat
             nativeControls.Dispose();
             lifecycle.Dispose();
             world.Dispose();
+            cavalierClass.Dispose();
             horseCompanion.Dispose();
             IsEnabled = false;
             disposed = true;

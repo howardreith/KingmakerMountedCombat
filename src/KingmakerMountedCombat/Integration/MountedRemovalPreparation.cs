@@ -105,7 +105,9 @@ namespace KingmakerMountedCombat.Integration
             NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid,
             NativeMountedControlService.RiderPrimaryAbilityGuid, NativeMountedControlService.MountPrimaryAbilityGuid,
             NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
-        }.Concat(HorseCompanionBlueprintService.DivineMountOwnedGuids).ToArray();
+        }.Concat(HorseCompanionBlueprintService.DivineMountOwnedGuids)
+            // Cavalier Sprint 01: every registered Cavalier identity (reserved ones are never registered, so no save can name them).
+            .Concat(CavalierBlueprintIds.Active.Select(identity => identity.Guid)).ToArray();
 
         // F2: while the cleanup save is being written, KMC writes no control rows: the archive must name no binding.
         internal bool CleanupSaveInFlight => State == RemovalPreparationState.Saving && pendingSave != null &&
