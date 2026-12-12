@@ -194,6 +194,14 @@ mounted, and the ordinary restore remounts them once play settles, as it does at
 nor immediately attaches a staged row at an encounter's entry. F3: once a scene withdrew the evidence, the arrival is an
 ordinary one and keeps the S02 selector allowance. Evidence: `codex-r04/`.
 
+Codex round 5 (`efc957e7`, 14.2 min): CHANGES REQUIRED, F1 blocking, F2 should-fix, notes F3 to F6. Corrected in `4e872c02`:
+F1 a row a scripted placement moved before arrival keeps the ordinary placement readiness (it can no longer be marked, so
+it must not also lose the immediate restore under the selector); F2 and F3 each actor judged on its own with the scene
+placement attribution's `PositionWritten` and `OrientationWritten`; F5 the withdrawal logged once. Recorded: F4 (a fault
+inside the established `CampAssemblyPending` scan still ends that evaluation and spends every mark; the ordinary path
+keeps the pairs), F6 (the reference comparison of the selected and loaded enter points is not exercised offline: native
+blueprint objects cannot be built outside the game; the selection itself is component-tested). Evidence: `codex-r05/`.
+
 ## Validation (focused; Fast tier)
 
 See CURRENT.md for the commands, durations and counts of this checkpoint. Component cases in `tests/TravelEncounterArrivalTests.cs`
