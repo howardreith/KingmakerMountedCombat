@@ -125,8 +125,8 @@ namespace KingmakerMountedCombat.Integration
                 var message = exception.GetType().Name + ": " + exception.Message;
                 if (!string.Equals(message, reportedFailure, StringComparison.Ordinal))
                 {
-                    reportedFailure = message;
-                    try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + message); } catch { }
+                    // Recorded only once the report succeeds, so a transient logging failure does not silence later reports.
+                    try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + message); reportedFailure = message; } catch { }
                 }
                 return;
             }

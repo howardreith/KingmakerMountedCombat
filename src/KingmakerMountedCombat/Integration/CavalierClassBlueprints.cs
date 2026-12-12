@@ -141,6 +141,7 @@ namespace KingmakerMountedCombat.Integration
             BlueprintCharacterClass rootAnimalCompanion)
         {
             if (byId == null || all == null || host == null) throw new InvalidOperationException("The Cavalier registration surface is unavailable.");
+            var listIndex = ListIndex(all);
             // A later service in the same process (the mod reloaded) finds its own retained graph and adopts it unchanged.
             foreach (var retained in RetainedGraphs)
             {
@@ -154,20 +155,20 @@ namespace KingmakerMountedCombat.Integration
                 retained.Warnings.Clear();
                 foreach (var identity in CavalierBlueprintIds.Reserved)
                 {
-                    var holder = Holder(byId, all, identity);
+                    var holder = Holder(byId, listIndex, identity);
                     if (!ReferenceEquals(holder, null))
                         retained.Warnings.Add("the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by " + holder.GetType().Name + " '" + host.NameOf(holder) + "'");
                 }
                 return retained;
             }
-            foreach (var identity in CavalierBlueprintIds.Active) RequireAbsent(byId, all, identity, host);
+            foreach (var identity in CavalierBlueprintIds.Active) RequireAbsent(byId, listIndex, identity, host);
 
             var graph = new CavalierClassGraph();
             // An identity reserved for a later sprint and held by another blueprint is reported, never fatal: the active graph
             // (and every save that names it) does not depend on it. The sprint that activates it refuses then.
             foreach (var identity in CavalierBlueprintIds.Reserved)
             {
-                var holder = Holder(byId, all, identity);
+                var holder = Holder(byId, listIndex, identity);
                 if (!ReferenceEquals(holder, null))
                     graph.Warnings.Add("the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by " + holder.GetType().Name + " '" + host.NameOf(holder) + "'");
             }
@@ -258,8 +259,9 @@ namespace KingmakerMountedCombat.Integration
         internal static string ReservedHolders(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
         {
             if (byId == null || all == null) return "the Cavalier library binding is unavailable";
+            var listIndex = ListIndex(all);
             foreach (var identity in CavalierBlueprintIds.Reserved)
-                if (!ReferenceEquals(Holder(byId, all, identity), null)) return "the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by another blueprint";
+                if (!ReferenceEquals(Holder(byId, listIndex, identity), null)) return "the reserved Cavalier identity " + identity.Key + " (" + identity.Guid + ") is held by another blueprint";
             return null;
         }
 
@@ -496,15 +498,31 @@ namespace KingmakerMountedCombat.Integration
             if (problems.Count > 0) throw new InvalidOperationException("The Cavalier class graph failed self-validation: " + string.Join("; ", problems) + ".");
         }
 
-        private static BlueprintScriptableObject Holder(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintId identity)
+        // One pass over the canonical list for every Cavalier identity (active and reserved), so the identity checks cost one
+        // list scan however many identities there are.
+        private static Dictionary<string, BlueprintScriptableObject> ListIndex(IList<BlueprintScriptableObject> all)
         {
-            byId.TryGetValue(identity.Guid, out var holder);
-            return holder ?? all.FirstOrDefault(item => !ReferenceEquals(item, null) && string.Equals(item.AssetGuid, identity.Guid, StringComparison.Ordinal));
+            var wanted = new HashSet<string>(CavalierBlueprintIds.All.Select(identity => identity.Guid), StringComparer.Ordinal);
+            var index = new Dictionary<string, BlueprintScriptableObject>(StringComparer.Ordinal);
+            foreach (var item in all)
+            {
+                var guid = ReferenceEquals(item, null) ? null : item.AssetGuid;
+                if (guid != null && wanted.Contains(guid) && !index.ContainsKey(guid)) index.Add(guid, item);
+            }
+            return index;
         }
 
-        private static void RequireAbsent(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintId identity, CavalierBlueprintHost host)
+        private static BlueprintScriptableObject Holder(IDictionary<string, BlueprintScriptableObject> byId, Dictionary<string, BlueprintScriptableObject> listIndex, CavalierBlueprintId identity)
         {
-            var holder = Holder(byId, all, identity);
+            byId.TryGetValue(identity.Guid, out var holder);
+            if (!ReferenceEquals(holder, null)) return holder;
+            listIndex.TryGetValue(identity.Guid, out holder);
+            return holder;
+        }
+
+        private static void RequireAbsent(IDictionary<string, BlueprintScriptableObject> byId, Dictionary<string, BlueprintScriptableObject> listIndex, CavalierBlueprintId identity, CavalierBlueprintHost host)
+        {
+            var holder = Holder(byId, listIndex, identity);
             if (ReferenceEquals(holder, null)) return;
             throw new InvalidOperationException("Cavalier was not registered: its identity " + identity.Key + " (" + identity.Guid +
                 ") is already held by " + holder.GetType().Name + " '" + host.NameOf(holder) + "'. Another mod or an earlier initialization in this process uses it; " +
