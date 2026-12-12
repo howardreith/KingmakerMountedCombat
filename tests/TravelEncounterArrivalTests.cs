@@ -207,6 +207,15 @@ namespace KingmakerMountedCombat.Tests
                         MountedTravelEncounterPolicy.MarksFreshArrival(fresh, rode, arrival, held, refusal, views),
                         "Arrival marking misjudged for " + arrival + "/" + bits + ".");
                 }
+            // Review R4 F7: the entrance EnterEncounter selects; another entrance object of the same area is not it.
+            const string good = "good", fallback = "default", entrance = "custom";
+            TestRunner.Equal(fallback, MountedTravelEncounterPolicy.SelectEncounterEntrance(true, false, false, good, fallback, entrance), "A failed avoidance did not select the default entrance.");
+            TestRunner.Equal(good, MountedTravelEncounterPolicy.SelectEncounterEntrance(true, false, true, good, fallback, entrance), "A passed avoidance did not select the good entrance.");
+            TestRunner.Equal(fallback, MountedTravelEncounterPolicy.SelectEncounterEntrance(true, false, true, null, fallback, entrance), "A passed avoidance without a good entrance did not fall back.");
+            TestRunner.Equal(entrance, MountedTravelEncounterPolicy.SelectEncounterEntrance(false, true, false, good, fallback, entrance), "A custom encounter did not select its entrance.");
+            TestRunner.True(MountedTravelEncounterPolicy.SelectEncounterEntrance<string>(false, false, true, good, fallback, entrance) == null, "A book event selected an entrance.");
+            TestRunner.True(!ReferenceEquals(MountedTravelEncounterPolicy.SelectEncounterEntrance(true, false, false, good, fallback, entrance), new string('d', 1) + "efault"),
+                "Another entrance object with the same name was taken for the selected one.");
             for (var bits = 0; bits < 4; bits++)
                 TestRunner.Equal(bits != 0, MountedTravelEncounterPolicy.SpentByNativeScene((bits & 1) != 0, (bits & 2) != 0), "Scene spending misjudged for " + bits + ".");
 

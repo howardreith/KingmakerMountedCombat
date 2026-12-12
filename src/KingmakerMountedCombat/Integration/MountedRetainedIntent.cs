@@ -418,47 +418,73 @@ namespace KingmakerMountedCombat.Integration
         // compared after it. Allocates only while evidence exists.
         private sealed class FreshTravelPlacementRow
         {
-            internal AreaPair Pair; internal bool InFlight; internal UnityEngine.Vector3 Rider, Mount; internal bool Resolved;
+            internal AreaPair Pair; internal bool InFlight; internal UnityEngine.Vector3 Rider, Mount; internal float RiderFacing, MountFacing;
         }
-        private List<FreshTravelPlacementRow> freshTravelPlacement;
+        // Review R4 F8: one snapshot per native operation in flight (prefix pushes, postfix pops), so a nested operation
+        // never loses the outer one's capture. Bounded: a postfix that never ran cannot grow it past the cap.
+        private readonly Stack<List<FreshTravelPlacementRow>> freshTravelPlacements = new Stack<List<FreshTravelPlacementRow>>();
+        private const int FreshTravelPlacementDepth = 8;
         private const float FreshTravelPlacementToleranceMetres = 0.01f;
+        private const float FreshTravelPlacementToleranceDegrees = 1f;
 
         internal void CaptureFreshTravelPlacement()
         {
-            freshTravelPlacement = null;
+            if (freshTravelPlacements.Count >= FreshTravelPlacementDepth) freshTravelPlacements.Clear();
             var custody = retainedIntent;
             var transfer = areaTransfer != null && areaTransfer.FreshWorldMapTravel && !areaTransfer.Lifecycle.ResumeAttempted ? areaTransfer : null;
-            if (!AnyFreshTravel(custody) && transfer == null) return;
+            if (!AnyFreshTravel(custody) && transfer == null) { freshTravelPlacements.Push(null); return; }
             var game = Game.Instance;
             var rows = new List<FreshTravelPlacementRow>();
             foreach (var pair in custody?.Pairs ?? new AreaPair[0])
-                if (pair != null && pair.HasFreshTravel) rows.Add(SnapshotPlacement(game, pair, false));
+                if (pair != null && pair.HasFreshTravel) AddPlacementSnapshot(rows, game, pair, false);
             foreach (var pair in transfer?.Pairs ?? new AreaPair[0])
-                if (pair != null) rows.Add(SnapshotPlacement(game, pair, true));
-            freshTravelPlacement = rows;
+                if (pair != null) AddPlacementSnapshot(rows, game, pair, true);
+            freshTravelPlacements.Push(rows);
         }
 
-        private static FreshTravelPlacementRow SnapshotPlacement(Game game, AreaPair pair, bool inFlight)
+        // Review R4 F9: one row's unreadable actor drops that row's snapshot only (it cannot be judged moved).
+        private static void AddPlacementSnapshot(List<FreshTravelPlacementRow> rows, Game game, AreaPair pair, bool inFlight)
         {
-            var rider = ResolveUnique(game, pair.RiderId); var mount = ResolveUnique(game, pair.MountId);
-            return new FreshTravelPlacementRow { Pair = pair, InFlight = inFlight, Resolved = rider != null && mount != null,
-                Rider = rider != null ? rider.Position : default(UnityEngine.Vector3), Mount = mount != null ? mount.Position : default(UnityEngine.Vector3) };
+            try
+            {
+                var rider = ResolveUnique(game, pair.RiderId); var mount = ResolveUnique(game, pair.MountId);
+                if (rider == null || mount == null) return;
+                rows.Add(new FreshTravelPlacementRow { Pair = pair, InFlight = inFlight, Rider = rider.Position, Mount = mount.Position,
+                    RiderFacing = rider.Orientation, MountFacing = mount.Orientation });
+            }
+            catch (Exception) { }
         }
 
         internal void CompleteFreshTravelPlacement()
         {
-            var rows = freshTravelPlacement;
-            freshTravelPlacement = null;
+            if (freshTravelPlacements.Count == 0) return;
+            var rows = freshTravelPlacements.Pop();
             if (rows == null) return;
             var game = Game.Instance;
             foreach (var row in rows)
             {
-                var rider = ResolveUnique(game, row.Pair.RiderId); var mount = ResolveUnique(game, row.Pair.MountId);
-                var moved = !row.Resolved || rider == null || mount == null ||
-                    (rider.Position - row.Rider).magnitude > FreshTravelPlacementToleranceMetres ||
-                    (mount.Position - row.Mount).magnitude > FreshTravelPlacementToleranceMetres;
+                bool moved;
+                try
+                {
+                    var rider = ResolveUnique(game, row.Pair.RiderId); var mount = ResolveUnique(game, row.Pair.MountId);
+                    // Review R4 F2 and F5: an actor that is still unresolved is not judged; a position or a facing written
+                    // by the operation is a placement.
+                    moved = rider != null && mount != null &&
+                        ((rider.Position - row.Rider).magnitude > FreshTravelPlacementToleranceMetres ||
+                         (mount.Position - row.Mount).magnitude > FreshTravelPlacementToleranceMetres ||
+                         Math.Abs(UnityEngine.Mathf.DeltaAngle(rider.Orientation, row.RiderFacing)) > FreshTravelPlacementToleranceDegrees ||
+                         Math.Abs(UnityEngine.Mathf.DeltaAngle(mount.Orientation, row.MountFacing)) > FreshTravelPlacementToleranceDegrees);
+                }
+                catch (Exception) { moved = true; }
                 if (!moved) continue;
-                if (row.InFlight) { WithdrawInFlightTravelEvidence("a scripted placement of " + row.Pair.RiderId + "/" + row.Pair.MountId); continue; }
+                if (row.InFlight)
+                {
+                    // Review R4 F2: only the moved row of the in-flight transfer loses its eligibility.
+                    row.Pair.ScenePlacedInFlight = true;
+                    try { TraceAreaTransfer(areaTransfer, "a scripted placement moved " + row.Pair.RiderId + "/" + row.Pair.MountId + "; that row is not marked"); }
+                    catch { }
+                    continue;
+                }
                 if (!row.Pair.HasFreshTravel) continue;
                 SpendFreshTravelRow(row.Pair);
                 FreshTravelSceneSpendCount++;
@@ -800,8 +826,9 @@ namespace KingmakerMountedCombat.Integration
                         string described;
                         try { described = DescribePair(rider, mount, pair); }
                         catch (Exception) { described = pair.RiderId + " and " + pair.MountId; }
-                        LatchRetainedResidue(custody, described, detail);
-                        if (beforeCombatJoin) RestoreRetainedSlots(custody, restored);
+                        // Review R4 F6: the slots of already restored pairs are replayed even if the latch's report throws.
+                        try { LatchRetainedResidue(custody, described, detail); }
+                        finally { if (beforeCombatJoin) RestoreRetainedSlots(custody, restored); }
                         return;
                     }
                     // A clean refusal (for example the previous owner identity has not yet retired) is retried while the

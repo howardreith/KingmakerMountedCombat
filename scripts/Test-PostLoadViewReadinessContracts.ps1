@@ -836,6 +836,15 @@ public static class KmcPostLoadViewReadinessProbe
                     throw new InvalidOperationException("a scene placement does not spend exactly the rows it moved");
                 if(Find(arrival,"MountedTravelEncounterPolicy","HoldsWalkerAtEncounterEntry").Count!=1)
                     throw new InvalidOperationException("the encounter entry does not hold walkers at placement");
+                // Review R4 F7: the entrance is chosen by the tested domain selection, and Harmony binds the prefix's enterPoint to
+                // native parameter 1 of Game.LoadArea (06000CD5) by name.
+                var entrance=Body(Method(persistence,"IsEncounterEntrance",3));
+                if(One(entrance,"MountedTravelEncounterPolicy","SelectEncounterEntrance")<0) throw new InvalidOperationException("the entrance selection is not the domain policy");
+                var nativeLoad=native.ManifestModule.ResolveMethod(0x06000CD5);
+                var prefixParameters=Method(patchMethods,"AreaTransitionPrefix",3).GetParameters();
+                if(nativeLoad.GetParameters()[1].Name!="enterPoint" || prefixParameters[1].Name!="enterPoint" ||
+                    prefixParameters[1].ParameterType!=nativeLoad.GetParameters()[1].ParameterType)
+                    throw new InvalidOperationException("the prefix's enterPoint does not bind to native parameter 1");
                 var bound=One(prefix,"MountedPersistenceService","BeginAreaTransition");
                 if(!(prefix[bound-1].Op==OpCodes.Ldarg_1 || prefix[bound-1].Op==OpCodes.Ldarg_S && Convert.ToInt32(prefix[bound-1].Operand is ParameterInfo ? ((ParameterInfo)prefix[bound-1].Operand).Position : -1)==1))
                     throw new InvalidOperationException("the full-load prefix does not hand its enter point to the transfer");

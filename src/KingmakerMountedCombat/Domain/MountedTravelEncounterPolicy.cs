@@ -42,6 +42,16 @@ namespace KingmakerMountedCombat.Domain
                 encounterCurrent && encounterLeadsToDestination && !campEncounter && !restModeActive;
         }
 
+        // Review R4 F7: the entrance GlobalMapRules.EnterEncounter loads for the current encounter: a randomized combat's
+        // good-avoidance enter point after a passed check when it has one, otherwise its default enter point; a custom
+        // encounter's entrance; nothing for any other encounter (a book event loads no area).
+        public static T SelectEncounterEntrance<T>(bool randomizedCombat, bool custom, bool avoidancePassed, T goodEntrance,
+            T defaultEntrance, T customEntrance) where T : class
+        {
+            if (randomizedCombat) return goodEntrance != null && avoidancePassed ? goodEntrance : defaultEntrance;
+            return custom ? customEntrance : null;
+        }
+
         // At that transfer's native placement (RestoreAreaPair): only a carried pair that itself rode onto the world map,
         // and that nothing but its sleeping views held back, is marked. A refusal, an earlier owner still holding cleanup
         // (held at all, whatever the deferral bookkeeping), a pair already restored, or a row that entered the custody

@@ -400,7 +400,8 @@ namespace KingmakerMountedCombat.Integration
                                 MarkArrivalDeferred(transfer, pair, carriedRider, carriedMount, carriedViews, heldDeferral);
                             // Travel-encounter repair: this pair rode in from the world map and only its sleeping views held
                             // it back; it may restore at the native combat-join prefix once native has woken it.
-                            if (MountedTravelEncounterPolicy.MarksFreshArrival(transfer.FreshWorldMapTravel, pair.RodeMounted, arrival,
+                            // Review R4 F2: a row a scripted placement moved before this placement is never marked.
+                            if (MountedTravelEncounterPolicy.MarksFreshArrival(transfer.FreshWorldMapTravel, pair.RodeMounted && !pair.ScenePlacedInFlight, arrival,
                                     carriedHeld, carriedRefusal, carriedViewRefusal))
                                 MarkFreshTravelArrival(transfer, pair);
                         }
@@ -729,14 +730,12 @@ namespace KingmakerMountedCombat.Integration
         {
             var blueprint = encounter?.Blueprint;
             if (blueprint == null || area == null || enterPoint == null) return false;
-            BlueprintAreaEnterPoint selected = null;
-            if (blueprint.IsRandomizedCombat && blueprint.CombatSettings != null)
-            {
-                var good = blueprint.CombatSettings.GoodAvoidanceCheckEnterPoint;
-                selected = good != null && encounter.AvoidanceCheckResult == Kingmaker.Controllers.GlobalMap.RandomEncounterAvoidanceCheckResult.Success
-                    ? good : blueprint.CombatSettings.DefaultEnterPoint;
-            }
-            else if (blueprint.IsCustom) selected = blueprint.AreaEntrance;
+            // Unity's own null test normalizes a missing reference before the domain selection compares references.
+            BlueprintAreaEnterPoint Present(BlueprintAreaEnterPoint point) => point != null ? point : null;
+            var settings = blueprint.CombatSettings;
+            var selected = MountedTravelEncounterPolicy.SelectEncounterEntrance(blueprint.IsRandomizedCombat && settings != null, blueprint.IsCustom,
+                encounter.AvoidanceCheckResult == Kingmaker.Controllers.GlobalMap.RandomEncounterAvoidanceCheckResult.Success,
+                Present(settings?.GoodAvoidanceCheckEnterPoint), Present(settings?.DefaultEnterPoint), Present(blueprint.AreaEntrance));
             return selected != null && ReferenceEquals(selected, enterPoint) && selected.Area != null &&
                 string.Equals(selected.Area.AssetGuidThreadSafe, area.AssetGuidThreadSafe, StringComparison.Ordinal);
         }
@@ -775,6 +774,9 @@ namespace KingmakerMountedCombat.Integration
             // (mounted at a transfer's departure, or adopted from a world-map record), not handed in by scene staging or
             // the camp. Carried through every copy; a save carries it only as its record's kind.
             internal bool RodeMounted;
+            // Review R4 F2, transient (never saved or copied): a scripted placement moved this in-flight row before its
+            // transfer's placement, so the placement never marks it.
+            internal bool ScenePlacedInFlight;
 
             // This row as a newer transfer, the world-map custody or a deferral carries it: its identity and captured
             // participation, as carried intent. Nothing transient travels, and never an arrival placement.
