@@ -255,3 +255,8 @@ real types; their names and table values are the probe's own (what the real blue
   class-list slot. Declined: note 2 (4 + Int skill ranks). The class sets the native `SkillPoints = 4`; the Intelligence
   modifier is the engine's own level-up arithmetic, a native observation listed under "Not verified". Gate on `c9a45b8c`:
   `TIER FAST PASS=6 FAIL=0` (0.46 min; chassis 111/0). Log `fast-c9a45b8c.log`.
+- **Codex round 12** on `f1b9c84c` (17.6 min): CHANGES REQUIRED, 1 should-fix, 2 notes. Corrections in `a266cc6c`: a proficiency
+  donor that also carries a fact-granting component (`AddFacts`, `AddFeature*`, for example a tower shield proficiency) is
+  refused, since the Cavalier would receive it too; validation and drift count the canonical list in one pass; a reserved
+  identity held only in the canonical list (not the dictionary) has its own refusal case. Gate on `a266cc6c`:
+  `TIER FAST PASS=6 FAIL=0` (0.45 min; chassis 113/0). Log `fast-a266cc6c.log`.
