@@ -44,6 +44,7 @@ namespace KingmakerMountedCombat.Integration
         // A held lease, whatever another mod did to the list since: withdrawal is still owed.
         internal bool PrivatelyPublished => publication != null;
         private object failedLibrary, failedRoot;
+        private int failedCount;
         private bool waitingReported;
 
         internal void Update()
@@ -70,7 +71,9 @@ namespace KingmakerMountedCombat.Integration
                 // A failure belongs to the library and root it was made with: a replaced library or companion class is tried again.
                 var replacement = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
                 var companionClass = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion;
-                if (replacement == null || replacement.Count == 0 || ReferenceEquals(replacement, failedLibrary) && ReferenceEquals(companionClass, failedRoot)) return;
+                // The same library repaired in place (blueprints added since) is tried again too.
+                if (replacement == null || replacement.Count == 0 || ReferenceEquals(replacement, failedLibrary) && ReferenceEquals(companionClass, failedRoot) &&
+                    replacement.Count == failedCount) return;
                 State = CavalierClassState.Pending;
             }
             if (State != CavalierClassState.Pending) return;
@@ -96,6 +99,8 @@ namespace KingmakerMountedCombat.Integration
             if (State != CavalierClassState.Pending) return;
             // Only the objects this attempt creates are destroyed if it fails; an earlier committed graph keeps its own.
             var attemptStart = ownedObjects.Count;
+            // Every object the attempt creates is owned by this service, whichever host creates it.
+            host = host?.Tracking(value => ownedObjects.Add(value));
             try
             {
                 if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
@@ -108,7 +113,7 @@ namespace KingmakerMountedCombat.Integration
                 Failure = exception.Message;
                 Graph = null;
                 DestroyOwnedObjects(attemptStart);
-                failedLibrary = byId; failedRoot = rootAnimalCompanion;
+                failedLibrary = byId; failedRoot = rootAnimalCompanion; failedCount = byId?.Count ?? 0;
                 State = CavalierClassState.Faulted;
                 try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message); } catch { }
                 return;
@@ -260,7 +265,6 @@ namespace KingmakerMountedCombat.Integration
             var value = ScriptableObject.CreateInstance(type);
             value.name = objectName;
             value.hideFlags = HideFlags.HideAndDontSave;
-            ownedObjects.Add(value);
             return value;
         }, value => value == null ? "<destroyed>" : value.name, NewText);
     }

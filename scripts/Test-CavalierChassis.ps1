@@ -215,12 +215,12 @@ public static class CavalierChassisProbe
     }
 
     // A host whose created objects are owned by the given service, as the production host's are.
-    // Adds to the service's own list and records every creation independently.
+    // Records every creation independently; the service's own tracking (CavalierBlueprintHost.Tracking) owns them.
     sealed class OwnedRecorder
     {
         public readonly IList Owned; public readonly List<object> Created;
         public OwnedRecorder(IList owned, List<object> created) { Owned = owned; Created = created; }
-        public void Add(object value) { Owned.Add(value); Created.Add(value); }
+        public void Add(object value) { Created.Add(value); }
     }
     static object OwningHost(OwnedRecorder owned)
     {
@@ -456,6 +456,9 @@ public static class CavalierChassisProbe
         proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = null;
         string nullFacts = Refusal(a.ById, a.All); proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = keptFacts;
         Check(nullFacts != null, "C01A-3 a malformed proficiency grant is refused, not thrown: " + nullFacts);
+        BlueprintFeature[] keptOptions = a.CombatPick.AllFeatures; a.CombatPick.AllFeatures = new BlueprintFeature[0];
+        string noOptions = Refusal(a.ById, a.All); a.CombatPick.AllFeatures = keptOptions;
+        Check(noOptions != null && noOptions.Contains("combat pick offering combat feats"), "C01A-3 a retained graph whose combat pick was emptied is not adopted: " + noOptions);
         Kingmaker.Blueprints.Items.BlueprintItem[] keptKit = c.StartingItems; c.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
         string noKit = Refusal(a.ById, a.All); c.StartingItems = keptKit;
         Check(noKit != null && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is not adopted: " + noKit);
@@ -492,11 +495,11 @@ public static class CavalierChassisProbe
             rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
             if (corrupt[0] == "kit") x.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
             if (corrupt[0] == "pickNull") x.CombatPick.AllFeatures = new BlueprintFeature[] { x.CombatPick.AllFeatures[0], null };
-            if (corrupt[0] == "pickNonCombat") x.CombatPick.AllFeatures = new[] { New<BlueprintFeature>("ToughnessFeature") };
+            if (corrupt[0] == "pickNonCombat") { BlueprintFeature nonCombat = New<BlueprintFeature>("ToughnessFeature"); nonCombat.Groups = new[] { FeatureGroup.Feat }; x.Add("0000000000000000000000000000a005", nonCombat); x.CombatPick.AllFeatures = new[] { nonCombat }; }
             if (corrupt[0] == "pick") x.CombatPick.AllFeatures = new BlueprintFeature[0];
             if (corrupt[0] == "simple") x.Simple.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Dagger };
             if (corrupt[0] == "buckler") x.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield };
-            if (corrupt[0] == "martial") x.Martial.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Longsword, WeaponCategory.Scimitar, WeaponCategory.Longbow };
+            if (corrupt[0] == "martial") { AddProficiencies martialGrant = x.Martial.ComponentsArray.OfType<AddProficiencies>().Single(); martialGrant.WeaponProficiencies = martialGrant.WeaponProficiencies.Where(weapon => weapon != WeaponCategory.Greatsword).ToArray(); }
             string xs = Snapshot(x); string xm = Refusal(x.ById, x.All);
             rootAnimalOverride = null;
             Check(xm != null && xm.Contains("nothing was changed") && Snapshot(x) == xs && Ids(null).All(g => !x.ById.ContainsKey(g)), "C01A-3 a wrong native identity is refused (" + corrupt[1] + "): " + xm);

@@ -43,6 +43,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal string NameOf(UnityEngine.Object value) => nameOf(value);
+
+        // The same host with every created object also handed to a tracker (the service's ownership list).
+        internal CavalierBlueprintHost Tracking(Action<UnityEngine.Object> tracker) =>
+            new CavalierBlueprintHost((type, objectName) => { var value = create(type, objectName); if (!ReferenceEquals(value, null)) tracker(value); return value; }, nameOf, text);
         internal LocalizedString Text(string key) => text(key);
     }
 
@@ -478,6 +482,8 @@ namespace KingmakerMountedCombat.Integration
                     .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.Class?.StartingItems ?? new BlueprintItem[0])
                     .Concat(graph.CombatPick?.AllFeatures ?? new BlueprintFeature[0]).ToArray();
                 Need(graph.Class?.StartingItems != null && graph.Class.StartingItems.Length > 0, "a starting kit");
+                Need(graph.CombatPick?.AllFeatures != null && graph.CombatPick.AllFeatures.Length > 0 && graph.CombatPick.AllFeatures.All(feature => !ReferenceEquals(feature, null)) &&
+                    graph.CombatPick.AllFeatures.Any(feature => feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)), "a combat pick offering combat feats");
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
                 Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
