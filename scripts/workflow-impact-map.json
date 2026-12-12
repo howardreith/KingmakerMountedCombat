@@ -108,7 +108,8 @@
         "src/KingmakerMountedCombat/Integration/Cavalier*.cs"
       ],
       "focusedTests": [
-        "Test-CavalierChassis.ps1"
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1"
       ],
       "nativeRoutes": [
         "pending: a private level-up fixture (no qualified disposable KMC fixture on this machine; charter Sprint 01 milestone demonstration)"

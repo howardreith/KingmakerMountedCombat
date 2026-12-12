@@ -23,6 +23,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo LocalizedStringKeyField = ResolveKeyField();
 
         private readonly IModLogger logger;
+        // Sprint 01 bond: the Mounted Combat companions the Cavalier's mount bond binds to.
+        private readonly HorseCompanionBlueprintService companions;
         private readonly List<UnityEngine.Object> ownedObjects = new List<UnityEngine.Object>();
         private LocalizationPack localizedPack;
         private ExactAppendOnlyArrayLease<BlueprintCharacterClass> publication;
@@ -32,9 +34,10 @@ namespace KingmakerMountedCombat.Integration
         private object publishedTarget;
         private Action<BlueprintCharacterClass[]> writeClasses;
 
-        internal CavalierClassService(IModLogger logger)
+        internal CavalierClassService(IModLogger logger, HorseCompanionBlueprintService companions)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.companions = companions ?? throw new ArgumentNullException(nameof(companions));
             State = CavalierClassState.Pending;
         }
 
@@ -84,6 +87,8 @@ namespace KingmakerMountedCombat.Integration
                 State = CavalierClassState.Pending;
             }
             if (State != CavalierClassState.Pending) return;
+            // The bond binds to Mounted Combat's own Horse and Riding Dog: wait for them, and never register a class without them.
+            if (companions.State == HorseCompanionBlueprintState.Pending) return;
             var library = ResourcesLibrary.LibraryObject;
             if (library == null || library.BlueprintsByAssetId == null || library.BlueprintsByAssetId.Count == 0) return;
             // The text is added to the pack only once the graph is registered; registration waits for a pack.
@@ -95,13 +100,13 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             TryRegister(library.BlueprintsByAssetId, library.GetAllBlueprints(), ProductionHost(),
-                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion);
+                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion, companions.CavalierBondInputs());
         }
 
         // One registration attempt and its report. A failure leaves the library as found; after a commit nothing (a failing
         // report included) takes the graph back.
         internal void TryRegister(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host,
-            BlueprintCharacterClass rootAnimalCompanion)
+            BlueprintCharacterClass rootAnimalCompanion, CavalierBondInputs bond)
         {
             if (State != CavalierClassState.Pending) return;
             // Only the objects this attempt creates are destroyed if it fails; an earlier committed graph keeps its own.
@@ -111,7 +116,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
-                Graph = CavalierClassBlueprints.Register(byId, all, host, rootAnimalCompanion);
+                Graph = CavalierClassBlueprints.Register(byId, all, host, rootAnimalCompanion, bond);
                 libraryById = byId; libraryAll = all;
             }
             catch (Exception exception)
@@ -132,6 +137,8 @@ namespace KingmakerMountedCombat.Integration
             }
             State = CavalierClassState.Registered;
             failedLibrary = null; failedRoot = null; Failure = null;
+            try { companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }); }
+            catch (Exception exception) { try { logger.Exception("Cavalier bond synchronization", exception); } catch { } }
             try
             {
                 EnsureLocalization();
@@ -244,7 +251,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var pack = LocalizationManager.CurrentPack;
             if (pack == null || pack.Strings == null) return false;
-            foreach (var entry in CavalierClassBlueprints.EnglishText)
+            foreach (var entry in CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText))
             {
                 if (pack.Strings.TryGetValue(entry.Key, out var current))
                 {

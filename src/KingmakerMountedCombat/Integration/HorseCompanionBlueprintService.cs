@@ -335,7 +335,8 @@ namespace KingmakerMountedCombat.Integration
                     var fact = owner?.Descriptor?.GetFact(horseFeature) ??
                         (ridingDogFeature == null ? null : owner?.Descriptor?.GetFact(ridingDogFeature)) ??
                         (divineMountHorse == null ? null : owner?.Descriptor?.GetFact(divineMountHorse)) ??
-                        (divineMountRidingDog == null ? null : owner?.Descriptor?.GetFact(divineMountRidingDog));
+                        (divineMountRidingDog == null ? null : owner?.Descriptor?.GetFact(divineMountRidingDog)) ??
+                        CavalierCompanionFact(owner);
                     var addPet = fact?.Get<HorseCompanionAddPet>();
                     if (fact != null)
                     {

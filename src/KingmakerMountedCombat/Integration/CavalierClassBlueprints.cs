@@ -62,6 +62,11 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeatureSelection CombatPick;
         internal BlueprintRace HalflingRace;
         internal BlueprintCharacterClass AnimalClass;
+        // Sprint 01 bond (CavalierBondBlueprints).
+        internal CavalierBondInputs Bond;
+        internal BlueprintProgression BondProgression;
+        internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
+        internal BlueprintFeatureSelection BondSelection, BondPawSelection;
         // Every blueprint this graph registered, in registration order.
         internal readonly List<BlueprintScriptableObject> Registered = new List<BlueprintScriptableObject>();
         // The native blueprints the graph borrows, as observed ("role=guid/name"), for the record.
@@ -141,7 +146,7 @@ namespace KingmakerMountedCombat.Integration
         // One transaction: every check precedes the first library write, and a failure during the writes removes exactly
         // what this call added. On success every active identity is registered once; on any failure none is.
         internal static CavalierClassGraph Register(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host,
-            BlueprintCharacterClass rootAnimalCompanion)
+            BlueprintCharacterClass rootAnimalCompanion, CavalierBondInputs bond)
         {
             if (byId == null || all == null || host == null) throw new InvalidOperationException("The Cavalier registration surface is unavailable.");
             var listIndex = ListIndex(all);
@@ -204,6 +209,7 @@ namespace KingmakerMountedCombat.Integration
             graph.NativeInputs.Add("starting kit=" + string.Join(",", (fighter.StartingItems ?? new BlueprintItem[0]).Select(item => ReferenceEquals(item, null) ? "<null>" : item.AssetGuid + "/" + host.NameOf(item))));
 
             Build(graph, fighter, bab, good, poor, proficiencies, host);
+            CavalierBondBlueprints.Build(graph, bond, host);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
             // a save that names the Cavalier must still load. The problems are logged and refuse publication.
@@ -407,7 +413,7 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private static void InitializeFeature(BlueprintFeature feature, string key, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
+        internal static void InitializeFeature(BlueprintFeature feature, string key, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
         {
             feature.AssetGuid = CavalierBlueprintIds.Guid(key);
             feature.Groups = new FeatureGroup[0];
@@ -463,8 +469,9 @@ namespace KingmakerMountedCombat.Integration
                     var others = CavalierProgressionTable.Orders.Where(value => value != order).Select(value => (BlueprintFeature)graph.Orders[value]).ToArray();
                     Need(exclusions.Length == 5 && others.All(other => exclusions.Count(target => ReferenceEquals(target, other)) == 1), order + " excludes exactly the other five orders");
                     Need(CavalierOrderPolicy.RequiresHalfling(order) ? halfling.Length == 1 && ReferenceEquals(halfling[0].Feature, graph.HalflingRace) : halfling.Length == 0, order + " race rule");
-                    Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c) && feature.LevelEntries.Length == 0, order + " progression shell");
+                    Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c), order + " progression of this class");
                 }
+                if (problems.Count == 0) CavalierBondBlueprints.Validate(graph, problems);
             }
             if (byId != null)
             {

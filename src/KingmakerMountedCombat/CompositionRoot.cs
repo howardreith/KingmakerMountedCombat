@@ -60,7 +60,7 @@ namespace KingmakerMountedCombat
             {
                 settings = new DiagnosticSettings();
                 horseCompanion = new HorseCompanionBlueprintService(logger);
-                cavalierClass = new CavalierClassService(logger);
+                cavalierClass = new CavalierClassService(logger, horseCompanion);
                 var blueprintText = horseCompanion;
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);

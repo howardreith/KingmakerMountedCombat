@@ -111,6 +111,7 @@ namespace KingmakerMountedCombat.Integration
         private BlueprintBuff divineMountSmiteBuff;
         private PrerequisiteFeaturesFromList emptyCompanionList;
         private ExactAppendOnlyArrayLease<BlueprintFeature> emptyCompanionLease;
+        private BlueprintFeature[] emptyCompanionItems = new BlueprintFeature[0];
         private string divineMountFailure;
         private bool divineBondApplied;
 
@@ -339,8 +340,8 @@ namespace KingmakerMountedCombat.Integration
 
             // Call of the Wild gives the mixed-class choice a list of companions; the base game gates it otherwise and has nothing to append to (Sprint 9 e08).
             emptyCompanionList = empty.GetComponent<PrerequisiteFeaturesFromList>();
-            emptyCompanionLease = emptyCompanionList == null ? null : new ExactAppendOnlyArrayLease<BlueprintFeature>(emptyCompanionList.Features,
-                new[] { horseFeature, ridingDogFeature, divineMountHorse, divineMountRidingDog }.Where(item => item != null).ToArray());
+            emptyCompanionItems = new[] { horseFeature, ridingDogFeature, divineMountHorse, divineMountRidingDog }.Where(item => item != null).ToArray();
+            emptyCompanionLease = emptyCompanionList == null ? null : new ExactAppendOnlyArrayLease<BlueprintFeature>(emptyCompanionList.Features, emptyCompanionItems);
             logger.Info("Divine Mount mixed-class choice: list=" + (emptyCompanionList == null ? "none" : emptyCompanionList.Features.Length.ToString()) +
                 "; components=" + string.Join(",", (empty.ComponentsArray ?? new BlueprintComponent[0]).Select(component => component == null ? "null" :
                     component.GetType().Name + (component is PrerequisitePet pet ? ":NoCompanion=" + pet.NoCompanion : "")).ToArray()));
@@ -512,8 +513,10 @@ namespace KingmakerMountedCombat.Integration
 
         private void SyncDivineMountPetBenefits(Kingmaker.EntitySystem.Entities.UnitEntityData owner)
         {
-            if (divineMountSelection == null || owner?.Descriptor == null) return;
-            var pet = owner.Descriptor.Progression.Features.HasFact(divineMountSelection) ? owner.Descriptor.Pet : null;
+            if ((divineMountSelection == null && cavalierBondSelections.Length == 0) || owner?.Descriptor == null) return;
+            // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits.
+            var features = owner.Descriptor.Progression.Features;
+            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || cavalierBondSelections.Any(selection => features.HasFact(selection)) ? owner.Descriptor.Pet : null;
             KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int> prior;
             if (pet == null) { divineMountPetByOwner.Remove(owner.UniqueId); return; }
             var hitDice = pet.Descriptor.Progression.CharacterLevel;
