@@ -619,7 +619,7 @@ namespace KingmakerMountedCombat.Integration
                     if (ReferenceEquals(donor, null)) { problems.Add("the " + roles[index] + " proficiency donor is missing"); continue; }
                     if (!ProficiencyFits(donor, DonorArmor[index], DonorWeapons[index], out var armor, out var weapons))
                         problems.Add("the " + roles[index] + " proficiency " + donor.AssetGuid + " grants armor [" + string.Join(",", armor) + "] weapons [" + string.Join(",", weapons) +
-                            "] with components [" + string.Join(",", donor.ComponentsArray.Select(component => ReferenceEquals(component, null) ? "null" : component.GetType().Name)) + "]");
+                            "] with components [" + string.Join(",", (donor.ComponentsArray ?? new BlueprintComponent[0]).Select(component => ReferenceEquals(component, null) ? "null" : component.GetType().Name)) + "]");
                 }
                 var c = graph.Class;
                 if (!Matches(c.BaseAttackBonus, CavalierProgressionTable.BaseAttackBonus) || !Matches(c.FortitudeSave, CavalierProgressionTable.GoodSave) ||

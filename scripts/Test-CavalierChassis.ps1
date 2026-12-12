@@ -243,7 +243,7 @@ public static class CavalierChassisProbe
         BlueprintCharacterClass[] list = { x.Fighter }; BlueprintCharacterClass[] before = list;
         string refusal = Publish(offerService, () => list, v => list = v);
         if (refusal == null) return null;
-        return ReferenceEquals(list, before) ? refusal : "LIST CHANGED " + refusal;
+        return ReferenceEquals(list, before) && list.Length == 1 && ReferenceEquals(list[0], x.Fighter) ? refusal : "LIST CHANGED " + refusal;
     }
     static string Problems(object graph, Natives n)
     {
@@ -478,7 +478,8 @@ public static class CavalierChassisProbe
         Check(nullFacts != null, "C01A-3 a malformed proficiency grant is refused, not thrown: " + nullFacts);
         AddProficiencies shieldGrant = a.Shields.ComponentsArray.OfType<AddProficiencies>().Single(); ArmorProficiencyGroup[] keptShields = shieldGrant.ArmorProficiencies;
         shieldGrant.ArmorProficiencies = keptShields.Concat(new[] { ArmorProficiencyGroup.TowerShield }).ToArray();
-        string towerLater = OfferRefusal(a); bool towerLaterAdopted = ReferenceEquals(lastOfferGraph, graph); shieldGrant.ArmorProficiencies = keptShields;
+        string towerLater = OfferRefusal(a); bool towerLaterAdopted = ReferenceEquals(lastOfferGraph, graph) &&
+            ((List<string>)Get(lastOfferGraph, "DonorWarnings")).Any(warning => warning.Contains("TowerShield")); shieldGrant.ArmorProficiencies = keptShields;
         Check(towerLaterAdopted && towerLater != null && towerLater.StartsWith("The Cavalier class is not offered") && towerLater.Contains("TowerShield"), "C01A-3 a shared shield donor edited to grant tower shields after registration is adopted (saves load) but listed as unfit to offer: " + towerLater);
         FeatureGroup keptGroup = a.CombatPick.Group; a.CombatPick.Group = FeatureGroup.Feat;
         string featGroup = OfferRefusal(a); bool featGroupAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.Group = keptGroup;
