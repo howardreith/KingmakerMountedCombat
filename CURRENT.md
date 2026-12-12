@@ -42,6 +42,11 @@ its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
   `TIER FAST PASS=8 FAIL=0` (0.63 min; components 1629/0 with 15 travel cases, post-load contracts 38/0). Log
   `fast-5cb4cf3c.log` `4e6501b8...`; DLL `36aa4370d232a7569027ba7a025aac267b23a8064fc16711f90149e0572de1ba`, MVID
   `3e90a0bf-79c3-4f7f-8d23-a44ed1bf3dd3`. Recorded, not changed: R3 F1 (save format, owner decision), F8, F9, F10.
+- **Codex round 4** on `b5d27417`: CHANGES REQUIRED. Corrections `8a21cecb` (per-row in-flight withdrawal, facing, latch
+  finally, tested entrance selection with a Harmony binding pin, snapshot stack, per-row snapshot isolation):
+  `TIER FAST PASS=8 FAIL=0` (0.63 min; components 1629/0, post-load contracts 38/0). Log `fast-8a21cecb.log`
+  `9cb8719b...`; DLL `4e05fdd0573c0fe41b6a5c4da025751e09b2b5bb2cfd923babaa3a82e1060cb4`, MVID
+  `d6392af2-145f-4fd7-bcba-9bba37f20bc8`. Declined with reasons in the handoff: R4 F1, F3, F4.
 - **Not run in the game** (no combat fixture on this machine; the installed game holds the owner's playthrough). No native
   ordering of a caught party has been observed; the open branches are in the handoff. Nothing packaged, installed, merged,
   released or version-bumped. Save format unchanged (schema 4).

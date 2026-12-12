@@ -69,7 +69,8 @@ log of a failed ambush on 0.2.20 exists yet.
   its actual views even under the party selector (ordinary arrivals keep the S02 allowance). A Dialog, Cutscene or Rest mode
   start, a native scene or Rest seen by the ordinary update, and a native party teleport spend it (and withdraw an in-flight
   transfer's evidence before its placement); a scripted scene placement (`TranslocateUnit`, `CommandMoveUnit`,
-  `CommandTeleportParty`) spends only the rows whose rider or mount it actually moved; a pause or a menu keeps it. A marked
+  `CommandTeleportParty`) spends only the rows whose rider or mount it actually moved or turned (before the arrival's placement,
+  it withdraws only the moved row of the in-flight transfer); a pause or a menu keeps it. A marked
   row whose own rider or mount is already in combat (or unreadable) loses its mark at once. A second dispatch into the same
   unfinished transfer through another entrance withdraws the evidence. At the encounter's entry a carried row that did not
   ride onto the world map is never attached at placement, even with its views active or the selector open.
@@ -182,6 +183,16 @@ format question as round 2 F3), F8 (a slot replay that faults part-way is logged
 same established behaviour), F9 (the bounded wait resolves actors through the existing allocating lookup, at most 600
 ticks), F10 (combat is sampled at each prefix; a join and leave between two prefixes during a save wait is not seen).
 Evidence: `codex-r03/`.
+
+Codex round 4 (`b5d27417`, 14.5 min): CHANGES REQUIRED. Corrected in `8a21cecb`: F2 per-row withdrawal of the in-flight
+transfer and unresolved actors not judged; F5 written facing; F6 slot replay in a finally around the latch report; F7 the
+entrance selection is the component-tested `SelectEncounterEntrance`, and the contract pins the Harmony name binding of
+native parameter 1; F8 a bounded snapshot stack for nested operations; F9 per-row snapshot isolation. Declined: F1 and F4
+treat a scene-staged pair (its rider handed off by a cutscene, "the pair remounts automatically when the scene releases
+them") or a pair deferred at a door as a walker; the mod's established retained intent is that both are still meant to be
+mounted, and the ordinary restore remounts them once play settles, as it does at any arrival. The travel path neither marks
+nor immediately attaches a staged row at an encounter's entry. F3: once a scene withdrew the evidence, the arrival is an
+ordinary one and keeps the S02 selector allowance. Evidence: `codex-r04/`.
 
 ## Validation (focused; Fast tier)
 
