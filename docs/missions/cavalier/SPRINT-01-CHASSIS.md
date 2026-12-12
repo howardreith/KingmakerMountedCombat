@@ -292,3 +292,20 @@ real types; their names and table values are the probe's own (what the real blue
   donor diagnostics are null-safe, so one malformed donor does not hide the others; the retained-shield case checks the
   adopted graph's refreshed donor warnings. Gate on `6ca32d05`: `TIER FAST PASS=6 FAIL=0` (1.39 min; chassis 120/0). Log
   `fast-6ca32d05.log`.
+- **Codex round 18** on `0db3c378` (13.2 min): **VERDICT: ACCEPT**. Two notes, recorded, not corrected here: (1) when the
+  private publication's write assigns and then throws, the rollback restores the original entries in a new array (the class
+  is withdrawn; a caller holding the old array reference sees a detached copy); (2) the donor cases with a prerequisite and
+  with an empty `AddFacts` are exercised through registration only, not through a successful publication. Note 2 is taken
+  up in the bond child's gate.
+
+## Finalization
+
+- Reviewed source **H = `0db3c37804d20a846f3e3c337827d049782cbfdc`** (accepted by Codex round 18; its product commit is
+  `6ca32d05`, the last gate `TIER FAST PASS=6 FAIL=0`, chassis 120/0, components 1637/0, selection rollback 68/0,
+  presentation contracts all pass; DLL not packaged).
+- Archive commit **A**: the commit that adds this section (the head of `codex/kmc-cav-01-chassis`, draft PR #91). It changes
+  only this handoff and CURRENT.md.
+- The bond child starts at H, and its draft PR targets this branch. This branch stays frozen while the bond draft exists.
+- Review totals: 18 Codex rounds, 2 h 54 min of review time, findings fixed or declined as recorded above. Workflow budget
+  `cavalier-sprint01-20261212`: offline gates only; no native run.
+- Still pending (native or human): everything under "Not verified".
