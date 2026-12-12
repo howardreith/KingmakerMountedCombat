@@ -53,6 +53,14 @@ Current material comes first; the detail and the reconciliation history follow i
   [handoff](PROPER-FLANKING-COVER-COMPATIBILITY.md)). Accepted by the owner; no automated in-game combat check was run (no
   combat fixture on the build machine). Recorded in the notes: Coordinated Shot is unchanged, and the Horse and rider now
   make their own attacks of opportunity. The 0.2.16, 0.2.18 and 0.2.19 observations and X05 are unchanged.
+- **Release 0.2.21 (2026-12-12):** a pair that rode onto the world map and is caught by a non-camp random encounter (a
+  failed avoidance included) is restored just before the game's combat enrolment, after the party wakes, so it starts the
+  fight mounted ([notes](RELEASE-NOTES-0.2.21.md), [handoff](TRAVEL-ENCOUNTER-MOUNTED.md)). Released by owner order; no
+  automated in-game check was run (no combat fixture on the build machine). **Unresolved:** loading the encounter's own
+  arrival autosave has no travel evidence, so its pairs follow the ordinary remount, which the fight cancels; they start
+  that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
+  the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
+  0.2.19 observations and X05 are unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)

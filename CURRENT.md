@@ -1,3 +1,35 @@
+# RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
+
+Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,
+playtest steps, the arrival autosave recorded as unresolved, a diagnostic ZIP) and ordered: "I'd like you to do what it
+says, but then go ahead and merge and cut a new release." PR #88 merged as `0fdf8ee2` after `4c5b4f35` (Fast 8/0,
+Candidate 11/0) and the diagnostic package `artifacts/KingmakerMountedCombat-0.2.20-travel-encounter-diagnostic.zip`
+(`9489166c...`, DLL `d6f55fb3...`). Branch `codex/kmc-release-0.2.21` from main `0fdf8ee2`:
+
+- `980428f0` Docs: `docs/RELEASE-NOTES-0.2.21.md`, current release links in README and CURRENT-SUPPORT, issue ledger (the
+  arrival autosave unresolved; the world-map save's one kind per record accepted by the owner).
+- `c790d875` release: version 0.2.21 (`Info.json`, `version.json`, `BuildIdentity.cs`). **The release's product commit;
+  tagged `v0.2.21`.** `BuildIdentity.RangedProvocationTrace` stays `false`; the travel diagnostic lines are bounded
+  `Info` lines that ship (at most 64 departure lines a session; the arrival lines once per transfer or pair).
+- Gates at `c790d875`, workflow budget `release-0.2.21`: `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused
+  Test-MmrAttackOrdersFocused.ps1, Test-PostLoadViewReadinessContracts.ps1, Test-ScenePlacementAttributionContracts.ps1,
+  Test-ContinuousDriveContracts.ps1, Test-PersistenceContracts.ps1, Test-PairedActivationContracts.ps1`
+  `TIER CANDIDATE PASS=12 FAIL=0` (12.37 min), then `-Tier Fast -Focused` TB approach, seat, Trip, Bite, Mounted Shield,
+  package admission and reuse, qualification packaging, base-game isolation and startup-smoke rewrite
+  `TIER FAST PASS=12 FAIL=0` (27.01 min, run in its own process). Lab logs in
+  `analysis-cache/travel-encounter-mounted-20261211/release-0221/`: `release-candidate-c790d875.log` `46563da0...`,
+  `release-rest-c790d875.log` `c7d3b7d4...`, `release-package-c790d875.log` `221f3103...`.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release` under Windows PowerShell 5.1, clean worktree on local alias
+  branch `codex/mounted-combat-release-0221-native` at `c790d875`, 0.78 min): ZIP
+  `41df7354536693f02b74cf9b654c54bed94ec350be058326c96b6258e3c3e4a6`, DLL
+  `249b3e2bb1d72ab25b4c7da2676071a980e07f55875dccef4054e164e1be29a7` (the DLL both gate blocks built and tested), MVID
+  `45fd62d7-d860-463a-be7b-2a734a44a7e8`. Validator 12/0; Python's namelist is exactly the two members. Redacted copies:
+  `docs/evidence/release-0.2.21/`. Published as GitHub release `v0.2.21` (Latest) with the ZIP and its manifest.
+- **Startup smoke: not run** (the installed game holds the owner's playthrough). The launcher's `-WhatIf` qualification of
+  `mod-load-smoke` on the exact ZIP passed (`Runtime WhatIf purity PASS`).
+- **Not verified in the game.** No KMC combat fixture exists on this machine, and the owner's playtest of the diagnostic
+  package had not been reported when the owner ordered the release. Save format unchanged from 0.2.16 (schema 4).
+
 # Travel encounters: riders who were riding start the fight mounted (2026-12-12, owner mission)
 
 Start here. Owner task: a mounted party caught on the world map by a random encounter (a failed avoidance included) loses
