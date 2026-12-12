@@ -34,10 +34,11 @@ $kmc = [Reflection.Assembly]::LoadFile($dll)
 $sourceRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat'
 $writers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match 'Progression\.CharacterClasses\s*=' } | ForEach-Object { $_.Name })
 $serviceText = Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Integration\CavalierClassService.cs')
-$serviceCalls = [regex]::Matches($serviceText, 'SetPrivatePublication\(').Count
-$updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?\r?\n        \}\r?\n').Value
-$updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'SetPrivatePublication|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'SetPrivatePublication' } | ForEach-Object { $_.Name })
+$serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
+$classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*=\s*value') }).Count
+$updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
+$updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 Add-Type -TypeDefinition @'
 using System;
@@ -99,6 +100,11 @@ public static class CavalierChassisProbe
         PropertyInfo property = target.GetType().GetProperty(member, F);
         property.GetSetMethod(true).Invoke(target, new object[] { value });
     }
+    static object InvokeOn(object target, string method, params object[] args)
+    {
+        try { return target.GetType().GetMethods(F).Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(target, args); }
+        catch (TargetInvocationException error) { throw error.InnerException; }
+    }
     static object Invoke(Type type, string method, params object[] args)
     {
         try { return type.GetMethods(F).Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(null, args); }
@@ -150,7 +156,7 @@ public static class CavalierChassisProbe
 
     sealed class Natives
     {
-        public BlueprintCharacterClass Fighter, Animal; public BlueprintStatProgression Bab, Good, Poor;
+        public BlueprintCharacterClass Fighter, Animal, Wizard; public BlueprintStatProgression Bab, Good, Poor;
         public BlueprintFeature Simple, Martial, Light, Medium, Heavy, Shields; public BlueprintFeatureSelection CombatPick;
         public BlueprintRace Halfling, Human, Gnome; public BlueprintItemWeapon Longsword;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
@@ -176,20 +182,24 @@ public static class CavalierChassisProbe
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
+        current = n;
         n.Fighter = New<BlueprintCharacterClass>("FighterClass"); n.Fighter.StartingGold = 411; n.Fighter.PrimaryColor = 7; n.Fighter.SecondaryColor = 9;
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
         n.Animal = New<BlueprintCharacterClass>("AnimalClass");
+        n.Wizard = New<BlueprintCharacterClass>("WizardClass");
         n.Bab = Table("BABFull", l => l); n.Good = Table("SavesHigh", l => 2 + l / 2); n.Poor = Table("SavesLow", l => l / 3);
-        n.Simple = Proficiency("SimpleWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Dagger, WeaponCategory.Club, WeaponCategory.Quarterstaff, WeaponCategory.Spear, WeaponCategory.LightCrossbow, WeaponCategory.LightMace });
-        n.Martial = Proficiency("MartialWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Longsword, WeaponCategory.Greatsword, WeaponCategory.Scimitar, WeaponCategory.Longbow, WeaponCategory.Greataxe });
+        n.Fighter.BaseAttackBonus = n.Bab; n.Fighter.FortitudeSave = n.Good; n.Fighter.ReflexSave = n.Poor; n.Fighter.WillSave = n.Poor;
+        n.Simple = Proficiency("SimpleWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Dagger, WeaponCategory.Club, WeaponCategory.Quarterstaff, WeaponCategory.Spear, WeaponCategory.LightCrossbow, WeaponCategory.HeavyCrossbow, WeaponCategory.LightMace });
+        n.Martial = Proficiency("MartialWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Longsword, WeaponCategory.Greatsword, WeaponCategory.Scimitar, WeaponCategory.Longbow, WeaponCategory.Shortbow, WeaponCategory.Greataxe });
         n.Light = Proficiency("LightArmorProficiency", new[] { ArmorProficiencyGroup.Light }, new WeaponCategory[0]);
         n.Medium = Proficiency("MediumArmorProficiency", new[] { ArmorProficiencyGroup.Medium }, new WeaponCategory[0]);
         n.Heavy = Proficiency("HeavyArmorProficiency", new[] { ArmorProficiencyGroup.Heavy }, new WeaponCategory[0]);
         n.Shields = Proficiency("ShieldsProficiency", new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }, new WeaponCategory[0]);
         n.CombatPick = New<BlueprintFeatureSelection>("FighterFeatSelection"); n.CombatPick.Group = FeatureGroup.CombatFeat; n.CombatPick.Group2 = FeatureGroup.None;
-        n.CombatPick.AllFeatures = new[] { New<BlueprintFeature>("PowerAttackFeature") };
+        BlueprintFeature powerAttack = New<BlueprintFeature>("PowerAttackFeature"); powerAttack.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat };
+        n.CombatPick.AllFeatures = new[] { powerAttack };
         n.Halfling = New<BlueprintRace>("HalflingRace"); n.Human = New<BlueprintRace>("HumanRace"); n.Gnome = New<BlueprintRace>("GnomeRace");
         n.Halfling.RaceId = Race.Halfling; n.Human.RaceId = Race.Human; n.Gnome.RaceId = Race.Gnome;
         Type b = K("KingmakerMountedCombat.Integration.CavalierClassBlueprints");
@@ -212,9 +222,28 @@ public static class CavalierChassisProbe
         return hostType.GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { create, nameOf, text });
     }
 
+    // The root's animal companion class follows the library being registered into, as the service passes the native root's.
+    static Natives current;
+    static object rootAnimalOverride;
     static object Register(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
     {
-        return Invoke(K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"), "Register", byId, all, Host());
+        return Invoke(K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"), "Register", byId, all, Host(), rootAnimalOverride ?? current.Animal);
+    }
+    static bool loggerThrew;
+    static object NewService(bool throwingReport)
+    {
+        return K("KingmakerMountedCombat.Integration.CavalierClassService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder(throwingReport) });
+    }
+    static string Publish(object service, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write)
+    {
+        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 3);
+        object[] args = { read, write, null };
+        return (bool)method.Invoke(service, args) ? null : (string)args[2];
+    }
+    static string Withdraw(object service)
+    {
+        object[] args = { null };
+        return (bool)service.GetType().GetMethod("WithdrawPrivatePublication", F).Invoke(service, args) ? null : (string)args[0];
     }
 
     static string Refusal(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
@@ -268,7 +297,7 @@ public static class CavalierChassisProbe
         return feature.ComponentsArray.OfType<Prerequisite>().Where(p => p.Group == Prerequisite.GroupType.All).All(p => p.Check(null, unit, null));
     }
 
-    public static int Run(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, bool updateTouchesClasses)
+    public static int Run(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, int classAssignments, bool updateTouchesClasses)
     {
         kmc = product;
         Type unityObject = typeof(BlueprintFeature); while (unityObject.FullName != "UnityEngine.Object") unityObject = unityObject.BaseType;
@@ -333,7 +362,7 @@ public static class CavalierChassisProbe
         UnitDescriptor halfling = Unit(a.Halfling, false, null, 0);
         UnitDescriptor human = Unit(a.Human, false, null, 0);
         UnitDescriptor gnome = Unit(a.Gnome, false, null, 0);
-        UnitDescriptor reducedHuman = Unit(a.Human, false, null, 0); // Reduce Person changes size, never the race fact.
+        UnitDescriptor reducedHuman = Unit(a.Human, false, null, 0); // Reduce Person changes size, never the race fact; the rule reads only the race fact.
         UnitDescriptor pet = Unit(null, true, a.Animal, 2);
         UnitDescriptor petWithoutAnimalLevels = Unit(null, true, null, 0); // a companion levelled by another route.
         foreach (string order in orderNames)
@@ -358,6 +387,18 @@ public static class CavalierChassisProbe
         string snapshot = Snapshot(b);
         object adopted = Register(b.ById, b.All);
         Check(ReferenceEquals(adopted, graph2) && Snapshot(b) == snapshot, "C01A-3 a second initialization in the same process adopts its retained graph and changes nothing");
+        string snapshotA = Snapshot(a);
+        Check(ReferenceEquals(Register(a.ById, a.All), graph) && Snapshot(a) == snapshotA, "C01A-3 initializing the first library again after a second one still adopts the first graph");
+        BlueprintFeature[] menu = orderSelection.AllFeatures;
+        BlueprintFeature toughness = New<BlueprintFeature>("ToughnessFeature");
+        orderSelection.AllFeatures = menu.Select(f => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Paw")]) ? toughness : f).ToArray();
+        string tampered = Refusal(a.ById, a.All);
+        orderSelection.AllFeatures = menu;
+        Check(tampered != null && tampered.Contains("six orders"), "C01A-3 a retained graph whose order menu was changed is not adopted: " + tampered);
+        BlueprintCharacterClass shadow = New<BlueprintCharacterClass>("ShadowClass"); shadow.AssetGuid = c.AssetGuid; a.All.Add(shadow);
+        string shadowed = Refusal(a.ById, a.All);
+        a.All.Remove(shadow);
+        Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
         foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
         {
             Natives m = NativeLibrary(); string guid = (string)Get(blueprints, missing); m.All.Remove(m.ById[guid]); m.ById.Remove(guid);
@@ -376,21 +417,28 @@ public static class CavalierChassisProbe
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
-        foreach (string[] corrupt in new[] { new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
+        foreach (string[] corrupt in new[] { new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+            new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
+            new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
             new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
         {
             Natives x = NativeLibrary();
             if (corrupt[0] == "race") x.Halfling.RaceId = Race.Gnome;
+            rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
+            if (corrupt[0] == "kit") x.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
+            if (corrupt[0] == "pickNull") x.CombatPick.AllFeatures = new BlueprintFeature[] { x.CombatPick.AllFeatures[0], null };
+            if (corrupt[0] == "pickNonCombat") x.CombatPick.AllFeatures = new[] { New<BlueprintFeature>("ToughnessFeature") };
             if (corrupt[0] == "pick") x.CombatPick.AllFeatures = new BlueprintFeature[0];
             if (corrupt[0] == "simple") x.Simple.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Dagger };
             if (corrupt[0] == "buckler") x.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield };
             if (corrupt[0] == "martial") x.Martial.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Longsword, WeaponCategory.Scimitar, WeaponCategory.Longbow };
             string xs = Snapshot(x); string xm = Refusal(x.ById, x.All);
+            rootAnimalOverride = null;
             Check(xm != null && xm.Contains("nothing was changed") && Snapshot(x) == xs && Ids(null).All(g => !x.ById.ContainsKey(g)), "C01A-3 a wrong native identity is refused (" + corrupt[1] + "): " + xm);
         }
         Natives t = NativeLibrary(); t.Good.Bonuses[20] = 11; string ts = Snapshot(t); string tm = Refusal(t.ById, t.All);
         Check(tm != null && tm.Contains("level 20") && Snapshot(t) == ts, "C01A-3 a changed native save table is refused: " + tm);
-        Natives w = NativeLibrary(); w.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield, ArmorProficiencyGroup.TowerShield };
+        Natives w = NativeLibrary(); w.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield, ArmorProficiencyGroup.TowerShield };
         string ws = Snapshot(w); string wm = Refusal(w.ById, w.All);
         Check(wm != null && wm.Contains("TowerShield") && Snapshot(w) == ws, "C01A-3 a shield proficiency that grants tower shields is refused: " + wm);
         Natives fl = NativeLibrary(); FaultingDictionary faulting = new FaultingDictionary(fl.ById); faulting.FailOnAdd = 6; string fs = Snapshot(fl);
@@ -403,29 +451,45 @@ public static class CavalierChassisProbe
         // An ordinary build offers no Cavalier: registration never touches the class list; only the private lease does, exactly.
         Check(writers.Length == 1 && writers[0] == "CavalierClassService.cs", "C01A-3 one writer of the native class list: " + string.Join(",", writers));
         Check(publicationCallers.Length == 0, "C01A-3 no ordinary path outside the service calls the private publication: " + string.Join(",", publicationCallers));
-        Check(serviceCalls == 4 && !updateTouchesClasses, "C01A-3 inside the service only its two overloads and Dispose's withdrawal name the publication, and Update touches no class list (" + serviceCalls + " names)");
-        object service = K("KingmakerMountedCombat.Integration.CavalierClassService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
-        SetMember(service, "Graph", graph);
-        SetMember(service, "State", Enum.Parse(K("KingmakerMountedCombat.Integration.CavalierClassState"), "Registered"));
-        BlueprintCharacterClass[] roster = { a.Fighter, a.Animal };
+        Check(serviceCalls == 3 && classAssignments == 1 && !updateTouchesClasses, "C01A-3 the publication is named only by its own two overloads, one assignment writes the class list, and registration touches no class list (" + serviceCalls + ", " + classAssignments + ")");
+        // The service's own lifecycle: a registration through TryRegister (a report that throws cannot undo it), publication
+        // binding its list, withdrawal and Dispose acting on that list only.
+        Natives z = NativeLibrary();
+        object service = NewService(true);
+        InvokeOn(service, "TryRegister", z.ById, z.All, Host(), z.Animal);
+        BlueprintCharacterClass c2 = (BlueprintCharacterClass)Get(Get(service, "Graph"), "Class");
+        Check(Get(service, "State").ToString() == "Registered" && ReferenceEquals(z.ById[c2.AssetGuid], c2) && loggerThrew, "C01A-3 a registration report that throws leaves the committed graph registered and kept");
+        BlueprintCharacterClass[] roster = { z.Fighter, z.Animal };
         BlueprintCharacterClass[] original = roster;
         Func<BlueprintCharacterClass[]> read = () => roster;
         Action<BlueprintCharacterClass[]> write = value => roster = value;
-        MethodInfo publish = service.GetType().GetMethods(F).Single(m => m.Name == "SetPrivatePublication" && m.GetParameters().Length == 4);
-        object[] args = { true, read, write, null };
-        Check(ReferenceEquals(roster, original) && !roster.Contains(c), "C01A-3 registered and unpublished: the native class list is unchanged");
-        Check((bool)publish.Invoke(service, args) && roster.Length == 3 && ReferenceEquals(roster[2], c) && roster.Take(2).SequenceEqual(original), "C01A-3 private test publication appends the class once");
-        Check((bool)publish.Invoke(service, args) && roster.Count(x => ReferenceEquals(x, c)) == 1, "C01A-3 a repeated private publication adds nothing");
+        Check(ReferenceEquals(roster, original) && !roster.Contains(c2), "C01A-3 registered and unpublished: the native class list is unchanged");
+        Check(Publish(service, read, write) == null && roster.Length == 3 && ReferenceEquals(roster[2], c2) && roster.Take(2).SequenceEqual(original), "C01A-3 private test publication appends the class once");
+        Check(Publish(service, read, write) == null && roster.Count(x => ReferenceEquals(x, c2)) == 1, "C01A-3 a repeated private publication adds nothing");
+        BlueprintCharacterClass[] other = { z.Fighter, z.Animal }; BlueprintCharacterClass[] otherOriginal = other;
+        Check(Publish(service, () => other, v => other = v) != null && ReferenceEquals(other, otherOriginal), "C01A-3 a second list cannot take a publication while one is held");
         BlueprintCharacterClass foreignClass = New<BlueprintCharacterClass>("ForeignClass");
-        BlueprintCharacterClass[] foreignEdit = roster.Concat(new[] { foreignClass }).ToArray(); roster = foreignEdit;
-        args[0] = false;
-        Check(!(bool)publish.Invoke(service, args) && roster.SequenceEqual(original.Concat(new[] { foreignClass })) && ((string)args[3]).Contains("only the Cavalier entry"),
-            "C01A-3 after a foreign edit, withdrawal (and teardown) keeps the other mod's change and still removes the Cavalier: " + args[3]);
-        args[0] = true; publish.Invoke(service, args); args[0] = false;
-        Check((bool)publish.Invoke(service, args) && roster.SequenceEqual(original.Concat(new[] { foreignClass })), "C01A-3 an unchanged publication withdraws to the exact list it found");
-        BlueprintCharacterClass impostor = New<BlueprintCharacterClass>("ImpostorClass"); impostor.AssetGuid = c.AssetGuid; roster = original.Concat(new[] { impostor }).ToArray();
-        args[0] = true; args[3] = null;
-        Check(!(bool)publish.Invoke(service, args) && !roster.Contains(c) && ((string)args[3]).Contains("identity"), "C01A-3 publication refuses a list already holding another class with the Cavalier identity");
+        roster = roster.Concat(new[] { foreignClass }).ToArray();
+        string withdrawn = Withdraw(service);
+        Check(withdrawn != null && withdrawn.Contains("only the Cavalier entry") && roster.SequenceEqual(original.Concat(new[] { foreignClass })),
+            "C01A-3 after a foreign edit, withdrawal keeps the other mod's change and still removes the Cavalier: " + withdrawn);
+        Publish(service, read, write);
+        ((IDisposable)service).Dispose();
+        Check(roster.SequenceEqual(original.Concat(new[] { foreignClass })) && Get(service, "State").ToString() == "Disposed", "C01A-3 Dispose withdraws the publication from the list it was made in");
+        object failing = NewService(false); Natives zf = NativeLibrary(); InvokeOn(failing, "TryRegister", zf.ById, zf.All, Host(), zf.Animal);
+        BlueprintCharacterClass[] faulty = { zf.Fighter }; BlueprintCharacterClass cf = (BlueprintCharacterClass)Get(Get(failing, "Graph"), "Class");
+        int faultyWrites = 0;
+        string thrown = Publish(failing, () => faulty, v => { faulty = v; if (faultyWrites++ == 0) throw new InvalidOperationException("roster write fault"); });
+        Check(thrown != null && thrown.Contains("roster write fault") && faulty.Contains(cf), "control: a publication write that throws after assigning");
+        Check(Withdraw(failing) == null && !faulty.Contains(cf), "C01A-3 a publication whose write threw after assigning is still withdrawn");
+        BlueprintCharacterClass impostor = New<BlueprintCharacterClass>("ImpostorClass"); impostor.AssetGuid = cf.AssetGuid; BlueprintCharacterClass[] imp = { zf.Fighter, impostor };
+        string impMessage = Publish(failing, () => imp, v => imp = v);
+        Check(impMessage != null && impMessage.Contains("identity") && !imp.Contains(cf), "C01A-3 publication refuses a list already holding another class with the Cavalier identity");
+        object reservedService = NewService(false); Natives zr = NativeLibrary(); zr.Add(Ids(false).First(), New<BlueprintFeature>("ForeignModFeature"));
+        InvokeOn(reservedService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal);
+        BlueprintCharacterClass[] rr = { zr.Fighter }; string reservedMessage = Publish(reservedService, () => rr, v => rr = v);
+        Check(Get(reservedService, "State").ToString() == "Registered" && reservedMessage != null && reservedMessage.Contains("not offered") && rr.Length == 1,
+            "C01A-3 with a reserved identity held by another mod, saved Cavaliers load but the class is not offered: " + reservedMessage);
 
         // Identities: no clash with an existing KMC blueprint identity; the removal guard knows every registered one.
         HashSet<string> cavalier = new HashSet<string>(Ids(null));
@@ -440,34 +504,36 @@ public static class CavalierChassisProbe
         Check(clashes.Count == 0, "C01A-3 no Cavalier identity equals another KMC identity: " + string.Join(",", clashes.ToArray()));
         string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
         Check(Ids(true).All(g => guarded.Contains(g)) && Ids(false).All(g => !guarded.Contains(g)), "C01A-3 the removal guard names every registered Cavalier identity (and no reserved one)");
-        PropertyInfo retainedProperty = blueprints.GetProperty("RetainedGraph", F); object keepRetained = retainedProperty.GetValue(null, null);
-        retainedProperty.GetSetMethod(true).Invoke(null, new object[] { null });
-        string[] unregistered = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
-        retainedProperty.GetSetMethod(true).Invoke(null, new object[] { keepRetained });
-        Check(Ids(null).All(g => !unregistered.Contains(g)), "C01A-3 when Cavalier did not register, a foreign blueprint on its identity is not taken for a KMC reference");
+        MethodInfo cavalierReferences = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetMethod("CavalierReferences", F);
+        UnitDescriptor partyCavalier = Unit(a.Human, false, c, 1, byName["Lion"]);
+        string[] found = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { partyCavalier })).ToArray();
+        Check(found.Any(x => x.Contains("class levels")) && found.Any(x => x.Contains("Order.Lion")), "C01A-3 the live removal assessment names a party Cavalier's class and order: " + string.Join("; ", found));
+        Check(!((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { Unit(a.Human, false, null, 0) })).Any(), "C01A-3 a character without Cavalier content gives no reference");
         Console.WriteLine("Native inputs recorded by the builder: " + string.Join("; ", ((IEnumerable<string>)Get(graph, "NativeInputs")).ToArray()));
 
         Console.WriteLine("CAVALIER CHASSIS PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
-    static object Recorder()
+    static object Recorder(bool throwOnInfo = false)
     {
         Type logger = K("KingmakerMountedCombat.Logging.IModLogger");
-        return new LoggerProxy(logger).GetTransparentProxy();
+        return new LoggerProxy(logger, throwOnInfo).GetTransparentProxy();
     }
 
     sealed class LoggerProxy : System.Runtime.Remoting.Proxies.RealProxy
     {
-        public LoggerProxy(Type type) : base(type) { }
+        readonly bool throwOnInfo;
+        public LoggerProxy(Type type, bool throwOnInfo) : base(type) { this.throwOnInfo = throwOnInfo; }
         public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
         {
             System.Runtime.Remoting.Messaging.IMethodCallMessage call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message;
             Console.WriteLine("LOG " + call.MethodName + ": " + string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray()));
+            if (throwOnInfo && call.MethodName == "Info") { loggerThrew = true; return new System.Runtime.Remoting.Messaging.ReturnMessage(new InvalidOperationException("injected report fault"), call); }
             return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
         }
     }
 }
 '@ -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
 
-exit ([CavalierChassisProbe]::Run($kmc, [string[]]$writers, [string[]]$publicationCallers, [int]$serviceCalls, [bool]$updateTouchesClasses))
+exit ([CavalierChassisProbe]::Run($kmc, [string[]]$writers, [string[]]$publicationCallers, [int]$serviceCalls, [int]$classAssignments, [bool]$updateTouchesClasses))

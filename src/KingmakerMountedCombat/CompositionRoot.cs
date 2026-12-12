@@ -285,7 +285,13 @@ namespace KingmakerMountedCombat
             public bool ShieldEnabled => root.mountedShield.Enabled;
             public bool DisableShield(string reason) => root.mountedShield.Disable(reason);
             public void EnableShield() => root.mountedShield.Enable();
-            public bool DisableSelection() => root.horseCompanion.SetSelectionEnabled(false);
+            // Disabling the services always withdraws the Cavalier's private test publication first, whatever the Horse
+            // selection's answer: an unfinished class never stays selectable after a disable or a session stop.
+            public bool DisableSelection()
+            {
+                if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError);
+                return root.horseCompanion.SetSelectionEnabled(false);
+            }
             public void StopRepair() => root.horseCompanion.OnServicesStopped();
             public void DisableServices() => root.DisableRemainingServices();
             public void Error(string message) => root.logger.Error(message);

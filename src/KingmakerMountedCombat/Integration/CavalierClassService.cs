@@ -52,11 +52,20 @@ namespace KingmakerMountedCombat.Integration
             if (library == null || library.BlueprintsByAssetId == null || library.BlueprintsByAssetId.Count == 0) return;
             // The text is added to the pack only once the graph is registered; registration waits for a pack.
             if (LocalizationManager.CurrentPack?.Strings == null) return;
+            TryRegister(library.BlueprintsByAssetId, library.GetAllBlueprints(), ProductionHost(),
+                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion);
+        }
+
+        // One registration attempt and its report. A failure leaves the library as found; after a commit nothing (a failing
+        // report included) takes the graph back.
+        internal void TryRegister(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host,
+            BlueprintCharacterClass rootAnimalCompanion)
+        {
+            if (State != CavalierClassState.Pending) return;
             try
             {
-                var all = library.GetAllBlueprints();
                 if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
-                Graph = CavalierClassBlueprints.Register(library.BlueprintsByAssetId, all, ProductionHost());
+                Graph = CavalierClassBlueprints.Register(byId, all, host, rootAnimalCompanion);
             }
             catch (Exception exception)
             {
@@ -65,10 +74,9 @@ namespace KingmakerMountedCombat.Integration
                 Graph = null;
                 DestroyOwnedObjects();
                 State = CavalierClassState.Faulted;
-                logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message);
+                try { logger.Error("Cavalier class registration failed; Mounted Combat continues without it. " + exception.GetType().Name + ": " + exception.Message); } catch { }
                 return;
             }
-            // Committed: nothing after this point can undo the registration (the library holds the graph).
             State = CavalierClassState.Registered;
             try
             {
@@ -82,39 +90,47 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease,
-        // or withdraws exactly that append. Another mod's later change of the list is reported and never overwritten.
-        internal bool SetPrivatePublication(bool published, out string error) =>
-            SetPrivatePublication(published, () => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses,
+        // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease.
+        // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.
+        internal bool PublishPrivately(out string error) =>
+            PublishPrivately(() => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses,
                 value => Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.CharacterClasses = value, out error);
 
-        internal bool SetPrivatePublication(bool published, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, out string error)
+        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, out string error)
         {
             error = null;
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
+            // A reserved identity held by another blueprint keeps saved Cavaliers loadable but allows no new selection.
+            if (Graph.Warnings.Count > 0) { error = "The Cavalier class is not offered: " + string.Join("; ", Graph.Warnings) + "."; return false; }
             if (read == null || write == null) { error = "The native class list is unavailable."; return false; }
+            if (publication != null)
+            {
+                if (publication.MatchesAppended(read()) && publication.MatchesAppended(readClasses())) return true;
+                error = "A private publication is already held in another list."; return false;
+            }
             var current = read();
-            if (published)
-            {
-                if (publication != null && publication.MatchesAppended(current)) return true;
-                if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class) || item != null && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
-                { error = "The native class list already holds the Cavalier, or a class with its identity, outside the private lease."; return false; }
-                publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
-                readClasses = read; writeClasses = write;
-                write(publication.CreateAppendedValue());
-                return true;
-            }
+            if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class) || item != null && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
+            { error = "The native class list already holds the Cavalier, or a class with its identity, outside the private lease."; return false; }
+            publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
+            readClasses = read; writeClasses = write;
+            // The lease is held before the write, so even a write that fails after assigning can be withdrawn.
+            try { write(publication.CreateAppendedValue()); }
+            catch (Exception exception) { error = "The private publication write failed: " + exception.Message; return false; }
+            return true;
+        }
+
+        // Withdraws the private publication from the list it was made in. Another mod's later change stays; only the Cavalier
+        // entry is taken out, so the unfinished class never remains selectable (disable and teardown included).
+        internal bool WithdrawPrivatePublication(out string error)
+        {
+            error = null;
             if (publication == null) return true;
-            if (publication.TryRestore(current, out var restored, out var leaseError))
-            {
-                write(restored);
-            }
+            var current = readClasses();
+            if (publication.TryRestore(current, out var restored, out var leaseError)) writeClasses(restored);
             else
             {
-                // Another mod changed the list after the append: its change stays, and only the Cavalier entry is taken out, so
-                // the unfinished class never remains selectable (a teardown included).
                 error = "The native class list changed after the private publication (" + leaseError + "); the other changes were kept and only the Cavalier entry was withdrawn.";
-                if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) write(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
+                if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) writeClasses(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
             }
             publication = null; readClasses = null; writeClasses = null;
             return error == null;
@@ -123,10 +139,7 @@ namespace KingmakerMountedCombat.Integration
         public void Dispose()
         {
             if (State == CavalierClassState.Disposed) return;
-            if (publication != null && readClasses != null && writeClasses != null)
-            {
-                if (!SetPrivatePublication(false, readClasses, writeClasses, out var error)) logger.Info(error);
-            }
+            if (!WithdrawPrivatePublication(out var error)) logger.Info(error);
             State = CavalierClassState.Disposed;
         }
 
