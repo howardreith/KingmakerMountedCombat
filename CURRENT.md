@@ -48,8 +48,13 @@ its saddle. Branch `codex/travel-encounter-mounted` from main `088cb195`. Read
   `9cb8719b...`; DLL `4e05fdd0573c0fe41b6a5c4da025751e09b2b5bb2cfd923babaa3a82e1060cb4`, MVID
   `d6392af2-145f-4fd7-bcba-9bba37f20bc8`. Declined with reasons in the handoff: R4 F1, F3, F4.
 - **Codex round 5** on `efc957e7`: CHANGES REQUIRED (one blocking). Corrections `4e872c02`: `TIER FAST PASS=8 FAIL=0`
-  (0.58 min; components 1630/0 with 17 travel cases, post-load contracts 38/0). Log `fast-4e872c02.log` `ec7a24b7...`;
+  (0.58 min; components 1630/0 with 16 travel cases, post-load contracts 38/0). Log `fast-4e872c02.log` `ec7a24b7...`;
   DLL `d949c70c903ab1360209bbc34b18d9f47d27ac0183750449c1a79bb1c53a29af`, MVID `6a97e003-ac54-4bd1-afab-8da9c752c714`.
+- **Codex round 6** on `3323d0a2`: **VERDICT: ACCEPT** (two notes: a compiled check for the moved-rider guard, added in
+  `0d56b208` with a mutation control; the travel case count, corrected to 16 above). Final checkpoint `0d56b208`:
+  `TIER FAST PASS=8 FAIL=0` (0.57 min; components 1630/0, post-load contracts 38/0). Log `fast-0d56b208.log`
+  `0f20d12c...`; DLL `d949c70c...` (byte-identical to `4e872c02`), MVID `6a97e003-ac54-4bd1-afab-8da9c752c714`. Budget
+  4.23 of 90 min. Open for the owner: the save-format decision (Codex round 2 F3 / round 3 F1) and the in-game first round.
 - **Not run in the game** (no combat fixture on this machine; the installed game holds the owner's playthrough). No native
   ordering of a caught party has been observed; the open branches are in the handoff. Nothing packaged, installed, merged,
   released or version-bumped. Save format unchanged (schema 4).

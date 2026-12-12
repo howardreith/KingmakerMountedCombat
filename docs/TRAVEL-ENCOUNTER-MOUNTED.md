@@ -202,9 +202,19 @@ inside the established `CampAssemblyPending` scan still ends that evaluation and
 keeps the pairs), F6 (the reference comparison of the selected and loaded enter points is not exercised offline: native
 blueprint objects cannot be built outside the game; the selection itself is component-tested). Evidence: `codex-r05/`.
 
+Codex round 6 (`3323d0a2`, 10.7 min): **VERDICT: ACCEPT**, two notes. F1: the moved-rider case is exercised through the
+harness copy of the guard; `0d56b208` adds a compiled-product check (both `ScenePlacedInFlight` reads at placement), which a
+build without the wake-override exclusion fails (`postload-contracts-mutation-placed.log`). F2: the travel subgroup has 16
+component cases (the round-5 record said 17). Evidence: `codex-r06/`.
+
 ## Validation (focused; Fast tier)
 
-See CURRENT.md for the commands, durations and counts of this checkpoint. Component cases in `tests/TravelEncounterArrivalTests.cs`
+Final checkpoint `0d56b208` (product source unchanged since `4e872c02`; the DLL is byte-identical): `scripts/Test-Tiers.ps1
+-Tier Fast -Focused Test-PostLoadViewReadinessContracts.ps1, Test-ScenePlacementAttributionContracts.ps1,
+Test-ContinuousDriveContracts.ps1, Test-PersistenceContracts.ps1, Test-PairedActivationContracts.ps1` `TIER FAST PASS=8 FAIL=0`
+(0.57 min): components 1630/0 (16 travel-encounter cases), Validate-Source 154/0, post-load contracts 38/0, scene placement
+24/0, continuous drive 59/0, persistence 228/0, paired activation all groups. Workflow budget
+`travel-encounter-mounted-20261211`: 4.23 of 90 minutes over seven gate runs. See CURRENT.md for each round's identities. Component cases in `tests/TravelEncounterArrivalTests.cs`
 (registered from `tests/PostLoadViewReadinessTests.cs`, whose harness gained the fresh-travel marks, participation and
 arming, and the before-join evaluation); the S02 combat-before-readiness case is kept unchanged as the safety control. The
 post-load contract script gained the NATIVE TRAVEL and PRODUCT TRAVEL groups; against the 0.2.20 DLL (`0aa7c27b...`) all
