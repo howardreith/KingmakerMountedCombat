@@ -1,3 +1,16 @@
+# Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
+
+Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassis" then "bond"); the charter is
+`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md` (draft PR #90). Branch `codex/kmc-cav-01-chassis` from main
+`19551933`, draft PR #91. Read [the handoff](docs/missions/cavalier/SPRINT-01-CHASSIS.md).
+
+- The sprint kit was not supplied; by the owner's decision the charter's Sprint 01 text is the contract. Review is the
+  direct read-only Codex review after self-review (no controller).
+- `1fc27e87`: unpublished level 1-20 class graph, six mutually exclusive orders, private test publication, removal guard,
+  gate `scripts/Test-CavalierChassis.ps1`. `TIER FAST PASS=7 FAIL=0` (3.63 min, budget `cavalier-sprint01-20261212`).
+- Hidden from ordinary play (the class is never in the native class list outside the private lease). Not run in the game:
+  no KMC fixture on this machine. Nothing packaged, installed, merged, released or version-bumped.
+
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
 Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,
