@@ -21,6 +21,49 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string IsolatedCampaignNoBaseline = "0000000000000000000000000000000000000000000000000000000000000000";
         private bool isolatedCampaignOnly;
         internal bool IsIsolatedCampaign => isolatedCampaignOnly;
+        private bool isolatedColdOnly;
+        internal bool IsIsolatedCampaignCold => isolatedColdOnly;
+
+        // The cold reload of an isolated campaign's own Manual, in a fresh process and a fresh owned root: one read-only leaf pinned by
+        // its hash and carrying the created campaign's real (engine-minted GUID) identity, exactly one load, no writable leaf; the root
+        // holds nothing but that ordinary copy and the area stash is empty. No fixture or baseline exists; the baseline hash is the
+        // impossible value, so the ordinary rules (identity, hash, read-only, one load) decide everything.
+        internal static PersistenceSaveAuthorization ForIsolatedCampaignCold(string authorizedRunRoot, string runId, string fileName, string internalName,
+            string area, string sha256, string campaignId, string campaignName)
+        {
+            if (runId == null || !Regex.IsMatch(runId, "^[A-Za-z0-9._-]{1,120}$")) throw new ArgumentException("An isolated cold reload needs its exact run id.");
+            Guid minted;
+            if (!Guid.TryParse(campaignId ?? "", out minted) || minted == Guid.Empty || campaignId.StartsWith(IsolatedCampaignSentinelPrefix, StringComparison.Ordinal))
+                throw new ArgumentException("An isolated cold reload loads only a real engine-minted campaign.");
+            var runRoot = Canonical(authorizedRunRoot);
+            if (!string.Equals(Path.GetFileName(runRoot), "persistence-" + runId, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetFileName(Path.GetDirectoryName(runRoot)), "runtime-staging", StringComparison.Ordinal))
+                throw new ArgumentException("An isolated cold reload's root must be its own runtime-staging/persistence-<runId>.");
+            var root = Path.Combine(runRoot, "Saved Games");
+            var areas = Path.Combine(runRoot, "Areas");
+            RequireDirectory(root); RequireDirectory(areas);
+            if ((File.GetAttributes(runRoot) & FileAttributes.ReparsePoint) != 0 || (File.GetAttributes(areas) & FileAttributes.ReparsePoint) != 0)
+                throw new ArgumentException("An isolated cold reload's root and area stash must be owned directories, not links.");
+            var held = Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName).ToArray();
+            if (held.Length != 1 || held[0] != fileName || Directory.EnumerateFileSystemEntries(areas).Any())
+                throw new ArgumentException("An isolated cold reload's root holds exactly its one copied Manual and an empty area stash.");
+            var scope = new PersistenceSaveAuthorization(authorizedRunRoot, campaignId, campaignName, IsolatedCampaignNoBaseline,
+                new[] { new PersistenceSaveEntry { FileName = fileName, InternalName = internalName, SaveType = "Manual", Area = area, InitialSha256 = sha256, Writable = false } },
+                null, null, null, 1);
+            scope.isolatedColdOnly = true;
+            return scope;
+        }
+
+        internal bool MatchesIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId)
+        {
+            lock (sync)
+            {
+                Entry entry;
+                return isolatedColdOnly && !isolatedCampaignOnly && !declaresBootstrap && maximumNativeLoadRequests == 1 && !maximumNativeWriteRequests.HasValue &&
+                    entries.Count == 1 && entries.TryGetValue(fileName, out entry) && !entry.Writable && entry.Hash == sha256 && !entry.Bootstrap &&
+                    entry.ForeignGameId == null && gameId == campaignId && admittedNativeLoadRequests == 0 && admittedNativeWriteRequests == 0;
+            }
+        }
 
         internal static PersistenceSaveAuthorization ForIsolatedCampaign(string authorizedRunRoot, string runId, IEnumerable<PersistenceSaveEntry> leaves,
             int maximumWriteRequests)

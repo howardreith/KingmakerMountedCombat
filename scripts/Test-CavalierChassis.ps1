@@ -53,7 +53,7 @@ if (Test-Path -LiteralPath $scenarioFile) {
     $dispatches = [regex]::Matches($hostText, 'UpdateCavalierPublication\(\)').Count
     if ($dispatches -ne 1 -or $hostText -notmatch 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*UpdateCavalierPublication\(\);') { $publicationCallers += 'MISSING: the host dispatches the Cavalier publication scenario other than once for its own scenario names' }
     if ($rootText -notmatch 'if \(runtimeAutomation != null\) runtimeAutomation\.CavalierClass = cavalierClass;') { $publicationCallers += 'MISSING: the class service is bound to the runtime host outside a runtime request' }
-    if ($protocolText -notmatch 'ValidateLegacyNoSaveRequest[\s\S]*!IsCavalierPublicationScenario\(Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(Scenario\)\)') { $publicationCallers += 'MISSING: the Cavalier publication scenarios are not admitted only as schema-v1 no-save requests' }
+    if ($protocolText -notmatch 'ValidateLegacyNoSaveRequest[\s\S]*!IsCavalierPublicationScenario\(Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(Scenario\) && !IsCavalierIsolatedColdScenario\(Scenario\)\)') { $publicationCallers += 'MISSING: the Cavalier publication scenarios are not admitted only as schema-v1 no-save requests' }
 }
 # The second diagnostic caller (Cavalier native milestone): the isolated-create scenario, dispatched once from the same schema-v1
 # no-save branch for its own scenario name, and publishing only inside its guarded builder operation.

@@ -166,6 +166,7 @@ if ($schemaVersion -eq 1) {
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
     if ([string]$request.scenario -ceq 'cavalier-isolated-create' -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
+    if ([string]$request.scenario -ceq 'cavalier-isolated-cold' -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -213,7 +214,30 @@ if ($RequirePass -and [string]$game.status -cne 'PASS') { throw 'Runtime game re
 if ($schemaVersion -eq 1) {
     $cavalierScenario = [string]$game.scenario -ceq 'cavalier-private-publication'
     $createScenario = [string]$game.scenario -ceq 'cavalier-isolated-create'
-    if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication and isolated-create scenarios.' }
+    $coldScenario = [string]$game.scenario -ceq 'cavalier-isolated-cold'
+    if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    if ($coldScenario) {
+        # The cold reload: every identity the create run recorded (the request's cold source), one load, no save, the class hidden.
+        $co = if ($null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $game.cavalierIsolatedCold } else { $null }
+        $src = $request.cavalierCold
+        if ($null -eq $co -and [string]$game.status -ceq 'PASS') { throw 'Cavalier isolated-cold evidence is missing.' }
+        if ([string]$game.status -ceq 'PASS') {
+            if ($null -eq $co.PSObject.Properties['errors'] -or $co.errors -isnot [System.Array] -or @($co.errors).Count -ne 0 -or -not (Test-KmcManifestJsonInteger $co.assertionPassCount) -or
+                [long]$co.assertionPassCount -ne 7 -or -not (Test-KmcManifestJsonInteger $co.assertionFailCount) -or [long]$co.assertionFailCount -ne 0) { throw 'Cavalier isolated-cold PASS does not carry seven passing assertions and no error.' }
+            $expectedColdRoot = [IO.Path]::GetFullPath((Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)) 'Saved Games'))
+            if ($null -eq $co.isolation -or [string]$co.isolation.root -cne $expectedColdRoot -or $co.isolation.runtimeBound -ne $true -or $co.isolation.nativeBound -ne $true) { throw 'Cavalier isolated-cold PASS does not show its own bound isolated root.' }
+            if ([string]$co.world.gameId -cne [string]$src.manual.gameId -or [string]$co.world.area -cne [string]$src.manual.area -or [string]$co.world.mainActor -cne [string]$src.mainId) { throw 'Cavalier isolated-cold PASS does not restore the created campaign, area and main actor.' }
+            $coOwner = $co.owner; $coPet = $co.pet
+            if ($null -eq $coOwner -or $null -eq $coPet -or [string]$coOwner.id -cne [string]$src.ownerId -or [string]$coPet.id -cne [string]$src.petId -or [string]$coPet.master -cne [string]$src.ownerId -or
+                [string]$coPet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or [long]$coPet.characterLevel -ne 2 -or [long]$coOwner.rank -ne 1 -or [long]$coOwner.ownedPets -ne 1 -or
+                @($coOwner.classes).Count -ne 1 -or [string]@($coOwner.classes)[0] -cne 'CavalierClass:1' -or @($co.orders).Count -ne 1 -or [string]@($co.orders)[0] -cne 'Sword') {
+                throw 'Cavalier isolated-cold PASS does not reload the same Cavalier 1 of the Sword and its same one 2 HD KMC Horse.'
+            }
+            if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne 0 -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
+                [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make exactly one native load, no save, into a loaded world.' }
+        }
+        elseif ($null -ne $co -and @($co.errors).Count -eq 0 -and @($game.errors).Count -eq 0) { throw 'Cavalier isolated-cold FAIL does not carry its own failure.' }
+    }
     if ($createScenario) {
         # The isolated campaign and the first pair, as observed in-process: every one of the twelve assertions, the frozen
         # campaign identity, the declared Manual leaf, one human Cavalier 1 of the Sword with exactly one KMC Horse, the control.
@@ -317,9 +341,9 @@ if ($schemaVersion -eq 1) {
     # The isolated-create run loads its own world and makes its two declared saves (checked above); every other observation stays exact.
     # A Cavalier with a supported Horse leases the native mounted control fact (and may place its hotbar slot) even with the
     # feature off: for the one pair at most two of each, never a duplicate (the native run records the exact values).
-    if ($createScenario) {
+    if ($createScenario -or $coldScenario) {
         $absentFlags = @($absentFlags | Where-Object { $_ -cne 'loadedAreaPresent' })
-        $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('saveRequestCount','managedControlFactCount','managedHotbarSlotCount') })
+        $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('saveRequestCount','loadRequestCount','managedControlFactCount','managedHotbarSlotCount') })
         if ([string]$game.status -ceq 'PASS' -and (-not (Test-KmcManifestJsonInteger $game.managedControlFactCount) -or [long]$game.managedControlFactCount -lt 1 -or [long]$game.managedControlFactCount -gt 2 -or
             -not (Test-KmcManifestJsonInteger $game.managedHotbarSlotCount) -or [long]$game.managedHotbarSlotCount -lt 0 -or [long]$game.managedHotbarSlotCount -gt 2)) {
             throw 'Cavalier isolated-create PASS leased other than one to two mounted control facts and at most two hotbar slots for its one pair.'

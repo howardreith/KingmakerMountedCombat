@@ -125,6 +125,7 @@ namespace KingmakerMountedCombat.Diagnostics
             request.Scenario != ModLoadSmokePolicy.ScenarioId &&
             !IsCavalierPublicationScenario(request.Scenario) &&
             !IsCavalierIsolatedCreateScenario(request.Scenario) &&
+            !IsCavalierIsolatedColdScenario(request.Scenario) &&
             !Chunk7SmallFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7StockMammothFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7AcquiredManualScenario.SupportsScenario(request.Scenario) &&
@@ -667,6 +668,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
+                if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = 360.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
@@ -680,6 +682,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     if (IsLoadingProcessActive())
                     {
+                        return;
+                    }
+                    if (IsCavalierIsolatedColdScenario(request.Scenario))
+                    {
+                        coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
+                        FinishCavalierIsolatedCold();
                         return;
                     }
                     if (IsCavalierIsolatedCreateScenario(request.Scenario))
@@ -716,6 +724,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (IsCavalierIsolatedCreateScenario(request.Scenario))
                 {
                     UpdateCavalierIsolatedCreate();
+                    return;
+                }
+
+                if (IsCavalierIsolatedColdScenario(request.Scenario))
+                {
+                    UpdateCavalierIsolatedCold();
                     return;
                 }
 
@@ -1678,7 +1692,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ElapsedSeconds = elapsedSeconds,
                 Errors = errors,
                 CavalierPublication = IsCavalierPublicationScenario(request.Scenario) ? cavalierEvidence : null,
-                CavalierIsolatedCreate = IsCavalierIsolatedCreateScenario(request.Scenario) ? createEvidence : null
+                CavalierIsolatedCreate = IsCavalierIsolatedCreateScenario(request.Scenario) ? createEvidence : null,
+                CavalierIsolatedCold = IsCavalierIsolatedColdScenario(request.Scenario) ? coldEvidence : null
             };
         }
 
@@ -2403,6 +2418,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 WithdrawCavalierPublicationOnAbort(exception);
                 if (completed) return;
             }
+            if (IsCavalierIsolatedColdScenario(request.Scenario) && !coldFinished)
+            {
+                coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierIsolatedCold();
+                if (completed) return;
+            }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {
                 createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
@@ -2693,6 +2714,8 @@ namespace KingmakerMountedCombat.Diagnostics
             public bool ShouldSerializeCavalierPublication() => CavalierPublication != null;
             public object CavalierIsolatedCreate { get; set; }
             public bool ShouldSerializeCavalierIsolatedCreate() => CavalierIsolatedCreate != null;
+            public object CavalierIsolatedCold { get; set; }
+            public bool ShouldSerializeCavalierIsolatedCold() => CavalierIsolatedCold != null;
             public object StartupTrace { get; set; }
             public bool ShouldSerializeStartupTrace() => StartupTrace != null;
             public object EngineLogTail { get; set; }

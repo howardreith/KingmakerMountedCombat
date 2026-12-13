@@ -175,6 +175,20 @@ if ($schemaVersion -eq 1) {
     }
     # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the
     # Manual's bytes being the ones the game recorded.
+    if ([string]$request.scenario -ceq 'cavalier-isolated-cold' -and [string]$result.status -ceq 'PASS') {
+        $coldEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
+        $coldGameResult = Join-Path $coldEvidence 'runtime-game-result.json'
+        if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
+            throw 'Cavalier isolated-cold PASS lacks its preserved game result matching gameResultSha256.'
+        }
+        $coldRoot = Read-KmcJson (Join-Path $coldEvidence 'isolated-campaign-root.json')
+        $expectedColdRun = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
+        $coldLeaves = @($coldRoot.savedGames)
+        if ([string]$coldRoot.runId -cne [string]$request.runId -or [IO.Path]::GetFullPath([string]$coldRoot.root) -cne $expectedColdRun -or @($coldRoot.unexpectedLeaves).Count -ne 0 -or
+            $coldLeaves.Count -ne 1 -or [string]$coldLeaves[0].name -cne 'Manual_1_KMC_CAV.zks' -or [string]$coldLeaves[0].sha256 -cne [string]$request.cavalierCold.manual.sha256) {
+            throw 'Cavalier isolated-cold PASS does not show its own root holding exactly the unchanged copied Manual.'
+        }
+    }
     if ([string]$request.scenario -ceq 'cavalier-isolated-create' -and [string]$result.status -ceq 'PASS') {
         $createEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
         $createGameResult = Join-Path $createEvidence 'runtime-game-result.json'

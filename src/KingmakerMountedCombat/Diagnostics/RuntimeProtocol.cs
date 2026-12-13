@@ -24,6 +24,10 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierIsolatedCreateScenario = "cavalier-isolated-create";
         public static bool IsCavalierIsolatedCreateScenario(string scenario) =>
             string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal);
+        // Its cold reload: a fresh process loads an ordinary copy of that run's verified Manual from its own isolated root.
+        public const string CavalierIsolatedColdScenario = "cavalier-isolated-cold";
+        public static bool IsCavalierIsolatedColdScenario(string scenario) =>
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -187,6 +191,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public bool ShouldSerializeF11AllocationProbe() => F11AllocationProbe != null;
 
         public RuntimeSaveDescriptor PersistenceLoad { get; set; }
+
+        // Only for cavalier-isolated-cold: the verified Manual of a passed cavalier-isolated-create run and the identities it recorded.
+        public CavalierColdSource CavalierCold { get; set; }
         // Closed owner-seed stock Mammoth source for positive P07 removal. Its
         // producer is qualified independently; this flag cannot relabel Working.
         public bool? OwnerStockRemoval { get; set; }
@@ -596,10 +603,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
             // The Cavalier's lab-only private publication scenarios are no-save main-menu runs too (Cavalier Sprint 01 bond).
             if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal) && !IsCavalierPublicationScenario(Scenario) &&
-                !IsCavalierIsolatedCreateScenario(Scenario))
+                !IsCavalierIsolatedCreateScenario(Scenario) && !IsCavalierIsolatedColdScenario(Scenario))
             {
-                errors.Add("Only mod-load-smoke and the Cavalier publication and isolated-create scenarios are implemented as schema-v1 no-save scenarios.");
+                errors.Add("Only mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios are implemented as schema-v1 no-save scenarios.");
             }
+            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold));
+            else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
         private void ValidateSaveBackedRequest(List<string> errors)
@@ -1402,6 +1411,36 @@ namespace KingmakerMountedCombat.Diagnostics
                 errors.AddRange(WriteAuthorization.Validate(Working));
             }
 
+            return errors;
+        }
+    }
+
+    public sealed class CavalierColdSource
+    {
+        public const string ManualLeaf = "Manual_1_KMC_CAV.zks";
+        public const string ManualName = "KMC_CAV";
+        public string ProducerRunId { get; set; }
+        public RuntimeSaveDescriptor Manual { get; set; }
+        public string MainId { get; set; }
+        public string OwnerId { get; set; }
+        public string PetId { get; set; }
+
+        internal static List<string> Errors(CavalierColdSource source)
+        {
+            var errors = new List<string>();
+            if (source == null) { errors.Add("The Cavalier isolated-cold scenario requires its cold source."); return errors; }
+            var manual = source.Manual;
+            Guid minted;
+            if (source.ProducerRunId == null || !System.Text.RegularExpressions.Regex.IsMatch(source.ProducerRunId, "^[A-Za-z0-9._-]{1,120}$"))
+                errors.Add("The cold source names no exact producer run.");
+            if (manual == null || manual.FileName != ManualLeaf || manual.InternalName != ManualName || manual.Length <= 0 ||
+                manual.Sha256 == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Sha256, "^[0-9a-f]{64}$") ||
+                !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty || string.IsNullOrWhiteSpace(manual.GameName) ||
+                manual.Area == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
+                errors.Add("The cold source Manual is not the exact declared Manual of a real created campaign.");
+            var ids = new[] { source.MainId, source.OwnerId, source.PetId };
+            if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 3)
+                errors.Add("The cold source does not name three distinct main, owner and pet identities.");
             return errors;
         }
     }

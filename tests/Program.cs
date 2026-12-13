@@ -37,6 +37,7 @@ runner.Run("only a character outside the party takes the stock bond", DivineMoun
 runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAreSafe);
             runner.Run("request accepts no-save smoke", RequestAcceptsNoSaveSmoke);
             runner.Run("request admits the Cavalier publication scenario only as a no-save request", RequestAdmitsCavalierPublicationOnlyNoSave);
+            runner.Run("request admits the Cavalier isolated cold reload only with its exact cold source", RequestAdmitsCavalierColdOnlyWithSource);
             runner.Run("request rejects valued save", RequestRejectsValuedSave);
             runner.Run("request rejects save name in no-save mode", RequestRejectsSaveNameInNoSaveMode);
             runner.Run("request requires exact hash and MVID formats", RequestRequiresBuildIdentity);
@@ -821,6 +822,26 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             var unknown = ValidRequest();
             unknown.Scenario = "cavalier-private-publication-hold";
             TestRunner.True(unknown.Validate().Count > 0, "An unknown no-save scenario was accepted.");
+        }
+
+        private static void RequestAdmitsCavalierColdOnlyWithSource()
+        {
+            Func<CavalierColdSource> source = () => new CavalierColdSource { ProducerRunId = "cav-create-1", MainId = "main", OwnerId = "owner", PetId = "pet",
+                Manual = new RuntimeSaveDescriptor { FileName = CavalierColdSource.ManualLeaf, InternalName = CavalierColdSource.ManualName, Sha256 = new string('a', 64), Length = 10,
+                    GameId = Guid.NewGuid().ToString(), GameName = "Native Hero", Area = "0123456789abcdef0123456789abcdef" } };
+            var cold = ValidRequest(); cold.Scenario = "cavalier-isolated-cold"; cold.CavalierCold = source();
+            TestRunner.Equal(0, cold.Validate().Count, "The exact cold request was rejected.");
+            var missing = ValidRequest(); missing.Scenario = "cavalier-isolated-cold";
+            TestRunner.True(missing.Validate().Count > 0, "A cold request without its source was accepted.");
+            var create = ValidRequest(); create.Scenario = "cavalier-isolated-create"; create.CavalierCold = source();
+            TestRunner.True(create.Validate().Count > 0, "Another scenario carried a cold source.");
+            foreach (Action<CavalierColdSource> corrupt in new Action<CavalierColdSource>[] {
+                value => value.Manual.FileName = "Manual_2_KMC_CAV.zks", value => value.Manual.Sha256 = "short", value => value.Manual.GameId = Guid.Empty.ToString(),
+                value => value.Manual.GameId = "kmc-isolated-campaign:x", value => value.PetId = value.OwnerId, value => value.ProducerRunId = "../x", value => value.Manual.Area = "bad" })
+            {
+                var bad = ValidRequest(); bad.Scenario = "cavalier-isolated-cold"; bad.CavalierCold = source(); corrupt(bad.CavalierCold);
+                TestRunner.True(bad.Validate().Count > 0, "A corrupted cold source was accepted.");
+            }
         }
 
         private static void RequestRejectsValuedSave()

@@ -36,6 +36,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("engine-shaped spellings of the owned root are admitted and other roots or relative paths are not", EngineShapedSpelling);
             runner.Run("an isolated campaign admits only its exact zero-load plan from an empty owned root", IsolatedCampaignPlan);
             runner.Run("an isolated campaign writes only the one engine-minted campaign and never loads", IsolatedCampaignWrites);
+            runner.Run("an isolated cold reload loads only its one pinned copy of a real campaign, once, and writes nothing", IsolatedCampaignCold);
         }
 
         private static PersistenceSaveEntry IsolatedAuto() => new PersistenceSaveEntry { FileName = "Auto_1.zks", InternalName = "Autosave",
@@ -107,6 +108,42 @@ namespace KingmakerMountedCombat.Tests
                 File.Delete(Path.Combine(run.Areas, "stale.dat"));
                 File.WriteAllText(Path.Combine(run.Root, "Manual_7_human.zks"), "a save that is not the run's");
                 MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(run.RunRoot, run.RunId, leaves, 2));
+            }
+        }
+
+        private static void IsolatedCampaignCold()
+        {
+            using (var run = new IsolatedRun("cav-cold-1"))
+            {
+                var campaign = Guid.NewGuid().ToString();
+                var path = Path.Combine(run.Root, "Manual_1_KMC_CAV.zks");
+                File.WriteAllText(path, "the created campaign's verified Manual");
+                var sha = Hash(path);
+                Func<string, string, PersistenceSaveAuthorization> cold = (id, hash) => PersistenceSaveAuthorization.ForIsolatedCampaignCold(run.RunRoot, run.RunId,
+                    "Manual_1_KMC_CAV.zks", "KMC_CAV", Area, hash, id, "Native Hero");
+                var guard = cold(campaign, sha);
+                TestRunner.True(guard.IsIsolatedCampaignCold && !guard.IsIsolatedCampaign && guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign),
+                    "The exact cold plan was not admitted.");
+                TestRunner.True(!guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", new string('9', 64), campaign) &&
+                    !guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, Guid.NewGuid().ToString()), "Another hash or campaign matched the cold plan.");
+                var load = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = campaign, GameName = "Native Hero", Area = Area };
+                var foreign = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = Guid.NewGuid().ToString(), GameName = "Native Hero", Area = Area };
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, foreign, run.Root) != null, "A load of another campaign's identity was admitted.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, load, run.Root) != null, "A cold reload admitted a write.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) == null, "The pinned copy's one load was refused.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) != null, "A second load was admitted.");
+                // Misuse: a sentinel or empty campaign, another run's root, a stale stash, an extra file, other bytes.
+                MustThrow(() => cold(PersistenceSaveAuthorization.IsolatedCampaignSentinelPrefix + run.RunId, sha));
+                MustThrow(() => cold(Guid.Empty.ToString(), sha));
+                MustThrow(() => cold("not-a-guid", sha));
+                MustThrow(() => cold(campaign, new string('9', 64)));
+                MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaignCold(run.RunRoot, "another-run", "Manual_1_KMC_CAV.zks", "KMC_CAV", Area, sha, campaign, "Native Hero"));
+                File.WriteAllText(Path.Combine(run.Areas, "stale.dat"), "stale");
+                MustThrow(() => cold(campaign, sha));
+                File.Delete(Path.Combine(run.Areas, "stale.dat"));
+                File.WriteAllText(Path.Combine(run.Root, "Manual_7_human.zks"), "not the run's");
+                MustThrow(() => cold(campaign, sha));
+                File.Delete(Path.Combine(run.Root, "Manual_7_human.zks"));
             }
         }
 

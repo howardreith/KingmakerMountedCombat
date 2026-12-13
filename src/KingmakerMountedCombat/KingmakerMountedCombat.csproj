@@ -21,6 +21,8 @@
     <Compile Include="Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignIsolation.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
+    <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.Observation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.Save.cs" />

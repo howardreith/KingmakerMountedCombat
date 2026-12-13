@@ -168,6 +168,57 @@ try {
     }
     finally { if ([IO.Directory]::Exists($evidenceTestRoot)) { [IO.Directory]::Delete($evidenceTestRoot, $true) } }
 
+    # The cold reload (cavalier-isolated-cold): its request carries the exact cold source; its PASS binds every identity to it.
+    $coldGameId = [Guid]::NewGuid().ToString()
+    function New-ColdRequest([string]$EvidenceRoot = (Join-Path $evidenceParent 'cavalier-cold-test')) {
+        $r = New-Request 1 $EvidenceRoot; $r.runId = 'cavalier-cold-test'; $r.scenario = 'cavalier-isolated-cold'
+        $r['cavalierCold'] = [ordered]@{ producerRunId = 'cavalier-create-test'; mainId = 'main-1'; ownerId = 'hired-1'; petId = 'pet-1'
+            manual = [ordered]@{ internalName = 'KMC_CAV'; fileName = 'Manual_1_KMC_CAV.zks'; sha256 = ('5a' * 32); length = 1000; lastWriteTimeUtcTicks = 0; gameId = $coldGameId; gameName = 'Native Hero'; area = $area } }
+        return $r
+    }
+    Check (-not (Refused { Test-Request (New-ColdRequest) })) 'request reader accepts the exact isolated-cold request with its cold source'
+    $noSource = New-ColdRequest; $noSource.Remove('cavalierCold')
+    Check (Refused { Test-Request $noSource }) 'request reader refuses isolated-cold without its cold source'
+    $sourceOnCreate = New-Request; $sourceOnCreate['cavalierCold'] = (New-ColdRequest).cavalierCold
+    Check (Refused { Test-Request $sourceOnCreate }) 'request reader refuses a cold source on another scenario'
+    function New-ColdGameResult {
+        $g = New-GameResult; $g.runId = 'cavalier-cold-test'; $g.scenario = 'cavalier-isolated-cold'; $g.Remove('cavalierIsolatedCreate'); $g.saveRequestCount = 0; $g.loadRequestCount = 1
+        $g['cavalierIsolatedCold'] = [ordered]@{
+            isolation = [ordered]@{ root = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-cold-test\Saved Games')); runtimeBound = $true; nativeBound = $true }
+            world = [ordered]@{ gameId = $coldGameId; area = $area; mainActor = 'main-1' }
+            owner = [ordered]@{ id = 'hired-1'; characterLevel = 1; rank = 1; ownedPets = 1; classes = @('CavalierClass:1') }
+            orders = @('Sword'); pet = [ordered]@{ id = 'pet-1'; blueprint = '4016c7db400ab721ff125aef9e65e202'; master = 'hired-1'; characterLevel = 2 }
+            assertionPassCount = 7; assertionFailCount = 0; errors = @(); stage = 3 }
+        return $g
+    }
+    function Test-ColdGameResult($Game) {
+        foreach ($path in @($requestPath, $gameResultPath)) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
+        Write-KmcJsonAtomic $requestPath (New-ColdRequest)
+        Write-KmcJsonAtomic $gameResultPath $Game
+        & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
+    }
+    Check (-not (Refused { Test-ColdGameResult (New-ColdGameResult) })) 'game-result reader accepts an exact isolated-cold PASS (one load, no save, the same identities)'
+    $coldMutations = [ordered]@{
+        'with six assertions' = { param($g) $g.cavalierIsolatedCold.assertionPassCount = 6 }
+        'of another campaign' = { param($g) $g.cavalierIsolatedCold.world.gameId = [Guid]::NewGuid().ToString() }
+        'with another main actor' = { param($g) $g.cavalierIsolatedCold.world.mainActor = 'main-2' }
+        'with another owner' = { param($g) $g.cavalierIsolatedCold.owner.id = 'hired-2' }
+        'with another Horse' = { param($g) $g.cavalierIsolatedCold.pet.id = 'pet-2' }
+        'whose Horse lost its master' = { param($g) $g.cavalierIsolatedCold.pet.master = 'nobody' }
+        'with another order' = { param($g) $g.cavalierIsolatedCold.orders = @('Lion') }
+        'with a save' = { param($g) $g.saveRequestCount = 1 }
+        'with two loads' = { param($g) $g.loadRequestCount = 2 }
+        'whose isolation root is another run' = { param($g) $g.cavalierIsolatedCold.isolation.root = 'C:\elsewhere\Saved Games' }
+    }
+    foreach ($name in $coldMutations.Keys) {
+        $g = New-ColdGameResult; & $coldMutations[$name] $g
+        Check (Refused { Test-ColdGameResult $g }) "game-result reader refuses an isolated-cold PASS $name"
+    }
+    $launcherForCold = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'))
+    Check ($launcherForCold.Contains("`$currentColdSource=Get-KmcCavalierColdSource `$PersistenceSourceRunId `$ExpectedPersistenceSourceSha256") -and
+        $launcherForCold.Contains("throw 'The cold producer is not a passed Cavalier isolated-create run with its preserved game result.'") -and
+        $launcherForCold.Contains("Assert-KmcNotHardLink `$coldCopy 'isolated cold copy'") -and $launcherForCold.Contains("`$errors.Add('The isolated cold root no longer holds exactly its unchanged copied Manual: '")) 'the launcher re-proves the passed producer under the lock, makes an ordinary copy and fails if the copy changes or the root gains a leaf'
+
     # The launcher (source patterns, read through the PowerShell parser where order matters).
     $launcherPath = Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
     $launcher = [IO.File]::ReadAllText($launcherPath)
@@ -179,7 +230,7 @@ try {
     Check ($null -ne $rootBlock -and $null -ne $launchCall -and $rootBlock.Extent.StartOffset -lt $launchCall.Extent.StartOffset -and
         $rootBlock.Extent.Text.Contains("throw 'The isolated campaign root already exists; refusing ambiguous ownership.'") -and $rootBlock.Extent.Text.Contains("'Areas'")) 'the launcher makes the run''s own empty root (refusing an existing one) before the game starts'
     Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create')){") -and
-        $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create')){")) 'the launcher issues the publication authorization and the profile snapshot for isolated-create'
+        $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold')){")) 'the launcher issues the publication authorization for isolated-create and the profile snapshot for both isolated scenarios'
     $inventory = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-ceq'cavalier-isolated-create'-and`$processExited" }, $true)
     Check ($null -ne $inventory -and $inventory.Extent.Text.Contains('isolated-campaign-root.json') -and $inventory.Extent.Text.Contains("@('Auto_1.zks','Manual_1_KMC_CAV.zks')") -and
         $inventory.Extent.Text.Contains("`$errors.Add('The isolated campaign root holds an undeclared save leaf: '")) 'after exit the launcher hashes the isolated root and fails on any undeclared leaf'
