@@ -834,7 +834,7 @@ public static class CavalierChassisProbe
         SetMember(service, "emptyCompanionList", list); SetMember(service, "emptyCompanionLease", lease); SetMember(service, "emptyCompanionItems", new[] { kmcHorse });
         list.Features = (BlueprintFeature[])leaseType.GetMethod("CreateAppendedValue").Invoke(lease, null);
         MethodInfo attach = service.GetType().GetMethod("AttachCavalierBond", F);
-        Check((bool)attach.Invoke(service, new object[] { horse, dog, new[] { bond, pawBond }, null, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
+        Check((bool)attach.Invoke(service, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
             "C01B-3 an applied mixed-class list gains the Cavalier Horse and Riding Dog after the existing KMC companions");
         object grown = Get(service, "emptyCompanionLease");
         Check((bool)leaseType.GetMethod("MatchesAppended").Invoke(grown, new object[] { list.Features }) && ((BlueprintFeature[])leaseType.GetMethod("CreateOriginalValue").Invoke(grown, null)).SequenceEqual(original),
@@ -845,7 +845,7 @@ public static class CavalierChassisProbe
         BlueprintFeature foreign = New<BlueprintFeature>("ForeignCompanion");
         drifted.Features = new[] { stockA, foreign };
         SetMember(service2, "emptyCompanionList", drifted); SetMember(service2, "emptyCompanionLease", lease2); SetMember(service2, "emptyCompanionItems", new[] { kmcHorse });
-        Check(!(bool)attach.Invoke(service2, new object[] { horse, dog, new[] { bond, pawBond }, null, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
+        Check(!(bool)attach.Invoke(service2, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
 
         // Chassis round 18 note 2: donors that carry their own prerequisite or an AddFacts granting nothing are offered too.
         Natives valid = NativeLibrary();
@@ -938,14 +938,14 @@ public static class CavalierChassisProbe
         object pendingLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { kmcHorseOnly } });
         SetMember(keepService, "emptyCompanionList", pendingList); SetMember(keepService, "emptyCompanionLease", pendingLease); SetMember(keepService, "emptyCompanionItems", new[] { kmcHorseOnly });
         BlueprintFeature intruder = New<BlueprintFeature>("Intruder"); pendingList.Features = new[] { stockOnly, intruder };
-        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, bondProgression });
+        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, bondProgression, null });
         pendingList.Features = new[] { stockOnly, kmcHorseOnly };
         keepService.GetType().GetMethod("RetryCavalierAttach", F).Invoke(keepService, null);
         Check(!firstAttach && pendingList.Features.SequenceEqual(new[] { stockOnly, kmcHorseOnly, horse, dog }) && Get(keepService, "CavalierBondFailure") == null,
             "C01B-3 a refused first attachment is retried at the next enable once the list is exact again, and its failure clears");
         Check(ReferenceEquals(keepService.GetType().GetField("cavalierBondProgression", F).GetValue(keepService), bondProgression),
             "C01B-3 the retried attachment keeps the bond progression for the mixed-class check");
-        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
+        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
         Check(pendingList.Features.Count(x => ReferenceEquals(x, horse)) == 1 && pendingList.Features.Count(x => ReferenceEquals(x, dog)) == 1, "C01B-3 attaching again (a readoption) adds no duplicate companion to the list");
         PrerequisiteFeaturesFromList ownList = New<PrerequisiteFeaturesFromList>("$OwnList"); ownList.Features = new[] { stockOnly };
         object ownLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { horse } });
@@ -983,7 +983,7 @@ public static class CavalierChassisProbe
         typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(horseOwner, new object[] { horseOwnerDescriptor });
         MethodInfo companionFact = syncService.GetType().GetMethod("CavalierCompanionFact", F);
         bool beforeAttach = companionFact.Invoke(syncService, new object[] { horseOwner }) == null;
-        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
+        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
         object foundFact = companionFact.Invoke(syncService, new object[] { horseOwner });
         Check(beforeAttach && foundFact != null && ReferenceEquals(((Fact)foundFact).Blueprint, horse), "C01B-3 the live synchronization lookup finds an owner's Cavalier Horse once the bond is attached");
         // Round 2 corrections.
@@ -1035,7 +1035,7 @@ public static class CavalierChassisProbe
         leaseLibrary.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), "EmptyCompanionGuid"), emptyCompanion);
         SetMember(leaseService, "selectionDesired", true); // the services are on, as in play
         MethodInfo attachWith = leaseService.GetType().GetMethod("AttachCavalierBond", F);
-        attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary, null });
+        attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary, null, null });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion, horse, dog }), "C01B-3 without the Divine Mount's lease the Cavalier leases Call of the Wild's mixed-class list itself");
         leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { false });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 disabling the services withdraws the Cavalier's own lease");
@@ -1043,6 +1043,7 @@ public static class CavalierChassisProbe
         leaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(leaseService, null);
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 the Cavalier's own lease withdraws to the exact original list");
         BondLifecycle(a, bond, pawBond, horse, dog);
+        CallOfTheWildThroughService();
         Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
@@ -1145,7 +1146,7 @@ public static class CavalierChassisProbe
     {
         object svc = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         svc.GetType().GetProperty("InheritedFactRepairAllowed", F).SetValue(svc, (Func<bool>)seam.Gate, null);
-        svc.GetType().GetMethod("AttachCavalierBond", F).Invoke(svc, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
+        svc.GetType().GetMethod("AttachCavalierBond", F).Invoke(svc, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
         if (divineSelection != null) svc.GetType().GetField("divineMountSelection", F).SetValue(svc, divineSelection);
         return svc;
     }
@@ -1317,6 +1318,75 @@ public static class CavalierChassisProbe
         {
             addField.SetValue(null, savedAdd); removeField.SetValue(null, savedRemove); gateField.SetValue(null, savedGate);
         }
+    }
+
+    // ---- Follow-up review item 4: Call of the Wild's mixed-class companion filter through the service and the actual graph. Only
+    // the external lookup of the live list filters is replaced (LiveEmptyCompanionListsLookup); the registration, attachment,
+    // drift, retry, reattachment and the publication decision are the product's own. Not a test of an installed Call of the Wild.
+    static PrerequisiteFeaturesFromList Filter(string name, int amount, params BlueprintFeature[] features)
+    {
+        PrerequisiteFeaturesFromList filter = New<PrerequisiteFeaturesFromList>(name); filter.Features = features; filter.Amount = amount; filter.Group = Prerequisite.GroupType.All;
+        return filter;
+    }
+    static void CallOfTheWildThroughService()
+    {
+        object service = NewService(false); Natives n = NativeLibrary();
+        InvokeOn(service, "TryRegister", n.ById, n.All, Host(), n.Animal, BondInputs(n));
+        object graph = Get(service, "Graph"); object companions = Get(service, "companions");
+        BlueprintFeature horse = (BlueprintFeature)Get(graph, "BondHorse"), dog = (BlueprintFeature)Get(graph, "BondRidingDog");
+        BlueprintFeatureSelection bond = (BlueprintFeatureSelection)Get(graph, "BondSelection"), paw = (BlueprintFeatureSelection)Get(graph, "BondPawSelection");
+        BlueprintProgression progression = (BlueprintProgression)Get(graph, "BondProgression");
+        // The services are on and the shared list is leased (stock entry, then the KMC Horse), as in play.
+        SetMember(companions, "selectionDesired", true);
+        BlueprintFeature stock = New<BlueprintFeature>("CotwStock"), kmcHorse = New<BlueprintFeature>("CotwKmcHorse");
+        PrerequisiteFeaturesFromList list = Filter("$CotwList", 1, stock, kmcHorse);
+        object lease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stock }, new[] { kmcHorse } });
+        SetMember(companions, "emptyCompanionList", list); SetMember(companions, "emptyCompanionLease", lease); SetMember(companions, "emptyCompanionItems", new[] { kmcHorse });
+        MethodInfo attach = companions.GetType().GetMethod("AttachCavalierBond", F);
+        bool attached = (bool)attach.Invoke(companions, new object[] { horse, dog, new[] { bond, paw }, null, progression, n.LevelRank });
+        PrerequisiteFeaturesFromList[] live = null;
+        companions.GetType().GetField("LiveEmptyCompanionListsLookup", F).SetValue(companions, (Func<PrerequisiteFeaturesFromList[]>)(() => live));
+        BlueprintCharacterClass[] classes = { n.Fighter };
+        Func<string> offer = () => { string refusal = Publish(service, () => classes, v => classes = v); if (refusal == null) Withdraw(service); return refusal; };
+        BlueprintFeature[] companionFeatures = (BlueprintFeature[])Get(companions, "cavalierCompanionFeatures");
+        Check(attached && (bool)Get(companions, "selectionDesired") && horse != null && dog != null && companionFeatures.Length == 2 && list.Features.SequenceEqual(new[] { stock, kmcHorse, horse, dog }),
+            "C01B-3 service: the services are enabled, both Cavalier companions are attached and leased onto the live list (no early return can decide the cases below)");
+        PrerequisiteFeaturesFromList horseOrPaw = Filter("$SvcHorseOrPaw", 1, horse, paw), dogOrOrdinary = Filter("$SvcDogOrOrdinary", 1, dog, bond);
+        PrerequisiteFeaturesFromList rankProgression = Filter("$SvcRankProgression", 2, n.LevelRank, progression), rankOther = Filter("$SvcRankOther", 2, n.LevelRank, New<BlueprintFeature>("CotwOther"));
+        live = new[] { list }; string plain = offer();
+        live = new[] { list, horseOrPaw, dogOrOrdinary, rankProgression }; string crossed = offer();
+        live = new[] { list, rankOther }; string omitted = offer();
+        Check(plain == null && crossed == null && omitted != null && omitted.Contains("does not admit the Cavalier companions") && classes.Length == 1,
+            "C01B-3 service: the crossed one-match filters and the two-match [rank, bond progression] filter are admitted; a filter needing a grant no owner has refuses the offer: " + omitted);
+        attach.Invoke(companions, new object[] { horse, dog, new[] { paw, bond }, null, progression, n.LevelRank });
+        live = new[] { list, horseOrPaw, dogOrOrdinary }; string swapped = offer();
+        attach.Invoke(companions, new object[] { horse, dog, new[] { bond, paw }, null, progression, n.LevelRank });
+        string restored = offer();
+        Check(swapped != null && swapped.Contains("does not admit") && restored == null && list.Features.Count(x => ReferenceEquals(x, horse)) == 1 && list.Features.Count(x => ReferenceEquals(x, dog)) == 1,
+            "C01B-3 service: attached with the bond choices swapped, the crossed filters refuse the offer; reattached correctly they admit it, with no duplicate list entries");
+        // A refused first attachment (another mod's edit), the exact list restored, then the retry at the next enable: the
+        // progression is kept, so the rank-plus-progression filter is still admitted.
+        object retryService = NewService(false); Natives r = NativeLibrary(); InvokeOn(retryService, "TryRegister", r.ById, r.All, Host(), r.Animal, BondInputs(r));
+        object retryGraph = Get(retryService, "Graph"); object retryCompanions = Get(retryService, "companions");
+        BlueprintFeature rh = (BlueprintFeature)Get(retryGraph, "BondHorse"), rd = (BlueprintFeature)Get(retryGraph, "BondRidingDog");
+        BlueprintFeatureSelection rb = (BlueprintFeatureSelection)Get(retryGraph, "BondSelection"), rp = (BlueprintFeatureSelection)Get(retryGraph, "BondPawSelection");
+        BlueprintProgression rprog = (BlueprintProgression)Get(retryGraph, "BondProgression");
+        SetMember(retryCompanions, "selectionDesired", true);
+        BlueprintFeature rStock = New<BlueprintFeature>("RetryStock"), rKmc = New<BlueprintFeature>("RetryKmcHorse"), rIntruder = New<BlueprintFeature>("RetryIntruder");
+        PrerequisiteFeaturesFromList rList = Filter("$RetryList", 1, rStock, rIntruder);
+        object rLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { rStock }, new[] { rKmc } });
+        SetMember(retryCompanions, "emptyCompanionList", rList); SetMember(retryCompanions, "emptyCompanionLease", rLease); SetMember(retryCompanions, "emptyCompanionItems", new[] { rKmc });
+        bool refusedFirst = !(bool)retryCompanions.GetType().GetMethod("AttachCavalierBond", F).Invoke(retryCompanions, new object[] { rh, rd, new[] { rb, rp }, null, rprog, r.LevelRank });
+        PrerequisiteFeaturesFromList[] rLive = null;
+        retryCompanions.GetType().GetField("LiveEmptyCompanionListsLookup", F).SetValue(retryCompanions, (Func<PrerequisiteFeaturesFromList[]>)(() => rLive));
+        BlueprintCharacterClass[] rClasses = { r.Fighter };
+        rLive = new[] { rList }; string whileRefused = Publish(retryService, () => rClasses, v => rClasses = v);
+        rList.Features = new[] { rStock, rKmc };
+        retryCompanions.GetType().GetMethod("RetryCavalierAttach", F).Invoke(retryCompanions, null);
+        rLive = new[] { rList, Filter("$RetryRankProgression", 2, r.LevelRank, rprog) }; string afterRetry = Publish(retryService, () => rClasses, v => rClasses = v);
+        if (afterRetry == null) Withdraw(retryService);
+        Check(refusedFirst && whileRefused != null && afterRetry == null && rList.Features.SequenceEqual(new[] { rStock, rKmc, rh, rd }),
+            "C01B-3 service: a refused first attachment refuses the offer; after the exact list returns and the retry runs, the rank-plus-progression filter is admitted (the progression survived the retry): " + whileRefused);
     }
 
     static object Recorder(bool throwOnInfo = false)
