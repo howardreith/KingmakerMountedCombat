@@ -1,7 +1,7 @@
 # Cavalier Sprint 01: the isolated level-up and cold-reload route (design)
 
-Status: DESIGN, with the first slice in progress (2026-12-13, owner assignment "isolated level-up and cold reload"). Nothing in
-this document has run natively. It records the route chosen for the first deliverable (a human built through the native builder
+Status: the zero-input-save isolation and the create scenario are implemented, offline-tested and independently reviewed
+(2026-12-13, owner assignment "isolated level-up and cold reload"); see "Progress" at the end. Nothing has run natively yet. It records the route chosen for the first deliverable (a human built through the native builder
 takes Cavalier and the Order of the Sword, receives exactly one KMC Horse, saves, exits and reloads with the same mount in a fresh
 process) and why, from the code and the lab's records.
 
@@ -81,3 +81,33 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
 3. Create engine, then an observation run of the start (one native attempt), then the first pair.
 4. Cold engine and the cold-load proof.
 5. Then the matrix (Paw, order switch and cancel, levels 1/4/20, Paladin multiclass, respec, death, removal, clean control).
+
+## Progress (2026-12-13)
+
+- Ledger `cavalier-sprint01-20261212` raised once from 120 to 240 minutes (owner assignment; recorded in `allowanceAdjustments`,
+  71 prior entries and 92.82 charged minutes kept; copy `analysis-cache/cavalier-sprint01-20261212/preserved/budget-before-allowance-adjustment-2.json`).
+- `CURRENT.md`'s historical 01A paragraph restored to its `0db3c378` wording (the #92 documentation conflict); the handoff's
+  multiclass proficiency claim is an expectation until observed (`5c5bb49d`).
+- **Fixture-free isolation** (`7567dc50`, `952d7fe1`, `7c2b71fc`): `PersistenceSaveAuthorization.ForIsolatedCampaign` (only the run's
+  own `runtime-staging/persistence-<runId>` with an empty, unlinked save folder and area stash; only empty writable leaves of its own new
+  campaign; no load; a non-GUID sentinel fixture identity and an impossible baseline hash; the constructor flag enforces its own
+  bounds; the general rule that a bootstrap campaign needs the fixture campaign is unchanged), `RuntimeSaveAuthorization.ActivateIsolatedCampaign`
+  (activation with that authority bound in the same lock; an inactive authorization would leave the native save routine ungated) and
+  `IsolatedCampaignIsolation` (at the empty menu: authority, activation, the unchanged native redirection, an empty redirected
+  enumeration; held for the process lifetime). Component tests 1643/0; each protection's removal fails its test. Independent review:
+  ACCEPT, three should-fix items corrected before wiring.
+- **Create scenario** `cavalier-isolated-create` (`c56eb105`, `2e4caeac`): launcher route (own empty root and `owner.json` under the
+  lock before the game starts, the publication authorization, the profile snapshot, a declared 780-second budget, a hashed inventory of
+  the isolated root after exit that fails on any undeclared leaf), host engine (isolation before any world; the authored native new
+  game with the preset player as the unchanged control; the first autosave freezes the engine-minted campaign; an ordinary Default
+  state is awaited, no story input is given; the publication covers only the native builder operation, with the Order of the Sword
+  and the KMC Horse bond pinned, one builder step per frame and automatic level-up off, withdrawn after the commit and on every
+  failure; the Horse's native progression settles and its native levels are committed; owner, Horse and control are verified; one
+  native Manual save is waited to completion), readers, recovery predicates (the default recovery entry refuses this shape too) and
+  tests (`Test-CavalierIsolatedCreate.ps1` 52/0; focused Fast 14/0 on `c56eb105`). Independent review: two rounds of corrections
+  (a compile error, the owned-pet count type, the leased mounted-control counts, the outer budget, withdrawal exception safety, stage
+  guards, pet settlement, builder pacing, reader field checks, the KMC Horse GUID), then ACCEPT at `2e4caeac`.
+- Known first-run uncertainties (each fails safely): the authored opening dialogue; whether the hired companion has a view when
+  brought to the field; the exact number of leased mounted-control facts (accepted 1 to 2 until observed); the native Manual number
+  (declared `Manual_1_KMC_CAV.zks`).
+- Not started: the cold-load scenario (`cavalier-isolated-cold`) and the matrix.
