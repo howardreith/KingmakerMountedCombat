@@ -243,3 +243,15 @@ mixed-class route; removal preparation with a Cavalier present.
   Horse service recovers): the Horse service does not recover within a process.
   Gate on `e390b28d`: `TIER FAST PASS=8 FAIL=0` (0.42 min; bond 70/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-e390b28d.log`.
+- **Codex round 12** on `3384b750` (12.8 min): CHANGES REQUIRED, 1 blocking, 6 should-fix. Corrections in `73287440`: a linked
+  pet whose saved master is another character is refused (the owner is matched by its own unit id or by the native
+  builder's leveling unit, `LevelUpController.Unit.Unit`, so a preview stays legal; this supersedes the round 11 decline);
+  the pet-benefit activation callbacks honor the same world write gate (a benefit they skip is applied by the
+  synchronization once the gate opens; deactivation still follows the native fact lifecycle, as AddFeatureToCompanion does);
+  the mixed-class filter check credits only the companion feature and the native rank (no order-specific bond choice) and
+  no longer requires the companion to be listed in every filter; a held private offer is withdrawn on the next update when
+  the filter stops admitting the companions. Declined: S6 (same-library reinitialization with a faulted Horse service; a
+  guard requiring a registered companion service was tried and refused the detached publication cases, and was reverted),
+  S7 (observing the shared benefit on the pet after a real withdrawal needs the native fact lifecycle; under "Not verified").
+  Gate on `73287440`: `TIER FAST PASS=8 FAIL=0` (0.73 min; bond 72/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-73287440.log`.
