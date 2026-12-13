@@ -154,7 +154,7 @@ namespace KingmakerMountedCombat.Integration
             }
             State = CavalierClassState.Registered;
             failedLibrary = null; failedRoot = null; Failure = null;
-            try { companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }, byId, Graph.BondProgression, Graph.Bond?.LevelRank); }
+            try { AttachBond(byId); }
             catch (Exception exception) { try { logger.Exception("Cavalier bond synchronization", exception); } catch { } }
             try
             {
@@ -168,6 +168,11 @@ namespace KingmakerMountedCombat.Integration
                 try { logger.Exception("Cavalier registration report", exception); } catch { }
             }
         }
+
+        // The bond's attachment to the Horse service (companion features, the bond choices in Horse then Paw order, the bond
+        // progression and the bond's own rank): the one call the registration makes.
+        internal void AttachBond(IDictionary<string, BlueprintScriptableObject> byId = null) =>
+            companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }, byId, Graph.BondProgression, Graph.Bond?.LevelRank);
 
         // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease.
         // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.

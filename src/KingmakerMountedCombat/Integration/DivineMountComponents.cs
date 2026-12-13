@@ -65,7 +65,6 @@ namespace KingmakerMountedCombat.Integration
         [JsonProperty]
         private bool ownershipRecorded;
         private bool loadedWithoutClaims;
-        private string pendingClaim;
 
         private bool Legacy => !ownershipRecorded && loadedWithoutClaims;
 
@@ -93,9 +92,11 @@ namespace KingmakerMountedCombat.Integration
                 var claimed = Legacy || Claims(petId);
                 if (claimed && features.HasFact(Feature))
                 {
-                    // Another bond that grants it now holds it; a native grantor keeps it; otherwise the last claim takes it away.
+                    // Another bond that grants it now holds it; a native grantor keeps it; a benefit the pet earns on its own stays;
+                    // otherwise the last claim takes it away.
                     var handed = BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
-                    if (!handed && !BondPetBenefits.NativeGrants(Owner, Fact, Feature)) BondPetBenefits.RemoveFromPet(features, Feature);
+                    if (!handed && !BondPetBenefits.NativeGrants(Owner, Fact, Feature) && !BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature))
+                        BondPetBenefits.RemoveFromPet(features, Feature);
                 }
                 addedTo = null;
                 return;
@@ -105,11 +106,13 @@ namespace KingmakerMountedCombat.Integration
                 if (feature != null && features.HasFact(feature) && !CavalierPetBenefit.OtherSourceGrants(Owner, Fact, feature)) BondPetBenefits.RemoveFromPet(features, feature);
         }
 
-        // True when nothing is left to do (a preview, no pet, or the benefit settled).
+        // True when nothing is left to do (a preview, no pet, or the benefit settled); false while the linked pet's saved master is
+        // not this owner (another character's animal is never touched; the synchronization tries again).
         internal bool TryApply()
         {
+            if (Owner.Unit?.HoldingState == null || Owner.Pet == null) return true;
             var features = RealPetFeatures();
-            if (features == null) return true;
+            if (features == null) return false;
             var petId = Owner.Pet.UniqueId;
             if (!Untiered)
             {
@@ -122,18 +125,19 @@ namespace KingmakerMountedCombat.Integration
             if (features.HasFact(Feature))
             {
                 if (Legacy) addedTo = petId;
-                else if (!Claims(petId) && (string.Equals(pendingClaim, petId, StringComparison.Ordinal) || BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId))) addedTo = petId;
+                else if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) addedTo = petId;
                 ownershipRecorded = true;
-                pendingClaim = null;
                 return true;
             }
-            pendingClaim = petId;
-            BondPetBenefits.AddToPet(features, Feature);
+            // Claimed before the write (saved with the fact), as the Cavalier bond does.
             addedTo = petId;
             ownershipRecorded = true;
-            pendingClaim = null;
+            BondPetBenefits.AddToPet(features, Feature);
             return true;
         }
+
+        // The benefit this bond keeps on a pet of these Hit Dice (the settled synchronization checks it is still there).
+        internal BlueprintFeature Expected(int hitDice) => Untiered ? Feature : Wanted(hitDice);
 
         private BlueprintFeature Wanted(int hitDice)
         {
@@ -146,8 +150,14 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private FeatureCollection RealPetFeatures() =>
-            Owner.Unit?.HoldingState == null ? null : Owner.Pet?.Descriptor?.Progression?.Features;
+        // Only the owner's own pet (its saved master is this owner), as the Cavalier bond's benefits require.
+        private FeatureCollection RealPetFeatures()
+        {
+            if (Owner.Unit?.HoldingState == null) return null;
+            var pet = Owner.Pet;
+            if (pet?.Descriptor == null || !ReferenceEquals(pet.Descriptor.Master.Value, Owner.Unit)) return null;
+            return pet.Descriptor.Progression?.Features;
+        }
     }
 
     // Spell resistance follows the master's current paladin level, so it cannot be a fixed native value.

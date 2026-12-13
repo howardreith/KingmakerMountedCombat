@@ -508,14 +508,22 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The native object, not its id: a reload brings the same id on a new unit whose facts come from that save. And the
-        // pet's actual level, since the celestial tier follows it on the same pet, and the pet's fact count, so a benefit another
-        // source took away (a Ranger's native grant withdrawn) is applied again.
+        // pet's actual level, since the celestial tier follows it on the same pet, and the benefits the bonds keep on it, each
+        // checked still present (a benefit another source took away, a Ranger's native grant withdrawn, is applied again; the
+        // check reads the pet's facts and allocates nothing).
         private struct SettledPet
         {
             internal Kingmaker.EntitySystem.Entities.UnitEntityData Pet;
-            internal int HitDice, FactCount;
-            internal bool Matches(Kingmaker.EntitySystem.Entities.UnitEntityData pet, int hitDice, int factCount) =>
-                ReferenceEquals(Pet, pet) && HitDice == hitDice && FactCount == factCount;
+            internal int HitDice;
+            internal BlueprintFeature[] Expected;
+            internal bool Matches(Kingmaker.EntitySystem.Entities.UnitEntityData pet, int hitDice)
+            {
+                if (!ReferenceEquals(Pet, pet) || HitDice != hitDice || Expected == null) return false;
+                var features = pet.Descriptor.Progression.Features;
+                for (var index = 0; index < Expected.Length; index++)
+                    if (!ReferenceEquals(Expected[index], null) && !features.HasFact(Expected[index])) return false;
+                return true;
+            }
         }
         private readonly Dictionary<string, SettledPet> divineMountPetByOwner = new Dictionary<string, SettledPet>(StringComparer.Ordinal);
         private readonly HashSet<string> divineMountSyncFaultReported = new HashSet<string>(StringComparer.Ordinal);
@@ -534,17 +542,18 @@ namespace KingmakerMountedCombat.Integration
             // The settled fast path first (no write, so no world-write check): the same pet at the same Hit Dice with the same facts
             // and no unsettled apply pending.
             var hitDice = pet.Descriptor.Progression.CharacterLevel;
-            var factCount = pet.Descriptor.Progression.Features.RawFacts.Count;
             var skipped = CavalierPetBenefit.SkippedOwners.Contains(owner.UniqueId);
-            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && prior.Matches(pet, hitDice, factCount)) return;
+            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && prior.Matches(pet, hitDice)) return;
             // Pet benefits are written only when the world may be written (not while a save worker serializes the units); the
             // owner stays unsettled and is tried again on a later update.
             if (!BondBenefitsWritable()) return;
             // A bond fault stays the bond's: this loop also carries every companion's progression. A benefit that
             // threw is tried again next update, and reported once.
             var settled = true;
+            var expected = new List<BlueprintFeature>();
             foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<DivineMountPetBenefit>().ToArray())
             {
+                expected.Add(benefit.Expected(hitDice));
                 try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {
@@ -554,6 +563,7 @@ namespace KingmakerMountedCombat.Integration
             }
             foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>().ToArray())
             {
+                expected.Add(benefit.Feature);
                 try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {
@@ -563,8 +573,7 @@ namespace KingmakerMountedCombat.Integration
             }
             if (settled)
             {
-                // Recorded after the writes, so the count includes what they added.
-                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = pet.Descriptor.Progression.CharacterLevel, FactCount = pet.Descriptor.Progression.Features.RawFacts.Count };
+                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = hitDice, Expected = expected.ToArray() };
                 CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
             }
             else

@@ -451,19 +451,35 @@ namespace KingmakerMountedCombat.Integration
             return handed;
         }
 
+        // Whether the pet earns this feature on its own: a progression it holds grants it at a level the pet has reached (or at
+        // level 0). The native collection keeps one fact per blueprint, so a later independent grant of a feature the bond already
+        // added leaves no separate fact; this is the record that survives, and a bond never takes such a feature away.
+        internal static bool PetEarns(UnitDescriptor pet, BlueprintFeature feature)
+        {
+            if (pet?.Progression?.Features == null || ReferenceEquals(feature, null)) return false;
+            foreach (var fact in pet.Progression.Features.RawFacts)
+            {
+                if (!(fact.Blueprint is BlueprintProgression progression) || progression.LevelEntries == null) continue;
+                var level = progression.Classes != null && progression.Classes.Length > 0
+                    ? progression.Classes.Max(characterClass => pet.Progression.GetClassLevel(characterClass)) : pet.Progression.CharacterLevel;
+                if (progression.LevelEntries.Any(entry => entry.Level <= level && entry.Features != null && entry.Features.Any(item => ReferenceEquals(item, feature)))) return true;
+            }
+            return false;
+        }
+
         // Whether a native AddFeatureToCompanion on another fact of the owner grants this feature.
         internal static bool NativeGrants(UnitDescriptor owner, Fact self, BlueprintFeature feature) =>
             owner?.Progression?.Features != null && owner.Progression.Features.RawFacts.Any(fact => !ReferenceEquals(fact, self) && !ReferenceEquals(fact.Blueprint, null) &&
                 fact.Blueprint.ComponentsArray.Any(component => component is AddFeatureToCompanion native && ReferenceEquals(native.Feature, feature)));
 
-        // An apply that did not settle (false, or an exception: the exception still propagates, as the original diagnostic)
-        // marks the owner, so the synchronization does not take its settled entry for the same pet at the same Hit Dice as done.
+        // Every activation marks the owner (whatever its outcome: false, an exception, which still propagates as the original
+        // diagnostic, or nothing to do while the pet link is away), so the next synchronization runs the owner's benefits once
+        // instead of trusting its settled entry.
         internal static void Attempt(UnitDescriptor owner, Func<bool> apply)
         {
             if (!CavalierPetBenefit.MayWrite(owner)) return;
-            var settled = false;
-            try { settled = apply(); }
-            finally { if (!settled) CavalierPetBenefit.Mark(owner); }
+            try { apply(); }
+            finally { CavalierPetBenefit.Mark(owner); }
         }
     }
 
@@ -481,9 +497,10 @@ namespace KingmakerMountedCombat.Integration
         // applies, and keeps the mark until every benefit of the owner settles.
         internal static readonly HashSet<string> SkippedOwners = new HashSet<string>(StringComparer.Ordinal);
 
+        // An unbound gate refuses writes (the composition root binds it; the synchronization treats a missing gate the same way).
         internal static bool MayWrite(UnitDescriptor owner)
         {
-            if (WriteAllowed == null || WriteAllowed()) return true;
+            if (WriteAllowed != null && WriteAllowed()) return true;
             Mark(owner);
             return false;
         }
@@ -509,10 +526,6 @@ namespace KingmakerMountedCombat.Integration
         [Newtonsoft.Json.JsonProperty]
         private string addedTo;
 
-        // A write in flight: a benefit that appears on this pet though the write threw is the bond's (not saved: writes happen
-        // only while the world may be written, and the next apply settles it).
-        private string pendingClaim;
-
         internal bool Claims(string petId) => !string.IsNullOrEmpty(petId) && string.Equals(addedTo, petId, StringComparison.Ordinal);
 
         internal void TakeClaim(string petId) => addedTo = petId;
@@ -525,9 +538,11 @@ namespace KingmakerMountedCombat.Integration
             var petId = Owner.Pet?.UniqueId;
             if (features == null || ReferenceEquals(Feature, null) || !Claims(petId)) return;
             var has = features.HasFact(Feature);
-            // Another bond that grants it now holds it; a native grantor keeps it; otherwise the last claim takes it away.
+            // Another bond that grants it now holds it; a native grantor keeps it; a benefit the pet earns on its own stays;
+            // otherwise the last claim takes it away.
             var handed = has && BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
-            if (ShouldRemove(true, has, handed || BondPetBenefits.NativeGrants(Owner, Fact, Feature))) BondPetBenefits.RemoveFromPet(features, Feature);
+            if (ShouldRemove(true, has, handed || BondPetBenefits.NativeGrants(Owner, Fact, Feature) || BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature)))
+                BondPetBenefits.RemoveFromPet(features, Feature);
             addedTo = null;
         }
 
@@ -540,17 +555,15 @@ namespace KingmakerMountedCombat.Integration
             var petId = Owner.Pet.UniqueId;
             if (features.HasFact(Feature))
             {
-                // Present already: the bond's own write that threw after adding it, or a hold another bond claims (shared). A benefit
-                // held with no bond claim (independently) is never claimed.
-                if (!Claims(petId) && (string.Equals(pendingClaim, petId, StringComparison.Ordinal) || BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)))
-                    addedTo = petId;
-                pendingClaim = null;
+                // Present already: the bond's own earlier write (claimed before writing), or a hold another bond claims (shared). A
+                // benefit held with no bond claim (independently) is never claimed.
+                if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) addedTo = petId;
                 return true;
             }
-            pendingClaim = petId;
-            BondPetBenefits.AddToPet(features, Feature);
+            // Claimed before the write (and saved with the fact), so a write that throws after adding the fact is still the
+            // bond's, whether the next apply or a withdrawal comes first.
             addedTo = petId;
-            pendingClaim = null;
+            BondPetBenefits.AddToPet(features, Feature);
             return true;
         }
 
