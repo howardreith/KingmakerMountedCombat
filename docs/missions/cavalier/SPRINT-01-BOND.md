@@ -191,3 +191,15 @@ mixed-class route; removal preparation with a Cavalier present.
   separately reviewed Paladin bond; its replay and catch-up behaviour are native and listed under "Not verified".
   Gate on `f3f72009`: `TIER FAST PASS=8 FAIL=0` (0.73 min; bond 66/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-f3f72009.log`.
+- **Codex round 7** on `a83b9b52` (15.5 min): CHANGES REQUIRED, 1 blocking, 5 should-fix, 1 note. Corrections in `82024f10`: a
+  saved pet link that does not resolve right now admits nothing even with a companion source (it cannot be compared with
+  the source's animal); the bond's pet benefits touch only the owner's own pet (its master is the owner); the offer also
+  checks a mixed-class filter another mod added after registration; the handoff's missing-mount wording is corrected.
+  Declined, recorded as a **known limitation of pet-benefit provenance**: S3 and S4 (a pet whose own progression later grants
+  the same stock benefit, or a benefit the pet had before both bonds, can be removed when the bonds are withdrawn in some
+  orders). The native `AddFeatureToCompanion` keeps no grantor either; the bond tracks the pet it added a benefit to, and the
+  Divine Mount keeps a benefit any owner source still grants, which covers the ordinary single-source and Ranger/Druid
+  cases. S6 (unload with a refused lease release): unload is final; the refusal is logged and the in-memory list is
+  restored at the next start. Not exercised offline: the unresolved link (it needs the game's unit registry).
+  Gate on `82024f10`: `TIER FAST PASS=8 FAIL=0` (0.55 min; bond 66/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-82024f10.log`.
