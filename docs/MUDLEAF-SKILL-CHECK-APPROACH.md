@@ -99,7 +99,7 @@ The other branches the mission named, sorted out:
   - The new kind `SkillCheckInteraction` has its own wording: "Mounted skill check accepted: Horse approach, rider attempts."
     and "Mounted skill check cancelled: ...".
   - `ReplacesOwnPlayerTravel(kind)` (chest or skill check) is the one eligibility decision at both travel sites.
-  - `GroundOrderDisplacesRiderOrder` (Codex round 1 F1) is described under the controller below.
+  - `NewerOrderDisplacesRiderOrder` (Codex round 1 F1) is described under the controller below.
 - `Integration/MountedCarriedInteractionFactReader.cs` (new) only reads facts. It never interacts, rolls, loads a blueprint
   or runs an action.
   - It reads the exact command and component types, `Type`, and the component teleports and `Dialog` (from their serialized
@@ -126,7 +126,7 @@ The other branches the mission named, sorted out:
     - The ground-click prefix now hands `OpenGroundOrder` the unit the click addressed and the unit it runs on.
     - `ObserveGroundOrderRun` already applies one native effect of the routed order (`Rider.HoldState = false`). For the
       rider's own order rewritten to the mount, never an order addressed to the selected mount, it now also ends the rider's
-      pending orders (`DisplaceRiderOrdersForGroundOrder`, decided by `GroundOrderDisplacesRiderOrder`).
+      pending orders (`DisplaceRiderObjectOrders`, decided by `NewerOrderDisplacesRiderOrder`).
     - It interrupts the rider's slot command and drops the queued ones, if each is an unstarted, unfinished, non-AI chest,
       loot, corpse or ordinary skill-check order. There is no range exception.
     - This includes a redirect the busy mount queued: the older rider order could only act after it, which native
@@ -154,7 +154,7 @@ area, DC or GUID test. Doors and traps keep their own routing.
 | Fresh bush, rider selected alone, stationary outside 2 m | One click, carried approach (`kind=SkillCheckInteraction`), native start in range, one roll, rider mounted; the next move works (the carrier releases its own move) | The product's reader and classifier on the engine's objects built from each scene Mudleaf (contract PRODUCT-EXECUTED); `Decide` Carry; native contracts (one roll per action) |
 | Already in range | No move, no second roll; success or failure keeps its own consequences | `Decide` refuses a started or finished command; the carrier returns false once `!ShouldUnitApproach`; native OnAction once |
 | Dismounted control; party selection | Native approach; native `SelectUnit` decides; another member gets no mount approach | `Decide` unmounted / foreign executor refused; NATIVE-IL `SelectUnit` |
-| Click while travelling, then stop or redirect | The earlier exact player travel yields on the first tick. A ground redirect ends the pending plant order, as native `Run` would; the abandoned bush is never checked later. A stop that interrupts the rider's command ends the carrier with it | `ReplacesOwnPlayerTravel`, `NewOrderReplacesOwnTravel`, `GroundOrderDisplacesRiderOrder` cases; NATIVE-IL native `Run` displacement; PRODUCT-IL the routed order reaches it |
+| Click while travelling, then stop or redirect | The earlier exact player travel yields on the first tick. A ground redirect ends the pending plant order, as native `Run` would; the abandoned bush is never checked later. A stop that interrupts the rider's command ends the carrier with it | `ReplacesOwnPlayerTravel`, `NewOrderReplacesOwnTravel`, `NewerOrderDisplacesRiderOrder` cases; NATIVE-IL native `Run` displacement; PRODUCT-IL the routed order reaches it |
 | Unavailable, unreachable, scripted, other objects | No remote harvest or repeated roll; bounded unreachable end; passages, dialogs, cutscenes, commands, bridges, doors, traps, chests, corpses unchanged | Scan and classifier cases; contract: bridges, FindWay and the RunCommand, callback, trap and Direct variants `Other/None`, loot `Container`, gate `Door` through the live entry; native `ShouldBeInterrupted` when the check can no longer interact |
 
 ## Validation (focused; Fast tier)

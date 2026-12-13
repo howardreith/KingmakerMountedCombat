@@ -15,7 +15,7 @@ the traced click, the repair, cases, validation and the owner check with one fre
     checks.
   - Bridges, Candlemere's crossing, cutscenes and commands stay native, and the other classes are unchanged.
   - The rider's own ground order, routed to the mount, now ends the rider's pending map-object order (in its slot or
-    queued), as native `Run` would (`GroundOrderDisplacesRiderOrder`). An abandoned plant is never checked later, and an
+    queued), as native `Run` would (`NewerOrderDisplacesRiderOrder`). An abandoned plant is never checked later, and an
     order addressed to the mount itself never touches the rider.
   - `ReplacesOwnPlayerTravel` is shared by both travel sites. Diagnostics are bounded.
 - **Gate** (budget `mudleaf-approach-20261212`): `-Tier Fast -Focused Test-SkillCheckApproachContracts.ps1,

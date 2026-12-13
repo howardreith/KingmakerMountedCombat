@@ -265,14 +265,15 @@ namespace KingmakerMountedCombat.Domain
             return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction;
         }
 
-        // Codex rounds 1 and 2: whether the rider's own admitted ground order, rewritten to the mount, ends one of the rider's
-        // pending orders (in a slot or queued). It mirrors what native UnitCommands.Run would have done had the order run on the
+        // Codex rounds 1 to 3: whether the rider's newer player order that the pair runs elsewhere (the ground order rewritten to the
+        // mount, a rider-addressed attack dispatched on the mount, the stick taking the mount) ends one of the rider's pending orders
+        // (in a slot or queued). It mirrors what native UnitCommands.Run would have done had the order run on the
         // rider it was given to: installing a Move interrupts and removes the paired Standard slot whatever the range
         // (InterruptAndRemoveCommand), and a fresh Run clears the queue. A routed click never reaches the rider, so without this
         // the rider's pending map-object order (a Standard command) survived the redirect and bound again when the new move
         // ended: a delayed check on an abandoned bush. Only the ordinary map-object orders the carrier owns (the travel
         // eligibility's kinds); spells and traps keep their existing handling; an interaction already acting stays native's.
-        public static bool GroundOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated)
+        public static bool NewerOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated)
         {
             return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;
         }

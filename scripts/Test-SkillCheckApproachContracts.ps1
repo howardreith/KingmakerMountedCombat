@@ -459,7 +459,7 @@ public static class KmcSkillCheckProbe
         Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, and the same kinds alone are ended by the pair's admitted ground order",
             ()=>{
                 var commandKind=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedCommandKind",true);
-                var replaces=policy.GetMethod("ReplacesOwnPlayerTravel"); var newOrder=policy.GetMethod("NewOrderReplacesOwnTravel"); var displaces=policy.GetMethod("GroundOrderDisplacesRiderOrder");
+                var replaces=policy.GetMethod("ReplacesOwnPlayerTravel"); var newOrder=policy.GetMethod("NewOrderReplacesOwnTravel"); var displaces=policy.GetMethod("NewerOrderDisplacesRiderOrder");
                 if(replaces==null || displaces==null) return false;
                 var yes=new List<string>(); var ended=new List<string>();
                 foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false})) ended.Add(k.ToString()); }
@@ -468,14 +468,17 @@ public static class KmcSkillCheckProbe
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
             });
-        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (GroundOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount",
+        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (NewerOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount; an accepted rider-addressed attack (AcceptStockRequest) and the stick takeover (EndRiderOrdersForContinuousDrive) end them too; the tick decision (TryTickCarriedApproach) classifies from the reader's one read",
             ()=>{
                 if(reader==null) return false;
                 var live=Body(Method(controller,"ClassifyCarriedInteraction"));
                 var capture=Body(Method(controller,"ObserveContainerOrderRun"));
                 var observe=Body(Method(controller,"ObserveGroundOrderRun"));
-                var displace=Body(Method(controller,"DisplaceRiderOrdersForGroundOrder"));
-                var decide=Body(Method(controller,"DisplacedByGroundOrder"));
+                var displace=Body(Method(controller,"DisplaceRiderObjectOrders"));
+                var decide=Body(Method(controller,"DisplacedByNewerOrder"));
+                var accept=Body(Method(controller,"AcceptStockRequest"));
+                var tick=Body(Method(controller,"TryTickCarriedApproach"));
+                var stick=Body(Method(product.GetType("KingmakerMountedCombat.Integration.GameMountedRelationshipService",true),"EndRiderOrdersForContinuousDrive"));
                 var open=Method(controller,"OpenGroundOrder");
                 var methods=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic|BindingFlags.Public);
                 var prefix=Body(Method(methods,"GroundCommandPrefix"));
@@ -483,9 +486,11 @@ public static class KmcSkillCheckProbe
                 return Calls(live,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(live,"MountedCarriedInteractionClassifier","Classify").Count==1 &&
                     Calls(capture,"MountedCarriedApproachPolicy","ReplacesOwnPlayerTravel").Count==1 &&
                     open.GetParameters().Length==2 && Calls(prefix,"MountedCombatController","OpenGroundOrder").Count==1 &&
-                    flag && Calls(observe,"MountedCombatController","DisplaceRiderOrdersForGroundOrder").Count==1 &&
-                    Calls(decide,"MountedCarriedApproachPolicy","GroundOrderDisplacesRiderOrder").Count==1 &&
-                    Calls(displace,"UnitCommand","Interrupt").Count==1 && Calls(displace,"LinkedList`1","Remove").Count==1;
+                    flag && Calls(observe,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 &&
+                    Calls(decide,"MountedCarriedApproachPolicy","NewerOrderDisplacesRiderOrder").Count==1 &&
+                    Calls(displace,"UnitCommand","Interrupt").Count==1 && Calls(displace,"LinkedList`1","Remove").Count==1 &&
+                    Calls(accept,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 &&
+                    Calls(tick,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(tick,"MountedCarriedInteractionClassifier","Classify").Count==1;
             });
 
         Console.WriteLine("SKILL CHECK APPROACH CONTRACT PASS="+passes+" FAIL="+failures+"; installed-asset, installed-assembly and compiled-product contracts, not native gameplay evidence");

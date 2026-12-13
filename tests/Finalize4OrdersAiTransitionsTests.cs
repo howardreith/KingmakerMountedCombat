@@ -182,7 +182,7 @@ namespace KingmakerMountedCombat.Tests
         private static void GroundOrderDisplacement()
         {
             bool Displaces(MountedCarriedCommandKind kind = MountedCarriedCommandKind.SkillCheckInteraction, bool started = false, bool finished = false,
-                bool ai = false) => MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, started, finished, ai);
+                bool ai = false) => MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, started, finished, ai);
             TestRunner.True(Displaces(), "A redirect must end the rider's pending plant order (no delayed check on the abandoned bush).");
             TestRunner.True(Displaces(MountedCarriedCommandKind.ContainerInteraction), "A redirect must end the rider's pending chest order as well.");
             TestRunner.True(!Displaces(started: true), "A started interaction is native's to finish.");
