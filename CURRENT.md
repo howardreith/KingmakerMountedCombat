@@ -32,7 +32,7 @@ the traced click, the repair, cases, validation and the owner check with one fre
   merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
   REQUIRED (all corrected); round 5 on `39296608`: VERDICT ACCEPT. Owner review of PR #93 (Pro): P2 stick takeover and P3
   reader coverage, corrected in `d1afebe6` (Fast 7/0, contracts 18/0); Codex rounds 6 to 8 on it CHANGES REQUIRED (capture lifecycle, retention), corrected
-  in `11c5f1d5`, `70ae2373` and `fb5db34f` (Fast 7/0 on `fb5db34f`, DLL `99b88ac7...`); Codex round 9 next.
+  in `11c5f1d5`, `70ae2373` and `fb5db34f` (Fast 7/0 on `fb5db34f`, DLL `99b88ac7...`); **Codex round 9: VERDICT ACCEPT**.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 

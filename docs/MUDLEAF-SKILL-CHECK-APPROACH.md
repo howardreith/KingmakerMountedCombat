@@ -327,6 +327,8 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - P3: a retired order stayed in the travel tracker. `ForgetContainerOrder` now drops it.
   - Gate on `fb5db34f`: `TIER FAST PASS=7 FAIL=0` in 6.63 min (`fast-fb5db34f.log`). Components 1638/0, contracts 18/0.
     DLL `99b88ac7460e3a69334e406d6783b8e68915e2ca47fb660ac55cf80dcbedfb02`, MVID `7447b3d4-7f58-4c78-a6bd-6c3e5f674f44`.
+- **Round 9** on `b651cefd`: **VERDICT: ACCEPT**, no blocking defect (lab `codex-r09/`). This closes the owner review's
+  correction. In-game verification remains.
 
 ## Not verified
 
