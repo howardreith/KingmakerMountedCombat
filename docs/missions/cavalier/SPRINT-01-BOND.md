@@ -255,3 +255,15 @@ mixed-class route; removal preparation with a Cavalier present.
   S7 (observing the shared benefit on the pet after a real withdrawal needs the native fact lifecycle; under "Not verified").
   Gate on `73287440`: `TIER FAST PASS=8 FAIL=0` (0.73 min; bond 72/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-73287440.log`.
+- **Codex round 13** on `27948a6a` (14.5 min): CHANGES REQUIRED, 1 blocking, 4 should-fix, 1 note. Corrections in `206e3ca1`:
+  the Divine Mount benefit's activation callbacks honor the same world write gate; an activation skipped at a closed gate
+  drops the owner's settled entry, so the synchronization applies the benefit once the gate opens even for the same pet at
+  the same Hit Dice; the builder's leveling identity counts only for the builder's own preview or unit descriptor; each
+  companion owner is credited with its own bond choice (the Horse with the ordinary choice, the Riding Dog with Paw's) in the
+  mixed-class filter check; a faulted companion service refuses the offer (a pending one is the detached cases' state); the
+  composition root releases the gate delegate at unload and on constructor rollback (an unbound gate refuses writes).
+  Declined: the deactivation half of B1 (removal of a sole-grantor benefit during a save; deferring a removal needs a
+  pending-removal record the native fact lifecycle does not offer; the native AddFeatureToCompanion has the same window;
+  recorded under "Not verified"); S4's request to exercise the credit through the service (the helper is tested directly).
+  Gate on `206e3ca1`: `TIER FAST PASS=8 FAIL=0` (0.42 min; bond 72/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-206e3ca1.log`.
