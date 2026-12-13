@@ -363,3 +363,66 @@ time, so only what fits the remaining 52 minutes was done. Direct Codex review s
 - Time: the follow-up ran from 03:23 to about 03:55 UTC, inside the original window (16:15 UTC 12 December to 04:15 UTC
   13 December, about 11 h 40 min used in all). Validation ledger: about 43 of 90 minutes.
 - No game run, nothing packaged, installed, merged, released, tagged or version-bumped; no runtime used, nothing to restore.
+
+## Second follow-up (independent review of PR #92 on `bb2cb7ca`, 2026-12-13)
+
+The independent review asked for four repair batches with reproductions, offline evidence and a fresh independent decision.
+The original window had closed (04:15 UTC); the owner granted a new allowance of 24 hours at 04:38 UTC on 13 December
+("24 hours. Get it done."). The direct Codex review route and the validation ledger (budget `cavalier-sprint01-20261212`)
+continue. Kept from the review: the attachment repair, the production builder comparison, the crossed-filter test, the fast
+path before the write predicate and the impact map entry.
+
+- **Batch 1, deferred benefits** (`7eb5f4bf`). The callbacks of both bond components go through `BondPetBenefits.Attempt`:
+  an apply that returns false or throws marks the owner (the exception still propagates as the native diagnostic). A write
+  that threw after adding the fact leaves a pending claim, so the next apply claims the fact without writing again. The
+  synchronization keeps an owner marked until every benefit settles, drops a stale settled entry, and keys the settled
+  entry on the pet, its Hit Dice and its fact count (a benefit another source took away is applied again). The Divine Mount
+  apply now reports whether it settled. With the Horse registration faulted, `Update` keeps one guarded step,
+  `SynchronizeBondBenefitsWhileFaulted`, which runs only the bond benefits (behind the same write gate, only when a
+  Cavalier bond is attached, no mount offered). A missing write gate counts as closed.
+- **Batch 2, shared ownership** (`7eb5f4bf`). The native fact model keeps one fact per blueprint (`FeatureCollection.AddFact`
+  adds a rank capped at the blueprint's `Ranks`; the native `AddFeatureToCompanion` adds when missing and removes
+  unconditionally), so ranks cannot count grantors. Both bonds now keep a claim (pet unique id) on their own component, saved
+  with the owner's fact: a bond claims a benefit it added, or one the other bond already claims (a shared hold). At
+  withdrawal a claiming bond hands its claim to the other bond if that one grants the feature, keeps it while a native
+  grantor exists, and otherwise removes it. A benefit the pet holds with no claim is never removed by a bond. The Divine
+  Mount's untiered benefit follows the same rules; its celestial tiers are unchanged. A Divine Mount fact whose `PostLoad`
+  finds no recorded claims (a save made before this change) holds the benefit it finds, as before, so existing Paladin
+  saves keep their behaviour; a new Divine Mount fact records claims from the start. Withdrawal stays ungated, as the native
+  component's is; a withdrawal overlapping a save worker is an observation still to verify in the game.
+- **Batch 3, Paw ownership and complete paths** (`7eb5f4bf`, `adbd1775`). A resolved linked animal with no saved master is
+  refused (as a mismatched master already was); the probe's linked pets now carry their owner as master. Every first-level
+  candidate the class admits (12 of 15 fixtures) has a complete class, order and legal companion path; the other-rank
+  owner and two ambiguous companions are refused at the class. Native contract (decompiled 2.1.7b, read-only):
+  `SelectClass.Check` evaluates class prerequisites only while `LevelUpState.SelectedClass` is null, before
+  `AddClassLevel`, and the class selector checks `LevelUpController.Unit`; so a first-level candidate is judged at Cavalier
+  level 0 and a Cavalier 1 advancing to 2 is exempt.
+- **Batch 4, Call of the Wild through the service** (`cce412f4`). Only the external lookup of the live list filters is
+  replaceable (`LiveEmptyCompanionListsLookup`). The probe registers the actual graph, leases and attaches it, and asks the
+  service's own publication for the decision. That test found a defect: the check credited the Horse service's own rank
+  field, which a faulted Horse registration leaves null; it now credits the bond's own rank (passed at attachment with the
+  progression, and kept by the retry).
+- **Evidence** (`adbd1775`). A grant ledger walks the actual graph (the order's level 1 entry, the bond choice's grants, the
+  bond progression's later entries) level by level: Paladin 5 then Cavalier 1 and the reverse reach rank 6, a replay gives
+  the same, pure Cavalier 1, 4 and 20 give rank 1, 4 and 20 (2, 4 and 16 Hit Dice), and every split of 20 levels in both
+  orders equals `CavalierBondPolicy.EffectiveRank`; a deliberately duplicated rank (in the progression or on the choice) is
+  caught. The Paladin side is modelled from `DivineMountPolicy`; the ledger is not a native level-up and cannot show one
+  unchanged companion. Check names no longer infer a load from registration, a direct descriptor check or a source
+  pattern; the faulted bond-benefit branch is pinned as a labelled source pattern.
+- **Lifecycle probe** (`7eb5f4bf`): the components' own `OnFactActivate`, `OnTurnOn`, `OnFactDeactivate` and `PostLoad`
+  run on detached owners and pets; only the two pet-fact writes are replaced (`BondPetBenefits.AddToPet/RemoveFromPet`: a
+  native `Feature` cannot be built offline, its construction reaches the engine), adding and removing one fact per blueprint
+  as the native collection does for an unranked benefit. Covered: a settled pet then a new benefit at a closed gate; an
+  unresolved master link; an exception before the grant; an exception after a partial write; a fault inside the
+  synchronization; a Paladin without Cavalier levels; a legacy Divine Mount fact; the four grant and withdrawal orders; a
+  bond withdrawn while the pet is away; a benefit held before either bond; a Ranger's native grant; a replacement pet;
+  retraining and a modelled reload; the faulted registration. Mutation checks (each product change reverted temporarily,
+  then restored): no mark on an exception, no shared join, no Divine hand-over, no pending claim, the rank taken from the
+  Horse service, the progression dropped by the retry, no progression credit: each makes at least one check fail.
+- Gate on `adbd1775`: `TIER FAST PASS=9 FAIL=0` (0.78 min; bond 102/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0, selection rollback 68/0, Paladin readers 75/0). Ledger: 36 of 90 min. Log `bond-fast-adbd1775.log`.
+- **Still native or pending:** one unchanged companion through real Paladin and Cavalier level-ups; order switching and
+  cancelling in the native preview; respec, pet loss and recovery, cold reload through the production persistence; a real
+  removal with a benched owner; a clean older save round trip; the Divine Mount's existing behaviour in the game after the
+  claim change (the Sprint 8 Paladin scenario); a withdrawal overlapping a save worker. The guarded lab-only private
+  publication route is the next item (below).
