@@ -218,7 +218,12 @@ if ($schemaVersion -eq 1) {
         $cp = if ($null -ne $game.PSObject.Properties['cavalierPublication']) { $game.cavalierPublication } else { $null }
         # Only a bootstrap failure (written before the composition root exists: its service observations are null, not observed)
         # may lack the publication observation.
-        $bootstrapShape = $null -eq $game.shippedMovementExperimentEnabled -and (Test-KmcManifestJsonInteger $game.frameCount) -and [long]$game.frameCount -eq 0 -and
+        # The bootstrap writer leaves every service observation null (not observed).
+        $unobserved = @('shippedMovementExperimentEnabled','shippedPairedActivationEnabled','shippedUnifiedMountedTurnEnabled','shippedPairedCommandSchedulerEnabled',
+            'shippedDiagnosticOverlayEnabled','relationshipTransitionInFlight','registeredRelationshipShellCount','relationshipProcessBindingCount','poisonedExecutionContextCount',
+            'nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','pairedActivationPresent','pairedPartnerContextPresent','managedControlFactCount',
+            'duplicateControlFactCount','managedHotbarSlotCount','overlayObjectPresent','controlServiceSerializationSuspended')
+        $bootstrapShape = @($unobserved | Where-Object { $null -ne $game.$_ }).Count -eq 0 -and (Test-KmcManifestJsonInteger $game.frameCount) -and [long]$game.frameCount -eq 0 -and
             $null -ne $game.elapsedSeconds -and ($game.elapsedSeconds -is [double] -or $game.elapsedSeconds -is [long] -or $game.elapsedSeconds -is [int]) -and [double]$game.elapsedSeconds -eq 0.0 -and
             (Test-KmcManifestJsonInteger $game.loadRequestCount) -and [long]$game.loadRequestCount -eq 0 -and (Test-KmcManifestJsonInteger $game.saveRequestCount) -and [long]$game.saveRequestCount -eq 0
         if ($null -eq $cp -and ([string]$game.status -ceq 'PASS' -or -not $bootstrapShape)) { throw 'Cavalier publication evidence is missing.' }

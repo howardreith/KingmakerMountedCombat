@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.UI;
 using Kingmaker.UI.LoadingScreen;
+using Kingmaker.GameModes;
 using UnityEngine.SceneManagement;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Root;
@@ -39,6 +41,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private int cavalierWithdrawTries;
         private string cavalierWithdrawError;
         private bool cavalierFinished;
+        // The launcher's authorization kept open while a publication could not be withdrawn (released once it is).
+        private FileStream cavalierHeldAuthorization;
 
         private void CavalierAssert(bool condition, string text)
         {
@@ -133,15 +137,26 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The exact PC main menu, loaded and idle (as the Working fixture loader requires); waited for within the deadline.
                 if (!SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded || Game.Instance?.UI?.MainMenu == null || LoadingScreen.Instance == null ||
                     LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess) return;
-                using (var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken))
+                // An unexpected native dialog over the menu stops the run before anything is published (the launcher's window
+                // check cannot see an in-game message box).
+                if (Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown)
                 {
-                    if (authorization == null)
-                    {
-                        cavalierFailures.Add("No live guarded runtime transaction holds the lab's transaction lock; the class is not published.");
-                        FinishCavalierPublication(service);
-                        return;
-                    }
-                    PublishVerifyAndWithdraw(service);
+                    cavalierFailures.Add("An unexpected native dialog is shown over the main menu; the class is not published.");
+                    FinishCavalierPublication(service);
+                    return;
+                }
+                var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);
+                if (authorization == null)
+                {
+                    cavalierFailures.Add("No live guarded runtime transaction holds the lab's transaction lock; the class is not published.");
+                    FinishCavalierPublication(service);
+                    return;
+                }
+                try { PublishVerifyAndWithdraw(service, authorization); }
+                finally
+                {
+                    // Released only once nothing is published; otherwise kept, so the launcher cannot end the run meanwhile.
+                    if (service.PrivatelyPublished) cavalierHeldAuthorization = authorization; else authorization.Dispose();
                 }
             }
             catch (Exception exception)
@@ -152,7 +167,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Runs while the launcher's authorization is held open: publication, its check, the withdrawal and the restoration check.
-        private void PublishVerifyAndWithdraw(CavalierClassService service)
+        private void PublishVerifyAndWithdraw(CavalierClassService service, FileStream authorization)
         {
             try
             {
@@ -163,6 +178,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 cavalierEvidence["classListBefore"] = new JArray(ClassIds(cavalierBefore));
                 CavalierAssert(root != null && !cavalierBefore.Any(item => ReferenceEquals(item, cavalier)) && !service.PrivatelyPublished,
                     "before publication the native class list does not hold the Cavalier (ordinary state)");
+                // The launcher's lock re-checked at the very moment of publication: a launcher that abandoned the run is not followed.
+                if (!LockStillHeld(request.EvidenceRoot))
+                {
+                    cavalierFailures.Add("The launcher's transaction lock was released before publication; the class is not published.");
+                    FinishCavalierPublication(service);
+                    return;
+                }
                 cavalierStage = 1;
                 var published = service.PublishPrivately(out var publishError);
                 cavalierEvidence["publishError"] = publishError;
@@ -239,7 +261,8 @@ namespace KingmakerMountedCombat.Diagnostics
             Complete(errors.Count == 0 ? "PASS" : "FAIL", errors);
         }
 
-        // After a failed completion: keep withdrawing until the process exits (one attempt per update).
+        // After a failed completion: keep withdrawing until the process exits (one attempt per update); the held authorization is
+        // released once the publication is withdrawn.
         private void RetryCavalierWithdrawalAfterCompletion()
         {
             try
@@ -247,8 +270,27 @@ namespace KingmakerMountedCombat.Diagnostics
                 var service = CavalierClass;
                 if (service != null && service.PrivatelyPublished && service.WithdrawPrivatePublication(out _))
                     logger.Info("Cavalier publication withdrawn after the result was committed.");
+                if (service == null || !service.PrivatelyPublished) { cavalierHeldAuthorization?.Dispose(); cavalierHeldAuthorization = null; }
             }
             catch (Exception) { }
+        }
+
+        // The launcher's transaction lock still exists and is still held exclusively (read only).
+        internal static bool LockStillHeld(string evidenceRoot)
+        {
+            try
+            {
+                var evidenceParent = Path.GetDirectoryName(Path.GetFullPath(evidenceRoot ?? "").TrimEnd(Path.DirectorySeparatorChar));
+                var lab = evidenceParent == null ? null : Path.GetDirectoryName(evidenceParent);
+                if (lab == null) return false;
+                var lockPath = Path.Combine(Path.Combine(lab, "runtime-state"), "active-transaction.lock");
+                if (!File.Exists(lockPath)) return false;
+                try { using (File.Open(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { } return false; }
+                catch (FileNotFoundException) { return false; }
+                catch (DirectoryNotFoundException) { return false; }
+                catch (IOException) { return true; }
+            }
+            catch (Exception) { return false; }
         }
 
         // An abort (a fault outside the scenario) goes through the same finisher (withdrawal, the restoration check, a result).
