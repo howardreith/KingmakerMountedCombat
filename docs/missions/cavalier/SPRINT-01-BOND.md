@@ -181,3 +181,12 @@ mixed-class route; removal preparation with a Cavalier present.
     the faulted-Horse fallback): as in round 4.
   Gate on `0979f0ab`: `TIER FAST PASS=8 FAIL=0` (0.74 min; bond 64/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-0979f0ab.log`.
+- **Codex round 6** on `76e5cf4e` (12.1 min): CHANGES REQUIRED, 2 blocking, 3 should-fix. Corrections in `f3f72009`: the linked
+  animal must be the one its companion source spawned (`AddPet.SpawnedPet`), not merely the same blueprint (supersedes round
+  5's S5 decline); the Divine Mount keeps a pet benefit any other owner source still grants (the Cavalier bond, a Ranger's or
+  Druid's own selection; this also fixes the pre-existing Paladin-plus-Ranger case); the offer checks the live Call of the
+  Wild filter (a replaced component refuses); a lease release refused by another mod's edit stays owned and is reported.
+  Declined: S5 (Paladin contribution internals in the rank gate): the Divine Mount's own rank grants are the existing,
+  separately reviewed Paladin bond; its replay and catch-up behaviour are native and listed under "Not verified".
+  Gate on `f3f72009`: `TIER FAST PASS=8 FAIL=0` (0.73 min; bond 66/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-f3f72009.log`.
