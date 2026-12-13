@@ -14,6 +14,13 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string WorkingSaveName = "KMC_AUTOMATION_WORKING";
         public const string BaselineSaveName = "KMC_AUTOMATION_BASELINE";
         public const string ManualReviewScenario = "manual-visual-review";
+        // The Cavalier's lab-only private publication scenarios (Cavalier Sprint 01 bond): schema-v1 no-save main-menu runs.
+        public const string CavalierPublicationScenario = "cavalier-private-publication";
+        public const string CavalierPublicationHoldScenario = "cavalier-private-publication-hold";
+
+        public static bool IsCavalierPublicationScenario(string scenario) =>
+            string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal) ||
+            string.Equals(scenario, CavalierPublicationHoldScenario, StringComparison.Ordinal);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -585,7 +592,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
 
             // The Cavalier's lab-only private publication scenarios are no-save main-menu runs too (Cavalier Sprint 01 bond).
-            if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal) && !RuntimeAutomationHost.IsCavalierPublicationScenario(Scenario))
+            if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal) && !IsCavalierPublicationScenario(Scenario))
             {
                 errors.Add("Only mod-load-smoke and the Cavalier publication scenarios are implemented as schema-v1 no-save scenarios.");
             }

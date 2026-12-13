@@ -19,12 +19,10 @@ namespace KingmakerMountedCombat.Diagnostics
     //   host deadline). Finishing a creation would start a campaign: the scenario fails (and withdraws) if an area loads.
     internal sealed partial class RuntimeAutomationHost
     {
-        internal const string CavalierPublicationScenario = "cavalier-private-publication";
-        internal const string CavalierPublicationHoldScenario = "cavalier-private-publication-hold";
+        internal const string CavalierPublicationScenario = RuntimeRequest.CavalierPublicationScenario;
+        internal const string CavalierPublicationHoldScenario = RuntimeRequest.CavalierPublicationHoldScenario;
 
-        internal static bool IsCavalierPublicationScenario(string scenario) =>
-            string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal) ||
-            string.Equals(scenario, CavalierPublicationHoldScenario, StringComparison.Ordinal);
+        internal static bool IsCavalierPublicationScenario(string scenario) => RuntimeRequest.IsCavalierPublicationScenario(scenario);
 
         // Bound by the composition root right after the host is created.
         internal CavalierClassService CavalierClass { get; set; }
