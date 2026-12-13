@@ -28,11 +28,13 @@ the traced click, the repair, cases, validation and the owner check with one fre
   - the 0.2.21 DLL and two reader mutants fail it.
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` fails 17/1 (inventory expects 6 sites,
   finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
-- **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing packaged, installed,
-  merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
+- **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing installed, merged, released
+  or version-bumped (a diagnostic package is built; see below). Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
   REQUIRED (all corrected); round 5 on `39296608`: VERDICT ACCEPT. Owner review of PR #93 (Pro): P2 stick takeover and P3
   reader coverage, corrected in `d1afebe6` (Fast 7/0, contracts 18/0); Codex rounds 6 to 8 on it CHANGES REQUIRED (capture lifecycle, retention), corrected
-  in `11c5f1d5`, `70ae2373` and `fb5db34f` (Fast 7/0 on `fb5db34f`, DLL `99b88ac7...`); **Codex round 9: VERDICT ACCEPT**.
+  in `11c5f1d5`, `70ae2373` and `fb5db34f` (Fast 7/0 on `fb5db34f`, DLL `99b88ac7...`); **Codex round 9: VERDICT ACCEPT**. Candidate on `67263423`
+  `TIER CANDIDATE PASS=11 FAIL=0`; diagnostic package `artifacts/KingmakerMountedCombat-0.2.21-mudleaf-approach-diagnostic.zip`
+  (`3d1a1162...`, DLL `99b88ac7...`), not installed; the owner check follows the handoff.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 

@@ -330,6 +330,23 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
 - **Round 9** on `b651cefd`: **VERDICT: ACCEPT**, no blocking defect (lab `codex-r09/`). This closes the owner review's
   correction. In-game verification remains.
 
+## Candidate and diagnostic package (final head)
+
+- `67263423` (code identical to `fb5db34f`; records only after it): `-Tier Candidate -AssemblyTarget Kingmaker -Focused
+  Test-SkillCheckApproachContracts.ps1, Test-Sprint3ApproachReaders.ps1, Test-ContinuousDriveContracts.ps1,
+  Test-MmrAttackOrdersFocused.ps1` gave `TIER CANDIDATE PASS=11 FAIL=0` in 13.11 min (`candidate-67263423.log`,
+  `b5e0928d...`). It adds Test-Harness, the paired activation and runtime manifest contracts, and the Kingmaker assembly
+  contracts to the Fast selection. Run in a window with no Kingmaker process, by agreement with the Flight lab.
+- Package: `scripts/Package.ps1 -ArtifactQualifier mudleaf-approach` under Windows PowerShell 5.1. It ran on a clean
+  worktree, on the local alias branch `codex/mounted-combat-mudleaf-native` at `67263423`, in 1.19 min
+  (`package-67263423.log`, `2e94ca7e...`).
+  - ZIP `artifacts/KingmakerMountedCombat-0.2.21-mudleaf-approach-diagnostic.zip`
+    `3d1a11625c125e10b4c7fc7dfadd3ddbd2108fd1bd4531f587de3fc15d05d75e`.
+  - DLL `99b88ac7460e3a69334e406d6783b8e68915e2ca47fb660ac55cf80dcbedfb02`, the bytes both gates built. MVID
+    `7447b3d4-7f58-4c78-a6bd-6c3e5f674f44`.
+  - Validator 12/0. Python's namelist is exactly the two members (`Info.json`, the DLL). The version stays 0.2.21.
+  - Not installed and not run in the game.
+
 ## Not verified
 
 - No native run. The pair's approach to a bush 2 m radius (the delegated radius is 1.5 m after the saddle margin) has not
