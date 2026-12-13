@@ -166,6 +166,13 @@ if ([string]$result.status -ceq 'PASS' -and [string]$result.gameResultSha256 -cn
 
 if ($schemaVersion -eq 1) {
     if ($result.saveProtectionPassed -ne $true) { throw 'Runtime result does not prove no-save protection.' }
+    # A Cavalier publication PASS keeps its game evidence: the preserved runtime-game-result.json must match the recorded digest.
+    if ([string]$request.scenario -ceq 'cavalier-private-publication' -and [string]$result.status -ceq 'PASS') {
+        $publicationGameResult = Join-Path ([IO.Path]::GetFullPath([string]$request.evidenceRoot)) 'runtime-game-result.json'
+        if (-not (Test-Path -LiteralPath $publicationGameResult -PathType Leaf) -or (Get-KmcSha256 $publicationGameResult) -cne [string]$result.gameResultSha256) {
+            throw 'Cavalier publication PASS lacks its preserved game result matching gameResultSha256.'
+        }
+    }
     Write-Host 'TOTAL PASS=11 FAIL=0'
     return
 }

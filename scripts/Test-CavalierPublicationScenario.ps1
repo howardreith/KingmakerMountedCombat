@@ -54,6 +54,31 @@ try {
     $requestReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Test-RuntimeRequest.ps1'))
     Check ([regex]::Matches($requestReader, 'cavalier-private-publication').Count -eq 1 -and @(Get-KmcSaveBackedRuntimeScenarios | Where-Object { $_ -clike 'cavalier*' }).Count -eq 0) 'the Cavalier scenario appears only in the schema-v1 rule: no save-backed allowlist names it'
 
+    # The final result reader: a publication PASS needs its preserved game result, matching the recorded digest.
+    $evidenceTestRoot = Assert-KmcChildPath (Join-Path $evidenceParent ('cavalier-test-' + [Guid]::NewGuid().ToString('N'))) $evidenceParent 'Cavalier publication evidence test root'
+    [void][IO.Directory]::CreateDirectory($evidenceTestRoot)
+    try {
+        $finalRequest = New-Request 'cavalier-private-publication'; $finalRequest.evidenceRoot = $evidenceTestRoot
+        if (Test-Path -LiteralPath $requestPath) { Remove-Item -LiteralPath $requestPath -Force }
+        Write-KmcJsonAtomic $requestPath $finalRequest
+        $preserved = Join-Path $evidenceTestRoot 'runtime-game-result.json'
+        [IO.File]::WriteAllText($preserved, '{"preserved":true}')
+        $finalResultPath = Join-Path $testRoot 'runtime-result.json'
+        function Test-FinalResult([string]$Digest) {
+            if (Test-Path -LiteralPath $finalResultPath) { Remove-Item -LiteralPath $finalResultPath -Force }
+            Write-KmcJsonAtomic $finalResultPath ([ordered]@{ schemaVersion = 1; runId = 'cavalier-test'; scenario = 'cavalier-private-publication'; status = 'PASS'
+                branch = $finalRequest.branch; commit = $finalRequest.commit; productVersion = $productVersion; dllSha256 = $finalRequest.dllSha256; dllMvid = $finalRequest.dllMvid
+                transactionToken = $finalRequest.transactionToken; startedAtUtc = '2026-12-13T00:00:00Z'; completedAtUtc = '2026-12-13T00:00:01Z'; modsRestored = $true
+                saveProtectionPassed = $true; gameResultSha256 = $Digest; errors = @() })
+            & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath
+        }
+        Check (-not (Refused { Test-FinalResult (Get-KmcSha256 $preserved) })) 'final reader accepts a publication PASS whose preserved game result matches its digest'
+        Check (Refused { Test-FinalResult ('e' * 64) }) 'final reader refuses a publication PASS whose preserved game result does not match its digest'
+        Remove-Item -LiteralPath $preserved -Force
+        Check (Refused { Test-FinalResult ('e' * 64) }) 'final reader refuses a publication PASS whose game result is missing'
+    }
+    finally { if ([IO.Directory]::Exists($evidenceTestRoot)) { [IO.Directory]::Delete($evidenceTestRoot, $true) } }
+
     # Game results: the smoke's exact fields plus the Cavalier observation.
     $started = [DateTimeOffset]::UtcNow.AddSeconds(-2)
     function New-GameResult([string]$Scenario) {
@@ -210,11 +235,13 @@ try {
     Check ($liveOpen -gt 0 -and $liveOpen -lt $launcher.IndexOf('Invoke-KmcFinalizeF1GameStart -RepoRoot') -and $liveClose -gt $launcher.IndexOf("finally{`r`n    # The Cavalier publication authorization ends with the launch phase") -and
         $liveClose -lt $launcher.IndexOf('try{& $removeOwnCavalierAuthorization}catch{Write-Warning')) 'launcher holds the live file from just before the game starts and closes it first thing in settlement'
     Check ($launcher.Contains("try{& `$removeOwnCavalierAuthorization}catch{Write-Warning ('Cavalier publication authorization removal deferred until the game exits: '") -and
-        $launcher.Contains("if(`$processExited){try{& `$removeOwnCavalierAuthorization `$true}catch{`$errors.Add(")) 'the first, expected authorization removal failure is a warning; only a failure after the game exits is an error'
+        $launcher.Contains("if(`$processExited-and`$cavalierAuthorizationIssued){try{& `$removeOwnCavalierAuthorization `$true}catch{`$errors.Add(")) 'the first, expected authorization removal failure is a warning; only a failure after the game exits is an error'
     Check ($hostText -match 'return Kingmaker\.Game\.Instance == null \? "Unavailable" : Kingmaker\.Game\.Instance\.CurrentMode\.ToString\(\);') 'an early result before the game singleton exists reports the game mode Unavailable'
     Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\) && CavalierDialogShown\(\)\)\s*\{\s*var dialogText = "[^"]*dialog[^"]*";\s*if \(!cavalierFailures\.Contains\(dialogText\)\) cavalierFailures\.Add\(dialogText\);\s*FinishCavalierPublication\(CavalierClass\);\s*return;\s*\}\s*if \(IsLoadingProcessActive\(\)\)') 'past the deadline, a dialog is recorded as a failure and reported before the loading wait'
-    Check ($launcher.Contains('if($processExited){try{& $removeOwnCavalierAuthorization $true}') -and $launcher.IndexOf('try{& $removeOwnCavalierAuthorization}catch{Write-Warning') -gt 0 -and
-        $launcher.IndexOf('try{& $removeOwnCavalierAuthorization}catch{Write-Warning') -lt $launcher.IndexOf('if($processExited){try{& $removeOwnCavalierAuthorization $true}') -and
+    Check ($launcher.Contains('if($processExited-and$cavalierAuthorizationIssued){try{& $removeOwnCavalierAuthorization $true}') -and $launcher.Contains('if($cavalierAuthorizationIssued){try{& $removeOwnCavalierAuthorization}catch{Write-Warning') -and
+        $launcher.IndexOf('try{& $removeOwnCavalierAuthorization}catch{Write-Warning') -lt $launcher.IndexOf('if($processExited-and$cavalierAuthorizationIssued){try{& $removeOwnCavalierAuthorization $true}') -and
+        $launcher.Contains("Move-Item -LiteralPath `$cavalierAuthorizationPath -Destination (`$cavalierAuthorizationPath+'.preserved-'+`$actualRunId) -Force") -and
+        $launcher.Contains('if($cavalierLiveCreated){try{Remove-Item -LiteralPath $cavalierLivePath -Force -ErrorAction Stop}catch{}}') -and
         $launcher.Contains("catch{if(`$Final){throw ('Cavalier publication authorization ownership could not be verified; the file was preserved: '")) 'settlement removes its own authorization first and again once the game has exited; an unverifiable file then is preserved and reported'
     Check ($launcher.IndexOf("catch{`r`n    # A stop revokes the Cavalier publication's launch phase before any failure I/O.`r`n    if(`$null-ne`$cavalierLiveStream){try{`$cavalierLiveStream.Dispose()}") -gt 0 -and
         $launcher.IndexOf("if(`$null-ne`$cavalierLiveStream){try{`$cavalierLiveStream.Dispose()}catch{};`$cavalierLiveStream=`$null}`r`n    `$errors.Add(`$_.Exception.Message)`r`n    Write-KmcJsonAtomic (Join-Path `$evidenceRoot 'launcher-failure.json')") -gt 0) 'the launcher revokes the launch phase on entry to its failure handler, before any failure I/O'

@@ -423,6 +423,8 @@ $runtimeEvidence=Join-Path $labRoot 'runtime-evidence'
 $cavalierAuthorizationPath=Join-Path (Join-Path $labRoot 'runtime-state') 'cavalier-publication-authorization.json'
 $cavalierLivePath=Join-Path (Join-Path $labRoot 'runtime-state') 'cavalier-publication-live.lock'
 $cavalierLiveStream=$null
+$cavalierAuthorizationIssued=$false
+$cavalierLiveCreated=$false
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
 # asked, so a refused shape is never recorded as a native attempt of the sprint batch.
 # The no-save schema-v1 scenarios: the mod-load smoke and the Cavalier's lab-only private publication (main menu only).
@@ -1253,10 +1255,13 @@ try{
     # The Cavalier's lab-only publication is authorized only while this launcher runs this transaction: the run's id, token,
     # this launcher's process id and start time, written just before the game starts and deleted as soon as settlement begins.
     if([string]$Scenario -ceq 'cavalier-private-publication'){
-        if(Test-Path -LiteralPath $cavalierAuthorizationPath){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
+        # A file left by an earlier run is moved aside (its bytes preserved), never deleted unverified.
+        if(Test-Path -LiteralPath $cavalierAuthorizationPath){Move-Item -LiteralPath $cavalierAuthorizationPath -Destination ($cavalierAuthorizationPath+'.preserved-'+$actualRunId) -Force}
         Write-KmcJsonAtomic $cavalierAuthorizationPath ([ordered]@{schemaVersion=1;runId=$actualRunId;token=[string]$lock.Token;launcherProcessId=$PID;launcherStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')})
         # The launch phase itself: held open with write access until settlement begins (closing a handle cannot fail).
+        $cavalierAuthorizationIssued=$true
         $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
+        $cavalierLiveCreated=$true
     }
     Invoke-KmcFinalizeF1GameStart -RepoRoot $repoRoot -Admission $workflowAdmission -StartGame {
         [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru)
@@ -1642,9 +1647,10 @@ finally{
         }
     }
     # The launch phase ends first: closing the held live file is the revocation the game's write guard reads.
-    if($null-ne$cavalierLiveStream){try{$cavalierLiveStream.Dispose()}catch{};$cavalierLiveStream=$null;try{Remove-Item -LiteralPath $cavalierLivePath -Force -ErrorAction Stop}catch{}}
+    if($null-ne$cavalierLiveStream){try{$cavalierLiveStream.Dispose()}catch{};$cavalierLiveStream=$null}
+    if($cavalierLiveCreated){try{Remove-Item -LiteralPath $cavalierLivePath -Force -ErrorAction Stop}catch{}}
     # The game may still hold the authorization open here (expected): retried after the game exits, an error only then.
-    try{& $removeOwnCavalierAuthorization}catch{Write-Warning ('Cavalier publication authorization removal deferred until the game exits: '+$_.Exception.Message)}
+    if($cavalierAuthorizationIssued){try{& $removeOwnCavalierAuthorization}catch{Write-Warning ('Cavalier publication authorization removal deferred until the game exits: '+$_.Exception.Message)}}
     # Settlement/restoration: the entry's clock is suspended here, because restoration is never
     # skipped or shortened for a budget and is never charged to one. The entry stays pending:
     # it completes only after the final evidence readers below decide the actual verdict.
@@ -1673,7 +1679,7 @@ finally{
         }catch{$processExited=$false;$errors.Add('Stable post-exit verification failed: '+$_.Exception.Message)}
     }
     # Once the game has exited, the launcher's own authorization is removed again if the game held it open before.
-    if($processExited){try{& $removeOwnCavalierAuthorization $true}catch{$errors.Add('Cavalier publication authorization removal failed after exit: '+$_.Exception.Message)}}
+    if($processExited-and$cavalierAuthorizationIssued){try{& $removeOwnCavalierAuthorization $true}catch{$errors.Add('Cavalier publication authorization removal failed after exit: '+$_.Exception.Message)}}
     if($null-ne$combinedStatePath-and(Test-Path -LiteralPath $combinedStatePath)-and$processExited){
         try{
             $restoration=Restore-KmcRuntimeTransactions -Lock $lock -CombinedStatePath $combinedStatePath -StateRoot $runtimeState -BackupRoot $runtimeBackups -StagingRoot $runtimeStaging
