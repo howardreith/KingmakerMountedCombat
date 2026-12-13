@@ -85,14 +85,14 @@ function Get-KmcLabRoot { return $script:root }
 function Assert-KmcRuntimeLockOwner($Lock) { if ($null -eq $Lock -or $Lock.RunId -cne 'cavalier-profile' -or $Lock.Token -cne ('c' * 64)) { throw 'Test lock differs.' }; return $Lock }
 function Assert-KmcNoGameProcesses {}
 function Get-KmcPersistencePlayerPrefs { return $script:prefs }
-function New-Sandbox([string]$Name) {
+function New-Sandbox([string]$Name, [string]$ParamsText = '<Params><ModParams Id="KingmakerMountedCombat" Enabled="true" /></Params>') {
     $base = Join-Path $script:root $Name
     $profile = Join-Path $base 'profile'; $save = Join-Path $profile 'Saved Games'
     $game = Join-Path $base 'game'; $params = Join-Path $game 'Kingmaker_Data/Managed/UnityModManager/Params.xml'
     $backup = Join-Path $base 'backups'
     foreach ($directory in @($save, (Split-Path $params), $backup)) { [void][IO.Directory]::CreateDirectory($directory) }
     [IO.File]::WriteAllText((Join-Path $profile 'settings.json'), '{"volume":1}')
-    [IO.File]::WriteAllText($params, '<Params><ModParams Id="KingmakerMountedCombat" Enabled="true" /></Params>')
+    [IO.File]::WriteAllText($params, $ParamsText)
     $intake = Join-Path $script:root 'environment-intake.json'
     if (Test-Path -LiteralPath $intake) { Remove-Item -LiteralPath $intake -Force }
     Write-KmcJsonAtomic $intake ([ordered]@{ requestedLayout = [ordered]@{ kingmakerSaveRoot = $save; kingmakerInstallDir = $game } })
@@ -140,6 +140,36 @@ try {
     } catch { $refusedPrefs = $true; $prefsMessage = $_.Exception.Message }
     $script:prefs = '[]'
     Check ($refusedPrefs -and $prefsMessage -like '*refusing a stale overwrite*') 'PlayerPrefs that changed after the restoration review are refused as stale before any write'
+
+    # UMM's ordinary startup may advance LastUpdateCheck (the recovery patch for cavalier-publication-07eb49ba-live-1). Synthetic
+    # Params.xml in UMM's shape; the observed values are the failed run's exact stamps. An admitted change is restored to the original
+    # bytes; a refused one leaves the current bytes alone.
+    function New-UmmParams([string]$Stamp, [switch]$SkipIntro, [string]$CheckUpdates = '1', [switch]$DuplicateStamp) {
+        $mods = '    <Mod Id="KingmakerMountedCombat" Enabled="true"><Hotkey><keyCode>None</keyCode><modifiers>0</modifiers></Hotkey></Mod>'
+        if ($SkipIntro) { $mods += "`r`n" + '    <Mod Id="SkipIntro" Enabled="true"><Hotkey><keyCode>None</keyCode><modifiers>0</modifiers></Hotkey></Mod>' }
+        $stampXml = '  <LastUpdateCheck>' + $Stamp + '</LastUpdateCheck>'
+        if ($DuplicateStamp) { $stampXml += "`r`n" + $stampXml }
+        return '<?xml version="1.0" encoding="utf-8"?>' + "`r`n" + '<Param xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' + "`r`n" +
+            '  <CheckUpdates>' + $CheckUpdates + '</CheckUpdates>' + "`r`n" + $stampXml + "`r`n" + '  <ModParams>' + "`r`n" + $mods + "`r`n" + '  </ModParams>' + "`r`n" + '</Param>'
+    }
+    $observedBefore = '2026-12-09T12:29:11.275822-05:00'; $observedAfter = '2026-12-13T14:52:43.5569735-05:00'
+    function Test-UmmDelta([string]$Name, [string]$Before, [string]$After, [bool]$Admitted) {
+        $box = New-Sandbox ('umm-' + $Name) $Before
+        [IO.File]::WriteAllText($box.params, $After)
+        $originalBytes = [IO.File]::ReadAllBytes((Join-Path $box.backup 'profile-cavalier-profile/Params.xml'))
+        $currentBytes = [IO.File]::ReadAllBytes($box.params)
+        $message = ''; try { Invoke-Restore $box } catch { $message = $_.Exception.Message }
+        $now = [IO.File]::ReadAllBytes($box.params)
+        if ($Admitted) { return ($message -ceq '' -and [Convert]::ToBase64String($now) -ceq [Convert]::ToBase64String($originalBytes)) }
+        return ($message -ne '' -and [Convert]::ToBase64String($now) -ceq [Convert]::ToBase64String($currentBytes))
+    }
+    Check (Test-UmmDelta 'observed' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro) $true) 'the observed forward LastUpdateCheck with SkipIntro already installed is admitted and the original bytes are restored'
+    Check (Test-UmmDelta 'append' (New-UmmParams $observedBefore) (New-UmmParams $observedAfter -SkipIntro) $true) 'a forward LastUpdateCheck plus the legitimate SkipIntro append is admitted and the original bytes are restored'
+    Check (Test-UmmDelta 'unchanged' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedBefore -SkipIntro) $true) 'unchanged parameters pass and stay byte-identical'
+    Check (Test-UmmDelta 'backwards' (New-UmmParams $observedAfter -SkipIntro) (New-UmmParams $observedBefore -SkipIntro) $false) 'a LastUpdateCheck moved backwards is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'malformed' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams 'not-a-time' -SkipIntro) $false) 'a malformed changed LastUpdateCheck is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'duplicate' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro -DuplicateStamp) $false) 'a duplicated changed LastUpdateCheck is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'unrelated' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro -CheckUpdates '0') $false) 'an unrelated edit alongside a forward LastUpdateCheck is refused and the current bytes are left alone'
 
     # A late exit defers profile restoration to Recover-KmcPersistenceProfile -AfterTransactionRecovery, which needs
     # Assert-KmcCompletedTransactionRecovery to admit the completed transaction. The no-save Cavalier run has no save receipt.
