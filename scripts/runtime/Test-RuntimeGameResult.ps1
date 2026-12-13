@@ -163,7 +163,8 @@ if ($schemaVersion -eq 1) {
         'managedControlFactCount','duplicateControlFactCount','managedHotbarSlotCount',
         'overlayObjectPresent','controlServiceSerializationSuspended')
     # The Cavalier's lab-only private publication scenario adds its own observation (the smoke's fields stay exact).
-    if ([string]$request.scenario -ceq 'cavalier-private-publication') { $v1Fields += @('cavalierPublication') }
+    # (A bootstrap failure, written before the composition root exists, has no such observation.)
+    if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -214,9 +215,16 @@ if ($schemaVersion -eq 1) {
     if ($cavalierScenario) {
         # The publication of the exact Cavalier class (its stable identity), the exact list while published, the withdrawal and
         # the exact restoration, as observed in-process. Lists are compared element by element.
-        $cp = $game.cavalierPublication
-        if ($null -eq $cp) { throw 'Cavalier publication evidence is missing.' }
-        function Get-CavalierList($Name) { if ($null -eq $cp.PSObject.Properties[$Name]) { return $null }; return ,@($cp.$Name | ForEach-Object { [string]$_ }) }
+        $cp = if ($null -ne $game.PSObject.Properties['cavalierPublication']) { $game.cavalierPublication } else { $null }
+        if ($null -eq $cp -and [string]$game.status -ceq 'PASS') { throw 'Cavalier publication evidence is missing.' }
+        if ($null -eq $cp) { $cp = [pscustomobject]@{ status = 'FAIL'; errors = @($game.errors) } }
+        # Every list element is a lowercase 32-digit class id (a null list or element is not an observation).
+        function Get-CavalierList($Name) {
+            if ($null -eq $cp.PSObject.Properties[$Name] -or $null -eq $cp.$Name) { return $null }
+            $items = @($cp.$Name)
+            foreach ($item in $items) { if ($null -eq $item -or $item -isnot [string] -or [string]$item -cnotmatch '^[0-9a-f]{32}$') { return $null } }
+            return ,@($items | ForEach-Object { [string]$_ })
+        }
         function Test-SameList($Left, $Right) {
             if ($null -eq $Left -or $null -eq $Right -or @($Left).Count -ne @($Right).Count) { return $false }
             for ($index = 0; $index -lt @($Left).Count; $index++) { if ([string]@($Left)[$index] -cne [string]@($Right)[$index]) { return $false } }

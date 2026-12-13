@@ -671,7 +671,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (IsCavalierPublicationScenario(request.Scenario))
                     {
                         // A held publication is withdrawn and its restoration verified before the failure completes.
-                        cavalierFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
+                        var deadlineText = "Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.";
+                        if (!cavalierFailures.Contains(deadlineText)) cavalierFailures.Add(deadlineText);
                         FinishCavalierPublication(CavalierClass);
                         return;
                     }
@@ -2358,7 +2359,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (IsCavalierPublicationScenario(request.Scenario))
             {
                 WithdrawCavalierPublicationOnAbort(exception);
-                if (completed) return;
+                // A withdrawal retry pending on later updates: nothing is committed yet.
+                if (completed || !cavalierFinished) return;
             }
             try
             {

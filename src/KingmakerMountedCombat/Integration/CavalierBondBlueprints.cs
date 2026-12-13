@@ -457,6 +457,9 @@ namespace KingmakerMountedCombat.Integration
         internal static bool PetEarns(UnitDescriptor pet, BlueprintFeature feature)
         {
             if (pet?.Progression?.Features == null || ReferenceEquals(feature, null)) return false;
+            // A fact the pet holds (a selected feat, a level feature) that adds the feature.
+            foreach (var fact in pet.Progression.Features.RawFacts)
+                if (!ReferenceEquals(fact.Blueprint, feature) && Grants(fact.Blueprint as BlueprintUnitFact, feature, 0)) return true;
             foreach (var fact in pet.Progression.Features.RawFacts)
             {
                 if (!(fact.Blueprint is BlueprintProgression progression) || progression.LevelEntries == null) continue;
@@ -476,8 +479,9 @@ namespace KingmakerMountedCombat.Integration
                 .Any(add => add.Facts != null && add.Facts.Any(item => Grants(item, feature, depth + 1)));
         }
 
-        // The bond's write: claimed before it (so a write that throws after adding the fact stays the bond's), and released if
-        // the write throws before adding anything (so a copy another effect supplies later is never taken for the bond's).
+        // The bond's write: claimed before it (so a write that throws after adding the fact stays the bond's), and released (the
+        // claim cleared: a claim is only ever on a fact the bond added) if the write throws before adding anything, so a copy
+        // another effect supplies later is never taken for the bond's.
         internal static void ClaimedAdd(FeatureCollection features, BlueprintFeature feature, Action claim, Action release)
         {
             claim();
@@ -584,8 +588,7 @@ namespace KingmakerMountedCombat.Integration
             }
             // Claimed before the write (and saved with the fact), so a write that throws after adding the fact is still the
             // bond's, whether the next apply or a withdrawal comes first; released if it throws before adding it.
-            var previous = addedTo;
-            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = previous);
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = null);
             return true;
         }
 

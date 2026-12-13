@@ -97,8 +97,13 @@ try {
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose published list lacks the Cavalier"
         $g = New-GameResult $scenario; $g.cavalierPublication.classListAfter = $g.cavalierPublication.classListPublished
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that was not restored exactly"
-        $g = New-GameResult $scenario; $g.cavalierPublication.classListBefore = @($g.cavalierPublication.classListBefore + $g.cavalierPublication.classGuid)
-        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that published an already listed class"
+        $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $cpg.classListBefore = @($cpg.classListBefore + $cpg.classGuid)
+        $cpg.classListPublished = @($cpg.classListBefore + $cpg.classGuid); $cpg.classListAfter = $cpg.classListBefore
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose class was already listed before publication (lists otherwise consistent)"
+        $g = New-GameResult $scenario; $g.cavalierPublication.classListBefore = $null; $g.cavalierPublication.classListAfter = $null; $g.cavalierPublication.classListPublished = @($null, 'a6e90935699aeabbd4a3f3b15fe9f5f0')
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with null class lists"
+        $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Bootstrap failure: InvalidOperationException'); $g.Remove('cavalierPublication')
+        Check (-not (Refused { Test-GameResult $scenario $g })) "game-result reader records a $scenario bootstrap FAIL that has no publication observation"
         $g = New-GameResult $scenario; $g.cavalierPublication.assertionPassCount = 4
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with fewer than five assertions"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Cavalier publication FAIL'); $g.cavalierPublication.status = 'FAIL'; $g.cavalierPublication.errors = @('the list was not restored'); $g.cavalierPublication.assertionFailCount = 1
@@ -133,11 +138,11 @@ try {
     $hostText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.cs'))
     $scenarioText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.CavalierPublication.cs'))
     Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
-    Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*//[^\n]*\n\s*cavalierFailures\.Add\([^;]*deadline[^;]*;\s*FinishCavalierPublication\(CavalierClass\);') 'host withdraws and verifies before completing a deadline failure'
+    Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*//[^\n]*\n\s*var deadlineText = [^;]*deadline[^;]*;\s*if \(!cavalierFailures\.Contains\(deadlineText\)\) cavalierFailures\.Add\(deadlineText\);\s*FinishCavalierPublication\(CavalierClass\);') 'host withdraws and verifies before completing a deadline failure'
     Check ($hostText.IndexOf('UpdateSaveBackedScenario();') -lt $hostText.IndexOf('UpdateCavalierPublication();') -and $hostText.IndexOf('UpdateCavalierPublication();') -lt $hostText.IndexOf('smokeObservation = ObserveModLoadSmoke();')) 'host dispatches the Cavalier scenario in the schema-v1 branch, after the save-backed return and before the smoke'
     Check ($scenarioText -match 'if \(service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and $scenarioText -match 'CurrentlyLoadedArea != null' -and
         $scenarioText.IndexOf('cavalierFinished = true;') -gt $scenarioText.IndexOf('cavalierWithdrawTries++;')) 'scenario retries a failed withdrawal before it completes, and fails if an area loads'
-    Check ($scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot))') -gt 0 -and $scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
+    Check ($scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -gt 0 -and $scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
     Check ($hostText -match 'private void TryCompleteFailure\(Exception exception\)\s*\{\s*//[^\n]*\n\s*if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*WithdrawCavalierPublicationOnAbort\(exception\);') 'every failure path withdraws the publication before the failure is committed'
 }
 finally {

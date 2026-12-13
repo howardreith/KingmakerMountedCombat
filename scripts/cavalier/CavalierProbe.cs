@@ -1060,6 +1060,7 @@ public static class CavalierChassisProbe
         ProgressionLedger(a, byName, bondProgression, horse, keep, policy, progressionPolicy);
         BondLifecycle(a, bond, pawBond, horse, dog);
         CallOfTheWildThroughService();
+        GuardedTransactionCheck();
         Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
@@ -1393,6 +1394,23 @@ public static class CavalierChassisProbe
             Check(beforeInsert != null && released && seam.Removes == 0 && Holds(l, fb2) == 1,
                 "C01B-3 ownership: a write that throws before adding anything releases the claim; an independent copy supplied later survives the withdrawal");
 
+            // 20. Round 18: a benefit the pet earns through a feat it selected (a held fact whose AddFacts adds it) survives withdrawal.
+            l = NewLife(a.Human); BlueprintFeature ff2 = New<BlueprintFeature>("EarnedViaSelectedFeat"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cf2 = Benefit(cav, ff2); Feature factF2 = Grant(l.Owner, bond, cf2); Call(cf2, "OnFactActivate");
+            BlueprintFeature feat = New<BlueprintFeature>("PetSelectedFeat"); AddFacts featAdds = New<AddFacts>("$PetFeatAddFacts"); featAdds.Facts = new BlueprintUnitFact[] { ff2 };
+            feat.ComponentsArray = new BlueprintComponent[] { featAdds }; l.PetD.Progression.Features.RawFacts.Add(PetFact(feat));
+            Withdraw(l.Owner, factF2);
+            Check(seam.Removes == 0 && Holds(l, ff2) == 1, "C01B-3 ownership: a benefit the pet earns through a feat it selected (AddFacts on a held fact) survives the bond's withdrawal");
+
+            // 21. Round 18: a stale claim (the bond's earlier copy removed elsewhere) is cleared when the re-grant throws before adding,
+            // so an independent copy supplied later survives the withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fs2 = New<BlueprintFeature>("StaleClaim"); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+            GameLogicComponent cs2 = Benefit(cav, fs2); Feature factS2 = Grant(l.Owner, bond, cs2); Call(cs2, "OnFactActivate");
+            l.PetD.Progression.Features.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, fs2));
+            seam.ThrowBefore = true; Exception regrant = Call(cs2, "OnTurnOn"); bool cleared = cav.GetField("addedTo", F).GetValue(cs2) == null;
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(fs2)); Withdraw(l.Owner, factS2);
+            Check(regrant != null && cleared && seam.Removes == 0 && Holds(l, fs2) == 1, "C01B-3 ownership: a stale claim is cleared when the re-grant throws before adding; an independent copy supplied later survives the withdrawal");
+
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
             l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
@@ -1566,6 +1584,42 @@ public static class CavalierChassisProbe
         bool caughtChoice = rankOf(c1p5) != 6;
         bondChoice.ComponentsArray = original;
         Check(caughtProgression && caughtChoice && rankOf("CC") == 2 && rankOf(c1p5) == 6, "C01B-1 ledger: a deliberately duplicated rank (in the bond progression, or on the bond choice) changes the result, so the ledger would catch it");
+    }
+
+    // ---- Follow-up review (round 18): the lab-only publication's live-transaction check on real files in a temporary lab. The
+    // lock is held exclusively as the launcher holds it; the run state is written as the launcher writes it.
+    static void GuardedTransactionCheck()
+    {
+        MethodInfo live = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("GuardedTransactionLive", F);
+        string lab = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-cavalier-lock-" + Guid.NewGuid().ToString("N"));
+        string evidence = System.IO.Path.Combine(System.IO.Path.Combine(lab, "runtime-evidence"), "run-a");
+        string state = System.IO.Path.Combine(lab, "runtime-state"), runs = System.IO.Path.Combine(state, "run-transactions");
+        string token = new string('a', 64), otherToken = new string('b', 64);
+        Func<string, string, bool> check = (run, tok) => (bool)live.Invoke(null, new object[] { evidence, run, tok });
+        Action<string, string, string, string> writeState = (run, tok, mode, phase) => System.IO.File.WriteAllText(System.IO.Path.Combine(runs, run + ".json"),
+            "{\"schemaVersion\":1,\"runId\":\"" + run + "\",\"token\":\"" + tok + "\",\"mode\":\"" + mode + "\",\"phase\":\"" + phase + "\"}");
+        try
+        {
+            System.IO.Directory.CreateDirectory(evidence); System.IO.Directory.CreateDirectory(runs);
+            writeState("run-a", token, "no-save-v1", "prepared");
+            bool noLock = !check("run-a", token);
+            string lockPath = System.IO.Path.Combine(state, "active-transaction.lock");
+            System.IO.File.WriteAllText(lockPath, "{}");
+            bool unheld = !check("run-a", token);
+            bool held, wrongToken, wrongRun, restored, saveBacked;
+            using (new System.IO.FileStream(lockPath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
+            {
+                held = check("run-a", token);
+                wrongToken = !check("run-a", otherToken);
+                writeState("run-b", otherToken, "no-save-v1", "prepared"); wrongRun = !check("run-b", token);
+                writeState("run-a", token, "no-save-v1", "restored"); restored = !check("run-a", token);
+                writeState("run-a", token, "save-backed-v3-suite", "prepared"); saveBacked = !check("run-a", token);
+                writeState("run-a", token, "no-save-v1", "prepared");
+            }
+            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked,
+                "lab-only publication: the live-transaction check holds only for an exclusively held lock and this run's own no-save state (its run id and token), not once restored, not for another run, token or a save-backed run");
+        }
+        finally { try { System.IO.Directory.Delete(lab, true); } catch { } }
     }
 
     static object Recorder(bool throwOnInfo = false)

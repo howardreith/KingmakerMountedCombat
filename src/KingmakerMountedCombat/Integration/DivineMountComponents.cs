@@ -132,8 +132,7 @@ namespace KingmakerMountedCombat.Integration
             // Claimed before the write (saved with the fact), and released if the write throws before adding it, as the Cavalier
             // bond does.
             ownershipRecorded = true;
-            var previous = addedTo;
-            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = previous);
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = null);
             return true;
         }
 

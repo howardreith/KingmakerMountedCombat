@@ -45,21 +45,34 @@ namespace KingmakerMountedCombat.Diagnostics
         private static string[] ClassIds(IEnumerable<BlueprintCharacterClass> classes) =>
             (classes ?? new BlueprintCharacterClass[0]).Select(item => item == null ? "<null>" : item.AssetGuid).ToArray();
 
-        // The launcher holds runtime-state/active-transaction.lock exclusively for the whole guarded transaction and deletes it
-        // at the end: the lock exists and cannot be opened only while a guarded run is live. Read only; nothing is created.
-        internal static bool GuardedTransactionLive(string evidenceRoot)
+        // This run's guarded transaction is live: the launcher holds runtime-state/active-transaction.lock exclusively (it exists
+        // and cannot be opened; a lock that vanishes meanwhile is not live), and the run's own transaction state
+        // (runtime-state/run-transactions/<runId>.json, which the launcher writes before launch and marks restored at the end)
+        // names this run id and this request's transaction token, in no-save mode, not yet restored. Read only.
+        internal static bool GuardedTransactionLive(string evidenceRoot, string runId, string transactionToken)
         {
             try
             {
+                if (string.IsNullOrEmpty(runId) || string.IsNullOrEmpty(transactionToken) || runId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
                 var runEvidence = Path.GetFullPath(evidenceRoot ?? "");
                 var evidenceParent = Path.GetDirectoryName(runEvidence.TrimEnd(Path.DirectorySeparatorChar));
                 if (evidenceParent == null || !string.Equals(Path.GetFileName(evidenceParent), "runtime-evidence", StringComparison.OrdinalIgnoreCase)) return false;
                 var lab = Path.GetDirectoryName(evidenceParent);
                 if (lab == null) return false;
-                var lockPath = Path.Combine(Path.Combine(lab, "runtime-state"), "active-transaction.lock");
+                var stateRoot = Path.Combine(lab, "runtime-state");
+                var lockPath = Path.Combine(stateRoot, "active-transaction.lock");
                 if (!File.Exists(lockPath)) return false;
                 try { using (File.Open(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { } return false; }
-                catch (IOException) { return true; }
+                catch (FileNotFoundException) { return false; }
+                catch (DirectoryNotFoundException) { return false; }
+                catch (IOException) { }
+                var statePath = Path.Combine(Path.Combine(stateRoot, "run-transactions"), runId + ".json");
+                if (!File.Exists(statePath)) return false;
+                var state = JObject.Parse(File.ReadAllText(statePath));
+                return string.Equals((string)state["runId"], runId, StringComparison.Ordinal) &&
+                    string.Equals((string)state["token"], transactionToken, StringComparison.Ordinal) &&
+                    string.Equals((string)state["mode"], "no-save-v1", StringComparison.Ordinal) &&
+                    !string.Equals((string)state["phase"], "restored", StringComparison.Ordinal);
             }
             catch (Exception) { return false; }
         }
@@ -85,7 +98,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     FinishCavalierPublication(service);
                     return;
                 }
-                if (!GuardedTransactionLive(request.EvidenceRoot))
+                if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))
                 {
                     cavalierFailures.Add("No live guarded runtime transaction holds the lab's transaction lock; the class is not published.");
                     FinishCavalierPublication(service);
@@ -132,43 +145,51 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             cavalierFinished = true;
-            if (service != null && cavalierBefore != null)
+            // From here a result is always committed (a reporting fault is recorded, never left to stop the completion).
+            var errors = new List<string>();
+            try
             {
-                var root = BlueprintRoot.Instance?.Progression;
-                cavalierEvidence["withdrawError"] = cavalierWithdrawError;
-                cavalierEvidence["withdrawAttempts"] = cavalierWithdrawTries;
-                var after = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
-                cavalierEvidence["classListAfter"] = new JArray(ClassIds(after));
-                CavalierAssert(!service.PrivatelyPublished, "the private publication is withdrawn: " + cavalierWithdrawError);
-                CavalierAssert(after.SequenceEqual(cavalierBefore), "after withdrawal the native class list is exactly the original (same elements, same order, no Cavalier)");
+                if (service != null && cavalierBefore != null)
+                {
+                    var root = BlueprintRoot.Instance?.Progression;
+                    cavalierEvidence["withdrawError"] = cavalierWithdrawError;
+                    cavalierEvidence["withdrawAttempts"] = cavalierWithdrawTries;
+                    var after = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
+                    cavalierEvidence["classListAfter"] = new JArray(ClassIds(after));
+                    CavalierAssert(!service.PrivatelyPublished, "the private publication is withdrawn: " + cavalierWithdrawError);
+                    CavalierAssert(after.SequenceEqual(cavalierBefore), "after withdrawal the native class list is exactly the original (same elements, same order, no Cavalier)");
+                }
             }
-            cavalierEvidence["assertionPassCount"] = cavalierPasses;
-            cavalierEvidence["assertionFailCount"] = cavalierFailures.Count;
-            cavalierEvidence["errors"] = new JArray(cavalierFailures.ToArray());
+            catch (Exception exception) { cavalierFailures.Add("Cavalier publication restoration check fault: " + exception.GetType().Name + ": " + exception.Message); }
+            try
+            {
+                // The ordinary smoke observation too: the scenario leaves no gameplay state behind.
+                smokeObservation = ObserveModLoadSmoke();
+                errors.AddRange(ModLoadSmokePolicy.Validate(smokeObservation));
+            }
+            catch (Exception exception) { cavalierFailures.Add("Cavalier publication smoke observation fault: " + exception.GetType().Name + ": " + exception.Message); }
             var status = cavalierFailures.Count == 0 && cavalierPasses > 0 ? "PASS" : "FAIL";
-            cavalierEvidence["status"] = status;
-            // The ordinary smoke observation too: the scenario leaves no gameplay state behind.
-            smokeObservation = ObserveModLoadSmoke();
-            var errors = ModLoadSmokePolicy.Validate(smokeObservation).Concat(cavalierFailures).ToList();
+            try
+            {
+                cavalierEvidence["assertionPassCount"] = cavalierPasses;
+                cavalierEvidence["assertionFailCount"] = cavalierFailures.Count;
+                cavalierEvidence["errors"] = new JArray(cavalierFailures.ToArray());
+                cavalierEvidence["status"] = status;
+            }
+            catch (Exception) { }
+            errors.AddRange(cavalierFailures);
             if (status != "PASS" && errors.Count == 0) errors.Add("The Cavalier publication scenario recorded no passing assertion.");
             Complete(errors.Count == 0 ? "PASS" : "FAIL", errors);
         }
 
-        // An abort (a fault outside the scenario) withdraws a held publication before the failure is committed.
+        // An abort (a fault outside the scenario) goes through the same finisher: one withdrawal attempt now, the rest on later
+        // updates (the host keeps updating until a result is committed), so a fault that clears on the next frame is retried.
         private void WithdrawCavalierPublicationOnAbort(Exception exception)
         {
             if (!IsCavalierPublicationScenario(request.Scenario) || cavalierFinished) return;
-            cavalierFailures.Add("Runtime automation aborted: " + exception.GetType().Name + ": " + exception.Message);
-            try
-            {
-                var service = CavalierClass;
-                for (var attempt = 0; service != null && service.PrivatelyPublished && attempt < CavalierWithdrawAttempts; attempt++)
-                {
-                    try { service.WithdrawPrivatePublication(out cavalierWithdrawError); } catch (Exception withdrawal) { cavalierWithdrawError = withdrawal.Message; }
-                }
-                cavalierWithdrawTries = CavalierWithdrawAttempts;
-                FinishCavalierPublication(service);
-            }
+            var text = "Runtime automation aborted: " + exception.GetType().Name + ": " + exception.Message;
+            if (!cavalierFailures.Contains(text)) cavalierFailures.Add(text);
+            try { FinishCavalierPublication(CavalierClass); }
             catch (Exception finishing) { logger.Exception("Cavalier publication abort withdrawal", finishing); }
         }
     }
