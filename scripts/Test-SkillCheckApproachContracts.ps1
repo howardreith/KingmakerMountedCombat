@@ -597,6 +597,7 @@ public static class KmcSkillCheckProbe
                 var stickEnd=Body(Method(relationshipType,"EndRiderOrdersForContinuousDrive"));
                 var bindDrive=Body(Method(relationshipType,"BindContinuousDrive"));
                 var observeDrive=Body(Method(relationshipType,"ObserveContinuousDriveRun")); var releaseDrive=Body(Method(relationshipType,"ReleaseContinuousDrive"));
+                var settleDrive=Body(Method(relationshipType,"SettleContinuousDrive")); var forgetDrive=Body(Method(relationshipType.GetNestedType("ContinuousDriveHost",BindingFlags.NonPublic|BindingFlags.Public),"Forget"));
                 var captureAfterInterrupts=Calls(stickEnd,"MountedCombatController","CaptureRiderOrdersForStick").Single()>Calls(stickEnd,"UnitCommands","InterruptMove").Single();
                 var stick=Body(Method(relationshipType.GetNestedType("ContinuousDriveHost",BindingFlags.NonPublic|BindingFlags.Public),"ReleaseRiderHold"));
                 var stickCall=Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders"); var stickQueueOnly=stickCall.Count==1 && stickCall[0]>0 && stick[stickCall[0]-1].Op==OpCodes.Ldc_I4_0;
@@ -614,6 +615,7 @@ public static class KmcSkillCheckProbe
                     Calls(bindDrive,"MountedCombatController","BindStickCapture").Count==1 && Calls(retireCapture,"MountedCombatController","RetireRiderOrders").Count==1 &&
                     Calls(captureBody,"MountedCarriedApproachPolicy","StickCapturesRiderOrder").Count==1 &&
                     Calls(observeDrive,"MountedCombatController","DiscardStickCaptureFor").Count==1 && Calls(releaseDrive,"MountedCombatController","DiscardStickCapture").Count==1 && captureAfterInterrupts &&
+                    Calls(settleDrive,"MountedCombatController","DiscardStickCaptureUnlessDriveHolds").Count==1 && Calls(forgetDrive,"MountedCombatController","DiscardStickCaptureUnlessDriveHolds").Count==1 &&
                     Calls(accept,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && stickQueueOnly && Calls(stickEnd,"MountedCombatController","DisplaceRiderObjectOrders").Count==0 &&
                     Calls(tick,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(tick,"MountedCarriedInteractionClassifier","Classify").Count==1;
             });

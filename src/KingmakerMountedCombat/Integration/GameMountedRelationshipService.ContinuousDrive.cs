@@ -100,7 +100,13 @@ namespace KingmakerMountedCombat.Integration
                 command.Type == UnitCommand.CommandType.Move || command.Type == UnitCommand.CommandType.Standard);
         }
 
-        private void SettleContinuousDrive() => continuousDrive.Settle(false);
+        private void SettleContinuousDrive()
+        {
+            continuousDrive.Settle(false);
+            // Codex round 7: a stick command the drive retired (an orphan whose Run never installed it, a replacement, an end) takes its
+            // capture with it.
+            CombatOwner?.DiscardStickCaptureUnlessDriveHolds(continuousDrive.Command as UnitCommand);
+        }
 
         // Dismount and disposal.
         internal void ReleaseContinuousDrive(string reason, bool explicitRecovery)
@@ -185,6 +191,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var unitCommand = command as UnitCommand;
                 if (unitCommand != null) continuousDriveCommands.Remove(unitCommand);
+                owner.CombatOwner?.DiscardStickCaptureUnlessDriveHolds(owner.continuousDrive.Command as UnitCommand);
             }
 
             public void ReleaseRiderHold()

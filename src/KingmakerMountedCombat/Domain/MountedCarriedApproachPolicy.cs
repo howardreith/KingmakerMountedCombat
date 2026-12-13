@@ -451,6 +451,15 @@ namespace KingmakerMountedCombat.Domain
             return true;
         }
 
+        // Codex round 7: the capture lives only while the pair's stick drive is still bound to its command. After the drive settled
+        // (retired as orphaned, replaced or ended) or forgot a command, a capture bound to anything else, or to nothing, is spent.
+        public bool DiscardUnlessBoundTo(object currentDriveCommand)
+        {
+            if (stickCommand == null || ReferenceEquals(stickCommand, currentDriveCommand)) return false;
+            Discard();
+            return true;
+        }
+
         public void Discard()
         {
             orders.Clear();

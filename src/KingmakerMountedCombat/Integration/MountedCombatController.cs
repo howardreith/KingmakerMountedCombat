@@ -4279,6 +4279,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal void DiscardStickCapture() => stickCapture.Discard();
 
+        // Codex round 7: after every settlement of the pair's stick drive, and when it forgets a command.
+        internal void DiscardStickCaptureUnlessDriveHolds(UnitCommand currentDriveCommand) => stickCapture.DiscardUnlessBoundTo(currentDriveCommand);
+
         // At the confirmed admission of the bound stick command (it owns the mount's Move slot): the captured orders this pair still
         // holds unstarted in the rider's slots end; nothing else is touched.
         internal void RetireStickCapture(UnitCommand admitted)

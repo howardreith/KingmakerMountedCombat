@@ -245,6 +245,15 @@ namespace KingmakerMountedCombat.Tests
             capture.Bind(stick);
             capture.Discard();
             TestRunner.True(!capture.IsBound && capture.Count == 0 && capture.TakeForAdmission(stick, 7).Count == 0, "Dismount discards a pending capture.");
+
+            // Codex round 7: Init bound the stick, native Run threw before installing it, and the next frame's settlement retired it as an
+            // orphan: the capture goes with it (the rider's slot and queued orders were never touched by the capture).
+            capture.Begin(7, new[] { plant });
+            TestRunner.True(!capture.DiscardUnlessBoundTo(null) && capture.Count == 1, "Between the takeover and Init's binding nothing is discarded.");
+            capture.Bind(stick);
+            TestRunner.True(!capture.DiscardUnlessBoundTo(stick) && capture.IsBound, "A capture whose command the drive still holds stays.");
+            TestRunner.True(capture.DiscardUnlessBoundTo(null) && !capture.IsBound && capture.Count == 0, "The orphaned command's capture is spent when the drive retires it.");
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0, "An orphaned command can never retire the plant later.");
         }
 
         private static void SkillCheckReplacesOwnTravel()
