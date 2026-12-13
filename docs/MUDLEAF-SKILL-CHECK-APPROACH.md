@@ -79,9 +79,10 @@ The other branches the mission named, sorted out:
     callback, then an action outside the verified ordinary set.
   - `MountedSkillCheckActionScan` uses an allowlist (Codex round 1 F2). Every action in the pass and fail trees must be a
     verified ordinary leaf or a verified wrapper:
-    - Leaves: `ItemGive`, `ItemRemove`, `DealDamage`, `DamageParty`, `GainExp`, `AttachBuff`, `DetachBuff`, `AddFatigue`,
-      `HideMapObject`, `DisableMapObjectInteraction`, `EnableMapObjectInteraction`, `DisableInteraction`, `SpotMapObject`,
-      `SpawnFx`, `Play2DSound`, `ShowBark`, `ShowBarkShared`.
+    - Leaves (15): `ItemGive`, `ItemRemove`, `DealDamage`, `DamageParty`, `GainExp`, `AddFatigue`, `HideMapObject`,
+      `DisableMapObjectInteraction`, `EnableMapObjectInteraction`, `DisableInteraction`, `SpotMapObject`, `SpawnFx`,
+      `Play2DSound`, `ShowBark`, `ShowBarkShared`. `AttachBuff` and `DetachBuff` were removed in Codex round 2: a buff's
+      own components can run action lists.
     - Wrappers, whose branches are walked: `Conditional`, `RandomAction`, `RunActionHolder`.
     - Everything else keeps the check native: `TeleportParty`, `PlayCutscene`, `StartDialog`, `RunCommand`, `Spawn`,
       `PartyUnits`, `StartCombat`, `TimeSkip`, `OpenDoor`, flags, objectives, locations, and any unknown type.
@@ -90,7 +91,7 @@ The other branches the mission named, sorted out:
     - The sets come from an inventory of every `InteractionSkillCheck` authored in the 1421 installed scenes (lab:
       `Probe-SkillCheckInventory.ps1`, `skillcheck-inventory.txt`).
     - Inventory results: 854 checks, 244 with the ordinary shape (Approach, no component teleport, dialog or trap), and none
-      with an authored callback. 107 of the 244 are carried by the allowlist from their decoded trees. 25 more use
+      with an authored callback. 106 of the 244 are carried by the allowlist from their decoded trees. 25 more use
       `RunActionHolder`, which the lab probe did not decode and the live reader walks. The remainder stay native (71 play
       cutscenes, for example).
     - Every leaf is a native `GameAction` with no nested action list. Its `RunAction` constructs no `UnitCommand` and calls no
@@ -106,23 +107,31 @@ The other branches the mission named, sorted out:
   - The scan covers both action holders plus the map object's `SkillCheckInteractionTrigger` lists, which native also runs.
     It walks only the three wrappers' branches.
   - References are tested by reference, never through Unity's object operators. Player builds deserialize a missing reference
-    as a real null. This lets the same code run on the engine's own objects offline (contract F5).
-  - The scan is cached per component while both holders are the same objects. A failed scan is not cached, and an unreadable
-    field is reported as `unreadable component`.
+    as a real null. This lets the same code run on the engine's own objects offline (contract F5). The live entry alone
+    treats a component Unity reports destroyed as no component (`NotInteraction`), as the 0.2.21 test did.
+  - The scan is cached per component while both holders and the trigger lists are the same objects. A failed trigger lookup
+    or scan is not cached. It is reported as `unreadable component`, with its detail passed to the diagnostic.
+  - Copying a list stops just past the scan bound.
 - `Integration/MountedCombatController.cs`
   - `ClassifyCarriedInteraction` now just returns the classifier's decision on the reader's facts.
   - `ObserveContainerOrderRun` (the travel capture) and the first-tick replacement use `ReplacesOwnPlayerTravel`. After it
     interrupts the travel, the replacement stops the mount only if no successor owns its movement.
-  - **Ground order (Codex round 1 F1).** A rider's ground click is routed to the mount (`RouteGroundCommand`). Native `Run`
-    therefore never reaches the rider, and on the rider it would have interrupted every unstarted Standard/Move command
-    whenever the new order is out of range. Before this, the rider's pending plant order survived a redirect: the admission
-    released the carrier, and the order bound again once the new move ended.
-    - `ObserveGroundOrderRun` already applies one native effect of the routed order (`Rider.HoldState = false`). It now also
-      ends the rider's own pending order (`InterruptRiderOrdersDisplacedByGroundOrder`, decided by
-      `GroundOrderDisplacesRiderOrder`).
-    - It applies only when the order was installed rather than queued, and not already in range.
-    - It ends an unstarted, unfinished, non-AI chest, loot, corpse or ordinary skill-check order. Spells and traps keep their
-      existing handling.
+  - **Ground order (Codex rounds 1 and 2).** A rider's ground click is routed to the mount (`RouteGroundCommand`), so native
+    `Run` never reaches the rider. On the rider it would have done two things (contract NATIVE-IL):
+    - cleared the queue;
+    - interrupted and removed the paired Standard slot whatever the range (`InterruptAndRemoveCommand(Move)`).
+
+    Before this, the rider's pending plant order survived a redirect: the admission released the carrier, and the order
+    bound again once the new move ended.
+    - The ground-click prefix now hands `OpenGroundOrder` the unit the click addressed and the unit it runs on.
+    - `ObserveGroundOrderRun` already applies one native effect of the routed order (`Rider.HoldState = false`). For the
+      rider's own order rewritten to the mount, never an order addressed to the selected mount, it now also ends the rider's
+      pending orders (`DisplaceRiderOrdersForGroundOrder`, decided by `GroundOrderDisplacesRiderOrder`).
+    - It interrupts the rider's slot command and drops the queued ones, if each is an unstarted, unfinished, non-AI chest,
+      loot, corpse or ordinary skill-check order. There is no range exception.
+    - This includes a redirect the busy mount queued: the older rider order could only act after it, which native
+      promotion would end.
+    - Spells, traps and an interaction already acting keep their existing handling.
   - A bound carrier whose command stops qualifying releases its delegated move (Codex round 1 F4). Cursor simulation is
     excluded.
   - Diagnostics:
@@ -160,12 +169,17 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - Components 1637/0, Validate-Source 154/0, contracts 15/0, Sprint 3 approach readers PASS. Log `fast-3bd801ac.log`.
   - DLL `8a293fad6c79547a3b14151d89b1a6ae262d2a3801a8d61f8495cb03e2dfbd93`, MVID `472e5e7b-43a4-4580-afb4-7d25c2a1ec56`.
     Not packaged.
-- Controls for `Test-SkillCheckApproachContracts.ps1`:
-  - The 0.2.21 release DLL (`249b3e2b...`) scores 8/7: every product check fails, plus the leaf-safety check, which reads
-    the product's allowlist (`contracts-base-0221-2.log`).
-  - Mutant `kindof` (the reader stops recognizing the exact skill check) fails 3 checks (`contracts-mutation-kindof.log`).
-  - Mutant `wrappers` (the reader walks no wrapper branch) fails the RunCommand-in-RandomAction variant
-    (`contracts-mutation-wrappers.log`).
+- `7ece4f08` (Codex round 2 corrections): the same selection gave `TIER FAST PASS=5 FAIL=0` in 1.28 min.
+  - Components 1637/0, Validate-Source 154/0, contracts 16/0, Sprint 3 approach readers PASS. Log `fast-7ece4f08.log`.
+  - DLL `d90cd5b91ebecc0e5dd845c577643ef89a07411ec551a0be44202d55d3ddcf99`, MVID `e81ad3e0-81e7-4d6f-865d-7c110d53f55f`.
+    Not packaged.
+- Controls for `Test-SkillCheckApproachContracts.ps1` on the round 2 code:
+  - The 0.2.21 release DLL (`249b3e2b...`) scores 8/8: every product check fails, plus the leaf-safety check, which reads
+    the product's allowlist (`contracts-base-0221-3.log`).
+  - Mutant `kindof-2` (the reader stops recognizing the exact skill check) fails 4 checks (`contracts-mutation-kindof-2.log`).
+  - Mutant `wrappers-2` (the reader walks no wrapper branch) fails the RunCommand-in-RandomAction variant
+    (`contracts-mutation-wrappers-2.log`).
+  - The round 1 mutants failed the same way.
   - The mutant DLLs are kept in the lab. Each source file was restored from the commit.
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` was in the first gate selection
   (`fast-47d605f0.log`) and failed 17/1. Its product inventory expects 6 play sites and finds 8, two of them
@@ -185,10 +199,22 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
     controls.
   - Notes: the replacement stops the mount only when no successor owns its movement; the bound is charged per reference;
     unreadable fields are reported; the bind line is guarded.
-  - Left open:
-    - A ground redirect does not clear the rider's queued commands, which native `Run` would.
-    - The trigger lookup is not exercised offline: it needs the engine's `GetComponent`, and none of the six Mudleaf objects
-      has a `FactHolder`.
+  - Left open at round 1: queued rider commands (closed in round 2) and the trigger lookup (still open, see below).
+- **Round 2** on `7cd00c30`: CHANGES REQUIRED, five findings and four notes, all accepted. They are corrected in `7ece4f08`
+  (lab `codex-r02/`).
+  - F1, high: a queued plant order survived a redirect. Eligible queued orders are now dropped.
+  - F2, high: a redirect queued on the busy mount missed the displacement. It now displaces at admission.
+  - F3, high: a turn-based order addressed to the selected mount could end the rider's command. Displacement now requires
+    the rider-to-mount rewrite.
+  - F4: a short redirect kept the plant order. There is no range exception, matching native's paired-slot eviction.
+  - F5: a failed read was reported as a non-ordinary action. It is now an unreadable component, with detail.
+  - Notes:
+    - The live entry rejects destroyed components.
+    - The trigger lists are part of the cache key, with a two-read regression.
+    - `AttachBuff` and `DetachBuff` were removed from the allowlist.
+    - List copying is bounded.
+  - Still open: the live trigger lookup is not exercised offline. It needs the engine's `GetComponent`, and none of the six
+    Mudleaf objects has a `FactHolder`. The authored action lists are not watched for in-place edits; they are scene data.
 
 ## Not verified
 
