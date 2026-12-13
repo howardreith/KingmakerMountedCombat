@@ -30,8 +30,8 @@ the charter, direct Codex review, budget `cavalier-sprint01-20261212`).
   sources (deferred `AddPet` progression: six sources now) and the stock pet-benefit sync, and Call of the Wild's mixed-class
   companion list (the exact lease is rebuilt from the same original with the two Cavalier companions appended, applied or
   withdrawn as found; drift by another mod is reported and not overwritten).
-- The Cavalier registers only when the Horse service has registered its Horse and Riding Dog: no order is published without
-  its companion.
+- The Cavalier is offered only when the Horse service has registered its Horse and Riding Dog (no order is offered without its
+  companion); without them the graph still registers, so saved Cavaliers load (later rounds; see "Reviews").
 - Removal: the serialized guard and the live scan name every active Cavalier identity, the bond's included, for any
   character the scan reaches (benched companions' owners too, through `Player.AllCharacters`).
 
@@ -56,7 +56,8 @@ companion facts (KMC `HorseCompanionAddPet` and native `AddPet`).
   every bond identity; the live scan reports an unmounted Cavalier's class, order and bond facts with no pair present, and
   a character without Cavalier content stays clean; the mixed-class list gains the two Cavalier companions after the
   existing KMC ones and still withdraws to its exact original; a drifted list is reported and kept; without the KMC Riding
-  Dog the Cavalier is not registered at all.
+  Dog (or the KMC Horse) the Cavalier still registers, so saved Cavaliers load, but the missing mount is not offered and the
+  class is not offered (later rounds; see "Reviews").
 
 ## Not verified (native or human)
 

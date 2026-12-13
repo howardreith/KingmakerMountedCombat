@@ -154,10 +154,13 @@ namespace KingmakerMountedCombat.Integration
         // rollback or another mod can take them out): otherwise a later class could not advance a Cavalier's companion.
         internal string CavalierListProblem()
         {
-            if (!selectionDesired || ReferenceEquals(emptyCompanionList, null) || cavalierCompanionFeatures.Length == 0) return null;
-            // The live filter: the empty companion's current list component (another mod may have replaced the component).
+            if (!selectionDesired || cavalierCompanionFeatures.Length == 0) return null;
+            // The live filter: the empty companion's current list component (another mod may have added or replaced it after
+            // registration).
             var live = LiveEmptyCompanionList();
-            if (live != null && !ReferenceEquals(live, emptyCompanionList)) return "Call of the Wild's mixed-class companion filter was replaced outside KMC and lacks the Cavalier companions";
+            if (live != null && !ReferenceEquals(live, emptyCompanionList))
+                return "Call of the Wild's mixed-class companion filter was added or replaced outside KMC and lacks the Cavalier companions";
+            if (ReferenceEquals(emptyCompanionList, null)) return null;
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];
             return cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0) ? null
                 : "Call of the Wild's mixed-class companion list does not hold the Cavalier companions";

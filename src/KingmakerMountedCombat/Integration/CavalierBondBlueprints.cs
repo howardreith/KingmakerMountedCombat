@@ -318,6 +318,8 @@ namespace KingmakerMountedCombat.Integration
             // A linked pet with no companion source the bond can read (another provider's link, even one not resolved right now),
             // or one that differs from the source, is a companion the bond cannot classify: it admits nothing.
             if (!ambiguous && sources.Length == 0 && (!ReferenceEquals(linked, null) || !string.IsNullOrEmpty(unit.PetUniqueId))) ambiguous = true;
+            // A saved link that does not resolve right now cannot be compared with the source's animal: ambiguous too.
+            if (!ambiguous && sources.Length > 0 && ReferenceEquals(linked, null) && !string.IsNullOrEmpty(unit.PetUniqueId)) ambiguous = true;
             if (!ambiguous && sources.Length > 0 && !ReferenceEquals(linked, null) && !ReferenceEquals(linked, sources[0].Pet)) ambiguous = true;
             // The same blueprint is not enough: the linked animal must be the one this source spawned (the deferred updater
             // advances only that one).
@@ -391,6 +393,13 @@ namespace KingmakerMountedCombat.Integration
                     component is DivineMountPetBenefit divine && ReferenceEquals(divine.Feature, feature) ||
                     component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature)));
 
-        private FeatureCollection PetFeatures() => Owner.Unit?.HoldingState == null ? null : Owner.Pet?.Descriptor?.Progression?.Features;
+        // Only the owner's own pet: an animal whose master is another character is never touched.
+        private FeatureCollection PetFeatures()
+        {
+            if (Owner.Unit?.HoldingState == null) return null;
+            var pet = Owner.Pet;
+            if (pet?.Descriptor == null || !ReferenceEquals(pet.Descriptor.Master.Value, Owner.Unit)) return null;
+            return pet.Descriptor.Progression?.Features;
+        }
     }
 }
