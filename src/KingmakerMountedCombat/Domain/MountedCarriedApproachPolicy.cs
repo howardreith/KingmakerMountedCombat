@@ -442,6 +442,15 @@ namespace KingmakerMountedCombat.Domain
             return taken;
         }
 
+        // Codex round 6: after native Run observed this command without admitting it (refused, queued or settled away), the capture
+        // bound to it is spent, so nothing keeps the command, its executor or the captured orders alive.
+        public bool DiscardIfBoundTo(object command)
+        {
+            if (stickCommand == null || !ReferenceEquals(stickCommand, command)) return false;
+            Discard();
+            return true;
+        }
+
         public void Discard()
         {
             orders.Clear();

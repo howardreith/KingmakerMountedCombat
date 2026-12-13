@@ -4253,9 +4253,18 @@ namespace KingmakerMountedCombat.Integration
             {
                 foreach (var pending in raw)
                 {
+                    // Codex round 6: eligibility first, so an excluded order (a door, a spell) never has its range read; a range read
+                    // that faults keeps that one order out of the capture and stops nothing else.
                     if (pending == null) continue;
+                    bool inRange;
+                    try
+                    {
+                        if (!DisplacedByNewerOrder(pending)) continue;
+                        inRange = pending.IsUnitEnoughClose;
+                    }
+                    catch (Exception) { continue; }
                     if (MountedCarriedApproachPolicy.StickCapturesRiderOrder(RiderOrderKind(pending), pending.IsStarted, pending.IsFinished,
-                            pending.AiAction != null, !pending.IsStarted && !pending.IsFinished && pending.IsUnitEnoughClose))
+                            pending.AiAction != null, inRange))
                         captured.Add(pending);
                 }
             }
@@ -4264,6 +4273,11 @@ namespace KingmakerMountedCombat.Integration
 
         // After native UnitMoveContiniously.Init for this pair's mount: the command the takeover created.
         internal void BindStickCapture(UnitCommand stick) => stickCapture.Bind(stick);
+
+        // Codex round 6: after native Run observed a stick command that was not admitted, and at dismount or disposal.
+        internal void DiscardStickCaptureFor(UnitCommand stick) => stickCapture.DiscardIfBoundTo(stick);
+
+        internal void DiscardStickCapture() => stickCapture.Discard();
 
         // At the confirmed admission of the bound stick command (it owns the mount's Move slot): the captured orders this pair still
         // holds unstarted in the rider's slots end; nothing else is touched.

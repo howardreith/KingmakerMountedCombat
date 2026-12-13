@@ -50,10 +50,11 @@ namespace KingmakerMountedCombat.Integration
         internal void EndRiderOrdersForContinuousDrive()
         {
             if (!ContinuousDrivePairMounted) return;
-            // Owner review of PR #93 (P2): the rider's eligible out-of-range orders, retired only if this takeover's command is admitted.
-            CombatOwner?.CaptureRiderOrdersForStick();
             CombatOwner?.InterruptRiderApproachingOrders("stick movement");
             runtime.Rider?.Commands?.InterruptMove();
+            // Owner review of PR #93 (P2): the rider's eligible out-of-range orders, retired only if this takeover's command is admitted.
+            // Codex round 6: after the established interrupts, so a capture that faults can never skip them.
+            CombatOwner?.CaptureRiderOrdersForStick();
         }
 
         // The commands a pair bound, each with the owner that bound it, until that owner established the command's
@@ -81,7 +82,12 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // After native UnitCommands.Run was called with a continuous command, on whichever container.
-        internal void ObserveContinuousDriveRun(UnitCommand command) => continuousDrive.ObserveRun(command);
+        internal void ObserveContinuousDriveRun(UnitCommand command)
+        {
+            continuousDrive.ObserveRun(command);
+            // Codex round 6: an admission consumed the capture inside ObserveRun; one still bound to this command was not admitted.
+            CombatOwner?.DiscardStickCaptureFor(command);
+        }
 
         // After the native Run that admits commands (the internal overload both the public Run and queue promotion
         // reach) ran with any other command on one of this pair's containers.
@@ -97,7 +103,12 @@ namespace KingmakerMountedCombat.Integration
         private void SettleContinuousDrive() => continuousDrive.Settle(false);
 
         // Dismount and disposal.
-        internal void ReleaseContinuousDrive(string reason, bool explicitRecovery) => continuousDrive.Release(reason, explicitRecovery);
+        internal void ReleaseContinuousDrive(string reason, bool explicitRecovery)
+        {
+            // Codex round 6: dismount and disposal end any stick capture this pair still holds.
+            CombatOwner?.DiscardStickCapture();
+            continuousDrive.Release(reason, explicitRecovery);
+        }
 
         // The pair still owes the retirement of an owned command or the removal of its captured agent.
         internal bool ContinuousDriveCleanupPending => continuousDrive.ResidueCount != 0;

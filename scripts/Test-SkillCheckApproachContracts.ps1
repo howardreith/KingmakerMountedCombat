@@ -533,9 +533,11 @@ public static class KmcSkillCheckProbe
                 var c2=newContainer(); var plant2=build(mudleaf,false)[0]; var queuedPlant2=build(mudleaf,false)[0]; putSlot(c2,standard,plant2); enqueue(c2,queuedPlant2);
                 var cap2=newCapture(); var stick2=blank(stickType);
                 begin(cap2,1L,new[]{plant2}.Where(p=>captures(p,false))); bind(cap2,stick2);
-                var taken2=take(cap2,blank(stickType),1L);
+                // Native Run observed the stick without admitting it: the product discards the capture bound to it (Codex round 6).
+                var discarded2=(bool)captureType.GetMethod("DiscardIfBoundTo").Invoke(cap2,new[]{stick2});
+                var taken2=take(cap2,stick2,1L);
                 var r2=run(c2,o=>taken2.Contains(o),null);
-                ok&=r2.Count==0 && interrupted.Count==0 && queued(c2).Count==1 && ReferenceEquals(queued(c2)[0],queuedPlant2); outcomes.Add("refused="+r2.Count+"/queue "+queued(c2).Count);
+                ok&=discarded2 && !(bool)captureType.GetProperty("IsBound").GetValue(cap2,null) && (int)captureType.GetProperty("Count").GetValue(cap2,null)==0 && r2.Count==0 && interrupted.Count==0 && queued(c2).Count==1 && ReferenceEquals(queued(c2)[0],queuedPlant2); outcomes.Add("refused="+r2.Count+"/queue "+queued(c2).Count);
 
                 // (3) Stick held, a new in-range chest clicked: never captured, so it resolves natively once.
                 var c3=newContainer(); var chest3=build(chest,false)[0]; putSlot(c3,standard,chest3);
@@ -594,6 +596,8 @@ public static class KmcSkillCheckProbe
                 var relationshipType=product.GetType("KingmakerMountedCombat.Integration.GameMountedRelationshipService",true);
                 var stickEnd=Body(Method(relationshipType,"EndRiderOrdersForContinuousDrive"));
                 var bindDrive=Body(Method(relationshipType,"BindContinuousDrive"));
+                var observeDrive=Body(Method(relationshipType,"ObserveContinuousDriveRun")); var releaseDrive=Body(Method(relationshipType,"ReleaseContinuousDrive"));
+                var captureAfterInterrupts=Calls(stickEnd,"MountedCombatController","CaptureRiderOrdersForStick").Single()>Calls(stickEnd,"UnitCommands","InterruptMove").Single();
                 var stick=Body(Method(relationshipType.GetNestedType("ContinuousDriveHost",BindingFlags.NonPublic|BindingFlags.Public),"ReleaseRiderHold"));
                 var stickCall=Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders"); var stickQueueOnly=stickCall.Count==1 && stickCall[0]>0 && stick[stickCall[0]-1].Op==OpCodes.Ldc_I4_0;
                 var open=Method(controller,"OpenGroundOrder");
@@ -609,6 +613,7 @@ public static class KmcSkillCheckProbe
                     Calls(stick,"MountedCombatController","RetireStickCapture").Count==1 && Calls(stickEnd,"MountedCombatController","CaptureRiderOrdersForStick").Count==1 &&
                     Calls(bindDrive,"MountedCombatController","BindStickCapture").Count==1 && Calls(retireCapture,"MountedCombatController","RetireRiderOrders").Count==1 &&
                     Calls(captureBody,"MountedCarriedApproachPolicy","StickCapturesRiderOrder").Count==1 &&
+                    Calls(observeDrive,"MountedCombatController","DiscardStickCaptureFor").Count==1 && Calls(releaseDrive,"MountedCombatController","DiscardStickCapture").Count==1 && captureAfterInterrupts &&
                     Calls(accept,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && stickQueueOnly && Calls(stickEnd,"MountedCombatController","DisplaceRiderObjectOrders").Count==0 &&
                     Calls(tick,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(tick,"MountedCarriedInteractionClassifier","Classify").Count==1;
             });

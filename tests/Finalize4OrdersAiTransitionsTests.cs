@@ -234,6 +234,17 @@ namespace KingmakerMountedCombat.Tests
             capture.Bind(otherStick);
             TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 1, "Only the first command bound after the takeover counts.");
             TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0 && !capture.IsBound, "Nothing is bound without a takeover.");
+
+            // Codex round 6: a refused stick command spends its capture at once (nothing kept alive), and dismount discards any capture.
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            TestRunner.True(!capture.DiscardIfBoundTo(otherStick) && capture.IsBound && capture.Count == 1, "Another command's refusal leaves this capture.");
+            TestRunner.True(capture.DiscardIfBoundTo(stick) && !capture.IsBound && capture.Count == 0, "The refused command's capture is discarded with its orders.");
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0, "A refused command can never retire later.");
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            capture.Discard();
+            TestRunner.True(!capture.IsBound && capture.Count == 0 && capture.TakeForAdmission(stick, 7).Count == 0, "Dismount discards a pending capture.");
         }
 
         private static void SkillCheckReplacesOwnTravel()
