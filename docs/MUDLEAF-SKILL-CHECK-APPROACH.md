@@ -301,6 +301,16 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - Disposition notes: the PR body is refreshed with the final results, the 16 contract checks are kept apart from the
     scene checks, and the marker baseline stays visible. The authored DC 25 and 2 m radius are recorded; the effective roll
     is the engine's. The owner check order is now cancellation first, then the same unspent bush.
+- **Round 6** (Codex on the owner review correction, `49fadf5b`): CHANGES REQUIRED, two findings, both accepted. They are
+  corrected in `11c5f1d5` (lab `codex-r06/`).
+  - F1: a refused stick command, and a dismount, left the capture holding the command, its executor and the captured
+    orders. Now a stick command that native `Run` observed without admitting spends its capture
+    (`ObserveContinuousDriveRun` → `DiscardStickCaptureFor`), and `ReleaseContinuousDrive` discards any capture.
+  - F2: the capture read range before eligibility, so a faulting read (a destroyed door) could skip the established stick
+    cancellation. Now the capture runs after the established interrupts, checks eligibility first, and contains a
+    faulting read to its slot.
+  - Evidence on `11c5f1d5`, direct runs while Waking Rune held the lane: components 1638/0, contracts 18/0, continuous
+    drive 59/0. The gate is to follow.
 
 ## Not verified
 

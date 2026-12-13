@@ -31,7 +31,8 @@ the traced click, the repair, cases, validation and the owner check with one fre
 - **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing packaged, installed,
   merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
   REQUIRED (all corrected); round 5 on `39296608`: VERDICT ACCEPT. Owner review of PR #93 (Pro): P2 stick takeover and P3
-  reader coverage, corrected in `d1afebe6` (Fast 7/0, contracts 18/0); Codex review of the correction next.
+  reader coverage, corrected in `d1afebe6` (Fast 7/0, contracts 18/0); Codex round 6 on it CHANGES REQUIRED (capture lifecycle), corrected in
+  `11c5f1d5`; Codex round 7 next.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
