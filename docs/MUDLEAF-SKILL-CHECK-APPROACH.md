@@ -132,12 +132,19 @@ The other branches the mission named, sorted out:
     - This includes a redirect the busy mount queued: the older rider order could only act after it, which native
       promotion would end.
     - Spells, traps and an interaction already acting keep their existing handling.
+    - Codex round 3 widened this to one displacement, `DisplaceRiderObjectOrders(newerOrder)`, decided by
+      `NewerOrderDisplacesRiderOrder`. Every newer rider order the pair runs elsewhere reaches it:
+      - the ground order rewritten to the mount;
+      - an accepted rider-addressed attack dispatched on the mount (`AcceptStockRequest`). Native `Run` of the attack, a
+        Standard command, would replace the rider's Standard slot. An attack addressed to the mount never displaces.
+      - the stick taking the mount (`EndRiderOrdersForContinuousDrive`). Before this, a queued order promoted after the
+        stick released the mount.
   - A bound carrier whose command stops qualifying releases its delegated move (Codex round 1 F4). Cursor simulation is
     excluded.
   - Diagnostics:
     - The bind line (formatted inside the guarded logger) adds `targetId` and `skill` for a skill check.
     - The terminal line adds `targetId`.
-    - "Mounted ground order ended the rider's pending order: kind=...".
+    - "Mounted <ground order|attack order|stick movement> ended the rider's pending order: kind=...; from=<slot|queue>".
     - "Mounted skill check left to the native approach: refusal=...; action=...". This is once per command and at most 32
       times a session.
 - Carrier (`MountedCarriedApproach`): unchanged. The mount moves for the rider's own unstarted command, which keeps its
@@ -181,6 +188,18 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
     (`contracts-mutation-wrappers-2.log`).
   - The round 1 mutants failed the same way.
   - The mutant DLLs are kept in the lab. Each source file was restored from the commit.
+- `21702e7c` (Codex round 3 corrections, `a79be064`, plus the harness template stubs): `-Tier Fast -Focused
+  Test-SkillCheckApproachContracts.ps1, Test-Sprint3ApproachReaders.ps1, Test-ContinuousDriveContracts.ps1,
+  Test-MmrAttackOrdersFocused.ps1` gave `TIER FAST PASS=7 FAIL=0` in 4.08 min. Log `fast-21702e7c.log`.
+  - Components 1637/0, contracts 16/0, continuous drive 59/0.
+  - MMR attack orders: 16 of 16 children pass, including the attack-path harness and the lifecycle, ranged provocation,
+    Mounted Shield and archery contracts.
+  - DLL `58247b02192ef039b707ac6371b78807cfb73da2b252e661f2593a74136fa10e`, MVID `6757f5ca-5467-47bb-987b-9cda05d02ae1`.
+    Not packaged.
+  - On `a79be064` itself the same selection failed one step: the attack-path harness could not compile. It splices the
+    production `AcceptStockRequest` and `CompleteGroundCommandAdmission`, which now reach `DisplaceRiderObjectOrders` and
+    `groundOrderRiderToMount`. `21702e7c` adds both as stubs in `tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs`.
+    Its attack scenarios hold no map-object order, so the displacement is counted, not modelled (`fast-a79be064.log`).
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` was in the first gate selection
   (`fast-47d605f0.log`) and failed 17/1. Its product inventory expects 6 play sites and finds 8, two of them
   `MountedPairAttackCommand.NewApproachMove`. None of the 8 is touched here. The 0.2.21 release DLL fails the same check
@@ -215,6 +234,12 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
     - List copying is bounded.
   - Still open: the live trigger lookup is not exercised offline. It needs the engine's `GetComponent`, and none of the six
     Mudleaf objects has a `FactHolder`. The authored action lists are not watched for in-place edits; they are scene data.
+- **Round 3** on `8b9746ba`: CHANGES REQUIRED, two medium findings and one low, all accepted. They are corrected in
+  `a79be064` (lab `codex-r03/`).
+  - F1: a later rider attack dispatched on the Horse left the plant order active.
+  - F2: a queued plant order survived the stick.
+  - Both now reach `DisplaceRiderObjectOrders`.
+  - F3: the diagnostic now uses the deciding read's facts and detail.
 
 ## Not verified
 
@@ -243,4 +268,4 @@ Use a fresh, unspent Mudleaf, or a save made before any attempt on it. Play unpa
 5. Control: repeat with another bush on foot (dismounted) and compare.
 6. Redirect: click a third bush. While the Horse is still walking, click the ground elsewhere.
    - Expected: the pair goes to the ground point and never turns back. No roll happens, and the bush stays.
-   - Expected log line: "Mounted ground order ended the rider's pending order: kind=SkillCheckInteraction".
+   - Expected log line: "Mounted ground order ended the rider's pending order: kind=SkillCheckInteraction; ... from=slot".
