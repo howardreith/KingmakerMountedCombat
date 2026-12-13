@@ -1,3 +1,29 @@
+# Mudleaf: a mounted rider's skill-check click brings the pair to the plant (2026-12-12, owner mission)
+
+Start here. Owner task: a mounted rider clicking a reachable Mudleaf from a distance is not brought to it. Branch
+`codex/mounted-mudleaf-approach` from main `19551933`. Read [the handoff](docs/MUDLEAF-SKILL-CHECK-APPROACH.md): scene facts,
+the traced click, the repair, cases, validation and the owner check with one fresh plant.
+
+- **Cause (installed scene data and assembly; not observed in a game).** The Mudleaf (`level342` `Herbs3_*`) is an exact
+  approach `InteractionSkillCheck` (Lore (Nature) DC 25, 2 m). Native gives the chosen rider a player-created
+  `UnitInteractWithObject`. The 0.2.21 classifier left every skill check native, so the order waited on the rider's disabled
+  stock agent (the F4 chest defect for another component).
+- **Repair `47d605f0`**, pushed:
+  - `MountedCarriedInteractionClassifier` carries an ordinary skill check from observed facts: Approach; no component
+    teleport, dialog or trap; no party-moving, dialog or cutscene action in its bounded action-tree scan.
+  - Bridges and Candlemere's crossing stay native, and the other classes are unchanged.
+  - `ReplacesOwnPlayerTravel` is shared by both travel sites.
+  - Diagnostics are bounded.
+- **Gate** (budget `mudleaf-approach-20261212`): `-Tier Fast -Focused Test-SkillCheckApproachContracts.ps1,
+  Test-Sprint3ApproachReaders.ps1` gave `TIER FAST PASS=5 FAIL=0` in 0.38 min:
+  - components 1636/0, contracts 12/0;
+  - DLL `30f5fc58...`, MVID `127845c7-05f7-44cb-89ed-1362a92244f1`;
+  - the 0.2.21 DLL fails the five product contracts.
+- **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` fails 17/1 (inventory expects 6 sites,
+  finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
+- **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing packaged, installed,
+  merged, released or version-bumped. Save format unchanged (schema 4). Review: self-review done; direct Codex review next.
+
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
 Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,
