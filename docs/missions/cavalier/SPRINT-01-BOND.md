@@ -224,3 +224,12 @@ mixed-class route; removal preparation with a Cavalier present.
   archive; they are listed under "Not verified".
   Gate on `1f44393b`: `TIER FAST PASS=8 FAIL=0` (0.7 min; bond 69/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-1f44393b.log`.
+- **Codex round 10** on `c95d262c` (13.7 min): CHANGES REQUIRED, 1 blocking, 4 should-fix. Corrections in `d7af072a`: the
+  deferred companion progression retry (all six KMC companion sources, the existing Horse, Riding Dog and Divine Mount ones
+  included) waits, still pending, while the world may not be written; the linked pet's saved id and the source's spawned id
+  must agree exactly (both empty for a companion not yet spawned), so a spawned dog the owner is no longer linked to is
+  refused too; the mixed-class filter check follows the native combination (every All-group filter, one Any-group filter,
+  each needing its Amount of matches from one Cavalier companion); a successful attachment clears an earlier failure; the
+  publication refusal is tested on an already registered service.
+  Gate on `d7af072a`: `TIER FAST PASS=8 FAIL=0` (0.46 min; bond 70/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-d7af072a.log`.
