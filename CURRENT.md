@@ -12,7 +12,13 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
 - Owner follow-up review (2026-12-13): corrections through `bb2cb7ca`; Codex round 15 on `de37ee60` (the reviewed source H):
   0 blocking, 6 should-fix (2 corrected after review, unreviewed; 4 open). Clean-checkout gate on `bb2cb7ca`: Fast 8/0
   (bond 77/0, chassis 120/0). Open items and pending native evidence are listed in the handoff's "Follow-up" sections.
-- Not run in the game (no KMC fixture). Nothing packaged, installed, merged, released or version-bumped.
+- Independent review of `bb2cb7ca` (2026-12-13), then Codex rounds 16 to 29: **accepted at H `77cd7005`** (round 29). Shared claims for
+  the Divine Mount and Cavalier pet benefits, failure-safe callbacks, Paw ownership, complete class paths, Call of the Wild through the
+  service, a graph-driven rank ledger, and a guarded lab-only `cavalier-private-publication` runtime scenario (WhatIf PASS on H; the live
+  run needs the owner's consent). Clean-checkout gate on H: Fast 11/0 (bond 120/0, chassis 120/0, publication scenario 68/0, components
+  1640/0). Handoff "Second follow-up finalization".
+- Not run in the game (no KMC fixture). Nothing installed, merged, released or version-bumped (a diagnostic package was built for the
+  WhatIf only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 

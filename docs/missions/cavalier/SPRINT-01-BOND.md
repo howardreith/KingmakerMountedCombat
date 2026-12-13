@@ -686,3 +686,34 @@ path before the write predicate and the impact map entry.
   lock check and the class-list write; a detached former pet can keep a bond-granted benefit if the bond is withdrawn while it
   is away (current-pet-only cleanup protects the live pet during a cancelled respec preview); native order reversal,
   mixed-class advancement on the same pet, respec, death and recovery, cold load and benched-owner removal remain pending.
+
+## Second follow-up finalization (2026-12-13)
+
+- **Reviewed source H = `77cd70054a00ab5d02c1ce16cd2cc44327ff82a5`**, accepted by Codex in round 29 (14 rounds after the
+  independent review, rounds 16 to 29; 29 bond rounds in all). Its last product commit is `b95f8ea2`; the commits after H
+  (`c138a9ea` and this one) change only this handoff and CURRENT.md. H contains the chassis's reviewed source `0db3c378`; the
+  chassis branch stays at `ac4b11f6`.
+- **Clean-checkout gate on H** (the disposable worktree on the local alias branch `codex/mounted-combat-cavalier-bond`, only
+  `LocalGamePaths.props` and `obj/loader-references` copied in): `TIER FAST PASS=11 FAIL=0` (2.5 min; bond 120/0, chassis
+  120/0, publication scenario 68/0, components 1640/0, startup receipt, persistence 228/0, post-load 38/0, selection rollback,
+  Paladin readers 75/0). Log `final-fast-77cd7005.log`.
+- **Guarded lab-only publication, up to the live boundary on H**: `scripts/Package.ps1 -ArtifactQualifier cavalier-bond-77cd7005`
+  gave `KingmakerMountedCombat-0.2.21-cavalier-bond-77cd7005-diagnostic.zip` (SHA-256 `a1b4a4d0bf0dd7df1fd312447f5696a6646eda4ce9c3e921e797aaa9fa9fe94c`,
+  validated, version unchanged); `Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-private-publication -RunId
+  cavalier-publication-whatif-2 -PackagePath <that zip> -WhatIf`: "Runtime WhatIf purity PASS ... no evidence, lock,
+  transaction, Mods, process, game, or save mutation occurred". Logs `package-77cd7005.log`, `whatif-77cd7005.log`. No live
+  run: it needs the owner's consent (the installed game holds the owner's playthrough) and a free lane.
+- **Time and ledger**: the owner's 24-hour allowance began at 04:38 UTC on 13 December; finalization at about 16:15 UTC (about
+  11 h 35 min, of which about 3 h 20 min idle while the Waking Rune session held the machine's CPU, and about 45 min while the
+  Mounted Combat 0.2.22 release check ran). Validation ledger (budget `cavalier-sprint01-20261212`): 70.8 of 90 min.
+- **Accepted limits** (recorded by Codex): the scheduling interval between the publication's final lock check and the
+  class-list write; a detached former pet can keep a bond-granted benefit if the bond is withdrawn while it is away (the bonds
+  touch only the current pet, as the native `AddFeatureToCompanion` does, which protects the live pet from a cancelled respec
+  preview).
+- **Pending native evidence**: one unchanged companion through real Paladin and Cavalier level-ups in both orders; order
+  switching and cancelling in the native preview; respec, pet death and recovery, cold reload through the production
+  persistence; a real removal with a benched owner; a clean older save round trip; the Divine Mount's behaviour in the game after
+  the claim change (the Sprint 8 Paladin scenario); a withdrawal overlapping a save worker; the live run of
+  `cavalier-private-publication`.
+- Nothing merged, released, tagged, version-bumped or installed; no runtime used for the live boundary (WhatIf only), nothing to
+  restore. `Test-ScenarioDispatchEvidence.ps1` fails identically on the chassis baseline (pre-existing).
