@@ -142,6 +142,20 @@ The other branches the mission named, sorted out:
         (`slots: false`). Before this, a queued order promoted after the stick released the mount. A stick move that
         never starts drops nothing, and the rider's slot commands keep the established stick rules, so a held stick never
         cancels a newly clicked in-range chest.
+      - the stick taking the mount, for the rider's slot orders (owner review of PR #93, P2).
+        - At the fresh takeover, the prefix of native `UnitMoveContiniously.Init` (`CaptureRiderOrdersForStick`) captures
+          the rider's eligible slot orders that are still out of range (`StickCapturesRiderOrder`). Each is held with its
+          pair generation in `MountedStickOrderCapture`.
+        - The capture is bound to the command native creates (the `Init` postfix).
+        - At that exact command's confirmed admission (`ReleaseRiderHold`, `RetireStickCapture`), the captured orders the
+          same pair still holds unstarted in the rider's slots end.
+        - A refused or replaced stick command retires nothing, and each takeover replaces the capture.
+        - Why: native `InterruptMove` at the takeover only reaches orders that have already ticked an approach
+          (`IsMoveUnit`). A plant clicked just before the stick, not yet ticked, survived and could bind once the mount
+          was idle.
+        - An in-range chest clicked under a held stick is never captured.
+    - All slot and queue work goes through the static `RetireRiderOrders(UnitCommands, endSlot, dropQueued, interrupt)`.
+      The contract runs it on genuine containers.
   - A bound carrier whose command stops qualifying releases its delegated move (Codex round 1 F4). Cursor simulation is
     excluded.
   - Diagnostics:
@@ -261,6 +275,22 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - the stick correction drops queued orders only after its command owns the mount.
 
   In-game verification remains.
+- **Owner review of PR #93** (Pro, forwarded by the owner, on `8dc199ad`): one focused correction requested before merge.
+  - P2: a stick redirect before the first approach tick left the older plant order in the rider's Standard slot (the
+    successful stick admission passed `slots: false`). Corrected with the stick capture above. The executable regression
+    on genuine rider containers covers:
+    - a takeover before the first tick ends the distant plant;
+    - a failed admission leaves the slot and queued interaction;
+    - an in-range chest under a held stick survives;
+    - a ground or attack redirect ends eligible slot and queued orders and leaves unrelated work.
+
+    The mount-addressed row is the PRODUCT-IL pin: rider-to-mount only, and `!ownerIsMount`.
+  - P3: the contract decoder merged the Conditional branches and the builder never made a `RunActionHolder.Holder`. The
+    split is now kept. Three compiled-reader cases put the sole disallowed action in `IfFalse`, in the failed-check list,
+    and behind a holder; each stays native, and the identical plant with `SpawnFx` is the positive control.
+  - Disposition notes: the PR body is refreshed with the final results, the 16 contract checks are kept apart from the
+    scene checks, and the marker baseline stays visible. The authored DC 25 and 2 m radius are recorded; the effective roll
+    is the engine's. The owner check order is now cancellation first, then the same unspent bush.
 
 ## Not verified
 
@@ -270,23 +300,24 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   (`NotInCombat = false`), but no turn-based skill check was exercised.
 - The owner's click is not correlated with this path (see above).
 
-## Owner check with one fresh plant
+## Owner check with one fresh plant (order from the owner review)
 
-Use a fresh, unspent Mudleaf, or a save made before any attempt on it. Play unpaused.
+Use a fresh, unspent Mudleaf, or a save made before any attempt on it. Play unpaused, with the mounted rider selected alone.
 
-1. Select the mounted rider alone, about 10 m from the bush.
-2. Click the Mudleaf once, and nothing else.
-3. Expected:
-   - The Horse walks to the bush and the rider stays mounted.
-   - One Lore (Nature) roll appears in the combat log. On success the rider receives the herb; on failure, damage. Either
-     way the bush disappears.
-   - The next ground click moves the pair normally.
-4. Expected log lines:
+1. Cancellation first. From about 10 m, click the bush. While the Horse is still walking, click the ground elsewhere, or
+   push the stick.
+   - Wait until the Horse has stopped.
+   - Expected: no roll, no return trip, and the bush is still there.
+   - Expected log line: "Mounted ground order ended the rider's pending order: kind=SkillCheckInteraction; ... from=slot"
+     (or "Mounted stick movement ...").
+2. The same unspent bush. From outside 2 m, click it once and nothing else.
+   - Expected: the Horse walks to it and the rider stays mounted.
+   - Expected: one native Lore (Nature) attempt in the combat log. On success the rider receives the herb; on failure,
+     damage. Either way the bush disappears.
+   - Expected: the next ground click moves the pair normally.
+3. Expected log lines for step 2:
    - `Mounted carried approach bound: kind=SkillCheckInteraction; command=UnitInteractWithObject; ... target=Herbs3_N; targetId=...; skill=SkillLoreNature; approachRadius=2.00.`
    - Then `Mounted carried approach terminal: kind=SkillCheckInteraction; ... targetId=...; result=...; satisfied=True; ...`.
    - A line "Mounted skill check left to the native approach" means the classifier refused that object; send it with the
      log.
-5. Control: repeat with another bush on foot (dismounted) and compare.
-6. Redirect: click a third bush. While the Horse is still walking, click the ground elsewhere.
-   - Expected: the pair goes to the ground point and never turns back. No roll happens, and the bush stays.
-   - Expected log line: "Mounted ground order ended the rider's pending order: kind=SkillCheckInteraction; ... from=slot".
+4. Control: repeat step 2 with another bush on foot (dismounted) and compare.
