@@ -963,8 +963,10 @@ and made Pro the primary reviewer with a fresh read-only Claude reviewer for cha
   impostor assembly; a retyped and a renamed field). Chassis 140/0. Reproduction: with no extension admitted the five positive cases
   fail with the run's refusal; removing each guard in turn fails exactly its case. Stock shape and ordinary play: the existing cases
   (stock donors offered, no ordinary publication caller, one class-list writer) are unchanged and pass.
-- Multiclass ownership and respec: unchanged native behaviour; the Cavalier receives the same shared proficiency features as the
-  fighter, so a foreign extension reaches a fighter/Cavalier exactly once through the native fact (no KMC grant, no copy).
+- Multiclass ownership and respec: the Cavalier receives the same shared proficiency features as the fighter (no KMC grant, no
+  copy), so a foreign extension is **expected** to reach a fighter/Cavalier once through the native fact. Not yet observed: the stub
+  assemblies reproduce the foreign components' structure, not their behaviour, so the effective proficiencies at level-up, after
+  respec and after reload remain a native check (Pro review, 2026-12-13).
 
 ### Default recovery entry (separate safety follow-up)
 

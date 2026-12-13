@@ -49,9 +49,8 @@ Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassi
   direct read-only Codex review after self-review (no controller).
 - `1fc27e87`: unpublished level 1-20 class graph, six mutually exclusive orders, private test publication, removal guard,
   gate `scripts/Test-CavalierChassis.ps1`. `TIER FAST PASS=7 FAIL=0` (3.63 min, budget `cavalier-sprint01-20261212`).
-- Hidden from ordinary play (the class is never in the native class list outside the private lease). At this chassis checkpoint
-  nothing ran in the game; the combined bond source has since run the main-menu publication natively (bond entry above). No level-up
-  game run (no KMC fixture on this machine). Nothing installed, merged, released or version-bumped.
+- Hidden from ordinary play (the class is never in the native class list outside the private lease). Not run in the game:
+  no KMC fixture on this machine. Nothing packaged, installed, merged, released or version-bumped.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
