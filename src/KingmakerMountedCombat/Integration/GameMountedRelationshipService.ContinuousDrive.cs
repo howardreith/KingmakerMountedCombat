@@ -52,8 +52,6 @@ namespace KingmakerMountedCombat.Integration
             if (!ContinuousDrivePairMounted) return;
             CombatOwner?.InterruptRiderApproachingOrders("stick movement");
             runtime.Rider?.Commands?.InterruptMove();
-            // Mudleaf (Codex round 3 F2): a queued rider map-object order would otherwise promote after the stick released the mount.
-            CombatOwner?.DisplaceRiderObjectOrders("stick movement");
         }
 
         // The commands a pair bound, each with the owner that bound it, until that owner established the command's
@@ -179,6 +177,10 @@ namespace KingmakerMountedCombat.Integration
             {
                 var rider = owner.runtime.Rider;
                 if (rider != null) rider.HoldState = false;
+                // Mudleaf (Codex rounds 3 and 4): reached only once the exact stick command owns the mount's Move slot. The rider's
+                // queued map-object orders, which would otherwise promote after the stick released the mount, are dropped as native
+                // Run's queue clear would; the rider's slot commands keep the established stick rules (EndRiderOrdersForContinuousDrive).
+                owner.CombatOwner?.DisplaceRiderObjectOrders("stick movement", false);
             }
 
             public void Report(MountedContinuousDriveSettlement settlement, string reason, bool warning)

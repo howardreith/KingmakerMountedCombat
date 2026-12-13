@@ -4190,16 +4190,17 @@ namespace KingmakerMountedCombat.Integration
             return MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, pending.IsStarted, pending.IsFinished, pending.AiAction != null);
         }
 
-        // Codex rounds 1 to 3: the rider's newer player order the pair runs elsewhere (the ground order rewritten to the mount, a
-        // rider-addressed attack dispatched on the mount, the stick taking the mount) ends the rider's pending map-object orders, as
-        // native Run of that order on the rider would have (its Standard slot replaced or paired out, its queue cleared).
-        internal void DisplaceRiderObjectOrders(string newerOrder)
+        // Codex rounds 1 to 4: the rider's newer player order the pair runs elsewhere (the ground order rewritten to the mount, a
+        // rider-addressed attack dispatched on the mount) ends the rider's pending map-object orders, as native Run of that order on
+        // the rider would have (its Standard slot replaced or paired out, its queue cleared). The stick (slots false) drops only the
+        // queued ones, once its command owns the mount's Move slot; its slot rules are the established stick rules.
+        internal void DisplaceRiderObjectOrders(string newerOrder, bool slots = true)
         {
             if (disposed || relationship.State != RelationshipState.Mounted) return;
             var riderCommands = relationship.Rider?.Commands;
             if (riderCommands == null) return;
             var raw = riderCommands.Raw;
-            for (var index = 0; index < raw.Length; index++)
+            for (var index = 0; slots && index < raw.Length; index++)
             {
                 var pending = raw[index];
                 MountedCarriedCommandKind kind;

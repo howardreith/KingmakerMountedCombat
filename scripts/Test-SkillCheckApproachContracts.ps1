@@ -468,7 +468,7 @@ public static class KmcSkillCheckProbe
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
             });
-        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (NewerOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount; an accepted rider-addressed attack (AcceptStockRequest) and the stick takeover (EndRiderOrdersForContinuousDrive) end them too; the tick decision (TryTickCarriedApproach) classifies from the reader's one read",
+        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (NewerOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount; an accepted rider-addressed attack (AcceptStockRequest) ends them too; the stick drops only the queued ones, from ContinuousDriveHost.ReleaseRiderHold (reached once the stick command owns the mount's Move slot), never from EndRiderOrdersForContinuousDrive; the tick decision (TryTickCarriedApproach) classifies from the reader's one read",
             ()=>{
                 if(reader==null) return false;
                 var live=Body(Method(controller,"ClassifyCarriedInteraction"));
@@ -478,7 +478,10 @@ public static class KmcSkillCheckProbe
                 var decide=Body(Method(controller,"DisplacedByNewerOrder"));
                 var accept=Body(Method(controller,"AcceptStockRequest"));
                 var tick=Body(Method(controller,"TryTickCarriedApproach"));
-                var stick=Body(Method(product.GetType("KingmakerMountedCombat.Integration.GameMountedRelationshipService",true),"EndRiderOrdersForContinuousDrive"));
+                var relationshipType=product.GetType("KingmakerMountedCombat.Integration.GameMountedRelationshipService",true);
+                var stickEnd=Body(Method(relationshipType,"EndRiderOrdersForContinuousDrive"));
+                var stick=Body(Method(relationshipType.GetNestedType("ContinuousDriveHost",BindingFlags.NonPublic|BindingFlags.Public),"ReleaseRiderHold"));
+                var stickCall=Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders"); var stickQueueOnly=stickCall.Count==1 && stickCall[0]>0 && stick[stickCall[0]-1].Op==OpCodes.Ldc_I4_0;
                 var open=Method(controller,"OpenGroundOrder");
                 var methods=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic|BindingFlags.Public);
                 var prefix=Body(Method(methods,"GroundCommandPrefix"));
@@ -489,7 +492,7 @@ public static class KmcSkillCheckProbe
                     flag && Calls(observe,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 &&
                     Calls(decide,"MountedCarriedApproachPolicy","NewerOrderDisplacesRiderOrder").Count==1 &&
                     Calls(displace,"UnitCommand","Interrupt").Count==1 && Calls(displace,"LinkedList`1","Remove").Count==1 &&
-                    Calls(accept,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 &&
+                    Calls(accept,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && stickQueueOnly && Calls(stickEnd,"MountedCombatController","DisplaceRiderObjectOrders").Count==0 &&
                     Calls(tick,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(tick,"MountedCarriedInteractionClassifier","Classify").Count==1;
             });
 
