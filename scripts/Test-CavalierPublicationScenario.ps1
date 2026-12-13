@@ -60,7 +60,7 @@ try {
         $before = @('0937bec61c0dabc468428f496580c721', '17844e8d4e7e46c4bac4a1a1a7b8ec5e')
         $guid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'
         $cp = [ordered]@{ classGuid = $guid; classListBefore = $before; publishError = $null; classListPublished = @($before + $guid)
-            withdrawError = $null; classListAfter = $before; assertionPassCount = 5; assertionFailCount = 0; errors = @(); status = 'PASS' }
+            withdrawError = $null; withdrawAttempts = 1; classListAfter = $before; assertionPassCount = 5; assertionFailCount = 0; errors = @(); status = 'PASS' }
         [ordered]@{
             schemaVersion = 1; runId = 'cavalier-test'; scenario = $Scenario; status = 'PASS'; branch = 'codex/mounted-combat-cavalier-bond'
             commit = '0123456789abcdef0123456789abcdef01234567'; productVersion = $productVersion; dllSha256 = ('ab' * 32)
@@ -115,6 +115,10 @@ try {
         Check (-not (Refused { Test-GameResult $scenario $g })) "game-result reader records a $scenario bootstrap FAIL (services not observed) that has no publication observation"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Runtime automation aborted'); $g.Remove('cavalierPublication')
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL after startup that lost its publication observation"
+        $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('smoke observation fault'); $g.Remove('cavalierPublication'); $g['shippedMovementExperimentEnabled'] = $null
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL after startup (frames counted) whose observation was lost, even with a not-observed setting"
+        $g = New-GameResult $scenario; $g.cavalierPublication.Remove('withdrawAttempts')
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that records no withdrawal call"
         $g = New-GameResult $scenario; $g.cavalierPublication.assertionPassCount = 4
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with fewer than five assertions"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Cavalier publication FAIL'); $g.cavalierPublication.status = 'FAIL'; $g.cavalierPublication.errors = @('the list was not restored'); $g.cavalierPublication.assertionFailCount = 1
@@ -156,6 +160,12 @@ try {
     Check ($scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -gt 0 -and $scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
     Check ($hostText -match 'public void Update\(float deltaTime\)\s*\{\s*//[^\n]*\n\s*//[^\n]*\n\s*if \(completed && !disposed && IsCavalierPublicationScenario\(request\.Scenario\)\) RetryCavalierWithdrawalAfterCompletion\(\);') 'host keeps withdrawing after a failed completion, on every update until the process exits'
     Check ($scenarioText -match 'smoke observation fault[\s\S]{0,200}smokeObservation = new ModLoadSmokeObservation' -and $scenarioText -match 'cavalierEvidence\["withdrawAttempts"\] = service\.WithdrawCalls;') 'a smoke observation fault records a not-observed placeholder (a result is always written), and the evidence counts every withdrawal call'
+    $rootText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs'))
+    $disposeAt = $rootText.IndexOf('public void Dispose()')
+    Check ($disposeAt -gt 0 -and $rootText.IndexOf('throw new InvalidOperationException("The Cavalier test publication could not be withdrawn; the unload is refused until it is.");', $disposeAt) -gt $disposeAt -and
+        $rootText.IndexOf('throw new InvalidOperationException("The Cavalier test publication could not be withdrawn', $disposeAt) -lt $rootText.IndexOf('.Dispose();', $disposeAt)) 'an unload while the publication is still held retries and then refuses before anything is disposed'
+    Check ($launcher.IndexOf("Write-KmcJsonAtomic `$cavalierAuthorizationPath") -gt 0 -and $launcher.IndexOf("Write-KmcJsonAtomic `$cavalierAuthorizationPath") -lt $launcher.IndexOf('Invoke-KmcFinalizeF1GameStart -RepoRoot') -and
+        $launcher.IndexOf("finally{`r`n    # The Cavalier publication authorization ends with the launch phase") -gt 0) 'launcher writes the publication authorization just before the game starts and removes it first thing in settlement'
     Check ($hostText -match 'private void TryCompleteFailure\(Exception exception\)\s*\{\s*//[^\n]*\n\s*if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*WithdrawCavalierPublicationOnAbort\(exception\);') 'every failure path withdraws the publication before the failure is committed'
 }
 finally {

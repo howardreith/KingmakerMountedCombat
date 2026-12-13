@@ -501,9 +501,24 @@ namespace KingmakerMountedCombat.Integration
             foreach (var fact in owner.Progression.Features.RawFacts)
                 foreach (var component in fact.Components)
                 {
-                    if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature) && cavalier.Claims(petId)) cavalier.TakeClaim(null);
+                    if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature)) cavalier.ReleaseClaim(petId);
                     else if (component is DivineMountPetBenefit divine) divine.ClearShared(feature, petId);
                 }
+        }
+
+        // A bond's saved claim is a set of pet unique ids ('|'-separated; a single id, as older saves hold, is a one-element set),
+        // so a grant to a temporary replacement pet never erases the claim on the original pet.
+        internal static bool ClaimHas(string set, string petId) =>
+            !string.IsNullOrEmpty(set) && !string.IsNullOrEmpty(petId) && set.Split('|').Contains(petId, StringComparer.Ordinal);
+
+        internal static string ClaimAdd(string set, string petId) =>
+            string.IsNullOrEmpty(petId) || ClaimHas(set, petId) ? set : string.IsNullOrEmpty(set) ? petId : set + "|" + petId;
+
+        internal static string ClaimRemove(string set, string petId)
+        {
+            if (!ClaimHas(set, petId)) return set;
+            var rest = set.Split('|').Where(item => !string.Equals(item, petId, StringComparison.Ordinal)).ToArray();
+            return rest.Length == 0 ? null : string.Join("|", rest);
         }
 
         // Whether a native AddFeatureToCompanion on another fact of the owner grants this feature.
@@ -565,9 +580,11 @@ namespace KingmakerMountedCombat.Integration
         [Newtonsoft.Json.JsonProperty]
         private string addedTo;
 
-        internal bool Claims(string petId) => !string.IsNullOrEmpty(petId) && string.Equals(addedTo, petId, StringComparison.Ordinal);
+        internal bool Claims(string petId) => BondPetBenefits.ClaimHas(addedTo, petId);
 
-        internal void TakeClaim(string petId) => addedTo = petId;
+        internal void TakeClaim(string petId) => addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
+
+        internal void ReleaseClaim(string petId) => addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
 
         // Withdrawal follows the native fact lifecycle (ungated, as the native AddFeatureToCompanion): a withdrawal that overlaps a
         // save worker is an observation still to verify in the game.
@@ -582,7 +599,7 @@ namespace KingmakerMountedCombat.Integration
             var handed = has && BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
             if (ShouldRemove(true, has, handed || BondPetBenefits.NativeGrants(Owner, Fact, Feature) || BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature)))
                 BondPetBenefits.RemoveFromPet(features, Feature);
-            addedTo = null;
+            addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
         }
 
         // False while the pet is linked but not yet settled (its master link not resolved), so the synchronization tries again.
@@ -596,14 +613,13 @@ namespace KingmakerMountedCombat.Integration
             {
                 // Present already: the bond's own earlier write (claimed before writing), or a hold another bond claims (shared). A
                 // benefit held with no bond claim (independently) is never claimed.
-                if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) addedTo = petId;
+                if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) TakeClaim(petId);
                 return true;
             }
             // Claimed before the write (and saved with the fact), so a write that throws after adding the fact is still the
             // bond's, whether the next apply or a withdrawal comes first; released if it throws before adding it.
-            var previous = addedTo;
-            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId,
-                () => { addedTo = string.Equals(previous, petId, StringComparison.Ordinal) ? null : previous; BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
+            BondPetBenefits.ClaimedAdd(features, Feature, () => TakeClaim(petId),
+                () => { ReleaseClaim(petId); BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
             return true;
         }
 

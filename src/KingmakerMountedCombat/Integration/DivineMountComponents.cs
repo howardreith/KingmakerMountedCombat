@@ -70,19 +70,19 @@ namespace KingmakerMountedCombat.Integration
 
         private bool Untiered => GreaterTier == null && Feature != null;
 
-        private bool Claims(string petId) => !string.IsNullOrEmpty(petId) && string.Equals(addedTo, petId, StringComparison.Ordinal);
+        private bool Claims(string petId) => BondPetBenefits.ClaimHas(addedTo, petId);
 
         internal bool ClaimsShared(BlueprintFeature feature, string petId) => Untiered && ReferenceEquals(Feature, feature) && Claims(petId);
 
         internal void ClearShared(BlueprintFeature feature, string petId)
         {
-            if (Untiered && ReferenceEquals(Feature, feature) && Claims(petId)) addedTo = null;
+            if (Untiered && ReferenceEquals(Feature, feature)) addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
         }
 
         internal bool TakesShared(BlueprintFeature feature, string petId)
         {
             if (!Untiered || !ReferenceEquals(Feature, feature)) return false;
-            addedTo = petId;
+            addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
             ownershipRecorded = true;
             return true;
         }
@@ -103,7 +103,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!handed && !BondPetBenefits.NativeGrants(Owner, Fact, Feature) && !BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature))
                         BondPetBenefits.RemoveFromPet(features, Feature);
                 }
-                addedTo = null;
+                addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
                 return;
             }
             foreach (var feature in new[] { Feature, StandardTier, GreaterTier })
@@ -129,17 +129,16 @@ namespace KingmakerMountedCombat.Integration
             }
             if (features.HasFact(Feature))
             {
-                if (Legacy) addedTo = petId;
-                else if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) addedTo = petId;
+                if (Legacy) addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
+                else if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
                 ownershipRecorded = true;
                 return true;
             }
             // Claimed before the write (saved with the fact), and released if the write throws before adding it, as the Cavalier
             // bond does.
             ownershipRecorded = true;
-            var previous = addedTo;
-            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId,
-                () => { addedTo = string.Equals(previous, petId, StringComparison.Ordinal) ? null : previous; BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = BondPetBenefits.ClaimAdd(addedTo, petId),
+                () => { addedTo = BondPetBenefits.ClaimRemove(addedTo, petId); BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
             return true;
         }
 

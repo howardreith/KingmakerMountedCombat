@@ -925,6 +925,14 @@ public static class CavalierChassisProbe
         SetMember(releaseService, "emptyCompanionList", driftOnRelease); SetMember(releaseService, "emptyCompanionLease", releaseLease); SetMember(releaseService, "cavalierOwnsEmptyLease", true);
         releaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(releaseService, null);
         Check((bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.Length == 3, "C01B-3 a release refused by another mod's edit keeps the Cavalier's lease owned (reported, retried), and leaves the list as found");
+        // Round 20: the teardown itself, twice: refused while the foreign edit stands, released by the repeated teardown once it is undone.
+        MethodInfo teardown = releaseService.GetType().GetMethod("Dispose", F, null, Type.EmptyTypes, null);
+        Exception firstTeardown = null; try { teardown.Invoke(releaseService, null); } catch (TargetInvocationException e) { firstTeardown = e.InnerException; }
+        bool stillOwned = (bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.Length == 3;
+        driftOnRelease.Features = new[] { baseEntry, horse };
+        teardown.Invoke(releaseService, null);
+        Check(firstTeardown == null && stillOwned && !(bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.SequenceEqual(new[] { baseEntry }),
+            "C01B-3 a teardown refused by another mod's list edit keeps the lease; a repeated teardown, once the edit is undone, restores the exact original list");
         // Round 4 corrections.
         Check(horse.ReapplyOnLevelUp && !dog.ReapplyOnLevelUp, "C01B-1 the bond's Horse and Riding Dog each keep their own KMC companion's level-up refresh (ReapplyOnLevelUp, per species)");
         object fallbackService = NewService(false);
@@ -1432,6 +1440,16 @@ public static class CavalierChassisProbe
             Withdraw(l.Owner, factDo);
             Check(keptOriginal && Holds(l, fo) == 0 && seam.Removes == 1, "C01B-3 ownership: a failed grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal then removes");
 
+            // 24. Round 20: a successful grant to a temporary replacement pet keeps the claim on the original pet (a claim set), so
+            // the original's copy is still removed by the withdrawal once it is the pet again.
+            l = NewLife(a.Human); BlueprintFeature ft = New<BlueprintFeature>("TemporaryPetGrant"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent dt = Benefit(div, ft); Feature factDt = Grant(l.Owner, divineSelection, dt); Call(dt, "OnFactActivate");
+            object firstLink = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner); UnitDescriptor firstPet = l.PetD; UnitEntityData firstUnit = l.Pet;
+            Replace(l, "temporary2"); Call(dt, "OnTurnOn"); bool bothGranted = seam.Adds == 2;
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, firstLink); l.PetD = firstPet; l.Pet = firstUnit;
+            Withdraw(l.Owner, factDt);
+            Check(bothGranted && Holds(l, ft) == 0 && seam.Removes == 1, "C01B-3 ownership: a grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal removes once it is the pet again");
+
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
             l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
@@ -1619,15 +1637,19 @@ public static class CavalierChassisProbe
         Func<string, string, bool> check = (run, tok) => (bool)live.Invoke(null, new object[] { evidence, run, tok });
         Action<string, string, string, string> writeState = (run, tok, mode, phase) => System.IO.File.WriteAllText(System.IO.Path.Combine(runs, run + ".json"),
             "{\"schemaVersion\":1,\"runId\":\"" + run + "\",\"token\":\"" + tok + "\",\"mode\":\"" + mode + "\",\"phase\":\"" + phase + "\"}");
+        System.Diagnostics.Process self = System.Diagnostics.Process.GetCurrentProcess();
+        string selfStart = self.StartTime.ToUniversalTime().ToString("o");
+        Action<string, string, int, string> writeAuthorization = (run, tok, pid, start) => System.IO.File.WriteAllText(System.IO.Path.Combine(state, "cavalier-publication-authorization.json"),
+            "{\"schemaVersion\":1,\"runId\":\"" + run + "\",\"token\":\"" + tok + "\",\"launcherProcessId\":" + pid + ",\"launcherStartedAtUtc\":\"" + start + "\"}");
         try
         {
             System.IO.Directory.CreateDirectory(evidence); System.IO.Directory.CreateDirectory(runs);
-            writeState("run-a", token, "no-save-v1", "prepared");
+            writeState("run-a", token, "no-save-v1", "prepared"); writeAuthorization("run-a", token, self.Id, selfStart);
             bool noLock = !check("run-a", token);
             string lockPath = System.IO.Path.Combine(state, "active-transaction.lock");
             System.IO.File.WriteAllText(lockPath, "{}");
             bool unheld = !check("run-a", token);
-            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain;
+            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain, noAuthorization, otherAuthorization, deadLauncher, otherStart;
             using (new System.IO.FileStream(lockPath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
             {
                 held = check("run-a", token);
@@ -1637,13 +1659,19 @@ public static class CavalierChassisProbe
                 writeState("run-a", token, "save-backed-v3-suite", "prepared"); saveBacked = !check("run-a", token);
                 writeState("run-a", token, "no-save-v1", "restoration-attempted"); attempted = !check("run-a", token);
                 writeState("run-a", token, "no-save-v1", "prepared");
-                // Two distinct runs, each internally consistent: another run's unrestored transaction means the global lock is not
-                // provably this run's.
-                writeState("run-b", otherToken, "no-save-v1", "prepared"); otherLive = !check("run-a", token);
-                writeState("run-b", otherToken, "no-save-v1", "restored"); heldAgain = check("run-a", token);
+                // A closed historical run left unrestored no longer blocks a valid run: the launcher's own authorization binds the
+                // lock to this run.
+                writeState("run-b", otherToken, "no-save-v1", "restoration-attempted"); otherLive = check("run-a", token);
+                string authPath = System.IO.Path.Combine(state, "cavalier-publication-authorization.json");
+                System.IO.File.Delete(authPath); noAuthorization = !check("run-a", token);
+                writeAuthorization("run-b", otherToken, self.Id, selfStart); otherAuthorization = !check("run-a", token);
+                System.Diagnostics.Process exited = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true });
+                exited.WaitForExit(); writeAuthorization("run-a", token, exited.Id, selfStart); deadLauncher = !check("run-a", token);
+                writeAuthorization("run-a", token, self.Id, self.StartTime.ToUniversalTime().AddMinutes(-5).ToString("o")); otherStart = !check("run-a", token);
+                writeAuthorization("run-a", token, self.Id, selfStart); heldAgain = check("run-a", token);
             }
-            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain,
-                "lab-only publication: the live-transaction check holds only for an exclusively held lock and this run's own no-save state (its run id and token), not once restored, not for another run, token or a save-backed run");
+            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain && noAuthorization && otherAuthorization && deadLauncher && otherStart,
+                "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it");
         }
         finally { try { System.IO.Directory.Delete(lab, true); } catch { } }
     }

@@ -466,6 +466,17 @@ namespace KingmakerMountedCombat
             {
                 return;
             }
+            // The lab-only Cavalier test publication (a guarded runtime run only) is withdrawn before anything is torn down; if it
+            // cannot be, the unload is refused and nothing is disposed, so the runtime host keeps retrying the withdrawal.
+            if (cavalierClass != null && cavalierClass.PrivatelyPublished)
+            {
+                for (var attempt = 0; attempt < 5 && cavalierClass.PrivatelyPublished; attempt++)
+                {
+                    try { cavalierClass.WithdrawPrivatePublication(out _); } catch (Exception exception) { logger.Exception("Cavalier test publication withdrawal at unload", exception); }
+                }
+                if (cavalierClass.PrivatelyPublished)
+                    throw new InvalidOperationException("The Cavalier test publication could not be withdrawn; the unload is refused until it is.");
+            }
 
             // PR #70 R14-F5 (round 15): an owned load in flight refuses the unload FIRST: nothing waits, drains or cancels pair work while
             // the world is being replaced; the root, its hooks, observers, per-frame drain and outstanding obligations stay, and the throw

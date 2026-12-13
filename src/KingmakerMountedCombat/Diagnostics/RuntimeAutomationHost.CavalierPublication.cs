@@ -46,9 +46,11 @@ namespace KingmakerMountedCombat.Diagnostics
             (classes ?? new BlueprintCharacterClass[0]).Select(item => item == null ? "<null>" : item.AssetGuid).ToArray();
 
         // This run's guarded transaction is live: the launcher holds runtime-state/active-transaction.lock exclusively (it exists
-        // and cannot be opened; a lock that vanishes meanwhile is not live), and the run's own transaction state
-        // (runtime-state/run-transactions/<runId>.json, which the launcher writes before launch and marks restored at the end)
-        // names this run id and this request's transaction token, in no-save mode, not yet restored. Read only.
+        // and cannot be opened; a lock that vanishes meanwhile is not live); the run's own transaction state
+        // (runtime-state/run-transactions/<runId>.json) names this run id and this request's token, in no-save mode, still
+        // prepared; and the launcher's own publication authorization (runtime-state/cavalier-publication-authorization.json,
+        // written by the launcher just before it starts the game and deleted as soon as it enters settlement) names this run id
+        // and token and a launcher process that is still running (its id and start time). Read only.
         internal static bool GuardedTransactionLive(string evidenceRoot, string runId, string transactionToken)
         {
             try
@@ -74,15 +76,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     !string.Equals((string)state["token"], transactionToken, StringComparison.Ordinal) ||
                     !string.Equals((string)state["mode"], "no-save-v1", StringComparison.Ordinal) ||
                     !string.Equals((string)state["phase"], "prepared", StringComparison.Ordinal)) return false;
-                // The lock is global: it is this run's only if no other run transaction is unrestored (a recovery of another run,
-                // or a stale run, would hold or claim it).
-                foreach (var other in Directory.GetFiles(runs, "*.json"))
-                {
-                    if (string.Equals(Path.GetFullPath(other), Path.GetFullPath(statePath), StringComparison.OrdinalIgnoreCase)) continue;
-                    var otherPhase = (string)JObject.Parse(File.ReadAllText(other))["phase"];
-                    if (!string.Equals(otherPhase, "restored", StringComparison.Ordinal)) return false;
-                }
-                return true;
+                var authorizationPath = Path.Combine(stateRoot, "cavalier-publication-authorization.json");
+                if (!File.Exists(authorizationPath)) return false;
+                var authorization = JObject.Parse(File.ReadAllText(authorizationPath));
+                if (!string.Equals((string)authorization["runId"], runId, StringComparison.Ordinal) ||
+                    !string.Equals((string)authorization["token"], transactionToken, StringComparison.Ordinal)) return false;
+                var launcher = System.Diagnostics.Process.GetProcessById((int)authorization["launcherProcessId"]);
+                if (launcher.HasExited) return false;
+                var started = DateTime.Parse((string)authorization["launcherStartedAtUtc"], System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+                return Math.Abs((launcher.StartTime.ToUniversalTime() - started).TotalSeconds) < 2.0;
             }
             catch (Exception) { return false; }
         }

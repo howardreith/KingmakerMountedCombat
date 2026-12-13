@@ -1645,8 +1645,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 OverlayObjectPresent = smoke.OverlayObjectPresent,
                 ControlServiceSerializationSuspended = smoke.ControlServiceSerializationSuspended,
                 ProcessId = Process.GetCurrentProcess().Id,
-                CurrentGameMode = Kingmaker.Game.Instance == null ? null : Kingmaker.Game.Instance.CurrentMode.ToString(),
-                LoadedAreaPresent = Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.CurrentlyLoadedArea != null,
+                CurrentGameMode = SafeCurrentGameMode(),
+                LoadedAreaPresent = SafeLoadedAreaPresent(),
                 SaveRequestCount = saveRequestCount,
                 LoadRequestCount = loadRequestCount,
                 FrameCount = frameCount,
@@ -1654,6 +1654,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 Errors = errors,
                 CavalierPublication = IsCavalierPublicationScenario(request.Scenario) ? cavalierEvidence : null
             };
+        }
+
+        // Read defensively: a fault in either read must not stop the result from being written.
+        private static string SafeCurrentGameMode()
+        {
+            try { return Kingmaker.Game.Instance == null ? null : Kingmaker.Game.Instance.CurrentMode.ToString(); }
+            catch (Exception exception) { return "Unreadable: " + exception.GetType().Name; }
+        }
+
+        private static bool SafeLoadedAreaPresent()
+        {
+            try { return Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.CurrentlyLoadedArea != null; }
+            catch (Exception) { return false; }
         }
 
         private bool IsChunk7NativeFamily => Chunk7StockMammothFixtureScenario.SupportsScenario(request.Scenario) || Chunk7SmallFixtureScenario.SupportsScenario(request.Scenario) || Chunk7AssistedColdInventoryScenario.SupportsScenario(request.Scenario) || Chunk7AssistedFixtureScenario.SupportsScenario(request.Scenario) || Chunk7AcquiredManualScenario.SupportsScenario(request.Scenario) || Chunk7ManualDerivedScenario.SupportsScenario(request.Scenario) || Chunk7ManualSeedScenario.SupportsScenario(request.Scenario) || Chunk7BootstrapInventoryScenario.SupportsScenario(request.Scenario) || Chunk7NativeBootstrapScenario.SupportsScenario(request.Scenario) || Chunk7ProgressionScenario.SupportsScenario(request.Scenario) || Chunk7SmallCalibrationScenario.SupportsScenario(request.Scenario) || Chunk7OrdinaryFieldScenario.SupportsScenario(request.Scenario) || Chunk7OrdinaryAcquisitionScenario.SupportsScenario(request.Scenario) || Chunk7WorldScenarioEngine.SupportsRequest(request) ||

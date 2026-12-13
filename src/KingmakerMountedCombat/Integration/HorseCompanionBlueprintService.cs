@@ -528,7 +528,8 @@ namespace KingmakerMountedCombat.Integration
 
         public void Dispose()
         {
-            if (disposed) { return; }
+            // A repeated teardown still retries the Cavalier's own list release that another mod's edit refused before.
+            if (disposed) { ReleaseCavalierEmptyLease(); return; }
             if (state == HorseCompanionBlueprintState.Registered && rangerSelection != null &&
                 selectionLease != null)
             {

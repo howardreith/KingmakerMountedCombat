@@ -420,6 +420,7 @@ $runtimeState=Join-Path $labRoot 'runtime-state'
 $runtimeBackups=Join-Path $labRoot 'runtime-backups'
 $runtimeStaging=Join-Path $labRoot 'runtime-staging'
 $runtimeEvidence=Join-Path $labRoot 'runtime-evidence'
+$cavalierAuthorizationPath=Join-Path (Join-Path $labRoot 'runtime-state') 'cavalier-publication-authorization.json'
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
 # asked, so a refused shape is never recorded as a native attempt of the sprint batch.
 # The no-save schema-v1 scenarios: the mod-load smoke and the Cavalier's lab-only private publication (main menu only).
@@ -1247,6 +1248,12 @@ try{
     # restores the staged installation normally; a game or save worker is never interrupted.
     Assert-KmcWorkflowStepAdmission -RepoRoot $repoRoot -Admission $workflowAdmission -StepName ('game launch '+$workflowBatchKey) -EstimatedSeconds $TimeoutSeconds
     $workflowLaunchStarted=[DateTime]::UtcNow
+    # The Cavalier's lab-only publication is authorized only while this launcher runs this transaction: the run's id, token,
+    # this launcher's process id and start time, written just before the game starts and deleted as soon as settlement begins.
+    if([string]$Scenario -ceq 'cavalier-private-publication'){
+        if(Test-Path -LiteralPath $cavalierAuthorizationPath){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
+        Write-KmcJsonAtomic $cavalierAuthorizationPath ([ordered]@{schemaVersion=1;runId=$actualRunId;token=[string]$lock.Token;launcherProcessId=$PID;launcherStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')})
+    }
     Invoke-KmcFinalizeF1GameStart -RepoRoot $repoRoot -Admission $workflowAdmission -StartGame {
         [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru)
     }
@@ -1617,6 +1624,8 @@ catch{
     }
 }
 finally{
+    # The Cavalier publication authorization ends with the launch phase (a late game publication is then refused).
+    try{if(Test-Path -LiteralPath $cavalierAuthorizationPath){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}}catch{$errors.Add('Cavalier publication authorization removal failed: '+$_.Exception.Message)}
     # Settlement/restoration: the entry's clock is suspended here, because restoration is never
     # skipped or shortened for a budget and is never charged to one. The entry stays pending:
     # it completes only after the final evidence readers below decide the actual verdict.
