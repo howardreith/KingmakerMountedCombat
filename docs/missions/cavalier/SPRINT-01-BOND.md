@@ -233,3 +233,13 @@ mixed-class route; removal preparation with a Cavalier present.
   publication refusal is tested on an already registered service.
   Gate on `d7af072a`: `TIER FAST PASS=8 FAIL=0` (0.46 min; bond 70/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-d7af072a.log`.
+- **Codex round 11** on `9012b990` (14.2 min): CHANGES REQUIRED, 2 blocking, 4 should-fix. Corrections in `e390b28d`: every pet
+  benefit (the Divine Mount's included) waits for the world write gate before any write; a failed Divine Mount registration
+  leaves no mixed-class list lease behind, so the Cavalier takes its own; the mixed-class filter check counts the facts every
+  such owner has (the companion feature, the native rank, the bond choice) against each filter's Amount; the Ranger case now
+  shares the very benefit the bond copies. Declined: B1 (a linked dog whose own master is another character): checking the
+  pet's master against the owner needs the level-up preview's unit identity, which is native and unverified offline; a
+  wrong guess would refuse every real continuation. It is listed under "Not verified". S5 (same-library adoption after the
+  Horse service recovers): the Horse service does not recover within a process.
+  Gate on `e390b28d`: `TIER FAST PASS=8 FAIL=0` (0.42 min; bond 70/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-e390b28d.log`.
