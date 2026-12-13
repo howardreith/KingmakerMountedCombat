@@ -316,11 +316,22 @@ time, so only what fits the remaining 52 minutes was done. Direct Codex review s
   Test-CavalierChassis.ps1, Test-CavalierBond.ps1").
   Gate on `d302af90`: `TIER FAST PASS=8 FAIL=0` (0.63 min; bond 74/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-d302af90.log`.
-- **Not done in the window (open):** item 1 (class versus order eligibility for a companion advanced by another rank: the
-  class prerequisites admit a human whom all six orders then refuse; not yet reproduced or closed); item 2's faulted Horse
+- Corrections in `15c3e226` (item 1 and S4): the class carries the union of the six order rules (Paw's rule is narrower than
+  the others' "advanceable companion"), so a first-level candidate whose companion another rank advances is refused at the
+  class with the order rule's reason, and a character who already has Cavalier levels passes it (graph validation now
+  expects this third class component). Probe: over the fixture candidates (fresh, KMC dog, Divine dog, Horse, stock dog,
+  wolf, other-rank owner, two sources), every one the class admits has at least one legal order (Paw only for halflings),
+  the other-rank human is refused at the class, and a level 2 Cavalier with that companion still passes. Whether the native
+  class phase evaluates the class prerequisites before or after the preview applies the level is not verified (if after,
+  the rule passes there and the orders still refuse, as before). The builder's identity comparison is now production code
+  with only the external builder lookup replaceable: the builder's own unit and preview get its identity, an unrelated
+  descriptor does not.
+  Gate on `15c3e226`: `TIER FAST PASS=8 FAIL=0` (0.55 min; bond 76/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-15c3e226.log`.
+- **Not done in the window (open):** item 2's faulted Horse
   service recovery for a continued stock companion (round 14 S2), the exception and repeat-synchronization cases and the
   existing-Paladin case; item 3 (benefit ownership in both grant orders, replacement pet, respec and reload); item 4's
-  service-level filter test and the production preview-identity comparison (round 14 S4); and the evidence items: real
+  service-level filter test (the live library lookup is not reachable offline); and the evidence items: real
   progression in both orders, order switching and cancelling, respec, recovery, persistence round trip, both removal paths
   with a benched owner, and a guarded lab-only private-publication invocation for the owner playtest. Test names that call
   registration "load" evidence are not yet corrected. These need either more time or a qualified disposable fixture.
