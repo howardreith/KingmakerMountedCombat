@@ -311,6 +311,14 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
     faulting read to its slot.
   - Evidence on `11c5f1d5`, direct runs while Waking Rune held the lane: components 1638/0, contracts 18/0, continuous
     drive 59/0. The gate is to follow.
+- **Round 7** on `ff92cce9`: CHANGES REQUIRED, one finding, accepted and corrected in `70ae2373` (lab `codex-r07/`).
+  - The finding: a stick command that `Init` bound but native `Run` never installed is retired by a later drive settlement
+    as orphaned, without passing `ObserveContinuousDriveRun`, so its capture stayed.
+  - The fix: the capture lives only while the drive is still bound to its command. `SettleContinuousDrive` and the host's
+    `Forget` call `DiscardStickCaptureUnlessDriveHolds`. Component cases cover the orphan.
+  - Gate on `70ae2373` (same four-script Fast selection): `TIER FAST PASS=7 FAIL=0` in 6.8 min (`fast-70ae2373.log`).
+    Components 1638/0, contracts 18/0, continuous drive and MMR attack orders pass. DLL
+    `3e1ccd59a24115803daad568a653b9384a1af428a4a5b5ffa0f1ea839923ab6f`, MVID `66af86f5-d0e7-4ff6-9809-ff5daadd2e5a`.
 
 ## Not verified
 
