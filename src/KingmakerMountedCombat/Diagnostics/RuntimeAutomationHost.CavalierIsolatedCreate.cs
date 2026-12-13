@@ -220,11 +220,18 @@ namespace KingmakerMountedCombat.Diagnostics
             if (createFailures.Count != 0) return;
             createAutoLevelOriginal = SettingsRoot.Instance.AutoLevelup.CurrentValue;
             SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
-            createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier", SkipOptionalSelections = true };
+            createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier", AvoidOption = CreateFaultingForeignOption };
             createBuild.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
             createBuild.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
             createBuild.StartHire();
         }
+
+        // The 2026-12-13 native run: TweakOrTreat's human alternate racial traits that replace the bonus feat carry RemoveSelection,
+        // which calls the native UpdatePreview inside ApplyLevelup and faults the builder; such options are not taken (any other
+        // legal option is, so the native level is still complete). Identified by the component's own type and assembly name.
+        private static bool CreateFaultingForeignOption(BlueprintFeature feature) =>
+            (feature.ComponentsArray ?? new BlueprintComponent[0]).Any(component => !ReferenceEquals(component, null) &&
+                component.GetType().FullName == "TweakOrTreat.RemoveSelection" && component.GetType().Assembly.GetName().Name == "TweakOrTreat");
 
         private void EndCavalierBuilder(CavalierClassService service)
         {

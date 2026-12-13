@@ -47,10 +47,11 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string Archetype;
         internal Func<UnitDescriptor, JObject> Snapshot;
         internal Action<LevelUpController, FeatureSelectionState, JObject> OnSelection;
-        // Opt-in (default off, so the existing rows are unchanged): leave every optional (non-obligatory) selection unselected, as a
-        // player may, unless it is pinned in Choices. The Cavalier native milestone uses it so the hire takes no optional alternate
-        // racial trait (another installed mod's alternates can fault the native preview).
-        internal bool SkipOptionalSelections;
+        // Opt-in (null by default, so the existing rows are unchanged): options the generic fallback never takes. The native level is
+        // complete only when every selection with a selectable item is filled (LevelUpState.IsComplete), so nothing is skipped; the
+        // Cavalier native milestone uses it to avoid another installed mod's alternate racial traits whose component faults the
+        // native preview (TweakOrTreat.RemoveSelection calls UpdatePreview inside ApplyLevelup).
+        internal Func<BlueprintFeature, bool> AvoidOption;
         private readonly IModLogger logger;
 
         internal Sprint8Build(IModLogger logger) { this.logger = logger; }
@@ -170,15 +171,10 @@ namespace KingmakerMountedCombat.Diagnostics
             while (controller.State.AttributePoints > 0) Require(controller.SpendAttributePoint(StatType.Strength), "attribute");
             for (var pass = 0; pass < 32; pass++)
             {
-                var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview) &&
-                    !(SkipOptionalSelections && IsSkippedOptional(selection)));
+                var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview));
                 if (pending == null) break;
                 Choose(controller, pending, record);
             }
-            if (SkipOptionalSelections)
-                record["skippedOptionalSelections"] = new JArray(controller.State.Selections.Where(selection => !selection.Selected && IsSkippedOptional(selection) &&
-                    selection.CanSelectAnything(controller.State, controller.Preview))
-                    .Select(selection => ((BlueprintScriptableObject)selection.Selection).name).Distinct().ToArray());
             foreach (var skill in StatTypeHelper.Skills)
                 while (controller.State.SkillPointsRemaining > 0 && controller.Preview.Stats.GetStat(skill).BaseValue < controller.State.NextLevel && controller.SpendSkillPoint(skill)) { }
             if (controller.State.CanSelectName) Require(controller.SelectName(Name), "name");
@@ -187,16 +183,6 @@ namespace KingmakerMountedCombat.Diagnostics
             if (controller.State.CanSelectVoice)
                 Require(controller.SelectVoice((Gender == Gender.Male ? BlueprintRoot.Instance.CharGen.MaleVoices : BlueprintRoot.Instance.CharGen.FemaleVoices).First(value => value != null)), "voice");
         }
-
-        private bool IsSkippedOptional(FeatureSelectionState selection)
-        {
-            var blueprint = selection.Selection as BlueprintFeatureSelection;
-            // Never a feat selection (a basic, combat or racial bonus feat stays a real choice), never a pinned one.
-            return blueprint != null && !blueprint.Obligatory && !Choices.ContainsKey(blueprint.AssetGuid ?? "") &&
-                !IsFeatGroup(blueprint.Group) && !IsFeatGroup(blueprint.Group2);
-        }
-
-        private static bool IsFeatGroup(FeatureGroup group) => group == FeatureGroup.Feat || group == FeatureGroup.CombatFeat || group == FeatureGroup.TeamworkFeat;
 
         private void Choose(LevelUpController controller, FeatureSelectionState pending, JObject record)
         {
@@ -215,7 +201,9 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             else
             {
-                chosen = items.Where(item => item.Feature != null && item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature) &&
+                var avoided = AvoidOption == null ? new IFeatureSelectionItem[0] : items.Where(item => item.Feature != null && AvoidOption(item.Feature)).ToArray();
+                if (avoided.Length != 0) record[selection.name + "AvoidedOptions"] = new JArray(avoided.Select(item => item.Feature.name).ToArray());
+                chosen = items.Where(item => item.Feature != null && item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature) && !avoided.Contains(item) &&
                     ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item))
                     .OrderBy(item => item.Feature.AssetGuid, StringComparer.Ordinal).FirstOrDefault(item => controller.SelectFeature(pending, item));
                 if (chosen == null) throw new InvalidOperationException("No legal choice in " + selection.name + ".");
