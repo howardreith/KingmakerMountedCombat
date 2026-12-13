@@ -379,6 +379,9 @@ namespace KingmakerMountedCombat.Integration
                         }
                     }
                     if (addPet == null || !addPet.DeferredProgressionPending) { continue; }
+                    // The deferred native update writes the pet: it waits, still pending, while the world may not be written (a
+                    // save worker serializing the live units).
+                    if (InheritedFactRepairAllowed != null && !InheritedFactRepairAllowed()) { continue; }
 
                     try
                     {

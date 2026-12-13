@@ -38,6 +38,21 @@ namespace KingmakerMountedCombat.Integration
             logger.Error(CavalierBondFailure);
         }
 
+        // Whether an owner holding only one Cavalier companion (either one) meets the empty companion's list filters as the native
+        // prerequisites combine them: every All-group filter, and one Any-group filter when there are any; each filter needs
+        // Amount matches (at least one) from its list.
+        internal static bool FiltersAdmitEachCompanion(PrerequisiteFeaturesFromList[] filters, BlueprintFeature[] companions)
+        {
+            foreach (var companion in companions)
+            {
+                bool Meets(PrerequisiteFeaturesFromList filter) => filter.Features != null && Array.IndexOf(filter.Features, companion) >= 0 && Math.Max(1, filter.Amount) <= 1;
+                var all = filters.Where(filter => filter.Group == Prerequisite.GroupType.All).ToArray();
+                var any = filters.Where(filter => filter.Group == Prerequisite.GroupType.Any).ToArray();
+                if (!all.All(Meets) || any.Length > 0 && !any.Any(Meets)) return false;
+            }
+            return true;
+        }
+
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static PrerequisiteFeaturesFromList[] LiveEmptyCompanionLists()
         {
@@ -131,6 +146,7 @@ namespace KingmakerMountedCombat.Integration
             emptyCompanionItems = emptyCompanionItems.Concat(cavalierCompanionFeatures.Where(feature => Array.IndexOf(emptyCompanionItems, feature) < 0)).ToArray();
             emptyCompanionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(emptyCompanionLease.CreateOriginalValue(), emptyCompanionItems);
             if (applied) emptyCompanionList.Features = emptyCompanionLease.CreateAppendedValue();
+            CavalierBondFailure = null;
             return true;
         }
 
@@ -161,8 +177,7 @@ namespace KingmakerMountedCombat.Integration
             // Every live list filter on the empty companion must admit the Cavalier companions (the cached one only counts while it
             // is still among them).
             var live = LiveEmptyCompanionLists();
-            if (live != null)
-                return live.All(filter => filter.Features != null && cavalierCompanionFeatures.All(feature => Array.IndexOf(filter.Features, feature) >= 0)) ? null
+            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures) ? null
                     : "Call of the Wild's mixed-class companion filter does not admit the Cavalier companions";
             if (ReferenceEquals(emptyCompanionList, null)) return null;
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];

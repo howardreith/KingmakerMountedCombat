@@ -839,6 +839,14 @@ public static class CavalierChassisProbe
         Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
+        // Round 10 corrections.
+        MethodInfo admits = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetMethod("FiltersAdmitEachCompanion", F);
+        PrerequisiteFeaturesFromList needsTwo = New<PrerequisiteFeaturesFromList>("$NeedsTwo"); needsTwo.Features = new[] { horse, dog }; needsTwo.Amount = 2; needsTwo.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList anyOk = New<PrerequisiteFeaturesFromList>("$AnyOk"); anyOk.Features = new[] { horse, dog }; anyOk.Amount = 1; anyOk.Group = Prerequisite.GroupType.Any;
+        PrerequisiteFeaturesFromList anyStock = New<PrerequisiteFeaturesFromList>("$AnyStock"); anyStock.Features = new[] { New<BlueprintFeature>("StockAny") }; anyStock.Amount = 1; anyStock.Group = Prerequisite.GroupType.Any;
+        Func<PrerequisiteFeaturesFromList[], bool> admitted = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog } });
+        Check(!admitted(new[] { needsTwo }) && admitted(new[] { anyOk, anyStock }) && !admitted(new[] { anyStock }),
+            "C01B-3 the mixed-class filter check follows the native combination: a filter needing two matches refuses, one admitting Any alternative suffices");
         // Round 6 corrections.
         BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
         object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(spawnedRef, "dog-a");
@@ -932,8 +940,12 @@ public static class CavalierChassisProbe
             "C01B-3 the bond's pet benefit is not taken away while a Ranger's own selection grants the same one");
         Check(bond.ComponentsArray.Any(c => c.GetType().Name == "CavalierPetBenefit") && !bond.ComponentsArray.Any(c => c is AddFeatureToCompanion || c.GetType().Name == "DivineMountPetBenefit"),
             "C01B-3 the bond copies stock benefits with its own ownership-aware component");
-        bond.IgnorePrerequisites = true; string ignoring = OfferRefusal(a); bond.IgnorePrerequisites = false;
-        Check(ignoring != null && ignoring.Contains("continue or the Horse"), "C01B-2 a bond choice changed to ignore its prerequisites is not offered: " + ignoring);
+        object registeredService = NewService(false); Natives zi = NativeLibrary(); InvokeOn(registeredService, "TryRegister", zi.ById, zi.All, Host(), zi.Animal, BondInputs(zi));
+        BlueprintFeatureSelection registeredBond = (BlueprintFeatureSelection)Get(Get(registeredService, "Graph"), "BondSelection");
+        registeredBond.IgnorePrerequisites = true;
+        BlueprintCharacterClass[] il = { zi.Fighter }; string ignoring = Publish(registeredService, () => il, v => il = v);
+        Check(Get(registeredService, "State").ToString() == "Registered" && ignoring != null && ignoring.StartsWith("The Cavalier class is not offered") && ignoring.Contains("continue or the Horse") && il.Length == 1,
+            "C01B-2 on a registered service, a bond choice changed to ignore its prerequisites refuses the publication: " + ignoring);
         Feature rankFact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature)); typeof(Fact).GetField("Blueprint", F).SetValue(rankFact, a.LevelRank);
         typeof(Fact).GetField("m_Components", F).SetValue(rankFact, new List<GameLogicComponent>()); rankFact.Source = bondProgression;
         UnitDescriptor retrained = Unit(a.Human, false, null, 0); retrained.Progression.Features.RawFacts.Add(rankFact);

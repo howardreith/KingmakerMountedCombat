@@ -328,8 +328,10 @@ namespace KingmakerMountedCombat.Integration
                 // Compared by the saved unit ids (no unit lookup): a source that spawned another animal than the linked one.
                 var spawnedId = SpawnedPetId(sources[0]);
                 var linkedId = unit.PetUniqueId;
-                // A linked animal the source never spawned (no spawned id at all) is not the source's either.
-                if (!string.IsNullOrEmpty(linkedId) && !string.Equals(spawnedId, linkedId, StringComparison.Ordinal)) ambiguous = true;
+                // A linked animal the source never spawned (no spawned id at all) is not the source's either; nor is a spawned
+                // animal the owner is no longer linked to (it may belong to another master). A companion not yet spawned has
+                // neither id and stays legal.
+                if (!string.Equals(spawnedId ?? "", linkedId ?? "", StringComparison.Ordinal)) ambiguous = true;
             }
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
