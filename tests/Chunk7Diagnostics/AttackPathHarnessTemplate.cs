@@ -2212,6 +2212,11 @@ namespace Harness
         // PR #70 R12-F4 (round 16): the production ground-order admission completion, its cancellation, the mod-disable release and the
         // Dismounting handler (spliced), over the fields they read.
         private bool groundOrderOpen; private UnitCommand groundOrderClickApproach; private HarnessGroundOwner groundMoveOwner;
+        // Mudleaf (Codex round 3): the spliced ground completion clears the rider-to-mount mark; the spliced stock acceptance ends the
+        // rider's pending map-object orders, which these attack scenarios never hold (counted, not modelled).
+        private bool groundOrderRiderToMount;
+        internal int DisplaceRiderObjectOrdersCount { get; private set; }
+        private void DisplaceRiderObjectOrders(string newerOrder) { DisplaceRiderObjectOrdersCount++; }
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
         internal string LastGroundMoveResult { get; private set; }
         internal string LastGroundMoveExecutorId { get; private set; }
