@@ -17,6 +17,7 @@ namespace KingmakerMountedCombat.Integration
     {
         private BlueprintFeature[] cavalierCompanionFeatures = new BlueprintFeature[0];
         private BlueprintFeatureSelection[] cavalierBondSelections = new BlueprintFeatureSelection[0];
+        private BlueprintFeature cavalierHorseChoice, cavalierDogChoice;
         // Set when the Cavalier, not the Divine Mount, holds the mixed-class list's lease; it is withdrawn at teardown.
         private bool cavalierOwnsEmptyLease;
 
@@ -37,17 +38,23 @@ namespace KingmakerMountedCombat.Integration
             logger.Error(CavalierBondFailure);
         }
 
-        private void KeepCavalierCompanionsListed()
+        // Allocation-free: runs every update for every party member.
+        private bool HasAnyCavalierBond(Kingmaker.UnitLogic.FeatureCollection features)
         {
-            if (!selectionDesired || cavalierCompanionFeatures.Length == 0 || ReferenceEquals(emptyCompanionList, null)) return;
-            var list = emptyCompanionList.Features;
-            if (list == null || list.Any(item => ReferenceEquals(item, null)) || cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0)) return;
-            emptyCompanionItems = new[] { horseFeature, ridingDogFeature }.Concat(cavalierCompanionFeatures)
-                .Where(item => !ReferenceEquals(item, null) && Array.IndexOf(list, item) < 0).Distinct().ToArray();
-            emptyCompanionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(list, emptyCompanionItems);
-            cavalierOwnsEmptyLease = true;
-            emptyCompanionList.Features = emptyCompanionLease.CreateAppendedValue();
-            CavalierBondFailure = null;
+            for (var index = 0; index < cavalierBondSelections.Length; index++) if (features.HasFact(cavalierBondSelections[index])) return true;
+            return false;
+        }
+
+        // Retried at each enable after a refused attachment (the list had drifted): once the list is again exactly as KMC left
+        // it, the Cavalier companions join the lease and the failure clears.
+        private bool cavalierAttachPending;
+
+        private void RetryCavalierAttach()
+        {
+            if (!cavalierAttachPending || cavalierCompanionFeatures.Length == 0) return;
+            if (AttachCavalierBond(cavalierCompanionFeatures.FirstOrDefault(feature => ReferenceEquals(feature, cavalierHorseChoice)),
+                cavalierCompanionFeatures.FirstOrDefault(feature => ReferenceEquals(feature, cavalierDogChoice)), cavalierBondSelections, null))
+                CavalierBondFailure = null;
         }
 
         internal void ReleaseCavalierEmptyLease()
@@ -67,7 +74,8 @@ namespace KingmakerMountedCombat.Integration
         {
             HorseUnit = horseUnit, HorseUpgrade = horseUpgrade, RidingDogUnit = ridingDogUnit, RidingDogUpgrade = ridingDogUpgrade,
             LevelRank = levelRank, StockSelection = rangerSelection, HorseIcon = horseIcon, RidingDogIcon = ridingDogFeature?.Icon,
-            CompanionReapplyOnLevelUp = horseFeature != null && horseFeature.ReapplyOnLevelUp
+            HorseReapplyOnLevelUp = horseFeature != null && horseFeature.ReapplyOnLevelUp,
+            RidingDogReapplyOnLevelUp = ridingDogFeature != null && ridingDogFeature.ReapplyOnLevelUp
         };
 
         // Called once the Cavalier graph is registered. The mixed-class list keeps one exact lease: it is rebuilt with the
@@ -79,7 +87,9 @@ namespace KingmakerMountedCombat.Integration
             if (bondSelections == null || bondSelections.Any(item => ReferenceEquals(item, null)))
                 throw new ArgumentNullException(nameof(bondSelections));
             cavalierCompanionFeatures = new[] { horseChoice, ridingDogChoice }.Where(item => !ReferenceEquals(item, null)).ToArray();
+            cavalierHorseChoice = horseChoice; cavalierDogChoice = ridingDogChoice;
             cavalierBondSelections = bondSelections.ToArray();
+            cavalierAttachPending = false;
             if (ReferenceEquals(emptyCompanionList, null) || emptyCompanionLease == null)
             {
                 // The Divine Mount (which normally leases Call of the Wild's mixed-class list) did not register: the Cavalier
@@ -102,6 +112,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 CavalierBondFailure = "The mixed-class companion list changed outside KMC; the Cavalier companions were not added to it.";
                 logger.Error(CavalierBondFailure);
+                cavalierAttachPending = true;
                 return false;
             }
             emptyCompanionItems = emptyCompanionItems.Concat(cavalierCompanionFeatures).ToArray();

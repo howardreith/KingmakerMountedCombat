@@ -499,9 +499,6 @@ namespace KingmakerMountedCombat.Integration
             {
                 foreach (var lease in divineBondLeases) lease.TryApply(false);
                 if (emptyCompanionList != null && emptyCompanionLease.MatchesAppended(emptyCompanionList.Features)) emptyCompanionList.Features = emptyCompanionLease.CreateOriginalValue();
-                // The Divine Bond's rollback restored the mixed-class list; the Cavalier companions are listed again under the
-                // Cavalier's own lease, so an existing Cavalier's companion can still be advanced by a later class.
-                KeepCavalierCompanionsListed();
             }
             if (refused.Count == 0) return;
             divineMountFailure = "A Divine Bond level-5 slot changed outside KMC; no overwrite was attempted: " + string.Join(",", refused);
@@ -519,7 +516,7 @@ namespace KingmakerMountedCombat.Integration
             if ((divineMountSelection == null && cavalierBondSelections.Length == 0) || owner?.Descriptor == null) return;
             // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits.
             var features = owner.Descriptor.Progression.Features;
-            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || cavalierBondSelections.Any(selection => features.HasFact(selection)) ? owner.Descriptor.Pet : null;
+            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ? owner.Descriptor.Pet : null;
             KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int> prior;
             if (pet == null) { divineMountPetByOwner.Remove(owner.UniqueId); return; }
             var hitDice = pet.Descriptor.Progression.CharacterLevel;
@@ -536,7 +533,7 @@ namespace KingmakerMountedCombat.Integration
                     if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Divine Mount pet benefits", exception);
                 }
             }
-            foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>().ToArray())
+            foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>())
             {
                 try { benefit.TryApply(); }
                 catch (Exception exception)

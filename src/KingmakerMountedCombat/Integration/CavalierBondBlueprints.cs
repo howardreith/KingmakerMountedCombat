@@ -30,7 +30,7 @@ namespace KingmakerMountedCombat.Integration
         internal UnityEngine.Sprite RidingDogIcon;
         // The KMC companion features' native level-up refresh (Feature.Reapply then AddPet.TryUpdatePet), kept on the bond's
         // own pet-granting choices.
-        internal bool CompanionReapplyOnLevelUp;
+        internal bool HorseReapplyOnLevelUp, RidingDogReapplyOnLevelUp;
     }
 
     // Cavalier charter 01B. Each order's own level 1 entry holds its bond choice, so the order is resolved before the companion
@@ -129,6 +129,7 @@ namespace KingmakerMountedCombat.Integration
                     advanceable.AllowNone = true;
                     advanceable.AnyPet = true;
                     advanceable.RequiredRank = bond.LevelRank;
+                    advanceable.IgnoredSources = new[] { graph.BondHorse, graph.BondRidingDog }.Where(item => !ReferenceEquals(item, null)).ToArray();
                     advanceable.Text = host.Text("KMC.Cavalier.OrderCompanion");
                     advanceable.Group = Prerequisite.GroupType.All;
                     advanceable.HideInUI = false;
@@ -139,6 +140,7 @@ namespace KingmakerMountedCombat.Integration
                 var pawCompanion = host.Create<CavalierExistingPetPrerequisite>("$KMC_Cavalier_Paw_Companion");
                 pawCompanion.AllowNone = true;
                 pawCompanion.RequiredRank = bond.LevelRank;
+                pawCompanion.IgnoredSources = new[] { graph.BondHorse, graph.BondRidingDog }.Where(item => !ReferenceEquals(item, null)).ToArray();
                 pawCompanion.Pets = ReferenceEquals(bond.RidingDogUnit, null) ? new BlueprintUnit[0] : new[] { bond.RidingDogUnit };
                 pawCompanion.Text = host.Text("KMC.Cavalier.PawCompanion");
                 pawCompanion.Group = Prerequisite.GroupType.All;
@@ -182,13 +184,14 @@ namespace KingmakerMountedCombat.Integration
             Need(graph.BondProgression.Classes.Length == 1 && ReferenceEquals(graph.BondProgression.Classes[0], graph.Class) && graph.BondProgression.LevelEntries.Length == 19 &&
                 graph.BondProgression.LevelEntries.Select(entry => entry.Level).SequenceEqual(Enumerable.Range(2, 19)) &&
                 graph.BondProgression.LevelEntries.All(entry => entry.Features.Count == 1 && ReferenceEquals(entry.Features[0], bond.LevelRank)), "one rank per Cavalier level 2-20");
-            foreach (var pair in new[] { new { feature = graph.BondHorse, unit = bond.HorseUnit, upgrade = bond.HorseUpgrade }, new { feature = graph.BondRidingDog, unit = bond.RidingDogUnit, upgrade = bond.RidingDogUpgrade } }
+            foreach (var pair in new[] { new { feature = graph.BondHorse, unit = bond.HorseUnit, upgrade = bond.HorseUpgrade, reapply = bond.HorseReapplyOnLevelUp },
+                new { feature = graph.BondRidingDog, unit = bond.RidingDogUnit, upgrade = bond.RidingDogUpgrade, reapply = bond.RidingDogReapplyOnLevelUp } }
                 .Where(item => !ReferenceEquals(item.feature, null)))
             {
                 var addPet = pair.feature.ComponentsArray.OfType<HorseCompanionAddPet>().SingleOrDefault();
                 var noPet = pair.feature.ComponentsArray.OfType<CavalierExistingPetPrerequisite>().SingleOrDefault();
                 Need(addPet != null && ReferenceEquals(addPet.Pet, pair.unit) && ReferenceEquals(addPet.LevelRank, bond.LevelRank) && ReferenceEquals(addPet.UpgradeFeature, pair.upgrade) &&
-                    addPet.UpgradeLevel == 4 && noPet != null && noPet.AllowNone && !noPet.AnyPet && noPet.Pets.Length == 0 && pair.feature.ReapplyOnLevelUp == bond.CompanionReapplyOnLevelUp,
+                    addPet.UpgradeLevel == 4 && noPet != null && noPet.AllowNone && !noPet.AnyPet && noPet.Pets.Length == 0 && pair.feature.ReapplyOnLevelUp == pair.reapply,
                     pair.feature.AssetGuid + " grants its companion only to a character without one, refreshed at level-up like the KMC companions");
             }
             foreach (var order in CavalierProgressionTable.Orders)
@@ -234,7 +237,7 @@ namespace KingmakerMountedCombat.Integration
             addPet.UpgradeFeature = upgrade;
             addPet.UpgradeLevel = 4;
             feature.ComponentsArray = new BlueprintComponent[] { noPet, addPet };
-            feature.ReapplyOnLevelUp = bond.CompanionReapplyOnLevelUp;
+            feature.ReapplyOnLevelUp = ReferenceEquals(unit, bond.RidingDogUnit) ? bond.RidingDogReapplyOnLevelUp : bond.HorseReapplyOnLevelUp;
             return feature;
         }
 
@@ -297,14 +300,17 @@ namespace KingmakerMountedCombat.Integration
         public BlueprintUnit[] Pets = new BlueprintUnit[0];
         // When set, the companion's source must advance it by this native rank (so Cavalier ranks advance it).
         public BlueprintFeature RequiredRank;
+        // Companion sources ignored (the bond's own provisional choices in the same level-up preview, for the order rules).
+        public BlueprintFeature[] IgnoredSources = new BlueprintFeature[0];
         public Kingmaker.Localization.LocalizedString Text;
 
         // The companion sources the character owns (other than the one being selected). Null when they disagree with each
         // other or with the linked pet: an ambiguous companion admits nothing.
-        internal static AddPet CurrentSource(UnitDescriptor unit, FeatureSelectionState selectionState, out bool ambiguous)
+        internal static AddPet CurrentSource(UnitDescriptor unit, FeatureSelectionState selectionState, out bool ambiguous, BlueprintFeature[] ignored = null)
         {
             var selected = selectionState?.SelectedItem?.Feature;
-            var sources = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected))
+            var sources = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected) &&
+                    (ignored == null || Array.IndexOf(ignored, fact.Blueprint) < 0))
                 .Select(fact => fact.Get<AddPet>()).ToArray();
             // More than one companion source is not an ordinary state (a second class takes the empty companion): ambiguous.
             ambiguous = sources.Length > 1;
@@ -320,7 +326,7 @@ namespace KingmakerMountedCombat.Integration
 
         public override bool Check(FeatureSelectionState selectionState, UnitDescriptor unit, LevelUpState state)
         {
-            var source = CurrentSource(unit, selectionState, out var ambiguous);
+            var source = CurrentSource(unit, selectionState, out var ambiguous, IgnoredSources);
             if (ambiguous) return false;
             if (source == null) return AllowNone;
             if (!ReferenceEquals(RequiredRank, null) && !ReferenceEquals(source.LevelRank, RequiredRank)) return false;
@@ -363,13 +369,8 @@ namespace KingmakerMountedCombat.Integration
         {
             var features = PetFeatures();
             if (features == null || ReferenceEquals(Feature, null)) return;
-            if (features.HasFact(Feature))
-            {
-                // Granted by another owner source too (the Divine Mount): the bond shares the grant, so whichever source leaves
-                // last takes it away. A benefit the pet had of its own is not claimed.
-                if (OtherSourceGrants(Owner, Fact, Feature)) addedTo = Owner.Pet?.UniqueId;
-                return;
-            }
+            // A benefit already on the pet (its own, or another source's) is never claimed: the bond takes away only what it added.
+            if (features.HasFact(Feature)) return;
             features.AddFeature(Feature);
             addedTo = Owner.Pet?.UniqueId;
         }

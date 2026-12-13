@@ -849,6 +849,7 @@ namespace KingmakerMountedCombat.Integration
             ApplyMountedCombatSelectionsReported(selectionDesired);
             ApplyDivineBondReported(selectionDesired);
             ApplyCavalierEmptyLease(selectionDesired);
+            if (selectionDesired) RetryCavalierAttach();
             return ApplyRangerSelection(out error);
         }
 

@@ -248,7 +248,7 @@ public static class CavalierChassisProbe
         object inputs = K("KingmakerMountedCombat.Integration.CavalierBondInputs").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[0]);
         SetMember(inputs, "HorseUnit", n.HorseUnit); SetMember(inputs, "HorseUpgrade", n.HorseUpgrade); SetMember(inputs, "RidingDogUnit", n.DogUnit);
         SetMember(inputs, "RidingDogUpgrade", n.DogUpgrade); SetMember(inputs, "LevelRank", n.LevelRank); SetMember(inputs, "StockSelection", n.StockSelection);
-        SetMember(inputs, "CompanionReapplyOnLevelUp", true);
+        SetMember(inputs, "HorseReapplyOnLevelUp", true); SetMember(inputs, "RidingDogReapplyOnLevelUp", false);
         return inputs;
     }
     static bool loggerThrew;
@@ -838,20 +838,26 @@ public static class CavalierChassisProbe
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
         // Round 4 corrections.
-        Check(horse.ReapplyOnLevelUp && dog.ReapplyOnLevelUp, "C01B-1 the bond's Horse and Riding Dog keep the KMC companions' native level-up refresh (ReapplyOnLevelUp)");
+        Check(horse.ReapplyOnLevelUp && !dog.ReapplyOnLevelUp, "C01B-1 the bond's Horse and Riding Dog each keep their own KMC companion's level-up refresh (ReapplyOnLevelUp, per species)");
         object fallbackService = NewService(false);
         object fallbackInputs = fallbackService.GetType().GetMethod("BondInputs", F).Invoke(fallbackService, new object[] { a.ById });
         Check(ReferenceEquals(Get(fallbackInputs, "LevelRank"), a.LevelRank) && ReferenceEquals(Get(fallbackInputs, "StockSelection"), a.StockSelection) && Get(fallbackInputs, "HorseUnit") == null,
             "C01B-3 with the Horse service not registered, the bond inputs read the native rank and stock selection from the library (production fallback)");
         object keepService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         SetMember(keepService, "selectionDesired", true);
-        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null });
-        PrerequisiteFeaturesFromList restoredList = New<PrerequisiteFeaturesFromList>("$RestoredList"); BlueprintFeature stockOnly = New<BlueprintFeature>("StockOnly");
-        restoredList.Features = new[] { stockOnly };
-        SetMember(keepService, "emptyCompanionList", restoredList);
-        keepService.GetType().GetMethod("KeepCavalierCompanionsListed", F).Invoke(keepService, null);
-        Check(restoredList.Features.Contains(horse) && restoredList.Features.Contains(dog) && ReferenceEquals(restoredList.Features[0], stockOnly) && (bool)Get(keepService, "cavalierOwnsEmptyLease"),
-            "C01B-3 after a Divine Bond rollback restored the mixed-class list, the Cavalier companions are listed again under the Cavalier's own lease");
+        BlueprintFeature stockOnly = New<BlueprintFeature>("StockOnly"), kmcHorseOnly = New<BlueprintFeature>("AnimalCompanionFeatureHorse2");
+        PrerequisiteFeaturesFromList pendingList = New<PrerequisiteFeaturesFromList>("$PendingList");
+        object pendingLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { kmcHorseOnly } });
+        SetMember(keepService, "emptyCompanionList", pendingList); SetMember(keepService, "emptyCompanionLease", pendingLease); SetMember(keepService, "emptyCompanionItems", new[] { kmcHorseOnly });
+        BlueprintFeature intruder = New<BlueprintFeature>("Intruder"); pendingList.Features = new[] { stockOnly, intruder };
+        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null });
+        pendingList.Features = new[] { stockOnly, kmcHorseOnly };
+        keepService.GetType().GetMethod("RetryCavalierAttach", F).Invoke(keepService, null);
+        Check(!firstAttach && pendingList.Features.SequenceEqual(new[] { stockOnly, kmcHorseOnly, horse, dog }) && Get(keepService, "CavalierBondFailure") == null,
+            "C01B-3 a refused first attachment is retried at the next enable once the list is exact again, and its failure clears");
+        PrerequisiteFeaturesFromList ownList = New<PrerequisiteFeaturesFromList>("$OwnList"); ownList.Features = new[] { stockOnly };
+        object ownLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { horse } });
+        SetMember(keepService, "emptyCompanionList", ownList); SetMember(keepService, "emptyCompanionLease", ownLease); SetMember(keepService, "cavalierOwnsEmptyLease", true);
         SetMember(keepService, "CavalierBondFailure", "stale failure");
         keepService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(keepService, new object[] { true });
         Check(Get(keepService, "CavalierBondFailure") == null, "C01B-3 a list reconciled again clears the earlier failure, so the offer is no longer refused for it");
@@ -861,6 +867,9 @@ public static class CavalierChassisProbe
         Check(noHorseRegistration == null && noHorseOffer != null && noHorseOffer.Contains("KMC Horse") && ((BlueprintFeatureSelection)Get(lastOfferGraph, "BondSelection")).AllFeatures.Length == 1 &&
             noHorse.ById.ContainsKey((string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.Continue")),
             "C01B-3 without the KMC Horse the Cavalier still registers (a continued stock companion loads), no new Horse is offered and the class is not offered: " + noHorseOffer);
+        Prerequisite pawRuleOnly = paw.ComponentsArray.OfType<Prerequisite>().Single(p => p.GetType().Name == "CavalierExistingPetPrerequisite");
+        Check(pawRuleOnly.Check(null, Unit(a.Halfling, false, null, 0, horse), null) && !pawRuleOnly.Check(null, halflingWithHorse, null),
+            "C01B-2 revisiting the order in the preview, the bond's own provisional Horse does not count as an existing companion (an older KMC Horse still does)");
         Check(!Admits(byName["Lion"], otherRankOwnerEarly) && Admits(byName["Lion"], humanWithWolf) && Admits(byName["Lion"], freshHuman),
             "C01B-2 an order whose bond could only fail (a companion Cavalier ranks cannot advance) is refused before commit; ordinary cases stay open");
         UnitDescriptor twoDogSources = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("DivineMountRidingDogFeature", a.DogUnit, true));
