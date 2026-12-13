@@ -299,3 +299,28 @@ window); same-library reinitialization of the companion service (round 12 S6, re
   is handed to the owner with the round 14 findings open (none blocking).
 - No game run, nothing packaged, installed, merged, released, tagged or version-bumped; no runtime was used, so nothing
   needed restoring. Still pending (native or human): everything under "Not verified".
+
+## Follow-up (owner review `Cavalier-Sprint-01-Review.md`, 2026-12-13)
+
+Started at 03:23 UTC inside the original window (16:15 UTC 12 December to 04:15 UTC 13 December); the review grants no extra
+time, so only what fits the remaining 52 minutes was done. Direct Codex review stays the review route (no controller).
+
+- Corrections in `d302af90` (review items 2, 4 and 5, partly): an owner whose benefits did not settle keeps its skipped marker
+  and drops any stale settled entry, so the same pet at the same Hit Dice is retried until a grant succeeds (round 14 S1);
+  the settled fast path precedes the world-write check, and every write still follows it (note 6); the mixed-class check
+  credits the bond progression as well as the native rank (S3); probe cases: the correct Horse/Paw credits meet both
+  one-match filters [Horse, Paw choice] and [Dog, ordinary choice] while the swapped credits do not (S5), and a two-match
+  [rank, bond progression] filter is met only with both common grants credited (helper level; the live library lookup is
+  not reachable offline); the impact map routes `HorseCompanionBlueprintService.CavalierBond.cs` to the Cavalier gates
+  (note 7; `Test-Tiers.ps1 -Plan` with only that file edited printed "impact cavalier-class ... focused tests:
+  Test-CavalierChassis.ps1, Test-CavalierBond.ps1").
+  Gate on `d302af90`: `TIER FAST PASS=8 FAIL=0` (0.63 min; bond 74/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-d302af90.log`.
+- **Not done in the window (open):** item 1 (class versus order eligibility for a companion advanced by another rank: the
+  class prerequisites admit a human whom all six orders then refuse; not yet reproduced or closed); item 2's faulted Horse
+  service recovery for a continued stock companion (round 14 S2), the exception and repeat-synchronization cases and the
+  existing-Paladin case; item 3 (benefit ownership in both grant orders, replacement pet, respec and reload); item 4's
+  service-level filter test and the production preview-identity comparison (round 14 S4); and the evidence items: real
+  progression in both orders, order switching and cancelling, respec, recovery, persistence round trip, both removal paths
+  with a benched owner, and a guarded lab-only private-publication invocation for the owner playtest. Test names that call
+  registration "load" evidence are not yet corrected. These need either more time or a qualified disposable fixture.
