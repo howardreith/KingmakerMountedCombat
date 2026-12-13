@@ -36,7 +36,7 @@ runner.Run("the mount path keeps no weapon upgrade", DivineMountPolicyTests.TheM
 runner.Run("only a character outside the party takes the stock bond", DivineMountPolicyTests.OnlyACharacterOutsideThePartyTakesTheStockBond);
 runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAreSafe);
             runner.Run("request accepts no-save smoke", RequestAcceptsNoSaveSmoke);
-            runner.Run("request admits the Cavalier publication scenarios only as no-save requests", RequestAdmitsCavalierPublicationOnlyNoSave);
+            runner.Run("request admits the Cavalier publication scenario only as a no-save request", RequestAdmitsCavalierPublicationOnlyNoSave);
             runner.Run("request rejects valued save", RequestRejectsValuedSave);
             runner.Run("request rejects save name in no-save mode", RequestRejectsSaveNameInNoSaveMode);
             runner.Run("request requires exact hash and MVID formats", RequestRequiresBuildIdentity);
@@ -804,10 +804,10 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             TestRunner.Equal(0, request.Validate().Count, "Valid no-save request was rejected.");
         }
 
-        // Cavalier Sprint 01 bond: the lab-only private publication scenarios are schema-v1 no-save requests only.
+        // Cavalier Sprint 01 bond: the lab-only private publication scenario is a schema-v1 no-save request only (the withdrawn held variant is refused).
         private static void RequestAdmitsCavalierPublicationOnlyNoSave()
         {
-            foreach (var scenario in new[] { "cavalier-private-publication", "cavalier-private-publication-hold" })
+            foreach (var scenario in new[] { "cavalier-private-publication" })
             {
                 var request = ValidRequest();
                 request.Scenario = scenario;
@@ -819,7 +819,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
                 TestRunner.True(saveBacked.Validate().Count > 0, "A save-backed " + scenario + " request was accepted.");
             }
             var unknown = ValidRequest();
-            unknown.Scenario = "cavalier-private-publication-other";
+            unknown.Scenario = "cavalier-private-publication-hold";
             TestRunner.True(unknown.Validate().Count > 0, "An unknown no-save scenario was accepted.");
         }
 

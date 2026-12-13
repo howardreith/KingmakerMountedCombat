@@ -1364,6 +1364,35 @@ public static class CavalierChassisProbe
             Sync(countSvc, l); Sync(countSvc, l);
             Check(Holds(l, fr2) == 1 && seam.Adds == 2, "C01B-3 lifecycle: a benefit another source removed is applied again even when the pet's fact count did not change");
 
+            // 17. Round 17: an unbound callback gate refuses writes (and marks the owner for the synchronization).
+            l = NewLife(a.Human); BlueprintFeature fu = New<BlueprintFeature>("UnboundGate"); seam.Adds = 0;
+            GameLogicComponent cu = Benefit(cav, fu); Grant(l.Owner, bond, cu);
+            gateField.SetValue(null, null); Call(cu, "OnFactActivate"); bool unboundRefused = seam.Adds == 0 && Holds(l, fu) == 0 &&
+                ((HashSet<string>)cav.GetField("SkippedOwners", F).GetValue(null)).Contains(l.OwnerUnit.UniqueId);
+            gateField.SetValue(null, (Func<bool>)seam.Gate);
+            Check(unboundRefused, "C01B-3 lifecycle: with the callback gate unbound, an activation writes nothing and marks the owner");
+
+            // 18. Round 17: a benefit the pet earns through a level feature that adds it (AddFacts) survives the bond's withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fa2 = New<BlueprintFeature>("EarnedViaAddFacts"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent ca2 = Benefit(cav, fa2); Feature factA2 = Grant(l.Owner, bond, ca2); Call(ca2, "OnFactActivate");
+            BlueprintFeature parentFeature = New<BlueprintFeature>("PetLevelFeature"); AddFacts adds = New<AddFacts>("$PetLevelAddFacts"); adds.Facts = new BlueprintUnitFact[] { fa2 };
+            parentFeature.ComponentsArray = new BlueprintComponent[] { adds };
+            BlueprintProgression petProgression2 = New<BlueprintProgression>("PetOwnProgression2"); petProgression2.Classes = new BlueprintCharacterClass[0];
+            petProgression2.LevelEntries = new[] { new LevelEntry { Level = 1, Features = new List<BlueprintFeatureBase> { parentFeature } } };
+            typeof(UnitProgressionData).GetProperty("CharacterLevel", F).GetSetMethod(true).Invoke(l.PetD.Progression, new object[] { 2 });
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(petProgression2)); l.PetD.Progression.Features.RawFacts.Add(PetFact(parentFeature));
+            Withdraw(l.Owner, factA2);
+            Check(seam.Removes == 0 && Holds(l, fa2) == 1, "C01B-3 ownership: a benefit the pet earns through a level feature that adds it (AddFacts) survives the bond's withdrawal");
+
+            // 19. Round 17: a write that throws before adding anything releases the claim, so a copy another effect supplies before the
+            // next synchronization is not the bond's and survives its withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fb2 = New<BlueprintFeature>("ThrowBeforeThenIndependent"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cb2 = Benefit(cav, fb2); Feature factB2 = Grant(l.Owner, bond, cb2); seam.ThrowBefore = true;
+            Exception beforeInsert = Call(cb2, "OnFactActivate"); bool released = cav.GetField("addedTo", F).GetValue(cb2) == null;
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(fb2)); Withdraw(l.Owner, factB2);
+            Check(beforeInsert != null && released && seam.Removes == 0 && Holds(l, fb2) == 1,
+                "C01B-3 ownership: a write that throws before adding anything releases the claim; an independent copy supplied later survives the withdrawal");
+
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
             l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
@@ -1507,13 +1536,13 @@ public static class CavalierChassisProbe
         int secondPassReverse = Reapply(c1p5Ledger, a.LevelRank, chooseHorse);
         Ledger pureLedger = run(new string('C', 20)); int secondPassPure = Reapply(pureLedger, a.LevelRank, chooseHorse);
         Check(continued && newHorse && secondPass == 0 && secondPassReverse == 0 && secondPassPure == 0 && p5c1Ledger.Rank == 6 && c1p5Ledger.Rank == 6 && pureLedger.Rank == 20,
-            "C01B-1 ledger: a second advancement pass over an already advanced owner adds nothing (Paladin 5 then Cavalier 1 continues the Divine Mount's companion; Cavalier 1 then Paladin 5 took the Horse; rank 6, 6 and 20 stay)");
+            "C01B-1 ledger: a modelled replay of the held entries adds nothing (Paladin 5 then Cavalier 1 continues the Divine Mount's companion; Cavalier 1 then Paladin 5 took the Horse; rank 6, 6 and 20 stay); the native level-up applies each committed entry once, and its own second pass is pending native evidence");
         // A grant a second pass would add (an entry at a level the owner already passed, as a changed graph would bring) is caught.
         Ledger stale = run("CCC"); LevelEntry late = new LevelEntry { Level = 2, Features = new List<BlueprintFeatureBase> { a.LevelRank } };
         bondProgression.LevelEntries = bondProgression.LevelEntries.Concat(new[] { late }).ToArray();
         int caughtSecondPass = Reapply(stale, a.LevelRank, chooseHorse);
         bondProgression.LevelEntries = bondProgression.LevelEntries.Where(e => !ReferenceEquals(e, late)).ToArray();
-        Check(caughtSecondPass == 1, "C01B-1 ledger: a duplicate a second pass would grant (an entry at an already passed level) raises the rank, so the second-pass check would catch it");
+        Check(caughtSecondPass == 1, "C01B-1 ledger: an entry the replay would grant (one at an already passed level, as a changed graph would bring) raises the rank, so the replay check would catch it");
         Check(rankOf(p5c1) == 6 && rankOf(c1p5) == 6 && pure1 == 1 && pure4 == 4 && pure20 == 20 && hitDice(pure1) == 2 && hitDice(pure4) == 4 && hitDice(pure20) == 16,
             "C01B-1 ledger: Paladin 5 then Cavalier 1, and Cavalier 1 then Paladin 5, both reach rank 6 from the graph's own grants (a replay from scratch gives the same); pure Cavalier 1, 4 and 20 give rank 1, 4 and 20 (2, 4 and 16 Hit Dice)");
         bool agrees = true;

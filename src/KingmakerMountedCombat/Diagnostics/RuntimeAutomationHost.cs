@@ -662,7 +662,6 @@ namespace KingmakerMountedCombat.Diagnostics
                     hostDeadline = request.OwnedPairs?.OwnerSeedSetup == true || request.OwnedPairs?.SmallThirdHorseSetup == true ||
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
-                if (request.Scenario == CavalierPublicationHoldScenario) hostDeadline = 1100.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     if (IsLoadingProcessActive())
@@ -2355,6 +2354,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void TryCompleteFailure(Exception exception)
         {
+            // A Cavalier publication run withdraws (and verifies the restoration) before its failure is committed.
+            if (IsCavalierPublicationScenario(request.Scenario))
+            {
+                WithdrawCavalierPublicationOnAbort(exception);
+                if (completed) return;
+            }
             try
             {
                 if (IsManualReview)

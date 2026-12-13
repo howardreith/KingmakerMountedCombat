@@ -4156,7 +4156,7 @@ function Add-KmcModsRuntimeWriteFindings {
 function Get-KmcStartupSmokeRewriteReceipt {
     param($State, $Mods, [string]$StagingRoot, [bool]$SaveProtectionPassed)
     if ($null -eq $State.PSObject.Properties['startupSmokeScenario'] -or
-        $State.startupSmokeScenario -cnotin @('mod-load-smoke','cavalier-private-publication','cavalier-private-publication-hold') -or $State.mode -cne 'no-save-v1' -or
+        $State.startupSmokeScenario -cnotin @('mod-load-smoke','cavalier-private-publication') -or $State.mode -cne 'no-save-v1' -or
         $null -eq $Mods.PSObject.Properties['classifiedStagingMode'] -or $Mods.classifiedStagingMode -cne 'live-clone-plus-kmc-overlay' -or
         -not $SaveProtectionPassed -or $Mods.digest -cne $State.modsDigestBefore) { return }
     $writes = @($Mods.unexpectedRuntimeWrites)
@@ -14592,8 +14592,8 @@ function New-KmcRunTransactionState {
         [Parameter(Mandatory = $true)]$ModsBefore,
         [Parameter(Mandatory = $true)]$SavesBefore,
         [switch]$StartupSmoke,
-        # The no-save scenario that owns the startup receipt (the smoke, or a Cavalier publication run, both main menu only).
-        [ValidateSet('mod-load-smoke','cavalier-private-publication','cavalier-private-publication-hold')][string]$StartupSmokeScenario='mod-load-smoke',
+        # The no-save scenario that owns the startup receipt (the smoke, or the Cavalier publication run, both main menu only).
+        [ValidateSet('mod-load-smoke','cavalier-private-publication')][string]$StartupSmokeScenario='mod-load-smoke',
         [string]$QualificationSuiteSnapshotPath,
         [ValidatePattern('^[A-Za-z0-9._-]{1,120}$')][string]$QualificationSuiteId,
         [ValidatePattern('^[0-9a-f]{64}$')][string]$QualificationSuiteSnapshotSha256
@@ -14670,7 +14670,7 @@ function Read-KmcRunTransactionState {
         throw 'Combined runtime transaction suite identity is invalid.'
     }
     if ($null -ne $state.PSObject.Properties['startupSmokeScenario'] -and
-        ($state.mode -cne 'no-save-v1' -or $state.startupSmokeScenario -cnotin @('mod-load-smoke','cavalier-private-publication','cavalier-private-publication-hold'))) {
+        ($state.mode -cne 'no-save-v1' -or $state.startupSmokeScenario -cnotin @('mod-load-smoke','cavalier-private-publication'))) {
         throw 'Combined runtime transaction startup smoke identity is invalid.'
     }
     if ($null -ne $Lock -and ([string]$state.runId -cne [string]$Lock.RunId -or [string]$state.token -cne [string]$Lock.Token)) {

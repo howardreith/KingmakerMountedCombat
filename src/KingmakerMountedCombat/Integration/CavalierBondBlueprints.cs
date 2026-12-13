@@ -462,9 +462,31 @@ namespace KingmakerMountedCombat.Integration
                 if (!(fact.Blueprint is BlueprintProgression progression) || progression.LevelEntries == null) continue;
                 var level = progression.Classes != null && progression.Classes.Length > 0
                     ? progression.Classes.Max(characterClass => pet.Progression.GetClassLevel(characterClass)) : pet.Progression.CharacterLevel;
-                if (progression.LevelEntries.Any(entry => entry.Level <= level && entry.Features != null && entry.Features.Any(item => ReferenceEquals(item, feature)))) return true;
+                if (progression.LevelEntries.Any(entry => entry.Level <= level && entry.Features != null && entry.Features.Any(item => Grants(item as BlueprintUnitFact, feature, 0)))) return true;
             }
             return false;
+        }
+
+        // A fact grants the feature itself, or through the facts it adds (AddFacts, nested a few levels).
+        private static bool Grants(BlueprintUnitFact fact, BlueprintFeature feature, int depth)
+        {
+            if (ReferenceEquals(fact, null) || depth > 3) return false;
+            if (ReferenceEquals(fact, feature)) return true;
+            return fact.ComponentsArray != null && fact.ComponentsArray.OfType<AddFacts>()
+                .Any(add => add.Facts != null && add.Facts.Any(item => Grants(item, feature, depth + 1)));
+        }
+
+        // The bond's write: claimed before it (so a write that throws after adding the fact stays the bond's), and released if
+        // the write throws before adding anything (so a copy another effect supplies later is never taken for the bond's).
+        internal static void ClaimedAdd(FeatureCollection features, BlueprintFeature feature, Action claim, Action release)
+        {
+            claim();
+            try { AddToPet(features, feature); }
+            catch
+            {
+                if (!features.HasFact(feature)) release();
+                throw;
+            }
         }
 
         // Whether a native AddFeatureToCompanion on another fact of the owner grants this feature.
@@ -561,9 +583,9 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
             // Claimed before the write (and saved with the fact), so a write that throws after adding the fact is still the
-            // bond's, whether the next apply or a withdrawal comes first.
-            addedTo = petId;
-            BondPetBenefits.AddToPet(features, Feature);
+            // bond's, whether the next apply or a withdrawal comes first; released if it throws before adding it.
+            var previous = addedTo;
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = previous);
             return true;
         }
 
