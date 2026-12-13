@@ -36,6 +36,8 @@ $scanSources = @([regex]::Matches($scan, 'units\.AddRange\(game\.Player\.AllChar
 # The live synchronization lookup reaches the Cavalier companions (deferred AddPet progression).
 $sync = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\HorseCompanionBlueprintService.cs')
 if ($sync -notmatch 'GetFact\(divineMountRidingDog\)\)\s*\?\?\s*CavalierCompanionFact\(owner\)') { $scanSources += 'MISSING: the live synchronization lookup does not reach CavalierCompanionFact' }
+# A faulted companion registration keeps the guarded bond-benefit step (the probe calls that step directly).
+if ($sync -notmatch 'state == HorseCompanionBlueprintState\.Faulted\)\s*\{[^}]*cavalierBondSelections\.Length > 0\) SynchronizeBondBenefitsWhileFaulted\(\);') { $scanSources += 'MISSING: the faulted Horse update does not run the bond-benefit step' }
 # The probe (shared with Test-CavalierChassis.ps1): scripts/cavalier/CavalierProbe.cs.
 Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
 

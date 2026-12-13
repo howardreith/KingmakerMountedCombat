@@ -436,7 +436,7 @@ public static class CavalierChassisProbe
         Check(wrongRoot != null && Snapshot(a) == snapshotA, "C01A-3 a retained graph is not adopted under another root animal class: " + wrongRoot);
         BlueprintStatProgression keptBab = c.BaseAttackBonus; c.BaseAttackBonus = a.Poor;
         string brokenBab = OfferRefusal(a); bool brokenBabAdopted = ReferenceEquals(lastOfferGraph, graph); c.BaseAttackBonus = keptBab;
-        Check(brokenBabAdopted && brokenBab != null && brokenBab.StartsWith("The Cavalier class is not offered") && brokenBab.Contains("table"), "C01A-3 a retained graph with a changed BAB table is adopted (saves load) but listed as unfit to offer: " + brokenBab);
+        Check(brokenBabAdopted && brokenBab != null && brokenBab.StartsWith("The Cavalier class is not offered") && brokenBab.Contains("table"), "C01A-3 a retained graph with a changed BAB table is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + brokenBab);
         orderSelection.IgnorePrerequisites = true; string ignoring = Refusal(a.ById, a.All); orderSelection.IgnorePrerequisites = false;
         Check(ignoring != null && ignoring.Contains("prerequisites"), "C01A-3 a retained graph whose order menu ignores prerequisites is not adopted: " + ignoring);
         BlueprintFeature[] menu = orderSelection.AllFeatures;
@@ -470,16 +470,16 @@ public static class CavalierChassisProbe
         shieldGrant.ArmorProficiencies = keptShields.Concat(new[] { ArmorProficiencyGroup.TowerShield }).ToArray();
         string towerLater = OfferRefusal(a); bool towerLaterAdopted = ReferenceEquals(lastOfferGraph, graph) &&
             ((List<string>)Get(lastOfferGraph, "DonorWarnings")).Any(warning => warning.Contains("TowerShield")); shieldGrant.ArmorProficiencies = keptShields;
-        Check(towerLaterAdopted && towerLater != null && towerLater.StartsWith("The Cavalier class is not offered") && towerLater.Contains("TowerShield"), "C01A-3 a shared shield donor edited to grant tower shields after registration is adopted (saves load) but listed as unfit to offer: " + towerLater);
+        Check(towerLaterAdopted && towerLater != null && towerLater.StartsWith("The Cavalier class is not offered") && towerLater.Contains("TowerShield"), "C01A-3 a shared shield donor edited to grant tower shields after registration is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + towerLater);
         FeatureGroup keptGroup = a.CombatPick.Group; a.CombatPick.Group = FeatureGroup.Feat;
         string featGroup = OfferRefusal(a); bool featGroupAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.Group = keptGroup;
-        Check(featGroupAdopted && featGroup != null && featGroup.StartsWith("The Cavalier class is not offered") && featGroup.Contains("combat pick"), "C01A-3 a fighter selection moved out of the combat feat group after registration is adopted (saves load) but listed as unfit to offer: " + featGroup);
+        Check(featGroupAdopted && featGroup != null && featGroup.StartsWith("The Cavalier class is not offered") && featGroup.Contains("combat pick"), "C01A-3 a fighter selection moved out of the combat feat group after registration is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + featGroup);
         BlueprintFeature[] keptOptions = a.CombatPick.AllFeatures; a.CombatPick.AllFeatures = new BlueprintFeature[0];
         string noOptions = OfferRefusal(a); bool noOptionsAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.AllFeatures = keptOptions;
-        Check(noOptionsAdopted && noOptions != null && noOptions.StartsWith("The Cavalier class is not offered") && noOptions.Contains("combat pick"), "C01A-3 a retained graph whose combat pick was emptied is adopted (saves load) but listed as unfit to offer: " + noOptions);
+        Check(noOptionsAdopted && noOptions != null && noOptions.StartsWith("The Cavalier class is not offered") && noOptions.Contains("combat pick"), "C01A-3 a retained graph whose combat pick was emptied is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + noOptions);
         Kingmaker.Blueprints.Items.BlueprintItem[] keptKit = c.StartingItems; c.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
         string noKit = OfferRefusal(a); bool noKitAdopted = ReferenceEquals(lastOfferGraph, graph); c.StartingItems = keptKit;
-        Check(noKitAdopted && noKit != null && noKit.StartsWith("The Cavalier class is not offered") && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is adopted (saves load) but listed as unfit to offer: " + noKit);
+        Check(noKitAdopted && noKit != null && noKit.StartsWith("The Cavalier class is not offered") && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + noKit);
         rootAnimalOverride = null;
         Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
         foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
@@ -499,7 +499,7 @@ public static class CavalierChassisProbe
         Natives r = NativeLibrary(); string reservedGuid = Ids(false).Last(); BlueprintFeature squatter = New<BlueprintFeature>("ForeignModFeature"); r.Add(reservedGuid, squatter);
         object reservedGraph = Register(r.ById, r.All);
         Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
-            "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and saves that name it) still loads");
+            "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and the identities saves name) stays registered (registration evidence, not a load)");
         foreach (string[] corrupt in new[] { new[] { "donorSkill", "a shield donor that also grants a class skill" }, new[] { "pickIgnores", "a combat pick that ignores feat prerequisites" }, new[] { "pickDlc", "a combat pick whose only combat feat needs a DLC" }, new[] { "armorWeapon", "a shield donor that also grants an exotic weapon" }, new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
             new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
@@ -535,7 +535,7 @@ public static class CavalierChassisProbe
                 // Content problems never stop registration (a saved Cavalier must still load); they refuse the offer.
                 string offer = OfferRefusal(x);
                 Check(xm == null && Ids(true).All(g => x.ById.ContainsKey(g)) && offer != null && offer.StartsWith("The Cavalier class is not offered") && offer.Contains("do not fit"),
-                    "C01A-3 a native donor that does not fit is registered (saves load) but the class is not offered (" + corrupt[1] + "): " + offer);
+                    "C01A-3 a native donor that does not fit is registered (registration evidence, not a load) but the class is not offered (" + corrupt[1] + "): " + offer);
             }
         }
         Natives withPrerequisite = NativeLibrary(); PrerequisiteFeature needsMedium = New<PrerequisiteFeature>("$NeedsMedium"); needsMedium.Feature = withPrerequisite.Medium;
@@ -633,7 +633,7 @@ public static class CavalierChassisProbe
         InvokeOn(reservedService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal, BondInputs(zr));
         BlueprintCharacterClass[] rr = { zr.Fighter }; string reservedMessage = Publish(reservedService, () => rr, v => rr = v);
         Check(Get(reservedService, "State").ToString() == "Registered" && reservedMessage != null && reservedMessage.Contains("not offered") && rr.Length == 1,
-            "C01A-3 with a reserved identity held by another mod, saved Cavaliers load but the class is not offered: " + reservedMessage);
+            "C01A-3 with a reserved identity held by another mod, the identities a saved Cavalier names stay registered (not a load) but the class is not offered: " + reservedMessage);
         object adoptingService = NewService(false); rootAnimalOverride = zr.Animal;
         InvokeOn(adoptingService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal, BondInputs(zr)); rootAnimalOverride = null;
         Check(Get(adoptingService, "State").ToString() == "Registered" && ReferenceEquals(Get(adoptingService, "Graph"), Get(reservedService, "Graph")), "C01A-3 a second service adopts the graph despite the reserved clash (repeatable)");
@@ -806,7 +806,7 @@ public static class CavalierChassisProbe
             "C01B-2 a companion Mounted Combat cannot seat the rider still continues, and its choice says so before commit");
 
         // C01B-3: the order resolves the bond inside the same level-up; no class-level bond; removal guards.
-        Check(classProgression.LevelEntries.SelectMany(e => e.Features).All(f => !ReferenceEquals(f, bond) && !ReferenceEquals(f, pawBond)), "C01B-3 the class holds no bond choice of its own: switching or backing out of the order removes its child choice");
+        Check(classProgression.LevelEntries.SelectMany(e => e.Features).All(f => !ReferenceEquals(f, bond) && !ReferenceEquals(f, pawBond)), "C01B-3 structural check: the class's own level entries hold no bond choice (each order's entry holds it); switching or cancelling an order in the native preview is pending");
         foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
         {
             LevelEntry[] entries = pair.Value.LevelEntries;
@@ -821,8 +821,8 @@ public static class CavalierChassisProbe
         MethodInfo cavalierReferences = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetMethod("CavalierReferences", F);
         string[] found = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { benchedCavalier })).ToArray();
         Check(found.Any(x => x.Contains("class levels")) && found.Count(x => x.Contains("fact")) == 3, "C01B-3 the live removal scan reports an unmounted Cavalier's class, order and bond facts with no pair present: " + string.Join("; ", found));
-        Check(!((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { cleanOwner })).Any(), "C01B-3 a character without Cavalier content stays clean (an older save stays clean)");
-        Check(scanSources.Length == 1 && !scanSources[0].StartsWith("MISSING"), "C01B-3 the live scan covers every character, benched companions included (game.Player.AllCharacters), and the live synchronization lookup reaches the Cavalier companions: " + string.Join("; ", scanSources));
+        Check(!((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { cleanOwner })).Any(), "C01B-3 a character without Cavalier content stays clean (direct descriptor check; a clean older save is pending a native round trip)");
+        Check(scanSources.Length == 1 && !scanSources[0].StartsWith("MISSING"), "C01B-3 source-pattern check: the live scan enumerates game.Player.AllCharacters (benched companions included) the live synchronization lookup reaches the Cavalier companions, and a faulted Horse update runs the bond-benefit step (a benched owner in a real removal is pending): " + string.Join("; ", scanSources));
 
         // The Call of the Wild mixed-class list and synchronization: the Horse service's exact lease grows by the two Cavalier companions.
         object service = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
@@ -861,7 +861,7 @@ public static class CavalierChassisProbe
         object noDogGraph = lastOfferGraph;
         Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
-            "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
+            "C01B-3 without the KMC Riding Dog the Cavalier still registers (registration evidence: the identities a saved Cavalier names stay registered), Paw offers no new dog and the class is not offered: " + noDogOffer);
         // Round 10 corrections.
         MethodInfo admits = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetMethod("FiltersAdmitEachCompanion", F);
         PrerequisiteFeaturesFromList needsTwo = New<PrerequisiteFeaturesFromList>("$NeedsTwo"); needsTwo.Features = new[] { horse, dog }; needsTwo.Amount = 2; needsTwo.Group = Prerequisite.GroupType.All;
@@ -958,7 +958,7 @@ public static class CavalierChassisProbe
         string noHorseRegistration = Refusal(noHorse.ById, noHorse.All); string noHorseOffer = OfferRefusal(noHorse);
         Check(noHorseRegistration == null && noHorseOffer != null && noHorseOffer.Contains("KMC Horse") && ((BlueprintFeatureSelection)Get(lastOfferGraph, "BondSelection")).AllFeatures.Length == 1 &&
             noHorse.ById.ContainsKey((string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.Continue")),
-            "C01B-3 without the KMC Horse the Cavalier still registers (a continued stock companion loads), no new Horse is offered and the class is not offered: " + noHorseOffer);
+            "C01B-3 without the KMC Horse the Cavalier still registers (registration evidence for a continued stock companion, not a load), no new Horse is offered and the class is not offered: " + noHorseOffer);
         Prerequisite pawRuleOnly = paw.ComponentsArray.OfType<Prerequisite>().Single(p => p.GetType().Name == "CavalierExistingPetPrerequisite");
         Check(pawRuleOnly.Check(null, Unit(a.Halfling, false, null, 0, horse), null) && !pawRuleOnly.Check(null, halflingWithHorse, null),
             "C01B-2 revisiting the order in the preview, the bond's own provisional Horse does not count as an existing companion (an older KMC Horse still does)");
@@ -968,12 +968,27 @@ public static class CavalierChassisProbe
         // without a legal order (Paw needs a halfling as well); a character who already has Cavalier levels passes the class.
         BlueprintCharacterClass orderPathClass = (BlueprintCharacterClass)Get(graph, "Class");
         Func<UnitDescriptor, bool> classAdmits = u => orderPathClass.ComponentsArray.OfType<Prerequisite>().All(p => p.Check(null, u, null));
-        Func<UnitDescriptor, bool> someOrder = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u));
-        UnitDescriptor[] candidates = { freshHalfling, halflingWithKmcDog, halflingWithDivineDog, halflingWithHorse, halflingWithStockDog, halflingWithWolf, freshHuman, humanWithWolf, otherRankOwnerEarly, twoDogSourcesEarly };
-        Check(candidates.All(u => !classAdmits(u) || someOrder(u)) && !classAdmits(otherRankOwnerEarly) && classAdmits(freshHuman) && classAdmits(humanWithWolf) && classAdmits(halflingWithKmcDog),
-            "C01B-2 every first-level candidate the class admits has at least one legal order; the human whose companion another rank advances is refused at the class");
-        UnitDescriptor laterLevel = Unit(a.Human, false, orderPathClass, 2, eidolonEarly);
-        Check(classAdmits(laterLevel), "C01B-2 a character who already has Cavalier levels still passes the class (later levels stay legal)");
+        // A complete path: an order the character may take (Paw only for halflings), whose own level 1 bond choice offers at least
+        // one companion the character may legally take.
+        Func<UnitDescriptor, bool> completePath = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u) &&
+            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single()).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single(), choice, u)));
+        UnitDescriptor humanLinkedHorse = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureHorsePath", a.HorseUnit, true)); LinkPet(humanLinkedHorse, a.HorseUnit);
+        UnitDescriptor halflingLinkedDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogPath", a.DogUnit, true)); LinkPet(halflingLinkedDog, a.DogUnit);
+        UnitDescriptor humanLinkedWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolfPath", a.WolfUnit, false)); LinkPet(humanLinkedWolf, a.WolfUnit);
+        UnitDescriptor linkedNoMaster = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogNoMaster", a.DogUnit, true)); LinkPet(linkedNoMaster, a.DogUnit); SetMaster(linkedNoMaster, null);
+        UnitDescriptor gnomeFresh = Unit(a.Gnome, false, null, 0);
+        UnitDescriptor[] candidates = { freshHalfling, halflingWithKmcDog, halflingWithDivineDog, halflingWithHorse, halflingWithStockDog, halflingWithWolf, freshHuman, humanWithWolf,
+            otherRankOwnerEarly, twoDogSourcesEarly, humanLinkedHorse, halflingLinkedDog, humanLinkedWolf, linkedNoMaster, gnomeFresh };
+        int admittedCount = candidates.Count(u => classAdmits(u));
+        string missing = string.Join(", ", Enumerable.Range(0, candidates.Length).Where(i => classAdmits(candidates[i]) && !completePath(candidates[i])).Select(i => i.ToString()).ToArray());
+        Check(admittedCount >= 10 && missing.Length == 0 && !classAdmits(otherRankOwnerEarly) && classAdmits(freshHuman) && classAdmits(humanWithWolf) && classAdmits(halflingWithKmcDog),
+            "C01B-2 every first-level candidate the class admits (" + admittedCount + " of " + candidates.Length + ") has a complete class, order and legal companion path; the human whose companion another rank advances is refused at the class" + (missing.Length == 0 ? "" : "; no path for candidates " + missing));
+        // The native class phase evaluates class prerequisites before the class level is applied (SelectClass.Check runs only
+        // while LevelUpState.SelectedClass is null, before AddClassLevel; the class selector checks LevelUpController.Unit, the
+        // real unit): a first-level candidate is judged at Cavalier level 0. A real Cavalier 1 or 2 advancing passes the class.
+        UnitDescriptor cavalierOne = Unit(a.Human, false, orderPathClass, 1, eidolonEarly), laterLevel = Unit(a.Human, false, orderPathClass, 2, eidolonEarly);
+        Check(!classAdmits(otherRankOwnerEarly) && classAdmits(cavalierOne) && classAdmits(laterLevel),
+            "C01B-2 at Cavalier level 0 (first level) the impossible companion is refused; a real Cavalier 1 advancing to 2, and a Cavalier 2, still pass the class (committed levels are exempt)");
         UnitDescriptor twoDogSources = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("DivineMountRidingDogFeature", a.DogUnit, true));
         Check(!Admits(paw, twoDogSources) && !Offers(pawBond, keepDog, twoDogSources), "C01B-2 two companion sources, even for the same dog, admit neither Paw nor a continue choice");
         Check(new[] { keep, keepDog, horse, dog }.All(leaf => !leaf.ComponentsArray.OfType<AddFeatureOnApply>().Any()), "C01B-1 no bond choice leaf grants a rank of its own (the selection's single grant is the only one)");
@@ -1042,6 +1057,7 @@ public static class CavalierChassisProbe
         leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { true });
         leaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(leaseService, null);
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 the Cavalier's own lease withdraws to the exact original list");
+        ProgressionLedger(a, byName, bondProgression, horse, policy, progressionPolicy);
         BondLifecycle(a, bond, pawBond, horse, dog);
         CallOfTheWildThroughService();
         Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);
@@ -1234,7 +1250,7 @@ public static class CavalierChassisProbe
             l = NewLife(a.Human); BlueprintFeature fl = New<BlueprintFeature>("BenefitLegacy"); l.PetD.Progression.Features.RawFacts.Add(PetFact(fl));
             GameLogicComponent dl = Benefit(div, fl); Feature factL = Grant(l.Owner, divineSelection, dl); Call(dl, "PostLoad"); seam.Removes = 0; seam.Adds = 0;
             Call(dl, "OnTurnOn"); Withdraw(l.Owner, factL);
-            Check(seam.Adds == 0 && Holds(l, fl) == 0 && seam.Removes == 1, "C01B-3 lifecycle: a Divine Mount fact from an older save holds the benefit it finds (as before) and removes it on withdrawal");
+            Check(seam.Adds == 0 && Holds(l, fl) == 0 && seam.Removes == 1, "C01B-3 lifecycle: a Divine Mount fact whose PostLoad finds no recorded claims (as from an older save) holds the benefit it finds (as before) and removes it on withdrawal");
 
             // 7. Shared ownership: one pet, the same stock benefit granted by the Divine Mount and the Cavalier bond, in both grant
             // orders and both withdrawal orders.
@@ -1303,7 +1319,7 @@ public static class CavalierChassisProbe
             GameLogicComponent ck3 = Benefit(cav, fk); cav.GetField("addedTo", F).SetValue(ck3, cav.GetField("addedTo", F).GetValue(ck2));
             l.Owner.Progression.Features.RawFacts.Remove(factK2); Feature factK3 = Grant(l.Owner, bond, ck3); Call(ck3, "PostLoad"); Call(ck3, "OnTurnOn");
             Withdraw(l.Owner, factK3);
-            Check(seam.Adds == 2 && seam.Removes == 2 && Holds(l, fk) == 0, "C01B-3 ownership: retraining removes and grants again, and the claim saved with the fact survives a reload, so the final withdrawal removes the benefit");
+            Check(seam.Adds == 2 && seam.Removes == 2 && Holds(l, fk) == 0, "C01B-3 ownership: retraining removes and grants again, and the claim kept in the fact's saved field survives a modelled reload (a new component instance carrying it), so the final withdrawal removes the benefit");
 
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
@@ -1387,6 +1403,76 @@ public static class CavalierChassisProbe
         if (afterRetry == null) Withdraw(retryService);
         Check(refusedFirst && whileRefused != null && afterRetry == null && rList.Features.SequenceEqual(new[] { rStock, rKmc, rh, rd }),
             "C01B-3 service: a refused first attachment refuses the offer; after the exact list returns and the retry runs, the rank-plus-progression filter is admitted (the progression survived the retry): " + whileRefused);
+    }
+
+    // ---- Follow-up review, C01B-1: a grant ledger that walks the actual graph's grants level by level, in both orders. The
+    // Cavalier side is the graph itself (the order's level 1 entry, the bond choice's AddFeatureOnApply grants, the bond
+    // progression's entries at each later Cavalier level). The Paladin side is modelled from DivineMountPolicy (the Divine
+    // Mount graph is not registered offline). A modelled native rule: a gained progression applies its entries up to its
+    // class's current level, and each later class level applies that level's entries. Not a native level-up.
+    sealed class Ledger { public int Rank; public readonly List<BlueprintProgression> Held = new List<BlueprintProgression>(); public int Cavalier, Paladin; }
+    static void Grant(Ledger l, BlueprintFeature feature, BlueprintFeature rank, Func<BlueprintFeatureSelection, BlueprintFeature> choose)
+    {
+        if (ReferenceEquals(feature, rank)) { l.Rank++; return; }
+        BlueprintProgression progression = feature as BlueprintProgression;
+        if (progression != null)
+        {
+            l.Held.Add(progression);
+            foreach (LevelEntry entry in progression.LevelEntries.Where(e => e.Level <= l.Cavalier)) foreach (BlueprintFeatureBase f in entry.Features) Grant(l, (BlueprintFeature)f, rank, choose);
+        }
+        foreach (AddFeatureOnApply apply in feature.ComponentsArray.OfType<AddFeatureOnApply>()) Grant(l, apply.Feature, rank, choose);
+        BlueprintFeatureSelection selection = feature as BlueprintFeatureSelection;
+        if (selection != null) { BlueprintFeature choice = choose(selection); if (choice != null) Grant(l, choice, rank, choose); }
+    }
+    static void GainCavalier(Ledger l, BlueprintProgression order, BlueprintFeature rank, Func<BlueprintFeatureSelection, BlueprintFeature> choose)
+    {
+        l.Cavalier++;
+        if (l.Cavalier == 1) { Grant(l, order, rank, choose); return; }
+        foreach (BlueprintProgression held in l.Held.ToArray())
+            foreach (LevelEntry entry in held.LevelEntries.Where(e => e.Level == l.Cavalier)) foreach (BlueprintFeatureBase f in entry.Features) Grant(l, (BlueprintFeature)f, rank, choose);
+    }
+    static void GainPaladin(Ledger l, int bondRanks)
+    {
+        l.Paladin++;
+        if (l.Paladin == bondRanks) l.Rank += bondRanks; else if (l.Paladin > bondRanks) l.Rank++;
+    }
+    static Ledger RunLedger(string steps, BlueprintProgression order, BlueprintFeature rank, Func<BlueprintFeatureSelection, BlueprintFeature> choose)
+    {
+        Ledger l = new Ledger();
+        foreach (char step in steps) { if (step == 'C') GainCavalier(l, order, rank, choose); else GainPaladin(l, 5); }
+        return l;
+    }
+    static void ProgressionLedger(Natives a, Dictionary<string, BlueprintProgression> byName, BlueprintProgression bondProgression, BlueprintFeature horse, Type policy, Type progressionPolicy)
+    {
+        Func<BlueprintFeatureSelection, BlueprintFeature> chooseHorse = selection => selection.AllFeatures.FirstOrDefault(f => ReferenceEquals(f, horse)) ?? selection.AllFeatures.Last();
+        BlueprintProgression lion = byName["Lion"];
+        Func<int, int> hitDice = rank => (int)progressionPolicy.GetMethod("ExpectedCharacterLevel", F).Invoke(null, new object[] { rank });
+        Func<string, int> rankOf = steps => RunLedger(steps, lion, a.LevelRank, chooseHorse).Rank;
+        string p5c1 = "PPPPPC", c1p5 = "CPPPPP";
+        int pure1 = rankOf("C"), pure4 = rankOf("CCCC"), pure20 = rankOf(new string('C', 20));
+        Check(rankOf(p5c1) == 6 && rankOf(c1p5) == 6 && rankOf(p5c1) == rankOf(p5c1) && pure1 == 1 && pure4 == 4 && pure20 == 20 && hitDice(pure1) == 2 && hitDice(pure4) == 4 && hitDice(pure20) == 16,
+            "C01B-1 ledger: Paladin 5 then Cavalier 1, and Cavalier 1 then Paladin 5, both reach rank 6 from the graph's own grants (a replay from scratch gives the same); pure Cavalier 1, 4 and 20 give rank 1, 4 and 20 (2, 4 and 16 Hit Dice)");
+        bool agrees = true;
+        for (int c = 0; c <= 20; c++) for (int pl = 0; pl + c <= 20; pl++)
+        {
+            string steps = new string('P', pl) + new string('C', c), reverse = new string('C', c) + new string('P', pl);
+            int expected = (int)policy.GetMethod("EffectiveRank", F).Invoke(null, new object[] { c, pl, 0 });
+            if (rankOf(steps) != expected || rankOf(reverse) != expected) agrees = false;
+        }
+        Check(agrees, "C01B-1 ledger: for every split of 20 levels between Paladin and Cavalier, in both orders, the graph's grants equal the product's EffectiveRank");
+        // A deliberately duplicated grant is caught: one more rank in the bond progression's level 2 entry, then one more rank on
+        // the bond choice itself.
+        LevelEntry second = bondProgression.LevelEntries.Single(e => e.Level == 2);
+        second.Features.Add(a.LevelRank);
+        bool caughtProgression = rankOf("CC") != 2 && rankOf("PPPPPCC") != 7;
+        second.Features.RemoveAt(second.Features.Count - 1);
+        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features.Single();
+        BlueprintComponent[] original = bondChoice.ComponentsArray;
+        AddFeatureOnApply extra = New<AddFeatureOnApply>("$DuplicatedRank"); extra.Feature = a.LevelRank;
+        bondChoice.ComponentsArray = original.Concat(new BlueprintComponent[] { extra }).ToArray();
+        bool caughtChoice = rankOf(c1p5) != 6;
+        bondChoice.ComponentsArray = original;
+        Check(caughtProgression && caughtChoice && rankOf("CC") == 2 && rankOf(c1p5) == 6, "C01B-1 ledger: a deliberately duplicated rank (in the bond progression, or on the bond choice) changes the result, so the ledger would catch it");
     }
 
     static object Recorder(bool throwOnInfo = false)
