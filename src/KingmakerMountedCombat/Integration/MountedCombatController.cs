@@ -4167,6 +4167,33 @@ namespace KingmakerMountedCombat.Integration
             LastPlayerMoveOutcome = MountedPlayerMoveOutcome.Pending;
             // The native effect of a new order on the unit it was given to, which a routed click never reaches.
             relationship.Rider.HoldState = false;
+            // Codex round 1 F1: the other such effect. Installed (not queued) as native Run installs it, the order ends the rider's
+            // own pending map-object order (GroundOrderDisplacesRiderOrder), so an abandoned chest or plant is never acted on later.
+            if (commands.Contains(command)) InterruptRiderOrdersDisplacedByGroundOrder(command);
+        }
+
+        internal int GroundOrderDisplacedRiderOrderCount { get; private set; }
+
+        private void InterruptRiderOrdersDisplacedByGroundOrder(UnitCommand groundOrder)
+        {
+            var riderCommands = relationship.Rider?.Commands;
+            if (riderCommands == null) return;
+            var inRange = groundOrder.IsUnitEnoughClose;
+            var raw = riderCommands.Raw;
+            for (var index = 0; index < raw.Length; index++)
+            {
+                var pending = raw[index];
+                if (pending == null) continue;
+                var kind = MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(pending, pending as UnitInteractWithObject));
+                if (!MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, pending.IsStarted, pending.IsFinished, pending.AiAction != null, inRange))
+                    continue;
+                if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, pending)) ReleaseCarriedApproach("superseded by the pair's ground order");
+                pending.Interrupt();
+                GroundOrderDisplacedRiderOrderCount++;
+                var displacedKind = kind;
+                TryLog(() => "Mounted ground order ended the rider's pending order: kind=" + displacedKind + "; command=" + pending.GetType().Name +
+                    "; riderId=" + relationship.Rider.UniqueId + ".");
+            }
         }
 
         private void ObservePlayerMoveOutcome()
@@ -5246,7 +5273,7 @@ namespace KingmakerMountedCombat.Integration
             var refusal = facts.ExactInteractWithObject ? MountedCarriedInteractionClassifier.SkillCheckRefusal(facts) : "not an exact interaction command";
             if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck || refusal == null) return;
             skillCheckNativeNoticeCount++;
-            var found = MountedCarriedInteractionFactReader.ScriptedActionFound(interaction.Interaction);
+            var found = MountedCarriedInteractionFactReader.NonOrdinaryActionFound(interaction.Interaction);
             TryLog(() => "Mounted skill check left to the native approach: refusal=" + refusal +
                 (found != null ? "; action=" + found : string.Empty) + "; riderId=" + relationship.Rider.UniqueId +
                 "; target=" + interaction.Interaction.name + "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") + ".");
@@ -5277,6 +5304,11 @@ namespace KingmakerMountedCombat.Integration
                 Kingmaker.Controllers.Clicks.PointerController.SimulatingClick);
             if (disposition != MountedCarriedApproachDisposition.Carry)
             {
+                // Codex round 1 F4: the bound command no longer qualifies (its object changed, the pair dismounted, ...): the
+                // carrier releases its own delegated move instead of driving on while native ticks the command.
+                if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, command) && !command.IsStarted && !command.IsFinished &&
+                    !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick)
+                    ReleaseCarriedApproach("command no longer carried");
                 if (kind == MountedCarriedCommandKind.None && interaction != null && !command.IsStarted && !command.IsFinished &&
                     !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick)
                     NoteSkillCheckLeftNative(command, interaction);
@@ -5314,7 +5346,8 @@ namespace KingmakerMountedCombat.Integration
                 {
                     mountMove.Interrupt();
                     if (mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                    relationship.Mount.View?.StopMoving();
+                    // Codex round 1 note: a successor the interrupt or the sweep installed keeps its path.
+                    if (!MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mountCommands, null)) relationship.Mount.View?.StopMoving();
                     CarriedApproachReplacedTravelCount++;
                     logger.Info("Mounted " + (kind == MountedCarriedCommandKind.SkillCheckInteraction ? "skill check" : "container") +
                         " order replaced the " + MountDisplayName + " travel: command=" + command.GetType().Name + ".");
@@ -5339,7 +5372,8 @@ namespace KingmakerMountedCombat.Integration
                 LastCarriedApproachOutcome = null;
                 LastFeedback = MountedCarriedApproachPolicy.Feedback(kind, MountDisplayName);
                 LastCarriedApproachObservation = "bound: " + command.GetType().Name;
-                logger.Info("Mounted carried approach bound: kind=" + kind + "; command=" + command.GetType().Name +
+                // Codex round 1 note: the diagnostic line is formatted inside the guarded logger.
+                TryLog(() => "Mounted carried approach bound: kind=" + kind + "; command=" + command.GetType().Name +
                     "; riderId=" + relationship.Rider.UniqueId + "; mountId=" + relationship.Mount.UniqueId +
                     "; target=" + (command.TargetUnit?.UniqueId ?? interaction?.Interaction?.name ?? "<point>") +
                     (kind == MountedCarriedCommandKind.SkillCheckInteraction

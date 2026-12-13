@@ -2,55 +2,83 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Kingmaker.Blueprints.DirectSerialization;
+using Kingmaker.Designers.EventConditionActionSystem.Actions;
 using Kingmaker.Designers.EventConditionActionSystem.Events;
 using Kingmaker.ElementsSystem;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.View.MapObjects;
 using KingmakerMountedCombat.Domain;
+using UnityEngine.Events;
 
 namespace KingmakerMountedCombat.Integration
 {
     // Mudleaf mission. Reads the facts MountedCarriedInteractionClassifier decides on from one native rider command. Only
-    // reads: no interaction, roll, check or action is invoked. The action-tree scan of a skill check is cached per native
-    // component instance (its action lists are authored scene data that do not change while the scene lives).
+    // reads: no interaction, roll, check, blueprint load or action is invoked. Authored references are tested by reference
+    // (player builds deserialize a missing reference as a real null) and by their serialized guid, never through Unity's
+    // object operators, so the same code runs on the engine's objects offline (Test-SkillCheckApproachContracts.ps1). The
+    // action-tree scan of a skill check is cached per component while its two action holders are the same objects; a scan
+    // that failed is not cached (Codex round 1 F4).
     internal static class MountedCarriedInteractionFactReader
     {
         private sealed class ScanResult
         {
-            internal bool Scripted;
+            internal ActionsHolder Passed, Failed;
+            internal bool NonOrdinary;
             internal string Found;
         }
 
-        private static readonly ConditionalWeakTable<InteractionComponent, ScanResult> scans = new ConditionalWeakTable<InteractionComponent, ScanResult>();
-        private static readonly Dictionary<Type, FieldInfo[]> nestedListFields = new Dictionary<Type, FieldInfo[]>();
+        private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly FieldInfo TeleportOnSuccessField = typeof(InteractionSkillCheck).GetField("m_TeleportOnSuccess", InstanceFields);
+        private static readonly FieldInfo TeleportOnFailField = typeof(InteractionSkillCheck).GetField("m_TeleportOnFail", InstanceFields);
+        private static readonly FieldInfo DialogField = typeof(InteractionComponent).GetField("m_Dialog", InstanceFields);
+        private static readonly FieldInfo AfterInteractionField = typeof(InteractionComponent).GetField("m_AfterInteractionCallback", InstanceFields);
+        private static readonly FieldInfo ReferenceGuidField = typeof(BlueprintReference).GetField("guid", InstanceFields);
+        private static readonly ConditionalWeakTable<InteractionSkillCheck, ScanResult> scans = new ConditionalWeakTable<InteractionSkillCheck, ScanResult>();
 
-        internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction)
+        internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction) =>
+            Read(command, interaction, LiveTriggerLists);
+
+        // triggerLists: the action lists of the map object's SkillCheckInteractionTrigger components (native OnInteract runs the
+        // first one; all are scanned). Offline contracts pass their own, since the live lookup needs the engine's GetComponent.
+        internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction,
+            Func<InteractionSkillCheck, List<ActionList>> triggerLists)
         {
             var facts = new MountedCarriedInteractionFacts();
-            if (command == null) return facts;
+            if (ReferenceEquals(command, null)) return facts;
             var commandType = command.GetType();
             facts.ExactUnitLootUnit = commandType == typeof(UnitLootUnit);
-            facts.HasTargetUnit = command.TargetUnit != null;
+            // Read only for the corpse order, as the 0.2.21 classifier did.
+            if (facts.ExactUnitLootUnit) facts.HasTargetUnit = command.TargetUnit != null;
             facts.ExactInteractWithObject = commandType == typeof(UnitInteractWithObject);
-            var component = interaction?.Interaction;
-            if (component == null) return facts;
+            var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
+            if (ReferenceEquals(component, null)) return facts;
             facts.Component = KindOf(component);
             facts.ApproachType = component.Type == InteractionType.Approach;
             if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck || !facts.ExactInteractWithObject) return facts;
             var check = (InteractionSkillCheck)component;
-            // A reference the reader cannot resolve counts as present, so an unreadable check stays native.
-            facts.ComponentTeleport = Present(() => check.TeleportOnSuccess != null) || Present(() => check.TeleportOnFail != null);
-            facts.Dialog = Present(() => check.Dialog != null);
-            facts.Trap = Present(() => check.Trap != null);
-            facts.ScriptedAction = Scan(check).Scripted;
+            try
+            {
+                facts.ComponentTeleport = Authored(TeleportOnSuccessField.GetValue(check)) || Authored(TeleportOnFailField.GetValue(check));
+                facts.Dialog = Authored(DialogField.GetValue(check));
+                facts.Trap = !ReferenceEquals(check.Trap, null);
+                var callback = AfterInteractionField.GetValue(check) as UnityEventBase;
+                facts.AfterInteractionCallback = !ReferenceEquals(callback, null) && callback.GetPersistentEventCount() > 0;
+            }
+            catch (Exception)
+            {
+                facts.Unreadable = true;
+            }
+            facts.NonOrdinaryAction = Scan(check, triggerLists).NonOrdinary;
             return facts;
         }
 
-        internal static string ScriptedActionFound(InteractionComponent component)
+        internal static string NonOrdinaryActionFound(InteractionComponent component)
         {
+            var check = component as InteractionSkillCheck;
             ScanResult result;
-            return component != null && scans.TryGetValue(component, out result) ? result.Found : null;
+            return !ReferenceEquals(check, null) && scans.TryGetValue(check, out result) ? result.Found : null;
         }
 
         private static MountedInteractionComponentKind KindOf(InteractionComponent component)
@@ -64,97 +92,97 @@ namespace KingmakerMountedCombat.Integration
             return MountedInteractionComponentKind.Other;
         }
 
-        private static bool Present(Func<bool> read)
+        // A BlueprintReference with a guid, or any other non-null reference.
+        private static bool Authored(object reference)
         {
-            try { return read(); }
-            catch (Exception) { return true; }
+            if (ReferenceEquals(reference, null)) return false;
+            var blueprint = reference as BlueprintReference;
+            if (ReferenceEquals(blueprint, null)) return true;
+            return !string.IsNullOrEmpty(ReferenceGuidField.GetValue(blueprint) as string);
         }
 
-        private static ScanResult Scan(InteractionSkillCheck check)
+        private static ScanResult Scan(InteractionSkillCheck check, Func<InteractionSkillCheck, List<ActionList>> triggerLists)
         {
+            var passed = check.CheckPassedActions;
+            var failed = check.CheckFailedActions;
             ScanResult cached;
-            if (scans.TryGetValue(check, out cached)) return cached;
-            var result = new ScanResult();
+            if (scans.TryGetValue(check, out cached))
+            {
+                if (ReferenceEquals(cached.Passed, passed) && ReferenceEquals(cached.Failed, failed)) return cached;
+                scans.Remove(check);
+            }
+            var result = new ScanResult { Passed = passed, Failed = failed };
             try
             {
                 var roots = new List<object>();
-                AddList(roots, check.CheckPassedActions != null ? check.CheckPassedActions.Actions : null);
-                AddList(roots, check.CheckFailedActions != null ? check.CheckFailedActions.Actions : null);
-                // Native OnInteract also runs the map object's SkillCheckInteractionTrigger (the first one; all are scanned).
-                var holder = check.MapObject != null ? check.MapObject.FactHolder : null;
-                var blueprint = holder != null ? holder.Blueprint : null;
-                var components = blueprint != null ? blueprint.ComponentsArray : null;
-                if (components != null)
-                {
-                    foreach (var element in components)
-                    {
-                        var trigger = element as SkillCheckInteractionTrigger;
-                        if (trigger == null) continue;
-                        AddList(roots, trigger.OnSuccess);
-                        AddList(roots, trigger.OnFailure);
-                    }
-                }
+                AddList(roots, HolderList(passed));
+                AddList(roots, HolderList(failed));
+                var triggers = triggerLists?.Invoke(check);
+                if (triggers != null) foreach (var list in triggers) AddList(roots, list);
                 string found;
-                result.Scripted = MountedScriptedActionScan.ContainsScripted(roots, NestedActions, node => node.GetType().FullName, out found);
+                result.NonOrdinary = MountedSkillCheckActionScan.FindNonOrdinary(roots, WrapperBranches, node => node.GetType().FullName, out found);
                 result.Found = found;
             }
             catch (Exception exception)
             {
-                result.Scripted = true;
-                result.Found = "<scan failed: " + exception.GetType().Name + ">";
+                // Not cached: a later order reads it again.
+                return new ScanResult { NonOrdinary = true, Found = "<scan failed: " + exception.GetType().Name + ">" };
             }
             scans.Add(check, result);
             return result;
         }
 
+        private static List<ActionList> LiveTriggerLists(InteractionSkillCheck check)
+        {
+            var lists = new List<ActionList>();
+            var mapObject = check.MapObject;
+            var holder = mapObject != null ? mapObject.FactHolder : null;
+            var blueprint = holder != null ? holder.Blueprint : null;
+            var components = blueprint != null ? blueprint.ComponentsArray : null;
+            if (components == null) return lists;
+            foreach (var element in components)
+            {
+                var trigger = element as SkillCheckInteractionTrigger;
+                if (ReferenceEquals(trigger, null)) continue;
+                lists.Add(trigger.OnSuccess);
+                lists.Add(trigger.OnFailure);
+            }
+            return lists;
+        }
+
+        private static ActionList HolderList(ActionsHolder holder) => ReferenceEquals(holder, null) ? null : holder.Actions;
+
         private static void AddList(List<object> into, ActionList list)
         {
-            var actions = list?.Actions;
+            var actions = ReferenceEquals(list, null) ? null : list.Actions;
             if (actions == null) return;
             foreach (var action in actions)
             {
-                if (action != null) into.Add(action);
+                if (!ReferenceEquals(action, null)) into.Add(action);
             }
         }
 
-        // The actions of every ActionList, ActionList[] and ActionsHolder field of one native action (Conditional's branches,
-        // RunActionHolder's holder, the success/failure lists of the roll actions and so on).
-        private static IEnumerable<object> NestedActions(object node)
+        // The branches of the verified wrappers (MountedSkillCheckActionScan.OrdinaryWrapperActionTypes); nothing else is walked,
+        // because every other action type is either a verified leaf or non-ordinary.
+        private static IEnumerable<object> WrapperBranches(object node)
         {
             var found = new List<object>();
-            if (node == null) return found;
-            foreach (var field in FieldsOf(node.GetType()))
+            var conditional = node as Conditional;
+            if (!ReferenceEquals(conditional, null))
             {
-                var value = field.GetValue(node);
-                var list = value as ActionList;
-                if (list != null) { AddList(found, list); continue; }
-                var lists = value as ActionList[];
-                if (lists != null) { foreach (var each in lists) AddList(found, each); continue; }
-                var holder = value as ActionsHolder;
-                if (holder != null) AddList(found, holder.Actions);
+                AddList(found, conditional.IfTrue);
+                AddList(found, conditional.IfFalse);
+                return found;
             }
+            var random = node as RandomAction;
+            if (!ReferenceEquals(random, null))
+            {
+                if (random.Actions != null) foreach (var weighted in random.Actions) AddList(found, weighted.Action);
+                return found;
+            }
+            var run = node as RunActionHolder;
+            if (!ReferenceEquals(run, null)) AddList(found, HolderList(run.Holder));
             return found;
-        }
-
-        private static FieldInfo[] FieldsOf(Type type)
-        {
-            FieldInfo[] fields;
-            lock (nestedListFields)
-            {
-                if (nestedListFields.TryGetValue(type, out fields)) return fields;
-            }
-            var selected = new List<FieldInfo>();
-            for (var current = type; current != null && current != typeof(object); current = current.BaseType)
-            {
-                foreach (var field in current.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                {
-                    if (field.FieldType == typeof(ActionList) || field.FieldType == typeof(ActionList[]) || typeof(ActionsHolder).IsAssignableFrom(field.FieldType))
-                        selected.Add(field);
-                }
-            }
-            fields = selected.ToArray();
-            lock (nestedListFields) { nestedListFields[type] = fields; }
-            return fields;
         }
     }
 }

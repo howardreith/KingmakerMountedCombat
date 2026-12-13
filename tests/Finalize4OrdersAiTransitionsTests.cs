@@ -21,9 +21,10 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("F4 AI-01 a started routine continues on another target only after its target is down", RoutineContinuation);
             runner.Run("F4 GAIT-01 only the unimpaired party-paced Horse shows its run cycle; every other regime keeps the native gait", HorseGait);
             runner.Run("exploration L1 a mounted corpse loot order is carried like a container order and replaces only the pair's own travel", CorpseLootOrdersCarried);
-            runner.Run("Mudleaf: the observed Narlmarches Mudleaf (exact approach InteractionSkillCheck, no teleport, dialog, trap or scripted action) is carried", MudleafSkillCheckCarried);
+            runner.Run("Mudleaf: the observed Narlmarches Mudleaf (exact approach InteractionSkillCheck, no teleport, dialog, trap, callback or non-ordinary action) is carried", MudleafSkillCheckCarried);
             runner.Run("Mudleaf: scene passages, scripted checks, Direct and derived checks stay native; the existing classes are unchanged", ScriptedAndOtherChecksStayNative);
-            runner.Run("Mudleaf: the action scan finds party moves, dialogs and cutscenes at any nesting, and an unfinished scan counts as scripted", ScriptedActionScan);
+            runner.Run("Mudleaf: the action scan admits only verified ordinary leaves and walked wrappers at any nesting; any other action or an unfinished scan is non-ordinary", OrdinaryActionScan);
+            runner.Run("Mudleaf: an admitted pair ground order ends the rider's own pending map-object order as native Run would; nothing else", GroundOrderDisplacement);
             runner.Run("Mudleaf: a new real-time skill-check order replaces only the pair's own player travel, by the chest's one eligibility decision", SkillCheckReplacesOwnTravel);
             runner.Run("Mudleaf: a skill attempt keeps its own accepted and unreachable wording and terminal kind text", SkillCheckWording);
         }
@@ -49,7 +50,7 @@ namespace KingmakerMountedCombat.Tests
         private const string Ns = "Kingmaker.Designers.EventConditionActionSystem.Actions.";
 
         private static bool Scan(IEnumerable<FakeAction> roots, out string found) =>
-            MountedScriptedActionScan.ContainsScripted(roots.Cast<object>(), node => ((FakeAction)node).Nested.Cast<object>(), node => ((FakeAction)node).Name, out found);
+            MountedSkillCheckActionScan.FindNonOrdinary(roots.Cast<object>(), node => ((FakeAction)node).Nested.Cast<object>(), node => ((FakeAction)node).Name, out found);
 
         private static void MudleafSkillCheckCarried()
         {
@@ -60,8 +61,8 @@ namespace KingmakerMountedCombat.Tests
                 new FakeAction(Ns + "ItemGive"), new FakeAction(Ns + "SpawnFx"), new FakeAction(Ns + "HideMapObject"),
                 new FakeAction(Ns + "SpawnFx"), new FakeAction(Ns + "HideMapObject"), new FakeAction(Ns + "DealDamage")
             }, out found);
-            TestRunner.True(!scripted && found == null, "The observed Mudleaf pass and fail lists hold no scripted action.");
-            mudleaf.ScriptedAction = scripted;
+            TestRunner.True(!scripted && found == null, "The observed Mudleaf pass and fail lists hold only verified ordinary actions.");
+            mudleaf.NonOrdinaryAction = scripted;
             TestRunner.Equal<string>(null, MountedCarriedInteractionClassifier.SkillCheckRefusal(mudleaf), "The observed Mudleaf must not be refused.");
             var cls = MountedCarriedInteractionClassifier.Classify(mudleaf);
             TestRunner.Equal(MountedCarriedInteractionClass.SkillCheck, cls, "The observed Mudleaf was not classified as an ordinary skill check.");
@@ -88,15 +89,22 @@ namespace KingmakerMountedCombat.Tests
             var bridge = With(f => f[0].ComponentTeleport = true);
             TestRunner.Equal("component teleport", MountedCarriedInteractionClassifier.SkillCheckRefusal(bridge), "A bridge passage must be refused for its component teleport.");
             // level348 FindWay ("Wade through"): Approach, radius 4, no component teleport, a Conditional choosing TeleportParty.
-            var wade = With(f => f[0].ScriptedAction = true);
-            TestRunner.Equal("scripted action", MountedCarriedInteractionClassifier.SkillCheckRefusal(wade), "Candlemere's crossing must be refused as scripted.");
+            var wade = With(f => f[0].NonOrdinaryAction = true);
+            TestRunner.Equal("non-ordinary action", MountedCarriedInteractionClassifier.SkillCheckRefusal(wade), "Candlemere's crossing must be refused for its non-ordinary action.");
             var direct = With(f => f[0].ApproachType = false);
             TestRunner.Equal("not an approach interaction", MountedCarriedInteractionClassifier.SkillCheckRefusal(direct), "A Direct check acts natively at once and never approaches.");
+            // Codex round 1 F3: an authored after-interaction scene callback (native Interact invokes it) keeps the check native.
+            var callback = With(f => f[0].AfterInteractionCallback = true);
+            TestRunner.Equal("after-interaction callback", MountedCarriedInteractionClassifier.SkillCheckRefusal(callback), "An authored scene callback must keep the check native.");
+            var unreadable = With(f => f[0].Unreadable = true);
+            TestRunner.Equal("unreadable component", MountedCarriedInteractionClassifier.SkillCheckRefusal(unreadable), "A check the reader could not read must stay native and say so.");
             var dialog = With(f => f[0].Dialog = true);
+            TestRunner.Equal("dialog", MountedCarriedInteractionClassifier.SkillCheckRefusal(dialog), "An authored dialog must keep the check native.");
             var trapped = With(f => f[0].Trap = true);
+            TestRunner.Equal("trap", MountedCarriedInteractionClassifier.SkillCheckRefusal(trapped), "A trapped check keeps the native trap path.");
             var derived = With(f => f[0].Component = MountedInteractionComponentKind.Other);
             var notExactCommand = With(f => f[0].ExactInteractWithObject = false);
-            foreach (var facts in new[] { bridge, wade, direct, dialog, trapped, derived })
+            foreach (var facts in new[] { bridge, wade, direct, callback, unreadable, dialog, trapped, derived })
                 TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(facts), "A refused or derived skill check must stay Other.");
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(notExactCommand), "A derived command type must stay native.");
 
@@ -123,35 +131,66 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedCommandKind.None, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClassifier.Classify(door)), "A door must not become a carried kind.");
         }
 
-        private static void ScriptedActionScan()
+        private static void OrdinaryActionScan()
         {
             string found;
-            // level348 FindWay passed actions: UnlockFlag, Conditional (IfTrue TeleportParty, IfFalse TeleportParty), UnlockFlag, DisableMapObjectInteraction.
+            // level348 FindWay passed actions: UnlockFlag, Conditional (IfTrue TeleportParty, IfFalse TeleportParty), UnlockFlag,
+            // DisableMapObjectInteraction. The flag (world state other scripts react to) is already outside the verified set.
             var wade = new[]
             {
-                new FakeAction(Ns + "UnlockFlag"),
+                new FakeAction(Ns + "DisableMapObjectInteraction"),
                 new FakeAction(Ns + "Conditional", new FakeAction(Ns + "TeleportParty"), new FakeAction(Ns + "TeleportParty")),
-                new FakeAction(Ns + "UnlockFlag"), new FakeAction(Ns + "DisableMapObjectInteraction")
             };
             TestRunner.True(Scan(wade, out found) && found == Ns + "TeleportParty", "The nested crossing teleport was not found.");
+            TestRunner.True(Scan(new[] { new FakeAction(Ns + "UnlockFlag") }, out found) && found == Ns + "UnlockFlag", "A flag change is not a verified ordinary action.");
+            // Codex round 1 F2: RunCommand orders a unit to act; it and any unknown type are non-ordinary, also inside wrappers.
+            TestRunner.True(Scan(new[] { new FakeAction(Ns + "RandomAction", new FakeAction(Ns + "SpawnFx"), new FakeAction(Ns + "RunCommand")) }, out found) &&
+                found == Ns + "RunCommand", "A RunCommand inside a random branch was admitted.");
+            TestRunner.True(Scan(new[] { new FakeAction("SomeMod.Actions.Whatever") }, out found) && found == "SomeMod.Actions.Whatever", "An unknown action type was admitted.");
             var holder = new[] { new FakeAction(Ns + "RunActionHolder", new FakeAction(Ns + "Conditional", new FakeAction(Ns + "StartDialog"))) };
             TestRunner.True(Scan(holder, out found) && found == Ns + "StartDialog", "A dialog two levels down was not found.");
-            foreach (var name in MountedScriptedActionScan.ScriptedActionTypes)
-                TestRunner.True(Scan(new[] { new FakeAction(name) }, out found) && found == name, "A listed scripted action was not found: " + name + ".");
-            TestRunner.True(!Scan(new FakeAction[0], out found) && found == null, "An empty action list is not scripted.");
-            TestRunner.True(!MountedScriptedActionScan.ContainsScripted(null, null, null, out found), "No lists is not scripted.");
+            foreach (var name in new[] { "TeleportParty", "PlayCutscene", "StartDialog", "Spawn", "PartyUnits", "StartCombat", "TimeSkip", "OpenDoor", "GiveObjective", "MakeAutoSave" })
+                TestRunner.True(Scan(new[] { new FakeAction(Ns + name) }, out found) && found == Ns + name, "An action outside the verified set was admitted: " + name + ".");
+            foreach (var name in MountedSkillCheckActionScan.OrdinaryLeafActionTypes)
+                TestRunner.True(!Scan(new[] { new FakeAction(name) }, out found) && found == null, "A verified ordinary leaf was refused: " + name + ".");
+            var wrapped = new[]
+            {
+                new FakeAction(Ns + "Conditional", new FakeAction(Ns + "ItemGive"), new FakeAction(Ns + "RandomAction", new FakeAction(Ns + "DealDamage"),
+                    new FakeAction(Ns + "RunActionHolder", new FakeAction(Ns + "ShowBarkShared"))))
+            };
+            TestRunner.True(!Scan(wrapped, out found), "Ordinary leaves inside the three verified wrappers must be admitted.");
+            TestRunner.True(!Scan(new FakeAction[0], out found) && found == null, "An empty action list is ordinary.");
+            TestRunner.True(!MountedSkillCheckActionScan.FindNonOrdinary(null, null, null, out found), "No lists is ordinary.");
 
             var loop = new FakeAction(Ns + "Conditional");
             loop.Nested.Add(loop);
-            TestRunner.True(!Scan(new[] { loop }, out found), "A self-referencing tree must terminate without a false scripted verdict.");
+            TestRunner.True(!Scan(new[] { loop }, out found), "A self-referencing tree must terminate without a false verdict.");
 
             var deep = new FakeAction(Ns + "SpawnFx");
-            for (var i = 0; i <= MountedScriptedActionScan.MaximumDepth; i++) deep = new FakeAction(Ns + "Conditional", deep);
-            TestRunner.True(Scan(new[] { deep }, out found) && found == "<scan bound>", "A tree deeper than the bound must count as scripted.");
-            var wide = Enumerable.Range(0, MountedScriptedActionScan.MaximumNodes + 1).Select(i => new FakeAction(Ns + "SpawnFx")).ToArray();
-            TestRunner.True(Scan(wide, out found) && found == "<scan bound>", "A tree larger than the bound must count as scripted.");
-            var withinBounds = Enumerable.Range(0, MountedScriptedActionScan.MaximumNodes).Select(i => new FakeAction(Ns + "SpawnFx")).ToArray();
+            for (var i = 0; i <= MountedSkillCheckActionScan.MaximumDepth; i++) deep = new FakeAction(Ns + "Conditional", deep);
+            TestRunner.True(Scan(new[] { deep }, out found) && found == "<scan bound>", "A tree deeper than the bound must count as non-ordinary.");
+            var wide = Enumerable.Range(0, MountedSkillCheckActionScan.MaximumNodes + 1).Select(i => new FakeAction(Ns + "SpawnFx")).ToArray();
+            TestRunner.True(Scan(wide, out found) && found == "<scan bound>", "A tree larger than the bound must count as non-ordinary.");
+            // Codex round 1 note: the bound is charged per enumerated reference, so one action repeated past the bound also stops it.
+            var one = new FakeAction(Ns + "SpawnFx");
+            TestRunner.True(Scan(Enumerable.Repeat(one, MountedSkillCheckActionScan.MaximumNodes + 1).ToArray(), out found) && found == "<scan bound>",
+                "A list repeating one action past the bound must stop at the bound.");
+            var withinBounds = Enumerable.Range(0, MountedSkillCheckActionScan.MaximumNodes).Select(i => new FakeAction(Ns + "SpawnFx")).ToArray();
             TestRunner.True(!Scan(withinBounds, out found), "A tree at the bound is scanned completely.");
+        }
+
+        private static void GroundOrderDisplacement()
+        {
+            bool Displaces(MountedCarriedCommandKind kind = MountedCarriedCommandKind.SkillCheckInteraction, bool started = false, bool finished = false,
+                bool ai = false, bool inRange = false) => MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, started, finished, ai, inRange);
+            TestRunner.True(Displaces(), "A redirect must end the rider's pending plant order (no delayed check on the abandoned bush).");
+            TestRunner.True(Displaces(MountedCarriedCommandKind.ContainerInteraction), "A redirect must end the rider's pending chest order as well.");
+            TestRunner.True(!Displaces(started: true), "A started interaction is native's to finish.");
+            TestRunner.True(!Displaces(finished: true), "A finished order needs nothing.");
+            TestRunner.True(!Displaces(ai: true), "An AI order is not the player's to replace.");
+            TestRunner.True(!Displaces(inRange: true), "Native Run keeps unstarted commands when the new order is already in range.");
+            TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.TrapInteraction) && !Displaces(MountedCarriedCommandKind.None),
+                "Spells, traps and uncarried commands keep their existing handling.");
         }
 
         private static void SkillCheckReplacesOwnTravel()

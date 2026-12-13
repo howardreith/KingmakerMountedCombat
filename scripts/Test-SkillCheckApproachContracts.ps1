@@ -10,8 +10,10 @@ param([ValidateSet('Debug','Release')][string]$Configuration='Release',[string]$
 #   NATIVE-IL         the installed Assembly-CSharp is READ: how a map-object click chooses the actor and issues the order,
 #                     the order's approach radius, and that the check rolls once inside the order's one native action.
 #   PRODUCT-IL        the compiled product is READ for the live classifier's wiring to the native members the ASSET checks read.
-#   PRODUCT-EXECUTED  the compiled product's classifier, action scan and carried-kind decisions are RUN on the facts the ASSET
-#                     checks decoded, so a broken live decision fails here and not only in the component tests.
+#   PRODUCT-EXECUTED  the compiled product's own fact reader, classifier and carried-kind decisions are RUN on the engine's own
+#                     objects (uninitialized native components, blueprint references, action holders, lists and actions) built
+#                     from what the ASSET checks decoded; only the reader's trigger lookup (engine GetComponent) is passed in
+#                     empty. A broken reader (component kind, wrapper walk, references) or classifier fails here.
 # -ProductDll reads another build (0.2.21 must FAIL the PRODUCT groups). Every check runs; the script exits 1 if any failed.
 # This is not native gameplay evidence.
 $ErrorActionPreference='Stop'
@@ -281,77 +283,182 @@ public static class KmcSkillCheckProbe
                     Calls(onInteract,"Game","Teleport").Count==1 && Calls(onInteract,"InteractionSkillCheck","get_TeleportOnSuccess").Count>=1;
             });
 
+        Check("NATIVE-IL native UnitCommands.Run (the private Run(cmd, fromQueue, doNotClearQueue)) interrupts the unit's other unstarted commands only when the new command is not already in range (IsStarted, IsUnitEnoughClose, Interrupt): the effect a routed pair ground order never has on the rider it was given to",
+            ()=>{
+                var commandsType=native.GetType("Kingmaker.UnitLogic.Commands.UnitCommands",true);
+                var run=commandsType.GetMethods(BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.DeclaredOnly).Single(m=>m.Name=="Run" && m.GetParameters().Length==3);
+                var body=Body(run);
+                var started=Calls(body,"UnitCommand","get_IsStarted"); var close=Calls(body,"UnitCommand","get_IsUnitEnoughClose"); var interrupt=Calls(body,"UnitCommand","Interrupt");
+                Console.WriteLine("INFO UnitCommands.Run: IsStarted at "+string.Join("/",started.Select(x=>x.ToString()).ToArray())+", IsUnitEnoughClose at "+string.Join("/",close.Select(x=>x.ToString()).ToArray())+
+                    ", Interrupt at "+string.Join("/",interrupt.Select(x=>x.ToString()).ToArray()));
+                // The displacement loop: the unstarted test and the in-range test of the new command precede the loop's Interrupt.
+                return started.Count>=1 && close.Count>=1 && interrupt.Count>=1 && interrupt.Max()>started.Min() && interrupt.Max()>close.Min();
+            });
+        var leafNames=new List<string>(); var wrapperNames=new List<string>();
+        Check("NATIVE-IL every verified ordinary leaf action (MountedSkillCheckActionScan.OrdinaryLeafActionTypes) is a native GameAction with no nested ActionList or ActionsHolder, whose RunAction constructs no UnitCommand and calls no UnitCommands.Run, Game.Teleport, Game.LoadArea, dialog or cutscene member; the three wrappers carry actions only in the fields the reader walks",
+            ()=>{
+                var scanType=product.GetType("KingmakerMountedCombat.Domain.MountedSkillCheckActionScan",false);
+                if(scanType==null) throw new InvalidOperationException("the product has no ordinary-action scan");
+                leafNames=((IEnumerable<string>)scanType.GetField("OrdinaryLeafActionTypes").GetValue(null)).ToList();
+                wrapperNames=((IEnumerable<string>)scanType.GetField("OrdinaryWrapperActionTypes").GetValue(null)).ToList();
+                var gameAction=native.GetType("Kingmaker.ElementsSystem.GameAction",true); var unitCommand=native.GetType("Kingmaker.UnitLogic.Commands.Base.UnitCommand",true);
+                var list=native.GetType("Kingmaker.ElementsSystem.ActionList",true); var holder=native.GetType("Kingmaker.ElementsSystem.ActionsHolder",true);
+                Func<Type,List<string>> nested=t=>{ var r=new List<string>(); for(var x=t;x!=null && x!=typeof(object);x=x.BaseType) foreach(var f in x.GetFields(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.DeclaredOnly)) {
+                    var ft=f.FieldType.IsArray?f.FieldType.GetElementType():f.FieldType;
+                    if(ft==list || holder.IsAssignableFrom(ft)) r.Add(f.Name);
+                    else if(ft.IsValueType && !ft.IsPrimitive && !ft.IsEnum) foreach(var g in ft.GetFields(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)) if(g.FieldType==list || holder.IsAssignableFrom(g.FieldType)) r.Add(f.Name+"."+g.Name); }
+                    return r; };
+                var bad=new List<string>();
+                foreach(var name in leafNames)
+                {
+                    var t=native.GetType(name,false);
+                    if(t==null || !gameAction.IsAssignableFrom(t)) { bad.Add(name+" missing"); continue; }
+                    if(nested(t).Count>0) bad.Add(name+" nests actions");
+                    var body=Body(t.GetMethod("RunAction",BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.DeclaredOnly));
+                    foreach(var i in body)
+                    {
+                        if(i.Op==OpCodes.Newobj && i.Call!=null && unitCommand.IsAssignableFrom(i.Call.DeclaringType)) bad.Add(name+" constructs "+i.Call.DeclaringType.Name);
+                        if(i.Call==null) continue;
+                        var owner=i.Call.DeclaringType.Name;
+                        if((owner=="UnitCommands" && i.Call.Name=="Run") || (owner=="Game" && (i.Call.Name=="Teleport" || i.Call.Name=="LoadArea")) || owner.Contains("Dialog") || owner.Contains("Cutscene")) bad.Add(name+" calls "+owner+"."+i.Call.Name);
+                    }
+                }
+                var expected=new Dictionary<string,string>{
+                    {"Kingmaker.Designers.EventConditionActionSystem.Actions.Conditional","IfFalse,IfTrue"},
+                    {"Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction","Actions.Action"},
+                    {"Kingmaker.Designers.EventConditionActionSystem.Actions.RunActionHolder","Holder"}};
+                foreach(var name in wrapperNames)
+                {
+                    var t=native.GetType(name,false); string want;
+                    var got=t==null?"missing":string.Join(",",nested(t).OrderBy(x=>x,StringComparer.Ordinal).ToArray());
+                    if(!expected.TryGetValue(name,out want) || got!=want) bad.Add(name+" carries actions in "+got);
+                }
+                Console.WriteLine("INFO leaves="+leafNames.Count+" wrappers="+wrapperNames.Count+"; findings="+string.Join("; ",bad.ToArray()));
+                return leafNames.Count==17 && wrapperNames.Count==3 && bad.Count==0;
+            });
+
         // ---- PRODUCT ----
-        var factsType=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedInteractionFacts",false);
-        var kindType=product.GetType("KingmakerMountedCombat.Domain.MountedInteractionComponentKind",false);
+        // The product's own reader runs on the engine's own objects: uninitialized native components, references, holders, lists
+        // and actions, with the fields the scene decoded. Only the trigger lookup (the engine's GetComponent) is passed in empty.
+        var reader=product.GetType("KingmakerMountedCombat.Integration.MountedCarriedInteractionFactReader",false);
         var classifier=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedInteractionClassifier",false);
-        var scan=product.GetType("KingmakerMountedCombat.Domain.MountedScriptedActionScan",false);
         var policy=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedApproachPolicy",true);
-        Func<KmcAuthoredAction,bool> scripted=root=>{
-            if(scan==null) throw new InvalidOperationException("the product has no action scan");
-            Func<object,IEnumerable<object>> kids=n=>((KmcAuthoredAction)n).Nested.Cast<object>();
-            Func<object,string> name=n=>((KmcAuthoredAction)n).Class;
-            var args=new object[]{ root.Nested.Cast<object>(), kids, name, null };
-            return (bool)scan.GetMethod("ContainsScripted").Invoke(null,args);
-        };
-        Func<KmcAuthoredInteraction,string> classify=a=>{
-            if(factsType==null || classifier==null || kindType==null) throw new InvalidOperationException("the product has no fact classifier");
-            var facts=Activator.CreateInstance(factsType);
-            Action<string,object> set=(f,v)=>factsType.GetField(f).SetValue(facts,v);
-            var exact=a.Class=="Kingmaker.View.MapObjects.InteractionSkillCheck"?"ExactSkillCheck":a.Class=="Kingmaker.View.MapObjects.LootComponent"?"ExactLoot":
-                a.Class=="Kingmaker.View.MapObjects.StandardChest"?"ExactChest":a.Class=="Kingmaker.View.MapObjects.StandardDoor"?"Door":"Other";
-            set("ExactInteractWithObject",true); set("Component",Enum.Parse(kindType,exact)); set("ApproachType",a.Type==1);
-            set("Dialog",a.Dialog.Length>0); set("Trap",a.Trap);
-            if(exact=="ExactSkillCheck")
+        var controller=product.GetType("KingmakerMountedCombat.Integration.MountedCombatController",true);
+        var All=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+        Func<Type,object> blank=t=>System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t);
+        Action<object,string,object> setField=(o,n,v)=>{ for(var t=o.GetType();t!=null;t=t.BaseType){ var f=t.GetField(n,All|BindingFlags.DeclaredOnly); if(f!=null){ f.SetValue(o,v); return; } } throw new MissingFieldException(o.GetType().Name,n); };
+        var referenceType=native.GetType("Kingmaker.Blueprints.DirectSerialization.BlueprintReference",true);
+        Func<string,object> reference=g=>{ var r=blank(referenceType); setField(r,"guid",g); return r; };
+        var listType=native.GetType("Kingmaker.ElementsSystem.ActionList",true); var actionType=native.GetType("Kingmaker.ElementsSystem.GameAction",true);
+        Func<IEnumerable<object>,object> actionList=null;
+        Func<KmcAuthoredAction,object> buildAction=null;
+        buildAction=a=>{
+            var t=native.GetType(a.Class,true); var o=blank(t);
+            if(a.Class=="Kingmaker.Designers.EventConditionActionSystem.Actions.Conditional") setField(o,"IfTrue",actionList(a.Nested.Select(buildAction)));
+            if(a.Class=="Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction")
             {
-                set("ComponentTeleport",a.TeleportOnSuccess.Length>0 || a.TeleportOnFail.Length>0);
-                set("ScriptedAction",scripted(a.Passed) || scripted(a.Failed));
+                var weightType=native.GetType("Kingmaker.Designers.EventConditionActionSystem.Actions.ActionAndWeight",true);
+                var weights=Array.CreateInstance(weightType,a.Nested.Count);
+                for(var i=0;i<a.Nested.Count;i++){ var w=Activator.CreateInstance(weightType); setField(w,"Action",actionList(new[]{buildAction(a.Nested[i])})); weights.SetValue(w,i); }
+                setField(o,"Actions",weights);
             }
+            return o; };
+        actionList=items=>{ var l=Activator.CreateInstance(listType); var arr=items.ToArray(); var typed=Array.CreateInstance(actionType,arr.Length); for(var i=0;i<arr.Length;i++) typed.SetValue(arr[i],i); setField(l,"Actions",typed); return l; };
+        var holderType=native.GetType("Kingmaker.ElementsSystem.ActionsHolder",true);
+        Func<KmcAuthoredAction,object> holderOf=root=>{ if(root==null) return null; var h=blank(holderType); setField(h,"m_Actions",actionList(root.Nested.Select(buildAction))); return h; };
+        Func<KmcAuthoredInteraction,bool,object[]> build=(a,callback)=>{
+            var component=blank(native.GetType(a.Class,true));
+            var typeField=native.GetType("Kingmaker.View.MapObjects.InteractionComponent",true).GetField("Type");
+            typeField.SetValue(component,Enum.ToObject(typeField.FieldType,a.Type));
+            setField(component,"ProximityRadius",a.Radius);
+            setField(component,"m_Dialog",reference(a.Dialog));
+            if(a.Trap) setField(component,"m_Trap",blank(native.GetType("Kingmaker.View.MapObjects.TrapObjectView",true)));
+            if(callback)
+            {
+                var eventType=native.GetType("Kingmaker.View.MapObjects.InteractionComponent+InteractionEvent",true);
+                var e=Activator.CreateInstance(eventType);
+                var group=typeof(object); object persistent=null;
+                for(var t=eventType;t!=null;t=t.BaseType){ var f=t.GetField("m_PersistentCalls",All|BindingFlags.DeclaredOnly); if(f!=null){ persistent=f.GetValue(e); break; } }
+                var calls=(IList)persistent.GetType().GetField("m_Calls",All).GetValue(persistent);
+                calls.Add(Activator.CreateInstance(calls.GetType().GetGenericArguments()[0],true));
+                setField(component,"m_AfterInteractionCallback",e);
+            }
+            if(a.Class==SkillCheck)
+            {
+                setField(component,"m_TeleportOnSuccess",reference(a.TeleportOnSuccess)); setField(component,"m_TeleportOnFail",reference(a.TeleportOnFail));
+                setField(component,"CheckPassedActions",holderOf(a.Passed)); setField(component,"CheckFailedActions",holderOf(a.Failed));
+            }
+            var command=blank(interactType); setField(command,"Interaction",component);
+            return new[]{command,command};
+        };
+        Func<KmcAuthoredInteraction,bool,string> classify=(a,callback)=>{
+            if(reader==null || classifier==null) throw new InvalidOperationException("the product has no fact reader");
+            var read=reader.GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public).Single(m=>m.Name=="Read" && m.GetParameters().Length==3);
+            var args=build(a,callback);
+            var facts=read.Invoke(null,new object[]{args[0],args[1],null});
             var cls=classifier.GetMethod("Classify").Invoke(null,new[]{facts});
             var kind=policy.GetMethod("Classify").Invoke(null,new object[]{false,cls});
-            return cls+"/"+kind;
+            var refusal=(string)classifier.GetMethod("SkillCheckRefusal").Invoke(null,new[]{facts});
+            return cls+"/"+kind+(refusal!=null && a.Class==SkillCheck?" ("+refusal+")":"");
         };
-        Check("PRODUCT-EXECUTED the compiled classifier carries each authored Mudleaf as an ordinary skill check (SkillCheck/SkillCheckInteraction) from the facts the scene holds",
-            ()=>{ var r=narlmarches.Where(isMudleaf).Select(classify).ToList(); Console.WriteLine("INFO Mudleaf: "+string.Join(",",r.Distinct().ToArray())); return r.Count==6 && r.All(x=>x=="SkillCheck/SkillCheckInteraction"); });
-        Check("PRODUCT-EXECUTED the compiled classifier leaves every authored passage native: the six bridges (component teleport) and Candlemere's FindWay (a nested TeleportParty) are Other/None",
+        Check("PRODUCT-EXECUTED the product's reader and classifier, run on the engine's own objects built from each authored Mudleaf, carry it as an ordinary skill check (SkillCheck/SkillCheckInteraction)",
+            ()=>{ var r=narlmarches.Where(isMudleaf).Select(a=>classify(a,false)).ToList(); Console.WriteLine("INFO Mudleaf: "+string.Join(",",r.Distinct().ToArray())); return r.Count==6 && r.All(x=>x=="SkillCheck/SkillCheckInteraction"); });
+        Check("PRODUCT-EXECUTED the same reader leaves every authored passage native: the six bridges (component teleport) and Candlemere's FindWay (a TeleportParty inside a Conditional, and its flags) are Other/None",
             ()=>{
-                var bridges=narlmarches.Where(a=>a.Class==SkillCheck && !isMudleaf(a)).Select(classify).ToList();
-                var wade=classify(candlemere.Single(a=>a.Class==SkillCheck && a.GameObject=="FindWay"));
+                var bridges=narlmarches.Where(a=>a.Class==SkillCheck && !isMudleaf(a)).Select(a=>classify(a,false)).ToList();
+                var wade=classify(candlemere.Single(a=>a.Class==SkillCheck && a.GameObject=="FindWay"),false);
                 Console.WriteLine("INFO bridges: "+string.Join(",",bridges.Distinct().ToArray())+"; FindWay: "+wade);
-                return bridges.Count==6 && bridges.All(x=>x=="Other/None") && wade=="Other/None";
+                return bridges.Count==6 && bridges.All(x=>x=="Other/None (component teleport)") && wade=="Other/None (non-ordinary action)";
             });
-        Check("PRODUCT-EXECUTED the scene's other interactions keep their 0.2.21 classes: approach loot components Container/ContainerInteraction, the gate Door/None, barks and dialogs Other/None",
+        Check("PRODUCT-EXECUTED a Mudleaf variant on the engine's objects stays native when it gains a RunCommand inside a RandomAction, an authored after-interaction callback, a trap or Direct type; the unchanged Mudleaf with its pass list wrapped in Conditional, RandomAction and RunActionHolder-free branches is still carried",
             ()=>{
-                var loot=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" && a.Type==1).Select(classify).Distinct().ToList();
-                var door=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.StandardDoor").Select(classify).Distinct().ToList();
-                var others=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.ShowBark" || a.Class=="Kingmaker.View.MapObjects.ShowDialog").Select(classify).Distinct().ToList();
-                Console.WriteLine("INFO loot="+string.Join(",",loot.ToArray())+" door="+string.Join(",",door.ToArray())+" others="+string.Join(",",others.ToArray()));
-                return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/None"}) && others.SequenceEqual(new[]{"Other/None"});
+                var baseHerb=narlmarches.First(isMudleaf);
+                Func<Action<KmcAuthoredInteraction>,KmcAuthoredInteraction> variant=change=>{
+                    var v=new KmcAuthoredInteraction{ GameObject=baseHerb.GameObject, Class=baseHerb.Class, Type=baseHerb.Type, Radius=baseHerb.Radius, Dialog=baseHerb.Dialog, Trap=baseHerb.Trap,
+                        TeleportOnSuccess=baseHerb.TeleportOnSuccess, TeleportOnFail=baseHerb.TeleportOnFail, Passed=new KmcAuthoredAction{Class="<list>"}, Failed=baseHerb.Failed };
+                    v.Passed.Nested.AddRange(baseHerb.Passed.Nested); change(v); return v; };
+                const string A="Kingmaker.Designers.EventConditionActionSystem.Actions.";
+                var run=variant(v=>{ var r=new KmcAuthoredAction{Class=A+"RandomAction"}; r.Nested.Add(new KmcAuthoredAction{Class=A+"SpawnFx"}); r.Nested.Add(new KmcAuthoredAction{Class=A+"RunCommand"}); v.Passed.Nested.Add(r); });
+                var wrapped=variant(v=>{ var c=new KmcAuthoredAction{Class=A+"Conditional"}; var r=new KmcAuthoredAction{Class=A+"RandomAction"}; r.Nested.Add(new KmcAuthoredAction{Class=A+"DealDamage"}); c.Nested.Add(r); c.Nested.AddRange(v.Passed.Nested); v.Passed.Nested.Clear(); v.Passed.Nested.Add(c); });
+                var trapped=variant(v=>v.Trap=true); var direct=variant(v=>v.Type=0);
+                var results=new[]{ classify(run,false), classify(baseHerb,true), classify(trapped,false), classify(direct,false), classify(wrapped,false) };
+                Console.WriteLine("INFO variants: runCommand="+results[0]+"; callback="+results[1]+"; trap="+results[2]+"; direct="+results[3]+"; wrapped="+results[4]);
+                return results[0]=="Other/None (non-ordinary action)" && results[1]=="Other/None (after-interaction callback)" && results[2]=="Other/None (trap)" &&
+                    results[3]=="Other/None (not an approach interaction)" && results[4]=="SkillCheck/SkillCheckInteraction";
             });
-        Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, and nothing else",
+        Check("PRODUCT-EXECUTED the live entry MountedCombatController.ClassifyCarriedInteraction keeps the scene's other interactions in their 0.2.21 classes: approach loot components Container, the gate Door, barks and dialogs Other",
+            ()=>{
+                var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
+                Func<KmcAuthoredInteraction,string> entry=a=>{ var args=build(a,false); return live.Invoke(null,new[]{args[0],args[1]}).ToString(); };
+                var loot=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" && a.Type==1).Select(entry).Distinct().ToList();
+                var door=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.StandardDoor").Select(entry).Distinct().ToList();
+                var others=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.ShowBark" || a.Class=="Kingmaker.View.MapObjects.ShowDialog").Select(entry).Distinct().ToList();
+                Console.WriteLine("INFO loot="+string.Join(",",loot.ToArray())+" door="+string.Join(",",door.ToArray())+" others="+string.Join(",",others.ToArray()));
+                return loot.SequenceEqual(new[]{"Container"}) && door.SequenceEqual(new[]{"Door"}) && others.SequenceEqual(new[]{"Other"});
+            });
+        Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, and the same kinds alone are ended by the pair's admitted ground order",
             ()=>{
                 var commandKind=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedCommandKind",true);
-                var replaces=policy.GetMethod("ReplacesOwnPlayerTravel"); var newOrder=policy.GetMethod("NewOrderReplacesOwnTravel");
-                if(replaces==null) return false;
-                var yes=new List<string>();
-                foreach(var k in Enum.GetValues(commandKind)) if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString());
+                var replaces=policy.GetMethod("ReplacesOwnPlayerTravel"); var newOrder=policy.GetMethod("NewOrderReplacesOwnTravel"); var displaces=policy.GetMethod("GroundOrderDisplacesRiderOrder");
+                if(replaces==null || displaces==null) return false;
+                var yes=new List<string>(); var ended=new List<string>();
+                foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false,false})) ended.Add(k.ToString()); }
                 var skill=Enum.Parse(commandKind,"SkillCheckInteraction");
-                return string.Join(",",yes.ToArray())=="ContainerInteraction,SkillCheckInteraction" &&
-                    (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true});
+                return string.Join(",",yes.ToArray())=="ContainerInteraction,SkillCheckInteraction" && string.Join(",",ended.ToArray())=="ContainerInteraction,SkillCheckInteraction" &&
+                    (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
+                    !(bool)displaces.Invoke(null,new object[]{skill,false,false,false,true});
             });
-        Check("PRODUCT-IL the live classifier is the compiled decision: ClassifyCarriedInteraction reads MountedCarriedInteractionFactReader.Read and returns MountedCarriedInteractionClassifier.Classify; the travel capture uses ReplacesOwnPlayerTravel; the reader reads the skill check's teleports, dialog, trap and both action lists",
+        Check("PRODUCT-IL the live classifier is the compiled decision and the ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; ObserveGroundOrderRun (the routed ground order) ends the rider's displaced orders through GroundOrderDisplacesRiderOrder",
             ()=>{
-                var controller=product.GetType("KingmakerMountedCombat.Integration.MountedCombatController",true);
-                var reader=product.GetType("KingmakerMountedCombat.Integration.MountedCarriedInteractionFactReader",false);
                 if(reader==null) return false;
                 var live=Body(Method(controller,"ClassifyCarriedInteraction"));
                 var capture=Body(Method(controller,"ObserveContainerOrderRun"));
-                var read=Body(Method(reader,"Read"));
-                var scanBody=Body(Method(reader,"Scan"));
+                var observe=Body(Method(controller,"ObserveGroundOrderRun"));
+                var displace=Body(Method(controller,"InterruptRiderOrdersDisplacedByGroundOrder"));
                 return Calls(live,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(live,"MountedCarriedInteractionClassifier","Classify").Count==1 &&
                     Calls(capture,"MountedCarriedApproachPolicy","ReplacesOwnPlayerTravel").Count==1 &&
-                    read.Any(i=>i.Op==OpCodes.Castclass && i.TypeOperand==skillType) &&
-                    scanBody.Any(i=>i.Field!=null && i.Field.Name=="CheckPassedActions") && scanBody.Any(i=>i.Field!=null && i.Field.Name=="CheckFailedActions");
+                    Calls(observe,"MountedCombatController","InterruptRiderOrdersDisplacedByGroundOrder").Count==1 &&
+                    Calls(displace,"MountedCarriedApproachPolicy","GroundOrderDisplacesRiderOrder").Count==1 && Calls(displace,"UnitCommand","Interrupt").Count==1;
             });
 
         Console.WriteLine("SKILL CHECK APPROACH CONTRACT PASS="+passes+" FAIL="+failures+"; installed-asset, installed-assembly and compiled-product contracts, not native gameplay evidence");

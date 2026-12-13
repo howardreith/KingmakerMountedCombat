@@ -70,15 +70,19 @@ namespace KingmakerMountedCombat.Domain
         public MountedInteractionComponentKind Component;
         // InteractionComponent.Type == InteractionType.Approach.
         public bool ApproachType;
-        // Skill checks only: InteractionSkillCheck.TeleportOnSuccess or TeleportOnFail is set (native Game.Teleport).
+        // Skill checks only: a field the reader needs could not be read (the check then stays native).
+        public bool Unreadable;
+        // Skill checks only: InteractionSkillCheck.TeleportOnSuccess or TeleportOnFail is authored (native Game.Teleport).
         public bool ComponentTeleport;
-        // InteractionComponent.Dialog is set (a restriction failure starts it natively).
+        // InteractionComponent.Dialog is authored (a restriction failure starts it natively).
         public bool Dialog;
         // InteractionComponent.Trap is set (the native trap-click stop and trap Interact path).
         public bool Trap;
-        // A pass/fail action list (the component's and its SkillCheckInteractionTrigger's) holds a scripted action
-        // (MountedScriptedActionScan), or the bounded scan could not finish.
-        public bool ScriptedAction;
+        // InteractionComponent's after-interaction UnityEvent has persistent listeners (authored scene callbacks).
+        public bool AfterInteractionCallback;
+        // A pass/fail action tree (the component's and its SkillCheckInteractionTrigger's) holds an action outside the
+        // verified ordinary set (MountedSkillCheckActionScan), or the bounded scan could not finish.
+        public bool NonOrdinaryAction;
     }
 
     public static class MountedCarriedInteractionClassifier
@@ -109,71 +113,88 @@ namespace KingmakerMountedCombat.Domain
 
         // Why an exact skill check stays native, or null for an ordinary one. Native ClickMapObjectHandler.TryInteract issues
         // UnitInteractWithObject only for Approach; a Direct check acts at once from any distance and never approaches. A
-        // component teleport is an area passage (the Narlmarches bridges); a dialog, a trap, or a party-moving, dialog or
-        // cutscene action (Candlemere's "Wade through" TeleportParty) is a scripted interaction with its own lifecycle.
+        // component teleport is an area passage (the Narlmarches bridges); a dialog, a trap, an authored scene callback or an
+        // action outside the verified ordinary set (Candlemere's "Wade through" TeleportParty, cutscenes, spawns, commands,
+        // flags and objectives other scripts react to) makes it a scripted interaction with its own lifecycle.
         public static string SkillCheckRefusal(MountedCarriedInteractionFacts facts)
         {
             if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck) return "not an exact skill check";
             if (!facts.ApproachType) return "not an approach interaction";
+            if (facts.Unreadable) return "unreadable component";
             if (facts.ComponentTeleport) return "component teleport";
             if (facts.Dialog) return "dialog";
             if (facts.Trap) return "trap";
-            if (facts.ScriptedAction) return "scripted action";
+            if (facts.AfterInteractionCallback) return "after-interaction callback";
+            if (facts.NonOrdinaryAction) return "non-ordinary action";
             return null;
         }
     }
 
-    // Mudleaf mission: finds a scripted action in a skill check's action trees. The nodes are opaque (native GameAction
-    // instances in the game, plain objects offline); nestedActions yields the actions of a node's own nested lists
-    // (Conditional branches, RunActionHolder and every other ActionList or ActionsHolder field). Bounded: a tree deeper
-    // or larger than the bounds counts as scripted, so an unfinished scan never widens the carried kinds.
-    public static class MountedScriptedActionScan
+    // Mudleaf mission (Codex round 1 F2: an allowlist, not a denylist): a skill check is ordinary only when every action of its
+    // pass/fail trees is a verified ordinary leaf or a verified wrapper whose branches are themselves ordinary. The sets come
+    // from the inventory of every InteractionSkillCheck authored in the installed 2.1.7b scenes (the handoff lists it): the
+    // leaves act only on the interacting party (items, damage, experience, buffs, fatigue), on map objects (visibility,
+    // interaction, spotting) or on presentation (effects, sound, barks); none issues a command, moves a unit, changes area,
+    // mode, quest, flag or etude state, opens a dialog or plays a cutscene. Any other type, known or unknown, is non-ordinary.
+    // The nodes are opaque (native GameAction instances in the game, plain objects offline); nestedActions yields a wrapper's
+    // branch actions. Bounded: a tree deeper or larger than the bounds counts as non-ordinary.
+    public static class MountedSkillCheckActionScan
     {
         public const int MaximumDepth = 16;
         public const int MaximumNodes = 1024;
+        private const string Actions = "Kingmaker.Designers.EventConditionActionSystem.Actions.";
 
-        // Native 2.1.7b actions that move the party or a unit, change area or map, rest, open a dialog or play a cutscene.
-        public static readonly IList<string> ScriptedActionTypes = Array.AsReadOnly(new[]
+        public static readonly IList<string> OrdinaryLeafActionTypes = Array.AsReadOnly(new[]
         {
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.TranslocatePlayer",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.TranslocateUnit",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.GlobalMapTeleport",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.GlobalMapTeleportLast",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.FakePartyRest",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.StartDialog",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox",
-            "Kingmaker.Designers.EventConditionActionSystem.Actions.PlayCutscene",
-            "Kingmaker.UnitLogic.Mechanics.Actions.ContextActionTranslocate"
+            Actions + "ItemGive", Actions + "ItemRemove", Actions + "DealDamage", Actions + "DamageParty", Actions + "GainExp",
+            Actions + "AttachBuff", Actions + "DetachBuff", Actions + "AddFatigue",
+            Actions + "HideMapObject", Actions + "DisableMapObjectInteraction", Actions + "EnableMapObjectInteraction",
+            Actions + "DisableInteraction", Actions + "SpotMapObject",
+            Actions + "SpawnFx", Actions + "Play2DSound", Actions + "ShowBark", Actions + "ShowBarkShared"
         });
 
-        public static bool ContainsScripted(IEnumerable<object> roots, Func<object, IEnumerable<object>> nestedActions,
+        // Wrappers whose branches the reader walks: Conditional (IfTrue, IfFalse), RandomAction (each ActionAndWeight.Action),
+        // RunActionHolder (Holder.Actions).
+        public static readonly IList<string> OrdinaryWrapperActionTypes = Array.AsReadOnly(new[]
+        {
+            Actions + "Conditional", Actions + "RandomAction", Actions + "RunActionHolder"
+        });
+
+        public static bool FindNonOrdinary(IEnumerable<object> roots, Func<object, IEnumerable<object>> nestedActions,
             Func<object, string> fullTypeName, out string found)
         {
             found = null;
             if (roots == null) return false;
             var visited = new HashSet<object>(ReferenceComparer.Instance);
             var pending = new Stack<KeyValuePair<object, int>>();
-            foreach (var root in roots) if (root != null) pending.Push(new KeyValuePair<object, int>(root, 0));
+            var enqueued = 0;
+            foreach (var root in roots)
+            {
+                if (root == null) continue;
+                // The bound is charged as references are enumerated, so a huge list never costs more than the bound.
+                if (++enqueued > MaximumNodes) { found = "<scan bound>"; return true; }
+                pending.Push(new KeyValuePair<object, int>(root, 0));
+            }
             while (pending.Count > 0)
             {
                 var entry = pending.Pop();
                 if (!visited.Add(entry.Key)) continue;
-                if (visited.Count > MaximumNodes || entry.Value > MaximumDepth)
-                {
-                    found = "<scan bound>";
-                    return true;
-                }
+                if (entry.Value > MaximumDepth) { found = "<scan bound>"; return true; }
                 var name = fullTypeName?.Invoke(entry.Key);
-                if (name != null && ScriptedActionTypes.Contains(name))
+                if (name != null && OrdinaryLeafActionTypes.Contains(name)) continue;
+                if (name == null || !OrdinaryWrapperActionTypes.Contains(name))
                 {
-                    found = name;
+                    found = name ?? "<unnamed action>";
                     return true;
                 }
                 var children = nestedActions?.Invoke(entry.Key);
                 if (children == null) continue;
-                foreach (var child in children) if (child != null) pending.Push(new KeyValuePair<object, int>(child, entry.Value + 1));
+                foreach (var child in children)
+                {
+                    if (child == null) continue;
+                    if (++enqueued > MaximumNodes) { found = "<scan bound>"; return true; }
+                    pending.Push(new KeyValuePair<object, int>(child, entry.Value + 1));
+                }
             }
             return false;
         }
@@ -241,6 +262,18 @@ namespace KingmakerMountedCombat.Domain
         public static bool ReplacesOwnPlayerTravel(MountedCarriedCommandKind kind)
         {
             return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction;
+        }
+
+        // Codex round 1 F1: whether the pair's admitted player ground order, now running on the mount, ends one of the rider's own
+        // commands. It mirrors what native UnitCommands.Run would have done had the order run on the rider it was given to: every
+        // unstarted Standard or Move command is interrupted when the new order is not already in range. A routed click never
+        // reaches the rider, so without this the rider's pending map-object order survived the redirect and bound again when the
+        // new move ended (a delayed check on an abandoned bush). Only the ordinary map-object orders the carrier owns (the travel
+        // eligibility's kinds); spells and traps keep their existing handling.
+        public static bool GroundOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished,
+            bool aiOriginated, bool groundOrderAlreadyInRange)
+        {
+            return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated && !groundOrderAlreadyInRange;
         }
 
         // F4 review MAJOR-1: whether a new real-time player object order replaces the pair's own travel (the mount's
