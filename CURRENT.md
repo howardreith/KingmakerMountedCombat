@@ -30,7 +30,7 @@ the traced click, the repair, cases, validation and the owner check with one fre
   finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
 - **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing packaged, installed,
   merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
-  REQUIRED (all findings accepted and corrected); round 5 next.
+  REQUIRED (all findings accepted and corrected); **round 5 on `39296608`: VERDICT ACCEPT**.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 

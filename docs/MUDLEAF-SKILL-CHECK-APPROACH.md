@@ -253,6 +253,14 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - F1: a stick move that never started could erase a queued interaction.
   - F2: a held stick could cancel a newly clicked in-range chest.
   - The stick now drops only queued orders, and only once its command owns the mount's Move slot.
+- **Round 5** on `39296608`: **VERDICT: ACCEPT**, no blocking defect, no notes (lab `codex-r05/`). Codex confirmed:
+  - the classifier admits the Mudleaf from its observed fields and rejects the bridge teleports and the nested Candlemere
+    teleport;
+  - the rider command keeps its target, range, line of sight and single native attempt;
+  - travel capture and replacement share one decision;
+  - the stick correction drops queued orders only after its command owns the mount.
+
+  In-game verification remains.
 
 ## Not verified
 
