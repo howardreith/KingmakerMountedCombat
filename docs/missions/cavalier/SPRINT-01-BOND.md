@@ -795,3 +795,103 @@ diagnostic package and launcher WhatIf on the reviewed commit; then the owner-au
 reporting the five publication assertions and the before-and-after restoration evidence. Known test caveat: the two CRLF-literal
 source checks in `Test-CavalierPublicationScenario.ps1` fail on an LF working copy, and the LF-literal final pin in
 `Test-PersistenceProfileProtection.ps1` fails on a CRLF one; both predate this change. Ledger: 80.6 of 90 min.
+
+## The authorized publication run (2026-12-13)
+
+Pro accepted the launcher and probe corrections at `07eb49badc5455125ab1d4d20b515addba61d1c4` for exactly one unattended
+`cavalier-private-publication` run (main menu only, no save, no retry), with a recovery restriction: never the default stale-lock mode of
+`Recover-KmcPersistenceProfile.ps1`; if cleanup is incomplete, keep the machine reserved, preserve everything, report, escalate.
+
+**Freeze.** Chassis #91 at archive `ac4b11f6` (reviewed source `0db3c378`, an ancestor of the reviewed bond source). #92's records head
+was `f05e918a`: `07eb49ba..f05e918a` changes only `CURRENT.md` and this handoff. Clean disposable worktree
+`worktrees/kmc-cav-01-final-07eb49ba` at the full reviewed hash on the local alias branch `codex/mounted-combat-cavalier-bond-07eb49ba`
+(the older `kmc-cav-01-final-H` worktree and its alias branch at `77cd7005` are kept intact). Window: until 2026-12-14 04:38 UTC. Ledger
+`cavalier-sprint01-20261212` read before planning: 80.57 of 90 min (63 entries).
+
+**Lane.** No Kingmaker process, no runtime lock, no other lab lock; the owner's own RDP session was active (Steam running, no game).
+Waking Rune and Factory-Repair were told and acknowledged; both hold until "restored".
+
+**Package (Windows PowerShell 5.1, `scripts/Package.ps1 -ArtifactQualifier cavalier-bond-07eb49ba`, 1.2 min).**
+`artifacts/KingmakerMountedCombat-0.2.21-cavalier-bond-07eb49ba-diagnostic.zip`: SHA-256 `a2c809842ff5fc3078a48c112cdc7719513d47d568e75382fee55a4b0850f3d3`;
+manifest SHA-256 `9875f2d190f4784b1e8bf9153208b53bece5d1e866396359ca1cb5e44895b7a0` (branch `codex/mounted-combat-cavalier-bond-07eb49ba`, commit
+`07eb49ba...`, worktreeClean, qualificationEligible); DLL SHA-256 `65217e4d80b18fbd7f2a047efa11d444932c06b629499f522adc8b89e0fb70e6`;
+MVID `7a78c274-7cd4-445d-9633-e738d5f52387`; version 0.2.21 (unchanged). Log `analysis-cache/cavalier-sprint01-20261212/package-07eb49ba.log`.
+
+**WhatIf** (run `cavalier-publication-07eb49ba-whatif-1`): full purity check PASS ("no evidence, lock, transaction, Mods, process, game,
+or save mutation occurred"), 0.49 min; ledger 81.0 of 90. Log `whatif-07eb49ba.log`. Independent read-only intake readings just before
+launch: `independent-before-07eb49ba.json` (Params.xml `d5985a92...`, 66 PlayerPrefs values, 1057 Mods files, 95 save files).
+
+**The live run** (run `cavalier-publication-07eb49ba-live-1`, `-Confirm:$false`, no `-SaveAccessAllowed`; game 19:52:12 to 19:52:45 UTC,
+launcher 19:51:49 to 19:52:53; ledger charged 1.18 min, now 82.18 of 90). Log `live-07eb49ba.log`; evidence
+`runtime-evidence/cavalier-publication-07eb49ba-live-1/`. **Final result: FAIL** (`Test-RuntimeResult.ps1`: "Runtime result does not
+prove no-save protection"). The game result was structured and read (FAIL, 3 of 5 assertions):
+
+| Observation | Result |
+| --- | --- |
+| Cavalier starts absent | PASS (class list of 49, Cavalier `a6e90935699aeabbd4a3f3b15fe9f5f0` absent, nothing published) |
+| Publication succeeds | **FAIL**: refused before any write: "the borrowed blueprints do not fit: the martial weapon proficiency 203992ef5b35c864390b4e4a1e200629 grants ... weapons [... ,Estoc,4934986] with components [AddProficiencies, PrerequisiteNotProficient, CanHoldIn1Hand, PrerequisiteNoClassLevel x3, PrerequisiteNoArchetype x2, AddFactIfFeature, AddProficienciesIfFeature x5]" |
+| Ordered list gains exactly Cavalier at the end | **FAIL** (consequence: the published list equals the original 49) |
+| Publication withdrawn | PASS vacuously (nothing published; `withdrawAttempts` 0, no withdraw error) |
+| Original ordered list returns exactly | PASS (after-list equals the original, same order) |
+
+Game mode `None`, no loaded area, 0 save and 0 load requests, 10 frames, 32.4 s; ordinary startup otherwise clean (KMC 0.2.21 loaded;
+game 2.1.7b, UMM 0.33.0.0, Harmony12 1.2.0.1 as pinned). The lists are in `runtime-game-result.json` (`cavalierPublication`).
+
+**Native finding (product).** The owner's installation carries other mods that extend the martial weapon proficiency
+(`203992ef...`) with an extra weapon category (`4934986`) and conditional grant components (`AddFactIfFeature`,
+`AddProficienciesIfFeature`, `CanHoldIn1Hand`). `CavalierClassBlueprints.ProficiencyFits` refuses any donor component that could grant
+something other than its proficiencies, so the class is never offered there. The refusal itself behaved as designed (actionable
+diagnostic, no half-published class, list unchanged: evidence for C01A-3), but it means the class cannot be offered in this modded
+installation. A design decision is needed (own proficiency features instead of borrowed donors, or an explicit tolerance for
+foreign conditional components); not changed in this frozen run.
+
+**Restoration (separate from the game outcome).**
+
+- Stable game exit: yes (attributed process exited; no Kingmaker process afterwards).
+- Authorization cleanup: `runtime-state/cavalier-publication-authorization.json` and the live lock file are gone.
+- Mods: restored exactly; digest before `d3ba94b1...` = restored `d3ba94b1...` (1057 files); independent listing hash unchanged
+  (`2366cd50...`). One expected runtime write (KMC's DLL cache) and one known unexpected write, `ZFavoredClass/loaded_blueprints.txt`,
+  quarantined at `runtime-staging/cavalier-publication-07eb49ba-live-1/Mods-staged-after/ZFavoredClass/loaded_blueprints.txt` (as the
+  mod-load smoke does).
+- Protected save metadata: exact; inventory digest before `6a8a8ad1...` = restored; independent listing unchanged (95 files, `435fae90...`).
+- Combined transaction and Mods transaction: phase `restored`, no restoration errors.
+- **UMM Params.xml: NOT restored.** Restoration refused: "UMM parameter delta is outside the observed native startup append." The only
+  difference is `<LastUpdateCheck>` 2026-12-09T12:29:11 to 2026-12-13T14:52:43-05:00 (UMM's periodic update check came due). The
+  ordinary startup rule (`Assert-KmcNativeUmmStartupDelta`) admits only the historical SkipIntro append; the forward-only
+  `Step-KmcUmmLastUpdateCheck` rule exists but applies only in the base-game and removal-observer modes. Current Params.xml
+  `9252b0be...`; preserved original `runtime-backups/profile-cavalier-publication-07eb49ba-live-1/Params.xml` = snapshot `d5985a92...`.
+- **PlayerPrefs: NOT restored** (the refusal came before any write). Exactly two Unity values differ: `unity.player_session_count`
+  2338 to 2339 and `unity.player_sessionid` (new id). Snapshot in `runtime-backups/profile-cavalier-publication-07eb49ba-live-1/snapshot.json`.
+- Profile files: `profile-cache-changes.json` records no admitted cache change and `profileBytesRestoredExactly=false` (verification
+  did not complete). No settled marker (correct: settlement did not succeed).
+- **Lock: still held** (`runtime-state/active-transaction.lock`, run `cavalier-publication-07eb49ba-live-1`, owner process 38144 exited):
+  the launcher abandoned it because save protection did not pass.
+- Nothing recovered or edited by hand. The machine stays reserved (the other sessions hold until "restored").
+
+**Why no recovery was attempted.** The permitted sequence (guarded transaction recovery, then profile recovery with
+`-AfterTransactionRecovery` and reviewed current hashes) would reach the same `Assert-KmcNativeUmmStartupDelta` refusal, so it cannot
+finish without a reviewed decision. Escalated to Pro with two options: (a) a reviewed change applying the existing forward-only
+`LastUpdateCheck` rule to the ordinary startup path, then the permitted sequence restores Params.xml and the two Unity values
+byte-exact from the preserved backup; or (b) the owner accepts the three native values as they are (what any ordinary launch
+writes) and only guarded transaction recovery closes the lock. Either needs Pro's and the owner's decision.
+
+**Combined clean-worktree check: not run (gap).** `Gate-Cavalier.ps1` in the clean worktree refused: "A protected runtime/strict build
+reservation is active" (the held lock). Exact-source receipts that do exist: `bond-fast-07eb49ba.log` (`TIER FAST PASS=11 FAIL=0`,
+1.56 min, in the bond worktree at HEAD `07eb49ba`, focused profile protection 27/0, bond 120/0, chassis 120/0, publication scenario
+68/0, components 1640/0). The earlier clean run at `77cd7005` covers only that snapshot.
+
+**Contract evidence (C01A-1 to C01B-3).** Offline: all six contracts have focused offline evidence (graph, tables, orders, Paw rules,
+registration and refusal, ranks and ledger, Paw ownership, claims, removal guards) in `Test-CavalierChassis.ps1` and
+`Test-CavalierBond.ps1`. Native, from this run: the class registers in the real game, stays hidden (absent from the native list at
+the main menu), and a publication refused by the donor check leaves the list exactly unchanged with an actionable diagnostic (C01A-3,
+partial). Not observed natively: publication and withdrawal themselves, and everything behind level-up (C01A-1, C01A-2, C01B-1 to
+C01B-3). The native milestone stays open.
+
+**Follow-ups recorded (not done here).**
+
+1. Profile recovery default path: `Recover-KmcPersistenceProfile.ps1` without `-AfterTransactionRecovery` (stale-lock mode) does not
+   check the Cavalier settled marker. Before any broader recovery use, make that entry refuse a no-save Cavalier transaction or enforce
+   the same marker and save-proof safeguards; exercise the real entry point with an original stale lock, marked and unmarked states,
+   and an unchanged save-backed control.
+2. Ordinary-path `LastUpdateCheck` rule (option a above), reviewed and tested with a forward and a backward timestamp.
+3. The donor-fit decision for modded installations (the product finding above).

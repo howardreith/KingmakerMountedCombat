@@ -23,7 +23,13 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   (records `b73e2089`), focused Fast 11/0 (profile protection 27/0). Codex round 33 was stopped unfinished, and the owner then retired
   the Codex review route: the owner sends each completion to Pro. The one authorized live run waits for that review, then a fresh
   package and WhatIf on the reviewed commit. Handoff "Owner review before the live run".
-- Not run in the game (no KMC fixture). Nothing installed, merged, released or version-bumped (a diagnostic package was built for the
+- Authorized publication run (2026-12-13, run `cavalier-publication-07eb49ba-live-1`, package `a2c80984...`, DLL `65217e4d...`, MVID
+  `7a78c274-...`): **FAIL**. Game: the publication was refused before any write because another installed mod gives the borrowed
+  martial weapon proficiency conditional grant components (class list unchanged; 3 of 5 assertions). Restoration: Mods and saves
+  exact, but UMM `LastUpdateCheck` and two Unity session PlayerPrefs were refused by the ordinary startup rule and remain changed; the
+  run lock is held; machine reserved; escalated to Pro. Combined clean check refused by the held lock (gap). Handoff "The authorized
+  publication run".
+- No full level-up game run yet (no KMC fixture). Nothing installed, merged, released or version-bumped (a diagnostic package was built for the
   WhatIf only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
