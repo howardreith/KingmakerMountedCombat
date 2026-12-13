@@ -204,3 +204,13 @@ mixed-class route; removal preparation with a Cavalier present.
   restored at the next start. Not exercised offline: the unresolved link (it needs the game's unit registry).
   Gate on `82024f10`: `TIER FAST PASS=8 FAIL=0` (0.55 min; bond 66/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-82024f10.log`.
+- **Codex round 8** on `6e2f946e` (12.4 min): CHANGES REQUIRED, 1 blocking, 4 should-fix, 1 note. Corrections in `a805007d`: the
+  linked pet's saved id must match the companion source's spawned id (compared by saved ids, with no unit lookup, so a
+  preview with an ordinary linked pet stays legal; a positive case now binds both to the same dog); a pet linked but not yet
+  settled (its master link unresolved) is not marked synchronized, so its benefit is applied when it settles; the late-filter
+  check accepts a replaced filter that already lists the Cavalier companions; a refused disable re-applies the Cavalier's own
+  list lease; the handoff limits the fallback claim to Cavaliers who continued a stock companion. Declined: S3's stranding
+  of an existing Cavalier by a filter another mod adds after startup (Call of the Wild's blueprints load before the Cavalier
+  registers; a later mutation is reported by the offer check).
+  Gate on `a805007d`: `TIER FAST PASS=8 FAIL=0` (0.95 min; bond 67/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-a805007d.log`.
