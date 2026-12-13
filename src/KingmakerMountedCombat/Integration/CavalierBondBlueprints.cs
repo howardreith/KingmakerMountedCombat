@@ -339,21 +339,27 @@ namespace KingmakerMountedCombat.Integration
             {
                 var masterId = unit.Pet?.Descriptor?.Master.UniqueId;
                 if (!string.IsNullOrEmpty(masterId) && !string.Equals(masterId, unit.Unit?.UniqueId, StringComparison.Ordinal) &&
-                    !string.Equals(masterId, SafeLevelingUnitId(), StringComparison.Ordinal)) ambiguous = true;
+                    !string.Equals(masterId, SafeLevelingUnitId(unit), StringComparison.Ordinal)) ambiguous = true;
             }
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
-        // The unit the native character builder is leveling (null when none); replaceable for detached tests.
-        internal static Func<string> LevelingUnitId = NativeLevelingUnitId;
+        // The unit the native character builder is leveling, only when the descriptor evaluated is that builder's own preview
+        // or unit (null otherwise); replaceable for detached tests.
+        internal static Func<UnitDescriptor, string> LevelingUnitId = NativeLevelingUnitId;
 
-        private static string SafeLevelingUnitId()
+        private static string SafeLevelingUnitId(UnitDescriptor unit)
         {
-            try { return LevelingUnitId?.Invoke(); } catch (Exception) { return null; }
+            try { return LevelingUnitId?.Invoke(unit); } catch (Exception) { return null; }
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private static string NativeLevelingUnitId() => Kingmaker.Game.Instance?.UI?.CharacterBuildController?.LevelUpController?.Unit?.Unit?.UniqueId;
+        private static string NativeLevelingUnitId(UnitDescriptor unit)
+        {
+            var controller = Kingmaker.Game.Instance?.UI?.CharacterBuildController?.LevelUpController;
+            if (controller == null || !(ReferenceEquals(controller.Preview, unit) || ReferenceEquals(controller.Unit, unit))) return null;
+            return controller.Unit?.Unit?.UniqueId;
+        }
 
         internal static BlueprintUnit CurrentPet(UnitDescriptor unit, FeatureSelectionState selectionState) => CurrentSource(unit, selectionState, out _)?.Pet;
 
@@ -385,12 +391,25 @@ namespace KingmakerMountedCombat.Integration
         // synchronization applies a deferred benefit once it opens.
         internal static Func<bool> WriteAllowed;
 
-        public override void OnFactActivate() { if (WriteAllowed == null || WriteAllowed()) TryApply(); }
+        // Owners whose activation was skipped at a closed gate: the synchronization drops their settled entry and applies.
+        internal static readonly HashSet<string> SkippedOwners = new HashSet<string>(StringComparer.Ordinal);
+
+        internal static bool MayWrite(UnitDescriptor owner)
+        {
+            if (WriteAllowed == null || WriteAllowed()) return true;
+            var id = owner?.Unit?.UniqueId;
+            if (!string.IsNullOrEmpty(id)) SkippedOwners.Add(id);
+            return false;
+        }
+
+        internal static bool Refuse() => false;
+
+        public override void OnFactActivate() { if (MayWrite(Owner)) TryApply(); }
 
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            if (WriteAllowed == null || WriteAllowed()) TryApply();
+            if (MayWrite(Owner)) TryApply();
         }
 
 

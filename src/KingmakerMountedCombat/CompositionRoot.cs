@@ -172,6 +172,7 @@ namespace KingmakerMountedCombat
                 try { nativeControls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { lifecycle?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { cavalierClass?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = KingmakerMountedCombat.Integration.CavalierPetBenefit.Refuse;
                 try { horseCompanion?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 if (rollbackException != null)
                 {
@@ -506,6 +507,8 @@ namespace KingmakerMountedCombat
             lifecycle.Dispose();
             world.Dispose();
             cavalierClass.Dispose();
+            // The fact callbacks no longer reach this root: an unbound gate refuses writes.
+            KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = KingmakerMountedCombat.Integration.CavalierPetBenefit.Refuse;
             // The unload cannot retry a failed withdrawal of the test publication: report it.
             if (cavalierClass.PrivatelyPublished) logger.Error("The Cavalier test publication could not be withdrawn at unload; restart the game before ordinary play.");
             horseCompanion.Dispose();

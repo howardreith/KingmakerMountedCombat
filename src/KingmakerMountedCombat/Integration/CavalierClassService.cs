@@ -231,6 +231,8 @@ namespace KingmakerMountedCombat.Integration
             var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
             // A refused or drifted Call of the Wild list keeps a Cavalier's companion from being advanced by a later class.
             if (!string.IsNullOrEmpty(companions.CavalierBondFailure)) problems.Add(companions.CavalierBondFailure);
+            // A faulted companion service cannot advance a new companion (a pending one is the detached cases' own state).
+            if (companions.State == HorseCompanionBlueprintState.Faulted) problems.Add("Mounted Combat's companion service is faulted, so a new Cavalier companion could not advance");
             var listProblem = companions.CavalierListProblem();
             if (listProblem != null) problems.Add(listProblem);
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);

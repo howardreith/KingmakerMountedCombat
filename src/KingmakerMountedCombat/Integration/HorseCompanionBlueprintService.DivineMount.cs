@@ -525,7 +525,8 @@ namespace KingmakerMountedCombat.Integration
             // owner stays unsettled and is tried again on a later update.
             if (InheritedFactRepairAllowed != null && !InheritedFactRepairAllowed()) return;
             var hitDice = pet.Descriptor.Progression.CharacterLevel;
-            if (divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && ReferenceEquals(prior.Key, pet) && prior.Value == hitDice) return;
+            var skipped = CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
+            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && ReferenceEquals(prior.Key, pet) && prior.Value == hitDice) return;
             // A bond fault stays the bond's: this loop also carries every companion's progression. A benefit that
             // threw is tried again next update, and reported once.
             var settled = true;

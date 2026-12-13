@@ -850,15 +850,18 @@ public static class CavalierChassisProbe
         PrerequisiteFeaturesFromList needsTwo = New<PrerequisiteFeaturesFromList>("$NeedsTwo"); needsTwo.Features = new[] { horse, dog }; needsTwo.Amount = 2; needsTwo.Group = Prerequisite.GroupType.All;
         PrerequisiteFeaturesFromList anyOk = New<PrerequisiteFeaturesFromList>("$AnyOk"); anyOk.Features = new[] { horse, dog }; anyOk.Amount = 1; anyOk.Group = Prerequisite.GroupType.Any;
         PrerequisiteFeaturesFromList anyStock = New<PrerequisiteFeaturesFromList>("$AnyStock"); anyStock.Features = new[] { New<BlueprintFeature>("StockAny") }; anyStock.Amount = 1; anyStock.Group = Prerequisite.GroupType.Any;
-        Func<PrerequisiteFeaturesFromList[], bool> admitted = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank } });
+        Func<PrerequisiteFeaturesFromList[], bool> admitted = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, null });
         PrerequisiteFeaturesFromList twoWithRank = New<PrerequisiteFeaturesFromList>("$TwoWithRank"); twoWithRank.Features = new[] { a.LevelRank, horse, dog }; twoWithRank.Amount = 2; twoWithRank.Group = Prerequisite.GroupType.All;
         Check(!admitted(new[] { needsTwo }) && admitted(new[] { twoWithRank }) && admitted(new[] { anyOk, anyStock }) && !admitted(new[] { anyStock }),
             "C01B-3 the mixed-class filter check follows the native combination: two matches are counted over the owner's facts (companion and rank), one admitting Any alternative suffices");
         PrerequisiteFeaturesFromList rankOnly = New<PrerequisiteFeaturesFromList>("$RankOnly"); rankOnly.Features = new[] { a.LevelRank }; rankOnly.Amount = 1; rankOnly.Group = Prerequisite.GroupType.All;
         PrerequisiteFeaturesFromList species = New<PrerequisiteFeaturesFromList>("$Species"); species.Features = new[] { horse, dog }; species.Amount = 1; species.Group = Prerequisite.GroupType.All;
         PrerequisiteFeaturesFromList withPaw = New<PrerequisiteFeaturesFromList>("$WithPaw"); withPaw.Features = new BlueprintFeature[] { horse, dog, pawBond }; withPaw.Amount = 2; withPaw.Group = Prerequisite.GroupType.All;
-        Check(admitted(new[] { species, rankOnly }) && !admitted(new[] { withPaw }),
-            "C01B-3 a rank-only second filter admits both owners; Paw's bond choice is not credited to a Horse owner");
+        Func<PrerequisiteFeaturesFromList[], bool> credited = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, new BlueprintFeature[] { bond, pawBond } });
+        PrerequisiteFeaturesFromList bothChoices = New<PrerequisiteFeaturesFromList>("$BothChoices"); bothChoices.Features = new BlueprintFeature[] { horse, dog, bond, pawBond }; bothChoices.Amount = 2; bothChoices.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList horsePaw = New<PrerequisiteFeaturesFromList>("$HorsePaw"); horsePaw.Features = new BlueprintFeature[] { horse, pawBond }; horsePaw.Amount = 2; horsePaw.Group = Prerequisite.GroupType.All;
+        Check(admitted(new[] { species, rankOnly }) && !admitted(new[] { withPaw }) && credited(new[] { bothChoices }) && !credited(new[] { horsePaw }),
+            "C01B-3 a rank-only second filter admits both owners; each owner is credited with its own bond choice only (Paw's never to a Horse owner)");
         // Round 6 corrections.
         BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
         object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(spawnedRef, "dog-a");
@@ -869,11 +872,14 @@ public static class CavalierChassisProbe
         Check(!Admits(paw, neverSpawned) && !Offers(pawBond, keepDog, neverSpawned), "C01B-2 a linked dog the source never spawned (no spawned id) admits neither Paw nor continuing it");
         UnitDescriptor samelinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(samelinked, a.DogUnit, "dog-a");
         FieldInfo levelingField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("LevelingUnitId", F);
-        object savedLeveling = levelingField.GetValue(null); levelingField.SetValue(null, (Func<string>)(() => "halfling"));
+        object savedLeveling = levelingField.GetValue(null);
         UnitDescriptor foreignMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(foreignMaster, a.DogUnit, "dog-a"); SetMaster(foreignMaster, "someone-else");
         UnitDescriptor ownMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(ownMaster, a.DogUnit, "dog-a"); SetMaster(ownMaster, "halfling");
-        Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster),
-            "C01B-2 a linked dog whose saved master is another character admits neither Paw nor continuing it; one whose master is the leveling unit does");
+        UnitDescriptor otherPreview = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(otherPreview, a.DogUnit, "dog-a"); SetMaster(otherPreview, "halfling");
+        // The builder levels "halfling" through the ownMaster descriptor only; another descriptor gets no builder identity.
+        levelingField.SetValue(null, (Func<UnitDescriptor, string>)(d => ReferenceEquals(d, ownMaster) ? "halfling" : null));
+        Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster) && !Admits(paw, otherPreview),
+            "C01B-2 a linked dog whose saved master is another character admits neither Paw nor continuing it; the builder's identity counts only for its own descriptor");
         levelingField.SetValue(null, savedLeveling);
         Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
             "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");

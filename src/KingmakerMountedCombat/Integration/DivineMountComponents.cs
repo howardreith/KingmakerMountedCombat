@@ -34,12 +34,13 @@ namespace KingmakerMountedCombat.Integration
         // Set on the celestial link: Feature is then the lowest tier, and the pet's actual Hit Dice choose among the three.
         public BlueprintFeature StandardTier, GreaterTier;
 
-        public override void OnFactActivate() => TryApply();
+        // The same world write gate as the Cavalier bond's benefits (closed while loading or while a save worker runs).
+        public override void OnFactActivate() { if (CavalierPetBenefit.MayWrite(Owner)) TryApply(); }
 
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            TryApply();
+            if (CavalierPetBenefit.MayWrite(Owner)) TryApply();
         }
 
         public override void OnFactDeactivate()
