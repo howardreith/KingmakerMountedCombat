@@ -559,3 +559,27 @@ path before the write predicate and the impact map entry.
 - Local checks on `049e8500`'s sources before the lane hold: bond 119/0, chassis 120/0, publication scenario 40/0. The Fast
   gate is deferred: the Waking Rune session asked at 08:13 UTC for about 40 minutes of quiet CPU for its timed gate (Waking
   Rune has testing priority), so builds and tests are held; the review runs meanwhile.
+
+- Gate on `049e8500`'s successor after the lane hold: see below (the round 20 corrections are included in it).
+- **Codex round 21** on `3d99c994` (12.1 min): CHANGES REQUIRED, 3 blocking, 5 should-fix. Corrections in `44c11e8e` (built and
+  tested after the Waking Rune session released the lane at 08:52 UTC) and `9332e085`:
+  - B1, B3: the publication, the check of the published list, the withdrawal (retried within the same call) and the check of
+    the exact restoration now happen synchronously in one update call on the main thread, right after the launcher's
+    authorization is checked; no UMM toggle, unload, stall-and-resume or other update can interleave between publication and
+    withdrawal. Only a withdrawal that kept failing outlives the call (a failure result; the host keeps withdrawing).
+  - B2: a disable (UMM toggle) refuses while the publication could not be withdrawn, as the unload already does.
+  - S4: at withdrawal a bond also removes its copy from a claimed pet other than the current one (an original pet replaced by
+    a temporary one), found through the game's unit pool, when that pet is loaded and still names the owner as its master,
+    under the same keep rules (the lookup is replaceable only for the probe).
+  - S6: settlement removes only the launcher's own authorization (its run, token and process); a launcher that lost the lock
+    never removes another's.
+  - S7: the result writer reuses the validated smoke snapshot's game mode and loaded-area values (read again, defensively,
+    only when the snapshot holds no mode), so the shared smoke writer publishes what its verdict was made from.
+  - S8: the reader requires the bootstrap shape's real zeros (frame count and elapsed time present and zero) and a PASS's
+    error list and integer counts.
+  - Declined: S5 (Call of the Wild list entries left after a refused release at a successful unload): the KMC definitions
+    stay in the blueprint library until the process exits (a deliberate existing rule), so the entries stay valid; the drift
+    is reported.
+  - Confirmed by reverting temporarily: the other-pet withdrawal (S4).
+- Gate on `9332e085`: `TIER FAST PASS=12 FAIL=0` (2.28 min; bond 120/0, chassis 120/0, publication scenario 45/0, components
+  1640/0). Ledger: 49.2 of 90 min.
