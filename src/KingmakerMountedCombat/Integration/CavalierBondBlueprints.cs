@@ -427,12 +427,21 @@ namespace KingmakerMountedCombat.Integration
 
         internal static bool Refuse() => false;
 
-        public override void OnFactActivate() { if (MayWrite(Owner)) TryApply(); }
+        public override void OnFactActivate() { if (MayWrite(Owner)) ApplyOrMark(); }
 
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            if (MayWrite(Owner)) TryApply();
+            if (MayWrite(Owner)) ApplyOrMark();
+        }
+
+        // A callback whose apply could not settle (the pet's master link not yet resolved) marks the owner, so the
+        // synchronization does not take its settled entry for the same pet at the same Hit Dice as done.
+        private void ApplyOrMark()
+        {
+            if (TryApply()) return;
+            var id = Owner?.Unit?.UniqueId;
+            if (!string.IsNullOrEmpty(id)) SkippedOwners.Add(id);
         }
 
 

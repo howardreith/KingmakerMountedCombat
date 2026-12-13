@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!cavalierAttachPending || cavalierCompanionFeatures.Length == 0) return;
             if (AttachCavalierBond(cavalierCompanionFeatures.FirstOrDefault(feature => ReferenceEquals(feature, cavalierHorseChoice)),
-                cavalierCompanionFeatures.FirstOrDefault(feature => ReferenceEquals(feature, cavalierDogChoice)), cavalierBondSelections, null))
+                cavalierCompanionFeatures.FirstOrDefault(feature => ReferenceEquals(feature, cavalierDogChoice)), cavalierBondSelections, null, cavalierBondProgression))
                 CavalierBondFailure = null;
         }
 
