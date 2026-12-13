@@ -717,3 +717,26 @@ path before the write predicate and the impact map entry.
   `cavalier-private-publication`.
 - Nothing merged, released, tagged, version-bumped or installed; no runtime used for the live boundary (WhatIf only), nothing to
   restore. `Test-ScenarioDispatchEvidence.ps1` fails identically on the chassis baseline (pre-existing).
+
+## Owner review before the live run (2026-12-13)
+
+The owner's independent review accepted the bond as an offline milestone and authorized exactly one unattended
+`cavalier-private-publication` run once two items were addressed (the second need not block the run). Corrections in `2b2c8de9`:
+
+- **Profile protection (high).** The Cavalier scenario was excluded from the launcher's profile snapshot, so UMM `Params.xml`,
+  Kingmaker's PlayerPrefs and the game profile were not captured or verified for it. It now takes the existing snapshot
+  (`New-KmcPersistenceProfileSnapshot`) before the game starts, so settlement runs the existing
+  `Restore-KmcPersistenceStartupSettings` (only admitted UMM startup deltas and attributed native preference deltas are restored;
+  anything else, or a stale overwrite, is refused) and `Wait-KmcPersistenceProfileUnchanged`; any failure is an error and clears
+  `saveProtectionPassed`, which the final reader requires for a no-save PASS. A launch that was never issued counts as exited, so a
+  failed launch restores too. `scripts/Test-CavalierPublicationProfileProtection.ps1` (11/0): the launcher wiring as source
+  patterns, and the real snapshot and restoration functions in a sandbox (a failed launch restores exactly; an unadmitted
+  `Params.xml` change, a new profile file, an edited profile file and stale PlayerPrefs are each refused, nothing overwritten; the
+  real registry is never written).
+- **Probe exceptions (medium).** The lifecycle helpers (`Call`, `Withdraw`, `Sync`) return only a deliberately injected fault
+  ("injected fault ..."); any other exception propagates and fails the probe (confirmed: a stray exception injected into the
+  Cavalier withdrawal aborts the bond probe).
+- Gate on `2b2c8de9`: `TIER FAST PASS=13 FAIL=0` (1.54 min; bond 120/0, chassis 120/0, publication scenario 68/0, profile protection
+  11/0, components 1640/0). Ledger: 72.4 of 90 min.
+- Housekeeping noted by the owner: main has advanced to 0.2.22 and #91 now conflicts with it; the reviewed stack is left intact for
+  the test and is to be reconciled before any merge.
