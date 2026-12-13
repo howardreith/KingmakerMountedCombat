@@ -844,9 +844,10 @@ public static class CavalierChassisProbe
         PrerequisiteFeaturesFromList needsTwo = New<PrerequisiteFeaturesFromList>("$NeedsTwo"); needsTwo.Features = new[] { horse, dog }; needsTwo.Amount = 2; needsTwo.Group = Prerequisite.GroupType.All;
         PrerequisiteFeaturesFromList anyOk = New<PrerequisiteFeaturesFromList>("$AnyOk"); anyOk.Features = new[] { horse, dog }; anyOk.Amount = 1; anyOk.Group = Prerequisite.GroupType.Any;
         PrerequisiteFeaturesFromList anyStock = New<PrerequisiteFeaturesFromList>("$AnyStock"); anyStock.Features = new[] { New<BlueprintFeature>("StockAny") }; anyStock.Amount = 1; anyStock.Group = Prerequisite.GroupType.Any;
-        Func<PrerequisiteFeaturesFromList[], bool> admitted = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog } });
-        Check(!admitted(new[] { needsTwo }) && admitted(new[] { anyOk, anyStock }) && !admitted(new[] { anyStock }),
-            "C01B-3 the mixed-class filter check follows the native combination: a filter needing two matches refuses, one admitting Any alternative suffices");
+        Func<PrerequisiteFeaturesFromList[], bool> admitted = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank } });
+        PrerequisiteFeaturesFromList twoWithRank = New<PrerequisiteFeaturesFromList>("$TwoWithRank"); twoWithRank.Features = new[] { a.LevelRank, horse, dog }; twoWithRank.Amount = 2; twoWithRank.Group = Prerequisite.GroupType.All;
+        Check(!admitted(new[] { needsTwo }) && admitted(new[] { twoWithRank }) && admitted(new[] { anyOk, anyStock }) && !admitted(new[] { anyStock }),
+            "C01B-3 the mixed-class filter check follows the native combination: two matches are counted over the owner's facts (companion and rank), one admitting Any alternative suffices");
         // Round 6 corrections.
         BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
         object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(spawnedRef, "dog-a");
@@ -930,13 +931,14 @@ public static class CavalierChassisProbe
         Check(!Offers(bond, keep, otherRankOwner) && !Offers(bond, horse, otherRankOwner), "C01B-2 a companion advanced by another rank cannot be continued (Cavalier ranks would not advance it), and no Horse is added beside it");
         UnitDescriptor conflicting = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("AnimalCompanionFeatureHorse", a.HorseUnit, true));
         Check(!Admits(paw, conflicting) && !Offers(pawBond, keepDog, conflicting), "C01B-2 conflicting companion sources admit neither Paw nor continuing the dog");
-        BlueprintFeature benefit = New<BlueprintFeature>("RangerCompanionBenefit");
+        BlueprintFeature benefit = a.StockBenefit; // the same stock benefit the bond copies, granted by the Ranger's own selection too
         BlueprintFeature rangerSource = New<BlueprintFeature>("RangerCompanionSelectionFact"); AddFeatureToCompanion rangerGrant = New<AddFeatureToCompanion>("$RangerGrant"); rangerGrant.Feature = benefit;
         rangerSource.ComponentsArray = new BlueprintComponent[] { rangerGrant };
         UnitDescriptor ranger = Unit(a.Human, false, null, 0, rangerSource, bond);
         MethodInfo otherSource = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetMethod("OtherSourceGrants", F);
+        UnitDescriptor bondOnly = Unit(a.Human, false, null, 0, bond);
         Fact bondFact = ranger.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, bond));
-        Check((bool)otherSource.Invoke(null, new object[] { ranger, bondFact, benefit }) && !(bool)otherSource.Invoke(null, new object[] { Unit(a.Human, false, null, 0, bond), null, benefit }),
+        Check((bool)otherSource.Invoke(null, new object[] { ranger, bondFact, benefit }) && !(bool)otherSource.Invoke(null, new object[] { bondOnly, bondOnly.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, bond)), benefit }),
             "C01B-3 the bond's pet benefit is not taken away while a Ranger's own selection grants the same one");
         Check(bond.ComponentsArray.Any(c => c.GetType().Name == "CavalierPetBenefit") && !bond.ComponentsArray.Any(c => c is AddFeatureToCompanion || c.GetType().Name == "DivineMountPetBenefit"),
             "C01B-3 the bond copies stock benefits with its own ownership-aware component");
