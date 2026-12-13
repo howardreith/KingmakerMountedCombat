@@ -629,3 +629,14 @@ path before the write predicate and the impact map entry.
     (the writer's own shape, `movementExperimentEnabled` false) and change one field each.
 - Gate on `6634d9e4`: `TIER FAST PASS=12 FAIL=0` (2.71 min; bond 120/0, chassis 120/0, publication scenario 56/0, components
   1640/0). Ledger: 56.5 of 90 min.
+
+- **Codex round 25** on `d7d1eedb` (12.0 min): CHANGES REQUIRED, 1 blocking, 3 should-fix (Codex again accepted the final
+  scheduling interval and the current-pet-only cleanup as limits). Corrections in `800f26b9` (committed while the Waking Rune
+  session held the machine's CPU; built and tested afterwards, see the next gate entry):
+  - B1: the write guard also honours the launcher's terminal failure record (`launcher-failure.json` in the run's evidence
+    root, written before settlement), so a game that resumes during the exit wait does not publish; settlement removes its own
+    authorization first and again once the game has exited.
+  - S2: the dialog check precedes the registration wait (a message box during registration is reported, not waited out).
+  - S3: the write-guard probe revokes the authorization during the service's own read of the list and requires the writer to
+    be uncalled. S4: an early result before the game singleton exists reports the game mode `Unavailable`, as the bootstrap
+    writer does.
