@@ -1,3 +1,40 @@
+# Scene remount notice in the battle log (2026-12-13, development)
+
+Branch `codex/scene-combat-log-only` from `7bc6411a`. When combat starts before a scene's automatic remount,
+`MountedCombatHoldNotifier` now sends the explanation only to the desktop and controller logs. Only a log receiver
+counts toward delivery, even if the banner subscribes first. The message no longer assumes the scene still controls
+the pair. The same notice can occur during the settling delay or regroup. The exact cause in the reported encounter
+is unknown. The C03 rule, initiative, actions, saves and other warnings are unchanged.
+
+## Review corrections to `4a77dd02`
+
+- **P3.** The controller log must come from the same assembly as Kingmaker's desktop log. A mod with an identical
+  type name can no longer consume the notice before the real log subscribes.
+- **P2.** `Test-ScenePlacementAttributionContracts.ps1` now subscribes instances of the installed desktop, controller
+  and banner types without constructing the UI. It checks that the bus sees each receiver, then records the final
+  UI call by object identity. It checks the production sender separately. The synthetic controller lookalike is
+  a negative control. The reviewed build fails that control and lacks the new recording hook.
+- Linux, .NET 10 SDK, temporary runner with a simulated bus and UI, `dotnet csc.dll -langversion:7.3` and `dotnet`
+  (20.3 s including mutations). **87 passed, 0 failed**, including the four C03 behaviour checks as one group.
+  The checks caught all six deliberate faults (missing desktop entry, missing controller entry, banner shown,
+  foreign receiver accepted, disabled sender and disabled log flag). Earlier temporary runner attempts had a local
+  variable collision, conflicting test assembly names and an incorrect output path. The corrected runner passed.
+  PowerShell parsing, the embedded probe's C# 5 compile check with compatibility stubs and `git diff --check` passed.
+- The Windows Fast check below and in-game verification remain pending. No game assemblies were available here.
+
+## Original checkpoint at `4a77dd02`
+
+- Linux, .NET 10 SDK, C# 7.3, temporary test projects. `dotnet build -c Release -m:1` and `dotnet` on the focused
+  runner gave **87 passed, 0 failed** (22.9 s), versus 76 passed, 11 failed with the original notifier (17.0 s).
+  The runner covered 74 existing scene, notice and arrival cases, 12 delivery cases and one group running the
+  three C03 behaviour checks from `Test-ScenePlacementAttributionContracts.ps1` with a simulated event bus and UI.
+  The original banner consumed the notice before the log subscribed. PowerShell parse and `git diff --check` passed.
+- The unmodified component sources under `dotnet run -c Release` on Linux gave 1,617 passed and 21 failed (22.5 s).
+  The failures cover save paths, native file operations and one tack symmetry check. That suite excludes the notifier.
+- Pending on Windows with the game assemblies is `scripts/Test-Tiers.ps1 -Tier Fast -Focused Test-ScenePlacementAttributionContracts.ps1`,
+  including validation of the controller log type. No mod DLL, package or live run. A scene that delays a remount
+  until after combat should produce one battle-log entry, no banner and a normal remount when eligible.
+
 # RELEASE 0.2.22 (2026-12-13, OWNER AUTHORIZATION)
 
 Start here. After the Mudleaf change (PR #93, below) was pushed with its diagnostic package, the owner ordered: "Please merge

@@ -10,7 +10,7 @@ namespace KingmakerMountedCombat.Integration
         None,
         // Owed but not attempted: a load is in progress.
         Waiting,
-        // Attempted, and no warning receiver is subscribed: nothing was spent; a later evaluation tries again.
+        // No log receiver is subscribed. A later evaluation tries again.
         NoReceiver,
         // At least one subscribed receiver took the notice without failing.
         Delivered,
@@ -18,26 +18,26 @@ namespace KingmakerMountedCombat.Integration
         Failed
     }
 
-    // Known issues C03, review R3 of b30c24f8 and R4 of 263ac3ea: the player is told, once per custody and encounter
-    // (MountedRetainedIntentPolicy.CombatHoldNotice), that pairs still staged by a scene when a fight began stay
-    // dismounted through it, through the native warning notification (IWarningNotificationUIHandler, added to the log).
-    //
-    // Native EventBus.RaiseEvent returns nothing, does nothing when no receiver is subscribed, and invokes the given
-    // action once per subscribed receiver, catching and logging each receiver's exception (SubscriptionManager.RaiseEvent).
-    // The receivers (WarningsText, BattleLogManager) subscribe only when the area's UI is initialized (StaticCanvas on
-    // OnAreaDidLoad, raised by the last loading step) and unsubscribe when the area begins unloading. So delivery is
-    // known from the action itself: it is counted as reached when native invokes it for a receiver, and as delivered when
-    // that receiver's HandleWarning returned. A notice is spent only once a receiver was reached (or the dispatch failed),
-    // never by a dispatch nobody received, and never attempted during a load. Delivery owns no retained, combat or
-    // cleanup state and never throws.
+    // C03: one battle-log entry per custody and encounter. The native log and the top-of-screen banner subscribe
+    // to the same event. The addToLog flag does not suppress the banner, so only call the log receivers.
+    // EventBus returns void and catches subscriber exceptions. Count a log as reached before calling it, and as
+    // delivered only when it returns. During area loading the log may subscribe later than the banner.
     internal sealed class MountedCombatHoldNotifier
     {
         private readonly MountedRetainedIntentPolicy.CombatHoldNotice notice = new MountedRetainedIntentPolicy.CombatHoldNotice();
         private readonly IModLogger logger;
+        private readonly Action<IWarningNotificationUIHandler, string, bool> send;
 
         internal MountedCombatHoldNotifier(IModLogger logger)
+            : this(logger, (handler, text, addToLog) => handler.HandleWarning(text, addToLog))
+        {
+        }
+
+        // The offline contract can record the final UI call while the native event bus still selects subscribers.
+        internal MountedCombatHoldNotifier(IModLogger logger, Action<IWarningNotificationUIHandler, string, bool> send)
         {
             this.logger = logger;
+            this.send = send ?? throw new ArgumentNullException(nameof(send));
         }
 
         // Notices taken by at least one receiver.
@@ -66,9 +66,10 @@ namespace KingmakerMountedCombat.Integration
             {
                 EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler =>
                 {
+                    if (!IsLogReceiver(handler.GetType())) return;
                     reached++;
                     text = text ?? Compose(pairs?.Invoke());
-                    handler.HandleWarning(text, true);
+                    send(handler, text, true);
                     accepted++;
                 });
             }
@@ -102,11 +103,18 @@ namespace KingmakerMountedCombat.Integration
             return MountedCombatHoldNoticeOutcome.Delivered;
         }
 
+        private static bool IsLogReceiver(Type type)
+        {
+            // Kingmaker has one CombatLogVM on this interface. A mod can use the same namespace and class name.
+            var desktopLog = typeof(Kingmaker.UI.Log.BattleLogManager);
+            return type == desktopLog || (type.Assembly == desktopLog.Assembly && type.Name == "CombatLogVM");
+        }
+
         internal static string Compose(string[] pairs)
         {
             var names = pairs == null || pairs.Length == 0 ? "Your mounted pairs" : string.Join("; ", pairs);
-            return names + " stay dismounted for this fight, because they were still part of a scene when it began. " +
-                "After the fight they remount automatically if they still can.";
+            return names + " stay dismounted for this fight because it began before they could remount after a scene. " +
+                "They remount automatically after combat if they can.";
         }
 
         private void Log(Exception error)
