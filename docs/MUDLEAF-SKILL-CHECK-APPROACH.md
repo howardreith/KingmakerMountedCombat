@@ -137,8 +137,11 @@ The other branches the mission named, sorted out:
       - the ground order rewritten to the mount;
       - an accepted rider-addressed attack dispatched on the mount (`AcceptStockRequest`). Native `Run` of the attack, a
         Standard command, would replace the rider's Standard slot. An attack addressed to the mount never displaces.
-      - the stick taking the mount (`EndRiderOrdersForContinuousDrive`). Before this, a queued order promoted after the
-        stick released the mount.
+      - the stick taking the mount, for queued orders only (Codex round 4). `ContinuousDriveHost.ReleaseRiderHold` is
+        reached only once the exact stick command owns the mount's Move slot, and it drops the queued orders
+        (`slots: false`). Before this, a queued order promoted after the stick released the mount. A stick move that
+        never starts drops nothing, and the rider's slot commands keep the established stick rules, so a held stick never
+        cancels a newly clicked in-range chest.
   - A bound carrier whose command stops qualifying releases its delegated move (Codex round 1 F4). Cursor simulation is
     excluded.
   - Diagnostics:
@@ -200,6 +203,11 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
     production `AcceptStockRequest` and `CompleteGroundCommandAdmission`, which now reach `DisplaceRiderObjectOrders` and
     `groundOrderRiderToMount`. `21702e7c` adds both as stubs in `tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs`.
     Its attack scenarios hold no map-object order, so the displacement is counted, not modelled (`fast-a79be064.log`).
+- `72e7f58d` (Codex round 4 corrections): the same four-script selection gave `TIER FAST PASS=7 FAIL=0` in 4.35 min. Log
+  `fast-72e7f58d.log`.
+  - Components 1637/0, contracts 16/0, continuous drive 59/0, MMR attack orders 16/16 children.
+  - DLL `ba1884353592bcd821a0a243bd5771546c55b2b618c4a16671ae28c2d27813b4`, MVID `7dd17f44-b33f-4247-b7fd-43204a3cb942`.
+    Not packaged.
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` was in the first gate selection
   (`fast-47d605f0.log`) and failed 17/1. Its product inventory expects 6 play sites and finds 8, two of them
   `MountedPairAttackCommand.NewApproachMove`. None of the 8 is touched here. The 0.2.21 release DLL fails the same check
@@ -240,6 +248,11 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - F2: a queued plant order survived the stick.
   - Both now reach `DisplaceRiderObjectOrders`.
   - F3: the diagnostic now uses the deciding read's facts and detail.
+- **Round 4** on `e7ff7464`: CHANGES REQUIRED, two P2 findings in the round 3 stick addition, both accepted. They are
+  corrected in `72e7f58d` (lab `codex-r04/`).
+  - F1: a stick move that never started could erase a queued interaction.
+  - F2: a held stick could cancel a newly clicked in-range chest.
+  - The stick now drops only queued orders, and only once its command owns the mount's Move slot.
 
 ## Not verified
 

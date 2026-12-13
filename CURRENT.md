@@ -8,7 +8,7 @@ the traced click, the repair, cases, validation and the owner check with one fre
   approach `InteractionSkillCheck` (Lore (Nature) DC 25, 2 m). Native gives the chosen rider a player-created
   `UnitInteractWithObject`. The 0.2.21 classifier left every skill check native, so the order waited on the rider's disabled
   stock agent (the F4 chest defect for another component).
-- **Repair `47d605f0`**, then **Codex corrections `3bd801ac`, `7ece4f08` and `a79be064` (rounds 1 to 3)**, all pushed (draft PR #93):
+- **Repair `47d605f0`**, then **Codex corrections `3bd801ac`, `7ece4f08`, `a79be064` and `72e7f58d` (rounds 1 to 4)**, all pushed (draft PR #93):
   - `MountedCarriedInteractionClassifier` carries an ordinary skill check from observed facts. Ordinary means: Approach; no
     component teleport, dialog, trap or authored after-interaction callback; and only verified ordinary actions. The
     action check is an allowlist of 15 leaves and 3 walked wrappers, built from an inventory of all 854 authored skill
@@ -16,21 +16,21 @@ the traced click, the repair, cases, validation and the owner check with one fre
   - Bridges, Candlemere's crossing, cutscenes and commands stay native, and the other classes are unchanged.
   - Every newer rider order the pair runs elsewhere ends the rider's pending map-object order (in its slot or queued), as
     native `Run` would (`DisplaceRiderObjectOrders`). Those orders are: the ground order rewritten to the mount, a
-    rider-addressed attack on the mount, and the stick. An abandoned plant is never checked later, and an order addressed to
+    rider-addressed attack on the mount, and the stick (queued orders only, once its command owns the mount). An abandoned plant is never checked later, and an order addressed to
     the mount itself never touches the rider.
   - `ReplacesOwnPlayerTravel` is shared by both travel sites. Diagnostics are bounded.
 - **Gate** (budget `mudleaf-approach-20261212`): `-Tier Fast -Focused Test-SkillCheckApproachContracts.ps1,
-  Test-Sprint3ApproachReaders.ps1, Test-ContinuousDriveContracts.ps1, Test-MmrAttackOrdersFocused.ps1` on `21702e7c` gave
-  `TIER FAST PASS=7 FAIL=0` in 4.08 min:
+  Test-Sprint3ApproachReaders.ps1, Test-ContinuousDriveContracts.ps1, Test-MmrAttackOrdersFocused.ps1` on `72e7f58d` gave
+  `TIER FAST PASS=7 FAIL=0` in 4.35 min:
   - components 1637/0, contracts 16/0, continuous drive 59/0, MMR attack orders 16/16 children;
-  - DLL `58247b02...`, MVID `6757f5ca-5467-47bb-987b-9cda05d02ae1`;
+  - DLL `ba188435...`, MVID `7dd17f44-b33f-4247-b7fd-43204a3cb942`;
   - the contract runs the product's reader on the engine's own objects built from the scene;
   - the 0.2.21 DLL and two reader mutants fail it.
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` fails 17/1 (inventory expects 6 sites,
   finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
 - **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing packaged, installed,
-  merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex rounds 1 to 3 CHANGES
-  REQUIRED (all findings accepted and corrected); round 4 next.
+  merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
+  REQUIRED (all findings accepted and corrected); round 5 next.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
