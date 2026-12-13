@@ -72,6 +72,12 @@ namespace KingmakerMountedCombat.Integration
                 else
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
+                    // A held private offer is withdrawn when the mixed-class companion filter stops admitting the companions.
+                    if (PrivatelyPublished && companions.CavalierListProblem() is string listProblem)
+                    {
+                        logger.Warning("Cavalier private offer withdrawn: " + listProblem);
+                        WithdrawPrivatePublication(out _);
+                    }
                     return;
                 }
             }

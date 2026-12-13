@@ -39,7 +39,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Whether an owner holding one Cavalier companion (either one) and the facts every such owner has (the native companion
-        // rank and the bond choice) meets the empty companion's list filters as the native prerequisites combine them: every
+        // rank; the order-specific bond choices are not credited) meets the empty companion's list filters as the native prerequisites combine them: every
         // All-group filter, and one Any-group filter when there are any; each filter needs Amount matches from its list.
         internal static bool FiltersAdmitEachCompanion(PrerequisiteFeaturesFromList[] filters, BlueprintFeature[] companions, BlueprintFeature[] alsoOwned = null)
         {
@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var owned = new[] { companion }.Concat(common).Distinct().ToArray();
                 bool Meets(PrerequisiteFeaturesFromList filter) => filter.Features != null &&
-                    Array.IndexOf(filter.Features, companion) >= 0 && owned.Count(item => Array.IndexOf(filter.Features, item) >= 0) >= Math.Max(1, filter.Amount);
+                    owned.Count(item => Array.IndexOf(filter.Features, item) >= 0) >= Math.Max(1, filter.Amount);
                 var all = filters.Where(filter => filter.Group == Prerequisite.GroupType.All).ToArray();
                 var any = filters.Where(filter => filter.Group == Prerequisite.GroupType.Any).ToArray();
                 if (!all.All(Meets) || any.Length > 0 && !any.Any(Meets)) return false;
@@ -180,7 +180,7 @@ namespace KingmakerMountedCombat.Integration
             // Every live list filter on the empty companion must admit the Cavalier companions (the cached one only counts while it
             // is still among them).
             var live = LiveEmptyCompanionLists();
-            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures, new BlueprintFeature[] { levelRank }.Concat(cavalierBondSelections).ToArray()) ? null
+            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures, new BlueprintFeature[] { levelRank }) ? null
                     : "Call of the Wild's mixed-class companion filter does not admit the Cavalier companions";
             if (ReferenceEquals(emptyCompanionList, null)) return null;
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];

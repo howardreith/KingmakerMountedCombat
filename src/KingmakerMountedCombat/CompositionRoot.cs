@@ -83,6 +83,8 @@ namespace KingmakerMountedCombat
                 // Shield's writes. No repair file is read or written.
                 horseCompanion.InheritedFactRepairAllowed = () => MountedWorldWriteGate.Allows(IsEnabled, persistence.SaveSuspended,
                     persistence.AreaTransitionPending, persistence.CombatRestorationPending, persistence.ActiveSaveWorkerRunning, persistence.LoadInFlight);
+                // The Cavalier bond's pet benefits write through the same gate from their fact callbacks.
+                KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = horseCompanion.InheritedFactRepairAllowed;
                 world.ArchiveWorkerRunning = () => persistence.ActiveSaveWorkerRunning;
                 world.AdmissionFenced = () => persistence.HasSaveAdmissionFence;
                 explorationObserver = new MountedExplorationObserver(world, logger);

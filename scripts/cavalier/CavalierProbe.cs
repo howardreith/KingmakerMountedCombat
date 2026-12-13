@@ -707,6 +707,12 @@ public static class CavalierChassisProbe
         typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(owner, reference);
     }
 
+    static void SetMaster(UnitDescriptor owner, string masterId)
+    {
+        object master = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(master, masterId);
+        typeof(UnitDescriptor).GetField("Master").SetValue(owner.Pet.Descriptor, master);
+    }
+
     static bool Offers(BlueprintFeatureSelection selection, BlueprintFeature choice, UnitDescriptor unit)
     {
         return selection.AllFeatures.Contains(choice) && Admits(choice, unit);
@@ -848,6 +854,11 @@ public static class CavalierChassisProbe
         PrerequisiteFeaturesFromList twoWithRank = New<PrerequisiteFeaturesFromList>("$TwoWithRank"); twoWithRank.Features = new[] { a.LevelRank, horse, dog }; twoWithRank.Amount = 2; twoWithRank.Group = Prerequisite.GroupType.All;
         Check(!admitted(new[] { needsTwo }) && admitted(new[] { twoWithRank }) && admitted(new[] { anyOk, anyStock }) && !admitted(new[] { anyStock }),
             "C01B-3 the mixed-class filter check follows the native combination: two matches are counted over the owner's facts (companion and rank), one admitting Any alternative suffices");
+        PrerequisiteFeaturesFromList rankOnly = New<PrerequisiteFeaturesFromList>("$RankOnly"); rankOnly.Features = new[] { a.LevelRank }; rankOnly.Amount = 1; rankOnly.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList species = New<PrerequisiteFeaturesFromList>("$Species"); species.Features = new[] { horse, dog }; species.Amount = 1; species.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList withPaw = New<PrerequisiteFeaturesFromList>("$WithPaw"); withPaw.Features = new BlueprintFeature[] { horse, dog, pawBond }; withPaw.Amount = 2; withPaw.Group = Prerequisite.GroupType.All;
+        Check(admitted(new[] { species, rankOnly }) && !admitted(new[] { withPaw }),
+            "C01B-3 a rank-only second filter admits both owners; Paw's bond choice is not credited to a Horse owner");
         // Round 6 corrections.
         BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
         object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(spawnedRef, "dog-a");
@@ -857,6 +868,13 @@ public static class CavalierChassisProbe
         UnitDescriptor neverSpawned = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogNew", a.DogUnit, true)); LinkPet(neverSpawned, a.DogUnit, "dog-b");
         Check(!Admits(paw, neverSpawned) && !Offers(pawBond, keepDog, neverSpawned), "C01B-2 a linked dog the source never spawned (no spawned id) admits neither Paw nor continuing it");
         UnitDescriptor samelinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(samelinked, a.DogUnit, "dog-a");
+        FieldInfo levelingField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("LevelingUnitId", F);
+        object savedLeveling = levelingField.GetValue(null); levelingField.SetValue(null, (Func<string>)(() => "halfling"));
+        UnitDescriptor foreignMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(foreignMaster, a.DogUnit, "dog-a"); SetMaster(foreignMaster, "someone-else");
+        UnitDescriptor ownMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(ownMaster, a.DogUnit, "dog-a"); SetMaster(ownMaster, "halfling");
+        Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster),
+            "C01B-2 a linked dog whose saved master is another character admits neither Paw nor continuing it; one whose master is the leveling unit does");
+        levelingField.SetValue(null, savedLeveling);
         Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
             "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");
         PrerequisiteFeaturesFromList driftOnRelease = New<PrerequisiteFeaturesFromList>("$DriftOnRelease"); BlueprintFeature baseEntry = New<BlueprintFeature>("BaseEntry");

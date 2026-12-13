@@ -333,8 +333,27 @@ namespace KingmakerMountedCombat.Integration
                 // neither id and stays legal.
                 if (!string.Equals(spawnedId ?? "", linkedId ?? "", StringComparison.Ordinal)) ambiguous = true;
             }
+            // A linked animal whose own saved master is another character is not advanced for this owner either. The owner is
+            // known by its own unit id or, during a level-up preview, by the native builder's leveling unit.
+            if (!ambiguous && sources.Length > 0)
+            {
+                var masterId = unit.Pet?.Descriptor?.Master.UniqueId;
+                if (!string.IsNullOrEmpty(masterId) && !string.Equals(masterId, unit.Unit?.UniqueId, StringComparison.Ordinal) &&
+                    !string.Equals(masterId, SafeLevelingUnitId(), StringComparison.Ordinal)) ambiguous = true;
+            }
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
+
+        // The unit the native character builder is leveling (null when none); replaceable for detached tests.
+        internal static Func<string> LevelingUnitId = NativeLevelingUnitId;
+
+        private static string SafeLevelingUnitId()
+        {
+            try { return LevelingUnitId?.Invoke(); } catch (Exception) { return null; }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static string NativeLevelingUnitId() => Kingmaker.Game.Instance?.UI?.CharacterBuildController?.LevelUpController?.Unit?.Unit?.UniqueId;
 
         internal static BlueprintUnit CurrentPet(UnitDescriptor unit, FeatureSelectionState selectionState) => CurrentSource(unit, selectionState, out _)?.Pet;
 
@@ -362,12 +381,16 @@ namespace KingmakerMountedCombat.Integration
     {
         public BlueprintFeature Feature;
 
-        public override void OnFactActivate() => TryApply();
+        // The Horse service's world write gate (closed while loading or while a save worker serializes the units); the
+        // synchronization applies a deferred benefit once it opens.
+        internal static Func<bool> WriteAllowed;
+
+        public override void OnFactActivate() { if (WriteAllowed == null || WriteAllowed()) TryApply(); }
 
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            TryApply();
+            if (WriteAllowed == null || WriteAllowed()) TryApply();
         }
 
 
