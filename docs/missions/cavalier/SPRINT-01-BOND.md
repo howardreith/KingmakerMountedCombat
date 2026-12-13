@@ -740,3 +740,23 @@ The owner's independent review accepted the bond as an offline milestone and aut
   11/0, components 1640/0). Ledger: 72.4 of 90 min.
 - Housekeeping noted by the owner: main has advanced to 0.2.22 and #91 now conflicts with it; the reviewed stack is left intact for
   the test and is to be reconciled before any merge.
+
+Codex round 30 (narrow review of the safety change) required changes; corrected in `07c2dbeb`:
+
+- **Late exit (blocking).** If the game exits after the launcher's 30-second grace, profile restoration is deferred to
+  `Recover-KmcPersistenceProfile -AfterTransactionRecovery`, whose admission (`Assert-KmcCompletedTransactionRecovery`) required a
+  Working-save receipt that a no-save run never has. It now admits exactly the no-save Cavalier publication transaction
+  (`no-save-v1`, `startupSmokeScenario` cavalier-private-publication) without one, only when its combined restoration recorded the
+  saves exactly equal to the pre-run inventory; a save receipt present for that run is refused; every other run keeps both receipts.
+- **Receipt (should-fix).** `profileBytesRestoredExactly` is true only after restoration and verification complete
+  (`$profileVerified`), so a refused restoration is never reported exact.
+- **Test strength (should-fix, note).** The focused test now reads the launcher through the PowerShell parser: exactly one capture,
+  under exactly one condition with no outer conditional, loop or script block; the condition is evaluated (Cavalier yes, mod-load
+  smoke no, earlier selections kept, case-sensitive); the verification flag follows the profile check; line endings do not matter.
+  It also drives the recovery admission (Cavalier admitted; save drift, a stray save receipt and the smoke shape refused; save-backed
+  admitted). 22/0; each correction confirmed by reverting it (an outer save-backed gate, the old receipt, the flag never set, the
+  admission removed, the save-digest proof removed), and passing with the launcher in either line-ending form.
+- `Test-PersistenceProfileProtection.ps1` (which exercises the changed admission) passes 130/0 when the untouched
+  `Recover-KmcPersistenceProfile.ps1` is LF; on a CRLF checkout its final source pin fails identically on `a280ff19` (before this
+  change), so it was recorded rather than added to the gate.
+- Gate on `07c2dbeb`: `TIER FAST PASS=12 FAIL=0` (2.73 min). Ledger: 77.5 of 90 min.
