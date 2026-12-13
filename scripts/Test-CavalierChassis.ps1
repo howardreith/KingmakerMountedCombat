@@ -57,7 +57,10 @@ if (Test-Path -LiteralPath $scenarioFile) {
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
 # (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.
-$stubRoot = Join-Path $repoRoot ('obj\cavalier-foreign-stubs\' + [Guid]::NewGuid().ToString('N'))
+$stubParent = Join-Path $repoRoot 'obj\cavalier-foreign-stubs'
+# Earlier runs' stubs are removed when no process holds them any more (a loaded stub stays locked until its process exits).
+if (Test-Path -LiteralPath $stubParent) { Get-ChildItem -LiteralPath $stubParent -Directory | ForEach-Object { try { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop } catch { } } }
+$stubRoot = Join-Path $stubParent ([Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stubRoot)
 $stubReferences = @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'))
 $owned = 'Kingmaker.Blueprints.OwnedGameLogicComponent<Kingmaker.UnitLogic.UnitDescriptor>'
@@ -65,9 +68,12 @@ $stubSources = [ordered]@{
     'TweakOrTreat' = "namespace TweakOrTreat { public class AddProficienciesIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup[] ArmorProficiencies; public Kingmaker.Enums.WeaponCategory[] WeaponProficiencies; } public class AddFactIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Facts.BlueprintUnitFact fact; public bool added; } }"
     'CallOfTheWild' = "namespace CallOfTheWild.HoldingItemsMechanics { public class CanHoldIn1Hand : $owned { public Kingmaker.Enums.WeaponCategory category; public Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[] except_types; public bool require_full_proficiency; } } namespace CallOfTheWild { public static class WeaponsFix { public class FullProficiency : $owned { public Kingmaker.Enums.WeaponCategory category; public Kingmaker.Blueprints.Classes.BlueprintRace race; } } }"
     'Impostor' = "namespace TweakOrTreat { public class AddFactIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Facts.BlueprintUnitFact fact; public bool added; } }"
+    # A second assembly named TweakOrTreat (its own folder) whose condition field is retyped and whose fact field is renamed.
+    'retyped\TweakOrTreat' = "namespace TweakOrTreat { public class AddProficienciesIfFeature : $owned { public Kingmaker.Blueprints.Facts.BlueprintUnitFact feature; public Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup[] ArmorProficiencies; public Kingmaker.Enums.WeaponCategory[] WeaponProficiencies; } public class AddFactIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Facts.BlueprintUnitFact grantedFact; public bool added; } }"
 }
 $stubs = foreach ($name in $stubSources.Keys) {
     $path = Join-Path $stubRoot ($name + '.dll')
+    [void][IO.Directory]::CreateDirectory((Split-Path $path))
     Add-Type -TypeDefinition $stubSources[$name] -ReferencedAssemblies $stubReferences -OutputAssembly $path -OutputType Library
     [Reflection.Assembly]::LoadFile($path)
 }

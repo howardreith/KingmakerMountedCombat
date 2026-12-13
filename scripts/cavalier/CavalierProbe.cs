@@ -144,9 +144,14 @@ public static class CavalierChassisProbe
     // mods' assembly names, type names and field shapes only (TweakOrTreat, CallOfTheWild, and an impostor). Null when absent.
     public static Assembly[] ForeignStubs;
     const string Tot = "TweakOrTreat", Cotw = "CallOfTheWild";
+    // The first assembly of each name is the faithful stub; a second "TweakOrTreat" (ForeignStubs[3]) has a retyped and a renamed field.
     static BlueprintComponent Foreign(string assembly, string type, string name, params object[] fields)
     {
-        Type t = ForeignStubs.Single(a => a.GetName().Name == assembly).GetType(type, true);
+        return ForeignFrom(ForeignStubs.First(a => a.GetName().Name == assembly), type, name, fields);
+    }
+    static BlueprintComponent ForeignFrom(Assembly stub, string type, string name, params object[] fields)
+    {
+        Type t = stub.GetType(type, true);
         BlueprintComponent component = (BlueprintComponent)NewNative(t, name);
         for (int i = 0; i < fields.Length; i += 2) t.GetField((string)fields[i]).SetValue(component, fields[i + 1]);
         return component;
@@ -156,6 +161,20 @@ public static class CavalierChassisProbe
         BlueprintFeature feature = New<BlueprintFeature>(name);
         feature.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$" + name, "category", category) };
         return feature;
+    }
+    static BlueprintFeature PrerequisiteOnlyFeature()
+    {
+        BlueprintFeature feature = New<BlueprintFeature>("PrerequisiteOnlyFact");
+        feature.ComponentsArray = new BlueprintComponent[] { New<PrerequisiteNotProficient>("$OnlyPrerequisite") };
+        return feature;
+    }
+    // A progression is a feature subtype that carries level entries beside its components: never an accepted conditional fact.
+    static BlueprintProgression MarkerProgression()
+    {
+        BlueprintProgression progression = New<BlueprintProgression>("MarkerProgression");
+        progression.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$ProgressionMarker", "category", WeaponCategory.Longsword) };
+        progression.LevelEntries = new LevelEntry[0];
+        return progression;
     }
     // The martial proficiency as the owner's installation extends it (2026-12-13 run): an extra martial category, a not-proficient
     // prerequisite, Call of the Wild's one-handed hold, and TweakOrTreat's conditional racial grants (or, without TweakOrTreat,
@@ -615,10 +634,18 @@ public static class CavalierChassisProbe
                 new object[] { "a conditional tower shield grant on the shield donor", "Shields", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$TowerIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.TowerShield }, "WeaponProficiencies", new WeaponCategory[0]) },
                 new object[] { "a conditional grant with no condition feature", "Martial", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$NoConditionIf", "feature", null, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
                 new object[] { "a one-handed hold on an armor donor", "Heavy", Foreign(Cotw, "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand", "$HoldOnArmor", "category", WeaponCategory.BastardSword, "except_types", new Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[0]) },
-                new object[] { "the same type name from another assembly", "Martial", Foreign("Impostor", "TweakOrTreat.AddFactIfFeature", "$Impostor", "feature", extCondition, "fact", FullProficiencyFeature("ImpostorMarker", WeaponCategory.Longsword)) } })
+                new object[] { "the same type name from another assembly", "Martial", Foreign("Impostor", "TweakOrTreat.AddFactIfFeature", "$Impostor", "feature", extCondition, "fact", FullProficiencyFeature("ImpostorMarker", WeaponCategory.Longsword)) },
+                new object[] { "a conditional weapon grant on an armor donor", "Light", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$WeaponOnArmorIf", "feature", extCondition, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
+                new object[] { "a conditional armor grant outside the armor donor's role", "Light", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$HeavyOnLightIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.Heavy }, "WeaponProficiencies", new WeaponCategory[0]) },
+                new object[] { "a full-proficiency marker placed directly on an armor donor", "Medium", Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$MarkerOnArmor", "category", WeaponCategory.Longsword) },
+                new object[] { "a conditional grant whose condition field is retyped", "Martial", ForeignFrom(ForeignStubs[3], "TweakOrTreat.AddProficienciesIfFeature", "$RetypedIf", "feature", extCondition, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
+                new object[] { "a conditional fact whose fact field is renamed", "Martial", ForeignFrom(ForeignStubs[3], "TweakOrTreat.AddFactIfFeature", "$RenamedIf", "feature", extCondition, "grantedFact", FullProficiencyFeature("RenamedMarker", WeaponCategory.Longsword)) },
+                new object[] { "a conditional fact made only of prerequisites", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$PrerequisiteOnlyIf", "feature", extCondition, "fact", PrerequisiteOnlyFeature()) },
+                new object[] { "a conditional progression carrying only the marker", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$ProgressionIf", "feature", extCondition, "fact", MarkerProgression()) } })
             {
                 Natives extX = NativeLibrary(); ExtendMartial(extX, false);
-                BlueprintFeature extDonor = (string)extBad[1] == "Martial" ? extX.Martial : (string)extBad[1] == "Shields" ? extX.Shields : extX.Heavy;
+                string role = (string)extBad[1];
+                BlueprintFeature extDonor = role == "Martial" ? extX.Martial : role == "Shields" ? extX.Shields : role == "Light" ? extX.Light : role == "Medium" ? extX.Medium : extX.Heavy;
                 extDonor.ComponentsArray = extDonor.ComponentsArray.Concat(new[] { (BlueprintComponent)extBad[2] }).ToArray();
                 string extRefused = OfferRefusal(extX);
                 Check(extRefused != null && extRefused.StartsWith("The Cavalier class is not offered") && extRefused.Contains("do not fit"), "C01A-3 a foreign component outside the verified proficiency extensions refuses the offer (" + extBad[0] + "): " + extRefused);

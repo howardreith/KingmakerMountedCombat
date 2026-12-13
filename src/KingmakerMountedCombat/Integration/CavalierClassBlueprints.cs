@@ -591,6 +591,9 @@ namespace KingmakerMountedCombat.Integration
             try { ProficiencyFits(feature, armor, weapons, out granted, out weaponGrants); } catch (Exception) { }
             // The full grant goes into the registration log, so the first game run records what each donor actually grants.
             graph.NativeInputs[graph.NativeInputs.Count - 1] += " grants armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]";
+            // Accepted foreign proficiency extensions are recorded with their contents (a later mod version that widens one shows here).
+            var extensions = (feature.ComponentsArray ?? new BlueprintComponent[0]).Where(component => CavalierProficiencyExtensions.Admits(component, armor)).Select(CavalierProficiencyExtensions.Describe).ToArray();
+            if (extensions.Length > 0) graph.NativeInputs[graph.NativeInputs.Count - 1] += " extensions [" + string.Join("; ", extensions) + "]";
             return feature;
         }
 

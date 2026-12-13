@@ -63,24 +63,27 @@ function Invoke-Case([string]$Name, [string]$Mode, [string]$Scenario, [switch]$M
     if ($Scenario) { $arguments += @('-Scenario', $Scenario) }
     if ($Marked) { $arguments += '-Marked' }
     $setupOut = @(& $powershell @arguments 2>&1)
-    $pins = $setupOut[-1] | ConvertFrom-Json
+    $pins = $null; try { $pins = $setupOut[-1] | ConvertFrom-Json } catch { }
+    if ($null -eq $pins -or [string]$pins.snapshot -notmatch '^[0-9a-f]{64}$' -or [string]$pins.params -notmatch '^[0-9a-f]{64}$' -or [string]$pins.prefs -notmatch '^[0-9a-f]{64}$') {
+        return [pscustomobject]@{ Text = ('SETUP FAILED: ' + (($setupOut | ForEach-Object { [string]$_ }) -join ' ')); LockUnchanged = $false; Receipt = $false; SetupOk = $false }
+    }
     $lockBefore = Get-FileHash -LiteralPath (Join-Path $box.Lab 'runtime-state\active-transaction.lock')
     $entry = Join-Path $box.Repo 'scripts\runtime\Recover-KmcPersistenceProfile.ps1'
     $out = @(& $powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $entry -RunId ('entry-' + $Name) -SnapshotSha256 $pins.snapshot -CurrentParamsSha256 $pins.params -CurrentPrefsSha256 $pins.prefs -WhatIf 2>&1 | ForEach-Object { [string]$_ })
     $lockAfter = Get-FileHash -LiteralPath (Join-Path $box.Lab 'runtime-state\active-transaction.lock')
-    return [pscustomobject]@{ Text = (($out -join ' ') -replace '\s+', ' '); LockUnchanged = ($lockBefore.Hash -eq $lockAfter.Hash); Receipt = (Test-Path (Join-Path $box.Lab ('runtime-evidence\entry-' + $Name + '\profile-recovery.json'))) }
+    return [pscustomobject]@{ Text = (($out -join ' ') -replace '\s+', ' '); LockUnchanged = ($lockBefore.Hash -eq $lockAfter.Hash); Receipt = (Test-Path (Join-Path $box.Lab ('runtime-evidence\entry-' + $Name + '\profile-recovery.json'))); SetupOk = $true }
 }
 function Get-Tail([string]$Text) { if ($Text.Length -gt 200) { return $Text.Substring($Text.Length - 200) }; return $Text }
 try {
     $refusal = 'A no-save Cavalier publication run is recovered only by Recover-KingmakerRuntimeTransaction.ps1 and then this tool with -AfterTransactionRecovery.'
     $unmarked = Invoke-Case 'cavalier-unmarked' 'no-save-v1' 'cavalier-private-publication'
-    Check ($unmarked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $unmarked.LockUnchanged -and -not $unmarked.Receipt) ('the default entry refuses an unmarked stale Cavalier transaction before any change: ' + (Get-Tail $unmarked.Text))
+    Check ($unmarked.SetupOk -and $unmarked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $unmarked.LockUnchanged -and -not $unmarked.Receipt) ('the default entry refuses an unmarked stale Cavalier transaction before any change: ' + (Get-Tail $unmarked.Text))
     $marked = Invoke-Case 'cavalier-marked' 'no-save-v1' 'cavalier-private-publication' -Marked
-    Check ($marked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $marked.LockUnchanged -and -not $marked.Receipt) ('the default entry refuses a settled (marked) stale Cavalier transaction before any change: ' + (Get-Tail $marked.Text))
+    Check ($marked.SetupOk -and $marked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $marked.LockUnchanged -and -not $marked.Receipt) ('the default entry refuses a settled (marked) stale Cavalier transaction before any change: ' + (Get-Tail $marked.Text))
     $control = Invoke-Case 'save-backed' 'save-backed-v2' ''
-    Check ($control.Text.Contains('PROFILE RECOVERY WHATIF PASS') -and $control.LockUnchanged -and -not $control.Receipt) ('an otherwise-restored save-backed stale transaction (control) still passes the default entry''s dry run: ' + (Get-Tail $control.Text))
+    Check ($control.SetupOk -and $control.Text.Contains('PROFILE RECOVERY WHATIF PASS') -and $control.LockUnchanged -and -not $control.Receipt) ('an otherwise-restored save-backed stale transaction (control) still passes the default entry''s dry run: ' + (Get-Tail $control.Text))
     $smoke = Invoke-Case 'smoke' 'no-save-v1' 'mod-load-smoke'
-    Check (-not $smoke.Text.Replace(' ', '').Contains($refusal.Replace(' ', ''))) ('the mod-load smoke shape is not caught by the Cavalier refusal: ' + (Get-Tail $smoke.Text))
+    Check ($smoke.SetupOk -and $smoke.Text.Contains('PROFILE RECOVERY WHATIF PASS') -and -not $smoke.Text.Replace(' ', '').Contains($refusal.Replace(' ', ''))) ('the mod-load smoke shape is not caught by the Cavalier refusal and still reaches the dry-run PASS: ' + (Get-Tail $smoke.Text))
 }
 finally {
     if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root, $true) }

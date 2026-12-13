@@ -25,15 +25,15 @@ namespace KingmakerMountedCombat.Integration
     //   Call of the Wild's CanHoldIn1Hand (category, except_types, require_full_proficiency): lets a weapon of
     //     that category be held in one hand; grants no fact.
     //   Call of the Wild's WeaponsFix+FullProficiency (category, race): marks a category as fully proficient; grants no fact.
-    // The three constants naming Call of the Wild are matched by Validate-Source.ps1 as this file's only foreign names.
+    // The three private constants naming Call of the Wild are matched by Validate-Source.ps1 as this file's only foreign names.
     internal static class CavalierProficiencyExtensions
     {
-        internal const string TweakOrTreatAssembly = "TweakOrTreat";
-        internal const string WildAssembly = "CallOfTheWild";
-        internal const string ConditionalProficiencies = "TweakOrTreat.AddProficienciesIfFeature";
-        internal const string ConditionalFact = "TweakOrTreat.AddFactIfFeature";
-        internal const string OneHandedHold = "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand";
-        internal const string FullProficiency = "CallOfTheWild.WeaponsFix+FullProficiency";
+        private const string TweakOrTreatAssembly = "TweakOrTreat";
+        private const string WildAssembly = "CallOfTheWild";
+        private const string ConditionalProficiencies = "TweakOrTreat.AddProficienciesIfFeature";
+        private const string ConditionalFact = "TweakOrTreat.AddFactIfFeature";
+        private const string OneHandedHold = "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand";
+        private const string FullProficiency = "CallOfTheWild.WeaponsFix+FullProficiency";
 
         // armorRole null: a weapon donor (simple or martial weapons); otherwise the armor the donor may grant.
         internal static bool Admits(BlueprintComponent component, ArmorProficiencyGroup[] armorRole)
@@ -57,9 +57,10 @@ namespace KingmakerMountedCombat.Integration
                     if (!weaponRole || !Field(component, "feature", out BlueprintFeature condition) || ReferenceEquals(condition, null) ||
                         !Field(component, "fact", out BlueprintUnitFact fact) || !Field(component, "added", out bool _))
                         return false;
-                    // The conditional fact may carry only full-proficiency markers (and prerequisites, which grant nothing).
-                    var granted = fact as BlueprintFeature;
-                    var parts = granted?.ComponentsArray;
+                    // The conditional fact is a plain feature (never a progression, selection or other subtype, which carry more
+                    // than components) and may carry only full-proficiency markers (and prerequisites, which grant nothing).
+                    if (ReferenceEquals(fact, null) || fact.GetType() != typeof(BlueprintFeature)) return false;
+                    var parts = fact.ComponentsArray;
                     return parts != null && parts.Length > 0 && parts.Any(IsFullProficiency) &&
                         parts.All(part => !ReferenceEquals(part, null) && (part is Prerequisite || IsFullProficiency(part)));
                 }
@@ -71,6 +72,26 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception) { }
             return false;
         }
+
+        // The registration log's record of an accepted extension: its type and contents, so a real run shows what each donor carries.
+        internal static string Describe(BlueprintComponent component)
+        {
+            try
+            {
+                var type = component.GetType();
+                var values = type.GetFields(BindingFlags.Public | BindingFlags.Instance).OrderBy(field => field.Name, StringComparer.Ordinal).Select(field =>
+                {
+                    var value = field.GetValue(component);
+                    var text = value is Array array ? "[" + string.Join(",", array.Cast<object>().Select(Name)) + "]" : Name(value);
+                    return field.Name + "=" + text;
+                });
+                return type.FullName + "(" + string.Join(" ", values) + ")";
+            }
+            catch (Exception exception) { return component.GetType().FullName + "(unreadable: " + exception.Message + ")"; }
+        }
+
+        private static string Name(object value) =>
+            value == null ? "null" : value is BlueprintScriptableObject blueprint ? blueprint.AssetGuid + (blueprint is BlueprintFeature feature && feature.ComponentsArray != null ? "{" + string.Join(",", feature.ComponentsArray.Select(part => ReferenceEquals(part, null) ? "null" : Describe(part))) + "}" : "") : value.ToString();
 
         private static bool IsFullProficiency(BlueprintComponent component) =>
             Is(component, WildAssembly, FullProficiency) && Field(component, "category", out WeaponCategory _) && Field(component, "race", out BlueprintRace _);

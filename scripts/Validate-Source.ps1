@@ -122,13 +122,16 @@ Assert-Kmc ($foreignSymbolFiles.Count -eq 1 -and [string]::Equals($foreignSymbol
 # with a component's own type and assembly names. Nothing else may name them, and that file resolves or loads no foreign type.
 $cavalierShapeFile = Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierProficiencyExtensions.cs'
 $cavalierShapeLines = @(
-    '        internal const string WildAssembly = "CallOfTheWild";',
-    '        internal const string OneHandedHold = "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand";',
-    '        internal const string FullProficiency = "CallOfTheWild.WeaponsFix+FullProficiency";')
+    '        private const string WildAssembly = "CallOfTheWild";',
+    '        private const string OneHandedHold = "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand";',
+    '        private const string FullProficiency = "CallOfTheWild.WeaponsFix+FullProficiency";')
 foreach ($cavalierShapeLine in $cavalierShapeLines) {
     $cavalierShapeHits = @($productionFiles | ForEach-Object { $file = $_.FullName; @(Get-Content -LiteralPath $file | Where-Object { $_ -ceq $cavalierShapeLine }) | ForEach-Object { $file } })
     Assert-Kmc ($cavalierShapeHits.Count -eq 1 -and [string]::Equals($cavalierShapeHits[0], $cavalierShapeFile, [StringComparison]::OrdinalIgnoreCase)) ('the Cavalier proficiency extension constant appears exactly once, in its recognizer: ' + $cavalierShapeLine.Trim())
 }
+# The constants are private, and no other production file reaches into the recognizer except through Admits and Describe.
+$cavalierShapeUsers = @($productionFiles | Where-Object { $_.FullName -ne $cavalierShapeFile -and (Get-Content -Raw -LiteralPath $_.FullName) -cmatch 'CavalierProficiencyExtensions\.(?!(Admits|Describe)\b)|using static[^;]*CavalierProficiencyExtensions' } | ForEach-Object { $_.Name })
+Assert-Kmc ($cavalierShapeUsers.Count -eq 0) ('the Cavalier proficiency extension recognizer is used only through Admits and Describe: ' + ($cavalierShapeUsers -join ','))
 Assert-Kmc ((Get-Content -Raw -LiteralPath $cavalierShapeFile) -cnotmatch '(?i)Type\.GetType|Assembly\.(Load|GetType)|AppDomain|Activator|\[DllImport') 'the Cavalier proficiency extension recognizer resolves or loads no foreign type'
 $identityText = ($productionFiles | ForEach-Object { (Get-Content -LiteralPath $_.FullName | Where-Object { $_ -cne $foreignShapeLine -and $cavalierShapeLines -cnotcontains $_ }) -join "`n" }) -join "`n"
 Assert-Kmc ($identityText -notmatch '(?i)KingmakerBuffPlanner|TabletopAddedRules|KingmakerGunslinger|CallOfTheWild') 'production source has independent namespace and persistence identity'

@@ -153,7 +153,7 @@ try {
             '  <CheckUpdates>' + $CheckUpdates + '</CheckUpdates>' + "`r`n" + $stampXml + "`r`n" + '  <ModParams>' + "`r`n" + $mods + "`r`n" + '  </ModParams>' + "`r`n" + '</Param>'
     }
     $observedBefore = '2026-12-09T12:29:11.275822-05:00'; $observedAfter = '2026-12-13T14:52:43.5569735-05:00'
-    function Test-UmmDelta([string]$Name, [string]$Before, [string]$After, [bool]$Admitted) {
+    function Test-UmmDelta([string]$Name, [string]$Before, [string]$After, [bool]$Admitted, [string]$Refusal = '') {
         $box = New-Sandbox ('umm-' + $Name) $Before
         [IO.File]::WriteAllText($box.params, $After)
         $originalBytes = [IO.File]::ReadAllBytes((Join-Path $box.backup 'profile-cavalier-profile/Params.xml'))
@@ -161,15 +161,15 @@ try {
         $message = ''; try { Invoke-Restore $box } catch { $message = $_.Exception.Message }
         $now = [IO.File]::ReadAllBytes($box.params)
         if ($Admitted) { return ($message -ceq '' -and [Convert]::ToBase64String($now) -ceq [Convert]::ToBase64String($originalBytes)) }
-        return ($message -ne '' -and [Convert]::ToBase64String($now) -ceq [Convert]::ToBase64String($currentBytes))
+        return ($message -ceq $Refusal -and [Convert]::ToBase64String($now) -ceq [Convert]::ToBase64String($currentBytes))
     }
     Check (Test-UmmDelta 'observed' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro) $true) 'the observed forward LastUpdateCheck with SkipIntro already installed is admitted and the original bytes are restored'
     Check (Test-UmmDelta 'append' (New-UmmParams $observedBefore) (New-UmmParams $observedAfter -SkipIntro) $true) 'a forward LastUpdateCheck plus the legitimate SkipIntro append is admitted and the original bytes are restored'
     Check (Test-UmmDelta 'unchanged' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedBefore -SkipIntro) $true) 'unchanged parameters pass and stay byte-identical'
-    Check (Test-UmmDelta 'backwards' (New-UmmParams $observedAfter -SkipIntro) (New-UmmParams $observedBefore -SkipIntro) $false) 'a LastUpdateCheck moved backwards is refused and the current bytes are left alone'
-    Check (Test-UmmDelta 'malformed' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams 'not-a-time' -SkipIntro) $false) 'a malformed changed LastUpdateCheck is refused and the current bytes are left alone'
-    Check (Test-UmmDelta 'duplicate' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro -DuplicateStamp) $false) 'a duplicated changed LastUpdateCheck is refused and the current bytes are left alone'
-    Check (Test-UmmDelta 'unrelated' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro -CheckUpdates '0') $false) 'an unrelated edit alongside a forward LastUpdateCheck is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'backwards' (New-UmmParams $observedAfter -SkipIntro) (New-UmmParams $observedBefore -SkipIntro) $false 'UMM LastUpdateCheck moved backwards.') 'a LastUpdateCheck moved backwards is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'malformed' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams 'not-a-time' -SkipIntro) $false 'UMM LastUpdateCheck is not a valid xs:dateTime.') 'a malformed changed LastUpdateCheck is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'duplicate' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro -DuplicateStamp) $false 'UMM parameter delta is outside the observed native startup append.') 'a duplicated changed LastUpdateCheck is not stepped (the forward rule needs exactly one stamp on each side) and is refused and the current bytes are left alone'
+    Check (Test-UmmDelta 'unrelated' (New-UmmParams $observedBefore -SkipIntro) (New-UmmParams $observedAfter -SkipIntro -CheckUpdates '0') $false 'UMM parameter delta is outside the observed native startup append.') 'an unrelated edit alongside a forward LastUpdateCheck is refused and the current bytes are left alone'
 
     # A late exit defers profile restoration to Recover-KmcPersistenceProfile -AfterTransactionRecovery, which needs
     # Assert-KmcCompletedTransactionRecovery to admit the completed transaction. The no-save Cavalier run has no save receipt.

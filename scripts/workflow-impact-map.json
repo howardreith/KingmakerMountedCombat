@@ -110,7 +110,12 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublication.cs",
         "scripts/Test-CavalierPublicationScenario.ps1",
         "scripts/Test-CavalierPublicationProfileProtection.ps1",
-        "scripts/Test-CavalierProfileRecoveryEntry.ps1"
+        "scripts/Test-CavalierProfileRecoveryEntry.ps1",
+        "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
+        "scripts/runtime/PersistenceProfileProtection.ps1",
+        "scripts/runtime/BaseGameIsolation.ps1",
+        "scripts/cavalier/CavalierProbe.cs",
+        "scripts/Validate-Source.ps1"
       ],
       "focusedTests": [
         "Test-CavalierChassis.ps1",
