@@ -60,10 +60,15 @@ $settlement = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.La
 $settlementText = if ($settlement.Count -eq 1) { $settlement[0].Extent.Text } else { '' }
 Check ($settlement.Count -eq 1 -and $settlementText.Contains('Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot') -and $settlementText.Contains('Wait-KmcPersistenceProfileUnchanged $profileSnapshot')) 'settlement restores and verifies UMM parameters, PlayerPrefs and the profile whenever a snapshot exists and the game has exited'
 Check ($settlement.Count -eq 1 -and (Get-ConditionalAncestors $settlement[0]).Count -eq 0) 'the settlement block itself sits under no other condition, loop, function or script block (no save-backed-only settlement)'
-$settleTry = if ($settlement.Count -eq 1) { $settlement[0].Clauses[0].Item2.Find({ param($n) $n -is [System.Management.Automation.Language.TryStatementAst] }, $false) } else { $null }
+$settleStatements = @(if ($settlement.Count -eq 1) { $settlement[0].Clauses[0].Item2.Statements })
+Check ($settleStatements.Count -eq 2 -and $settleStatements[0] -is [System.Management.Automation.Language.TryStatementAst] -and $settleStatements[1] -is [System.Management.Automation.Language.TryStatementAst] -and
+    $settleStatements[0].Body.Extent.Text.Contains('Restore-KmcPersistenceStartupSettings') -and $settleStatements[1].Body.Extent.Text.Contains('profile-cache-changes.json')) 'restoration and the receipt are the settlement block''s own two statements, nested in nothing else'
+$settleTry = if ($settleStatements.Count -ge 1) { $settleStatements[0] } else { $null }
 $verifiedSet = @(if ($null -ne $settleTry) { $settleTry.Body.Statements | Where-Object { $_.Extent.Text -ceq '$profileVerified=$true' } })
 $waitAt = if ($null -ne $settleTry) { @($settleTry.Body.Statements | ForEach-Object { $_.Extent.Text }).IndexOf('$profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)') } else { -1 }
-Check ($verifiedSet.Count -eq 1 -and $waitAt -ge 0 -and @($settleTry.Body.Statements)[$waitAt + 1].Extent.Text -ceq '$profileVerified=$true' -and
+$markerStatement = if ($waitAt -ge 0 -and @($settleTry.Body.Statements).Count -gt $waitAt + 1) { @($settleTry.Body.Statements)[$waitAt + 1].Extent.Text } else { '' }
+Check ($markerStatement -ceq "if(`$Scenario-ceq'cavalier-private-publication'){Write-KmcJsonAtomic (Join-Path `$evidenceRoot 'cavalier-profile-settled.json') ([ordered]@{schemaVersion=1;runId=`$actualRunId;profileRestoredAndVerified=`$true})}") 'the Cavalier settled marker is written right after the profile verification succeeds and before the flag (so any earlier failure leaves no marker)'
+Check ($verifiedSet.Count -eq 1 -and $waitAt -ge 0 -and @($settleTry.Body.Statements).Count -gt $waitAt + 2 -and @($settleTry.Body.Statements)[$waitAt + 2].Extent.Text -ceq '$profileVerified=$true' -and
     $settleTry.CatchClauses.Count -eq 1 -and $settleTry.CatchClauses[0].Body.Extent.Text.Contains('$saveProtection=$false')) 'verification is marked complete only after the profile check succeeds, and a failure clears saveProtectionPassed'
 $flagAssignments = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$profileVerified' }, $true))
 $flagInit = @($flagAssignments | Where-Object { $_.Extent.Text -ceq '$profileVerified=$false' -and $_.Parent -is [System.Management.Automation.Language.NamedBlockAst] -and $_.Parent.Parent -eq $ast })
@@ -161,10 +166,14 @@ try {
     Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' $saveDigest -WithSaveReceipt
     Check ((Test-Recovery) -like '*found a save transaction*') 'a save receipt for the no-save Cavalier run is ambiguous and refused'
     Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' $saveDigest
-    Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile/profile-cache-changes.json') ([ordered]@{ schemaVersion = 1; runId = 'cavalier-profile' })
+    Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile/cavalier-profile-settled.json') ([ordered]@{ schemaVersion = 1; runId = 'cavalier-profile'; profileRestoredAndVerified = $true })
     $replay = Test-Recovery
+    Remove-Item -LiteralPath (Join-Path $evidence 'cavalier-profile/cavalier-profile-settled.json') -Force
+    Check ($replay -like '*already settled its profile*') 'a Cavalier run whose launcher settled and verified its profile (settled marker) is never replayed by post-transaction recovery'
+    Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile/profile-cache-changes.json') ([ordered]@{ schemaVersion = 1; runId = 'cavalier-profile' })
+    $refusedSettlement = Test-Recovery
     Remove-Item -LiteralPath (Join-Path $evidence 'cavalier-profile/profile-cache-changes.json') -Force
-    Check ($replay -like '*already settled its profile*') 'a Cavalier run that already settled its profile (its launcher receipt exists) is never replayed by post-transaction recovery'
+    Check ($refusedSettlement -ceq '') 'a Cavalier run whose settlement was refused (receipt written, no settled marker) is still admitted for recovery'
     Set-RecoveryState 'no-save-v1' 'mod-load-smoke' $saveDigest
     Check ((Test-Recovery) -ceq 'Post-transaction profile recovery has no save transaction receipt.') 'every other run still needs its save receipt (the mod-load smoke shape is not admitted)'
     Set-RecoveryState 'save-backed-v2' '' $saveDigest -WithSaveReceipt

@@ -447,9 +447,9 @@ function Assert-KmcCompletedTransactionRecovery {
             [string]$combined.restoredSaveInventoryDigest-cne[string]$combined.saveInventoryDigestBefore){
             throw 'Post-transaction profile recovery has no exact save inventory proof for the no-save Cavalier publication run.'
         }
-        # Only the deferred late-exit case: the launcher settles the profile itself whenever the game exited in time, and then
-        # writes its profile receipt. A run with that receipt was already settled and is never replayed here.
-        $settledReceipt=Join-Path ([IO.Path]::GetFullPath($EvidenceRoot)) ($RunId+'/profile-cache-changes.json')
+        # Never a replay: the launcher writes this marker only after its own restoration and verification succeeded. An unmarked
+        # run is a late exit or a refused settlement (for example a dialog at exit), which this recovery exists to finish.
+        $settledReceipt=Join-Path ([IO.Path]::GetFullPath($EvidenceRoot)) ($RunId+'/cavalier-profile-settled.json')
         if(Test-Path -LiteralPath $settledReceipt){throw 'The no-save Cavalier publication run already settled its profile; post-transaction recovery is refused.'}
         $parts=@(,$parts[0])
     }

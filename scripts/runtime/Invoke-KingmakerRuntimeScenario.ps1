@@ -1742,6 +1742,9 @@ finally{
             # change, not restored bytes, so it is recorded rather than implied
             # away by a bare "profile unchanged" result.
             $profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)
+            # The Cavalier run's settled marker exists only after restoration and verification succeeded: post-transaction
+            # recovery refuses a marked run (no replay) and admits an unmarked one (a late exit or a refused settlement).
+            if($Scenario-ceq'cavalier-private-publication'){Write-KmcJsonAtomic (Join-Path $evidenceRoot 'cavalier-profile-settled.json') ([ordered]@{schemaVersion=1;runId=$actualRunId;profileRestoredAndVerified=$true})}
             $profileVerified=$true
         }
         catch{$errors.Add($_.Exception.Message);$saveProtection=$false}
