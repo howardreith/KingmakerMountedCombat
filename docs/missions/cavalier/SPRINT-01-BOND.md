@@ -503,3 +503,22 @@ path before the write predicate and the impact map entry.
   `package-d945c5af.log`, `whatif-d945c5af.log` in the lab folder. No live run.
 - Gate on `3a5d4a97`: `TIER FAST PASS=12 FAIL=0` (2.52 min; bond 112/0, chassis 120/0, publication scenario 29/0, components
   1640/0). Ledger: 42.2 of 90 min.
+
+- **Codex round 18** on `1caee21f` (16.2 min): CHANGES REQUIRED, 2 blocking, 5 should-fix, 1 note. Corrections in `cb32b0a9`:
+  - B1: the live-transaction check binds the exclusively held lock to this run's own transaction state
+    (`runtime-state/run-transactions/<runId>.json`: this run id, this request's token, no-save mode, not restored) and treats
+    a lock that vanishes during the check as not live; it is now tested on real files in a temporary lab (held lock, unheld
+    lock, no lock, another run, another token, restored, save-backed).
+  - B2: the finisher marks itself finished only once withdrawal is settled, and from there always commits a result: a fault
+    in the restoration check or the smoke observation is recorded as a failure, never left to stop the completion.
+  - S3: an abort makes one withdrawal attempt and leaves the rest to later updates (the host keeps updating until a result is
+    committed); the attempt count is the real one. The deadline failure is recorded once.
+  - S4: a fact the pet holds (a selected feat, a level feature) whose `AddFacts` adds the benefit counts as earning it.
+  - S5: a claim released after a write that threw before adding is cleared, not restored (a claim only ever names a fact the
+    bond added).
+  - S6, S7: the reader refuses null lists and non-id elements, and accepts a bootstrap failure (written before the
+    composition root exists) that has no publication observation. Note 8: the already-listed negative keeps the other lists
+    consistent, so only the hidden-before check refuses it.
+  - Product corrections confirmed by reverting each temporarily (B1, S4, S5).
+- Gate on `cb32b0a9`: `TIER FAST PASS=12 FAIL=0` (2.32 min; bond 115/0, chassis 120/0, publication scenario 31/0, components
+  1640/0). Ledger: 44.5 of 90 min.
