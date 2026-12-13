@@ -1650,7 +1650,7 @@ public static class CavalierChassisProbe
             string lockPath = System.IO.Path.Combine(state, "active-transaction.lock");
             System.IO.File.WriteAllText(lockPath, "{}");
             bool unheld = !check("run-a", token);
-            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain, noAuthorization, otherAuthorization, deadLauncher, otherStart, deleteRefused, heldOpen, deletedAfter;
+            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain, noAuthorization, otherAuthorization, deadLauncher, otherStart, deleteRefused, heldOpen, deletedAfter, phaseAbsent, phaseHeld, phaseReleased;
             using (new System.IO.FileStream(lockPath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
             {
                 held = check("run-a", token);
@@ -1680,9 +1680,16 @@ public static class CavalierChassisProbe
                     heldOpen = heldAuthorization != null;
                 }
                 System.IO.File.Delete(authPath); deletedAfter = !System.IO.File.Exists(authPath);
+                // The launch phase: held by the launcher with write access (detected), released (not held), absent (not held).
+                MethodInfo phase = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("LaunchPhaseHeld", F);
+                string livePath = System.IO.Path.Combine(state, "cavalier-publication-live.lock");
+                phaseAbsent = !(bool)phase.Invoke(null, new object[] { evidence });
+                using (System.IO.FileStream launchPhase = new System.IO.FileStream(livePath, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
+                    phaseHeld = (bool)phase.Invoke(null, new object[] { evidence });
+                phaseReleased = !(bool)phase.Invoke(null, new object[] { evidence });
             }
-            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain && noAuthorization && otherAuthorization && deadLauncher && otherStart && heldOpen && deleteRefused && deletedAfter,
-                "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it; while held open the authorization cannot be deleted (no revocation mid-window)");
+            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain && noAuthorization && otherAuthorization && deadLauncher && otherStart && heldOpen && deleteRefused && deletedAfter && phaseAbsent && phaseHeld && phaseReleased,
+                "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it; while held open the authorization cannot be deleted (no revocation mid-window); the launch phase counts only while the launcher holds its live file");
         }
         finally { try { System.IO.Directory.Delete(lab, true); } catch { } }
     }

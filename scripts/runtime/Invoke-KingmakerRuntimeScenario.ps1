@@ -421,6 +421,8 @@ $runtimeBackups=Join-Path $labRoot 'runtime-backups'
 $runtimeStaging=Join-Path $labRoot 'runtime-staging'
 $runtimeEvidence=Join-Path $labRoot 'runtime-evidence'
 $cavalierAuthorizationPath=Join-Path (Join-Path $labRoot 'runtime-state') 'cavalier-publication-authorization.json'
+$cavalierLivePath=Join-Path (Join-Path $labRoot 'runtime-state') 'cavalier-publication-live.lock'
+$cavalierLiveStream=$null
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
 # asked, so a refused shape is never recorded as a native attempt of the sprint batch.
 # The no-save schema-v1 scenarios: the mod-load smoke and the Cavalier's lab-only private publication (main menu only).
@@ -1253,6 +1255,8 @@ try{
     if([string]$Scenario -ceq 'cavalier-private-publication'){
         if(Test-Path -LiteralPath $cavalierAuthorizationPath){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
         Write-KmcJsonAtomic $cavalierAuthorizationPath ([ordered]@{schemaVersion=1;runId=$actualRunId;token=[string]$lock.Token;launcherProcessId=$PID;launcherStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')})
+        # The launch phase itself: held open with write access until settlement begins (closing a handle cannot fail).
+        $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
     }
     Invoke-KmcFinalizeF1GameStart -RepoRoot $repoRoot -Admission $workflowAdmission -StartGame {
         [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru)
@@ -1633,7 +1637,10 @@ finally{
             if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
         }
     }
-    try{& $removeOwnCavalierAuthorization}catch{$errors.Add('Cavalier publication authorization removal failed (retried after the game exits): '+$_.Exception.Message)}
+    # The launch phase ends first: closing the held live file is the revocation the game's write guard reads.
+    if($null-ne$cavalierLiveStream){try{$cavalierLiveStream.Dispose()}catch{};$cavalierLiveStream=$null;try{Remove-Item -LiteralPath $cavalierLivePath -Force -ErrorAction Stop}catch{}}
+    # The game may still hold the authorization open here (expected): retried after the game exits, an error only then.
+    try{& $removeOwnCavalierAuthorization}catch{Write-Warning ('Cavalier publication authorization removal deferred until the game exits: '+$_.Exception.Message)}
     # Settlement/restoration: the entry's clock is suspended here, because restoration is never
     # skipped or shortened for a budget and is never charged to one. The entry stays pending:
     # it completes only after the final evidence readers below decide the actual verdict.

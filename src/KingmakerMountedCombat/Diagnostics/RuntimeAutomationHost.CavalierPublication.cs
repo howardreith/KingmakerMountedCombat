@@ -43,6 +43,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool cavalierFinished;
         // The launcher's authorization kept open while a publication could not be withdrawn (released once it is).
         private FileStream cavalierHeldAuthorization;
+        // The authorization held during the publication window (released before the result is committed once nothing is published).
+        private FileStream cavalierAuthorizationInUse;
 
         private void CavalierAssert(bool condition, string text)
         {
@@ -128,7 +130,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (service == null) { cavalierFailures.Add("No Cavalier class service is bound to the runtime host."); FinishCavalierPublication(null); return; }
                 // An unexpected native dialog (loading, registering or not) stops the unattended run at once, before anything is
                 // published (the launcher's window check cannot see an in-game message box, and nobody is there to answer it).
-                if (Game.Instance != null && Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown)
+                if (CavalierDialogShown())
                 {
                     cavalierFailures.Add("An unexpected native dialog is shown; the class is not published.");
                     FinishCavalierPublication(service);
@@ -146,6 +148,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded || Game.Instance?.UI?.MainMenu == null || LoadingScreen.Instance == null ||
                     LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess) return;
                 var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);
+                cavalierAuthorizationInUse = authorization;
                 if (authorization == null)
                 {
                     cavalierFailures.Add("No live guarded runtime transaction holds the lab's transaction lock; the class is not published.");
@@ -157,6 +160,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     // Released only once nothing is published; otherwise kept, so the launcher cannot end the run meanwhile.
                     if (service.PrivatelyPublished) cavalierHeldAuthorization = authorization; else authorization.Dispose();
+                    cavalierAuthorizationInUse = null;
                 }
             }
             catch (Exception exception)
@@ -187,7 +191,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 cavalierStage = 1;
                 // The lock is checked once more at the actual write (after the service's own checks).
-                var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && !LauncherStopped(request.EvidenceRoot));
+                var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot));
                 cavalierEvidence["publishError"] = publishError;
                 var during = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
                 cavalierEvidence["classListPublished"] = new JArray(ClassIds(during));
@@ -259,6 +263,9 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception) { }
             errors.AddRange(cavalierFailures);
             if (status != "PASS" && errors.Count == 0) errors.Add("The Cavalier publication scenario recorded no passing assertion.");
+            // Nothing published: the authorization is released before the result is committed, so the launcher's settlement can
+            // remove it at once.
+            try { if (cavalierAuthorizationInUse != null && (service == null || !service.PrivatelyPublished)) cavalierAuthorizationInUse.Dispose(); } catch (Exception) { }
             Complete(errors.Count == 0 ? "PASS" : "FAIL", errors);
         }
 
@@ -276,12 +283,31 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception) { }
         }
 
-        // The launcher recorded a terminal failure for this run (it writes launcher-failure.json into the run's evidence root
-        // before settlement): the run is over even while the lock is still held during the exit wait.
-        internal static bool LauncherStopped(string evidenceRoot)
+        // The launcher is still in its launch phase: it holds runtime-state/cavalier-publication-live.lock open with write access
+        // from just before the game starts and closes it the moment it enters settlement (closing cannot fail, unlike an evidence
+        // write). Opening the file without sharing write access therefore fails exactly while the launcher holds it. Read only.
+        internal static bool LaunchPhaseHeld(string evidenceRoot)
         {
-            try { return File.Exists(Path.Combine(Path.GetFullPath(evidenceRoot ?? ""), "launcher-failure.json")); }
-            catch (Exception) { return true; }
+            try
+            {
+                var evidenceParent = Path.GetDirectoryName(Path.GetFullPath(evidenceRoot ?? "").TrimEnd(Path.DirectorySeparatorChar));
+                var lab = evidenceParent == null ? null : Path.GetDirectoryName(evidenceParent);
+                if (lab == null) return false;
+                var livePath = Path.Combine(Path.Combine(lab, "runtime-state"), "cavalier-publication-live.lock");
+                if (!File.Exists(livePath)) return false;
+                try { using (new FileStream(livePath, FileMode.Open, FileAccess.Read, FileShare.Read)) { } return false; }
+                catch (FileNotFoundException) { return false; }
+                catch (DirectoryNotFoundException) { return false; }
+                catch (IOException) { return true; }
+            }
+            catch (Exception) { return false; }
+        }
+
+        // An unexpected native dialog (the dialog mode or a message box).
+        internal static bool CavalierDialogShown()
+        {
+            try { return Game.Instance != null && Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown; }
+            catch (Exception) { return false; }
         }
 
         // The launcher's transaction lock still exists and is still held exclusively (read only).

@@ -667,6 +667,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
+                    // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
+                    // there to answer it), withdrawing and verifying first.
+                    if (IsCavalierPublicationScenario(request.Scenario) && CavalierDialogShown())
+                    {
+                        var dialogText = "Runtime automation exceeded its deadline with an unexpected native dialog shown.";
+                        if (!cavalierFailures.Contains(dialogText)) cavalierFailures.Add(dialogText);
+                        FinishCavalierPublication(CavalierClass);
+                        return;
+                    }
                     if (IsLoadingProcessActive())
                     {
                         return;
