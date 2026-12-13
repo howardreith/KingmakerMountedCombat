@@ -521,6 +521,33 @@ namespace KingmakerMountedCombat.Integration
             return rest.Length == 0 ? null : string.Join("|", rest);
         }
 
+        // The live unit with this unique id (the game's own unit pool); replaceable only for detached tests.
+        internal static Func<string, UnitDescriptor> PetById = NativePetById;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static UnitDescriptor NativePetById(string id)
+        {
+            try { return Kingmaker.Game.Instance?.State?.Units?[id]?.Descriptor; } catch (Exception) { return null; }
+        }
+
+        // At withdrawal, a bond's claims on pets other than the current one (an original pet replaced by a temporary one, then
+        // recovered): each such pet that is loaded and still names this owner as its master loses the bond's copy, under the same
+        // rules (another bond that grants it takes the claim; a native grant or the pet's own earning keeps it).
+        internal static void WithdrawFromOtherPets(UnitDescriptor owner, Fact self, BlueprintFeature feature, string claims, string currentPetId)
+        {
+            if (string.IsNullOrEmpty(claims) || ReferenceEquals(feature, null)) return;
+            foreach (var id in claims.Split('|'))
+            {
+                if (string.IsNullOrEmpty(id) || string.Equals(id, currentPetId, StringComparison.Ordinal)) continue;
+                UnitDescriptor pet;
+                try { pet = PetById?.Invoke(id); } catch (Exception) { continue; }
+                var features = pet?.Progression?.Features;
+                if (features == null || !string.Equals(pet.Master.UniqueId, owner?.Unit?.UniqueId, StringComparison.Ordinal) || !features.HasFact(feature)) continue;
+                if (HandOver(owner, self, feature, id) || NativeGrants(owner, self, feature) || PetEarns(pet, feature)) continue;
+                RemoveFromPet(features, feature);
+            }
+        }
+
         // Whether a native AddFeatureToCompanion on another fact of the owner grants this feature.
         internal static bool NativeGrants(UnitDescriptor owner, Fact self, BlueprintFeature feature) =>
             owner?.Progression?.Features != null && owner.Progression.Features.RawFacts.Any(fact => !ReferenceEquals(fact, self) && !ReferenceEquals(fact.Blueprint, null) &&
@@ -590,8 +617,9 @@ namespace KingmakerMountedCombat.Integration
         // save worker is an observation still to verify in the game.
         public override void OnFactDeactivate()
         {
-            var features = PetFeatures();
             var petId = Owner.Pet?.UniqueId;
+            BondPetBenefits.WithdrawFromOtherPets(Owner, Fact, Feature, addedTo, petId);
+            var features = PetFeatures();
             if (features == null || ReferenceEquals(Feature, null) || !Claims(petId)) return;
             var has = features.HasFact(Feature);
             // Another bond that grants it now holds it; a native grantor keeps it; a benefit the pet earns on its own stays;

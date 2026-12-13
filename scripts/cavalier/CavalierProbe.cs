@@ -1450,6 +1450,18 @@ public static class CavalierChassisProbe
             Withdraw(l.Owner, factDt);
             Check(bothGranted && Holds(l, ft) == 0 && seam.Removes == 1, "C01B-3 ownership: a grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal removes once it is the pet again");
 
+            // 25. Round 21: a benefit granted to the original pet and then to a temporary replacement; the last bond is withdrawn while
+            // the temporary pet is current; the original pet (loaded, its master still the owner) loses the bond's copy too.
+            l = NewLife(a.Human); BlueprintFeature fq = New<BlueprintFeature>("OriginalAfterTemporary"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cq = Benefit(cav, fq); Feature factCq = Grant(l.Owner, bond, cq); Call(cq, "OnFactActivate");
+            UnitDescriptor originalQ = l.PetD; string originalQId = l.Pet.UniqueId;
+            Replace(l, "temporary3"); Call(cq, "OnTurnOn"); bool bothQ = seam.Adds == 2;
+            FieldInfo petById = K("KingmakerMountedCombat.Integration.BondPetBenefits").GetField("PetById", F); object savedLookup = petById.GetValue(null);
+            petById.SetValue(null, (Func<string, UnitDescriptor>)(id => id == originalQId ? originalQ : null));
+            try { Withdraw(l.Owner, factCq); } finally { petById.SetValue(null, savedLookup); }
+            Check(bothQ && Holds(l, fq) == 0 && originalQ.Progression.Features.RawFacts.Count(x => ReferenceEquals(x.Blueprint, fq)) == 0 && seam.Removes == 2,
+                "C01B-3 ownership: withdrawn while a temporary replacement is the pet, the bond also removes its copy from the original pet (loaded, its master still the owner)");
+
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
             l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;

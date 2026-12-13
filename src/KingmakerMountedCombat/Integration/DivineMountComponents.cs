@@ -89,9 +89,10 @@ namespace KingmakerMountedCombat.Integration
 
         public override void OnFactDeactivate()
         {
+            var petId = Owner.Pet?.UniqueId;
+            if (Untiered) BondPetBenefits.WithdrawFromOtherPets(Owner, Fact, Feature, addedTo, petId);
             var features = RealPetFeatures();
             if (features == null) return;
-            var petId = Owner.Pet?.UniqueId;
             if (Untiered)
             {
                 var claimed = Legacy || Claims(petId);

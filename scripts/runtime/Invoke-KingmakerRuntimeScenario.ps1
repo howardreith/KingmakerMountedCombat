@@ -1624,8 +1624,15 @@ catch{
     }
 }
 finally{
-    # The Cavalier publication authorization ends with the launch phase (a late game publication is then refused).
-    try{if(Test-Path -LiteralPath $cavalierAuthorizationPath){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}}catch{$errors.Add('Cavalier publication authorization removal failed: '+$_.Exception.Message)}
+    # The Cavalier publication authorization ends with the launch phase (a late game publication is then refused). Only this
+    # launcher's own authorization (its run, token and process) is removed: a launcher that lost the lock never touches another's.
+    try{
+        if(Test-Path -LiteralPath $cavalierAuthorizationPath){
+            $ownCavalierAuthorization=$false
+            try{$existingAuthorization=Get-Content -Raw -LiteralPath $cavalierAuthorizationPath|ConvertFrom-Json;$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)}catch{}
+            if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
+        }
+    }catch{$errors.Add('Cavalier publication authorization removal failed: '+$_.Exception.Message)}
     # Settlement/restoration: the entry's clock is suspended here, because restoration is never
     # skipped or shortened for a budget and is never charged to one. The entry stays pending:
     # it completes only after the final evidence readers below decide the actual verdict.

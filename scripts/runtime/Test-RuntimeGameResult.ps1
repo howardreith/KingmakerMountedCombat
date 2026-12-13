@@ -218,7 +218,9 @@ if ($schemaVersion -eq 1) {
         $cp = if ($null -ne $game.PSObject.Properties['cavalierPublication']) { $game.cavalierPublication } else { $null }
         # Only a bootstrap failure (written before the composition root exists: its service observations are null, not observed)
         # may lack the publication observation.
-        if ($null -eq $cp -and ([string]$game.status -ceq 'PASS' -or $null -ne $game.shippedMovementExperimentEnabled -or [long]$game.frameCount -ne 0 -or [double]$game.elapsedSeconds -ne 0.0)) { throw 'Cavalier publication evidence is missing.' }
+        $bootstrapShape = $null -eq $game.shippedMovementExperimentEnabled -and (Test-KmcManifestJsonInteger $game.frameCount) -and [long]$game.frameCount -eq 0 -and
+            $null -ne $game.elapsedSeconds -and ($game.elapsedSeconds -is [double] -or $game.elapsedSeconds -is [long] -or $game.elapsedSeconds -is [int]) -and [double]$game.elapsedSeconds -eq 0.0
+        if ($null -eq $cp -and ([string]$game.status -ceq 'PASS' -or -not $bootstrapShape)) { throw 'Cavalier publication evidence is missing.' }
         if ($null -eq $cp) { $cp = [pscustomobject]@{ status = 'FAIL'; errors = @($game.errors) } }
         # Every list element is a lowercase 32-digit class id (a null list or element is not an observation).
         function Get-CavalierList($Name) {
@@ -236,7 +238,8 @@ if ($schemaVersion -eq 1) {
         $cpErrors = if ($null -ne $cp.PSObject.Properties['errors']) { @($cp.errors) } else { @() }
         if ($cpStatus -ceq 'PASS') {
             $before = Get-CavalierList 'classListBefore'; $published = Get-CavalierList 'classListPublished'; $after = Get-CavalierList 'classListAfter'
-            if ([int]$cp.assertionFailCount -ne 0 -or [int]$cp.assertionPassCount -ne 5 -or @($cpErrors).Count -ne 0) { throw 'Cavalier publication PASS does not carry five passing assertions and no error.' }
+            if ($null -eq $cp.PSObject.Properties['errors'] -or $cp.errors -isnot [System.Array] -or -not (Test-KmcManifestJsonInteger $cp.assertionFailCount) -or -not (Test-KmcManifestJsonInteger $cp.assertionPassCount) -or
+                [long]$cp.assertionFailCount -ne 0 -or [long]$cp.assertionPassCount -ne 5 -or @($cpErrors).Count -ne 0) { throw 'Cavalier publication PASS does not carry five passing assertions and an empty error list.' }
             if ($null -eq $cp.PSObject.Properties['withdrawAttempts'] -or -not (Test-KmcManifestJsonInteger $cp.withdrawAttempts) -or [long]$cp.withdrawAttempts -lt 1) { throw 'Cavalier publication PASS does not record its withdrawal calls.' }
             if ([string]$cp.classGuid -cne 'a6e90935699aeabbd4a3f3b15fe9f5f0') { throw 'Cavalier publication PASS published another class than the Cavalier.' }
             if ($null -eq $before -or @($before).Count -eq 0 -or @($before) -ccontains [string]$cp.classGuid) { throw 'Cavalier publication PASS does not show the class hidden before publication.' }

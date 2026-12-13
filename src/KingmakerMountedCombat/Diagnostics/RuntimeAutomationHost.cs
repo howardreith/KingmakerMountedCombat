@@ -1645,8 +1645,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 OverlayObjectPresent = smoke.OverlayObjectPresent,
                 ControlServiceSerializationSuspended = smoke.ControlServiceSerializationSuspended,
                 ProcessId = Process.GetCurrentProcess().Id,
-                CurrentGameMode = SafeCurrentGameMode(),
-                LoadedAreaPresent = SafeLoadedAreaPresent(),
+                // The observation the verdict was made from (read again, defensively, only when it holds no mode).
+                CurrentGameMode = smoke.CurrentGameMode ?? SafeCurrentGameMode(),
+                LoadedAreaPresent = smoke.CurrentGameMode != null ? smoke.LoadedAreaPresent : SafeLoadedAreaPresent(),
                 SaveRequestCount = saveRequestCount,
                 LoadRequestCount = loadRequestCount,
                 FrameCount = frameCount,
@@ -2375,8 +2376,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (IsCavalierPublicationScenario(request.Scenario))
             {
                 WithdrawCavalierPublicationOnAbort(exception);
-                // A withdrawal retry pending on later updates: nothing is committed yet.
-                if (completed || !cavalierFinished) return;
+                if (completed) return;
             }
             try
             {

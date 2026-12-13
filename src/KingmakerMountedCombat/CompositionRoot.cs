@@ -296,6 +296,13 @@ namespace KingmakerMountedCombat
             {
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
+                // A lab-only publication that could not be withdrawn refuses the disable (the services stay as they were and the
+                // runtime host keeps retrying); ordinary play never holds one.
+                if (root.cavalierClass.PrivatelyPublished)
+                {
+                    try { root.logger.Error("Mounted combat services stay enabled: the Cavalier test publication could not be withdrawn."); } catch { }
+                    return false;
+                }
                 return root.horseCompanion.SetSelectionEnabled(false);
             }
             // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.

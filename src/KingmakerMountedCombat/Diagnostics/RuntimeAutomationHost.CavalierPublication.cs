@@ -13,10 +13,11 @@ namespace KingmakerMountedCombat.Diagnostics
     // Cavalier Sprint 01 (bond follow-up): the guarded lab-only invocation of the Cavalier's private test publication
     // (charter safety rule 4), as one schema-v1 no-save scenario, cavalier-private-publication, reachable only through a
     // guarded runtime request while the launcher's transaction lock is live. Ordinary play never publishes the class. The run
-    // is automatic and stays at the main menu (no area, no save, no load, no person at the controls): it publishes, verifies
-    // the native class list holds exactly the original classes followed by the Cavalier, withdraws, and verifies the list is
-    // restored exactly. Every path (success, refusal, fault, deadline, abort) withdraws before the result is committed; a
-    // withdrawal that fails is retried on later updates, within a bound.
+    // is automatic and stays at the main menu (no area, no save, no load, no person at the controls). Publication, the check of
+    // the native class list (exactly the original classes followed by the Cavalier), the withdrawal (retried within the same
+    // call if it fails) and the check of the exact restoration all happen synchronously in one update call on the main thread,
+    // right after the launcher's authorization is checked: no UMM toggle, unload or other update interleaves. Only a withdrawal
+    // that kept failing outlives the call: the result is then a failure and the host keeps withdrawing on every update.
     internal sealed partial class RuntimeAutomationHost
     {
         internal const string CavalierPublicationScenario = RuntimeRequest.CavalierPublicationScenario;
@@ -141,21 +142,16 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // Withdraws a held publication (retried on later updates if it fails, within a bound), verifies the exact restoration,
-        // and completes. Called again by later updates, the deadline and an abort until it has completed.
+        // Withdraws a held publication (retried within this same call if it fails, within a bound), verifies the exact
+        // restoration, and completes.
         private void FinishCavalierPublication(CavalierClassService service)
         {
             if (cavalierFinished) return;
-            if (service != null && service.PrivatelyPublished)
+            while (service != null && service.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts)
             {
                 cavalierWithdrawTries++;
                 try { if (!service.WithdrawPrivatePublication(out var error)) cavalierWithdrawError = error; }
                 catch (Exception exception) { cavalierWithdrawError = exception.GetType().Name + ": " + exception.Message; }
-                if (service.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts)
-                {
-                    logger.Warning("Cavalier publication withdrawal failed (attempt " + cavalierWithdrawTries + "); retried on the next update: " + cavalierWithdrawError);
-                    return;
-                }
             }
             cavalierFinished = true;
             // From here a result is always committed (a reporting fault is recorded, never left to stop the completion).
@@ -216,8 +212,7 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception) { }
         }
 
-        // An abort (a fault outside the scenario) goes through the same finisher: one withdrawal attempt now, the rest on later
-        // updates (the host keeps updating until a result is committed), so a fault that clears on the next frame is retried.
+        // An abort (a fault outside the scenario) goes through the same finisher (withdrawal, the restoration check, a result).
         private void WithdrawCavalierPublicationOnAbort(Exception exception)
         {
             if (!IsCavalierPublicationScenario(request.Scenario) || cavalierFinished) return;
