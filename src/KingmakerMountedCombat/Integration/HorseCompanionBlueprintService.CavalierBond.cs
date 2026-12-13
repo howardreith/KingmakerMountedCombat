@@ -38,6 +38,14 @@ namespace KingmakerMountedCombat.Integration
             logger.Error(CavalierBondFailure);
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static PrerequisiteFeaturesFromList LiveEmptyCompanionList()
+        {
+            var byId = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
+            if (byId == null || !byId.TryGetValue(EmptyCompanionGuid, out var empty) || !(empty is BlueprintFeature feature)) return null;
+            return feature.GetComponent<PrerequisiteFeaturesFromList>();
+        }
+
         // Allocation-free: runs every update for every party member.
         private bool HasAnyCavalierBond(Kingmaker.UnitLogic.FeatureCollection features)
         {
@@ -60,9 +68,13 @@ namespace KingmakerMountedCombat.Integration
         internal void ReleaseCavalierEmptyLease()
         {
             if (!cavalierOwnsEmptyLease || emptyCompanionList == null || emptyCompanionLease == null) return;
-            if (emptyCompanionLease.TryRestore(emptyCompanionList.Features, out var restored, out var error)) emptyCompanionList.Features = restored;
+            if (emptyCompanionLease.TryRestore(emptyCompanionList.Features, out var restored, out var error))
+            {
+                emptyCompanionList.Features = restored;
+                cavalierOwnsEmptyLease = false;
+            }
+            // Refused: the lease stays owned (a later teardown or disable retries) and the drift is reported.
             else logger.Error("Call of the Wild's mixed-class companion list changed after the Cavalier lease; it was left as found: " + error);
-            cavalierOwnsEmptyLease = false;
         }
 
         internal BlueprintFeatureSelection CompanionSelection => rangerSelection;
@@ -143,6 +155,9 @@ namespace KingmakerMountedCombat.Integration
         internal string CavalierListProblem()
         {
             if (!selectionDesired || ReferenceEquals(emptyCompanionList, null) || cavalierCompanionFeatures.Length == 0) return null;
+            // The live filter: the empty companion's current list component (another mod may have replaced the component).
+            var live = LiveEmptyCompanionList();
+            if (live != null && !ReferenceEquals(live, emptyCompanionList)) return "Call of the Wild's mixed-class companion filter was replaced outside KMC and lacks the Cavalier companions";
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];
             return cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0) ? null
                 : "Call of the Wild's mixed-class companion list does not hold the Cavalier companions";

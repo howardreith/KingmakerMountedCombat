@@ -48,11 +48,9 @@ namespace KingmakerMountedCombat.Integration
             if (features == null) return;
             foreach (var feature in new[] { Feature, StandardTier, GreaterTier })
                 // A benefit the owner's Cavalier bond also grants stays on the pet (Cavalier Sprint 01 bond).
-                if (feature != null && features.HasFact(feature) && !CavalierBondGrants(feature)) features.RemoveFact(feature);
+                // A benefit another owner source still grants (the Cavalier bond, a Ranger's or Druid's own selection) stays.
+                if (feature != null && features.HasFact(feature) && !CavalierPetBenefit.OtherSourceGrants(Owner, Fact, feature)) features.RemoveFact(feature);
         }
-
-        private bool CavalierBondGrants(BlueprintFeature feature) =>
-            Owner.Progression.Features.SelectFactComponents<CavalierPetBenefit>().Any(benefit => ReferenceEquals(benefit.Feature, feature));
 
         internal void TryApply()
         {

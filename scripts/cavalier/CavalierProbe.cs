@@ -837,6 +837,21 @@ public static class CavalierChassisProbe
         Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
+        // Round 6 corrections.
+        BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
+        UnitDescriptor relinked = Unit(a.Halfling, false, null, 0, dogSourceA);
+        LinkPet(relinked, a.DogUnit);
+        UnitEntityData dogA = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_Unit", F).SetValue(spawnedRef, dogA);
+        typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(dogSourceA.ComponentsArray.OfType<AddPet>().Single(), spawnedRef);
+        Check(!Admits(paw, relinked) && !Offers(pawBond, keepDog, relinked), "C01B-2 a link to another dog of the same blueprint than the one its source spawned admits neither Paw nor continuing it");
+        PrerequisiteFeaturesFromList driftOnRelease = New<PrerequisiteFeaturesFromList>("$DriftOnRelease"); BlueprintFeature baseEntry = New<BlueprintFeature>("BaseEntry");
+        object releaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        object releaseLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { baseEntry }, new[] { horse } });
+        driftOnRelease.Features = new[] { baseEntry, horse, New<BlueprintFeature>("LateForeignEntry") };
+        SetMember(releaseService, "emptyCompanionList", driftOnRelease); SetMember(releaseService, "emptyCompanionLease", releaseLease); SetMember(releaseService, "cavalierOwnsEmptyLease", true);
+        releaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(releaseService, null);
+        Check((bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.Length == 3, "C01B-3 a release refused by another mod's edit keeps the Cavalier's lease owned (reported, retried), and leaves the list as found");
         // Round 4 corrections.
         Check(horse.ReapplyOnLevelUp && !dog.ReapplyOnLevelUp, "C01B-1 the bond's Horse and Riding Dog each keep their own KMC companion's level-up refresh (ReapplyOnLevelUp, per species)");
         object fallbackService = NewService(false);

@@ -319,6 +319,14 @@ namespace KingmakerMountedCombat.Integration
             // or one that differs from the source, is a companion the bond cannot classify: it admits nothing.
             if (!ambiguous && sources.Length == 0 && (!ReferenceEquals(linked, null) || !string.IsNullOrEmpty(unit.PetUniqueId))) ambiguous = true;
             if (!ambiguous && sources.Length > 0 && !ReferenceEquals(linked, null) && !ReferenceEquals(linked, sources[0].Pet)) ambiguous = true;
+            // The same blueprint is not enough: the linked animal must be the one this source spawned (the deferred updater
+            // advances only that one).
+            if (!ambiguous && sources.Length > 0)
+            {
+                var spawned = sources[0].SpawnedPet;
+                var linkedUnit = unit.Pet;
+                if (!ReferenceEquals(spawned, null) && !ReferenceEquals(linkedUnit, null) && !ReferenceEquals(spawned, linkedUnit)) ambiguous = true;
+            }
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
