@@ -231,6 +231,8 @@ namespace KingmakerMountedCombat.Diagnostics
             createEvidence["builderLevels"] = createBuild.Levels;
             var withdrawn = WithdrawCreatePublication(service);
             RestoreCreateAutoLevel();
+            // Released as soon as nothing is published, as the publication scenario does.
+            if (withdrawn) { createHeldAuthorization?.Dispose(); createHeldAuthorization = null; }
             CreateAssert(withdrawn && BlueprintRoot.Instance.Progression.CharacterClasses.SequenceEqual(createClassesBefore),
                 "the publication is withdrawn after the builder commit and the class list is exactly restored");
             createHired = createBuild.Hired;

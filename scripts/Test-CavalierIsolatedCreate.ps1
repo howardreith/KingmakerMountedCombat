@@ -56,7 +56,7 @@ try {
             world = [ordered]@{ area = $area; gameId = $gameId; frozenGameId = $gameId; autosaveWrites = 1; mainActor = 'main-1'; mainBlueprint = ('ee' * 16) }
             builderLevels = @(); orders = @('Sword'); orderSkill = [ordered]@{ skill = 'SkillLoreReligion'; classSkill = $true }
             owner = [ordered]@{ id = 'hired-1'; characterLevel = 1; rank = 1; ownedPets = 1; classes = @('CavalierClass:1') }
-            pet = [ordered]@{ id = 'pet-1'; blueprint = '9e9e75c484e68734487e609714565202'; master = 'hired-1'; characterLevel = 2 }
+            pet = [ordered]@{ id = 'pet-1'; blueprint = '4016c7db400ab721ff125aef9e65e202'; master = 'hired-1'; characterLevel = 2 }
             control = [ordered]@{ before = $control; after = $control }
             manual = [ordered]@{ fileName = 'Manual_1_KMC_CAV.zks'; gameId = $gameId; gameName = 'Native Hero'; area = $area; sha256 = ('5a' * 32); length = 1000 }
             assertionPassCount = 12; assertionFailCount = 0; errors = @(); stage = 6 }
@@ -104,6 +104,8 @@ try {
         'with a native cast' = { param($g) $g.nativeCastRequestCount = 1 }
         'with two owned pets' = { param($g) $g.cavalierIsolatedCreate.owner.ownedPets = 2 }
         'whose pet is not the KMC Horse' = { param($g) $g.cavalierIsolatedCreate.pet.blueprint = ('ab' * 16) }
+        'whose pet is the stock game horse' = { param($g) $g.cavalierIsolatedCreate.pet.blueprint = '9e9e75c484e68734487e609714565202' }
+        'whose one class is not the Cavalier' = { param($g) $g.cavalierIsolatedCreate.owner.classes = @('FighterClass:1') }
         'with two classes' = { param($g) $g.cavalierIsolatedCreate.owner.classes = @('CavalierClass:1','FighterClass:1') }
         'whose isolation root is another run' = { param($g) $g.cavalierIsolatedCreate.isolation.root = 'C:\elsewhere\Saved Games' }
         'whose runtime authority was not bound' = { param($g) $g.cavalierIsolatedCreate.isolation.runtimeBound = $false }

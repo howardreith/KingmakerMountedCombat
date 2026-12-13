@@ -234,8 +234,8 @@ if ($schemaVersion -eq 1) {
                 throw 'Cavalier isolated-create PASS does not show its own bound isolated root, one first autosave and a loaded world.'
             }
             if ($null -eq $owner -or $null -eq $pet -or [string]$pet.master -cne [string]$owner.id -or [long]$owner.characterLevel -ne 1 -or [long]$owner.rank -ne 1 -or
-                -not (Test-KmcManifestJsonInteger $owner.ownedPets) -or [long]$owner.ownedPets -ne 1 -or [string]$pet.blueprint -cne '9e9e75c484e68734487e609714565202' -or
-                @($owner.classes).Count -ne 1 -or [string]@($owner.classes)[0] -cnotmatch ':1$' -or
+                -not (Test-KmcManifestJsonInteger $owner.ownedPets) -or [long]$owner.ownedPets -ne 1 -or [string]$pet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or
+                @($owner.classes).Count -ne 1 -or [string]@($owner.classes)[0] -cne 'CavalierClass:1' -or
                 [long]$pet.characterLevel -ne 2 -or @($ci.orders).Count -ne 1 -or [string]@($ci.orders)[0] -cne 'Sword' -or $ci.orderSkill.classSkill -ne $true) {
                 throw 'Cavalier isolated-create PASS does not show one Cavalier 1 of the Sword with its skill, rank 1 and one 2 HD Horse whose master it is.'
             }
