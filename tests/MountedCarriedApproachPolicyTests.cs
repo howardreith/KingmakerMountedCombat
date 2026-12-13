@@ -31,6 +31,21 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("carried approach: a mount order native Run installed as the active mover releases exactly once", ActiveReplacementReleasesOnce);
             runner.Run("carried approach: the queued order becomes active at the carrier's eventual cleanup and keeps its path", QueuedSuccessorActivatedByLaterCleanup);
             runner.Run("carried approach: the driver only replaces the native approach while it should approach (offline lifecycle)", LifecycleDrivesOnlyWhileApproaching);
+            runner.Run("carried approach: the rider's own unstarted ordinary skill check is carried under the same settled, foreign, AI, shell and simulation rules", SkillCheckCarriedUnderSameRules);
+        }
+
+        // Mudleaf mission: the new kind enters the unchanged Decide; every existing refusal still applies to it.
+        private static void SkillCheckCarriedUnderSameRules()
+        {
+            var kind = MountedCarriedCommandKind.SkillCheckInteraction;
+            TestRunner.Equal(MountedCarriedApproachDisposition.Carry, Decide(kind: kind), "The rider's own unstarted skill check was not carried.");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, started: true), "An in-range (started) skill check must stay with native: no extra move.");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, finished: true), "A finished skill check must never be carried again (no second roll).");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, mounted: false), "An unmounted control must keep its native approach.");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, rider: false), "Another party member chosen by native selection gets no mount approach.");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, ai: true), "An AI skill check must stay native.");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, simulating: true), "A simulated click must never be carried.");
+            TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, Decide(kind: kind, shell: true), "A relationship shell must stay native.");
         }
 
         private static MountedCarriedApproachDisposition Decide(

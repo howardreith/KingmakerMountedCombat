@@ -18,7 +18,11 @@ namespace KingmakerMountedCombat.Domain
         // F4 (WORLD-03): the rider's ordinary chest or loot-container order (exact native StandardChest or
         // LootComponent through UnitInteractWithObject). Native SelectUnit already chose the rider as the one
         // interactor; without a carrier the order waited forever on the rider's disabled stock agent.
-        ContainerInteraction
+        ContainerInteraction,
+        // Mudleaf mission: the rider's ordinary skill-check order (an exact native InteractionSkillCheck of type Approach
+        // that neither moves the party, opens a dialog nor plays a cutscene; MountedCarriedInteractionClassifier). The
+        // native command keeps its skill, roll, rewards, damage and consumption; only the approach is the mount's.
+        SkillCheckInteraction
     }
 
     // What a native UnitInteractWithObject targets, classified by its exact native interaction component type.
@@ -34,9 +38,152 @@ namespace KingmakerMountedCombat.Domain
         UnitLoot,
         // Doors keep their own Sprint 2 routing (MountedDoorInteractionCommand).
         Door,
-        // Every other map-object kind (devices, buttons, skill checks, derived types) stays native: no blind
+        // Every other map-object kind (devices, buttons, scripted skill checks, derived types) stays native: no blind
         // generalisation to all map objects.
+        Other,
+        // Mudleaf mission: an ordinary skill check (MountedCarriedInteractionClassifier.SkillCheckRefusal is null).
+        SkillCheck
+    }
+
+    // What the native interaction component of a UnitInteractWithObject is, by its exact runtime type (derived chest,
+    // loot and skill-check types are Other; the trap and door rules keep their existing "is" tests).
+    public enum MountedInteractionComponentKind
+    {
+        None,
+        DisableTrap,
+        Door,
+        ExactChest,
+        ExactLoot,
+        ExactSkillCheck,
         Other
+    }
+
+    // The observed facts of one rider command the live classifier reads from the engine. Kept free of engine types so
+    // the classification itself runs offline from facts read out of the installed scene data.
+    public struct MountedCarriedInteractionFacts
+    {
+        // The command's exact runtime type is native UnitLootUnit (the corpse click).
+        public bool ExactUnitLootUnit;
+        public bool HasTargetUnit;
+        // The command's exact runtime type is native UnitInteractWithObject.
+        public bool ExactInteractWithObject;
+        public MountedInteractionComponentKind Component;
+        // InteractionComponent.Type == InteractionType.Approach.
+        public bool ApproachType;
+        // Skill checks only: InteractionSkillCheck.TeleportOnSuccess or TeleportOnFail is set (native Game.Teleport).
+        public bool ComponentTeleport;
+        // InteractionComponent.Dialog is set (a restriction failure starts it natively).
+        public bool Dialog;
+        // InteractionComponent.Trap is set (the native trap-click stop and trap Interact path).
+        public bool Trap;
+        // A pass/fail action list (the component's and its SkillCheckInteractionTrigger's) holds a scripted action
+        // (MountedScriptedActionScan), or the bounded scan could not finish.
+        public bool ScriptedAction;
+    }
+
+    public static class MountedCarriedInteractionClassifier
+    {
+        // The single live decision (MountedCombatController.ClassifyCarriedInteraction gathers the facts). The order of the
+        // tests is the 0.2.21 classifier's: corpse loot, then the exact interaction command, trap, door, container.
+        public static MountedCarriedInteractionClass Classify(MountedCarriedInteractionFacts facts)
+        {
+            if (facts.ExactUnitLootUnit)
+                return facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitLoot : MountedCarriedInteractionClass.NotInteraction;
+            if (!facts.ExactInteractWithObject || facts.Component == MountedInteractionComponentKind.None)
+                return MountedCarriedInteractionClass.NotInteraction;
+            switch (facts.Component)
+            {
+                case MountedInteractionComponentKind.DisableTrap:
+                    return MountedCarriedInteractionClass.TrapDisarm;
+                case MountedInteractionComponentKind.Door:
+                    return MountedCarriedInteractionClass.Door;
+                case MountedInteractionComponentKind.ExactChest:
+                case MountedInteractionComponentKind.ExactLoot:
+                    return facts.ApproachType ? MountedCarriedInteractionClass.Container : MountedCarriedInteractionClass.Other;
+                case MountedInteractionComponentKind.ExactSkillCheck:
+                    return SkillCheckRefusal(facts) == null ? MountedCarriedInteractionClass.SkillCheck : MountedCarriedInteractionClass.Other;
+                default:
+                    return MountedCarriedInteractionClass.Other;
+            }
+        }
+
+        // Why an exact skill check stays native, or null for an ordinary one. Native ClickMapObjectHandler.TryInteract issues
+        // UnitInteractWithObject only for Approach; a Direct check acts at once from any distance and never approaches. A
+        // component teleport is an area passage (the Narlmarches bridges); a dialog, a trap, or a party-moving, dialog or
+        // cutscene action (Candlemere's "Wade through" TeleportParty) is a scripted interaction with its own lifecycle.
+        public static string SkillCheckRefusal(MountedCarriedInteractionFacts facts)
+        {
+            if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck) return "not an exact skill check";
+            if (!facts.ApproachType) return "not an approach interaction";
+            if (facts.ComponentTeleport) return "component teleport";
+            if (facts.Dialog) return "dialog";
+            if (facts.Trap) return "trap";
+            if (facts.ScriptedAction) return "scripted action";
+            return null;
+        }
+    }
+
+    // Mudleaf mission: finds a scripted action in a skill check's action trees. The nodes are opaque (native GameAction
+    // instances in the game, plain objects offline); nestedActions yields the actions of a node's own nested lists
+    // (Conditional branches, RunActionHolder and every other ActionList or ActionsHolder field). Bounded: a tree deeper
+    // or larger than the bounds counts as scripted, so an unfinished scan never widens the carried kinds.
+    public static class MountedScriptedActionScan
+    {
+        public const int MaximumDepth = 16;
+        public const int MaximumNodes = 1024;
+
+        // Native 2.1.7b actions that move the party or a unit, change area or map, rest, open a dialog or play a cutscene.
+        public static readonly IList<string> ScriptedActionTypes = Array.AsReadOnly(new[]
+        {
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.TeleportParty",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.TranslocatePlayer",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.TranslocateUnit",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.GlobalMapTeleport",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.GlobalMapTeleportLast",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.EnterKingdomArea",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.FakePartyRest",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.StartDialog",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.ShowDialogBox",
+            "Kingmaker.Designers.EventConditionActionSystem.Actions.PlayCutscene",
+            "Kingmaker.UnitLogic.Mechanics.Actions.ContextActionTranslocate"
+        });
+
+        public static bool ContainsScripted(IEnumerable<object> roots, Func<object, IEnumerable<object>> nestedActions,
+            Func<object, string> fullTypeName, out string found)
+        {
+            found = null;
+            if (roots == null) return false;
+            var visited = new HashSet<object>(ReferenceComparer.Instance);
+            var pending = new Stack<KeyValuePair<object, int>>();
+            foreach (var root in roots) if (root != null) pending.Push(new KeyValuePair<object, int>(root, 0));
+            while (pending.Count > 0)
+            {
+                var entry = pending.Pop();
+                if (!visited.Add(entry.Key)) continue;
+                if (visited.Count > MaximumNodes || entry.Value > MaximumDepth)
+                {
+                    found = "<scan bound>";
+                    return true;
+                }
+                var name = fullTypeName?.Invoke(entry.Key);
+                if (name != null && ScriptedActionTypes.Contains(name))
+                {
+                    found = name;
+                    return true;
+                }
+                var children = nestedActions?.Invoke(entry.Key);
+                if (children == null) continue;
+                foreach (var child in children) if (child != null) pending.Push(new KeyValuePair<object, int>(child, entry.Value + 1));
+            }
+            return false;
+        }
+
+        private sealed class ReferenceComparer : IEqualityComparer<object>
+        {
+            internal static readonly ReferenceComparer Instance = new ReferenceComparer();
+            public new bool Equals(object x, object y) => ReferenceEquals(x, y);
+            public int GetHashCode(object obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
     }
 
     public enum MountedCarriedApproachDisposition
@@ -80,17 +227,28 @@ namespace KingmakerMountedCombat.Domain
                 case MountedCarriedInteractionClass.Container:
                 case MountedCarriedInteractionClass.UnitLoot:
                     return MountedCarriedCommandKind.ContainerInteraction;
+                case MountedCarriedInteractionClass.SkillCheck:
+                    return MountedCarriedCommandKind.SkillCheckInteraction;
                 default:
                     return MountedCarriedCommandKind.None;
             }
         }
 
-        // F4 review MAJOR-1: whether a new real-time player chest/loot order replaces the pair's own travel (the mount's
+        // The one eligibility decision both travel sites use (the travel capture when the order runs and the replacement on
+        // its first approach tick): a rider's ordinary map-object order (chest, loot, corpse, ordinary skill check) is a
+        // native Standard command, which native Run makes an unmounted unit's own earlier move yield to. Spells keep the
+        // existing deferral; traps get the native group stop instead.
+        public static bool ReplacesOwnPlayerTravel(MountedCarriedCommandKind kind)
+        {
+            return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction;
+        }
+
+        // F4 review MAJOR-1: whether a new real-time player object order replaces the pair's own travel (the mount's
         // player-created UnitMoveTo alone, no other slot or queued command) on its first approach tick.
         public static bool NewOrderReplacesOwnTravel(MountedCarriedCommandKind kind, bool firstApproachTick, bool turnBasedCombat,
             bool playerOrder, bool mountMoveIsOwnPlayerTravel, bool otherMountSlotOccupied, bool mountQueueEmpty)
         {
-            return kind == MountedCarriedCommandKind.ContainerInteraction && firstApproachTick && !turnBasedCombat && playerOrder &&
+            return ReplacesOwnPlayerTravel(kind) && firstApproachTick && !turnBasedCombat && playerOrder &&
                 mountMoveIsOwnPlayerTravel && !otherMountSlotOccupied && mountQueueEmpty;
         }
 
@@ -179,6 +337,8 @@ namespace KingmakerMountedCombat.Domain
                     return "Mounted ability approach accepted: " + mountDisplayName + " approach, rider cast or delivery.";
                 case MountedCarriedCommandKind.ContainerInteraction:
                     return "Mounted interaction accepted: " + mountDisplayName + " approach, rider opens.";
+                case MountedCarriedCommandKind.SkillCheckInteraction:
+                    return "Mounted skill check accepted: " + mountDisplayName + " approach, rider attempts.";
                 default:
                     return "Mounted approach not carried.";
             }
@@ -187,7 +347,8 @@ namespace KingmakerMountedCombat.Domain
         public static string ExhaustedFeedback(MountedCarriedCommandKind kind, string mountDisplayName, string reason)
         {
             return (kind == MountedCarriedCommandKind.TrapInteraction ? "Mounted trap interaction"
-                    : kind == MountedCarriedCommandKind.ContainerInteraction ? "Mounted interaction" : "Mounted ability approach") +
+                    : kind == MountedCarriedCommandKind.ContainerInteraction ? "Mounted interaction"
+                    : kind == MountedCarriedCommandKind.SkillCheckInteraction ? "Mounted skill check" : "Mounted ability approach") +
                 " cancelled: " + mountDisplayName + " cannot reach the target (" + (reason ?? "no progress") + ").";
         }
 

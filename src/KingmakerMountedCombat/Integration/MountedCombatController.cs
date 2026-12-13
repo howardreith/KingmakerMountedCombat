@@ -5222,21 +5222,34 @@ namespace KingmakerMountedCombat.Integration
 
         internal long CarriedApproachReplacedTravelCount { get; private set; }
 
-        // Exact native component types only: a derived chest, loot or door type is "Other" and stays native.
+        // Exact native component types only: a derived chest, loot, skill-check or door type is "Other" and stays native.
         // A corpse click is the exact native UnitLootUnit (a Standard command on the dead unit, ApproachRadius 1 m,
-        // opened by its own OnAction); a derived command type stays native.
+        // opened by its own OnAction); a derived command type stays native. Mudleaf mission: an ordinary exact
+        // InteractionSkillCheck of type Approach is carried; the decision is MountedCarriedInteractionClassifier's.
         internal static MountedCarriedInteractionClass ClassifyCarriedInteraction(UnitCommand command, UnitInteractWithObject interaction)
         {
-            if (command != null && command.GetType() == typeof(UnitLootUnit))
-                return command.TargetUnit != null ? MountedCarriedInteractionClass.UnitLoot : MountedCarriedInteractionClass.NotInteraction;
-            var component = interaction?.Interaction;
-            if (component == null || command.GetType() != typeof(UnitInteractWithObject)) return MountedCarriedInteractionClass.NotInteraction;
-            if (component is DisableTrapInteractionComponent) return MountedCarriedInteractionClass.TrapDisarm;
-            if (component is StandardDoor) return MountedCarriedInteractionClass.Door;
-            var type = component.GetType();
-            return component.Type == InteractionType.Approach && (type == typeof(StandardChest) || type == typeof(LootComponent))
-                ? MountedCarriedInteractionClass.Container
-                : MountedCarriedInteractionClass.Other;
+            return MountedCarriedInteractionClassifier.Classify(MountedCarriedInteractionFactReader.Read(command, interaction));
+        }
+
+        // Mudleaf mission diagnostic: an exact skill-check order of this rider that stays native says why, once per command
+        // and at most SkillCheckNativeNoticeLimit times a session. Read only; it never changes the decision.
+        private const int SkillCheckNativeNoticeLimit = 32;
+        private static int skillCheckNativeNoticeCount;
+        private UnitCommand lastSkillCheckNativeNotice;
+
+        private void NoteSkillCheckLeftNative(UnitCommand command, UnitInteractWithObject interaction)
+        {
+            if (interaction == null || ReferenceEquals(lastSkillCheckNativeNotice, command) || command.Executor != relationship.Rider ||
+                relationship.State != RelationshipState.Mounted || skillCheckNativeNoticeCount >= SkillCheckNativeNoticeLimit) return;
+            lastSkillCheckNativeNotice = command;
+            var facts = MountedCarriedInteractionFactReader.Read(command, interaction);
+            var refusal = facts.ExactInteractWithObject ? MountedCarriedInteractionClassifier.SkillCheckRefusal(facts) : "not an exact interaction command";
+            if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck || refusal == null) return;
+            skillCheckNativeNoticeCount++;
+            var found = MountedCarriedInteractionFactReader.ScriptedActionFound(interaction.Interaction);
+            TryLog(() => "Mounted skill check left to the native approach: refusal=" + refusal +
+                (found != null ? "; action=" + found : string.Empty) + "; riderId=" + relationship.Rider.UniqueId +
+                "; target=" + interaction.Interaction.name + "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") + ".");
         }
 
         // Called from the TickApproaching prefix for every unstarted native command. Returns true when the mount
@@ -5262,7 +5275,13 @@ namespace KingmakerMountedCombat.Integration
                 chargeShell,
                 command.AiAction != null,
                 Kingmaker.Controllers.Clicks.PointerController.SimulatingClick);
-            if (disposition != MountedCarriedApproachDisposition.Carry) return false;
+            if (disposition != MountedCarriedApproachDisposition.Carry)
+            {
+                if (kind == MountedCarriedCommandKind.None && interaction != null && !command.IsStarted && !command.IsFinished &&
+                    !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick)
+                    NoteSkillCheckLeftNative(command, interaction);
+                return false;
+            }
             if (carriedApproach != null && !ReferenceEquals(carriedApproach.Command, command))
             {
                 ReleaseCarriedApproach("replaced by another rider command");
@@ -5277,7 +5296,8 @@ namespace KingmakerMountedCombat.Integration
                     LastCarriedApproachObservation = "deferred: another pair operation owns the mount";
                     return false;
                 }
-                // F4 review MAJOR-1: a new ordinary chest/loot order replaces the pair's own real-time travel, as native Run
+                // F4 review MAJOR-1: a new ordinary chest/loot order (Mudleaf mission: or ordinary skill check; one eligibility
+                // decision, ReplacesOwnPlayerTravel) replaces the pair's own real-time travel, as native Run
                 // makes an unmounted unit's own move yield to its new Standard command (and as a door click does). Only the
                 // exact travel the mount held when this order ran (ObserveContainerOrderRun), once, so a later player move,
                 // a pair operation's delegated move or a charge carrier is never cancelled for an older waiting order.
@@ -5296,7 +5316,8 @@ namespace KingmakerMountedCombat.Integration
                     if (mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
                     relationship.Mount.View?.StopMoving();
                     CarriedApproachReplacedTravelCount++;
-                    logger.Info("Mounted container order replaced the " + MountDisplayName + " travel: command=" + command.GetType().Name + ".");
+                    logger.Info("Mounted " + (kind == MountedCarriedCommandKind.SkillCheckInteraction ? "skill check" : "container") +
+                        " order replaced the " + MountDisplayName + " travel: command=" + command.GetType().Name + ".");
                 }
                 // Review correction B: any other live or queued command of the mount owns its movement; it is never
                 // cancelled for a carried approach, which binds once the mount is free.
@@ -5321,6 +5342,10 @@ namespace KingmakerMountedCombat.Integration
                 logger.Info("Mounted carried approach bound: kind=" + kind + "; command=" + command.GetType().Name +
                     "; riderId=" + relationship.Rider.UniqueId + "; mountId=" + relationship.Mount.UniqueId +
                     "; target=" + (command.TargetUnit?.UniqueId ?? interaction?.Interaction?.name ?? "<point>") +
+                    (kind == MountedCarriedCommandKind.SkillCheckInteraction
+                        ? "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") +
+                          "; skill=" + ((InteractionSkillCheck)interaction.Interaction).Skill
+                        : string.Empty) +
                     "; approachRadius=" + command.ApproachRadius.ToString("F2", CultureInfo.InvariantCulture) + ".");
             }
             return carriedApproach.Tick();
@@ -5350,12 +5375,13 @@ namespace KingmakerMountedCombat.Integration
         // F4 re-review MAJOR: the exact mount travel a new chest/loot order may replace is the one the mount held when the
         // rider's order ran (native Run makes a unit's own earlier move yield to its new Standard command). A move issued
         // later, a pair operation's own delegated move or a charge carrier is never this instance, so it is never cancelled.
+        // Mudleaf mission: the same eligibility decision as the replacement (ReplacesOwnPlayerTravel).
         private void ObserveContainerOrderRun(UnitCommands container, UnitCommand command)
         {
             var interaction = command as UnitInteractWithObject;
             if (disposed || command == null || container == null || container != relationship.Rider?.Commands ||
                 relationship.State != RelationshipState.Mounted || !command.CreatedByPlayer ||
-                MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(command, interaction)) != MountedCarriedCommandKind.ContainerInteraction)
+                !MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(command, interaction))))
                 return;
             var mountMove = relationship.Mount?.Commands?.GetCommand(UnitCommand.CommandType.Move);
             var ownTravel = mountMove is UnitMoveTo && IsPairPlayerOrder(mountMove) && !mountMove.IsFinished && !(mountMove is MountedDoorApproachMove) &&
@@ -5470,6 +5496,7 @@ namespace KingmakerMountedCombat.Integration
             }
             LastCarriedApproachObservation = "released: " + outcome.Result + "; satisfied=" + outcome.Satisfied;
             logger.Info("Mounted carried approach terminal: kind=" + outcome.Kind + "; command=" + outcome.CommandType +
+                "; targetId=" + (outcome.TargetId ?? "<none>") +
                 "; result=" + outcome.Result + "; satisfied=" + outcome.Satisfied +
                 "; moveStarts=" + outcome.DelegatedMoveStartCount + "; replans=" + outcome.ReplanCount +
                 "; withoutProgress=" + outcome.ApproachesWithoutProgress +
