@@ -895,3 +895,159 @@ C01B-3). The native milestone stays open.
    and an unchanged save-backed control.
 2. Ordinary-path `LastUpdateCheck` rule (option a above), reviewed and tested with a forward and a backward timestamp.
 3. The donor-fit decision for modded installations (the product finding above).
+
+## Recovery, publication repair and the corrected run (2026-12-13, owner assignment)
+
+The owner authorized option A (exact guarded recovery), the compatibility repair and one further corrected main-menu run, raised
+`cavalier-sprint01-20261212` once from 90 to 120 minutes (recorded in the record's `allowanceAdjustments`: 65 prior entries and
+4931 charged seconds kept; record copy `analysis-cache/cavalier-sprint01-20261212/preserved/budget-before-allowance-adjustment.json`),
+and made Pro the primary reviewer with a fresh read-only Claude reviewer for changed production or safety code. Codex stays off.
+
+### Recovery of `cavalier-publication-07eb49ba-live-1` (the original failure stays FAIL)
+
+- Preserved first: the lock, both transaction receipts, the run evidence, the profile backup and the quarantine, 326 files, hashes in
+  `preserved/original-cavalier-publication-07eb49ba-live-1.sha256` (lock `5d860730...`, combined `14f04f08...`, Mods `be1c48b2...`).
+- Sibling checkout `worktrees/kmc-cav-01-recovery`, branch `codex/kmc-cav-01-recovery` from `07eb49ba`: the exact Pro-reviewed
+  four-line patch in `Assert-KmcNativeUmmStartupDelta` (commit `dcbd045c`); committed blob `a724bdff...` became exactly
+  `47f944f2a082d3e131afd6a45f22dd5b733bc958`. No other recovery code changed.
+- Isolated sandbox cases (`Test-CavalierPublicationProfileProtection.ps1`, commit `33664074`, now 34/0): the observed stamps
+  (`2026-12-09T12:29:11.275822-05:00` to `2026-12-13T14:52:43.5569735-05:00`) with SkipIntro installed and a forward stamp plus the
+  SkipIntro append are admitted and restore the original bytes; unchanged input passes byte-identical; backwards, malformed,
+  duplicated stamps and an unrelated edit beside the stamp are refused with the current bytes left alone. With the unpatched rule the
+  two admitted cases fail (reproduction log `recovery-patch-reproduction-unpatched.log`). Profile protection 130/0 (LF recovery
+  tool), base-game isolation 121/0.
+- Preflight (`Recovery-Preflight.ps1`, read-only, `recovery-preflight-1.json`): no game; lock run, token
+  `1a8ac87f...398d`, owner process exited; lock and both receipts byte-identical to the preserved copies; no save transaction, no
+  prior recovery receipt, no settled marker; Mods `d3ba94b1...` and saves `6a8a8ad1...` equal the recorded digests; Params differs only
+  by `LastUpdateCheck`; PlayerPrefs differ only by `unity.player_session_count` 2338 to 2339 and `unity.player_sessionid`; no profile
+  delta; no authorization file. Pins: snapshot `4e04272f8d6d12f6f83d878d2ebc5749c54fe3eebc7ec98c5fd2c8b905c4f55b`, current Params
+  `9252b0be4fd29adc9c6af22d31479fedfcd74e08b9c1422cbbe53a32839e696f`, current canonical PlayerPrefs
+  `2df24bab57e7735f93b3740b52459a40106b9b00dc2c39ef01cb220616253a80`.
+- `Recover-KingmakerRuntimeTransaction.ps1 -WhatIf`: purity PASS. Identity rechecked, then `-Confirm:$false` (a first attempt failed at
+  argument binding before running, because pwsh passed the switch as a string; nothing executed): "PASS recovered transaction
+  ...; Mods=d3ba94b1...; saves=6a8a8ad1...". The already-restored Mods phase is only re-verified, never replayed. Lock released.
+- `Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery` with the exact pins: `-WhatIf` PASS, then `-Confirm:$false`:
+  "PROFILE RECOVERY PASS; exact actual intake restored". Receipt `runtime-evidence/cavalier-publication-07eb49ba-live-1/profile-recovery.json`
+  (`mode` after-transaction-recovery, `nativeScenarioStatus` FAIL, no admitted cache change).
+- Verified (`recovery-verify.json` plus independent readings): Params.xml byte-identical to the preserved original (`d5985a92...`,
+  `LastUpdateCheck` back to 2026-12-09); PlayerPrefs equal to the snapshot (`819224c9...`; independent 66-value listing equal to the
+  pre-run reading); no profile delta; Mods and save metadata exact (independent listings equal); no game, lock or authorization.
+  Waking Rune and Factory-Repair were sent "restored" (20:31 UTC). Recovery charged no validation minutes.
+
+### Product correction: verified proficiency extensions (the publication refusal)
+
+- Diagnosis from the failed run's evidence and the installed mods' contracts (read-only decompilation into the session scratchpad;
+  summaries only, nothing imported): the shared martial weapon proficiency `203992ef...` carries TweakOrTreat's
+  `AddProficienciesIfFeature` (the stock race-restricted grants moved behind the racial weapon familiarity features) and
+  `AddFactIfFeature` (grants a hidden `DwarvenWaraxeFullProfFeature` whose only component is Call of the Wild's
+  `WeaponsFix+FullProficiency`, to dwarves with weapon familiarity), Call of the Wild's `HoldingItemsMechanics.CanHoldIn1Hand`
+  (one-handed hold for a category; grants no fact), and an extra martial category `4934986` (already accepted by the superset rule;
+  its defining mod was not verified and is not relied on). The donor rule refused any component other than AddProficiencies,
+  Prerequisite or an empty AddFacts.
+- Correction (`4f780a28`, `094045d0`, `6cc25d57`): `Integration/CavalierProficiencyExtensions.cs` keeps sharing the native
+  proficiency facts (as the Gunslinger does) and admits exactly these extensions, each by defining assembly name, full type name and
+  exact public field types, checked by content: the conditional proficiency grant only inside the donor's role (weapons for the
+  weapon donors; the donor's own armor, never tower shields, for armor donors) and with a condition feature; the conditional fact only
+  on weapon donors, only when it is exactly a `BlueprintFeature` carrying full-proficiency markers (and prerequisites) and nothing
+  else; the one-handed hold and the full-proficiency marker only on weapon donors. Anything else still refuses the offer. Nothing
+  loads, resolves or references another mod. Accepted extensions are written to the registration log with all their values.
+  `Validate-Source.ps1` admits exactly the three private constants naming Call of the Wild (each once, in that file, which resolves
+  no foreign type, and is used elsewhere only through `Admits` and `Describe`); any other mention still fails.
+- Tests: the chassis probe builds the observed shapes from stub assemblies compiled per run with the mods' assembly names, type names
+  and field shapes only (`TweakOrTreat`, `CallOfTheWild`, an impostor, and a second `TweakOrTreat` with a retyped and a renamed
+  field): the observed modded martial donor and a Call of the Wild-only donor are offered; a buckler conditional on the shield donor is
+  offered; with the modded donor the private publication appends exactly the Cavalier and its withdrawal restores the list; a late
+  edit after registration is checked at publication (an unrelated grant refuses, verified extensions publish); fifteen refusals
+  (stat-granting, empty, prerequisite-only or progression conditional facts; facts on armor donors; armor through the weapon donor;
+  weapons or out-of-role armor on armor donors; conditional tower shields; no condition; a hold or a marker on armor donors; an
+  impostor assembly; a retyped and a renamed field). Chassis 140/0. Reproduction: with no extension admitted the five positive cases
+  fail with the run's refusal; removing each guard in turn fails exactly its case. Stock shape and ordinary play: the existing cases
+  (stock donors offered, no ordinary publication caller, one class-list writer) are unchanged and pass.
+- Multiclass ownership and respec: unchanged native behaviour; the Cavalier receives the same shared proficiency features as the
+  fighter, so a foreign extension reaches a fighter/Cavalier exactly once through the native fact (no KMC grant, no copy).
+
+### Default recovery entry (separate safety follow-up)
+
+- `2cd103a5`: `Recover-KmcPersistenceProfile.ps1` without `-AfterTransactionRecovery` refuses a no-save Cavalier publication
+  transaction before any change (dry run and real), naming the guarded route. `Test-CavalierProfileRecoveryEntry.ps1` runs the actual
+  entry, as a child Windows PowerShell process, from a git-initialised copy of the scripts in a temporary lab, each case from an
+  original stale lock made by the harness's own lock functions: unmarked and marked Cavalier transactions refused with the lock
+  unchanged and no receipt; a save-backed control and the smoke shape still reach the dry-run PASS. With the fix reverted both
+  Cavalier cases reach the dry-run PASS (the replay gap reproduced). The original recovery evidence is untouched (the test never
+  uses the real lab).
+
+### Independent review
+
+- A fresh read-only Claude reviewer reviewed `ba676ae2..094045d0`: CHANGES REQUIRED (three should-fix: conditional fact subtypes,
+  the validator exception's missing usage check, untested guards; six notes). All addressed in `6cc25d57` (above).
+- Follow-up verification of `6cc25d57`: findings 1-3 resolved, one new blocking finding: the new registration-log helper recursed
+  without bound through blueprint references, so a self-referencing prerequisite (a standard "cannot take twice" pattern) on the
+  conditional fact or its condition would overflow the stack during registration in ordinary play (an uncatchable crash). Fixed in
+  `85a8b6e6` (a blueprint prints only its identity; only the conditional fact's own components are expanded, one level); a probe case
+  with self-referencing prerequisites on both registers, is offered and keeps every log line bounded (the unbounded version
+  terminates the probe with StackOverflowException, exit 127). Final verification of `85a8b6e6`: **ACCEPT** (remaining notes:
+  extension contents are recorded rather than pinned; assembly identity is the simple name, an inherent risk for unsigned mods;
+  stub cleanup is best-effort).
+
+### Combined clean check, package and WhatIf on the corrected source
+
+- Reviewed source `85a8b6e6b717371b6a6da4a5c6d557fc81ffbf57` (contains reviewed chassis `0db3c378`). Clean disposable checkout
+  `worktrees/kmc-cav-01-final-85a8b6e6` on local alias branch `codex/mounted-combat-cavalier-bond-85a8b6e6`.
+- Combined clean check: `TIER FAST PASS=12 FAIL=0` (2.6 min; components 1640/0, bond 120/0, chassis 142/0, publication scenario
+  68/0, profile protection 34/0, recovery entry 4/0, base-game isolation, startup smoke, persistence contracts, Paladin readers).
+  Log `analysis-cache/cavalier-sprint01-20261212/final-fast-85a8b6e6.log`. (On `6cc25d57` the bond worktree's gate also ran tier
+  selection: 13/0.)
+- Package (Windows PowerShell 5.1, `-ArtifactQualifier cavalier-bond-85a8b6e6`):
+  `artifacts/KingmakerMountedCombat-0.2.21-cavalier-bond-85a8b6e6-diagnostic.zip` SHA-256
+  `e74c500b2c386367eb3555856318bbfa768839ea7c5c37675fcb402a2a3097d8`; manifest `629cdbe3ccf6ccdcbae7a8103b0a946458e3e0bd31cc95cf0e1ec2aea8f5d28b`
+  (worktreeClean, qualificationEligible); DLL `00960903f86b62d1b1c3883481518221f0b9aea740b35d9a63dfbab8c2ad5ad4`; MVID
+  `aa019763-5708-4078-91a1-d509e22b6219`; version 0.2.21 unchanged. Log `package-85a8b6e6.log`.
+- Launcher WhatIf (run `cavalier-publication-85a8b6e6-whatif-1`): full purity PASS. Log `whatif-85a8b6e6.log`.
+
+### The corrected run: PASS
+
+Run `cavalier-publication-85a8b6e6-live-1` (the one further run the owner authorized, after a material correction; launcher 21:20:44
+to 21:22:00 UTC; `-Confirm:$false`, no `-SaveAccessAllowed`; lane reserved with Factory-Repair and the Gun Chemist session, both
+released afterwards). Log `live-85a8b6e6.log`; evidence `runtime-evidence/cavalier-publication-85a8b6e6-live-1/`. Both readers PASS
+("Runtime scenario PASS"); game result SHA-256 `d3834eee...`.
+
+| Observation | Result |
+| --- | --- |
+| Cavalier starts absent | PASS (49 classes, `a6e90935699aeabbd4a3f3b15fe9f5f0` absent) |
+| Publication succeeds | PASS (no publish error) |
+| Ordered list gains exactly Cavalier at the end | PASS (published list = the 49 originals in order, then the Cavalier) |
+| Publication withdrawn | PASS (`withdrawAttempts` 1, no withdraw error) |
+| Original ordered list returns exactly | PASS (after-list = the original 49, same order) |
+
+Game mode `None`, no loaded area, 0 save and 0 load requests, 10 frames, no errors. Restoration: game exited; no lock and no
+authorization file remain; Mods restored exactly (`d3ba94b1...` before and after; independent 1057-file listing unchanged), with the
+known `ZFavoredClass/loaded_blueprints.txt` runtime write quarantined in the run's staging folder; save metadata exact (`6a8a8ad1...`;
+independent 95-file listing unchanged); UMM Params.xml and PlayerPrefs restored and verified (Params byte-identical to the intake,
+`LastUpdateCheck` back at 2026-12-09; PlayerPrefs equal to the intake listing); `profile-cache-changes.json`
+`profileBytesRestoredExactly=true` with no admitted cache change; settled marker `cavalier-profile-settled.json` written. Ledger
+92.82 of 120 min (the run charged 1.57).
+
+**What this proves and what it does not.** Natively, in the owner's real modded installation: the class registers hidden, the
+private publication appends exactly the Cavalier and its withdrawal restores the exact class list, and the guarded run restores
+every protected surface. It does not exercise level-up, the order or companion choices, pets, respec, death, persistence or
+cold-load (C01A-1, C01A-2 and C01B-1 to C01B-3 stay offline-only); the native milestone remains open.
+
+### Contract evidence after this checkpoint
+
+- C01A-1 (graph, tables, orders): offline (chassis probe). Native: registration of the graph in the real game (not the level-up view).
+- C01A-2 (order skills, Paw race, pets cannot take Cavalier): offline only.
+- C01A-3 (registration, refusal, no half-published class, hidden in ordinary play): offline, plus native: the first run's refusal left
+  the list unchanged with an actionable diagnostic; the corrected run published and withdrew exactly.
+- C01B-1 to C01B-3 (ranks, Paw ownership, lifecycle and persistence): offline only.
+
+### Next: the isolated level-up and cold-load milestone (proposal, not run)
+
+The smallest separate authorization: a qualified disposable fixture save (this machine has none: no `KMC_AUTOMATION_BASELINE` or
+Working fixture; owner provenance or an authorized isolated save root), a guarded Cavalier level-up route with readers (the existing
+chunk7 progression scenario family is the pattern), and a fresh ledger of about 90 minutes (fixture qualification about 15, then runs
+of 4 to 6 charged minutes). Cases in charter batches of at most five selections and two attempts each: A (human with Horse; halfling
+with Paw; continuing the KMC dog; an incompatible pet refused; the existing Paladin regression), B (pet advancement L1 to L4 and a
+second pass; Paladin 5 then Cavalier; Cavalier then Paladin 5; order switch and cancel in preview), C (respec watching the detached-pet
+limitation; death and recovery; cold reload of a valid pair; benched-owner removal; an unchanged older save).
+
+Costs of this assignment: validation 82.18 to 92.82 of 120 min (clean gates and WhatIf 6.4, live run 1.57); recovery charged none.

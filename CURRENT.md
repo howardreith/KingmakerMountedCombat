@@ -29,8 +29,15 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   exact, but UMM `LastUpdateCheck` and two Unity session PlayerPrefs were refused by the ordinary startup rule and remain changed; the
   run lock is held; machine reserved; escalated to Pro. Combined clean check refused by the held lock (gap). Handoff "The authorized
   publication run".
-- No full level-up game run yet (no KMC fixture). Nothing installed, merged, released or version-bumped (a diagnostic package was built for the
-  WhatIf only).
+- Recovery, repair and corrected run (2026-12-13, owner assignment): the failed run was recovered exactly (the Pro-reviewed
+  LastUpdateCheck patch, then guarded transaction and profile recovery; original verdict kept FAIL); the class now accepts verified
+  TweakOrTreat and Call of the Wild proficiency extensions on the shared donors; the default recovery entry refuses a no-save Cavalier
+  transaction. Independent Claude review ACCEPT at **reviewed source `85a8b6e6`**; clean combined Fast 12/0; package `e74c500b...`
+  (DLL `00960903...`, MVID `aa019763-...`); WhatIf PASS. **Corrected run `cavalier-publication-85a8b6e6-live-1`: PASS** (all five
+  observations, real withdrawal, both readers, exact restoration with settled marker). Handoff "Recovery, publication repair and the
+  corrected run".
+- Native evidence so far is the main-menu publication and withdrawal only; no level-up game run yet (no KMC fixture). Nothing
+  installed, merged, released or version-bumped (diagnostic packages were built for the guarded lab runs only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
@@ -42,8 +49,9 @@ Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassi
   direct read-only Codex review after self-review (no controller).
 - `1fc27e87`: unpublished level 1-20 class graph, six mutually exclusive orders, private test publication, removal guard,
   gate `scripts/Test-CavalierChassis.ps1`. `TIER FAST PASS=7 FAIL=0` (3.63 min, budget `cavalier-sprint01-20261212`).
-- Hidden from ordinary play (the class is never in the native class list outside the private lease). Not run in the game:
-  no KMC fixture on this machine. Nothing packaged, installed, merged, released or version-bumped.
+- Hidden from ordinary play (the class is never in the native class list outside the private lease). At this chassis checkpoint
+  nothing ran in the game; the combined bond source has since run the main-menu publication natively (bond entry above). No level-up
+  game run (no KMC fixture on this machine). Nothing installed, merged, released or version-bumped.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
