@@ -69,6 +69,13 @@ child choice follows); pet creation, advancement at levels 1, 4 and 20 and with 
 recovery of the companion; a save and cold load of the pair through the production persistence; Call of the Wild's
 mixed-class route; removal preparation with a Cavalier present.
 
+Also pending from the review (native, or declined as recorded in "Reviews"): the removal path's enumeration of benched owners
+and of save members (round 9 S5); the builder's preview identity (`LevelUpController.Preview`/`Unit`) as the native builder
+really holds it (rounds 12 and 13); the shared stock benefit staying on the pet after a real bond withdrawal (round 12 S7);
+removal of a sole-grantor benefit while a save worker runs (round 13 B1, the native AddFeatureToCompanion has the same
+window); same-library reinitialization of the companion service (round 12 S6, refused when explicitly faulted since round
+13); and the round 14 findings left open below.
+
 ## Owner playtest (when a disposable save or the private publication is available)
 
 1. With the private publication (test registration) active, create a human Cavalier of the Lion: one order choice, then the
@@ -267,3 +274,28 @@ mixed-class route; removal preparation with a Cavalier present.
   recorded under "Not verified"); S4's request to exercise the credit through the service (the helper is tested directly).
   Gate on `206e3ca1`: `TIER FAST PASS=8 FAIL=0` (0.42 min; bond 72/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-206e3ca1.log`.
+- **Codex round 14** on `75552a69` (12.4 min): CHANGES REQUIRED, 0 blocking, 5 should-fix, 2 notes. **Left open** (the sprint's
+  development allowance was spent; no code changed after this round): S1 a deferred benefit whose retry fails while the
+  pet's master link is unresolved can stay missing for the same pet at the same Hit Dice (the skip marker is consumed before
+  the apply succeeds); S2 with the Horse service faulted, a skipped activation of a saved Cavalier's stock-pet benefit has no
+  retry; S3 a mixed-class filter requiring `AnimalCompanionRank` and `Bond.Progression` (Amount 2) is wrongly judged unmet
+  (the progression is not credited); S4 the preview-identity probe injects the descriptor comparison it claims to test; S5
+  the credit probe would pass with the Horse and Paw credits swapped; note 6 the Divine Mount synchronization evaluates the
+  write gate before its cache check (per-frame allocations for a settled Paladin); note 7 the impact map does not map
+  `HorseCompanionBlueprintService.CavalierBond.cs` to the bond gate.
+
+## Finalization
+
+- Reviewed source **H = `75552a692412215efb91b48685492317c6895062`**: the last snapshot Codex reviewed (round 14, CHANGES
+  REQUIRED with no blocking finding; its findings are open above). Its product commit is `206e3ca1`. H contains the chassis's
+  reviewed source `0db3c378` (verified with `git merge-base --is-ancestor`), and the merge base with the chassis archive
+  `ac4b11f6` is `0db3c378`.
+- Combined-source check: a clean disposable worktree at H (only `LocalGamePaths.props` and `obj/loader-references` copied in)
+  gave `TIER FAST PASS=8 FAIL=0` (2.05 min; bond 72/0, chassis 120/0, components 1639/0, persistence 228/0, post-load 38/0,
+  selection rollback 68/0). Log `final-H-fast-75552a69.log`.
+- Archive commit **A**: the head of `codex/kmc-cav-01-bond` (draft PR #92) after this section; it changes only this handoff
+  and CURRENT.md.
+- Review totals: 14 Codex rounds, 192 min of review time (the per-round minutes above). Acceptance was not reached: the bond
+  is handed to the owner with the round 14 findings open (none blocking).
+- No game run, nothing packaged, installed, merged, released, tagged or version-bumped; no runtime was used, so nothing
+  needed restoring. Still pending (native or human): everything under "Not verified".

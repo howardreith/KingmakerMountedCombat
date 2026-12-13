@@ -7,6 +7,8 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
 - `f636d391`: each order's level 1 entry resolves one companion (KMC Horse; KMC Riding Dog for Paw; or the existing companion
   continued), one native companion rank per Cavalier level, Paw refused for other companions, synchronization sources,
   Call of the Wild's mixed-class list, removal guards, gate `scripts/Test-CavalierBond.ps1`.
+- Reviewed source H `75552a69` (14 Codex rounds, 192 min; round 14: 0 blocking, 5 should-fix and 2 notes left open, listed in
+  the handoff). Clean-checkout gate on H: `TIER FAST PASS=8 FAIL=0` (bond 72/0, chassis 120/0, components 1639/0).
 - Not run in the game (no KMC fixture). Nothing packaged, installed, merged, released or version-bumped.
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
