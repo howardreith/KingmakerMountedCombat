@@ -116,6 +116,8 @@
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignIsolation.cs",
         "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
         "scripts/runtime/PersistenceProfileProtection.ps1",
         "scripts/runtime/BaseGameIsolation.ps1",

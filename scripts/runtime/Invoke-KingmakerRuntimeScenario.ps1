@@ -463,7 +463,7 @@ function Get-KmcCavalierColdSource([string]$ProducerRunId,[string]$ExpectedSha25
     $manualPath=Join-Path (Join-Path $producerRoot 'Saved Games') 'Manual_1_KMC_CAV.zks'
     Assert-KmcNotReparsePoint $producerRoot 'cold producer root';Assert-KmcNotReparsePoint $manualPath 'cold producer Manual';Assert-KmcNotHardLink $manualPath 'cold producer Manual'
     if((Get-KmcSha256 $manualPath)-cne$ExpectedSha256){throw 'The cold producer Manual bytes differ from the pin.'}
-    return [pscustomobject]@{path=$manualPath;sha256=$ExpectedSha256;length=(Get-Item -LiteralPath $manualPath).Length
+    return [pscustomobject]@{path=$manualPath;sha256=$ExpectedSha256;length=(Get-Item -LiteralPath $manualPath).Length;dllSha256=[string]$producerResult.dllSha256;commit=[string]$producerResult.commit
         request=[ordered]@{producerRunId=$ProducerRunId;manual=[ordered]@{internalName='KMC_CAV';fileName='Manual_1_KMC_CAV.zks';sha256=$ExpectedSha256
             length=(Get-Item -LiteralPath $manualPath).Length;lastWriteTimeUtcTicks=0;gameId=[string]$created.manual.gameId;gameName=[string]$created.manual.gameName;area=[string]$created.manual.area}
             mainId=[string]$created.world.mainActor;ownerId=[string]$created.owner.id;petId=[string]$created.pet.id}}
@@ -987,11 +987,14 @@ try{
     if($Scenario-ceq'cavalier-isolated-cold'){
         $currentColdSource=Get-KmcCavalierColdSource $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
         if((ConvertTo-Json $currentColdSource.request -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierColdSource.request -Depth 6 -Compress)){throw 'The cold producer changed before locked staging.'}
+        # The cold reload loads the save with the same candidate that made it.
+        if($currentColdSource.dllSha256-cne[string]$manifest.dllSha256-or$currentColdSource.commit-cne[string]$manifest.commit){throw 'The cold producer ran another candidate than this package.'}
         Assert-KmcNotReparsePoint $runtimeStaging 'runtime staging root'
         $coldRoot=Assert-KmcChildPath (Join-Path $runtimeStaging ('persistence-'+$actualRunId)) $runtimeStaging 'owned isolated cold root'
         if(Test-Path -LiteralPath $coldRoot){throw 'The isolated cold root already exists; refusing ambiguous ownership.'}
         [void][IO.Directory]::CreateDirectory((Join-Path $coldRoot 'Saved Games'))
         [void][IO.Directory]::CreateDirectory((Join-Path $coldRoot 'Areas'))
+        Assert-KmcNotReparsePoint $coldRoot 'owned isolated cold root'
         $coldCopy=Join-Path (Join-Path $coldRoot 'Saved Games') 'Manual_1_KMC_CAV.zks'
         Copy-Item -LiteralPath $currentColdSource.path -Destination $coldCopy
         $coldInfo=Get-Item -LiteralPath $coldCopy

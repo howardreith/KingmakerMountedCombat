@@ -402,6 +402,19 @@ if (-not $evidenceRoot.StartsWith($permittedEvidence + '\', [StringComparison]::
 if ($schemaVersion -eq 1) {
     if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     if ($request.saveAccessAllowed -ne $false -or $null -ne $request.saveName) { throw 'Schema-v1 runtime request is not an exact no-save request.' }
+    if ([string]$request.scenario -ceq 'cavalier-isolated-cold') {
+        # The cold source, as the product validates it: the declared Manual of a real created campaign and three distinct identities.
+        $cold = $request.cavalierCold; $coldGuid = [Guid]::Empty
+        Assert-KmcExactProperties $cold @('producerRunId','manual','mainId','ownerId','petId') 'Cavalier cold source'
+        Assert-KmcExactProperties $cold.manual @('internalName','fileName','sha256','length','lastWriteTimeUtcTicks','gameId','gameName','area') 'Cavalier cold source Manual'
+        $coldIds = @([string]$cold.mainId, [string]$cold.ownerId, [string]$cold.petId)
+        if ([string]$cold.producerRunId -cnotmatch '^[A-Za-z0-9._-]{1,120}$' -or [string]$cold.manual.fileName -cne 'Manual_1_KMC_CAV.zks' -or [string]$cold.manual.internalName -cne 'KMC_CAV' -or
+            [string]$cold.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or -not (Test-KmcManifestJsonInteger $cold.manual.length) -or [long]$cold.manual.length -le 0 -or
+            -not [Guid]::TryParse([string]$cold.manual.gameId, [ref]$coldGuid) -or $coldGuid -eq [Guid]::Empty -or [string]::IsNullOrWhiteSpace([string]$cold.manual.gameName) -or
+            [string]$cold.manual.area -cnotmatch '^[0-9a-f]{32}$' -or @($coldIds | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or @($coldIds | Sort-Object -Unique).Count -ne 3) {
+            throw 'Cavalier cold source is not the exact declared Manual of a real created campaign with three distinct identities.'
+        }
+    }
 }
 else {
     if (@($missionScenarios + $aggregateScenarios + $interactiveScenarios | Where-Object { $_ -ceq [string]$request.scenario }).Count -ne 1 -or [string]$request.scenario -ceq 'mod-load-smoke') { throw 'Schema-v2 scenario is outside the save-backed mission allowlist.' }

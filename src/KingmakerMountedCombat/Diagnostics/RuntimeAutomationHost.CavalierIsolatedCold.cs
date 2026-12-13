@@ -30,6 +30,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private int coldPasses;
         private bool coldFinished;
         private double coldStageStarted;
+        private int coldStableFrames;
 
         private void ColdAssert(bool condition, string text)
         {
@@ -72,11 +73,15 @@ namespace KingmakerMountedCombat.Diagnostics
                         game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
-                        if (LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null)
+                        // The world, an idle loader and an ordinary Default state held for 30 frames (the toolbar and pets settle first).
+                        if (LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
+                            game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock)
                         {
-                            if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not complete.");
+                            coldStableFrames = 0;
+                            if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
+                        if (++coldStableFrames < 30) return;
                         var main = game.Player.MainCharacter.Value;
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,

@@ -181,6 +181,15 @@ try {
     Check (Refused { Test-Request $noSource }) 'request reader refuses isolated-cold without its cold source'
     $sourceOnCreate = New-Request; $sourceOnCreate['cavalierCold'] = (New-ColdRequest).cavalierCold
     Check (Refused { Test-Request $sourceOnCreate }) 'request reader refuses a cold source on another scenario'
+    foreach ($corrupt in @(
+        @('an empty source', { param($r) $r.cavalierCold.manual.sha256 = ''; $r.cavalierCold.manual.gameId = ''; $r.cavalierCold.ownerId = '' }),
+        @('another Manual leaf', { param($r) $r.cavalierCold.manual.fileName = 'Manual_2_KMC_CAV.zks' }),
+        @('an empty campaign', { param($r) $r.cavalierCold.manual.gameId = [Guid]::Empty.ToString() }),
+        @('a pet that is the owner', { param($r) $r.cavalierCold.petId = $r.cavalierCold.ownerId }),
+        @('an extra field', { param($r) $r.cavalierCold['extra'] = 1 }))) {
+        $bad = New-ColdRequest; & $corrupt[1] $bad
+        Check (Refused { Test-Request $bad }) ('request reader refuses a cold source with ' + $corrupt[0])
+    }
     function New-ColdGameResult {
         $g = New-GameResult; $g.runId = 'cavalier-cold-test'; $g.scenario = 'cavalier-isolated-cold'; $g.Remove('cavalierIsolatedCreate'); $g.saveRequestCount = 0; $g.loadRequestCount = 1
         $g['cavalierIsolatedCold'] = [ordered]@{
@@ -209,7 +218,52 @@ try {
         'with a save' = { param($g) $g.saveRequestCount = 1 }
         'with two loads' = { param($g) $g.loadRequestCount = 2 }
         'whose isolation root is another run' = { param($g) $g.cavalierIsolatedCold.isolation.root = 'C:\elsewhere\Saved Games' }
+        'with no load' = { param($g) $g.loadRequestCount = 0 }
+        'with no leased control fact' = { param($g) $g.managedControlFactCount = 0 }
+        'whose Horse is the stock horse' = { param($g) $g.cavalierIsolatedCold.pet.blueprint = '9e9e75c484e68734487e609714565202' }
+        'with another class' = { param($g) $g.cavalierIsolatedCold.owner.classes = @('FighterClass:1') }
     }
+    $coldFailed = New-ColdGameResult; $coldFailed.status = 'FAIL'; $coldFailed.errors = @('The native load did not reach a settled ordinary state.')
+    $coldFailed.cavalierIsolatedCold.errors = @($coldFailed.errors); $coldFailed.cavalierIsolatedCold.assertionPassCount = 1; $coldFailed.cavalierIsolatedCold.assertionFailCount = 1
+    Check (-not (Refused { Test-ColdGameResult $coldFailed })) 'game-result reader records a structured isolated-cold FAIL'
+    # The final reader for the cold reload: preserved game result, and its own root holding exactly the unchanged copied Manual.
+    $coldEvidenceRoot = Assert-KmcChildPath (Join-Path $evidenceParent ('cavalier-cold-test-' + [Guid]::NewGuid().ToString('N'))) $evidenceParent 'isolated-cold evidence test root'
+    [void][IO.Directory]::CreateDirectory($coldEvidenceRoot)
+    try {
+        $coldFinalRequest = New-ColdRequest $coldEvidenceRoot
+        if (Test-Path -LiteralPath $requestPath) { Remove-Item -LiteralPath $requestPath -Force }
+        Write-KmcJsonAtomic $requestPath $coldFinalRequest
+        $coldPreserved = Join-Path $coldEvidenceRoot 'runtime-game-result.json'
+        Write-KmcJsonAtomic $coldPreserved (New-ColdGameResult)
+        $coldRootFile = Join-Path $coldEvidenceRoot 'isolated-campaign-root.json'
+        $script:coldRootPath = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-cold-test'))
+        function Set-ColdRoot($Leaves, $Unexpected = @()) {
+            if (Test-Path -LiteralPath $coldRootFile) { Remove-Item -LiteralPath $coldRootFile -Force }
+            Write-KmcJsonAtomic $coldRootFile ([ordered]@{ schemaVersion = 1; runId = 'cavalier-cold-test'; root = $script:coldRootPath; savedGames = $Leaves; areasFileCount = 2; unexpectedLeaves = $Unexpected })
+        }
+        $coldResultPath = Join-Path $testRoot 'runtime-result-cold.json'
+        function Test-ColdFinal([string]$Digest) {
+            if (Test-Path -LiteralPath $coldResultPath) { Remove-Item -LiteralPath $coldResultPath -Force }
+            Write-KmcJsonAtomic $coldResultPath ([ordered]@{ schemaVersion = 1; runId = 'cavalier-cold-test'; scenario = 'cavalier-isolated-cold'; status = 'PASS'
+                branch = $coldFinalRequest.branch; commit = $coldFinalRequest.commit; productVersion = $productVersion; dllSha256 = $coldFinalRequest.dllSha256; dllMvid = $coldFinalRequest.dllMvid
+                transactionToken = $coldFinalRequest.transactionToken; startedAtUtc = '2026-12-13T00:00:00Z'; completedAtUtc = '2026-12-13T00:00:01Z'; modsRestored = $true
+                saveProtectionPassed = $true; gameResultSha256 = $Digest; errors = @() })
+            & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeResult.ps1') -ResultPath $coldResultPath -RequestPath $requestPath
+        }
+        $manualLeaf = [ordered]@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 1000; sha256 = ('5a' * 32) }
+        Set-ColdRoot @($manualLeaf)
+        Check (-not (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) })) 'final reader accepts an isolated-cold PASS with its preserved game result and unchanged root'
+        Check (Refused { Test-ColdFinal ('e' * 64) }) 'final reader refuses an isolated-cold PASS whose game result does not match its digest'
+        Set-ColdRoot @([ordered]@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 1000; sha256 = ('8d' * 32) })
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose copied Manual changed'
+        Set-ColdRoot @($manualLeaf, [ordered]@{ name = 'Auto_1.zks'; directory = $false; length = 5; sha256 = ('6b' * 32) }) @('Auto_1.zks')
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose root gained a leaf'
+        Set-ColdRoot @()
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose root lost its Manual'
+        $script:coldRootPath = 'C:\elsewhere'; Set-ColdRoot @($manualLeaf)
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose root inventory is another root'
+    }
+    finally { if ([IO.Directory]::Exists($coldEvidenceRoot)) { [IO.Directory]::Delete($coldEvidenceRoot, $true) } }
     foreach ($name in $coldMutations.Keys) {
         $g = New-ColdGameResult; & $coldMutations[$name] $g
         Check (Refused { Test-ColdGameResult $g }) "game-result reader refuses an isolated-cold PASS $name"

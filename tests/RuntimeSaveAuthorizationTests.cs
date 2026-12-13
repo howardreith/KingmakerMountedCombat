@@ -59,6 +59,33 @@ namespace KingmakerMountedCombat.Tests
             finally { run.Dispose(); }
         }
 
+        private static void IsolatedColdActivation()
+        {
+            var run = new PersistenceSaveAuthorizationTests.IsolatedRun("cav-cold-activation");
+            try
+            {
+                var campaign = Guid.NewGuid().ToString();
+                var path = Path.Combine(run.Root, "Manual_1_KMC_CAV.zks");
+                File.WriteAllText(path, "the created campaign's verified Manual");
+                string sha;
+                using (var stream = File.OpenRead(path)) using (var hasher = System.Security.Cryptography.SHA256.Create())
+                    sha = BitConverter.ToString(hasher.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                var scope = PersistenceSaveAuthorization.ForIsolatedCampaignCold(run.RunRoot, run.RunId, "Manual_1_KMC_CAV.zks", "KMC_CAV", Area, sha, campaign, "Native Hero");
+                var authorization = new RuntimeSaveAuthorization();
+                var target = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = campaign, GameName = "Native Hero", Area = Area };
+                using (authorization.ActivateIsolatedCampaign(scope))
+                {
+                    TestRunner.True(authorization.IsPersistenceMode && authorization.IsExactPersistenceScope(scope), "The cold authority is not the bound scope.");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Write, target, run.Root).Allowed, "A cold reload authorized a write.");
+                    TestRunner.True(authorization.Authorize(RuntimeSaveOperation.Load, target, run.Root).Allowed, "The one load of the pinned copy was refused.");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Load, target, run.Root).Allowed, "A second load was authorized.");
+                }
+                TestRunner.True(!authorization.IsActive, "The lease did not release the cold authority.");
+                File.Delete(path);
+            }
+            finally { run.Dispose(); }
+        }
+
         public static void Register(TestRunner runner)
         {
             runner.Run("early load admission is read-only and retains strict Working authority", () =>
@@ -80,6 +107,7 @@ namespace KingmakerMountedCombat.Tests
                 }
             });
             runner.Run("an isolated campaign activates without a fixture only with its own bound authority", IsolatedCampaignActivation);
+            runner.Run("an isolated cold reload activates with its own authority and admits one load and no write", IsolatedColdActivation);
             runner.Run("save authorization is inert outside automation", InactiveAuthorizationPassesThrough);
             runner.Run("save authorization permits exact Working load", ExactWorkingLoadIsAllowed);
             runner.Run("save authorization requires express Working write permission", WorkingWriteRequiresPermission);
