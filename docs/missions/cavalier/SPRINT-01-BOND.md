@@ -771,3 +771,17 @@ Codex round 31 required three should-fix changes; corrected in `915baeb2`:
 - **Flag initializer.** The test pins `$profileVerified=$false` exactly, at script level, before settlement.
 - Focused test 24/0, each case confirmed by reintroducing it; `Test-PersistenceProfileProtection.ps1` 130/0 (LF recovery tool, as
   before). Gate on `915baeb2`: `TIER FAST PASS=11 FAIL=0` (1.48 min). Ledger: 79.0 of 90 min.
+
+Codex round 32 required changes (the receipt was the wrong discriminator: a refused settlement still writes it, and a failed receipt
+write after a good settlement leaves it absent); corrected in `07eb49ba`:
+
+- The launcher writes `cavalier-profile-settled.json` for the Cavalier run immediately after `Wait-KmcPersistenceProfileUnchanged`
+  succeeds (inside the settlement try, before `$profileVerified`); post-transaction recovery refuses a run with that marker and
+  admits one without (a late exit, or a settlement refused, for example by a dialog at exit). Accepted residual: if the marker write
+  itself fails after a good settlement, the run fails with that error, its lock is abandoned, and the operator's recovery still
+  requires the reviewed current UMM and PlayerPrefs hashes.
+- The focused test requires restoration and the receipt to be the settlement block's own two statements (nothing nested between),
+  pins the marker's position and drives both recovery outcomes (marked: refused; receipt only: admitted). 27/0; an inner
+  save-backed wrap, a marker before restoration and an admission reading the receipt each fail it.
+- `Test-PersistenceProfileProtection.ps1` 130/0 (LF recovery tool). Gate on `07eb49ba`: `TIER FAST PASS=11 FAIL=0` (1.56 min).
+  Ledger: 80.6 of 90 min.
