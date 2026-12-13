@@ -640,3 +640,5 @@ path before the write predicate and the impact map entry.
   - S3: the write-guard probe revokes the authorization during the service's own read of the list and requires the writer to
     be uncalled. S4: an early result before the game singleton exists reports the game mode `Unavailable`, as the bootstrap
     writer does.
+- Gate on `dfa4f45e` (after the Waking Rune session released the lane at 12:43 UTC): `TIER FAST PASS=12 FAIL=0` (2.53 min;
+  bond 120/0, chassis 120/0, publication scenario 57/0, components 1640/0). Ledger: 59.1 of 90 min.
