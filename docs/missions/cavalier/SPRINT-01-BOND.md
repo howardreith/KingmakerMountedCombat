@@ -667,3 +667,15 @@ path before the write predicate and the impact map entry.
     result is committed).
 - Gate on `670ffe33` (after the lane was released at 14:03 UTC): `TIER FAST PASS=12 FAIL=0` (1.9 min; bond 120/0, chassis 120/0,
   publication scenario 65/0, components 1640/0). Ledger: 63.8 of 90 min.
+
+- **Codex round 28** on `efa5f9ec` (14.0 min): CHANGES REQUIRED, 0 blocking, 2 should-fix, 1 note (no ordinary-play publication
+  path; no companion, rank or removal defect; the round 27 checks distinguish the corrections; the same accepted limits).
+  Corrections in `b95f8ea2`:
+  - S1: the Cavalier authorization cleanup runs only in the invocation that issued an authorization (a smoke or save-backed run
+    no longer touches it); a file left by an earlier run is moved aside with its bytes preserved
+    (`...authorization.json.preserved-<runId>`), never deleted unverified.
+  - S2: the final result reader requires a publication PASS's preserved `runtime-game-result.json` to exist and match the
+    recorded `gameResultSha256` (tested: matching, mismatched, missing).
+  - Note: the live file is removed in settlement whenever this invocation created it.
+- Gate on `b95f8ea2`: `TIER FAST PASS=12 FAIL=0` (3.71 min; bond 120/0, chassis 120/0, publication scenario 68/0, components
+  1640/0). Ledger: 67.5 of 90 min.
