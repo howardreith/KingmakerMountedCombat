@@ -584,9 +584,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 errors.Add("Schema v1 requests must not include qualification-suite identity.");
             }
 
-            if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal))
+            // The Cavalier's lab-only private publication scenarios are no-save main-menu runs too (Cavalier Sprint 01 bond).
+            if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal) && !RuntimeAutomationHost.IsCavalierPublicationScenario(Scenario))
             {
-                errors.Add("Only mod-load-smoke is implemented as a schema-v1 no-save scenario.");
+                errors.Add("Only mod-load-smoke and the Cavalier publication scenarios are implemented as schema-v1 no-save scenarios.");
             }
         }
 

@@ -123,6 +123,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The mod-load smoke is observational and asserts that no overlay object
             // exists, so it must never be the reason one is created.
             request.Scenario != ModLoadSmokePolicy.ScenarioId &&
+            !IsCavalierPublicationScenario(request.Scenario) &&
             !Chunk7SmallFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7StockMammothFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7AcquiredManualScenario.SupportsScenario(request.Scenario) &&
@@ -661,10 +662,18 @@ namespace KingmakerMountedCombat.Diagnostics
                     hostDeadline = request.OwnedPairs?.OwnerSeedSetup == true || request.OwnedPairs?.SmallThirdHorseSetup == true ||
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
+                if (request.Scenario == CavalierPublicationHoldScenario) hostDeadline = 1100.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     if (IsLoadingProcessActive())
                     {
+                        return;
+                    }
+                    if (IsCavalierPublicationScenario(request.Scenario))
+                    {
+                        // A held publication is withdrawn and its restoration verified before the failure completes.
+                        cavalierFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
+                        FinishCavalierPublication(CavalierClass);
                         return;
                     }
                     Complete("FAIL", new[] { "Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline." });
@@ -677,9 +686,15 @@ namespace KingmakerMountedCombat.Diagnostics
                     return;
                 }
 
+                if (IsCavalierPublicationScenario(request.Scenario))
+                {
+                    UpdateCavalierPublication();
+                    return;
+                }
+
                 if (!string.Equals(request.Scenario, ModLoadSmokePolicy.ScenarioId, StringComparison.Ordinal))
                 {
-                    Complete("FAIL", new[] { "Schema-v1 diagnostic build implements only mod-load-smoke." });
+                    Complete("FAIL", new[] { "Schema-v1 diagnostic build implements only mod-load-smoke and the Cavalier publication scenarios." });
                     return;
                 }
 
@@ -1633,7 +1648,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 LoadRequestCount = loadRequestCount,
                 FrameCount = frameCount,
                 ElapsedSeconds = elapsedSeconds,
-                Errors = errors
+                Errors = errors,
+                CavalierPublication = IsCavalierPublicationScenario(request.Scenario) ? cavalierEvidence : null
             };
         }
 
@@ -2618,6 +2634,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class RuntimeGameResult
         {
+            // Only the Cavalier publication scenarios carry it (the mod-load smoke's result is unchanged).
+            public object CavalierPublication { get; set; }
+            public bool ShouldSerializeCavalierPublication() => CavalierPublication != null;
             public object StartupTrace { get; set; }
             public bool ShouldSerializeStartupTrace() => StartupTrace != null;
             public object EngineLogTail { get; set; }

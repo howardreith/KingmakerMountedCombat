@@ -134,6 +134,8 @@ namespace KingmakerMountedCombat
                     () => unifiedTurn.ActivationIdentity != null,
                     () => unifiedTurn.PartnerContext != null,
                     () => movementTelemetry);
+                // The lab-only Cavalier publication scenarios (a guarded runtime request only) reach the class service here.
+                if (runtimeAutomation != null) runtimeAutomation.CavalierClass = cavalierClass;
                 // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
                 // Sprint 4 ordinary-control rows never select them.
                 nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&

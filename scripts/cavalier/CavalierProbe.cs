@@ -560,7 +560,7 @@ public static class CavalierChassisProbe
 
         // An ordinary build offers no Cavalier: registration never touches the class list; only the private lease does, exactly.
         Check(writers.Length == 1 && writers[0] == "CavalierClassService.cs", "C01A-3 one writer of the native class list: " + string.Join(",", writers));
-        Check(publicationCallers.Length == 0, "C01A-3 no ordinary path outside the service calls the private publication: " + string.Join(",", publicationCallers));
+        Check(publicationCallers.Length == 0, "C01A-3 no ordinary path outside the service calls the private publication (the one diagnostic caller is the lab-only no-save runtime scenario, checked as a source pattern): " + string.Join(",", publicationCallers));
         Check(serviceCalls == 3 && classAssignments == 1 && !updateTouchesClasses, "C01A-3 the publication is named only by its own two overloads, one assignment writes the class list, and registration touches no class list (" + serviceCalls + ", " + classAssignments + ")");
         // The service's own lifecycle: a registration through TryRegister (a report that throws cannot undo it), publication
         // binding its list, withdrawal and Dispose acting on that list only.

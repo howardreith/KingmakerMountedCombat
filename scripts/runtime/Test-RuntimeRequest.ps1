@@ -400,7 +400,7 @@ $permittedEvidence = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime
 if (-not $evidenceRoot.StartsWith($permittedEvidence + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Runtime request evidenceRoot escaped the KMC runtime-evidence root.' }
 
 if ($schemaVersion -eq 1) {
-    if ([string]$request.scenario -cne 'mod-load-smoke') { throw 'Schema-v1 runtime is restricted to mod-load-smoke.' }
+    if (@('mod-load-smoke','cavalier-private-publication','cavalier-private-publication-hold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication scenarios.' }
     if ($request.saveAccessAllowed -ne $false -or $null -ne $request.saveName) { throw 'Schema-v1 runtime request is not an exact no-save request.' }
 }
 else {

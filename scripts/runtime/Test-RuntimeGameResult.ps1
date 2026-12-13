@@ -162,6 +162,8 @@ if ($schemaVersion -eq 1) {
         'pairedActivationPresent','pairedPartnerContextPresent',
         'managedControlFactCount','duplicateControlFactCount','managedHotbarSlotCount',
         'overlayObjectPresent','controlServiceSerializationSuspended')
+    # The Cavalier's lab-only private publication scenarios add their own observation (the smoke's fields stay exact).
+    if (@('cavalier-private-publication','cavalier-private-publication-hold') -ccontains [string]$request.scenario) { $v1Fields += @('cavalierPublication') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -207,7 +209,24 @@ if ([string]$game.status -ceq 'FAIL' -and @($game.errors).Count -eq 0) {
 if ($RequirePass -and [string]$game.status -cne 'PASS') { throw 'Runtime game result did not qualify as PASS.' }
 
 if ($schemaVersion -eq 1) {
-    if ([string]$game.scenario -cne 'mod-load-smoke') { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke.' }
+    $cavalierScenario = @('cavalier-private-publication','cavalier-private-publication-hold') -ccontains [string]$game.scenario
+    if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or a Cavalier publication scenario.' }
+    if ($cavalierScenario) {
+        # The publication, the exact list while published, the withdrawal and the exact restoration, as observed in-process.
+        $cp = $game.cavalierPublication
+        if ($null -eq $cp) { throw 'Cavalier publication evidence is missing.' }
+        $before = @($cp.classListBefore | ForEach-Object { [string]$_ })
+        if ([string]$game.status -ceq 'PASS') {
+            if ([string]$cp.status -cne 'PASS' -or [int]$cp.assertionFailCount -ne 0 -or [int]$cp.assertionPassCount -ne 5 -or @($cp.errors).Count -ne 0) { throw 'Cavalier publication PASS does not carry five passing assertions and no error.' }
+            if ([string]$cp.classGuid -cnotmatch '^[0-9a-f]{32}$' -or $before.Count -eq 0 -or $before -ccontains [string]$cp.classGuid) { throw 'Cavalier publication PASS does not show the class hidden before publication.' }
+            $published = @($cp.classListPublished | ForEach-Object { [string]$_ })
+            $after = @($cp.classListAfter | ForEach-Object { [string]$_ })
+            if (($published -join ',') -cne ((@($before) + @([string]$cp.classGuid)) -join ',')) { throw 'Cavalier publication PASS does not show exactly the original classes followed by the Cavalier while published.' }
+            if (($after -join ',') -cne ($before -join ',')) { throw 'Cavalier publication PASS does not show the exact original class list after withdrawal.' }
+            if ([string]$game.scenario -ceq 'cavalier-private-publication-hold' -and [int]$cp.creatorSessions -lt 2) { throw 'Held Cavalier publication PASS does not record two creator sessions.' }
+        }
+        elseif ([string]$cp.status -cne 'FAIL' -or @($cp.errors).Count -eq 0) { throw 'Cavalier publication FAIL does not carry its own failure.' }
+    }
     # Identity the observation itself carries, independent of the request echo above.
     if ([string]$game.expectedModId -cne 'KingmakerMountedCombat' -or
         [string]$game.loadedModId -cne [string]$game.expectedModId -or
