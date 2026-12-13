@@ -34,6 +34,77 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a reversed transfer leaf is admitted in the hub and commits only on the floor", ReversedTransitionEndpoints);
             runner.Run("a declared foreign-campaign leaf admits only its own read-only identity", ForeignIdentity);
             runner.Run("engine-shaped spellings of the owned root are admitted and other roots or relative paths are not", EngineShapedSpelling);
+            runner.Run("an isolated campaign admits only its exact zero-load plan from an empty owned root", IsolatedCampaignPlan);
+            runner.Run("an isolated campaign writes only the one engine-minted campaign and never loads", IsolatedCampaignWrites);
+        }
+
+        private static PersistenceSaveEntry IsolatedAuto() => new PersistenceSaveEntry { FileName = "Auto_1.zks", InternalName = "Autosave",
+            SaveType = "Auto", Area = Area, Writable = true, Campaign = "B", AdmitsBeforeArea = true };
+        private static PersistenceSaveEntry IsolatedManual() => new PersistenceSaveEntry { FileName = "Manual_1_KMC_CAV.zks", InternalName = "KMC_CAV",
+            SaveType = "Manual", Area = Area, Writable = true, Campaign = "B" };
+
+        // Cavalier native milestone: the zero-input-save mode is reached only through its factory, from an empty owned root, with only
+        // empty writable leaves of its own new campaign; the general rule (bootstrap needs the fixture campaign) is unchanged.
+        private static void IsolatedCampaignPlan()
+        {
+            using (var files = new Files())
+            {
+                var guard = PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "cav-create-1", new[] { IsolatedAuto(), IsolatedManual() }, 2);
+                TestRunner.True(guard.IsIsolatedCampaign && guard.MatchesIsolatedCampaignCreatePlan(Area, "Manual_1_KMC_CAV.zks", "KMC_CAV") &&
+                    guard.MaximumNativeLoadRequests == 0 && guard.MaximumNativeWriteRequests == 2, "The exact isolated create plan was not admitted.");
+                TestRunner.True(!guard.MatchesIsolatedCampaignCreatePlan("fedcba9876543210fedcba9876543210", "Manual_1_KMC_CAV.zks", "KMC_CAV") &&
+                    !guard.MatchesIsolatedCampaignCreatePlan(Area, "Manual_2_KMC_CAV.zks", "KMC_CAV"), "A different area or Manual leaf matched the plan.");
+                MustThrow(() => new PersistenceSaveAuthorization(files.RunRoot, "campaign", "fixture campaign", BaselineHash, new[] { IsolatedAuto(), IsolatedManual() }, null, null, 2, 0));
+                MustThrow(() => new PersistenceSaveAuthorization(files.RunRoot, Guid.NewGuid().ToString(), "real campaign", PersistenceSaveAuthorization.IsolatedCampaignNoBaseline,
+                    new[] { IsolatedAuto(), IsolatedManual() }, null, null, 2, 0, isolatedCampaignOnly: true));
+                MustThrow(() => new PersistenceSaveAuthorization(files.RunRoot, PersistenceSaveAuthorization.IsolatedCampaignSentinelPrefix + "x", "x", BaselineHash,
+                    new[] { IsolatedAuto(), IsolatedManual() }, null, null, 2, 0, isolatedCampaignOnly: true));
+                MustThrow(() => new PersistenceSaveAuthorization(files.RunRoot, PersistenceSaveAuthorization.IsolatedCampaignSentinelPrefix + "x", "x",
+                    PersistenceSaveAuthorization.IsolatedCampaignNoBaseline, new[] { IsolatedAuto(), IsolatedManual() }, null, null, 2, 1, isolatedCampaignOnly: true));
+                var readOnly = IsolatedManual(); readOnly.Writable = false;
+                var hashed = IsolatedManual(); hashed.InitialSha256 = new string('c', 64);
+                var fixture = IsolatedManual(); fixture.Campaign = null;
+                var foreign = IsolatedManual(); foreign.ForeignGameId = Guid.NewGuid().ToString(); foreign.ForeignGameName = "Foreign";
+                foreach (var bad in new[] { readOnly, hashed, fixture, foreign })
+                    MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "cav-create-1", new[] { IsolatedAuto(), bad }, 2));
+                MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "cav-create-1", new PersistenceSaveEntry[0], 1));
+                MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "cav-create-1", new[] { IsolatedAuto(), IsolatedManual() }, 3));
+                MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "../escape", new[] { IsolatedAuto(), IsolatedManual() }, 2));
+                MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(Path.Combine(files.RunRoot, "missing"), "cav-create-1", new[] { IsolatedAuto(), IsolatedManual() }, 2));
+                File.WriteAllText(Path.Combine(files.Root, "Manual_7_human.zks"), "a save that is not the run's");
+                MustThrow(() => PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "cav-create-1", new[] { IsolatedAuto(), IsolatedManual() }, 2));
+            }
+        }
+
+        private static void IsolatedCampaignWrites()
+        {
+            using (var files = new Files())
+            {
+                var guard = PersistenceSaveAuthorization.ForIsolatedCampaign(files.RunRoot, "cav-create-2", new[] { IsolatedAuto(), IsolatedManual() }, 2);
+                var minted = Guid.NewGuid().ToString();
+                Func<string, string, string, RuntimeSaveTarget> target = (leaf, type, id) => new RuntimeSaveTarget { FileName = leaf,
+                    FullPath = Path.Combine(files.Root, leaf), InternalName = type == "Auto" ? "Autosave" : "KMC_CAV", SaveType = type,
+                    GameId = id, GameName = "Native Hero", Area = type == "Auto" ? null : Area };
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, target("Auto_1.zks", "Auto", minted), files.Root) != null,
+                    "A write was admitted before the native new game opened its window.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, target("Auto_1.zks", "Auto", minted), files.Root) != null,
+                    "An isolated campaign admitted a load.");
+                guard.OpenBootstrapWindow();
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, target("Auto_1.zks", "Auto",
+                    PersistenceSaveAuthorization.IsolatedCampaignSentinelPrefix + "cav-create-2"), files.Root) != null, "The sentinel identity was admitted as a campaign.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, target("Auto_1.zks", "Auto", minted), files.Root) == null,
+                    "The engine-minted first autosave was refused.");
+                TestRunner.Equal(minted, guard.BootstrapGameId, "The frozen identity differs from the native one.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, target("Manual_1_KMC_CAV.zks", "Manual", Guid.NewGuid().ToString()), files.Root) != null,
+                    "A second campaign's Manual was admitted after the freeze.");
+                var outside = target("Manual_1_KMC_CAV.zks", "Manual", minted); outside.FullPath = Path.Combine(files.RunRoot, outside.FileName);
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, outside, files.Root) != null, "A write outside the owned root was admitted.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, target("Manual_1_KMC_CAV.zks", "Manual", minted), files.Root) == null,
+                    "The campaign's own Manual was refused.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, target("Manual_1_KMC_CAV.zks", "Manual", minted), files.Root) != null,
+                    "A write beyond the declared count was admitted.");
+                TestRunner.Equal(2, guard.AdmittedNativeWriteRequests, "Write count changed.");
+            }
         }
 
         // The engine mints every archive path from Unity's forward-slash persistent data

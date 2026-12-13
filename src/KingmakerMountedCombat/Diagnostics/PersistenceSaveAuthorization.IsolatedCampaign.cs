@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // The isolated-campaign mode (Cavalier native milestone, 2026-12-13): a run that starts with ZERO input saves. It exists only
+    // for a lab scenario that creates one disposable native campaign in a freshly owned root; it is selected solely through
+    // ForIsolatedCampaign, never by the ordinary constructor rules, which still require the validated fixture campaign beside any
+    // bootstrap leaf. Every declared leaf is a campaign-B (bootstrap) writable leaf that is empty at binding; the root must be empty;
+    // no load is admitted; the fixture identity is a run-derived sentinel that is not a GUID, so no real campaign (whose GameId is a
+    // native GUID) can ever be admitted as the fixture campaign, and the baseline hash is a value no file can have. The native
+    // bootstrap window then freezes the one engine-minted identity exactly as for campaign B. Nothing here selects a save root:
+    // the root is the run's own, and NativePersistenceIsolation's redirection is what any write must pass through.
+    internal sealed partial class PersistenceSaveAuthorization
+    {
+        internal const string IsolatedCampaignSentinelPrefix = "kmc-isolated-campaign:";
+        // All zero: never the SHA-256 of any byte sequence one can construct, so no file is ever admitted as a "baseline copy".
+        internal const string IsolatedCampaignNoBaseline = "0000000000000000000000000000000000000000000000000000000000000000";
+        private bool isolatedCampaignOnly;
+        internal bool IsIsolatedCampaign => isolatedCampaignOnly;
+
+        internal static PersistenceSaveAuthorization ForIsolatedCampaign(string authorizedRunRoot, string runId, IEnumerable<PersistenceSaveEntry> leaves,
+            int maximumWriteRequests)
+        {
+            if (runId == null || !Regex.IsMatch(runId, "^[A-Za-z0-9._-]{1,120}$")) throw new ArgumentException("An isolated campaign needs its exact run id.");
+            if (leaves == null) throw new ArgumentNullException(nameof(leaves));
+            var declared = leaves.ToList();
+            if (declared.Count == 0 || declared.Count > 8 || declared.Any(item => item == null || item.Campaign != "B" || !item.Writable ||
+                !string.IsNullOrEmpty(item.InitialSha256) || item.ForeignGameId != null || item.ForeignGameName != null))
+                throw new ArgumentException("An isolated campaign declares only empty writable leaves of its own new campaign.");
+            if (maximumWriteRequests < 1 || maximumWriteRequests > declared.Count)
+                throw new ArgumentException("An isolated campaign's write count is bounded by its declared leaves.");
+            var root = Path.Combine(Canonical(authorizedRunRoot), "Saved Games");
+            RequireDirectory(root);
+            if (Directory.EnumerateFileSystemEntries(root).Any()) throw new ArgumentException("An isolated campaign starts from an empty owned root.");
+            return new PersistenceSaveAuthorization(authorizedRunRoot, IsolatedCampaignSentinelPrefix + runId, "KMC isolated campaign " + runId,
+                IsolatedCampaignNoBaseline, declared, null, null, maximumWriteRequests, 0, isolatedCampaignOnly: true);
+        }
+
+        // The create plan: the preset's first autosave admitted before any area, one Manual output, no load, nothing frozen yet.
+        internal bool MatchesIsolatedCampaignCreatePlan(string presetArea, string manualLeaf, string manualName)
+        {
+            lock (sync)
+            {
+                Entry auto, manual;
+                return isolatedCampaignOnly && declaresBootstrap && maximumNativeLoadRequests == 0 && maximumNativeWriteRequests == 2 &&
+                    entries.Count == 2 && admittedNativeLoadRequests == 0 && admittedNativeWriteRequests == 0 &&
+                    bootstrapGameId == null && !bootstrapWindowOpen &&
+                    entries.TryGetValue(Chunk7NativeBootstrapSelection.AutoLeaf, out auto) && auto.Type == "Auto" && auto.Area == presetArea &&
+                    auto.Bootstrap && auto.Writable && auto.AdmitsBeforeArea && auto.Hash == null && !auto.Writing &&
+                    manualLeaf != null && entries.TryGetValue(manualLeaf, out manual) && manual.Type == "Manual" && manual.Name == manualName &&
+                    manual.Bootstrap && manual.Writable && !manual.AdmitsBeforeArea && manual.Hash == null && !manual.Writing;
+            }
+        }
+    }
+}
