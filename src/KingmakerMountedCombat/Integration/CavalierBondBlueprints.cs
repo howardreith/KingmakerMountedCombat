@@ -493,6 +493,19 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // A write that threw before adding the fact proves every bond claim on this pet for this feature stale (a claim names only
+        // a fact a bond added, and the fact is absent): all of them are cleared. A claim on another pet is untouched.
+        internal static void ClearStaleClaims(UnitDescriptor owner, BlueprintFeature feature, string petId)
+        {
+            if (owner?.Progression?.Features == null || string.IsNullOrEmpty(petId)) return;
+            foreach (var fact in owner.Progression.Features.RawFacts)
+                foreach (var component in fact.Components)
+                {
+                    if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature) && cavalier.Claims(petId)) cavalier.TakeClaim(null);
+                    else if (component is DivineMountPetBenefit divine) divine.ClearShared(feature, petId);
+                }
+        }
+
         // Whether a native AddFeatureToCompanion on another fact of the owner grants this feature.
         internal static bool NativeGrants(UnitDescriptor owner, Fact self, BlueprintFeature feature) =>
             owner?.Progression?.Features != null && owner.Progression.Features.RawFacts.Any(fact => !ReferenceEquals(fact, self) && !ReferenceEquals(fact.Blueprint, null) &&
@@ -588,7 +601,9 @@ namespace KingmakerMountedCombat.Integration
             }
             // Claimed before the write (and saved with the fact), so a write that throws after adding the fact is still the
             // bond's, whether the next apply or a withdrawal comes first; released if it throws before adding it.
-            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = null);
+            var previous = addedTo;
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId,
+                () => { addedTo = string.Equals(previous, petId, StringComparison.Ordinal) ? null : previous; BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
             return true;
         }
 

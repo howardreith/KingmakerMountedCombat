@@ -61,18 +61,28 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (lab == null) return false;
                 var stateRoot = Path.Combine(lab, "runtime-state");
                 var lockPath = Path.Combine(stateRoot, "active-transaction.lock");
+                var runs = Path.Combine(stateRoot, "run-transactions");
                 if (!File.Exists(lockPath)) return false;
                 try { using (File.Open(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { } return false; }
                 catch (FileNotFoundException) { return false; }
                 catch (DirectoryNotFoundException) { return false; }
                 catch (IOException) { }
-                var statePath = Path.Combine(Path.Combine(stateRoot, "run-transactions"), runId + ".json");
+                var statePath = Path.Combine(runs, runId + ".json");
                 if (!File.Exists(statePath)) return false;
                 var state = JObject.Parse(File.ReadAllText(statePath));
-                return string.Equals((string)state["runId"], runId, StringComparison.Ordinal) &&
-                    string.Equals((string)state["token"], transactionToken, StringComparison.Ordinal) &&
-                    string.Equals((string)state["mode"], "no-save-v1", StringComparison.Ordinal) &&
-                    !string.Equals((string)state["phase"], "restored", StringComparison.Ordinal);
+                if (!string.Equals((string)state["runId"], runId, StringComparison.Ordinal) ||
+                    !string.Equals((string)state["token"], transactionToken, StringComparison.Ordinal) ||
+                    !string.Equals((string)state["mode"], "no-save-v1", StringComparison.Ordinal) ||
+                    !string.Equals((string)state["phase"], "prepared", StringComparison.Ordinal)) return false;
+                // The lock is global: it is this run's only if no other run transaction is unrestored (a recovery of another run,
+                // or a stale run, would hold or claim it).
+                foreach (var other in Directory.GetFiles(runs, "*.json"))
+                {
+                    if (string.Equals(Path.GetFullPath(other), Path.GetFullPath(statePath), StringComparison.OrdinalIgnoreCase)) continue;
+                    var otherPhase = (string)JObject.Parse(File.ReadAllText(other))["phase"];
+                    if (!string.Equals(otherPhase, "restored", StringComparison.Ordinal)) return false;
+                }
+                return true;
             }
             catch (Exception) { return false; }
         }
@@ -153,7 +163,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var root = BlueprintRoot.Instance?.Progression;
                     cavalierEvidence["withdrawError"] = cavalierWithdrawError;
-                    cavalierEvidence["withdrawAttempts"] = cavalierWithdrawTries;
+                    cavalierEvidence["withdrawAttempts"] = service.WithdrawCalls;
                     var after = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
                     cavalierEvidence["classListAfter"] = new JArray(ClassIds(after));
                     CavalierAssert(!service.PrivatelyPublished, "the private publication is withdrawn: " + cavalierWithdrawError);
@@ -167,7 +177,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 smokeObservation = ObserveModLoadSmoke();
                 errors.AddRange(ModLoadSmokePolicy.Validate(smokeObservation));
             }
-            catch (Exception exception) { cavalierFailures.Add("Cavalier publication smoke observation fault: " + exception.GetType().Name + ": " + exception.Message); }
+            catch (Exception exception)
+            {
+                cavalierFailures.Add("Cavalier publication smoke observation fault: " + exception.GetType().Name + ": " + exception.Message);
+                // Not observed: the result writers then publish the identity and nulls instead of observing again.
+                smokeObservation = new ModLoadSmokeObservation
+                {
+                    LoadedModId = loadedModId, ExpectedModId = "KingmakerMountedCombat", ProductVersion = BuildIdentity.ProductVersion,
+                    ExpectedProductVersion = request.ProductVersion, GamePresent = Game.Instance != null, SettingsMutatedByScenario = false
+                };
+            }
             var status = cavalierFailures.Count == 0 && cavalierPasses > 0 ? "PASS" : "FAIL";
             try
             {
@@ -180,6 +199,18 @@ namespace KingmakerMountedCombat.Diagnostics
             errors.AddRange(cavalierFailures);
             if (status != "PASS" && errors.Count == 0) errors.Add("The Cavalier publication scenario recorded no passing assertion.");
             Complete(errors.Count == 0 ? "PASS" : "FAIL", errors);
+        }
+
+        // After a failed completion: keep withdrawing until the process exits (one attempt per update).
+        private void RetryCavalierWithdrawalAfterCompletion()
+        {
+            try
+            {
+                var service = CavalierClass;
+                if (service != null && service.PrivatelyPublished && service.WithdrawPrivatePublication(out _))
+                    logger.Info("Cavalier publication withdrawn after the result was committed.");
+            }
+            catch (Exception) { }
         }
 
         // An abort (a fault outside the scenario) goes through the same finisher: one withdrawal attempt now, the rest on later

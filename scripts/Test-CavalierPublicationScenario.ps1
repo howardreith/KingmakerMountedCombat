@@ -102,8 +102,19 @@ try {
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose class was already listed before publication (lists otherwise consistent)"
         $g = New-GameResult $scenario; $g.cavalierPublication.classListBefore = $null; $g.cavalierPublication.classListAfter = $null; $g.cavalierPublication.classListPublished = @($null, 'a6e90935699aeabbd4a3f3b15fe9f5f0')
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with null class lists"
+        $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $cpg.classListBefore = @($cpg.classListBefore[0], $null); $cpg.classListPublished = @($cpg.classListBefore + $cpg.classGuid); $cpg.classListAfter = $cpg.classListBefore
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with a null element in otherwise consistent lists"
+        $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $one = [string]$cpg.classListBefore[0]; $cpg.classListBefore = $one; $cpg.classListAfter = $one; $cpg.classListPublished = @($one, $cpg.classGuid)
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose class lists are scalars, not arrays"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Bootstrap failure: InvalidOperationException'); $g.Remove('cavalierPublication')
-        Check (-not (Refused { Test-GameResult $scenario $g })) "game-result reader records a $scenario bootstrap FAIL that has no publication observation"
+        foreach ($name in @('shippedMovementExperimentEnabled','shippedPairedActivationEnabled','shippedUnifiedMountedTurnEnabled','shippedPairedCommandSchedulerEnabled','shippedDiagnosticOverlayEnabled',
+            'relationshipTransitionInFlight','registeredRelationshipShellCount','relationshipProcessBindingCount','poisonedExecutionContextCount','nativeCastRequestCount','dispatchAcceptedCount',
+            'dispatchRejectedCount','pairedActivationPresent','pairedPartnerContextPresent','managedControlFactCount','duplicateControlFactCount','managedHotbarSlotCount','overlayObjectPresent',
+            'controlServiceSerializationSuspended')) { $g[$name] = $null }
+        $g.frameCount = 0; $g.elapsedSeconds = 0.0
+        Check (-not (Refused { Test-GameResult $scenario $g })) "game-result reader records a $scenario bootstrap FAIL (services not observed) that has no publication observation"
+        $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Runtime automation aborted'); $g.Remove('cavalierPublication')
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL after startup that lost its publication observation"
         $g = New-GameResult $scenario; $g.cavalierPublication.assertionPassCount = 4
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with fewer than five assertions"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Cavalier publication FAIL'); $g.cavalierPublication.status = 'FAIL'; $g.cavalierPublication.errors = @('the list was not restored'); $g.cavalierPublication.assertionFailCount = 1
@@ -143,6 +154,8 @@ try {
     Check ($scenarioText -match 'if \(service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and $scenarioText -match 'CurrentlyLoadedArea != null' -and
         $scenarioText.IndexOf('cavalierFinished = true;') -gt $scenarioText.IndexOf('cavalierWithdrawTries++;')) 'scenario retries a failed withdrawal before it completes, and fails if an area loads'
     Check ($scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -gt 0 -and $scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
+    Check ($hostText -match 'public void Update\(float deltaTime\)\s*\{\s*//[^\n]*\n\s*//[^\n]*\n\s*if \(completed && !disposed && IsCavalierPublicationScenario\(request\.Scenario\)\) RetryCavalierWithdrawalAfterCompletion\(\);') 'host keeps withdrawing after a failed completion, on every update until the process exits'
+    Check ($scenarioText -match 'smoke observation fault[\s\S]{0,200}smokeObservation = new ModLoadSmokeObservation' -and $scenarioText -match 'cavalierEvidence\["withdrawAttempts"\] = service\.WithdrawCalls;') 'a smoke observation fault records a not-observed placeholder (a result is always written), and the evidence counts every withdrawal call'
     Check ($hostText -match 'private void TryCompleteFailure\(Exception exception\)\s*\{\s*//[^\n]*\n\s*if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*WithdrawCavalierPublicationOnAbort\(exception\);') 'every failure path withdraws the publication before the failure is committed'
 }
 finally {

@@ -216,11 +216,13 @@ if ($schemaVersion -eq 1) {
         # The publication of the exact Cavalier class (its stable identity), the exact list while published, the withdrawal and
         # the exact restoration, as observed in-process. Lists are compared element by element.
         $cp = if ($null -ne $game.PSObject.Properties['cavalierPublication']) { $game.cavalierPublication } else { $null }
-        if ($null -eq $cp -and [string]$game.status -ceq 'PASS') { throw 'Cavalier publication evidence is missing.' }
+        # Only a bootstrap failure (written before the composition root exists: its service observations are null, not observed)
+        # may lack the publication observation.
+        if ($null -eq $cp -and ([string]$game.status -ceq 'PASS' -or $null -ne $game.shippedMovementExperimentEnabled)) { throw 'Cavalier publication evidence is missing.' }
         if ($null -eq $cp) { $cp = [pscustomobject]@{ status = 'FAIL'; errors = @($game.errors) } }
         # Every list element is a lowercase 32-digit class id (a null list or element is not an observation).
         function Get-CavalierList($Name) {
-            if ($null -eq $cp.PSObject.Properties[$Name] -or $null -eq $cp.$Name) { return $null }
+            if ($null -eq $cp.PSObject.Properties[$Name] -or $null -eq $cp.$Name -or $cp.$Name -isnot [System.Array]) { return $null }
             $items = @($cp.$Name)
             foreach ($item in $items) { if ($null -eq $item -or $item -isnot [string] -or [string]$item -cnotmatch '^[0-9a-f]{32}$') { return $null } }
             return ,@($items | ForEach-Object { [string]$_ })

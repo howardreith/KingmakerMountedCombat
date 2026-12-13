@@ -245,8 +245,12 @@ namespace KingmakerMountedCombat.Integration
 
         // Withdraws the private publication from the list it was made in. Another mod's later change stays; only the Cavalier
         // entry is taken out, so the unfinished class never remains selectable (disable and teardown included).
+        // Every withdrawal call, whichever caller makes it (the lab-only scenario's evidence records the real count).
+        internal int WithdrawCalls { get; private set; }
+
         internal bool WithdrawPrivatePublication(out string error)
         {
+            WithdrawCalls++;
             error = null;
             if (publication == null) return true;
             var current = readClasses();

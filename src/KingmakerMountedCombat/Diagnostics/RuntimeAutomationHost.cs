@@ -607,6 +607,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         public void Update(float deltaTime)
         {
+            // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
+            // the process exits (the result is already committed as a failure).
+            if (completed && !disposed && IsCavalierPublicationScenario(request.Scenario)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;

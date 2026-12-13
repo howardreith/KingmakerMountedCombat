@@ -1411,6 +1411,27 @@ public static class CavalierChassisProbe
             l.PetD.Progression.Features.RawFacts.Add(PetFact(fs2)); Withdraw(l.Owner, factS2);
             Check(regrant != null && cleared && seam.Removes == 0 && Holds(l, fs2) == 1, "C01B-3 ownership: a stale claim is cleared when the re-grant throws before adding; an independent copy supplied later survives the withdrawal");
 
+            // 22. Round 19: a shared stale claim (both bonds claimed the pet's copy, which is then lost) is cleared on both when a
+            // re-grant throws before adding, so an independent copy supplied later survives both withdrawals.
+            l = NewLife(a.Human); BlueprintFeature fz = New<BlueprintFeature>("SharedStale"); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+            GameLogicComponent dz = Benefit(div, fz), cz = Benefit(cav, fz);
+            Feature factDz = Grant(l.Owner, divineSelection, dz); Call(dz, "OnFactActivate"); Feature factCz = Grant(l.Owner, bond, cz); Call(cz, "OnFactActivate");
+            l.PetD.Progression.Features.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, fz));
+            seam.ThrowBefore = true; Call(cz, "OnTurnOn");
+            bool bothCleared = cav.GetField("addedTo", F).GetValue(cz) == null && div.GetField("addedTo", F).GetValue(dz) == null;
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(fz)); Withdraw(l.Owner, factCz); Withdraw(l.Owner, factDz);
+            Check(bothCleared && seam.Removes == 0 && Holds(l, fz) == 1, "C01B-3 ownership: a shared stale claim is cleared on both bonds when a re-grant throws before adding; an independent copy survives both withdrawals");
+
+            // 23. Round 19: a failed grant to a replacement pet keeps the claim on the original pet, which still holds the bond's copy.
+            l = NewLife(a.Human); BlueprintFeature fo = New<BlueprintFeature>("OriginalPetClaim"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent do2 = Benefit(div, fo); Feature factDo = Grant(l.Owner, divineSelection, do2); Call(do2, "OnFactActivate");
+            object originalLink = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner); UnitDescriptor originalPet = l.PetD; UnitEntityData originalUnit = l.Pet;
+            Replace(l, "temporary"); seam.ThrowBefore = true; Call(do2, "OnTurnOn");
+            bool keptOriginal = string.Equals((string)div.GetField("addedTo", F).GetValue(do2), originalUnit.UniqueId, StringComparison.Ordinal);
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, originalLink); l.PetD = originalPet; l.Pet = originalUnit;
+            Withdraw(l.Owner, factDo);
+            Check(keptOriginal && Holds(l, fo) == 0 && seam.Removes == 1, "C01B-3 ownership: a failed grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal then removes");
+
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
             l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
@@ -1606,17 +1627,22 @@ public static class CavalierChassisProbe
             string lockPath = System.IO.Path.Combine(state, "active-transaction.lock");
             System.IO.File.WriteAllText(lockPath, "{}");
             bool unheld = !check("run-a", token);
-            bool held, wrongToken, wrongRun, restored, saveBacked;
+            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain;
             using (new System.IO.FileStream(lockPath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
             {
                 held = check("run-a", token);
                 wrongToken = !check("run-a", otherToken);
-                writeState("run-b", otherToken, "no-save-v1", "prepared"); wrongRun = !check("run-b", token);
+                writeState("run-b", otherToken, "no-save-v1", "prepared"); wrongRun = !check("run-b", token); writeState("run-b", otherToken, "no-save-v1", "restored");
                 writeState("run-a", token, "no-save-v1", "restored"); restored = !check("run-a", token);
                 writeState("run-a", token, "save-backed-v3-suite", "prepared"); saveBacked = !check("run-a", token);
+                writeState("run-a", token, "no-save-v1", "restoration-attempted"); attempted = !check("run-a", token);
                 writeState("run-a", token, "no-save-v1", "prepared");
+                // Two distinct runs, each internally consistent: another run's unrestored transaction means the global lock is not
+                // provably this run's.
+                writeState("run-b", otherToken, "no-save-v1", "prepared"); otherLive = !check("run-a", token);
+                writeState("run-b", otherToken, "no-save-v1", "restored"); heldAgain = check("run-a", token);
             }
-            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked,
+            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain,
                 "lab-only publication: the live-transaction check holds only for an exclusively held lock and this run's own no-save state (its run id and token), not once restored, not for another run, token or a save-backed run");
         }
         finally { try { System.IO.Directory.Delete(lab, true); } catch { } }

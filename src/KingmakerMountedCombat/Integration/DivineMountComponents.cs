@@ -74,6 +74,11 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool ClaimsShared(BlueprintFeature feature, string petId) => Untiered && ReferenceEquals(Feature, feature) && Claims(petId);
 
+        internal void ClearShared(BlueprintFeature feature, string petId)
+        {
+            if (Untiered && ReferenceEquals(Feature, feature) && Claims(petId)) addedTo = null;
+        }
+
         internal bool TakesShared(BlueprintFeature feature, string petId)
         {
             if (!Untiered || !ReferenceEquals(Feature, feature)) return false;
@@ -132,7 +137,9 @@ namespace KingmakerMountedCombat.Integration
             // Claimed before the write (saved with the fact), and released if the write throws before adding it, as the Cavalier
             // bond does.
             ownershipRecorded = true;
-            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId, () => addedTo = null);
+            var previous = addedTo;
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = petId,
+                () => { addedTo = string.Equals(previous, petId, StringComparison.Ordinal) ? null : previous; BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
             return true;
         }
 
