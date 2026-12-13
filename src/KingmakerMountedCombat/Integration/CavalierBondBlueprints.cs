@@ -115,6 +115,20 @@ namespace KingmakerMountedCombat.Integration
             graph.BondPawSelection = NewSelection("CavalierPawMountSelection", "Bond.PawSelection", "KMC.Cavalier.PawBond", bond.RidingDogIcon,
                 new[] { graph.BondContinueDog, graph.BondRidingDog }.Where(item => !ReferenceEquals(item, null)).ToArray(), graph, bond, host);
 
+            // The class carries the union of the six order rules (Paw's is narrower than the others' "advanceable companion"), so a
+            // first-level candidate every order would refuse (a companion Cavalier ranks cannot advance) is refused at the class
+            // with the same reason; a character who already has Cavalier levels passes.
+            var orderPath = host.Create<CavalierExistingPetPrerequisite>("$KMC_Cavalier_Class_Companion");
+            orderPath.AllowNone = true;
+            orderPath.AnyPet = true;
+            orderPath.RequiredRank = bond.LevelRank;
+            orderPath.IgnoredSources = new[] { graph.BondHorse, graph.BondRidingDog }.Where(item => !ReferenceEquals(item, null)).ToArray();
+            orderPath.PassesWithLevelsIn = graph.Class;
+            orderPath.Text = host.Text("KMC.Cavalier.OrderCompanion");
+            orderPath.Group = Prerequisite.GroupType.All;
+            orderPath.HideInUI = false;
+            graph.Class.ComponentsArray = graph.Class.ComponentsArray.Concat(new BlueprintComponent[] { orderPath }).ToArray();
+
             foreach (var order in CavalierProgressionTable.Orders)
             {
                 var orderProgression = graph.Orders[order];
@@ -303,6 +317,8 @@ namespace KingmakerMountedCombat.Integration
         // Companion sources ignored (the bond's own provisional choices in the same level-up preview, for the order rules).
         public BlueprintFeature[] IgnoredSources = new BlueprintFeature[0];
         public Kingmaker.Localization.LocalizedString Text;
+        // When set, a character who already has levels in this class passes (the class-level rule decides the first level only).
+        public BlueprintCharacterClass PassesWithLevelsIn;
 
         // The companion sources the character owns (other than the one being selected). Null when they disagree with each
         // other or with the linked pet: an ambiguous companion admits nothing.
@@ -344,21 +360,27 @@ namespace KingmakerMountedCombat.Integration
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
-        // The unit the native character builder is leveling, only when the descriptor evaluated is that builder's own preview
-        // or unit (null otherwise); replaceable for detached tests.
-        internal static Func<UnitDescriptor, string> LevelingUnitId = NativeLevelingUnitId;
+        // The native builder's leveling unit, its preview and the leveling unit's id (null when no builder is open); only this
+        // external lookup is replaceable for detached tests.
+        internal static Func<Tuple<UnitDescriptor, UnitDescriptor, string>> BuilderLookup = NativeBuilder;
 
         private static string SafeLevelingUnitId(UnitDescriptor unit)
         {
-            try { return LevelingUnitId?.Invoke(unit); } catch (Exception) { return null; }
+            try { return LevelingUnitId(unit, BuilderLookup?.Invoke()); } catch (Exception) { return null; }
+        }
+
+        // The leveling unit's id, only when the descriptor evaluated is that builder's own unit or preview (null otherwise).
+        internal static string LevelingUnitId(UnitDescriptor unit, Tuple<UnitDescriptor, UnitDescriptor, string> builder)
+        {
+            if (builder == null || unit == null || !(ReferenceEquals(builder.Item1, unit) || ReferenceEquals(builder.Item2, unit))) return null;
+            return builder.Item3;
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private static string NativeLevelingUnitId(UnitDescriptor unit)
+        private static Tuple<UnitDescriptor, UnitDescriptor, string> NativeBuilder()
         {
             var controller = Kingmaker.Game.Instance?.UI?.CharacterBuildController?.LevelUpController;
-            if (controller == null || !(ReferenceEquals(controller.Preview, unit) || ReferenceEquals(controller.Unit, unit))) return null;
-            return controller.Unit?.Unit?.UniqueId;
+            return controller == null ? null : Tuple.Create(controller.Unit, controller.Preview, controller.Unit?.Unit?.UniqueId);
         }
 
         internal static BlueprintUnit CurrentPet(UnitDescriptor unit, FeatureSelectionState selectionState) => CurrentSource(unit, selectionState, out _)?.Pet;
@@ -371,6 +393,7 @@ namespace KingmakerMountedCombat.Integration
 
         public override bool Check(FeatureSelectionState selectionState, UnitDescriptor unit, LevelUpState state)
         {
+            if (!ReferenceEquals(PassesWithLevelsIn, null) && unit.Progression.GetClassLevel(PassesWithLevelsIn) > 0) return true;
             var source = CurrentSource(unit, selectionState, out var ambiguous, IgnoredSources);
             if (ambiguous) return false;
             if (source == null) return AllowNone;

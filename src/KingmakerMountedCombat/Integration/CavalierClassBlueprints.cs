@@ -443,8 +443,10 @@ namespace KingmakerMountedCombat.Integration
                 Need(ReferenceEquals(c.Progression, graph.Progression) && graph.Progression.Classes.Length == 1 && ReferenceEquals(graph.Progression.Classes[0], c), "class progression link");
                 Need(c.ClassSkills.SequenceEqual(CavalierProgressionTable.BaseClassSkills.Select(ToStat)), "base class skills");
                 Need(ReferenceEquals(c.FortitudeSave, c.ReflexSave) == false && ReferenceEquals(c.ReflexSave, c.WillSave), "save progressions");
-                Need(c.ComponentsArray.Length == 2 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
-                    c.ComponentsArray[1] is CavalierNotPetPrerequisite, "pet exclusion");
+                // The bond adds a third: the class-level union of the order rules (first level only).
+                Need(c.ComponentsArray.Length == 3 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
+                    c.ComponentsArray[1] is CavalierNotPetPrerequisite && c.ComponentsArray[2] is CavalierExistingPetPrerequisite orderPath && orderPath.AllowNone && orderPath.AnyPet &&
+                    ReferenceEquals(orderPath.RequiredRank, graph.Bond?.LevelRank) && ReferenceEquals(orderPath.PassesWithLevelsIn, c), "pet exclusion and an order path for every first-level candidate");
                 Need(c.Archetypes.Length == 0, "no archetype yet");
                 var grantedFacts = graph.Proficiencies.ComponentsArray.OfType<AddFacts>().ToArray();
                 Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 && grantedFacts.Length == 1 && grantedFacts[0].Facts != null &&

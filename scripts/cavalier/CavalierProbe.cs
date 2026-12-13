@@ -362,7 +362,7 @@ public static class CavalierChassisProbe
             orderSelection.Features.SequenceEqual(orderSelection.AllFeatures), "C01A-1 the order menu holds exactly the six order progressions (Paw included), by reference");
         Check(orderSelection.Obligatory && orderSelection.AllFeatures.Length == 6 && orderSelection.AllFeatures.Distinct().Count() == 6 && orders.Count == 6 &&
             progression.LevelEntries.Sum(e => e.Features.Count(f => ReferenceEquals(f, orderSelection))) == 1, "C01A-1 six orders, offered once, one pick at level 1");
-        Check(c.ComponentsArray.Length == 2 && c.ComponentsArray[0] is PrerequisiteNoClassLevel && ReferenceEquals(((PrerequisiteNoClassLevel)c.ComponentsArray[0]).CharacterClass, a.Animal), "C01A-1 the vanilla player-class animal exclusion");
+        Check(c.ComponentsArray.Length == 3 && c.ComponentsArray[2].GetType().Name == "CavalierExistingPetPrerequisite" && c.ComponentsArray[0] is PrerequisiteNoClassLevel && ReferenceEquals(((PrerequisiteNoClassLevel)c.ComponentsArray[0]).CharacterClass, a.Animal), "C01A-1 the vanilla player-class animal exclusion (with the bond's order-path rule third)");
         // The second inspection: a fresh library gives the same identities and the same layout.
         Natives b = NativeLibrary();
         object graph2 = Register(b.ById, b.All);
@@ -771,6 +771,7 @@ public static class CavalierChassisProbe
         UnitDescriptor freshHuman = Unit(a.Human, false, null, 0);
         UnitDescriptor humanWithWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
         BlueprintFeature eidolonEarly = PetFeature("EidolonFeatureEarly", a.WolfUnit, false); eidolonEarly.ComponentsArray.OfType<AddPet>().Single().LevelRank = New<BlueprintFeature>("OtherRankEarly");
+        UnitDescriptor twoDogSourcesEarly = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogE1", a.DogUnit, true), PetFeature("DivineMountRidingDogFeatureE2", a.DogUnit, true));
         UnitDescriptor otherRankOwnerEarly = Unit(a.Human, false, null, 0, eidolonEarly);
         BlueprintProgression paw = byName["Paw"];
         Check(Admits(paw, freshHalfling) && Admits(paw, halflingWithKmcDog) && Admits(paw, halflingWithDivineDog), "C01B-2 Paw accepts a fresh halfling and a halfling continuing the KMC Riding Dog (its own or the Divine Mount's)");
@@ -883,16 +884,18 @@ public static class CavalierChassisProbe
         UnitDescriptor neverSpawned = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogNew", a.DogUnit, true)); LinkPet(neverSpawned, a.DogUnit, "dog-b");
         Check(!Admits(paw, neverSpawned) && !Offers(pawBond, keepDog, neverSpawned), "C01B-2 a linked dog the source never spawned (no spawned id) admits neither Paw nor continuing it");
         UnitDescriptor samelinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(samelinked, a.DogUnit, "dog-a");
-        FieldInfo levelingField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("LevelingUnitId", F);
-        object savedLeveling = levelingField.GetValue(null);
+        // Only the external builder lookup is mocked: the builder levels "halfling" through ownMaster (its unit) with a separate
+        // preview descriptor; the production comparison decides which descriptors get the builder's identity.
+        FieldInfo builderField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("BuilderLookup", F);
+        object savedBuilder = builderField.GetValue(null);
         UnitDescriptor foreignMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(foreignMaster, a.DogUnit, "dog-a"); SetMaster(foreignMaster, "someone-else");
         UnitDescriptor ownMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(ownMaster, a.DogUnit, "dog-a"); SetMaster(ownMaster, "halfling");
+        UnitDescriptor previewOfOwn = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(previewOfOwn, a.DogUnit, "dog-a"); SetMaster(previewOfOwn, "halfling");
         UnitDescriptor otherPreview = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(otherPreview, a.DogUnit, "dog-a"); SetMaster(otherPreview, "halfling");
-        // The builder levels "halfling" through the ownMaster descriptor only; another descriptor gets no builder identity.
-        levelingField.SetValue(null, (Func<UnitDescriptor, string>)(d => ReferenceEquals(d, ownMaster) ? "halfling" : null));
-        Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster) && !Admits(paw, otherPreview),
-            "C01B-2 a linked dog whose saved master is another character admits neither Paw nor continuing it; the builder's identity counts only for its own descriptor");
-        levelingField.SetValue(null, savedLeveling);
+        builderField.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => Tuple.Create(ownMaster, previewOfOwn, "halfling")));
+        Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster) && Admits(paw, previewOfOwn) && !Admits(paw, otherPreview),
+            "C01B-2 a linked dog whose saved master is another character is refused; the builder's identity reaches its own unit and preview, never an unrelated descriptor");
+        builderField.SetValue(null, savedBuilder);
         Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
             "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");
         PrerequisiteFeaturesFromList driftOnRelease = New<PrerequisiteFeaturesFromList>("$DriftOnRelease"); BlueprintFeature baseEntry = New<BlueprintFeature>("BaseEntry");
@@ -939,6 +942,16 @@ public static class CavalierChassisProbe
             "C01B-2 revisiting the order in the preview, the bond's own provisional Horse does not count as an existing companion (an older KMC Horse still does)");
         Check(!Admits(byName["Lion"], otherRankOwnerEarly) && Admits(byName["Lion"], humanWithWolf) && Admits(byName["Lion"], freshHuman),
             "C01B-2 an order whose bond could only fail (a companion Cavalier ranks cannot advance) is refused before commit; ordinary cases stay open");
+        // Follow-up review item 1: the class carries the union of the order rules, so no admitted first-level candidate is left
+        // without a legal order (Paw needs a halfling as well); a character who already has Cavalier levels passes the class.
+        BlueprintCharacterClass orderPathClass = (BlueprintCharacterClass)Get(graph, "Class");
+        Func<UnitDescriptor, bool> classAdmits = u => orderPathClass.ComponentsArray.OfType<Prerequisite>().All(p => p.Check(null, u, null));
+        Func<UnitDescriptor, bool> someOrder = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u));
+        UnitDescriptor[] candidates = { freshHalfling, halflingWithKmcDog, halflingWithDivineDog, halflingWithHorse, halflingWithStockDog, halflingWithWolf, freshHuman, humanWithWolf, otherRankOwnerEarly, twoDogSourcesEarly };
+        Check(candidates.All(u => !classAdmits(u) || someOrder(u)) && !classAdmits(otherRankOwnerEarly) && classAdmits(freshHuman) && classAdmits(humanWithWolf) && classAdmits(halflingWithKmcDog),
+            "C01B-2 every first-level candidate the class admits has at least one legal order; the human whose companion another rank advances is refused at the class");
+        UnitDescriptor laterLevel = Unit(a.Human, false, orderPathClass, 2, eidolonEarly);
+        Check(classAdmits(laterLevel), "C01B-2 a character who already has Cavalier levels still passes the class (later levels stay legal)");
         UnitDescriptor twoDogSources = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("DivineMountRidingDogFeature", a.DogUnit, true));
         Check(!Admits(paw, twoDogSources) && !Offers(pawBond, keepDog, twoDogSources), "C01B-2 two companion sources, even for the same dog, admit neither Paw nor a continue choice");
         Check(new[] { keep, keepDog, horse, dog }.All(leaf => !leaf.ComponentsArray.OfType<AddFeatureOnApply>().Any()), "C01B-1 no bond choice leaf grants a rank of its own (the selection's single grant is the only one)");
