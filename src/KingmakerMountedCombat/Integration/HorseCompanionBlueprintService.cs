@@ -252,6 +252,13 @@ namespace KingmakerMountedCombat.Integration
                 SynchronizeLiveHorseCompanionProgression();
                 return;
             }
+            if (state == HorseCompanionBlueprintState.Faulted)
+            {
+                // A faulted companion registration keeps one guarded step: the Cavalier bond's pet benefits for a continued stock
+                // companion (behind the same world write gate; no KMC mount is offered or needed).
+                if (cavalierBondSelections.Length > 0) SynchronizeBondBenefitsWhileFaulted();
+                return;
+            }
             if (state != HorseCompanionBlueprintState.Pending) { return; }
             LibraryScriptableObject library = null;
             try

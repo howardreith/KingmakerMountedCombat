@@ -508,10 +508,20 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The native object, not its id: a reload brings the same id on a new unit whose facts come from that save. And the
-        // pet's actual level, since the celestial tier follows it on the same pet.
-        private readonly Dictionary<string, KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int>> divineMountPetByOwner =
-            new Dictionary<string, KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int>>(StringComparer.Ordinal);
+        // pet's actual level, since the celestial tier follows it on the same pet, and the pet's fact count, so a benefit another
+        // source took away (a Ranger's native grant withdrawn) is applied again.
+        private struct SettledPet
+        {
+            internal Kingmaker.EntitySystem.Entities.UnitEntityData Pet;
+            internal int HitDice, FactCount;
+            internal bool Matches(Kingmaker.EntitySystem.Entities.UnitEntityData pet, int hitDice, int factCount) =>
+                ReferenceEquals(Pet, pet) && HitDice == hitDice && FactCount == factCount;
+        }
+        private readonly Dictionary<string, SettledPet> divineMountPetByOwner = new Dictionary<string, SettledPet>(StringComparer.Ordinal);
         private readonly HashSet<string> divineMountSyncFaultReported = new HashSet<string>(StringComparer.Ordinal);
+
+        // The world write gate (closed while loading or while a save worker serializes the units, and when no gate is bound).
+        private bool BondBenefitsWritable() => InheritedFactRepairAllowed?.Invoke() ?? false;
 
         private void SyncDivineMountPetBenefits(Kingmaker.EntitySystem.Entities.UnitEntityData owner)
         {
@@ -519,32 +529,31 @@ namespace KingmakerMountedCombat.Integration
             // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits.
             var features = owner.Descriptor.Progression.Features;
             var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ? owner.Descriptor.Pet : null;
-            KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int> prior;
+            SettledPet prior;
             if (pet == null) { divineMountPetByOwner.Remove(owner.UniqueId); return; }
-            // The settled fast path first (no write, so no world-write check): the same pet at the same Hit Dice with no skipped
-            // activation pending.
+            // The settled fast path first (no write, so no world-write check): the same pet at the same Hit Dice with the same facts
+            // and no unsettled apply pending.
             var hitDice = pet.Descriptor.Progression.CharacterLevel;
+            var factCount = pet.Descriptor.Progression.Features.RawFacts.Count;
             var skipped = CavalierPetBenefit.SkippedOwners.Contains(owner.UniqueId);
-            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && ReferenceEquals(prior.Key, pet) && prior.Value == hitDice) return;
+            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && prior.Matches(pet, hitDice, factCount)) return;
             // Pet benefits are written only when the world may be written (not while a save worker serializes the units); the
             // owner stays unsettled and is tried again on a later update.
-            if (InheritedFactRepairAllowed != null && !InheritedFactRepairAllowed()) return;
+            if (!BondBenefitsWritable()) return;
             // A bond fault stays the bond's: this loop also carries every companion's progression. A benefit that
             // threw is tried again next update, and reported once.
             var settled = true;
             foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<DivineMountPetBenefit>().ToArray())
             {
-                try { benefit.TryApply(); }
+                try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {
                     settled = false;
                     if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Divine Mount pet benefits", exception);
                 }
             }
-            foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>())
+            foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>().ToArray())
             {
-                // Written only when the world may be written (not while a save worker serializes the live units).
-                if (!(InheritedFactRepairAllowed?.Invoke() ?? false)) { settled = false; break; }
                 try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {
@@ -554,14 +563,42 @@ namespace KingmakerMountedCombat.Integration
             }
             if (settled)
             {
-                divineMountPetByOwner[owner.UniqueId] = new KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int>(pet, hitDice);
+                // Recorded after the writes, so the count includes what they added.
+                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = pet.Descriptor.Progression.CharacterLevel, FactCount = pet.Descriptor.Progression.Features.RawFacts.Count };
                 CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
             }
             else
             {
-                // An unsettled owner keeps no stale settled entry (and keeps its skipped marker): the next update tries again
-                // even for the same pet at the same Hit Dice.
+                // An unsettled owner keeps no stale settled entry (and keeps its mark): the next update tries again even for the
+                // same pet at the same Hit Dice.
                 divineMountPetByOwner.Remove(owner.UniqueId);
+                CavalierPetBenefit.SkippedOwners.Add(owner.UniqueId);
+            }
+        }
+
+        // The bond benefits alone, for the given owners: the live synchronization's own step, and the only step that still runs
+        // while the Horse companion registration is faulted (a Cavalier who continued a stock companion keeps a deferred benefit
+        // retry that needs no KMC Horse). No mount is offered and nothing else is written.
+        internal void SynchronizeBondBenefits(IEnumerable<Kingmaker.EntitySystem.Entities.UnitEntityData> owners)
+        {
+            if (owners == null) return;
+            foreach (var owner in owners) SyncDivineMountPetBenefits(owner);
+        }
+
+        private bool faultedBondSyncReported;
+
+        private void SynchronizeBondBenefitsWhileFaulted()
+        {
+            try
+            {
+                var party = Kingmaker.Game.Instance?.Player?.PartyCharacters;
+                if (party == null) return;
+                SynchronizeBondBenefits(party.Select(reference => reference.Value).ToArray());
+            }
+            catch (Exception exception)
+            {
+                if (!faultedBondSyncReported) logger.Exception("Cavalier bond benefits (companion registration faulted)", exception);
+                faultedBondSyncReported = true;
             }
         }
 

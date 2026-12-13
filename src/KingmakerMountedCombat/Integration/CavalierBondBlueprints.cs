@@ -351,10 +351,12 @@ namespace KingmakerMountedCombat.Integration
             }
             // A linked animal whose own saved master is another character is not advanced for this owner either. The owner is
             // known by its own unit id or, during a level-up preview, by the native builder's leveling unit.
-            if (!ambiguous && sources.Length > 0)
+            // A resolved linked animal with no saved master at all cannot be shown to be this owner's either (advancement and the
+            // pet benefits both need the animal to point back to its owner): refused until the ownership is established.
+            if (!ambiguous && sources.Length > 0 && unit.Pet != null)
             {
-                var masterId = unit.Pet?.Descriptor?.Master.UniqueId;
-                if (!string.IsNullOrEmpty(masterId) && !string.Equals(masterId, unit.Unit?.UniqueId, StringComparison.Ordinal) &&
+                var masterId = unit.Pet.Descriptor?.Master.UniqueId;
+                if (string.IsNullOrEmpty(masterId) || !string.Equals(masterId, unit.Unit?.UniqueId, StringComparison.Ordinal) &&
                     !string.Equals(masterId, SafeLevelingUnitId(unit), StringComparison.Ordinal)) ambiguous = true;
             }
             return ambiguous || sources.Length == 0 ? null : sources[0];
@@ -403,9 +405,70 @@ namespace KingmakerMountedCombat.Integration
 
         public override string GetUIText() => Text == null ? "Companion rule" : (string)Text;
     }
-    // The stock companion benefits the bond gives the pet (copied from the Ranger selection, as the Divine Mount does). Unlike the
-    // native AddFeatureToCompanion, it takes a benefit away only when no other fact of the owner grants the same one, so a
-    // Ranger's or Druid's benefit is never removed by the Cavalier bond.
+    // Shared by the two bonds that give a pet the stock companion benefits (the Paladin's Divine Mount and the Cavalier's bond).
+    // A bond holds a claim on a pet benefit (saved with the owner's fact, by pet unique id) when it added it, or when it found it
+    // already held by the other bond's claim (a shared hold). A benefit is taken away only by a claiming bond that is the last
+    // grantor: while another bond grants it the claim is handed over, and while a native AddFeatureToCompanion (a Ranger's or
+    // Druid's own selection) grants it, it stays. A benefit the pet holds with no bond claim (independently) is never removed by
+    // a bond. The native fact model keeps one fact per blueprint (FeatureCollection.AddFact adds a rank, capped at the
+    // blueprint's Ranks, so ranks cannot count grantors), so the claims are kept on the bonds' own components.
+    internal static class BondPetBenefits
+    {
+        // The two writes to the pet's facts; replaceable only for detached tests (a native Feature cannot be built offline).
+        internal static Action<FeatureCollection, BlueprintFeature> AddToPet = (features, feature) => features.AddFeature(feature);
+        internal static Action<FeatureCollection, BlueprintFeature> RemoveFromPet = (features, feature) => features.RemoveFact(feature);
+
+        // Whether another bond component of this owner (not on the fact self) claims this feature on this pet.
+        internal static bool OtherBondClaims(UnitDescriptor owner, Fact self, BlueprintFeature feature, string petId)
+        {
+            if (owner?.Progression?.Features == null || string.IsNullOrEmpty(petId)) return false;
+            foreach (var fact in owner.Progression.Features.RawFacts)
+            {
+                if (ReferenceEquals(fact, self)) continue;
+                foreach (var component in fact.Components)
+                {
+                    if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature) && cavalier.Claims(petId)) return true;
+                    if (component is DivineMountPetBenefit divine && divine.ClaimsShared(feature, petId)) return true;
+                }
+            }
+            return false;
+        }
+
+        // Hands this claim to every other bond component of the owner that grants the same feature (they now hold it).
+        internal static bool HandOver(UnitDescriptor owner, Fact self, BlueprintFeature feature, string petId)
+        {
+            var handed = false;
+            if (owner?.Progression?.Features == null || string.IsNullOrEmpty(petId)) return false;
+            foreach (var fact in owner.Progression.Features.RawFacts)
+            {
+                if (ReferenceEquals(fact, self)) continue;
+                foreach (var component in fact.Components)
+                {
+                    if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature)) { cavalier.TakeClaim(petId); handed = true; }
+                    else if (component is DivineMountPetBenefit divine && divine.TakesShared(feature, petId)) handed = true;
+                }
+            }
+            return handed;
+        }
+
+        // Whether a native AddFeatureToCompanion on another fact of the owner grants this feature.
+        internal static bool NativeGrants(UnitDescriptor owner, Fact self, BlueprintFeature feature) =>
+            owner?.Progression?.Features != null && owner.Progression.Features.RawFacts.Any(fact => !ReferenceEquals(fact, self) && !ReferenceEquals(fact.Blueprint, null) &&
+                fact.Blueprint.ComponentsArray.Any(component => component is AddFeatureToCompanion native && ReferenceEquals(native.Feature, feature)));
+
+        // An apply that did not settle (false, or an exception: the exception still propagates, as the original diagnostic)
+        // marks the owner, so the synchronization does not take its settled entry for the same pet at the same Hit Dice as done.
+        internal static void Attempt(UnitDescriptor owner, Func<bool> apply)
+        {
+            if (!CavalierPetBenefit.MayWrite(owner)) return;
+            var settled = false;
+            try { settled = apply(); }
+            finally { if (!settled) CavalierPetBenefit.Mark(owner); }
+        }
+    }
+
+    // The stock companion benefits the bond gives the pet (copied from the Ranger selection, as the Divine Mount does), with the
+    // claim rules of BondPetBenefits.
     internal sealed class CavalierPetBenefit : OwnedGameLogicComponent<UnitDescriptor>
     {
         public BlueprintFeature Feature;
@@ -414,49 +477,57 @@ namespace KingmakerMountedCombat.Integration
         // synchronization applies a deferred benefit once it opens.
         internal static Func<bool> WriteAllowed;
 
-        // Owners whose activation was skipped at a closed gate: the synchronization drops their settled entry and applies.
+        // Owners whose apply was skipped at a closed gate or did not settle: the synchronization drops their settled entry and
+        // applies, and keeps the mark until every benefit of the owner settles.
         internal static readonly HashSet<string> SkippedOwners = new HashSet<string>(StringComparer.Ordinal);
 
         internal static bool MayWrite(UnitDescriptor owner)
         {
             if (WriteAllowed == null || WriteAllowed()) return true;
+            Mark(owner);
+            return false;
+        }
+
+        internal static void Mark(UnitDescriptor owner)
+        {
             var id = owner?.Unit?.UniqueId;
             if (!string.IsNullOrEmpty(id)) SkippedOwners.Add(id);
-            return false;
         }
 
         internal static bool Refuse() => false;
 
-        public override void OnFactActivate() { if (MayWrite(Owner)) ApplyOrMark(); }
+        public override void OnFactActivate() => BondPetBenefits.Attempt(Owner, TryApply);
 
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            if (MayWrite(Owner)) ApplyOrMark();
+            BondPetBenefits.Attempt(Owner, TryApply);
         }
 
-        // A callback whose apply could not settle (the pet's master link not yet resolved) marks the owner, so the
-        // synchronization does not take its settled entry for the same pet at the same Hit Dice as done.
-        private void ApplyOrMark()
-        {
-            if (TryApply()) return;
-            var id = Owner?.Unit?.UniqueId;
-            if (!string.IsNullOrEmpty(id)) SkippedOwners.Add(id);
-        }
-
-
-        // Whether this bond added the benefit (saved with the fact): a benefit the pet already had is never taken away by the bond.
-        // The pet (by unique id) the bond added the benefit to; a replacement pet's own fact is not the bond's to take away.
+        // The pet (by unique id) this bond holds a claim on the benefit for (saved with the fact). A replacement pet's own fact
+        // is not the bond's to take away.
         [Newtonsoft.Json.JsonProperty]
         private string addedTo;
 
+        // A write in flight: a benefit that appears on this pet though the write threw is the bond's (not saved: writes happen
+        // only while the world may be written, and the next apply settles it).
+        private string pendingClaim;
+
+        internal bool Claims(string petId) => !string.IsNullOrEmpty(petId) && string.Equals(addedTo, petId, StringComparison.Ordinal);
+
+        internal void TakeClaim(string petId) => addedTo = petId;
+
+        // Withdrawal follows the native fact lifecycle (ungated, as the native AddFeatureToCompanion): a withdrawal that overlaps a
+        // save worker is an observation still to verify in the game.
         public override void OnFactDeactivate()
         {
             var features = PetFeatures();
             var petId = Owner.Pet?.UniqueId;
-            if (features == null || ReferenceEquals(Feature, null) ||
-                !ShouldRemove(petId != null && string.Equals(addedTo, petId, StringComparison.Ordinal), features.HasFact(Feature), OtherSourceGrants(Owner, Fact, Feature))) return;
-            features.RemoveFact(Feature);
+            if (features == null || ReferenceEquals(Feature, null) || !Claims(petId)) return;
+            var has = features.HasFact(Feature);
+            // Another bond that grants it now holds it; a native grantor keeps it; otherwise the last claim takes it away.
+            var handed = has && BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
+            if (ShouldRemove(true, has, handed || BondPetBenefits.NativeGrants(Owner, Fact, Feature))) BondPetBenefits.RemoveFromPet(features, Feature);
             addedTo = null;
         }
 
@@ -466,10 +537,20 @@ namespace KingmakerMountedCombat.Integration
             if (ReferenceEquals(Feature, null) || Owner.Unit?.HoldingState == null || Owner.Pet == null) return true;
             var features = PetFeatures();
             if (features == null) return false;
-            // A benefit already on the pet (its own, or another source's) is never claimed: the bond takes away only what it added.
-            if (features.HasFact(Feature)) return true;
-            features.AddFeature(Feature);
-            addedTo = Owner.Pet?.UniqueId;
+            var petId = Owner.Pet.UniqueId;
+            if (features.HasFact(Feature))
+            {
+                // Present already: the bond's own write that threw after adding it, or a hold another bond claims (shared). A benefit
+                // held with no bond claim (independently) is never claimed.
+                if (!Claims(petId) && (string.Equals(pendingClaim, petId, StringComparison.Ordinal) || BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)))
+                    addedTo = petId;
+                pendingClaim = null;
+                return true;
+            }
+            pendingClaim = petId;
+            BondPetBenefits.AddToPet(features, Feature);
+            addedTo = petId;
+            pendingClaim = null;
             return true;
         }
 

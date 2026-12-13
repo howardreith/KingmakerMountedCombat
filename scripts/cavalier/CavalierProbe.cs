@@ -705,6 +705,22 @@ public static class CavalierChassisProbe
         typeof(UnitReference).GetField("m_Unit", F).SetValue(reference, pet);
         if (petId != null) typeof(UnitReference).GetField("m_UniqueId", F).SetValue(reference, petId);
         typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(owner, reference);
+        // The pet points back to its owner (a live pet's saved master), unless a case sets another master.
+        SetMaster(owner, OwnerId(owner));
+    }
+
+    static int ownerIds;
+    // The owner's own unit and unique id (created once per descriptor).
+    static string OwnerId(UnitDescriptor owner)
+    {
+        if (owner.Unit == null)
+        {
+            UnitEntityData unit = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+            typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(unit, new object[] { owner });
+            typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F).GetSetMethod(true).Invoke(unit, new object[] { "owner-" + (++ownerIds) });
+            typeof(UnitDescriptor).GetProperty("Unit", F).GetSetMethod(true).Invoke(owner, new object[] { unit });
+        }
+        return owner.Unit.UniqueId;
     }
 
     static void SetMaster(UnitDescriptor owner, string masterId)
@@ -896,6 +912,10 @@ public static class CavalierChassisProbe
         Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster) && Admits(paw, previewOfOwn) && !Admits(paw, otherPreview),
             "C01B-2 a linked dog whose saved master is another character is refused; the builder's identity reaches its own unit and preview, never an unrelated descriptor");
         builderField.SetValue(null, savedBuilder);
+        UnitDescriptor noMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(noMaster, a.DogUnit, "dog-a"); SetMaster(noMaster, null);
+        UnitDescriptor ownSaved = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(ownSaved, a.DogUnit, "dog-a");
+        Check(!Admits(paw, noMaster) && !Offers(pawBond, keepDog, noMaster) && Admits(paw, ownSaved) && Offers(pawBond, keepDog, ownSaved),
+            "C01B-2 a linked dog with no saved master admits neither Paw nor continuing it; one whose saved master is the owner itself does");
         Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
             "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");
         PrerequisiteFeaturesFromList driftOnRelease = New<PrerequisiteFeaturesFromList>("$DriftOnRelease"); BlueprintFeature baseEntry = New<BlueprintFeature>("BaseEntry");
@@ -1022,8 +1042,281 @@ public static class CavalierChassisProbe
         leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { true });
         leaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(leaseService, null);
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 the Cavalier's own lease withdraws to the exact original list");
+        BondLifecycle(a, bond, pawBond, horse, dog);
         Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // ---- Follow-up review: the bond benefits through the components' own callbacks (activation, deactivation, PostLoad) and
+    // the live synchronization. Only the two pet-fact writes are replaced (BondPetBenefits.AddToPet/RemoveFromPet: a native
+    // Feature cannot be built offline); the replacements add and remove one fact per blueprint, as the native collection does
+    // for an unranked benefit. Units are detached Kingmaker objects; nothing here is native lifecycle evidence.
+    sealed class Seam
+    {
+        public bool Open = true, ThrowBefore, ThrowAfter;
+        public int Adds, Removes;
+        public bool Gate() { return Open; }
+        public void Add(FeatureCollection c, BlueprintFeature f)
+        {
+            Adds++;
+            if (ThrowBefore) { ThrowBefore = false; throw new InvalidOperationException("injected fault before the grant"); }
+            c.RawFacts.Add(PetFact(f));
+            if (ThrowAfter) { ThrowAfter = false; throw new InvalidOperationException("injected fault after the grant"); }
+        }
+        public void Remove(FeatureCollection c, BlueprintFeature f) { Removes++; c.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, f)); }
+    }
+
+    sealed class Life { public UnitDescriptor Owner, PetD; public UnitEntityData OwnerUnit, Pet; }
+
+    static int lifeIds;
+    static UnitEntityData Entity(UnitDescriptor d, string id)
+    {
+        UnitEntityData u = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(u, new object[] { d });
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F).GetSetMethod(true).Invoke(u, new object[] { id });
+        typeof(UnitDescriptor).GetProperty("Unit", F).GetSetMethod(true).Invoke(d, new object[] { u });
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(u, new object[] { FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.SceneEntitiesState)) });
+        return u;
+    }
+    static object Ref(UnitEntityData unit, string id)
+    {
+        object r = Activator.CreateInstance(typeof(UnitReference));
+        typeof(UnitReference).GetField("m_Unit", F).SetValue(r, unit);
+        typeof(UnitReference).GetField("m_UniqueId", F).SetValue(r, id);
+        return r;
+    }
+    static Life NewLife(BlueprintRace race)
+    {
+        Life l = new Life();
+        int n = ++lifeIds;
+        l.Owner = Unit(race, false, null, 0); l.OwnerUnit = Entity(l.Owner, "life-owner-" + n);
+        l.PetD = Unit(race, false, null, 0); l.Pet = Entity(l.PetD, "life-pet-" + n);
+        Bind(l, l.OwnerUnit);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Ref(l.Pet, l.Pet.UniqueId));
+        return l;
+    }
+    // The pet's saved master link, resolved to the given unit (another unit object models a link not yet resolved to this owner).
+    static void Bind(Life l, UnitEntityData master) { typeof(UnitDescriptor).GetField("Master").SetValue(l.PetD, Ref(master, l.OwnerUnit.UniqueId)); }
+    static void Replace(Life l, string tag)
+    {
+        l.PetD = Unit((BlueprintRace)l.Owner.Progression.Features.RawFacts[0].Blueprint, false, null, 0); l.Pet = Entity(l.PetD, "life-pet-" + tag + "-" + (++lifeIds));
+        Bind(l, l.OwnerUnit);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Ref(l.Pet, l.Pet.UniqueId));
+    }
+    static Feature PetFact(BlueprintFeature f)
+    {
+        Feature fact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature));
+        typeof(Fact).GetField("Blueprint", F).SetValue(fact, f);
+        typeof(Fact).GetField("m_Components", F).SetValue(fact, new List<GameLogicComponent>());
+        return fact;
+    }
+    static GameLogicComponent Benefit(Type type, BlueprintFeature feature)
+    {
+        GameLogicComponent c = (GameLogicComponent)NewNative(type, null);
+        type.GetField("Feature", F).SetValue(c, feature);
+        return c;
+    }
+    // An owner fact holding its own runtime component instance (as a live fact does).
+    static Feature Grant(UnitDescriptor owner, BlueprintFact blueprint, GameLogicComponent component)
+    {
+        Feature fact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature));
+        typeof(Fact).GetField("Blueprint", F).SetValue(fact, blueprint);
+        typeof(Fact).GetField("m_Components", F).SetValue(fact, new List<GameLogicComponent> { component });
+        component.Fact = fact;
+        component.GetType().GetProperty("Owner").SetValue(component, owner, null);
+        owner.Progression.Features.RawFacts.Add(fact);
+        return fact;
+    }
+    static Exception Call(object component, string method)
+    {
+        try { component.GetType().GetMethod(method, F).Invoke(component, null); return null; }
+        catch (TargetInvocationException e) { return e.InnerException; }
+    }
+    // The native removal: the fact leaves the collection and deactivates.
+    static Exception Withdraw(UnitDescriptor owner, Feature fact)
+    {
+        owner.Progression.Features.RawFacts.Remove(fact);
+        Exception e = null;
+        foreach (GameLogicComponent c in fact.Components) e = e ?? Call(c, "OnFactDeactivate");
+        return e;
+    }
+    static int Holds(Life l, BlueprintFeature f) { return l.PetD.Progression.Features.RawFacts.Count(x => ReferenceEquals(x.Blueprint, f)); }
+    static object BondSync(Seam seam, BlueprintFeatureSelection bond, BlueprintFeatureSelection pawBond, BlueprintFeature horse, BlueprintFeature dog, BlueprintFeatureSelection divineSelection)
+    {
+        object svc = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        svc.GetType().GetProperty("InheritedFactRepairAllowed", F).SetValue(svc, (Func<bool>)seam.Gate, null);
+        svc.GetType().GetMethod("AttachCavalierBond", F).Invoke(svc, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
+        if (divineSelection != null) svc.GetType().GetField("divineMountSelection", F).SetValue(svc, divineSelection);
+        return svc;
+    }
+    static Exception Sync(object svc, Life l)
+    {
+        try { svc.GetType().GetMethod("SynchronizeBondBenefits", F).Invoke(svc, new object[] { new[] { l.OwnerUnit } }); return null; }
+        catch (TargetInvocationException e) { return e.InnerException; }
+    }
+
+    static void BondLifecycle(Natives a, BlueprintFeatureSelection bond, BlueprintFeatureSelection pawBond, BlueprintFeature horse, BlueprintFeature dog)
+    {
+        Type cav = K("KingmakerMountedCombat.Integration.CavalierPetBenefit"), div = K("KingmakerMountedCombat.Integration.DivineMountPetBenefit");
+        Type seams = K("KingmakerMountedCombat.Integration.BondPetBenefits");
+        FieldInfo addField = seams.GetField("AddToPet", F), removeField = seams.GetField("RemoveFromPet", F), gateField = cav.GetField("WriteAllowed", F);
+        object savedAdd = addField.GetValue(null), savedRemove = removeField.GetValue(null), savedGate = gateField.GetValue(null);
+        Seam seam = new Seam();
+        addField.SetValue(null, (Action<FeatureCollection, BlueprintFeature>)seam.Add);
+        removeField.SetValue(null, (Action<FeatureCollection, BlueprintFeature>)seam.Remove);
+        gateField.SetValue(null, (Func<bool>)seam.Gate);
+        BlueprintFeatureSelection divineSelection = New<BlueprintFeatureSelection>("DivineMountSelectionLife");
+        try
+        {
+            // 1. A settled pet, then a new benefit activated at a closed gate on the same pet at the same Hit Dice.
+            Life l = NewLife(a.Human); BlueprintFeature fa = New<BlueprintFeature>("BenefitA"), fb = New<BlueprintFeature>("BenefitB");
+            Grant(l.Owner, bond, Benefit(cav, fa)); object svc = BondSync(seam, bond, pawBond, horse, dog, null);
+            seam.Open = true; seam.Adds = 0; Sync(svc, l); int settledAdds = seam.Adds;
+            GameLogicComponent cb = Benefit(cav, fb); Grant(l.Owner, New<BlueprintFeature>("SecondBondFact"), cb);
+            seam.Open = false; Exception skipped = Call(cb, "OnFactActivate"); Sync(svc, l); bool quietWhileClosed = seam.Adds == settledAdds && Holds(l, fb) == 0;
+            seam.Open = true; Sync(svc, l); Sync(svc, l); Sync(svc, l);
+            Check(settledAdds == 1 && skipped == null && quietWhileClosed && Holds(l, fb) == 1 && Holds(l, fa) == 1 && seam.Adds == 2,
+                "C01B-3 lifecycle: after a settled synchronization, a benefit activated at a closed gate on the same pet at the same Hit Dice is granted once when the gate opens (no write while closed; repeated synchronizations write nothing more)");
+
+            // 2. The pet's master link not yet resolved to this owner: the activation does not settle; resolved later, one grant.
+            l = NewLife(a.Human); BlueprintFeature fc = New<BlueprintFeature>("BenefitC"); GameLogicComponent cc = Benefit(cav, fc);
+            svc = BondSync(seam, bond, pawBond, horse, dog, null);
+            Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("BenefitC0"))); Sync(svc, l);   // settled with another benefit first
+            UnitEntityData stale = Entity(Unit(a.Human, false, null, 0), "stale-owner"); Bind(l, stale);
+            seam.Adds = 0; Grant(l.Owner, New<BlueprintFeature>("BondFactC"), cc); Exception unresolved = Call(cc, "OnFactActivate"); Sync(svc, l); Sync(svc, l);
+            bool none = seam.Adds == 0 && Holds(l, fc) == 0;
+            Bind(l, l.OwnerUnit); Sync(svc, l); Sync(svc, l);
+            Check(unresolved == null && none && Holds(l, fc) == 1 && seam.Adds == 1, "C01B-3 lifecycle: while the pet's master link is not yet this owner's, nothing is written; once resolved (same pet, same Hit Dice) the benefit is granted exactly once");
+
+            // 3. An exception before the grant: it propagates from the callback (the native diagnostic), the owner stays marked,
+            // and the synchronization grants once.
+            l = NewLife(a.Human); BlueprintFeature fd = New<BlueprintFeature>("BenefitD"); GameLogicComponent cd = Benefit(cav, fd);
+            svc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("BenefitD0"))); Sync(svc, l);
+            Grant(l.Owner, New<BlueprintFeature>("BondFactD"), cd); seam.Adds = 0; seam.ThrowBefore = true;
+            Exception before = Call(cd, "OnFactActivate"); bool marked = ((HashSet<string>)cav.GetField("SkippedOwners", F).GetValue(null)).Contains(l.OwnerUnit.UniqueId);
+            Sync(svc, l); Sync(svc, l);
+            Check(before != null && before.Message.Contains("before the grant") && marked && Holds(l, fd) == 1 && seam.Adds == 2,
+                "C01B-3 lifecycle: an exception before the grant propagates from the activation, marks the owner, and the next synchronization grants the benefit once (no second write after)");
+
+            // 4. An exception after a partial write: the fact is there; the next apply claims it (no second write), and the bond's
+            // withdrawal takes it away (the claim is reconciled with the actual fact).
+            l = NewLife(a.Human); BlueprintFeature fe = New<BlueprintFeature>("BenefitE"); GameLogicComponent ce = Benefit(cav, fe);
+            svc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("BenefitE0"))); Sync(svc, l);
+            Feature factE = Grant(l.Owner, New<BlueprintFeature>("BondFactE"), ce); seam.Adds = 0; seam.Removes = 0; seam.ThrowAfter = true;
+            Exception after = Call(ce, "OnFactActivate"); Sync(svc, l); Sync(svc, l);
+            bool once = Holds(l, fe) == 1 && seam.Adds == 1;
+            Exception withdrawE = Withdraw(l.Owner, factE);
+            Check(after != null && after.Message.Contains("after the grant") && once && withdrawE == null && Holds(l, fe) == 0 && seam.Removes == 1,
+                "C01B-3 lifecycle: an exception after a partial write leaves one fact that the next apply claims without writing again; the bond's withdrawal then removes it");
+
+            // 5. A fault inside the synchronization: the owner stays unsettled (reported once), and a later synchronization grants.
+            l = NewLife(a.Human); BlueprintFeature ff = New<BlueprintFeature>("BenefitF");
+            svc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, ff));
+            seam.Adds = 0; seam.ThrowBefore = true; Exception syncFault = Sync(svc, l); seam.ThrowBefore = true; Sync(svc, l); Sync(svc, l); Sync(svc, l);
+            Check(syncFault == null && Holds(l, ff) == 1 && seam.Adds == 3, "C01B-3 lifecycle: a fault inside the synchronization is contained, the owner stays unsettled, and the next synchronization grants once");
+
+            // 6. A Paladin with no Cavalier levels (Divine Mount only): its own activation, a deferred activation, repeat
+            // synchronization and its sole-grantor withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fg = New<BlueprintFeature>("BenefitG"), fh = New<BlueprintFeature>("BenefitH");
+            object paladinSvc = BondSync(seam, bond, pawBond, horse, dog, divineSelection);
+            GameLogicComponent dg = Benefit(div, fg); Feature factG = Grant(l.Owner, divineSelection, dg); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+            Call(dg, "OnFactActivate"); Sync(paladinSvc, l); Sync(paladinSvc, l);
+            bool applied = Holds(l, fg) == 1 && seam.Adds == 1;
+            GameLogicComponent dh = Benefit(div, fh); Grant(l.Owner, New<BlueprintFeature>("DivineFactH"), dh); seam.Open = false; Call(dh, "OnFactActivate"); Sync(paladinSvc, l);
+            bool deferred = Holds(l, fh) == 0; seam.Open = true; Sync(paladinSvc, l); Sync(paladinSvc, l);
+            Withdraw(l.Owner, factG);
+            Check(applied && deferred && Holds(l, fh) == 1 && seam.Adds == 2 && Holds(l, fg) == 0 && seam.Removes == 1,
+                "C01B-3 lifecycle: a Paladin without Cavalier levels: the Divine Mount grants on activation, a deferred activation is granted once when the gate opens, repeat synchronization writes nothing, and its sole-grantor withdrawal removes its benefit");
+
+            // 6b. A Divine Mount fact loaded from a save made before claims were recorded keeps its earlier behaviour: it holds the
+            // benefit it finds and removes it on withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fl = New<BlueprintFeature>("BenefitLegacy"); l.PetD.Progression.Features.RawFacts.Add(PetFact(fl));
+            GameLogicComponent dl = Benefit(div, fl); Feature factL = Grant(l.Owner, divineSelection, dl); Call(dl, "PostLoad"); seam.Removes = 0; seam.Adds = 0;
+            Call(dl, "OnTurnOn"); Withdraw(l.Owner, factL);
+            Check(seam.Adds == 0 && Holds(l, fl) == 0 && seam.Removes == 1, "C01B-3 lifecycle: a Divine Mount fact from an older save holds the benefit it finds (as before) and removes it on withdrawal");
+
+            // 7. Shared ownership: one pet, the same stock benefit granted by the Divine Mount and the Cavalier bond, in both grant
+            // orders and both withdrawal orders.
+            string[] orders = { "DC-DC", "DC-CD", "CD-DC", "CD-CD" };
+            foreach (string order in orders)
+            {
+                l = NewLife(a.Human); BlueprintFeature fs = New<BlueprintFeature>("Shared" + order); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+                GameLogicComponent ds = Benefit(div, fs), cs = Benefit(cav, fs);
+                Feature factD = null, factC = null;
+                foreach (char who in order.Substring(0, 2))
+                {
+                    if (who == 'D') { factD = Grant(l.Owner, divineSelection, ds); Call(ds, "OnFactActivate"); }
+                    else { factC = Grant(l.Owner, bond, cs); Call(cs, "OnFactActivate"); }
+                }
+                bool oneGrant = Holds(l, fs) == 1 && seam.Adds == 1;
+                Feature first = order[3] == 'D' ? factD : factC, last = order[3] == 'D' ? factC : factD;
+                Withdraw(l.Owner, first); bool stays = Holds(l, fs) == 1;
+                Withdraw(l.Owner, last);
+                Check(oneGrant && stays && Holds(l, fs) == 0 && seam.Removes == 1,
+                    "C01B-3 ownership " + order + " (grant order, then withdrawal order): one grant; the benefit stays after the first withdrawal and disappears after the last");
+            }
+
+            // 7b. The first bond is withdrawn while the pet is away (no hand-over can reach it); the remaining bond joined the hold
+            // when it activated, so its own withdrawal still removes the benefit.
+            l = NewLife(a.Human); BlueprintFeature fj = New<BlueprintFeature>("SharedAway"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent dj = Benefit(div, fj), cj = Benefit(cav, fj);
+            Feature factDj = Grant(l.Owner, divineSelection, dj); Call(dj, "OnFactActivate"); Feature factCj = Grant(l.Owner, bond, cj); Call(cj, "OnFactActivate");
+            object linked = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner);
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Activator.CreateInstance(typeof(UnitReference)));
+            Withdraw(l.Owner, factDj); bool untouched = Holds(l, fj) == 1 && seam.Removes == 0;
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, linked); Withdraw(l.Owner, factCj);
+            Check(untouched && Holds(l, fj) == 0 && seam.Removes == 1, "C01B-3 ownership: a bond that joined a shared hold removes the benefit on its own withdrawal even when the other bond was withdrawn while the pet was away");
+
+            // 8. A benefit the pet held before either bond (independently) survives both withdrawals, in both orders.
+            foreach (string order in new[] { "DC", "CD" })
+            {
+                l = NewLife(a.Human); BlueprintFeature fi = New<BlueprintFeature>("Independent" + order); l.PetD.Progression.Features.RawFacts.Add(PetFact(fi));
+                seam.Adds = 0; seam.Removes = 0;
+                GameLogicComponent di = Benefit(div, fi), ci = Benefit(cav, fi);
+                Feature factD = Grant(l.Owner, divineSelection, di), factC = Grant(l.Owner, bond, ci);
+                if (order == "DC") { Call(di, "OnFactActivate"); Call(ci, "OnFactActivate"); } else { Call(ci, "OnFactActivate"); Call(di, "OnFactActivate"); }
+                Withdraw(l.Owner, order == "DC" ? factD : factC); Withdraw(l.Owner, order == "DC" ? factC : factD);
+                Check(seam.Adds == 0 && seam.Removes == 0 && Holds(l, fi) == 1, "C01B-3 ownership: a benefit the pet held before either bond survives the withdrawal of both (" + order + ")");
+            }
+
+            // 9. A Ranger's native grant of the same benefit keeps it through both bonds' withdrawals; a replacement pet's own fact
+            // is never stripped by the bond, and the replacement gets the bond's own grant only when it lacks the benefit.
+            l = NewLife(a.Human); BlueprintFeature fr = New<BlueprintFeature>("RangerShared"); seam.Adds = 0; seam.Removes = 0;
+            BlueprintFeature rangerFact = New<BlueprintFeature>("RangerSelectionFactLife"); AddFeatureToCompanion rangerGrant = New<AddFeatureToCompanion>("$RangerGrantLife"); rangerGrant.Feature = fr;
+            rangerFact.ComponentsArray = new BlueprintComponent[] { rangerGrant }; Grant(l.Owner, rangerFact, Benefit(cav, New<BlueprintFeature>("Unrelated")));
+            GameLogicComponent cr = Benefit(cav, fr), dr = Benefit(div, fr);
+            Feature factCr = Grant(l.Owner, bond, cr); Call(cr, "OnFactActivate"); Feature factDr = Grant(l.Owner, divineSelection, dr); Call(dr, "OnFactActivate");
+            Withdraw(l.Owner, factCr); Withdraw(l.Owner, factDr);
+            bool rangerKeeps = Holds(l, fr) == 1 && seam.Removes == 0;
+            l = NewLife(a.Human); BlueprintFeature fp = New<BlueprintFeature>("ReplacementPet"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cp = Benefit(cav, fp); Feature factP = Grant(l.Owner, bond, cp); Call(cp, "OnFactActivate");
+            Replace(l, "new"); l.PetD.Progression.Features.RawFacts.Add(PetFact(fp)); Call(cp, "OnTurnOn"); Withdraw(l.Owner, factP);
+            bool replacementKeeps = Holds(l, fp) == 1 && seam.Adds == 1 && seam.Removes == 0;
+            Check(rangerKeeps && replacementKeeps, "C01B-3 ownership: a Ranger's native grant keeps the benefit through both bonds' withdrawals; a replacement pet's own fact is not stripped");
+
+            // 10. Retraining (the bond fact removed and granted again) and a reload (the claim is saved with the fact: a new
+            // component instance carrying the saved claim) keep exactly one benefit and remove it on the final withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fk = New<BlueprintFeature>("Retrain"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent ck = Benefit(cav, fk); Feature factK = Grant(l.Owner, bond, ck); Call(ck, "OnFactActivate");
+            Withdraw(l.Owner, factK); GameLogicComponent ck2 = Benefit(cav, fk); Feature factK2 = Grant(l.Owner, bond, ck2); Call(ck2, "OnFactActivate");
+            GameLogicComponent ck3 = Benefit(cav, fk); cav.GetField("addedTo", F).SetValue(ck3, cav.GetField("addedTo", F).GetValue(ck2));
+            l.Owner.Progression.Features.RawFacts.Remove(factK2); Feature factK3 = Grant(l.Owner, bond, ck3); Call(ck3, "PostLoad"); Call(ck3, "OnTurnOn");
+            Withdraw(l.Owner, factK3);
+            Check(seam.Adds == 2 && seam.Removes == 2 && Holds(l, fk) == 0, "C01B-3 ownership: retraining removes and grants again, and the claim saved with the fact survives a reload, so the final withdrawal removes the benefit");
+
+            // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
+            // companion), behind the same gate.
+            l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
+            object faulted = BondSync(seam, bond, pawBond, null, null, null);
+            faulted.GetType().GetField("state", F).SetValue(faulted, Enum.Parse(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintState"), "Faulted"));
+            GameLogicComponent cw = Benefit(cav, fw); Grant(l.Owner, bond, cw); seam.Open = false; Call(cw, "OnTurnOn"); Sync(faulted, l);
+            bool waited = Holds(l, fw) == 0; seam.Open = true; Sync(faulted, l); Sync(faulted, l);
+            Check(waited && Holds(l, fw) == 1 && seam.Adds == 1, "C01B-3 lifecycle: with the companion registration faulted, a continued stock companion's deferred benefit is granted once by the bond-benefit step (no KMC Horse involved)");
+        }
+        finally
+        {
+            addField.SetValue(null, savedAdd); removeField.SetValue(null, savedRemove); gateField.SetValue(null, savedGate);
+        }
     }
 
     static object Recorder(bool throwOnInfo = false)
