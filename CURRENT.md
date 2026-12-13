@@ -1,3 +1,38 @@
+# RELEASE 0.2.22 (2026-12-13, OWNER AUTHORIZATION)
+
+Start here. After the Mudleaf change (PR #93, below) was pushed with its diagnostic package, the owner ordered: "Please merge
+this PR and cut a new release." PR #93 merged as `ac8c2413` (head `cbcf2689`). Branch `codex/kmc-release-0.2.22` from main
+`ac8c2413`:
+
+- `12621e79` Docs: `docs/RELEASE-NOTES-0.2.22.md`, current release links in README and CURRENT-SUPPORT, issue ledger (scripted
+  skill checks unchanged; turn-based skill checks not exercised).
+- `0ba201ed` release: version 0.2.22 (`Info.json`, `version.json`, `BuildIdentity.cs`). **The release's product commit;
+  tagged `v0.2.22`.** `BuildIdentity.RangedProvocationTrace` stays `false`.
+- Gates at `0ba201ed`, workflow budget `release-0.2.22`, lab wrapper `analysis-cache/mudleaf-approach-20261212/release-0222/Gate-Release.ps1`:
+  - **First Candidate run: FAIL, environmental, preserved.** `Test-Harness.ps1` 226/61: every failure was a runtime-transaction
+    case refusing "Runtime state is ambiguous: Kingmaker=1" while another lab's private game copy
+    (`C:\Dev\KingmakerFlightLab\game-copy`) was running. Every earlier step passed. The guard was not changed. Log
+    `release-candidate-0ba201ed-run1-FAIL-game-running.log` `ce0fbfa7...`.
+  - **Rerun with no Kingmaker process on the machine** (Flight paused, then left this machine; Waking Rune and Cavalier held):
+    `-Tier Candidate -AssemblyTarget Kingmaker -Focused` the 0.2.21 Candidate set plus `Test-SkillCheckApproachContracts.ps1`
+    `TIER CANDIDATE PASS=13 FAIL=0` (8.57 min; Test-Harness PASS, components 1638/0), then `-Tier Fast -Focused` the 0.2.21
+    rest set (TB approach, seat, Trip, Bite, Mounted Shield, package admission and reuse, qualification packaging, base-game
+    isolation, startup-smoke rewrite) `TIER FAST PASS=12 FAIL=0` (28.79 min, its own process). Logs
+    `release-candidate-0ba201ed.log` `b16c7dd6...`, `release-rest-0ba201ed.log` `e0570987...`.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release` under Windows PowerShell 5.1, clean worktree on local alias branch
+  `codex/mounted-combat-release-0222-native` at `0ba201ed`, 1.17 min, log `release-package-0ba201ed.log` `d35ad75e...`): ZIP
+  `6dd334e045c803670584bf00a793e51450bb9ba6a8fd1cb7b19793003ca7702b`, DLL
+  `ed7b6b3f407c1b92736be8586dfd2726f2a33d6b91b25e49380bc0625357b074` (the DLL both gate blocks built and tested), MVID
+  `9b0077eb-746e-4079-a63f-c25a2e83e425`. Validator 12/0; Python's namelist is exactly the two members. Redacted copies:
+  `docs/evidence/release-0.2.22/`. Published as GitHub release `v0.2.22` (Latest) with the ZIP and its manifest; the
+  downloaded assets hash to the recorded values.
+- **Startup smoke: not run** (the installed game holds the owner's playthrough). The launcher's `-WhatIf` qualification of
+  `mod-load-smoke` on the exact ZIP passed (`Runtime WhatIf purity PASS`).
+- **Not verified in the game.** No KMC combat fixture exists on this machine, and the owner's check with the Mudleaf
+  diagnostic package (cancellation first, then the same unspent bush) had not been reported when the owner ordered the
+  release. The marker-ownership contract's baseline failure (17/1, expects 6 play sites, finds 8; identical on the 0.2.21
+  DLL) is unchanged and outside these gates. Save format unchanged from 0.2.16 (schema 4).
+
 # Mudleaf: a mounted rider's skill-check click brings the pair to the plant (2026-12-12, owner mission)
 
 Start here. Owner task: a mounted rider clicking a reachable Mudleaf from a distance is not brought to it. Branch
