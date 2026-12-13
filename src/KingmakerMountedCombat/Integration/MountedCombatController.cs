@@ -4132,11 +4132,15 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Opened by the native ground click's own prefix and closed by its postfix: only the command that click runs on
-        // the pair's mover can become the watched move.
-        internal void OpenGroundOrder()
+        // the pair's mover can become the watched move. Mudleaf (Codex round 2 F3): requested and routed are the unit the click
+        // addressed and the unit native runs it on; only the rider's order rewritten to the mount reaches the rider's commands.
+        internal void OpenGroundOrder(UnitEntityData requested, UnitEntityData routed)
         {
             groundOrderOpen = true;
+            groundOrderRiderToMount = requested != null && requested == relationship.Rider && routed != null && routed == relationship.Mount;
         }
+
+        private bool groundOrderRiderToMount;
 
         // Known issues M04 closeout (review of b1a88b4e, R2): the open ground order is running the exact native
         // cannot-attack click approach, as the original command object, on the mount. Native never sets its
@@ -4167,33 +4171,53 @@ namespace KingmakerMountedCombat.Integration
             LastPlayerMoveOutcome = MountedPlayerMoveOutcome.Pending;
             // The native effect of a new order on the unit it was given to, which a routed click never reaches.
             relationship.Rider.HoldState = false;
-            // Codex round 1 F1: the other such effect. Installed (not queued) as native Run installs it, the order ends the rider's
-            // own pending map-object order (GroundOrderDisplacesRiderOrder), so an abandoned chest or plant is never acted on later.
-            if (commands.Contains(command)) InterruptRiderOrdersDisplacedByGroundOrder(command);
+            // Codex rounds 1 and 2 (F1 to F4): the other such effect. The rider's own order, rewritten to the mount (never an order
+            // addressed to the mount itself), ends the rider's pending map-object orders (GroundOrderDisplacesRiderOrder): native Run
+            // of a Move on the rider interrupts and removes its paired Standard slot whatever the range and clears its queue. A
+            // redirect the busy mount queued is the newer order too: the older rider order could only ever act after it, which
+            // native promotion would end, so it ends at admission.
+            if (groundOrderRiderToMount) DisplaceRiderOrdersForGroundOrder();
         }
 
         internal int GroundOrderDisplacedRiderOrderCount { get; private set; }
 
-        private void InterruptRiderOrdersDisplacedByGroundOrder(UnitCommand groundOrder)
+        private bool DisplacedByGroundOrder(UnitCommand pending, out MountedCarriedCommandKind kind)
+        {
+            kind = MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(pending, pending as UnitInteractWithObject));
+            return MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, pending.IsStarted, pending.IsFinished, pending.AiAction != null);
+        }
+
+        private void DisplaceRiderOrdersForGroundOrder()
         {
             var riderCommands = relationship.Rider?.Commands;
             if (riderCommands == null) return;
-            var inRange = groundOrder.IsUnitEnoughClose;
             var raw = riderCommands.Raw;
             for (var index = 0; index < raw.Length; index++)
             {
                 var pending = raw[index];
-                if (pending == null) continue;
-                var kind = MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(pending, pending as UnitInteractWithObject));
-                if (!MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, pending.IsStarted, pending.IsFinished, pending.AiAction != null, inRange))
-                    continue;
+                MountedCarriedCommandKind kind;
+                if (pending == null || !DisplacedByGroundOrder(pending, out kind)) continue;
                 if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, pending)) ReleaseCarriedApproach("superseded by the pair's ground order");
                 pending.Interrupt();
-                GroundOrderDisplacedRiderOrderCount++;
-                var displacedKind = kind;
-                TryLog(() => "Mounted ground order ended the rider's pending order: kind=" + displacedKind + "; command=" + pending.GetType().Name +
-                    "; riderId=" + relationship.Rider.UniqueId + ".");
+                NoteGroundOrderDisplacement(kind, pending, "slot");
             }
+            // Queued orders never ran: native Run's queue clear drops them without an end; only the eligible ones are dropped here.
+            var queue = riderCommands.Queue;
+            if (queue == null || queue.Count == 0) return;
+            var dropped = new List<UnitCommand>();
+            foreach (var queued in queue)
+            {
+                MountedCarriedCommandKind kind;
+                if (queued != null && DisplacedByGroundOrder(queued, out kind)) { dropped.Add(queued); NoteGroundOrderDisplacement(kind, queued, "queue"); }
+            }
+            foreach (var queued in dropped) queue.Remove(queued);
+        }
+
+        private void NoteGroundOrderDisplacement(MountedCarriedCommandKind kind, UnitCommand pending, string where)
+        {
+            GroundOrderDisplacedRiderOrderCount++;
+            TryLog(() => "Mounted ground order ended the rider's pending order: kind=" + kind + "; command=" + pending.GetType().Name +
+                "; from=" + where + "; riderId=" + relationship.Rider.UniqueId + ".");
         }
 
         private void ObservePlayerMoveOutcome()
@@ -4453,6 +4477,7 @@ namespace KingmakerMountedCombat.Integration
         public void CompleteGroundCommandAdmission(UnitEntityData routedUnit)
         {
             groundOrderOpen = false;
+            groundOrderRiderToMount = false;
             var clickApproach = groundOrderClickApproach;
             groundOrderClickApproach = null;
             if (!riderTurnGroundMoveAdmissionPending)
@@ -5269,11 +5294,11 @@ namespace KingmakerMountedCombat.Integration
             if (interaction == null || ReferenceEquals(lastSkillCheckNativeNotice, command) || command.Executor != relationship.Rider ||
                 relationship.State != RelationshipState.Mounted || skillCheckNativeNoticeCount >= SkillCheckNativeNoticeLimit) return;
             lastSkillCheckNativeNotice = command;
-            var facts = MountedCarriedInteractionFactReader.Read(command, interaction);
+            string found;
+            var facts = MountedCarriedInteractionFactReader.Read(command, interaction, out found);
             var refusal = facts.ExactInteractWithObject ? MountedCarriedInteractionClassifier.SkillCheckRefusal(facts) : "not an exact interaction command";
             if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck || refusal == null) return;
             skillCheckNativeNoticeCount++;
-            var found = MountedCarriedInteractionFactReader.NonOrdinaryActionFound(interaction.Interaction);
             TryLog(() => "Mounted skill check left to the native approach: refusal=" + refusal +
                 (found != null ? "; action=" + found : string.Empty) + "; riderId=" + relationship.Rider.UniqueId +
                 "; target=" + interaction.Interaction.name + "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") + ".");

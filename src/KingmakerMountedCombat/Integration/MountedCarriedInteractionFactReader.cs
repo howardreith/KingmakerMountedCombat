@@ -25,7 +25,10 @@ namespace KingmakerMountedCombat.Integration
         private sealed class ScanResult
         {
             internal ActionsHolder Passed, Failed;
+            internal List<ActionList> Triggers;
             internal bool NonOrdinary;
+            // The scan or the trigger lookup threw: reported as an unreadable component, never cached.
+            internal bool ReadFailed;
             internal string Found;
         }
 
@@ -37,14 +40,35 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo ReferenceGuidField = typeof(BlueprintReference).GetField("guid", InstanceFields);
         private static readonly ConditionalWeakTable<InteractionSkillCheck, ScanResult> scans = new ConditionalWeakTable<InteractionSkillCheck, ScanResult>();
 
-        internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction) =>
-            Read(command, interaction, LiveTriggerLists);
+        internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction)
+        {
+            string detail;
+            return Read(command, interaction, out detail);
+        }
+
+        // The live entry. Codex round 2 note: a component the engine destroyed (a Unity object that compares equal to null
+        // while its managed reference lives on) is no component, as the 0.2.21 classifier's Unity test treated it.
+        // actionDetail: the non-ordinary action found, or why the read failed, for the diagnostic.
+        internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction, out string actionDetail)
+        {
+            var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
+            if (!ReferenceEquals(component, null) && component == null) interaction = null;
+            return Read(command, interaction, LiveTriggerLists, out actionDetail);
+        }
 
         // triggerLists: the action lists of the map object's SkillCheckInteractionTrigger components (native OnInteract runs the
         // first one; all are scanned). Offline contracts pass their own, since the live lookup needs the engine's GetComponent.
         internal static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction,
             Func<InteractionSkillCheck, List<ActionList>> triggerLists)
         {
+            string detail;
+            return Read(command, interaction, triggerLists, out detail);
+        }
+
+        private static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction,
+            Func<InteractionSkillCheck, List<ActionList>> triggerLists, out string actionDetail)
+        {
+            actionDetail = null;
             var facts = new MountedCarriedInteractionFacts();
             if (ReferenceEquals(command, null)) return facts;
             var commandType = command.GetType();
@@ -66,19 +90,17 @@ namespace KingmakerMountedCombat.Integration
                 var callback = AfterInteractionField.GetValue(check) as UnityEventBase;
                 facts.AfterInteractionCallback = !ReferenceEquals(callback, null) && callback.GetPersistentEventCount() > 0;
             }
-            catch (Exception)
+            catch (Exception exception)
             {
                 facts.Unreadable = true;
+                actionDetail = "<fields unreadable: " + exception.GetType().Name + ">";
             }
-            facts.NonOrdinaryAction = Scan(check, triggerLists).NonOrdinary;
+            var scan = Scan(check, triggerLists);
+            // Codex round 2 F5: a failed read is an unreadable component, not a non-ordinary action.
+            if (scan.ReadFailed) facts.Unreadable = true;
+            else facts.NonOrdinaryAction = scan.NonOrdinary;
+            if (scan.Found != null) actionDetail = scan.Found;
             return facts;
-        }
-
-        internal static string NonOrdinaryActionFound(InteractionComponent component)
-        {
-            var check = component as InteractionSkillCheck;
-            ScanResult result;
-            return !ReferenceEquals(check, null) && scans.TryGetValue(check, out result) ? result.Found : null;
         }
 
         private static MountedInteractionComponentKind KindOf(InteractionComponent component)
@@ -101,24 +123,28 @@ namespace KingmakerMountedCombat.Integration
             return !string.IsNullOrEmpty(ReferenceGuidField.GetValue(blueprint) as string);
         }
 
+        // Cached while the two holders and the trigger lists are the same objects (Codex round 2 note: the trigger lists are part
+        // of the key). The authored lists themselves are scene data and are not watched for in-place edits.
         private static ScanResult Scan(InteractionSkillCheck check, Func<InteractionSkillCheck, List<ActionList>> triggerLists)
         {
             var passed = check.CheckPassedActions;
             var failed = check.CheckFailedActions;
+            List<ActionList> triggers;
+            try { triggers = triggerLists?.Invoke(check) ?? new List<ActionList>(); }
+            catch (Exception exception) { return new ScanResult { ReadFailed = true, Found = "<trigger lookup failed: " + exception.GetType().Name + ">" }; }
             ScanResult cached;
             if (scans.TryGetValue(check, out cached))
             {
-                if (ReferenceEquals(cached.Passed, passed) && ReferenceEquals(cached.Failed, failed)) return cached;
+                if (ReferenceEquals(cached.Passed, passed) && ReferenceEquals(cached.Failed, failed) && SameLists(cached.Triggers, triggers)) return cached;
                 scans.Remove(check);
             }
-            var result = new ScanResult { Passed = passed, Failed = failed };
+            var result = new ScanResult { Passed = passed, Failed = failed, Triggers = triggers };
             try
             {
                 var roots = new List<object>();
                 AddList(roots, HolderList(passed));
                 AddList(roots, HolderList(failed));
-                var triggers = triggerLists?.Invoke(check);
-                if (triggers != null) foreach (var list in triggers) AddList(roots, list);
+                foreach (var list in triggers) AddList(roots, list);
                 string found;
                 result.NonOrdinary = MountedSkillCheckActionScan.FindNonOrdinary(roots, WrapperBranches, node => node.GetType().FullName, out found);
                 result.Found = found;
@@ -126,10 +152,17 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception)
             {
                 // Not cached: a later order reads it again.
-                return new ScanResult { NonOrdinary = true, Found = "<scan failed: " + exception.GetType().Name + ">" };
+                return new ScanResult { ReadFailed = true, Found = "<scan failed: " + exception.GetType().Name + ">" };
             }
             scans.Add(check, result);
             return result;
+        }
+
+        private static bool SameLists(List<ActionList> a, List<ActionList> b)
+        {
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (var index = 0; index < a.Count; index++) if (!ReferenceEquals(a[index], b[index])) return false;
+            return true;
         }
 
         private static List<ActionList> LiveTriggerLists(InteractionSkillCheck check)
@@ -158,6 +191,8 @@ namespace KingmakerMountedCombat.Integration
             if (actions == null) return;
             foreach (var action in actions)
             {
+                // Codex round 2 note: copying stops just past the scan bound, which then reports it.
+                if (into.Count > MountedSkillCheckActionScan.MaximumNodes) return;
                 if (!ReferenceEquals(action, null)) into.Add(action);
             }
         }

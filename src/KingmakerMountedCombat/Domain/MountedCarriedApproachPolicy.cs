@@ -133,7 +133,7 @@ namespace KingmakerMountedCombat.Domain
     // Mudleaf mission (Codex round 1 F2: an allowlist, not a denylist): a skill check is ordinary only when every action of its
     // pass/fail trees is a verified ordinary leaf or a verified wrapper whose branches are themselves ordinary. The sets come
     // from the inventory of every InteractionSkillCheck authored in the installed 2.1.7b scenes (the handoff lists it): the
-    // leaves act only on the interacting party (items, damage, experience, buffs, fatigue), on map objects (visibility,
+    // leaves act only on the interacting party (items, damage, experience, fatigue), on map objects (visibility,
     // interaction, spotting) or on presentation (effects, sound, barks); none issues a command, moves a unit, changes area,
     // mode, quest, flag or etude state, opens a dialog or plays a cutscene. Any other type, known or unknown, is non-ordinary.
     // The nodes are opaque (native GameAction instances in the game, plain objects offline); nestedActions yields a wrapper's
@@ -146,8 +146,9 @@ namespace KingmakerMountedCombat.Domain
 
         public static readonly IList<string> OrdinaryLeafActionTypes = Array.AsReadOnly(new[]
         {
+            // AttachBuff and DetachBuff are excluded (Codex round 2 note): a buff's own components can run action lists.
             Actions + "ItemGive", Actions + "ItemRemove", Actions + "DealDamage", Actions + "DamageParty", Actions + "GainExp",
-            Actions + "AttachBuff", Actions + "DetachBuff", Actions + "AddFatigue",
+            Actions + "AddFatigue",
             Actions + "HideMapObject", Actions + "DisableMapObjectInteraction", Actions + "EnableMapObjectInteraction",
             Actions + "DisableInteraction", Actions + "SpotMapObject",
             Actions + "SpawnFx", Actions + "Play2DSound", Actions + "ShowBark", Actions + "ShowBarkShared"
@@ -264,16 +265,16 @@ namespace KingmakerMountedCombat.Domain
             return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction;
         }
 
-        // Codex round 1 F1: whether the pair's admitted player ground order, now running on the mount, ends one of the rider's own
-        // commands. It mirrors what native UnitCommands.Run would have done had the order run on the rider it was given to: every
-        // unstarted Standard or Move command is interrupted when the new order is not already in range. A routed click never
-        // reaches the rider, so without this the rider's pending map-object order survived the redirect and bound again when the
-        // new move ended (a delayed check on an abandoned bush). Only the ordinary map-object orders the carrier owns (the travel
-        // eligibility's kinds); spells and traps keep their existing handling.
-        public static bool GroundOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished,
-            bool aiOriginated, bool groundOrderAlreadyInRange)
+        // Codex rounds 1 and 2: whether the rider's own admitted ground order, rewritten to the mount, ends one of the rider's
+        // pending orders (in a slot or queued). It mirrors what native UnitCommands.Run would have done had the order run on the
+        // rider it was given to: installing a Move interrupts and removes the paired Standard slot whatever the range
+        // (InterruptAndRemoveCommand), and a fresh Run clears the queue. A routed click never reaches the rider, so without this
+        // the rider's pending map-object order (a Standard command) survived the redirect and bound again when the new move
+        // ended: a delayed check on an abandoned bush. Only the ordinary map-object orders the carrier owns (the travel
+        // eligibility's kinds); spells and traps keep their existing handling; an interaction already acting stays native's.
+        public static bool GroundOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated)
         {
-            return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated && !groundOrderAlreadyInRange;
+            return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;
         }
 
         // F4 review MAJOR-1: whether a new real-time player object order replaces the pair's own travel (the mount's

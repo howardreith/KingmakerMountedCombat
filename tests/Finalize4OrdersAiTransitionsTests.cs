@@ -149,7 +149,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(Scan(new[] { new FakeAction("SomeMod.Actions.Whatever") }, out found) && found == "SomeMod.Actions.Whatever", "An unknown action type was admitted.");
             var holder = new[] { new FakeAction(Ns + "RunActionHolder", new FakeAction(Ns + "Conditional", new FakeAction(Ns + "StartDialog"))) };
             TestRunner.True(Scan(holder, out found) && found == Ns + "StartDialog", "A dialog two levels down was not found.");
-            foreach (var name in new[] { "TeleportParty", "PlayCutscene", "StartDialog", "Spawn", "PartyUnits", "StartCombat", "TimeSkip", "OpenDoor", "GiveObjective", "MakeAutoSave" })
+            foreach (var name in new[] { "TeleportParty", "PlayCutscene", "StartDialog", "Spawn", "PartyUnits", "StartCombat", "TimeSkip", "OpenDoor", "GiveObjective", "MakeAutoSave", "AttachBuff", "DetachBuff" })
                 TestRunner.True(Scan(new[] { new FakeAction(Ns + name) }, out found) && found == Ns + name, "An action outside the verified set was admitted: " + name + ".");
             foreach (var name in MountedSkillCheckActionScan.OrdinaryLeafActionTypes)
                 TestRunner.True(!Scan(new[] { new FakeAction(name) }, out found) && found == null, "A verified ordinary leaf was refused: " + name + ".");
@@ -182,13 +182,14 @@ namespace KingmakerMountedCombat.Tests
         private static void GroundOrderDisplacement()
         {
             bool Displaces(MountedCarriedCommandKind kind = MountedCarriedCommandKind.SkillCheckInteraction, bool started = false, bool finished = false,
-                bool ai = false, bool inRange = false) => MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, started, finished, ai, inRange);
+                bool ai = false) => MountedCarriedApproachPolicy.GroundOrderDisplacesRiderOrder(kind, started, finished, ai);
             TestRunner.True(Displaces(), "A redirect must end the rider's pending plant order (no delayed check on the abandoned bush).");
             TestRunner.True(Displaces(MountedCarriedCommandKind.ContainerInteraction), "A redirect must end the rider's pending chest order as well.");
             TestRunner.True(!Displaces(started: true), "A started interaction is native's to finish.");
             TestRunner.True(!Displaces(finished: true), "A finished order needs nothing.");
             TestRunner.True(!Displaces(ai: true), "An AI order is not the player's to replace.");
-            TestRunner.True(!Displaces(inRange: true), "Native Run keeps unstarted commands when the new order is already in range.");
+            // Codex round 2 F4: no range exception. Native InterruptAndRemoveCommand(Move) removes the paired Standard slot whatever the range,
+            // so even a short redirect ends the pending plant order (the decision has no range input).
             TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.TrapInteraction) && !Displaces(MountedCarriedCommandKind.None),
                 "Spells, traps and uncarried commands keep their existing handling.");
         }

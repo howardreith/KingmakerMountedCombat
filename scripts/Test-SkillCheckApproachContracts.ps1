@@ -283,16 +283,16 @@ public static class KmcSkillCheckProbe
                     Calls(onInteract,"Game","Teleport").Count==1 && Calls(onInteract,"InteractionSkillCheck","get_TeleportOnSuccess").Count>=1;
             });
 
-        Check("NATIVE-IL native UnitCommands.Run (the private Run(cmd, fromQueue, doNotClearQueue)) interrupts the unit's other unstarted commands only when the new command is not already in range (IsStarted, IsUnitEnoughClose, Interrupt): the effect a routed pair ground order never has on the rider it was given to",
+        Check("NATIVE-IL what native UnitCommands.Run would have done to the rider a routed ground order was given to: the private Run(cmd, fromQueue, doNotClearQueue) clears the queue and calls InterruptAndRemoveCommand for the new command's slot, whose two-argument form interrupts the slot's command and, for a Move, the paired Standard command whatever the range (it calls itself once for each pairing)",
             ()=>{
                 var commandsType=native.GetType("Kingmaker.UnitLogic.Commands.UnitCommands",true);
                 var run=commandsType.GetMethods(BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.DeclaredOnly).Single(m=>m.Name=="Run" && m.GetParameters().Length==3);
-                var body=Body(run);
-                var started=Calls(body,"UnitCommand","get_IsStarted"); var close=Calls(body,"UnitCommand","get_IsUnitEnoughClose"); var interrupt=Calls(body,"UnitCommand","Interrupt");
-                Console.WriteLine("INFO UnitCommands.Run: IsStarted at "+string.Join("/",started.Select(x=>x.ToString()).ToArray())+", IsUnitEnoughClose at "+string.Join("/",close.Select(x=>x.ToString()).ToArray())+
-                    ", Interrupt at "+string.Join("/",interrupt.Select(x=>x.ToString()).ToArray()));
-                // The displacement loop: the unstarted test and the in-range test of the new command precede the loop's Interrupt.
-                return started.Count>=1 && close.Count>=1 && interrupt.Count>=1 && interrupt.Max()>started.Min() && interrupt.Max()>close.Min();
+                var removeTwo=commandsType.GetMethods(BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.DeclaredOnly).Single(m=>m.Name=="InterruptAndRemoveCommand" && m.GetParameters().Length==2);
+                var body=Body(run); var remove=Body(removeTwo);
+                var clears=Calls(body,"LinkedList`1","Clear"); var removes=Calls(body,"UnitCommands","InterruptAndRemoveCommand");
+                var recursive=remove.Count(i=>i.Call!=null && i.Call==removeTwo); var interrupt=Calls(remove,"UnitCommand","Interrupt");
+                Console.WriteLine("INFO UnitCommands.Run: queue clears="+clears.Count+" InterruptAndRemoveCommand="+removes.Count+"; InterruptAndRemoveCommand(type, paired): self calls="+recursive+" Interrupt="+interrupt.Count);
+                return clears.Count>=1 && removes.Count>=1 && recursive==2 && interrupt.Count==1;
             });
         var leafNames=new List<string>(); var wrapperNames=new List<string>();
         Check("NATIVE-IL every verified ordinary leaf action (MountedSkillCheckActionScan.OrdinaryLeafActionTypes) is a native GameAction with no nested ActionList or ActionsHolder, whose RunAction constructs no UnitCommand and calls no UnitCommands.Run, Game.Teleport, Game.LoadArea, dialog or cutscene member; the three wrappers carry actions only in the fields the reader walks",
@@ -334,7 +334,7 @@ public static class KmcSkillCheckProbe
                     if(!expected.TryGetValue(name,out want) || got!=want) bad.Add(name+" carries actions in "+got);
                 }
                 Console.WriteLine("INFO leaves="+leafNames.Count+" wrappers="+wrapperNames.Count+"; findings="+string.Join("; ",bad.ToArray()));
-                return leafNames.Count==17 && wrapperNames.Count==3 && bad.Count==0;
+                return leafNames.Count==15 && wrapperNames.Count==3 && bad.Count==0 && !leafNames.Any(n=>n.EndsWith(".AttachBuff") || n.EndsWith(".DetachBuff"));
             });
 
         // ---- PRODUCT ----
@@ -393,7 +393,7 @@ public static class KmcSkillCheckProbe
         };
         Func<KmcAuthoredInteraction,bool,string> classify=(a,callback)=>{
             if(reader==null || classifier==null) throw new InvalidOperationException("the product has no fact reader");
-            var read=reader.GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public).Single(m=>m.Name=="Read" && m.GetParameters().Length==3);
+            var read=reader.GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public).Single(m=>m.Name=="Read" && m.GetParameters().Length==3 && !m.GetParameters()[2].ParameterType.IsByRef);
             var args=build(a,callback);
             var facts=read.Invoke(null,new object[]{args[0],args[1],null});
             var cls=classifier.GetMethod("Classify").Invoke(null,new[]{facts});
@@ -421,20 +421,40 @@ public static class KmcSkillCheckProbe
                 var run=variant(v=>{ var r=new KmcAuthoredAction{Class=A+"RandomAction"}; r.Nested.Add(new KmcAuthoredAction{Class=A+"SpawnFx"}); r.Nested.Add(new KmcAuthoredAction{Class=A+"RunCommand"}); v.Passed.Nested.Add(r); });
                 var wrapped=variant(v=>{ var c=new KmcAuthoredAction{Class=A+"Conditional"}; var r=new KmcAuthoredAction{Class=A+"RandomAction"}; r.Nested.Add(new KmcAuthoredAction{Class=A+"DealDamage"}); c.Nested.Add(r); c.Nested.AddRange(v.Passed.Nested); v.Passed.Nested.Clear(); v.Passed.Nested.Add(c); });
                 var trapped=variant(v=>v.Trap=true); var direct=variant(v=>v.Type=0);
-                var results=new[]{ classify(run,false), classify(baseHerb,true), classify(trapped,false), classify(direct,false), classify(wrapped,false) };
-                Console.WriteLine("INFO variants: runCommand="+results[0]+"; callback="+results[1]+"; trap="+results[2]+"; direct="+results[3]+"; wrapped="+results[4]);
+                var buff=variant(v=>v.Passed.Nested.Add(new KmcAuthoredAction{Class=A+"AttachBuff"}));
+                var results=new[]{ classify(run,false), classify(baseHerb,true), classify(trapped,false), classify(direct,false), classify(wrapped,false), classify(buff,false) };
+                Console.WriteLine("INFO variants: runCommand="+results[0]+"; callback="+results[1]+"; trap="+results[2]+"; direct="+results[3]+"; wrapped="+results[4]+"; buff="+results[5]);
                 return results[0]=="Other/None (non-ordinary action)" && results[1]=="Other/None (after-interaction callback)" && results[2]=="Other/None (trap)" &&
-                    results[3]=="Other/None (not an approach interaction)" && results[4]=="SkillCheck/SkillCheckInteraction";
+                    results[3]=="Other/None (not an approach interaction)" && results[4]=="SkillCheck/SkillCheckInteraction" && results[5]=="Other/None (non-ordinary action)";
             });
-        Check("PRODUCT-EXECUTED the live entry MountedCombatController.ClassifyCarriedInteraction keeps the scene's other interactions in their 0.2.21 classes: approach loot components Container, the gate Door, barks and dialogs Other",
+        Check("PRODUCT-EXECUTED the reader's cache follows the trigger lists: the same Mudleaf objects read with no SkillCheckInteractionTrigger lists are carried, read again with a trigger list holding RunCommand stay native, and with the empty lists again are carried",
             ()=>{
+                var read=reader.GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public).Single(m=>m.Name=="Read" && m.GetParameters().Length==3 && !m.GetParameters()[2].ParameterType.IsByRef);
+                var args=build(narlmarches.First(isMudleaf),false);
+                var triggerListType=typeof(List<>).MakeGenericType(listType);
+                Func<object,object> lookup=lists=>{
+                    var p=System.Linq.Expressions.Expression.Parameter(skillType,"check");
+                    var del=typeof(Func<,>).MakeGenericType(skillType,triggerListType);
+                    return System.Linq.Expressions.Expression.Lambda(del,System.Linq.Expressions.Expression.Constant(lists,triggerListType),p).Compile(); };
+                var empty=Activator.CreateInstance(triggerListType);
+                var scripted=Activator.CreateInstance(triggerListType);
+                ((IList)scripted).Add(actionList(new[]{ blank(native.GetType("Kingmaker.Designers.EventConditionActionSystem.Actions.RunCommand",true)) }));
+                Func<object,string> kind=lists=>classifier.GetMethod("Classify").Invoke(null,new[]{read.Invoke(null,new[]{args[0],args[1],lookup(lists)})}).ToString();
+                var first=kind(empty); var second=kind(scripted); var third=kind(empty);
+                Console.WriteLine("INFO cache: empty="+first+" runCommandTrigger="+second+" emptyAgain="+third);
+                return first=="SkillCheck" && second=="Other" && third=="SkillCheck";
+            });
+        Check("PRODUCT-EXECUTED the reader keeps the scene's other interactions in their 0.2.21 classes (approach loot components Container, the gate Door, barks and dialogs Other); the live entry MountedCombatController.ClassifyCarriedInteraction treats a component Unity reports destroyed (these uninitialized objects compare equal to null) as no component, as the 0.2.21 Unity test did: NotInteraction",
+            ()=>{
+                Func<KmcAuthoredInteraction,string> seam=a=>classify(a,false);
+                var loot=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" && a.Type==1).Select(seam).Distinct().ToList();
+                var door=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.StandardDoor").Select(seam).Distinct().ToList();
+                var others=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.ShowBark" || a.Class=="Kingmaker.View.MapObjects.ShowDialog").Select(seam).Distinct().ToList();
                 var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
-                Func<KmcAuthoredInteraction,string> entry=a=>{ var args=build(a,false); return live.Invoke(null,new[]{args[0],args[1]}).ToString(); };
-                var loot=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" && a.Type==1).Select(entry).Distinct().ToList();
-                var door=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.StandardDoor").Select(entry).Distinct().ToList();
-                var others=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.ShowBark" || a.Class=="Kingmaker.View.MapObjects.ShowDialog").Select(entry).Distinct().ToList();
-                Console.WriteLine("INFO loot="+string.Join(",",loot.ToArray())+" door="+string.Join(",",door.ToArray())+" others="+string.Join(",",others.ToArray()));
-                return loot.SequenceEqual(new[]{"Container"}) && door.SequenceEqual(new[]{"Door"}) && others.SequenceEqual(new[]{"Other"});
+                var destroyed=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" || isMudleaf(a)).Select(a=>{ var args=build(a,false); return live.Invoke(null,new[]{args[0],args[1]}).ToString(); }).Distinct().ToList();
+                Console.WriteLine("INFO loot="+string.Join(",",loot.ToArray())+" door="+string.Join(",",door.ToArray())+" others="+string.Join(",",others.ToArray())+"; live entry on destroyed components="+string.Join(",",destroyed.ToArray()));
+                return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/None"}) && others.SequenceEqual(new[]{"Other/None"}) &&
+                    destroyed.SequenceEqual(new[]{"NotInteraction"});
             });
         Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, and the same kinds alone are ended by the pair's admitted ground order",
             ()=>{
@@ -442,23 +462,30 @@ public static class KmcSkillCheckProbe
                 var replaces=policy.GetMethod("ReplacesOwnPlayerTravel"); var newOrder=policy.GetMethod("NewOrderReplacesOwnTravel"); var displaces=policy.GetMethod("GroundOrderDisplacesRiderOrder");
                 if(replaces==null || displaces==null) return false;
                 var yes=new List<string>(); var ended=new List<string>();
-                foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false,false})) ended.Add(k.ToString()); }
+                foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false})) ended.Add(k.ToString()); }
                 var skill=Enum.Parse(commandKind,"SkillCheckInteraction");
                 return string.Join(",",yes.ToArray())=="ContainerInteraction,SkillCheckInteraction" && string.Join(",",ended.ToArray())=="ContainerInteraction,SkillCheckInteraction" &&
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
-                    !(bool)displaces.Invoke(null,new object[]{skill,false,false,false,true});
+                    !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
             });
-        Check("PRODUCT-IL the live classifier is the compiled decision and the ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; ObserveGroundOrderRun (the routed ground order) ends the rider's displaced orders through GroundOrderDisplacesRiderOrder",
+        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (GroundOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount",
             ()=>{
                 if(reader==null) return false;
                 var live=Body(Method(controller,"ClassifyCarriedInteraction"));
                 var capture=Body(Method(controller,"ObserveContainerOrderRun"));
                 var observe=Body(Method(controller,"ObserveGroundOrderRun"));
-                var displace=Body(Method(controller,"InterruptRiderOrdersDisplacedByGroundOrder"));
+                var displace=Body(Method(controller,"DisplaceRiderOrdersForGroundOrder"));
+                var decide=Body(Method(controller,"DisplacedByGroundOrder"));
+                var open=Method(controller,"OpenGroundOrder");
+                var methods=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic|BindingFlags.Public);
+                var prefix=Body(Method(methods,"GroundCommandPrefix"));
+                var flag=observe.Any(i=>i.Field!=null && i.Field.Name=="groundOrderRiderToMount");
                 return Calls(live,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(live,"MountedCarriedInteractionClassifier","Classify").Count==1 &&
                     Calls(capture,"MountedCarriedApproachPolicy","ReplacesOwnPlayerTravel").Count==1 &&
-                    Calls(observe,"MountedCombatController","InterruptRiderOrdersDisplacedByGroundOrder").Count==1 &&
-                    Calls(displace,"MountedCarriedApproachPolicy","GroundOrderDisplacesRiderOrder").Count==1 && Calls(displace,"UnitCommand","Interrupt").Count==1;
+                    open.GetParameters().Length==2 && Calls(prefix,"MountedCombatController","OpenGroundOrder").Count==1 &&
+                    flag && Calls(observe,"MountedCombatController","DisplaceRiderOrdersForGroundOrder").Count==1 &&
+                    Calls(decide,"MountedCarriedApproachPolicy","GroundOrderDisplacesRiderOrder").Count==1 &&
+                    Calls(displace,"UnitCommand","Interrupt").Count==1 && Calls(displace,"LinkedList`1","Remove").Count==1;
             });
 
         Console.WriteLine("SKILL CHECK APPROACH CONTRACT PASS="+passes+" FAIL="+failures+"; installed-asset, installed-assembly and compiled-product contracts, not native gameplay evidence");
