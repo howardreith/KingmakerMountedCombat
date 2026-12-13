@@ -473,3 +473,33 @@ path before the write predicate and the impact map entry.
   1640/0, startup receipt, tier selection 30/0, persistence 228/0, post-load 38/0, selection rollback 68/0, Paladin readers
   75/0). `Test-ScenarioDispatchEvidence.ps1` fails identically on the frozen chassis baseline `ac4b11f6` ("Compound registry
   differs from reviewed exact families"): pre-existing, not part of this change. Ledger: 38.6 of 90 min.
+
+- **Codex round 17** on `d945c5af` (18.2 min): CHANGES REQUIRED, 4 blocking, 7 should-fix, 2 notes. Corrections in `3a5d4a97`:
+  - B1, B3, S7: the held creator variant (`cavalier-private-publication-hold`) is **withdrawn**: an interactive main menu could
+    reach Continue or Load and read a human save (save authorization is inactive in a no-save run), and a person inspecting
+    the creator could outlive the launcher's restoration timeout. The automatic scenario alone remains; a creator check needs
+    a save-backed scenario on a qualified disposable fixture (pending). The protocol, launcher, harness, readers and tests no
+    longer name it (the request reader and the component test refuse it).
+  - B2: the launcher binds the startup-receipt scenario only for a no-save run; a save-backed launch binds none (it failed
+    parameter binding before).
+  - B4: a failed withdrawal no longer ends the scenario: it is retried on later updates (30 attempts) before the result is
+    committed; every failure path (`TryCompleteFailure`, so an abort and an update fault included) withdraws first.
+  - S8: the scenario publishes only while a live guarded transaction holds the lab's lock (`runtime-state/active-transaction.lock`
+    exists and is held exclusively by the launcher); after a run the lock is gone and the class is not published.
+  - S9, S10: the game-result reader requires the Cavalier's stable class id (`a6e90935699aeabbd4a3f3b15fe9f5f0`), compares the
+    lists element by element, accepts a failure from before publication (no class lists) and an overall failure from the smoke
+    observation after a passing publication, and refuses an overall PASS carrying a failed publication.
+  - S5: independent earning follows a level feature's `AddFacts` (nested a few levels). S6: a claim taken before the write is
+    released if the write throws before adding the fact. Note 13: an unbound callback gate is tested. Note 12: the request
+    reader names the scenario only in its schema-v1 rule and the harness's save-backed list does not name it (checked).
+  - Declined: S11 (the ledger's second pass skips entries it applied): a second advancement pass is the native level-up's
+    own (each committed entry applied once); no product code reapplies entries, so the ledger's replay is labelled as a model
+    and the native second pass stays pending native evidence.
+  - Each product correction was confirmed by reverting it temporarily (its check fails).
+- Packaging and WhatIf (`d945c5af`, before these corrections): `scripts/Package.ps1 -ArtifactQualifier cavalier-bond` from the
+  local alias branch `codex/mounted-combat-cavalier-bond` in the disposable worktree gave a validated diagnostic package
+  (12/0; version unchanged); `Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-private-publication -WhatIf` reported
+  "Runtime WhatIf purity PASS ... no evidence, lock, transaction, Mods, process, game, or save mutation occurred". Logs
+  `package-d945c5af.log`, `whatif-d945c5af.log` in the lab folder. No live run.
+- Gate on `3a5d4a97`: `TIER FAST PASS=12 FAIL=0` (2.52 min; bond 112/0, chassis 120/0, publication scenario 29/0, components
+  1640/0). Ledger: 42.2 of 90 min.
