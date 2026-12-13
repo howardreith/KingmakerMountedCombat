@@ -642,3 +642,17 @@ path before the write predicate and the impact map entry.
     writer does.
 - Gate on `dfa4f45e` (after the Waking Rune session released the lane at 12:43 UTC): `TIER FAST PASS=12 FAIL=0` (2.53 min;
   bond 120/0, chassis 120/0, publication scenario 57/0, components 1640/0). Ledger: 59.1 of 90 min.
+
+- **Codex round 26** on `c869d41e` (10.8 min): CHANGES REQUIRED, 1 blocking, 3 should-fix (no companion, rank or removal defect;
+  the same accepted limits). Corrections in `218f0857`:
+  - B1: revocation needs no evidence write: just before the game starts the launcher opens
+    `runtime-state/cavalier-publication-live.lock` with write access and holds it, and closes it first thing in settlement
+    (closing a handle cannot fail); the publication's write guard requires that hold (opening the file without sharing write
+    access fails exactly while the launcher holds it), besides the held transaction lock. The `launcher-failure.json` check is
+    gone. Tested on real files (absent, held, released) and confirmed by weakening the detection temporarily.
+  - S2: past the host deadline, an unexpected native dialog is reported (withdrawing first) before the loading wait.
+  - S3: when nothing is published, the game releases its authorization before committing the result; the launcher's first
+    removal failure (expected while the game holds it) is a warning, and only a failure after the game exits is an error.
+  - S4: the `Unavailable` game mode is pinned in the producer and accepted by the reader in an early-failure fixture.
+- Gate on `218f0857`: `TIER FAST PASS=12 FAIL=0` (2.81 min; bond 120/0, chassis 120/0, publication scenario 62/0, components
+  1640/0). Ledger: 61.9 of 90 min.
