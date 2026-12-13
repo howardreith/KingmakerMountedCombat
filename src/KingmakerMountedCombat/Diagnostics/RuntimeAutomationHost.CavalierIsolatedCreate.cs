@@ -220,7 +220,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (createFailures.Count != 0) return;
             createAutoLevelOriginal = SettingsRoot.Instance.AutoLevelup.CurrentValue;
             SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
-            createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier" };
+            createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier", SkipOptionalSelections = true };
             createBuild.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
             createBuild.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
             createBuild.StartHire();

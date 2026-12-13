@@ -47,6 +47,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string Archetype;
         internal Func<UnitDescriptor, JObject> Snapshot;
         internal Action<LevelUpController, FeatureSelectionState, JObject> OnSelection;
+        // Opt-in (default off, so the existing rows are unchanged): leave every optional (non-obligatory) selection unselected, as a
+        // player may, unless it is pinned in Choices. The Cavalier native milestone uses it so the hire takes no optional alternate
+        // racial trait (another installed mod's alternates can fault the native preview).
+        internal bool SkipOptionalSelections;
         private readonly IModLogger logger;
 
         internal Sprint8Build(IModLogger logger) { this.logger = logger; }
@@ -166,10 +170,14 @@ namespace KingmakerMountedCombat.Diagnostics
             while (controller.State.AttributePoints > 0) Require(controller.SpendAttributePoint(StatType.Strength), "attribute");
             for (var pass = 0; pass < 32; pass++)
             {
-                var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview));
+                var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview) &&
+                    !(SkipOptionalSelections && IsSkippedOptional(selection)));
                 if (pending == null) break;
                 Choose(controller, pending, record);
             }
+            if (SkipOptionalSelections)
+                record["skippedOptionalSelections"] = new JArray(controller.State.Selections.Where(selection => !selection.Selected && IsSkippedOptional(selection))
+                    .Select(selection => ((BlueprintScriptableObject)selection.Selection).name).Distinct().ToArray());
             foreach (var skill in StatTypeHelper.Skills)
                 while (controller.State.SkillPointsRemaining > 0 && controller.Preview.Stats.GetStat(skill).BaseValue < controller.State.NextLevel && controller.SpendSkillPoint(skill)) { }
             if (controller.State.CanSelectName) Require(controller.SelectName(Name), "name");
@@ -177,6 +185,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 Require(controller.SelectAlignment(!controller.State.IsAlignmentRestricted(Alignment.LawfulGood) ? Alignment.LawfulGood : Enum.GetValues(typeof(Alignment)).Cast<Alignment>().First(value => !controller.State.IsAlignmentRestricted(value))), "alignment");
             if (controller.State.CanSelectVoice)
                 Require(controller.SelectVoice((Gender == Gender.Male ? BlueprintRoot.Instance.CharGen.MaleVoices : BlueprintRoot.Instance.CharGen.FemaleVoices).First(value => value != null)), "voice");
+        }
+
+        private bool IsSkippedOptional(FeatureSelectionState selection)
+        {
+            var blueprint = selection.Selection as BlueprintFeatureSelection;
+            return blueprint != null && !blueprint.Obligatory && !Choices.ContainsKey(blueprint.AssetGuid);
         }
 
         private void Choose(LevelUpController controller, FeatureSelectionState pending, JObject record)
