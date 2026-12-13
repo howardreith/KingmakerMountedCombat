@@ -31,6 +31,13 @@ if($AfterTransactionRecovery){
 }else{
     $raw=Read-KmcJson (Join-Path $stateRoot 'active-transaction.lock')
     $state=Read-KmcRunTransactionState -StatePath (Get-KmcRunTransactionStatePath $stateRoot $RunId)
+    # A no-save Cavalier publication run is never recovered in this stale-lock mode, which has no settled-marker or save-proof
+    # check: its transaction is recovered first (Recover-KingmakerRuntimeTransaction.ps1), then this tool runs with
+    # -AfterTransactionRecovery, whose admission refuses a settled profile (Assert-KmcCompletedTransactionRecovery).
+    if([string]$state.mode-ceq'no-save-v1'-and$null-ne$state.PSObject.Properties['startupSmokeScenario']-and
+        [string]$state.startupSmokeScenario-ceq'cavalier-private-publication'){
+        throw 'A no-save Cavalier publication run is recovered only by Recover-KingmakerRuntimeTransaction.ps1 and then this tool with -AfterTransactionRecovery.'
+    }
     if($raw.runId-cne$RunId-or$snapshot.runId-cne$RunId-or$raw.token-cne$snapshot.token-or
         $state.token-cne$raw.token-or$state.phase-cne'restored'){throw 'Profile recovery has no exact otherwise-restored transaction.'}
     $runToken=[string]$raw.token
