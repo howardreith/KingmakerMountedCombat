@@ -656,3 +656,12 @@ path before the write predicate and the impact map entry.
   - S4: the `Unavailable` game mode is pinned in the producer and accepted by the reader in an early-failure fixture.
 - Gate on `218f0857`: `TIER FAST PASS=12 FAIL=0` (2.81 min; bond 120/0, chassis 120/0, publication scenario 62/0, components
   1640/0). Ledger: 61.9 of 90 min.
+
+- **Codex round 27** on `3cdf251e` (13.8 min): CHANGES REQUIRED, 1 blocking, 3 should-fix (no companion, rank or removal defect;
+  the same accepted limits). Corrections in `6c427647` (committed during another Waking Rune lane hold; tested afterwards):
+  - B1: the launcher revokes the launch phase (closes the held live file) on entry to its failure handler, before writing
+    `launcher-failure.json` or any other failure I/O.
+  - S2: a dialog state that cannot be read counts as a dialog (the run stops; fail-safe).
+  - S3: after the game exits, an authorization file whose ownership cannot be verified is preserved and reported as an error.
+  - S4: the early release of the authorization is pinned exactly (conditional on nothing published, immediately before the
+    result is committed).
