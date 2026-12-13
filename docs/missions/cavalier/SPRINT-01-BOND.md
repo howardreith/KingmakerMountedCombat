@@ -760,3 +760,14 @@ Codex round 30 (narrow review of the safety change) required changes; corrected 
   `Recover-KmcPersistenceProfile.ps1` is LF; on a CRLF checkout its final source pin fails identically on `a280ff19` (before this
   change), so it was recorded rather than added to the gate.
 - Gate on `07c2dbeb`: `TIER FAST PASS=12 FAIL=0` (2.73 min). Ledger: 77.5 of 90 min.
+
+Codex round 31 required three should-fix changes; corrected in `915baeb2`:
+
+- **Replay.** The no-save Cavalier admission for post-transaction profile recovery now also refuses a run whose launcher already
+  settled the profile (its `profile-cache-changes.json` receipt exists, written whenever the game exited in time), so only the
+  deferred late-exit case is admitted and a settled PASS is never replayed over a newer value.
+- **Settlement placement.** The focused test refuses any condition, loop, function or script block around the settlement block
+  itself (a save-backed-only settlement fails it).
+- **Flag initializer.** The test pins `$profileVerified=$false` exactly, at script level, before settlement.
+- Focused test 24/0, each case confirmed by reintroducing it; `Test-PersistenceProfileProtection.ps1` 130/0 (LF recovery tool, as
+  before). Gate on `915baeb2`: `TIER FAST PASS=11 FAIL=0` (1.48 min). Ledger: 79.0 of 90 min.
