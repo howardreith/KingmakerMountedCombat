@@ -583,3 +583,20 @@ path before the write predicate and the impact map entry.
   - Confirmed by reverting temporarily: the other-pet withdrawal (S4).
 - Gate on `9332e085`: `TIER FAST PASS=12 FAIL=0` (2.28 min; bond 120/0, chassis 120/0, publication scenario 45/0, components
   1640/0). Ledger: 49.2 of 90 min.
+
+- **Codex round 22** on `d8b3161a` (19.0 min): CHANGES REQUIRED, 2 blocking, 5 should-fix. Corrections in `77fe6544`:
+  - B1, S3: the round 21 withdrawal from claimed former pets is **reverted**: a native respec preview shares the owner's unit
+    id, so reaching a former pet through the unit pool could let a cancelled preview change the live pet. A bond again touches
+    only the current pet, as the native `AddFeatureToCompanion` does; round 21's S4 is declined with this reason (a former pet
+    recovered later keeps the bond's copy without a grantor, as with the native component).
+  - B2: the launcher's authorization is held open (others may read it, not delete or change it) for the whole publication
+    window, from the check through the withdrawal and the restoration check, so the launcher cannot revoke the run in the
+    middle; a revocation before the window means nothing is published. Tested on real files (delete refused while held,
+    allowed after), and confirmed by allowing delete sharing temporarily (the check fails).
+  - S4: the scenario waits for the exact loaded, idle PC main menu (scene, menu UI, loading screen, no loading in process), as
+    the Working fixture loader requires, before publishing.
+  - S5: the bootstrap shape also requires zero load and save requests. S6: the same-call finish inside the held authorization
+    is pinned as a source pattern. S7: the no-save result's reuse of the validated snapshot is pinned as a source pattern.
+- Gate on `77fe6544`: `TIER FAST PASS=12 FAIL=0` (2.67 min; bond 119/0, chassis 120/0, publication scenario 49/0, components
+  1640/0). Ledger: 51.9 of 90 min. The Waking Rune session asked at 09:26 UTC for about 55 more quiet minutes; builds and tests
+  are held meanwhile.
