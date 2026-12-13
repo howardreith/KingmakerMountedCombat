@@ -679,3 +679,10 @@ path before the write predicate and the impact map entry.
   - Note: the live file is removed in settlement whenever this invocation created it.
 - Gate on `b95f8ea2`: `TIER FAST PASS=12 FAIL=0` (3.71 min; bond 120/0, chassis 120/0, publication scenario 68/0, components
   1640/0). Ledger: 67.5 of 90 min.
+
+- **Codex round 29** on `77cd7005` (10.5 min, rerun after a lane hold stopped the first attempt): **ACCEPT**. No blocking or
+  should-fix defect; ordinary play has no publication caller, the held variant is refused, smoke and save-backed launches skip
+  the Cavalier cleanup, and both round 28 corrections hold. Notes (accepted limits): the scheduling interval between the final
+  lock check and the class-list write; a detached former pet can keep a bond-granted benefit if the bond is withdrawn while it
+  is away (current-pet-only cleanup protects the live pet during a cancelled respec preview); native order reversal,
+  mixed-class advancement on the same pet, respec, death and recovery, cold load and benched-owner removal remain pending.
