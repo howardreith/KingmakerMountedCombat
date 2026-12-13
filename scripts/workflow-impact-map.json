@@ -105,7 +105,8 @@
       "title": "Cavalier class graph, orders, private publication and bond",
       "paths": [
         "src/KingmakerMountedCombat/Domain/Cavalier*.cs",
-        "src/KingmakerMountedCombat/Integration/Cavalier*.cs"
+        "src/KingmakerMountedCombat/Integration/Cavalier*.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.CavalierBond.cs"
       ],
       "focusedTests": [
         "Test-CavalierChassis.ps1",

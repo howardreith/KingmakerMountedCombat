@@ -20,6 +20,8 @@ namespace KingmakerMountedCombat.Integration
         // The bond choice every owner of each companion holds (the Horse through the ordinary choice, the Riding Dog through
         // Paw's), parallel to cavalierCompanionFeatures.
         private BlueprintFeature[] cavalierCompanionCredits = new BlueprintFeature[0];
+        // The bond progression both bond choices grant (credited to every owner in the mixed-class filter check).
+        private BlueprintFeature cavalierBondProgression;
         private BlueprintFeature cavalierHorseChoice, cavalierDogChoice;
         // Set when the Cavalier, not the Divine Mount, holds the mixed-class list's lease; it is withdrawn at teardown.
         private bool cavalierOwnsEmptyLease;
@@ -42,7 +44,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Whether an owner holding one Cavalier companion (either one) and the facts every such owner has (the native companion
-        // rank, and the bond choice that leads to that companion only) meets the empty companion's list filters as the native prerequisites combine them: every
+        // rank and the bond progression, and the bond choice that leads to that companion only) meets the empty companion's list filters as the native prerequisites combine them: every
         // All-group filter, and one Any-group filter when there are any; each filter needs Amount matches from its list.
         internal static bool FiltersAdmitEachCompanion(PrerequisiteFeaturesFromList[] filters, BlueprintFeature[] companions, BlueprintFeature[] alsoOwned = null,
             BlueprintFeature[] credits = null)
@@ -118,7 +120,7 @@ namespace KingmakerMountedCombat.Integration
         // Cavalier companions appended, from the same original, and left applied or withdrawn as it was found. Drift by
         // another mod is reported and nothing is overwritten.
         internal bool AttachCavalierBond(BlueprintFeature horseChoice, BlueprintFeature ridingDogChoice, BlueprintFeatureSelection[] bondSelections,
-            IDictionary<string, BlueprintScriptableObject> byId = null)
+            IDictionary<string, BlueprintScriptableObject> byId = null, BlueprintFeature bondProgression = null)
         {
             if (bondSelections == null || bondSelections.Any(item => ReferenceEquals(item, null)))
                 throw new ArgumentNullException(nameof(bondSelections));
@@ -128,6 +130,7 @@ namespace KingmakerMountedCombat.Integration
                 ReferenceEquals(ridingDogChoice, null) ? null : new[] { (BlueprintFeature)dogCredit } }.Where(item => item != null).Select(item => item[0]).ToArray();
             cavalierHorseChoice = horseChoice; cavalierDogChoice = ridingDogChoice;
             cavalierBondSelections = bondSelections.ToArray();
+            cavalierBondProgression = bondProgression;
             cavalierAttachPending = false;
             if (ReferenceEquals(emptyCompanionList, null) || emptyCompanionLease == null)
             {
@@ -189,7 +192,7 @@ namespace KingmakerMountedCombat.Integration
             // Every live list filter on the empty companion must admit the Cavalier companions (the cached one only counts while it
             // is still among them).
             var live = LiveEmptyCompanionLists();
-            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures, new BlueprintFeature[] { levelRank }, cavalierCompanionCredits) ? null
+            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures, new BlueprintFeature[] { levelRank, cavalierBondProgression }, cavalierCompanionCredits) ? null
                     : "Call of the Wild's mixed-class companion filter does not admit the Cavalier companions";
             if (ReferenceEquals(emptyCompanionList, null)) return null;
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];

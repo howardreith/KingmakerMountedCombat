@@ -817,7 +817,7 @@ public static class CavalierChassisProbe
         SetMember(service, "emptyCompanionList", list); SetMember(service, "emptyCompanionLease", lease); SetMember(service, "emptyCompanionItems", new[] { kmcHorse });
         list.Features = (BlueprintFeature[])leaseType.GetMethod("CreateAppendedValue").Invoke(lease, null);
         MethodInfo attach = service.GetType().GetMethod("AttachCavalierBond", F);
-        Check((bool)attach.Invoke(service, new object[] { horse, dog, new[] { bond, pawBond }, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
+        Check((bool)attach.Invoke(service, new object[] { horse, dog, new[] { bond, pawBond }, null, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
             "C01B-3 an applied mixed-class list gains the Cavalier Horse and Riding Dog after the existing KMC companions");
         object grown = Get(service, "emptyCompanionLease");
         Check((bool)leaseType.GetMethod("MatchesAppended").Invoke(grown, new object[] { list.Features }) && ((BlueprintFeature[])leaseType.GetMethod("CreateOriginalValue").Invoke(grown, null)).SequenceEqual(original),
@@ -828,7 +828,7 @@ public static class CavalierChassisProbe
         BlueprintFeature foreign = New<BlueprintFeature>("ForeignCompanion");
         drifted.Features = new[] { stockA, foreign };
         SetMember(service2, "emptyCompanionList", drifted); SetMember(service2, "emptyCompanionLease", lease2); SetMember(service2, "emptyCompanionItems", new[] { kmcHorse });
-        Check(!(bool)attach.Invoke(service2, new object[] { horse, dog, new[] { bond, pawBond }, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
+        Check(!(bool)attach.Invoke(service2, new object[] { horse, dog, new[] { bond, pawBond }, null, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
 
         // Chassis round 18 note 2: donors that carry their own prerequisite or an AddFacts granting nothing are offered too.
         Natives valid = NativeLibrary();
@@ -860,6 +860,18 @@ public static class CavalierChassisProbe
         Func<PrerequisiteFeaturesFromList[], bool> credited = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, new BlueprintFeature[] { bond, pawBond } });
         PrerequisiteFeaturesFromList bothChoices = New<PrerequisiteFeaturesFromList>("$BothChoices"); bothChoices.Features = new BlueprintFeature[] { horse, dog, bond, pawBond }; bothChoices.Amount = 2; bothChoices.Group = Prerequisite.GroupType.All;
         PrerequisiteFeaturesFromList horsePaw = New<PrerequisiteFeaturesFromList>("$HorsePaw"); horsePaw.Features = new BlueprintFeature[] { horse, pawBond }; horsePaw.Amount = 2; horsePaw.Group = Prerequisite.GroupType.All;
+        // Swapped credits are caught: with the right credits the Horse owner {Horse, ordinary choice} and the Dog owner {Dog, Paw
+        // choice} each meet both one-match filters [Horse, Paw choice] and [Dog, ordinary choice]; swapped, the Horse owner
+        // {Horse, Paw choice} meets neither entry of [Dog, ordinary choice].
+        PrerequisiteFeaturesFromList horseOrPaw = New<PrerequisiteFeaturesFromList>("$HorseOrPaw"); horseOrPaw.Features = new BlueprintFeature[] { horse, pawBond }; horseOrPaw.Amount = 1; horseOrPaw.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList dogOrOrdinary = New<PrerequisiteFeaturesFromList>("$DogOrOrdinary"); dogOrOrdinary.Features = new BlueprintFeature[] { dog, bond }; dogOrOrdinary.Amount = 1; dogOrOrdinary.Group = Prerequisite.GroupType.All;
+        Func<BlueprintFeature[], PrerequisiteFeaturesFromList[], bool> creditedAs = (credits, filters) => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, credits });
+        Check(creditedAs(new BlueprintFeature[] { bond, pawBond }, new[] { horseOrPaw, dogOrOrdinary }) && !creditedAs(new BlueprintFeature[] { pawBond, bond }, new[] { horseOrPaw, dogOrOrdinary }),
+            "C01B-3 the correct credits meet [Horse, Paw choice] and [Dog, ordinary choice]; the swapped credits do not");
+        PrerequisiteFeaturesFromList rankProgression = New<PrerequisiteFeaturesFromList>("$RankProgression"); rankProgression.Features = new BlueprintFeature[] { a.LevelRank, bondProgression }; rankProgression.Amount = 2; rankProgression.Group = Prerequisite.GroupType.All;
+        Func<BlueprintFeature[], bool> withCommon = common => (bool)admits.Invoke(null, new object[] { new[] { species, rankProgression }, new[] { horse, dog }, common, new BlueprintFeature[] { bond, pawBond } });
+        Check(withCommon(new BlueprintFeature[] { a.LevelRank, bondProgression }) && !withCommon(new BlueprintFeature[] { a.LevelRank }),
+            "C01B-3 a two-match [rank, bond progression] filter is met when both common grants are credited (the service now credits both), and not with the rank alone");
         Check(admitted(new[] { species, rankOnly }) && !admitted(new[] { withPaw }) && credited(new[] { bothChoices }) && !credited(new[] { horsePaw }),
             "C01B-3 a rank-only second filter admits both owners; each owner is credited with its own bond choice only (Paw's never to a Horse owner)");
         // Round 6 corrections.
@@ -903,12 +915,12 @@ public static class CavalierChassisProbe
         object pendingLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { kmcHorseOnly } });
         SetMember(keepService, "emptyCompanionList", pendingList); SetMember(keepService, "emptyCompanionLease", pendingLease); SetMember(keepService, "emptyCompanionItems", new[] { kmcHorseOnly });
         BlueprintFeature intruder = New<BlueprintFeature>("Intruder"); pendingList.Features = new[] { stockOnly, intruder };
-        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null });
+        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
         pendingList.Features = new[] { stockOnly, kmcHorseOnly };
         keepService.GetType().GetMethod("RetryCavalierAttach", F).Invoke(keepService, null);
         Check(!firstAttach && pendingList.Features.SequenceEqual(new[] { stockOnly, kmcHorseOnly, horse, dog }) && Get(keepService, "CavalierBondFailure") == null,
             "C01B-3 a refused first attachment is retried at the next enable once the list is exact again, and its failure clears");
-        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null });
+        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
         Check(pendingList.Features.Count(x => ReferenceEquals(x, horse)) == 1 && pendingList.Features.Count(x => ReferenceEquals(x, dog)) == 1, "C01B-3 attaching again (a readoption) adds no duplicate companion to the list");
         PrerequisiteFeaturesFromList ownList = New<PrerequisiteFeaturesFromList>("$OwnList"); ownList.Features = new[] { stockOnly };
         object ownLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { horse } });
@@ -936,7 +948,7 @@ public static class CavalierChassisProbe
         typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(horseOwner, new object[] { horseOwnerDescriptor });
         MethodInfo companionFact = syncService.GetType().GetMethod("CavalierCompanionFact", F);
         bool beforeAttach = companionFact.Invoke(syncService, new object[] { horseOwner }) == null;
-        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { horse, dog, new[] { bond, pawBond }, null });
+        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { horse, dog, new[] { bond, pawBond }, null, null });
         object foundFact = companionFact.Invoke(syncService, new object[] { horseOwner });
         Check(beforeAttach && foundFact != null && ReferenceEquals(((Fact)foundFact).Blueprint, horse), "C01B-3 the live synchronization lookup finds an owner's Cavalier Horse once the bond is attached");
         // Round 2 corrections.
@@ -988,7 +1000,7 @@ public static class CavalierChassisProbe
         leaseLibrary.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), "EmptyCompanionGuid"), emptyCompanion);
         SetMember(leaseService, "selectionDesired", true); // the services are on, as in play
         MethodInfo attachWith = leaseService.GetType().GetMethod("AttachCavalierBond", F);
-        attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary });
+        attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary, null });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion, horse, dog }), "C01B-3 without the Divine Mount's lease the Cavalier leases Call of the Wild's mixed-class list itself");
         leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { false });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 disabling the services withdraws the Cavalier's own lease");

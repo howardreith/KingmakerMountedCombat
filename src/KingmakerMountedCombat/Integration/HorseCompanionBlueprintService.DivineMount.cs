@@ -521,12 +521,14 @@ namespace KingmakerMountedCombat.Integration
             var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ? owner.Descriptor.Pet : null;
             KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int> prior;
             if (pet == null) { divineMountPetByOwner.Remove(owner.UniqueId); return; }
+            // The settled fast path first (no write, so no world-write check): the same pet at the same Hit Dice with no skipped
+            // activation pending.
+            var hitDice = pet.Descriptor.Progression.CharacterLevel;
+            var skipped = CavalierPetBenefit.SkippedOwners.Contains(owner.UniqueId);
+            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && ReferenceEquals(prior.Key, pet) && prior.Value == hitDice) return;
             // Pet benefits are written only when the world may be written (not while a save worker serializes the units); the
             // owner stays unsettled and is tried again on a later update.
             if (InheritedFactRepairAllowed != null && !InheritedFactRepairAllowed()) return;
-            var hitDice = pet.Descriptor.Progression.CharacterLevel;
-            var skipped = CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
-            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && ReferenceEquals(prior.Key, pet) && prior.Value == hitDice) return;
             // A bond fault stays the bond's: this loop also carries every companion's progression. A benefit that
             // threw is tried again next update, and reported once.
             var settled = true;
@@ -550,7 +552,17 @@ namespace KingmakerMountedCombat.Integration
                     if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Cavalier mount pet benefits", exception);
                 }
             }
-            if (settled) divineMountPetByOwner[owner.UniqueId] = new KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int>(pet, hitDice);
+            if (settled)
+            {
+                divineMountPetByOwner[owner.UniqueId] = new KeyValuePair<Kingmaker.EntitySystem.Entities.UnitEntityData, int>(pet, hitDice);
+                CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
+            }
+            else
+            {
+                // An unsettled owner keeps no stale settled entry (and keeps its skipped marker): the next update tries again
+                // even for the same pet at the same Hit Dice.
+                divineMountPetByOwner.Remove(owner.UniqueId);
+            }
         }
 
         // The native level-up's one choke point for class level entries. Nothing else about the level is touched.
