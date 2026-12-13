@@ -2,7 +2,7 @@
 param([ValidateSet('Debug','Release')][string]$Configuration='Release',[string]$ProductDll)
 # Known issues C02: rider-only scene placements of three metres or less. Also pins the C01 fallback (no staging
 # handoff in an encounter) and the C03 combat-hold notice: its wiring, and its delivery, executed through the installed
-# native EventBus to a subscribed IWarningNotificationUIHandler sink (the interface the game's warning display implements).
+# native EventBus with separate log and banner sinks. The installed receiver types are also checked without creating UI.
 # Review of 263ac3ea: R4 (a notice is spent only once a receiver took it, never during a load), R5 (the installed
 # operations' orientation writes, and the scene's final orientation at the same endpoint) and R6 (C02 and C04 have
 # independent bounded fault reports), each run against this build and, with -ProductDll, the reviewed one.
@@ -93,11 +93,11 @@ public static class KmcScenePlacementProbe
 {
     // A class implementing the installed Kingmaker.PubSubSystem.IWarningNotificationUIHandler: its text overload hands
     // each warning to KmcWarningRelay; its enum overload does nothing.
-    private static Type WarningSinkType(Assembly native)
+    private static Type WarningSinkType(Assembly native, string fullName)
     {
         var handler = native.GetType("Kingmaker.PubSubSystem.IWarningNotificationUIHandler", true);
         var module = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("KmcWarningSink"), AssemblyBuilderAccess.Run).DefineDynamicModule("KmcWarningSink");
-        var type = module.DefineType("KmcWarningSink", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(object), new[] { handler });
+        var type = module.DefineType(fullName, TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class, typeof(object), new[] { handler });
         type.DefineDefaultConstructor(MethodAttributes.Public);
         foreach (var method in handler.GetMethods())
         {
@@ -171,13 +171,18 @@ public static class KmcScenePlacementProbe
         return false;
     }
 
-    // Every method of the installed assembly that calls the given method (call or callvirt), as "Type.Method".
     private static Type[] nativeTypes;
-    private static List<string> Callers(Assembly native, MethodBase target)
+    private static Type[] NativeTypes(Assembly native)
     {
         if (nativeTypes == null) { try { nativeTypes = native.GetTypes(); } catch (ReflectionTypeLoadException partial) { nativeTypes = partial.Types; } }
+        return nativeTypes;
+    }
+
+    // Every method of the installed assembly that calls the given method (call or callvirt), as "Type.Method".
+    private static List<string> Callers(Assembly native, MethodBase target)
+    {
         var found = new List<string>();
-        foreach (var type in nativeTypes)
+        foreach (var type in NativeTypes(native))
         {
             if (type == null) continue;
             foreach (var member in type.GetMembers(All))
@@ -313,7 +318,7 @@ public static class KmcScenePlacementProbe
                 var player=native.GetType("Kingmaker.AreaLogic.Cutscenes.CutscenePlayerData",true);
                 var setPaused=player.GetProperty("Paused",Any).GetSetMethod(true).MetadataToken;
                 var combatTokens=new HashSet<int>();
-                Type[] types; try { types=native.GetTypes(); } catch(ReflectionTypeLoadException partial) { types=partial.Types; }
+                var types=NativeTypes(native);
                 foreach(var type in types) if(type!=null) foreach(var member in type.GetMember("get_IsInCombat",MemberTypes.Method,All)) combatTokens.Add(member.MetadataToken);
                 var callers=0; var combatCallers=0;
                 foreach(var type in types)
@@ -357,10 +362,26 @@ public static class KmcScenePlacementProbe
                 return combat.Count>=1 && Find(refusal,null,"HasAreaParticipationObligations").Count==1 &&
                     Find(handoff,"MountedSceneHandOffSequence","Run").Count==1 && combat[0]<Find(handoff,"MountedSceneHandOffSequence","Run")[0];
             });
-        Check("PRODUCT-EXECUTED (C03, review R4) with no warning receiver subscribed the notice is not spent: held custody A evaluated with nobody subscribed reaches nobody; once a sink subscribes, the same still-held custody is delivered once; scene-staging custody held in combat during a load (the compiled Decide holds it) is not attempted even with a receiver present, then delivered once after the load",
+        // Use the installed console receiver's name for the emitted log sink. It records calls without constructing UI.
+        // Check the selector against the actual installed desktop and controller types separately.
+        var warningHandler=native.GetType("Kingmaker.PubSubSystem.IWarningNotificationUIHandler",true);
+        var bannerType=native.GetType("Kingmaker.UI.WarningsText",true);
+        var desktopLog=native.GetType("Kingmaker.UI.Log.BattleLogManager",true);
+        var controllerLogs=Array.FindAll(NativeTypes(native),t=>t!=null && t.Name=="CombatLogVM" && warningHandler.IsAssignableFrom(t));
+        Check("PRODUCT-EXECUTED (C03) the notifier selects both installed log types and skips the banner",
             ()=>{
-                var sinkType=WarningSinkType(native);
+                if(controllerLogs.Length!=1) throw new InvalidOperationException("Expected one native CombatLogVM, found "+controllerLogs.Length);
+                var select=product.GetType("KingmakerMountedCombat.Integration.MountedCombatHoldNotifier",true).GetMethod("IsLogReceiver",Any);
+                if(select==null) return false;
+                Func<Type,bool> selected=t=>(bool)select.Invoke(null,new object[]{t});
+                return warningHandler.IsAssignableFrom(bannerType) && warningHandler.IsAssignableFrom(desktopLog) &&
+                    selected(desktopLog) && selected(controllerLogs[0]) && !selected(bannerType);
+            });
+        Check("PRODUCT-EXECUTED (C03, review R4) neither an empty bus nor the banner alone spends the notice. The log receives it once when it subscribes and once after a load, never during the load",
+            ()=>{
+                var sinkType=WarningSinkType(native,controllerLogs[0].FullName);
                 var sink=Activator.CreateInstance(sinkType);
+                var banner=Activator.CreateInstance(WarningSinkType(native,bannerType.FullName));
                 var bus=native.GetType("Kingmaker.PubSubSystem.EventBus",true);
                 var subscribe=bus.GetMethod("Subscribe",new[]{typeof(object)}); var unsubscribe=bus.GetMethod("Unsubscribe",new[]{typeof(object)});
                 var notifierType=product.GetType("KingmakerMountedCombat.Integration.MountedCombatHoldNotifier",true);
@@ -380,7 +401,9 @@ public static class KmcScenePlacementProbe
                     var n=fresh(); var a=new object();
                     for(var i=0;i<3;i++) Evaluate(evaluate,n,a,true,false,namesA);
                     var nobody=KmcWarningRelay.Received.Count==0;
-                    // 3-4: a sink subscribes; the same custody is still held.
+                    // The banner subscribes first. It must neither display the notice nor consume it.
+                    subscribe.Invoke(null,new object[]{banner});
+                    for(var i=0;i<3;i++) Evaluate(evaluate,n,a,true,false,namesA);
                     subscribe.Invoke(null,new object[]{sink});
                     for(var i=0;i<3;i++) Evaluate(evaluate,n,a,true,false,namesA);
                     var afterSubscribe=seen(expectedA);
@@ -393,11 +416,12 @@ public static class KmcScenePlacementProbe
                     Console.WriteLine("INFO R4: Decide(scene staging, combat, loading)="+held+"; evaluate takes loading="+loadingParameter+"; nobody subscribed received="+
                         (nobody?0:KmcWarningRelay.Received.Count)+"; after the sink subscribed the same custody was delivered "+afterSubscribe+" time(s); during the load "+
                         duringLoad+", after it "+afterLoad);
-                    return held=="Hold" && nobody && afterSubscribe==1 && duringLoad==0 && afterLoad==1;
+                    return held=="Hold" && nobody && KmcWarningRelay.Of(banner).Count==0 &&
+                        afterSubscribe==1 && duringLoad==0 && afterLoad==1 && KmcWarningRelay.Of(sink).Count==2;
                 }
-                finally { unsubscribe.Invoke(null,new object[]{sink}); KmcWarningRelay.Received.Clear(); }
+                finally { unsubscribe.Invoke(null,new object[]{sink}); unsubscribe.Invoke(null,new object[]{banner}); KmcWarningRelay.Received.Clear(); }
             });
-        Check("PRODUCT-IL (C03, review R3 and R4) the restore loop asks the combat-hold notifier on its hold and on its other evaluations, passing whether a load is in progress; the notifier raises the native IWarningNotificationUIHandler warning and spends the notice only after the dispatch",
+        Check("PRODUCT-IL (C03, review R3 and R4) the restore loop asks the combat-hold notifier on its hold and on its other evaluations, passing whether a load is in progress; the notifier uses the native warning bus and spends the notice only after the dispatch",
             ()=>{
                 var intent=product.GetType("KingmakerMountedCombat.Integration.MountedPersistenceService",true);
                 var core=Body(intent.GetMethod("RestoreRetainedIntentCore",Any));
@@ -412,9 +436,9 @@ public static class KmcScenePlacementProbe
                     Find(core,"LoadingProcess","get_IsLoadingInProcess").Count>=2 &&
                     Find(evaluate,"CombatHoldNotice","ShouldAttempt").Count==1 && spends.Count>=1 && raise>=0 && spends[0]>raise && raises;
             });
-        Check("PRODUCT-EXECUTED (C03, review R3) the compiled notifier delivers through the installed native EventBus to a subscribed warning sink: the actual text once across repeated held evaluations, again for a later encounter, again for a new custody after the previous one disappeared in combat; a refusing display neither throws out of it nor repeats",
+        Check("PRODUCT-EXECUTED (C03, review R3) the compiled notifier delivers through the installed native EventBus to a subscribed log sink: the actual text once across repeated held evaluations, again for a later encounter, again for a new custody after the previous one disappeared in combat; a refusing log neither throws out of it nor repeats",
             ()=>{
-                var sinkType=WarningSinkType(native);
+                var sinkType=WarningSinkType(native,controllerLogs[0].FullName);
                 var sink=Activator.CreateInstance(sinkType); var refusingSink=Activator.CreateInstance(sinkType);
                 KmcWarningRelay.Refusing.Add(refusingSink);
                 var bus=native.GetType("Kingmaker.PubSubSystem.EventBus",true);
