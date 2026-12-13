@@ -56,8 +56,9 @@ companion facts (KMC `HorseCompanionAddPet` and native `AddPet`).
   every bond identity; the live scan reports an unmounted Cavalier's class, order and bond facts with no pair present, and
   a character without Cavalier content stays clean; the mixed-class list gains the two Cavalier companions after the
   existing KMC ones and still withdraws to its exact original; a drifted list is reported and kept; without the KMC Riding
-  Dog (or the KMC Horse) the Cavalier still registers, so saved Cavaliers load, but the missing mount is not offered and the
-  class is not offered (later rounds; see "Reviews").
+  Dog (or the KMC Horse) the Cavalier still registers, so a saved Cavalier who continued a stock companion loads; a saved
+  Cavalier who took that missing KMC mount names its absent `Bond.RidingDog` or `Bond.Horse` (as the KMC companion itself
+  is absent); the missing mount and the class are not offered (later rounds; see "Reviews").
 
 ## Not verified (native or human)
 

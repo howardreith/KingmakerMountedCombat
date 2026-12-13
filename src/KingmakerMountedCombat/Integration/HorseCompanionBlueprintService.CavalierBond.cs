@@ -158,7 +158,7 @@ namespace KingmakerMountedCombat.Integration
             // The live filter: the empty companion's current list component (another mod may have added or replaced it after
             // registration).
             var live = LiveEmptyCompanionList();
-            if (live != null && !ReferenceEquals(live, emptyCompanionList))
+            if (live != null && !ReferenceEquals(live, emptyCompanionList) && !cavalierCompanionFeatures.All(feature => live.Features != null && Array.IndexOf(live.Features, feature) >= 0))
                 return "Call of the Wild's mixed-class companion filter was added or replaced outside KMC and lacks the Cavalier companions";
             if (ReferenceEquals(emptyCompanionList, null)) return null;
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];

@@ -461,6 +461,7 @@ namespace KingmakerMountedCombat.Integration
                 ApplyRidingDogSelectionsReported(selectionDesired);
                 ApplyMountedCombatSelectionsReported(selectionDesired);
                 ApplyDivineBondReported(selectionDesired);
+                ApplyCavalierEmptyLease(selectionDesired);
                 return false;
             }
             return true;

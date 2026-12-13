@@ -325,14 +325,21 @@ namespace KingmakerMountedCombat.Integration
             // advances only that one).
             if (!ambiguous && sources.Length > 0)
             {
-                var spawned = sources[0].SpawnedPet;
-                var linkedUnit = unit.Pet;
-                if (!ReferenceEquals(spawned, null) && !ReferenceEquals(linkedUnit, null) && !ReferenceEquals(spawned, linkedUnit)) ambiguous = true;
+                // Compared by the saved unit ids (no unit lookup): a source that spawned another animal than the linked one.
+                var spawnedId = SpawnedPetId(sources[0]);
+                var linkedId = unit.PetUniqueId;
+                if (!string.IsNullOrEmpty(spawnedId) && !string.IsNullOrEmpty(linkedId) && !string.Equals(spawnedId, linkedId, StringComparison.Ordinal)) ambiguous = true;
             }
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
         internal static BlueprintUnit CurrentPet(UnitDescriptor unit, FeatureSelectionState selectionState) => CurrentSource(unit, selectionState, out _)?.Pet;
+
+        private static readonly System.Reflection.FieldInfo SpawnedPetRefField =
+            typeof(AddPet).GetField("m_SpawnedPetRef", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        internal static string SpawnedPetId(AddPet source) =>
+            SpawnedPetRefField == null || source == null ? null : ((Kingmaker.EntitySystem.Entities.UnitReference)SpawnedPetRefField.GetValue(source)).UniqueId;
 
         public override bool Check(FeatureSelectionState selectionState, UnitDescriptor unit, LevelUpState state)
         {
@@ -360,6 +367,7 @@ namespace KingmakerMountedCombat.Integration
             TryApply();
         }
 
+
         // Whether this bond added the benefit (saved with the fact): a benefit the pet already had is never taken away by the bond.
         // The pet (by unique id) the bond added the benefit to; a replacement pet's own fact is not the bond's to take away.
         [Newtonsoft.Json.JsonProperty]
@@ -375,14 +383,17 @@ namespace KingmakerMountedCombat.Integration
             addedTo = null;
         }
 
-        internal void TryApply()
+        // False while the pet is linked but not yet settled (its master link not resolved), so the synchronization tries again.
+        internal bool TryApply()
         {
+            if (ReferenceEquals(Feature, null) || Owner.Unit?.HoldingState == null || Owner.Pet == null) return true;
             var features = PetFeatures();
-            if (features == null || ReferenceEquals(Feature, null)) return;
+            if (features == null) return false;
             // A benefit already on the pet (its own, or another source's) is never claimed: the bond takes away only what it added.
-            if (features.HasFact(Feature)) return;
+            if (features.HasFact(Feature)) return true;
             features.AddFeature(Feature);
             addedTo = Owner.Pet?.UniqueId;
+            return true;
         }
 
         internal static bool ShouldRemove(bool addedByBond, bool petHasIt, bool otherSourceGrants) => addedByBond && petHasIt && !otherSourceGrants;

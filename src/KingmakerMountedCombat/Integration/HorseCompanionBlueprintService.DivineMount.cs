@@ -535,7 +535,7 @@ namespace KingmakerMountedCombat.Integration
             }
             foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>())
             {
-                try { benefit.TryApply(); }
+                try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {
                     settled = false;

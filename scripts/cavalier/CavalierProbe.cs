@@ -694,7 +694,8 @@ public static class CavalierChassisProbe
     }
 
     // Links a live pet of the given unit blueprint to the owner, as another companion provider might, without any fact.
-    static void LinkPet(UnitDescriptor owner, BlueprintUnit petBlueprint)
+    static void LinkPet(UnitDescriptor owner, BlueprintUnit petBlueprint) { LinkPet(owner, petBlueprint, null); }
+    static void LinkPet(UnitDescriptor owner, BlueprintUnit petBlueprint, string petId)
     {
         UnitDescriptor petDescriptor = (UnitDescriptor)FormatterServices.GetUninitializedObject(typeof(UnitDescriptor));
         typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(petDescriptor, new object[] { petBlueprint });
@@ -702,6 +703,7 @@ public static class CavalierChassisProbe
         typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(pet, new object[] { petDescriptor });
         object reference = Activator.CreateInstance(typeof(UnitReference));
         typeof(UnitReference).GetField("m_Unit", F).SetValue(reference, pet);
+        if (petId != null) typeof(UnitReference).GetField("m_UniqueId", F).SetValue(reference, petId);
         typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(owner, reference);
     }
 
@@ -839,12 +841,13 @@ public static class CavalierChassisProbe
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (saved Cavaliers load), Paw offers no new dog and the class is not offered: " + noDogOffer);
         // Round 6 corrections.
         BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
-        UnitDescriptor relinked = Unit(a.Halfling, false, null, 0, dogSourceA);
-        LinkPet(relinked, a.DogUnit);
-        UnitEntityData dogA = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
-        object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_Unit", F).SetValue(spawnedRef, dogA);
+        object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(spawnedRef, "dog-a");
         typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(dogSourceA.ComponentsArray.OfType<AddPet>().Single(), spawnedRef);
+        UnitDescriptor relinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(relinked, a.DogUnit, "dog-b");
         Check(!Admits(paw, relinked) && !Offers(pawBond, keepDog, relinked), "C01B-2 a link to another dog of the same blueprint than the one its source spawned admits neither Paw nor continuing it");
+        UnitDescriptor samelinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(samelinked, a.DogUnit, "dog-a");
+        Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
+            "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");
         PrerequisiteFeaturesFromList driftOnRelease = New<PrerequisiteFeaturesFromList>("$DriftOnRelease"); BlueprintFeature baseEntry = New<BlueprintFeature>("BaseEntry");
         object releaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         object releaseLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { baseEntry }, new[] { horse } });
