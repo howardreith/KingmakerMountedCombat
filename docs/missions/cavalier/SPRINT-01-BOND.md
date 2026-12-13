@@ -160,3 +160,24 @@ mixed-class route; removal preparation with a Cavalier present.
     when the pet is present at load (`OnTurnOn`).
   Gate on `e5c3c218`: `TIER FAST PASS=8 FAIL=0` (0.86 min; bond 63/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-e5c3c218.log`.
+- **Codex round 5** on `1609c851` (13.1 min): CHANGES REQUIRED, 3 blocking, 5 should-fix, 1 note. Two of the blocking
+  findings were caused by round 4's B2 correction (relisting the Cavalier companions after a Divine Bond rollback replaced
+  the shared lease, dropping the Divine Mount's entries and adopting a foreign edit as the original), and the third by round
+  4's S5 (claiming a shared benefit could remove a pet's own benefit). Corrections in `0979f0ab`:
+  - Both round 4 changes are reverted. Round 4 B2 is instead **declined and recorded as a known limitation**: when another mod
+    changes a leased Paladin level-5 slot, the Divine Bond rolls back and restores Call of the Wild's mixed-class list; an
+    existing Cavalier's companion is then absent from that list until the conflict is resolved (KMC logs the Divine Bond
+    failure, and the Cavalier offer is refused while the list lacks the Cavalier companions). Round 4 S5 is declined: the
+    remaining case (Divine Mount first, then the Cavalier bond, both withdrawn) leaves an extra benefit on the pet, never
+    removes one.
+  - S6 a refused first attachment (the list had drifted) is retried at each enable; once the list is exactly as KMC left it,
+    the Cavalier companions join the lease and the failure clears.
+  - S4 the order rules ignore the bond's own provisional Horse or Riding Dog in the same level-up preview, so switching from
+    Lion to Paw stays legal.
+  - S8 the Horse and Riding Dog choices each keep their own KMC companion's `ReapplyOnLevelUp`.
+  - Note 9 the per-update bond check is a plain loop.
+  - Declined: S5 (a relink to another animal of the same blueprint while a single source still names the first): telling
+    two spawned animals apart needs native pet identity beyond the companion source; recorded. S7 (late-arriving pet under
+    the faulted-Horse fallback): as in round 4.
+  Gate on `0979f0ab`: `TIER FAST PASS=8 FAIL=0` (0.74 min; bond 64/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-0979f0ab.log`.
