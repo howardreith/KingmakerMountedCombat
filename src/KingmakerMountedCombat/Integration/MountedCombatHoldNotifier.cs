@@ -26,10 +26,18 @@ namespace KingmakerMountedCombat.Integration
     {
         private readonly MountedRetainedIntentPolicy.CombatHoldNotice notice = new MountedRetainedIntentPolicy.CombatHoldNotice();
         private readonly IModLogger logger;
+        private readonly Action<IWarningNotificationUIHandler, string, bool> send;
 
         internal MountedCombatHoldNotifier(IModLogger logger)
+            : this(logger, (handler, text, addToLog) => handler.HandleWarning(text, addToLog))
+        {
+        }
+
+        // The offline contract can record the final UI call while the native event bus still selects subscribers.
+        internal MountedCombatHoldNotifier(IModLogger logger, Action<IWarningNotificationUIHandler, string, bool> send)
         {
             this.logger = logger;
+            this.send = send ?? throw new ArgumentNullException(nameof(send));
         }
 
         // Notices taken by at least one receiver.
@@ -61,7 +69,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!IsLogReceiver(handler.GetType())) return;
                     reached++;
                     text = text ?? Compose(pairs?.Invoke());
-                    handler.HandleWarning(text, true);
+                    send(handler, text, true);
                     accepted++;
                 });
             }
@@ -97,8 +105,9 @@ namespace KingmakerMountedCombat.Integration
 
         private static bool IsLogReceiver(Type type)
         {
-            return type == typeof(Kingmaker.UI.Log.BattleLogManager) ||
-                (type.Name == "CombatLogVM" && type.Namespace?.StartsWith("Kingmaker.UI.", StringComparison.Ordinal) == true);
+            // Kingmaker has one CombatLogVM on this interface. A mod can use the same namespace and class name.
+            var desktopLog = typeof(Kingmaker.UI.Log.BattleLogManager);
+            return type == desktopLog || (type.Assembly == desktopLog.Assembly && type.Name == "CombatLogVM");
         }
 
         internal static string Compose(string[] pairs)

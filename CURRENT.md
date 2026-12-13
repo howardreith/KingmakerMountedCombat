@@ -6,6 +6,24 @@ counts toward delivery, even if the banner subscribes first. The message no long
 the pair. The same notice can occur during the settling delay or regroup. The exact cause in the reported encounter
 is unknown. The C03 rule, initiative, actions, saves and other warnings are unchanged.
 
+## Review corrections to `4a77dd02`
+
+- **P3.** The controller log must come from the same assembly as Kingmaker's desktop log. A mod with an identical
+  type name can no longer consume the notice before the real log subscribes.
+- **P2.** `Test-ScenePlacementAttributionContracts.ps1` now subscribes instances of the installed desktop, controller
+  and banner types without constructing the UI. It checks that the bus sees each receiver, then records the final
+  UI call by object identity. It checks the production sender separately. The synthetic controller lookalike is
+  a negative control. The reviewed build fails that control and lacks the new recording hook.
+- Linux, .NET 10 SDK, temporary runner with a simulated bus and UI, `dotnet csc.dll -langversion:7.3` and `dotnet`
+  (20.3 s including mutations). **87 passed, 0 failed**, including the four C03 behaviour checks as one group.
+  The checks caught all six deliberate faults (missing desktop entry, missing controller entry, banner shown,
+  foreign receiver accepted, disabled sender and disabled log flag). Earlier temporary runner attempts had a local
+  variable collision, conflicting test assembly names and an incorrect output path. The corrected runner passed.
+  PowerShell parsing, the embedded probe's C# 5 compile check with compatibility stubs and `git diff --check` passed.
+- The Windows Fast check below and in-game verification remain pending. No game assemblies were available here.
+
+## Original checkpoint at `4a77dd02`
+
 - Linux, .NET 10 SDK, C# 7.3, temporary test projects. `dotnet build -c Release -m:1` and `dotnet` on the focused
   runner gave **87 passed, 0 failed** (22.9 s), versus 76 passed, 11 failed with the original notifier (17.0 s).
   The runner covered 74 existing scene, notice and arrival cases, 12 delivery cases and one group running the
