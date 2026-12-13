@@ -17,6 +17,12 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   service, a graph-driven rank ledger, and a guarded lab-only `cavalier-private-publication` runtime scenario (WhatIf PASS on H; the live
   run needs the owner's consent). Clean-checkout gate on H: Fast 11/0 (bond 120/0, chassis 120/0, publication scenario 68/0, components
   1640/0). Handoff "Second follow-up finalization".
+- Owner review before the live run (2026-12-13): the lab-only run now takes the existing profile snapshot (UMM `Params.xml`,
+  PlayerPrefs, game profile restored and verified; any failure fails the run), with late-exit recovery and a settled marker against
+  replay; probe exceptions fail the probe. Codex rounds 30 to 32 each required changes, all corrected; **current source `07eb49ba`**
+  (records `b73e2089`), focused Fast 11/0 (profile protection 27/0). Codex round 33 was stopped unfinished, and the owner then retired
+  the Codex review route: the owner sends each completion to Pro. The one authorized live run waits for that review, then a fresh
+  package and WhatIf on the reviewed commit. Handoff "Owner review before the live run".
 - Not run in the game (no KMC fixture). Nothing installed, merged, released or version-bumped (a diagnostic package was built for the
   WhatIf only).
 

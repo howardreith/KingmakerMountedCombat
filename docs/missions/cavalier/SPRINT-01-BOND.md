@@ -785,3 +785,13 @@ write after a good settlement leaves it absent); corrected in `07eb49ba`:
   save-backed wrap, a marker before restoration and an admission reading the receipt each fail it.
 - `Test-PersistenceProfileProtection.ps1` 130/0 (LF recovery tool). Gate on `07eb49ba`: `TIER FAST PASS=11 FAIL=0` (1.56 min).
   Ledger: 80.6 of 90 min.
+
+**Review route change (2026-12-13, owner).** Codex round 33 on `b73e2089` was started and stopped unfinished (a lane hold for
+Waking Rune); it produced no verdict. The owner then retired the direct Codex review: from here the owner sends each completion to
+Pro. State at the switch: current source `07eb49ba`, records `b73e2089`; the launcher safety change has no accepting review yet
+(rounds 30 to 32 required changes, all corrected and gated, but not re-reviewed). Still pending, in order: that review; a fresh
+diagnostic package and launcher WhatIf on the reviewed commit; then the owner-authorized single unattended
+`cavalier-private-publication` run (main menu only, no save, no retries) once Waking Rune and every other game operation are idle,
+reporting the five publication assertions and the before-and-after restoration evidence. Known test caveat: the two CRLF-literal
+source checks in `Test-CavalierPublicationScenario.ps1` fail on an LF working copy, and the LF-literal final pin in
+`Test-PersistenceProfileProtection.ps1` fails on a CRLF one; both predate this change. Ledger: 80.6 of 90 min.
