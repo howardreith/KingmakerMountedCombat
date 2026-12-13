@@ -4222,6 +4222,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void InterruptRiderOrder(UnitCommand pending, string newerOrder)
         {
+            ForgetContainerOrder(pending);
             if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, pending)) ReleaseCarriedApproach("superseded by the rider's " + newerOrder);
             pending.Interrupt();
         }
@@ -4235,7 +4236,7 @@ namespace KingmakerMountedCombat.Integration
             if (disposed || relationship.State != RelationshipState.Mounted) return;
             var retired = RetireRiderOrders(relationship.Rider?.Commands, slots ? (Func<UnitCommand, bool>)DisplacedByNewerOrder : null,
                 DisplacedByNewerOrder, pending => InterruptRiderOrder(pending, newerOrder));
-            foreach (var entry in retired) NoteRiderOrderDisplacement(RiderOrderKind(entry.Key), entry.Key, entry.Value, newerOrder);
+            foreach (var entry in retired) { ForgetContainerOrder(entry.Key); NoteRiderOrderDisplacement(RiderOrderKind(entry.Key), entry.Key, entry.Value, newerOrder); }
         }
 
         // Owner review of PR #93 (P2). A fresh stick takeover (the native stick layer's prefix, before it creates its command)
@@ -4268,19 +4269,36 @@ namespace KingmakerMountedCombat.Integration
                         captured.Add(pending);
                 }
             }
-            stickCapture.Begin(relationship.MountedPairGeneration, captured);
+            // Codex round 8: staged, not published. The Init postfix takes it before the drive binds (whose residue Forget would otherwise
+            // see it) and publishes it bound to that exact command; an Init that aborted after this point (a cancellation that throws)
+            // publishes nothing, and the next settlement clears the staging.
+            pendingStickOrders = captured;
+        }
+
+        private List<object> pendingStickOrders;
+
+        internal List<object> TakePendingStickOrders()
+        {
+            var pending = pendingStickOrders;
+            pendingStickOrders = null;
+            return pending;
         }
 
         // After native UnitMoveContiniously.Init for this pair's mount: the command the takeover created.
-        internal void BindStickCapture(UnitCommand stick) => stickCapture.Bind(stick);
+        internal void BindStickCapture(UnitCommand stick, List<object> stagedOrders)
+        {
+            if (stagedOrders == null || stick == null || disposed || relationship.State != RelationshipState.Mounted) { stickCapture.Discard(); return; }
+            stickCapture.Begin(relationship.MountedPairGeneration, stagedOrders);
+            stickCapture.Bind(stick);
+        }
 
         // Codex round 6: after native Run observed a stick command that was not admitted, and at dismount or disposal.
         internal void DiscardStickCaptureFor(UnitCommand stick) => stickCapture.DiscardIfBoundTo(stick);
 
-        internal void DiscardStickCapture() => stickCapture.Discard();
+        internal void DiscardStickCapture() { pendingStickOrders = null; stickCapture.Discard(); }
 
         // Codex round 7: after every settlement of the pair's stick drive, and when it forgets a command.
-        internal void DiscardStickCaptureUnlessDriveHolds(UnitCommand currentDriveCommand) => stickCapture.DiscardUnlessBoundTo(currentDriveCommand);
+        internal void DiscardStickCaptureUnlessDriveHolds(UnitCommand currentDriveCommand) { pendingStickOrders = null; stickCapture.DiscardUnlessBoundTo(currentDriveCommand); }
 
         // At the confirmed admission of the bound stick command (it owns the mount's Move slot): the captured orders this pair still
         // holds unstarted in the rider's slots end; nothing else is touched.
@@ -5532,6 +5550,14 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private UnitCommand containerOrderCommand, containerOrderTravel;
+
+        // Codex round 8 (P3): a retired rider order leaves the travel tracker, so neither it nor the travel it recorded stays referenced.
+        private void ForgetContainerOrder(UnitCommand retired)
+        {
+            if (retired == null || !ReferenceEquals(containerOrderCommand, retired)) return;
+            containerOrderCommand = null;
+            containerOrderTravel = null;
+        }
 
         internal void CompletePairCommandRun(MountedCarriedRequestTicket ticket, UnitCommand executed)
         {

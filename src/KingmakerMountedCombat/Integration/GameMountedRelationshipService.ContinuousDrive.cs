@@ -65,8 +65,11 @@ namespace KingmakerMountedCombat.Integration
         // After native UnitMoveContiniously.Init.
         internal void BindContinuousDrive(UnitMoveContiniously command)
         {
+            // Codex round 8: the takeover's staged orders are taken before the drive binds (its residue Forget may run inside) and
+            // published bound to this exact command after it.
+            var stagedStickOrders = CombatOwner?.TakePendingStickOrders();
             continuousDrive.Bind(command);
-            CombatOwner?.BindStickCapture(command);
+            CombatOwner?.BindStickCapture(command, stagedStickOrders);
             MountedContinuousDriveOwner known;
             if (command != null && ReferenceEquals(continuousDrive.Command, command) && !continuousDriveCommands.TryGetValue(command, out known))
                 continuousDriveCommands.Add(command, continuousDrive);
