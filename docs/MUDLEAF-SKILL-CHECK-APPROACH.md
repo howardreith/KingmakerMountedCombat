@@ -222,6 +222,16 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - Components 1637/0, contracts 16/0, continuous drive 59/0, MMR attack orders 16/16 children.
   - DLL `ba1884353592bcd821a0a243bd5771546c55b2b618c4a16671ae28c2d27813b4`, MVID `7dd17f44-b33f-4247-b7fd-43204a3cb942`.
     Not packaged.
+- `8dc199ad` (accepted head, records only after `72e7f58d`): `-Tier Candidate -AssemblyTarget Kingmaker` with the same four focused
+  scripts gave `TIER CANDIDATE PASS=11 FAIL=0` in 13.04 min (`candidate-8dc199ad.log`). This is superseded by the owner
+  review correction. The worktree was edited while its later steps ran, so it is recorded as history, not as evidence for
+  the final code.
+- `d1afebe6` (owner review P2 and P3): the same four-script Fast selection gave `TIER FAST PASS=7 FAIL=0` in 8.24 min. Log
+  `fast-d1afebe6.log`.
+  - Components 1638/0, contracts 18/0 (the P3 compiled-reader cases and the P2 genuine-container cases among them),
+    continuous drive 59/0, MMR attack orders 16/16 children.
+  - DLL `6da39af891718ec650e54faab6d206831fba7e299c68d3a42d911b10bb8b9e27`, MVID `ff5c30a1-d2ae-45ae-a9f7-7424bf4e8c04`.
+    Not packaged.
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` was in the first gate selection
   (`fast-47d605f0.log`) and failed 17/1. Its product inventory expects 6 play sites and finds 8, two of them
   `MountedPairAttackCommand.NewApproachMove`. None of the 8 is touched here. The 0.2.21 release DLL fails the same check
