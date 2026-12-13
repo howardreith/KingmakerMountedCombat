@@ -23,6 +23,16 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile($launcherPath, 
 Check ($null -eq $parseErrors -or @($parseErrors).Count -eq 0) 'the launcher parses'
 $captures = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$profileSnapshot' -and $n.Right.Extent.Text -like 'New-KmcPersistenceProfileSnapshot *' }, $true))
 Check ($captures.Count -eq 1) 'the launcher captures the profile snapshot in exactly one place'
+function Get-ConditionalAncestors($Node) {
+    $found = @(); $n = $Node.Parent
+    while ($null -ne $n) {
+        if ($n -is [System.Management.Automation.Language.IfStatementAst] -or $n -is [System.Management.Automation.Language.LoopStatementAst] -or
+            $n -is [System.Management.Automation.Language.SwitchStatementAst] -or $n -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -or
+            $n -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $found += $n }
+        $n = $n.Parent
+    }
+    return ,$found
+}
 $guard = $null; $outerConditionals = @()
 if ($captures.Count -eq 1) {
     $node = $captures[0].Parent
@@ -49,12 +59,16 @@ Check ($captures.Count -eq 1 -and $null -ne $launchCall -and $captures[0].Extent
 $settlement = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq '$processExited-and$null-ne$profileSnapshot' }, $true))
 $settlementText = if ($settlement.Count -eq 1) { $settlement[0].Extent.Text } else { '' }
 Check ($settlement.Count -eq 1 -and $settlementText.Contains('Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot') -and $settlementText.Contains('Wait-KmcPersistenceProfileUnchanged $profileSnapshot')) 'settlement restores and verifies UMM parameters, PlayerPrefs and the profile whenever a snapshot exists and the game has exited'
+Check ($settlement.Count -eq 1 -and (Get-ConditionalAncestors $settlement[0]).Count -eq 0) 'the settlement block itself sits under no other condition, loop, function or script block (no save-backed-only settlement)'
 $settleTry = if ($settlement.Count -eq 1) { $settlement[0].Clauses[0].Item2.Find({ param($n) $n -is [System.Management.Automation.Language.TryStatementAst] }, $false) } else { $null }
 $verifiedSet = @(if ($null -ne $settleTry) { $settleTry.Body.Statements | Where-Object { $_.Extent.Text -ceq '$profileVerified=$true' } })
 $waitAt = if ($null -ne $settleTry) { @($settleTry.Body.Statements | ForEach-Object { $_.Extent.Text }).IndexOf('$profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)') } else { -1 }
 Check ($verifiedSet.Count -eq 1 -and $waitAt -ge 0 -and @($settleTry.Body.Statements)[$waitAt + 1].Extent.Text -ceq '$profileVerified=$true' -and
     $settleTry.CatchClauses.Count -eq 1 -and $settleTry.CatchClauses[0].Body.Extent.Text.Contains('$saveProtection=$false')) 'verification is marked complete only after the profile check succeeds, and a failure clears saveProtectionPassed'
-Check ($settlementText.Contains('profileBytesRestoredExactly=($profileVerified-and$profileCacheChanges.Count-eq0)') -and @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$profileVerified' }, $true)).Count -eq 2) 'the receipt reports exact restoration only after a completed verification (initialised false, set true in one place)'
+$flagAssignments = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$profileVerified' }, $true))
+$flagInit = @($flagAssignments | Where-Object { $_.Extent.Text -ceq '$profileVerified=$false' -and $_.Parent -is [System.Management.Automation.Language.NamedBlockAst] -and $_.Parent.Parent -eq $ast })
+Check ($flagAssignments.Count -eq 2 -and $flagInit.Count -eq 1 -and $verifiedSet.Count -eq 1 -and $settlement.Count -eq 1 -and $flagInit[0].Extent.StartOffset -lt $settlement[0].Extent.StartOffset -and
+    $settlementText.Contains('profileBytesRestoredExactly=($profileVerified-and$profileCacheChanges.Count-eq0)')) 'the receipt reports exact restoration only after a completed verification (initialised exactly $false at script level before settlement, set $true in one place)'
 Check (@($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Extent.Text.Contains('}elseif(-not$launchIssued){$processExited=$true}') }, $true)).Count -ge 1) 'a launch that was never issued counts as exited, so the snapshot is restored on a failed launch too'
 $resultReader = [IO.File]::ReadAllText((Join-Path $runtime 'Test-RuntimeResult.ps1'))
 Check ($resultReader.Contains("if (`$result.saveProtectionPassed -ne `$true) { throw 'Runtime result does not prove no-save protection.' }")) 'the final reader refuses a no-save result without saveProtectionPassed'
@@ -146,6 +160,11 @@ try {
     Check ((Test-Recovery) -like '*no exact save inventory proof*') 'the no-save Cavalier admission refuses restored save metadata that differs from the pre-run inventory'
     Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' $saveDigest -WithSaveReceipt
     Check ((Test-Recovery) -like '*found a save transaction*') 'a save receipt for the no-save Cavalier run is ambiguous and refused'
+    Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' $saveDigest
+    Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile/profile-cache-changes.json') ([ordered]@{ schemaVersion = 1; runId = 'cavalier-profile' })
+    $replay = Test-Recovery
+    Remove-Item -LiteralPath (Join-Path $evidence 'cavalier-profile/profile-cache-changes.json') -Force
+    Check ($replay -like '*already settled its profile*') 'a Cavalier run that already settled its profile (its launcher receipt exists) is never replayed by post-transaction recovery'
     Set-RecoveryState 'no-save-v1' 'mod-load-smoke' $saveDigest
     Check ((Test-Recovery) -ceq 'Post-transaction profile recovery has no save transaction receipt.') 'every other run still needs its save receipt (the mod-load smoke shape is not admitted)'
     Set-RecoveryState 'save-backed-v2' '' $saveDigest -WithSaveReceipt
