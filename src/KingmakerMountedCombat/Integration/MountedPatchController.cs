@@ -1561,9 +1561,11 @@ namespace KingmakerMountedCombat.Integration
                     return false;
                 }
                 var owner = PatchBridge.Owner(unit);
+                var requested = unit;
                 var runsNatively = owner == null || owner.RouteGroundCommand(ref unit,
                     PatchBridge.UnifiedTurn?.MaySelectPairedPartner(unit) ?? false);
-                if (runsNatively) combat?.OpenGroundOrder();
+                // Mudleaf (Codex round 2 F3): the controller learns whether this order was the rider's, rewritten to the mount.
+                if (runsNatively) combat?.OpenGroundOrder(requested, unit);
                 return runsNatively;
             }
 

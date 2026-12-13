@@ -1,3 +1,41 @@
+# Mudleaf: a mounted rider's skill-check click brings the pair to the plant (2026-12-12, owner mission)
+
+Start here. Owner task: a mounted rider clicking a reachable Mudleaf from a distance is not brought to it. Branch
+`codex/mounted-mudleaf-approach` from main `19551933`. Read [the handoff](docs/MUDLEAF-SKILL-CHECK-APPROACH.md): scene facts,
+the traced click, the repair, cases, validation and the owner check with one fresh plant.
+
+- **Cause (installed scene data and assembly; not observed in a game).** The Mudleaf (`level342` `Herbs3_*`) is an exact
+  approach `InteractionSkillCheck` (Lore (Nature) DC 25, 2 m). Native gives the chosen rider a player-created
+  `UnitInteractWithObject`. The 0.2.21 classifier left every skill check native, so the order waited on the rider's disabled
+  stock agent (the F4 chest defect for another component).
+- **Repair `47d605f0`**, then **Codex corrections `3bd801ac`, `7ece4f08`, `a79be064` and `72e7f58d` (rounds 1 to 4)**, all pushed (draft PR #93):
+  - `MountedCarriedInteractionClassifier` carries an ordinary skill check from observed facts. Ordinary means: Approach; no
+    component teleport, dialog, trap or authored after-interaction callback; and only verified ordinary actions. The
+    action check is an allowlist of 15 leaves and 3 walked wrappers, built from an inventory of all 854 authored skill
+    checks.
+  - Bridges, Candlemere's crossing, cutscenes and commands stay native, and the other classes are unchanged.
+  - Every newer rider order the pair runs elsewhere ends the rider's pending map-object order (in its slot or queued), as
+    native `Run` would (`DisplaceRiderObjectOrders`). Those orders are: the ground order rewritten to the mount, a
+    rider-addressed attack on the mount, and the stick (queued orders only, once its command owns the mount). An abandoned plant is never checked later, and an order addressed to
+    the mount itself never touches the rider.
+  - `ReplacesOwnPlayerTravel` is shared by both travel sites. Diagnostics are bounded.
+- **Gate** (budget `mudleaf-approach-20261212`): `-Tier Fast -Focused Test-SkillCheckApproachContracts.ps1,
+  Test-Sprint3ApproachReaders.ps1, Test-ContinuousDriveContracts.ps1, Test-MmrAttackOrdersFocused.ps1` on `72e7f58d` gave
+  `TIER FAST PASS=7 FAIL=0` in 4.35 min:
+  - components 1637/0, contracts 16/0, continuous drive 59/0, MMR attack orders 16/16 children;
+  - DLL `ba188435...`, MVID `7dd17f44-b33f-4247-b7fd-43204a3cb942`;
+  - the contract runs the product's reader on the engine's own objects built from the scene;
+  - the 0.2.21 DLL and two reader mutants fail it.
+- **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` fails 17/1 (inventory expects 6 sites,
+  finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
+- **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing installed, merged, released
+  or version-bumped (a diagnostic package is built; see below). Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
+  REQUIRED (all corrected); round 5 on `39296608`: VERDICT ACCEPT. Owner review of PR #93 (Pro): P2 stick takeover and P3
+  reader coverage, corrected in `d1afebe6` (Fast 7/0, contracts 18/0); Codex rounds 6 to 8 on it CHANGES REQUIRED (capture lifecycle, retention), corrected
+  in `11c5f1d5`, `70ae2373` and `fb5db34f` (Fast 7/0 on `fb5db34f`, DLL `99b88ac7...`); **Codex round 9: VERDICT ACCEPT**. Candidate on `67263423`
+  `TIER CANDIDATE PASS=11 FAIL=0`; diagnostic package `artifacts/KingmakerMountedCombat-0.2.21-mudleaf-approach-diagnostic.zip`
+  (`3d1a1162...`, DLL `99b88ac7...`), not installed; the owner check follows the handoff.
+
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
 Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,
