@@ -540,3 +540,22 @@ path before the write predicate and the impact map entry.
   - Product corrections confirmed by reverting each temporarily (B1 twice, S3, S4).
 - Gate on `2d449466`: `TIER FAST PASS=12 FAIL=0` (2.44 min; bond 117/0, chassis 120/0, publication scenario 36/0, components
   1640/0). Ledger: 47.0 of 90 min.
+
+- **Codex round 20** on `a28f4c1e` (13.7 min): CHANGES REQUIRED, 2 blocking, 5 should-fix. Corrections in `049e8500`:
+  - B1: the publication is authorized by the launcher itself: just before it starts the game, the launcher writes
+    `runtime-state/cavalier-publication-authorization.json` (this run id, token, its own process id and start time) and removes
+    it first thing in settlement; the scenario requires it to name this run and token and a launcher process that is still
+    running with that start time, besides the held lock and this run's prepared no-save state. The scan of other runs is gone,
+    so a closed historical run left `restoration-attempted` (as `alpha9-smoke-1` is) no longer blocks a valid run.
+  - B2: an unload while the lab-only publication is still held retries the withdrawal and, if it still fails, refuses before
+    anything is disposed (the host keeps retrying); ordinary play never holds it.
+  - S3: a bond's saved claim is a set of pet ids (a single id, as older saves hold, is a one-element set), so a grant to a
+    temporary replacement pet keeps the original pet's claim.
+  - S4: a repeated Horse service teardown retries the Cavalier's list release refused earlier by another mod's edit.
+  - S5: the result writer reads the game mode and loaded area defensively, so a persistent fault there cannot suppress the
+    game result. S6: the reader accepts a missing publication observation only with zero frames and zero elapsed time (the
+    bootstrap writer's shape). S7: a publication PASS must record at least one withdrawal call.
+  - Product corrections confirmed by reverting each temporarily (B1 twice, S3, S4).
+- Local checks on `049e8500`'s sources before the lane hold: bond 119/0, chassis 120/0, publication scenario 40/0. The Fast
+  gate is deferred: the Waking Rune session asked at 08:13 UTC for about 40 minutes of quiet CPU for its timed gate (Waking
+  Rune has testing priority), so builds and tests are held; the review runs meanwhile.
