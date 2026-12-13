@@ -215,3 +215,12 @@ mixed-class route; removal preparation with a Cavalier present.
   registers; a later mutation is reported by the offer check).
   Gate on `a805007d`: `TIER FAST PASS=8 FAIL=0` (0.95 min; bond 67/0, chassis 120/0, components 1639/0, persistence 228/0,
   post-load 38/0). Log `bond-fast-a805007d.log`.
+- **Codex round 9** on `72f39277` (14.5 min): CHANGES REQUIRED, 1 blocking, 4 should-fix, 1 note. Corrections in `1f44393b`: a
+  linked dog the companion source never spawned (no spawned id) admits nothing; the bond's pet benefits are written only
+  when the world may be written (the Horse service's update write gate, so not while a save worker serializes the units);
+  every live list filter on the empty companion must admit the Cavalier companions (a second or replaced filter included);
+  attaching again on a readoption adds no duplicate; the handoff's opening summary limits the fallback claim. Declined: S5
+  (the removal gate's enumeration of benched owners and of save members): those paths read the live game and a written
+  archive; they are listed under "Not verified".
+  Gate on `1f44393b`: `TIER FAST PASS=8 FAIL=0` (0.7 min; bond 69/0, chassis 120/0, components 1639/0, persistence 228/0,
+  post-load 38/0). Log `bond-fast-1f44393b.log`.
