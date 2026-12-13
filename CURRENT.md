@@ -8,21 +8,26 @@ the traced click, the repair, cases, validation and the owner check with one fre
   approach `InteractionSkillCheck` (Lore (Nature) DC 25, 2 m). Native gives the chosen rider a player-created
   `UnitInteractWithObject`. The 0.2.21 classifier left every skill check native, so the order waited on the rider's disabled
   stock agent (the F4 chest defect for another component).
-- **Repair `47d605f0`**, pushed:
-  - `MountedCarriedInteractionClassifier` carries an ordinary skill check from observed facts: Approach; no component
-    teleport, dialog or trap; no party-moving, dialog or cutscene action in its bounded action-tree scan.
-  - Bridges and Candlemere's crossing stay native, and the other classes are unchanged.
-  - `ReplacesOwnPlayerTravel` is shared by both travel sites.
-  - Diagnostics are bounded.
+- **Repair `47d605f0`**, then **Codex round 1 corrections `3bd801ac`**, both pushed (draft PR #93):
+  - `MountedCarriedInteractionClassifier` carries an ordinary skill check from observed facts. Ordinary means: Approach; no
+    component teleport, dialog, trap or authored after-interaction callback; and only verified ordinary actions. The
+    action check is an allowlist of 17 leaves and 3 walked wrappers, built from an inventory of all 854 authored skill
+    checks.
+  - Bridges, Candlemere's crossing, cutscenes and commands stay native, and the other classes are unchanged.
+  - A pair ground order routed to the mount now ends the rider's own pending map-object order, as native `Run` would
+    (`GroundOrderDisplacesRiderOrder`), so an abandoned plant is never checked later.
+  - `ReplacesOwnPlayerTravel` is shared by both travel sites. Diagnostics are bounded.
 - **Gate** (budget `mudleaf-approach-20261212`): `-Tier Fast -Focused Test-SkillCheckApproachContracts.ps1,
-  Test-Sprint3ApproachReaders.ps1` gave `TIER FAST PASS=5 FAIL=0` in 0.38 min:
-  - components 1636/0, contracts 12/0;
-  - DLL `30f5fc58...`, MVID `127845c7-05f7-44cb-89ed-1362a92244f1`;
-  - the 0.2.21 DLL fails the five product contracts.
+  Test-Sprint3ApproachReaders.ps1` on `3bd801ac` gave `TIER FAST PASS=5 FAIL=0` in 1.11 min:
+  - components 1637/0, contracts 15/0;
+  - DLL `8a293fad...`, MVID `472e5e7b-43a4-4580-afb4-7d25c2a1ec56`;
+  - the contract runs the product's reader on the engine's own objects built from the scene;
+  - the 0.2.21 DLL and two reader mutants fail it.
 - **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` fails 17/1 (inventory expects 6 sites,
   finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
 - **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing packaged, installed,
-  merged, released or version-bumped. Save format unchanged (schema 4). Review: self-review done; direct Codex review next.
+  merged, released or version-bumped. Save format unchanged (schema 4). Review: direct Codex round 1 CHANGES REQUIRED
+  (F1 to F5 and notes, all accepted, corrected in `3bd801ac`); round 2 next.
 
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
