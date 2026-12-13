@@ -134,17 +134,17 @@ namespace KingmakerMountedCombat.Diagnostics
                     FinishCavalierPublication(service);
                     return;
                 }
-                // The exact PC main menu, loaded and idle (as the Working fixture loader requires); waited for within the deadline.
-                if (!SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded || Game.Instance?.UI?.MainMenu == null || LoadingScreen.Instance == null ||
-                    LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess) return;
-                // An unexpected native dialog over the menu stops the run before anything is published (the launcher's window
-                // check cannot see an in-game message box).
-                if (Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown)
+                // An unexpected native dialog (loading or not) stops the unattended run at once, before anything is published (the
+                // launcher's window check cannot see an in-game message box, and nobody is there to answer it).
+                if (Game.Instance != null && Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown)
                 {
-                    cavalierFailures.Add("An unexpected native dialog is shown over the main menu; the class is not published.");
+                    cavalierFailures.Add("An unexpected native dialog is shown; the class is not published.");
                     FinishCavalierPublication(service);
                     return;
                 }
+                // The exact PC main menu, loaded and idle (as the Working fixture loader requires); waited for within the deadline.
+                if (!SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded || Game.Instance?.UI?.MainMenu == null || LoadingScreen.Instance == null ||
+                    LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess) return;
                 var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);
                 if (authorization == null)
                 {
@@ -186,7 +186,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     return;
                 }
                 cavalierStage = 1;
-                var published = service.PublishPrivately(out var publishError);
+                // The lock is checked once more at the actual write (after the service's own checks).
+                var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot));
                 cavalierEvidence["publishError"] = publishError;
                 var during = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
                 cavalierEvidence["classListPublished"] = new JArray(ClassIds(during));

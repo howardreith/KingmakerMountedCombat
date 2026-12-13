@@ -83,6 +83,16 @@ try {
             cavalierPublication = $cp
         }
     }
+    # The bootstrap writer's shape: FAIL, no publication observation, every service observation null, zero frames, time and requests.
+    function New-BootstrapResult([string]$Scenario) {
+        $g = New-GameResult $Scenario; $g.status = 'FAIL'; $g.errors = @('Bootstrap failure: InvalidOperationException'); $g.Remove('cavalierPublication')
+        foreach ($name in @('shippedMovementExperimentEnabled','shippedPairedActivationEnabled','shippedUnifiedMountedTurnEnabled','shippedPairedCommandSchedulerEnabled','shippedDiagnosticOverlayEnabled',
+            'relationshipTransitionInFlight','registeredRelationshipShellCount','relationshipProcessBindingCount','poisonedExecutionContextCount','nativeCastRequestCount','dispatchAcceptedCount',
+            'dispatchRejectedCount','pairedActivationPresent','pairedPartnerContextPresent','managedControlFactCount','duplicateControlFactCount','managedHotbarSlotCount','overlayObjectPresent',
+            'controlServiceSerializationSuspended')) { $g[$name] = $null }
+        $g.frameCount = 0; $g.elapsedSeconds = 0.0; $g.movementExperimentEnabled = $false
+        return $g
+    }
     function Test-GameResult([string]$Scenario, $Game) {
         foreach ($path in @($requestPath, $gameResultPath)) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
         Write-KmcJsonAtomic $requestPath (New-Request $Scenario)
@@ -106,23 +116,24 @@ try {
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS with a null element in otherwise consistent lists"
         $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $one = [string]$cpg.classListBefore[0]; $cpg.classListBefore = $one; $cpg.classListAfter = $one; $cpg.classListPublished = @($one, $cpg.classGuid)
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose class lists are scalars, not arrays"
-        $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Bootstrap failure: InvalidOperationException'); $g.Remove('cavalierPublication')
-        foreach ($name in @('shippedMovementExperimentEnabled','shippedPairedActivationEnabled','shippedUnifiedMountedTurnEnabled','shippedPairedCommandSchedulerEnabled','shippedDiagnosticOverlayEnabled',
-            'relationshipTransitionInFlight','registeredRelationshipShellCount','relationshipProcessBindingCount','poisonedExecutionContextCount','nativeCastRequestCount','dispatchAcceptedCount',
-            'dispatchRejectedCount','pairedActivationPresent','pairedPartnerContextPresent','managedControlFactCount','duplicateControlFactCount','managedHotbarSlotCount','overlayObjectPresent',
-            'controlServiceSerializationSuspended')) { $g[$name] = $null }
-        $g.frameCount = 0; $g.elapsedSeconds = 0.0
+        $g = New-BootstrapResult $scenario
         Check (-not (Refused { Test-GameResult $scenario $g })) "game-result reader records a $scenario bootstrap FAIL (services not observed) that has no publication observation"
-        $g.loadRequestCount = 1
+        $g = New-BootstrapResult $scenario; $g.loadRequestCount = 1
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a bootstrap-shaped $scenario FAIL that reports a load request"
-        $g.loadRequestCount = 0; $g['registeredRelationshipShellCount'] = 1
+        $g = New-BootstrapResult $scenario; $g['registeredRelationshipShellCount'] = 1
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a bootstrap-shaped $scenario FAIL that reports an observed service count"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Runtime automation aborted'); $g.Remove('cavalierPublication')
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL after startup that lost its publication observation"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('smoke observation fault'); $g.Remove('cavalierPublication'); $g['shippedMovementExperimentEnabled'] = $null
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL after startup (frames counted) whose observation was lost, even with a not-observed setting"
-        $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Bootstrap failure'); $g.Remove('cavalierPublication'); $g['shippedMovementExperimentEnabled'] = $null; $g.frameCount = $null; $g.elapsedSeconds = $null
-        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL without an observation whose timing fields are null (not the bootstrap shape)"
+        $g = New-BootstrapResult $scenario; $g.frameCount = $null
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a bootstrap-shaped $scenario FAIL whose frame count is null (only that field changed)"
+        $g = New-BootstrapResult $scenario; $g.elapsedSeconds = $null
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a bootstrap-shaped $scenario FAIL whose elapsed time is null (only that field changed)"
+        $g = New-BootstrapResult $scenario; $g.frameCount = 10
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a bootstrap-shaped $scenario FAIL with counted frames (only that field changed)"
+        $g = New-GameResult $scenario; $g.currentGameMode = 'Dialog'
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS observed in the dialog game mode"
         $g = New-GameResult $scenario; $g.cavalierPublication.Remove('errors'); $g.cavalierPublication.assertionFailCount = $null
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS without an error list and with a null failure count"
         $g = New-GameResult $scenario; $g.cavalierPublication.Remove('withdrawAttempts')
@@ -185,7 +196,10 @@ try {
     Check ($scenarioText -match 'SceneManager\.GetSceneByName\(SceneName\.MainMenu\)\.isLoaded' -and $scenarioText -match 'LoadingProcess\.Instance\.IsLoadingInProcess\) return;') 'the scenario waits for the exact loaded, idle main menu before publishing'
     $benefitText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierBondBlueprints.cs')) + [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\DivineMountComponents.cs'))
     Check (-not ($benefitText -match 'State\.Units|PetById|GetEntity')) 'the bond benefits touch only the current pet: no unit-pool lookup (a respec preview shares the owner''s unit id)'
-    Check ($scenarioText -match 'DialogMessageBox\.Instance != null && DialogMessageBox\.Instance\.IsShown' -and $scenarioText.IndexOf('DialogMessageBox.Instance.IsShown') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'an unexpected native dialog over the menu stops the run before publication'
+    Check ($scenarioText -match 'Game\.Instance\.IsModeActive\(GameModeType\.Dialog\) \|\| DialogMessageBox\.Instance != null && DialogMessageBox\.Instance\.IsShown' -and
+        $scenarioText.IndexOf('DialogMessageBox.Instance.IsShown') -lt $scenarioText.IndexOf('SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded') -and
+        $scenarioText.IndexOf('DialogMessageBox.Instance.IsShown') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'an unexpected native dialog (the dialog mode or a message box, loading or not) stops the run before the readiness wait and before publication'
+    Check ($scenarioText -match 'service\.PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\)\)') 'the lock is re-checked by the publication''s write guard, at the actual write'
     Check ($hostText -match 'private void TryCompleteFailure\(Exception exception\)\s*\{\s*//[^\n]*\n\s*if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*WithdrawCavalierPublicationOnAbort\(exception\);') 'every failure path withdraws the publication before the failure is committed'
 }
 finally {

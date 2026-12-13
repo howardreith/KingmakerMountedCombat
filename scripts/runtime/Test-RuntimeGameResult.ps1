@@ -248,6 +248,7 @@ if ($schemaVersion -eq 1) {
                 [long]$cp.assertionFailCount -ne 0 -or [long]$cp.assertionPassCount -ne 5 -or @($cpErrors).Count -ne 0) { throw 'Cavalier publication PASS does not carry five passing assertions and an empty error list.' }
             if ($null -eq $cp.PSObject.Properties['withdrawAttempts'] -or -not (Test-KmcManifestJsonInteger $cp.withdrawAttempts) -or [long]$cp.withdrawAttempts -lt 1) { throw 'Cavalier publication PASS does not record its withdrawal calls.' }
             if ([string]$cp.classGuid -cne 'a6e90935699aeabbd4a3f3b15fe9f5f0') { throw 'Cavalier publication PASS published another class than the Cavalier.' }
+            if ([string]$game.currentGameMode -cne 'None') { throw 'Cavalier publication PASS was not observed at the idle main menu (game mode None).' }
             if ($null -eq $before -or @($before).Count -eq 0 -or @($before) -ccontains [string]$cp.classGuid) { throw 'Cavalier publication PASS does not show the class hidden before publication.' }
             if (-not (Test-SameList $published (@($before) + @([string]$cp.classGuid)))) { throw 'Cavalier publication PASS does not show exactly the original classes followed by the Cavalier while published.' }
             if (-not (Test-SameList $after $before)) { throw 'Cavalier publication PASS does not show the exact original class list after withdrawal.' }

@@ -176,17 +176,19 @@ namespace KingmakerMountedCombat.Integration
 
         // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease.
         // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.
-        internal bool PublishPrivately(out string error)
+        // beforeWrite (optional): asked after every check, immediately before the lease is taken and the list is written; false
+        // refuses the publication (the lab-only scenario re-checks the launcher's transaction there).
+        internal bool PublishPrivately(out string error, Func<bool> beforeWrite = null)
         {
             // The progression root of this publication is captured, so withdrawal acts on it even if the root is replaced.
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
             if (root == null) { error = "The native class list is unavailable."; return false; }
             // Only into the library the graph was registered in.
             if (!ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, libraryById)) { error = "The blueprint library changed since the Cavalier registered; it is not offered."; return false; }
-            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, root, out error);
+            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, root, out error, beforeWrite);
         }
 
-        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, object target, out string error)
+        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, object target, out string error, Func<bool> beforeWrite = null)
         {
             error = null;
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
@@ -216,6 +218,7 @@ namespace KingmakerMountedCombat.Integration
             var current = read();
             if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class) || item != null && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
             { error = "The native class list already holds the Cavalier, or a class with its identity, outside the private lease."; return false; }
+            if (beforeWrite != null && !beforeWrite()) { error = "The publication's write guard refused the write."; return false; }
             publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
             readClasses = read; writeClasses = write; publishedTarget = target;
             // The lease is held before the write, so even a write that fails after assigning can be withdrawn.

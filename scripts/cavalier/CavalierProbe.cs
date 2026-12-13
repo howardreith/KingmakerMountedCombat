@@ -263,8 +263,8 @@ public static class CavalierChassisProbe
     static string Publish(object service, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write)
     {
         // The list's identity is its read accessor: the same delegate is the same list.
-        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 4);
-        object[] args = { read, write, read, null };
+        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 5);
+        object[] args = { read, write, read, null, null };
         return (bool)method.Invoke(service, args) ? null : (string)args[3];
     }
     static string Withdraw(object service)
@@ -1069,6 +1069,7 @@ public static class CavalierChassisProbe
         BondLifecycle(a, bond, pawBond, horse, dog);
         CallOfTheWildThroughService();
         GuardedTransactionCheck();
+        PublicationWriteGuard();
         Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
@@ -1684,6 +1685,26 @@ public static class CavalierChassisProbe
                 "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it; while held open the authorization cannot be deleted (no revocation mid-window)");
         }
         finally { try { System.IO.Directory.Delete(lab, true); } catch { } }
+    }
+
+    // ---- Round 24: the publication's write guard is asked after every check, immediately before the write; false refuses it
+    // and leaves the list unchanged; a refusal for drift never reaches it.
+    static void PublicationWriteGuard()
+    {
+        object service = NewService(false); Natives n = NativeLibrary();
+        InvokeOn(service, "TryRegister", n.ById, n.All, Host(), n.Animal, BondInputs(n));
+        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 5);
+        BlueprintCharacterClass[] classes = { n.Fighter }; int asked = 0;
+        Func<BlueprintCharacterClass[]> read = () => classes; Action<BlueprintCharacterClass[]> write = v => classes = v;
+        object[] refused = { read, write, read, null, (Func<bool>)(() => { asked++; return false; }) };
+        bool refusedResult = (bool)method.Invoke(service, refused);
+        bool unchanged = classes.Length == 1 && !(bool)Get(service, "PrivatelyPublished");
+        object[] allowed = { read, write, read, null, (Func<bool>)(() => { asked++; return true; }) };
+        bool allowedResult = (bool)method.Invoke(service, allowed);
+        bool appended = classes.Length == 2 && (bool)Get(service, "PrivatelyPublished");
+        Withdraw(service);
+        Check(!refusedResult && unchanged && ((string)refused[3]).Contains("write guard") && allowedResult && appended && asked == 2 && classes.Length == 1,
+            "lab-only publication: the write guard is asked once per publication immediately before the write; refusing it leaves the class list unchanged");
     }
 
     static object Recorder(bool throwOnInfo = false)
