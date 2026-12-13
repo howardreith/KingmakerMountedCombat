@@ -1626,13 +1626,14 @@ catch{
 finally{
     # The Cavalier publication authorization ends with the launch phase (a late game publication is then refused). Only this
     # launcher's own authorization (its run, token and process) is removed: a launcher that lost the lock never touches another's.
-    try{
+    $removeOwnCavalierAuthorization={
         if(Test-Path -LiteralPath $cavalierAuthorizationPath){
             $ownCavalierAuthorization=$false
             try{$existingAuthorization=Get-Content -Raw -LiteralPath $cavalierAuthorizationPath|ConvertFrom-Json;$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)}catch{}
             if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
         }
-    }catch{$errors.Add('Cavalier publication authorization removal failed: '+$_.Exception.Message)}
+    }
+    try{& $removeOwnCavalierAuthorization}catch{$errors.Add('Cavalier publication authorization removal failed (retried after the game exits): '+$_.Exception.Message)}
     # Settlement/restoration: the entry's clock is suspended here, because restoration is never
     # skipped or shortened for a budget and is never charged to one. The entry stays pending:
     # it completes only after the final evidence readers below decide the actual verdict.
@@ -1660,6 +1661,8 @@ finally{
             }
         }catch{$processExited=$false;$errors.Add('Stable post-exit verification failed: '+$_.Exception.Message)}
     }
+    # Once the game has exited, the launcher's own authorization is removed again if the game held it open before.
+    if($processExited){try{& $removeOwnCavalierAuthorization}catch{$errors.Add('Cavalier publication authorization removal failed after exit: '+$_.Exception.Message)}}
     if($null-ne$combinedStatePath-and(Test-Path -LiteralPath $combinedStatePath)-and$processExited){
         try{
             $restoration=Restore-KmcRuntimeTransactions -Lock $lock -CombinedStatePath $combinedStatePath -StateRoot $runtimeState -BackupRoot $runtimeBackups -StagingRoot $runtimeStaging

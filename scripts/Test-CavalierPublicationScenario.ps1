@@ -197,9 +197,11 @@ try {
     $benefitText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierBondBlueprints.cs')) + [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\DivineMountComponents.cs'))
     Check (-not ($benefitText -match 'State\.Units|PetById|GetEntity')) 'the bond benefits touch only the current pet: no unit-pool lookup (a respec preview shares the owner''s unit id)'
     Check ($scenarioText -match 'Game\.Instance\.IsModeActive\(GameModeType\.Dialog\) \|\| DialogMessageBox\.Instance != null && DialogMessageBox\.Instance\.IsShown' -and
+        $scenarioText.IndexOf('DialogMessageBox.Instance.IsShown') -lt $scenarioText.IndexOf('if (service.State == CavalierClassState.Pending) return;') -and
         $scenarioText.IndexOf('DialogMessageBox.Instance.IsShown') -lt $scenarioText.IndexOf('SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded') -and
         $scenarioText.IndexOf('DialogMessageBox.Instance.IsShown') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'an unexpected native dialog (the dialog mode or a message box, loading or not) stops the run before the readiness wait and before publication'
-    Check ($scenarioText -match 'service\.PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\)\)') 'the lock is re-checked by the publication''s write guard, at the actual write'
+    Check ($scenarioText -match 'service\.PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && !LauncherStopped\(request\.EvidenceRoot\)\)' -and $scenarioText -match '"launcher-failure\.json"') 'the publication''s write guard re-checks the lock and the launcher''s terminal failure record at the actual write'
+    Check ($launcher.Contains('if($processExited){try{& $removeOwnCavalierAuthorization}') -and $launcher.Contains('try{& $removeOwnCavalierAuthorization}catch{')) 'settlement removes its own authorization first, and again once the game has exited'
     Check ($hostText -match 'private void TryCompleteFailure\(Exception exception\)\s*\{\s*//[^\n]*\n\s*if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*WithdrawCavalierPublicationOnAbort\(exception\);') 'every failure path withdraws the publication before the failure is committed'
 }
 finally {

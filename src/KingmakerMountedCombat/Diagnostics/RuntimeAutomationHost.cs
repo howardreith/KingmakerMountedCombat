@@ -1660,7 +1660,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Read defensively: a fault in either read must not stop the result from being written.
         private static string SafeCurrentGameMode()
         {
-            try { return Kingmaker.Game.Instance == null ? null : Kingmaker.Game.Instance.CurrentMode.ToString(); }
+            try { return Kingmaker.Game.Instance == null ? "Unavailable" : Kingmaker.Game.Instance.CurrentMode.ToString(); }
             catch (Exception exception) { return "Unreadable: " + exception.GetType().Name; }
         }
 

@@ -1703,8 +1703,15 @@ public static class CavalierChassisProbe
         bool allowedResult = (bool)method.Invoke(service, allowed);
         bool appended = classes.Length == 2 && (bool)Get(service, "PrivatelyPublished");
         Withdraw(service);
-        Check(!refusedResult && unchanged && ((string)refused[3]).Contains("write guard") && allowedResult && appended && asked == 2 && classes.Length == 1,
-            "lab-only publication: the write guard is asked once per publication immediately before the write; refusing it leaves the class list unchanged");
+        // The guard is asked after the service's own read of the list: an authorization revoked during that read refuses the write
+        // (the writer is never called).
+        bool revoked = false; int writes = 0;
+        Func<BlueprintCharacterClass[]> revokingRead = () => { revoked = true; return classes; };
+        Action<BlueprintCharacterClass[]> countingWrite = v => { writes++; classes = v; };
+        object[] late = { revokingRead, countingWrite, revokingRead, null, (Func<bool>)(() => !revoked) };
+        bool lateResult = (bool)method.Invoke(service, late);
+        Check(!refusedResult && unchanged && ((string)refused[3]).Contains("write guard") && allowedResult && appended && asked == 2 && !lateResult && writes == 0 && classes.Length == 1,
+            "lab-only publication: the write guard is asked once per publication after the service's checks and its read of the list, immediately before the write; refusing it (also when revoked during that read) leaves the class list unwritten");
     }
 
     static object Recorder(bool throwOnInfo = false)

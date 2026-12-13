@@ -126,19 +126,19 @@ namespace KingmakerMountedCombat.Diagnostics
                     return;
                 }
                 if (service == null) { cavalierFailures.Add("No Cavalier class service is bound to the runtime host."); FinishCavalierPublication(null); return; }
+                // An unexpected native dialog (loading, registering or not) stops the unattended run at once, before anything is
+                // published (the launcher's window check cannot see an in-game message box, and nobody is there to answer it).
+                if (Game.Instance != null && Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown)
+                {
+                    cavalierFailures.Add("An unexpected native dialog is shown; the class is not published.");
+                    FinishCavalierPublication(service);
+                    return;
+                }
                 // Registration waits for the library, the localization pack and the Horse service (bounded by the host deadline).
                 if (service.State == CavalierClassState.Pending) return;
                 if (service.State != CavalierClassState.Registered || service.Graph == null)
                 {
                     cavalierFailures.Add("The Cavalier class is not registered: " + service.State + " " + service.Failure);
-                    FinishCavalierPublication(service);
-                    return;
-                }
-                // An unexpected native dialog (loading or not) stops the unattended run at once, before anything is published (the
-                // launcher's window check cannot see an in-game message box, and nobody is there to answer it).
-                if (Game.Instance != null && Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown)
-                {
-                    cavalierFailures.Add("An unexpected native dialog is shown; the class is not published.");
                     FinishCavalierPublication(service);
                     return;
                 }
@@ -187,7 +187,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 cavalierStage = 1;
                 // The lock is checked once more at the actual write (after the service's own checks).
-                var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot));
+                var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && !LauncherStopped(request.EvidenceRoot));
                 cavalierEvidence["publishError"] = publishError;
                 var during = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
                 cavalierEvidence["classListPublished"] = new JArray(ClassIds(during));
@@ -274,6 +274,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (service == null || !service.PrivatelyPublished) { cavalierHeldAuthorization?.Dispose(); cavalierHeldAuthorization = null; }
             }
             catch (Exception) { }
+        }
+
+        // The launcher recorded a terminal failure for this run (it writes launcher-failure.json into the run's evidence root
+        // before settlement): the run is over even while the lock is still held during the exit wait.
+        internal static bool LauncherStopped(string evidenceRoot)
+        {
+            try { return File.Exists(Path.Combine(Path.GetFullPath(evidenceRoot ?? ""), "launcher-failure.json")); }
+            catch (Exception) { return true; }
         }
 
         // The launcher's transaction lock still exists and is still held exclusively (read only).
