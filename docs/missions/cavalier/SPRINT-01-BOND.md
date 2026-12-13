@@ -426,3 +426,50 @@ path before the write predicate and the impact map entry.
   removal with a benched owner; a clean older save round trip; the Divine Mount's existing behaviour in the game after the
   claim change (the Sprint 8 Paladin scenario); a withdrawal overlapping a save worker. The guarded lab-only private
   publication route is the next item (below).
+
+- **Codex round 16** on `3ed54374` (13.9 min): CHANGES REQUIRED, 1 blocking, 7 should-fix, 1 note. Corrections in `01646dbb`
+  (each confirmed by reverting it temporarily and watching its check fail):
+  - B1: the Divine Mount never writes to, claims on or removes from a pet whose saved master is not its owner (the apply
+    reports unsettled and is retried), as the Cavalier bond already required.
+  - S2: a benefit the pet earns on its own (a progression it holds grants it at a level it has reached) survives a bond's
+    withdrawal; the native collection keeps one fact per blueprint, so the pet's own progression is the record checked.
+  - S3: both bonds claim before writing (the claim is saved with the fact), so a write that throws after adding the fact is
+    removed by a withdrawal that comes before any synchronization; the unsaved pending claim is gone.
+  - S4: every activation marks its owner, whatever the outcome (a pet link away at activation included), so the next
+    synchronization runs the owner's benefits once.
+  - S5: the settled entry records the benefits the bonds keep on the pet and checks each is still there (no allocation), in
+    place of the fact count.
+  - S7: the ledger has a second advancement pass (entries up to the current level not yet applied) that must add nothing,
+    and catches an entry a second pass would grant; a Paladin-first character continues its companion.
+  - S8: the Call of the Wild test leases the list before registration, so the registration's own attachment (now the
+    service's `AttachBond`) is tested; swapping its bond choices or dropping its progression fails the test.
+  - Note 9: an unbound callback gate refuses writes.
+  - Declined: S6 (a Horse fault during enable leaves the composition root disabled by the existing policy; Mounted Combat
+    is then off and no KMC component writes; the faulted bond-benefit step covers a fault after enable).
+- **Guarded lab-only private publication** (`0e2b5988`, `5162e5b1`). Two schema-v1 no-save scenarios through the existing
+  guarded launcher (`scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1`): `cavalier-private-publication` publishes the
+  class (`CavalierClassService.PublishPrivately`), verifies the native class list is exactly the original classes followed
+  by the Cavalier, withdraws, and verifies the list is restored exactly; `cavalier-private-publication-hold` holds the
+  publication at the main menu while a person inspects the character creator and withdraws after the creator has been
+  opened and cancelled twice (deadline 1100 s). Both stay at the main menu (an area load fails and withdraws), always
+  withdraw (also on a fault or the deadline), carry the smoke's observation of no gameplay state, and record a
+  `cavalierPublication` observation in the game result. The protocol admits them only as schema-v1 no-save requests, the
+  launcher refuses base-game, observer and human-review modes for them, the harness keeps the known startup rewrite receipt
+  for them, and the readers check the observation (five assertions, the exact published and restored lists). Ordinary builds
+  never publish: the only product caller of the publication outside the service is this scenario file, pinned by the
+  chassis gate. Offline: `scripts/Test-CavalierPublicationScenario.ps1` (31/0, the real readers on synthetic files and source
+  patterns), the startup receipt test, and a component test of the request admission.
+  - Invocation (lab only, after independent review and the owner's consent for a live run on the installed game): from a
+    clean worktree at the reviewed commit on a local alias branch `codex/mounted-combat-cavalier-bond`, run
+    `scripts/Package.ps1 -ArtifactQualifier cavalier-bond` under Windows PowerShell 5.1, then
+    `scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-private-publication -RunId <id> -PackagePath <zip> -WhatIf`
+    and, only then, the same with `-Confirm:$false` (or `-Scenario cavalier-private-publication-hold` for the creator check).
+    Prerequisites: no Kingmaker process, no other lab's lock, the guarded transaction (exact Mods snapshot, staging, exact
+    restoration), and the lane free (Waking Rune has priority). Proof of activation and withdrawal: the game result's
+    `cavalierPublication` lists (before, published, after) and the readers' verdict; restoration: the runtime result's
+    `modsRestored` and `saveProtectionPassed`. A cold restart needs nothing: the publication lives only in memory, and the
+    process exits at completion. No save is read or written.
+- Gate on `01646dbb`: `TIER FAST PASS=12 FAIL=0` (1.46 min; bond 109/0, chassis 120/0, publication scenario 31/0, components
+  1640/0, startup receipt, tier selection 30/0, persistence 228/0, post-load 38/0, selection rollback 68/0, Paladin readers
+  75/0). `Test-ScenarioDispatchEvidence.ps1` fails identically on the frozen chassis baseline `ac4b11f6` ("Compound registry
+  differs from reviewed exact families"): pre-existing, not part of this change. Ledger: 38.6 of 90 min.
