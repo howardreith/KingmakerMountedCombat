@@ -189,7 +189,7 @@ try {
 
     # The launcher admits exactly the three no-save scenarios, and refuses base-game, observer and human-review modes for the Cavalier runs.
     $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'))
-    Check ($launcher.Contains("`$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create')") -and
+    Check ($launcher.Contains("`$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold')") -and
         $launcher.Contains("`$isSaveBacked=@(`$noSaveScenarios|Where-Object { `$_ -ceq [string]`$Scenario }).Count -ne 1")) 'launcher treats exactly the smoke and the Cavalier scenario as no-save runs'
     Check ($launcher.Contains("if([string]`$Scenario -ceq 'cavalier-private-publication' -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview)){throw")) 'launcher refuses base-game, observer and human-review modes for the Cavalier scenario'
     Check ($launcher.Contains("if(-not `$isSaveBacked){`$startupBinding['StartupSmokeScenario']=[string]`$Scenario}") -and $launcher.Contains('-StartupSmoke:(-not $isSaveBacked -and -not $BaseGameOnly) @startupBinding @suiteBinding') -and -not $launcher.Contains('-StartupSmokeScenario $Scenario')) 'launcher binds the startup-receipt scenario only for a no-save run (a save-backed launch binds none)'
@@ -199,7 +199,7 @@ try {
     $hostRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics'
     $hostText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.cs'))
     $scenarioText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.CavalierPublication.cs'))
-    Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
+    Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedColdScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
     Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*//[^\n]*\n\s*var deadlineText = [^;]*deadline[^;]*;\s*if \(!cavalierFailures\.Contains\(deadlineText\)\) cavalierFailures\.Add\(deadlineText\);\s*FinishCavalierPublication\(CavalierClass\);') 'host withdraws and verifies before completing a deadline failure'
     Check ($hostText.IndexOf('UpdateSaveBackedScenario();') -lt $hostText.IndexOf('UpdateCavalierPublication();') -and $hostText.IndexOf('UpdateCavalierPublication();') -lt $hostText.IndexOf('smokeObservation = ObserveModLoadSmoke();')) 'host dispatches the Cavalier scenario in the schema-v1 branch, after the save-backed return and before the smoke'
     Check ($scenarioText -match 'while \(service != null && service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and $scenarioText -match 'CurrentlyLoadedArea != null' -and
