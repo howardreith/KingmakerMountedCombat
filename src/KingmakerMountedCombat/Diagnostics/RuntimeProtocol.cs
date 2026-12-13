@@ -19,6 +19,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         public static bool IsCavalierPublicationScenario(string scenario) =>
             string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal);
+        // Cavalier native milestone: the lab-only creation of one disposable native campaign with zero input saves, isolated in the
+        // run's own root (a no-save request: it carries no fixture, archive or save access; its isolation is its own).
+        public const string CavalierIsolatedCreateScenario = "cavalier-isolated-create";
+        public static bool IsCavalierIsolatedCreateScenario(string scenario) =>
+            string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -590,9 +595,10 @@ namespace KingmakerMountedCombat.Diagnostics
             }
 
             // The Cavalier's lab-only private publication scenarios are no-save main-menu runs too (Cavalier Sprint 01 bond).
-            if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal) && !IsCavalierPublicationScenario(Scenario))
+            if (!string.Equals(Scenario, "mod-load-smoke", StringComparison.Ordinal) && !IsCavalierPublicationScenario(Scenario) &&
+                !IsCavalierIsolatedCreateScenario(Scenario))
             {
-                errors.Add("Only mod-load-smoke and the Cavalier publication scenario are implemented as schema-v1 no-save scenarios.");
+                errors.Add("Only mod-load-smoke and the Cavalier publication and isolated-create scenarios are implemented as schema-v1 no-save scenarios.");
             }
         }
 

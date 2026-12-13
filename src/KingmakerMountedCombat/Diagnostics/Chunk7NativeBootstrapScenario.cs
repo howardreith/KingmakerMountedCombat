@@ -247,7 +247,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception error) { Fail("C7-bootstrap-runtime", error.ToString()); BeginCleanup(); }
         }
-        private static bool NativeMenuAlreadyEntering(MainMenu menu)
+        internal static bool NativeMenuAlreadyEntering(MainMenu menu)
         {
             var field = typeof(MainMenu).GetField("m_EnterGameStarted", BindingFlags.Instance | BindingFlags.NonPublic);
             Require(field != null && field.MetadataToken == 0x04000720 && field.FieldType == typeof(bool), "Native MainMenu EnterGame ownership contract changed.");

@@ -189,7 +189,7 @@ try {
 
     # The launcher admits exactly the three no-save scenarios, and refuses base-game, observer and human-review modes for the Cavalier runs.
     $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'))
-    Check ($launcher.Contains("`$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication')") -and
+    Check ($launcher.Contains("`$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create')") -and
         $launcher.Contains("`$isSaveBacked=@(`$noSaveScenarios|Where-Object { `$_ -ceq [string]`$Scenario }).Count -ne 1")) 'launcher treats exactly the smoke and the Cavalier scenario as no-save runs'
     Check ($launcher.Contains("if([string]`$Scenario -ceq 'cavalier-private-publication' -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview)){throw")) 'launcher refuses base-game, observer and human-review modes for the Cavalier scenario'
     Check ($launcher.Contains("if(-not `$isSaveBacked){`$startupBinding['StartupSmokeScenario']=[string]`$Scenario}") -and $launcher.Contains('-StartupSmoke:(-not $isSaveBacked -and -not $BaseGameOnly) @startupBinding @suiteBinding') -and -not $launcher.Contains('-StartupSmokeScenario $Scenario')) 'launcher binds the startup-receipt scenario only for a no-save run (a save-backed launch binds none)'
@@ -199,14 +199,14 @@ try {
     $hostRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics'
     $hostText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.cs'))
     $scenarioText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.CavalierPublication.cs'))
-    Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
+    Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
     Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*//[^\n]*\n\s*var deadlineText = [^;]*deadline[^;]*;\s*if \(!cavalierFailures\.Contains\(deadlineText\)\) cavalierFailures\.Add\(deadlineText\);\s*FinishCavalierPublication\(CavalierClass\);') 'host withdraws and verifies before completing a deadline failure'
     Check ($hostText.IndexOf('UpdateSaveBackedScenario();') -lt $hostText.IndexOf('UpdateCavalierPublication();') -and $hostText.IndexOf('UpdateCavalierPublication();') -lt $hostText.IndexOf('smokeObservation = ObserveModLoadSmoke();')) 'host dispatches the Cavalier scenario in the schema-v1 branch, after the save-backed return and before the smoke'
     Check ($scenarioText -match 'while \(service != null && service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and $scenarioText -match 'CurrentlyLoadedArea != null' -and
         $scenarioText.IndexOf('cavalierFinished = true;') -gt $scenarioText.IndexOf('cavalierWithdrawTries++;')) 'scenario retries a failed withdrawal before it completes, and fails if an area loads'
     Check ($scenarioText.IndexOf('var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);') -gt 0 -and $scenarioText.IndexOf('var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);') -lt $scenarioText.IndexOf('service.PublishPrivately(') -and
         $scenarioText.IndexOf('if (!LockStillHeld(request.EvidenceRoot))') -gt 0 -and $scenarioText.IndexOf('if (!LockStillHeld(request.EvidenceRoot))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
-    Check ($hostText -match 'public void Update\(float deltaTime\)\s*\{\s*//[^\n]*\n\s*//[^\n]*\n\s*if \(completed && !disposed && IsCavalierPublicationScenario\(request\.Scenario\)\) RetryCavalierWithdrawalAfterCompletion\(\);') 'host keeps withdrawing after a failed completion, on every update until the process exits'
+    Check ($hostText -match 'public void Update\(float deltaTime\)\s*\{\s*//[^\n]*\n\s*//[^\n]*\n\s*if \(completed && !disposed && \(IsCavalierPublicationScenario\(request\.Scenario\) \|\| IsCavalierIsolatedCreateScenario\(request\.Scenario\)\)\) RetryCavalierWithdrawalAfterCompletion\(\);') 'host keeps withdrawing after a failed completion, on every update until the process exits'
     Check ($scenarioText -match 'smoke observation fault[\s\S]{0,200}smokeObservation = new ModLoadSmokeObservation' -and $scenarioText -match 'cavalierEvidence\["withdrawAttempts"\] = service\.WithdrawCalls;') 'a smoke observation fault records a not-observed placeholder (a result is always written), and the evidence counts every withdrawal call'
     $rootText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs'))
     $disposeAt = $rootText.IndexOf('public void Dispose()')

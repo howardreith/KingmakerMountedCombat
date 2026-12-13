@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.GameModes;
+using Kingmaker.UI;
+using Kingmaker.UI.LoadingScreen;
+using Kingmaker.UI.SettingsUI;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Class.LevelUp;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine.SceneManagement;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // Cavalier native milestone (2026-12-13): the lab-only creation of one disposable native campaign with ZERO input saves, and the
+    // first real pair in it. Reachable only through a guarded schema-v1 no-save request for its own scenario name while the
+    // launcher's transaction and publication authorization are live. At the empty main menu the run isolates every save in its own
+    // root (IsolatedCampaignIsolation) before any world exists, then starts the authored native new game with the preset's own player
+    // (the unchanged control), waits for the world, the engine's first autosave and an ordinary Default state (no story input is ever
+    // given), and only then, inside the launcher's held authorization, publishes the Cavalier privately for the one native builder
+    // operation: a human hired through the native builder takes Cavalier 1 with the Order of the Sword and the KMC Horse bond chosen
+    // explicitly, one builder step per frame, with automatic level-up off inside the window. The publication is withdrawn right after
+    // the commit and on every failure. It verifies the owner, its one Horse (after its native progression settles) and the control,
+    // makes one native Manual save, waits for it to complete and finishes; the launcher's settlement restores everything outside the
+    // isolated root. Every stage stops on an earlier failure.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        internal static bool IsCavalierIsolatedCreateScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedCreateScenario(scenario);
+        private const string CreateHumanRaceGuid = "0a5d473ead98b0646b94495af250fdc4";
+        private const double CreateStoryWaitSeconds = 180.0;
+        private const int CreateExpectedAssertions = 12;
+        private int createStage;
+        private IsolatedCampaignIsolation createIsolation;
+        private NativeCampaignBootstrapPreset createPreset;
+        private readonly JObject createEvidence = new JObject();
+        private readonly List<string> createFailures = new List<string>();
+        private readonly JArray createWorldObservations = new JArray();
+        private readonly JArray createPetCommits = new JArray();
+        private int createPasses, createSteps;
+        private bool createCallbackReturned, createSaveCallback, createFinished;
+        private double createStageStarted = -1.0;
+        private FileStream createHeldAuthorization;
+        private Sprint8Build createBuild;
+        private BlueprintCharacterClass[] createClassesBefore;
+        private AutolevelupState? createAutoLevelOriginal;
+        private UnitDescriptor createHired;
+        private JObject createControlBefore;
+
+        private void CreateAssert(bool condition, string text)
+        {
+            if (condition) createPasses++; else createFailures.Add(text);
+            logger.Info("Cavalier isolated create " + (condition ? "PASS " : "FAIL ") + text);
+        }
+
+        private void CreateStage(int stage) { createStage = stage; createStageStarted = elapsedSeconds; }
+
+        private void UpdateCavalierIsolatedCreate()
+        {
+            if (createFinished) return;
+            var service = CavalierClass;
+            var game = Game.Instance;
+            try
+            {
+                // An unexpected native message box stops the unattended run at once: nobody is there to answer it.
+                if (CavalierDialogShown()) { createFailures.Add("An unexpected native dialog is shown at stage " + createStage + "."); FinishCavalierIsolatedCreate(service); return; }
+                // Every stage stops on an earlier failure: nothing later (a world, a publication, a hire, a save) follows it.
+                if (createFailures.Count != 0) { FinishCavalierIsolatedCreate(service); return; }
+                switch (createStage)
+                {
+                    case 0:
+                        if (service == null) { createFailures.Add("No Cavalier class service is bound to the runtime host."); FinishCavalierIsolatedCreate(null); return; }
+                        if (service.State == CavalierClassState.Pending || horseCompanion.State == HorseCompanionBlueprintState.Pending) return;
+                        if (service.State != CavalierClassState.Registered || service.Graph?.BondHorse == null || horseCompanion.State != HorseCompanionBlueprintState.Registered)
+                        { createFailures.Add("The Cavalier or Horse service is not registered: " + service.State + " " + service.Failure + " / " + horseCompanion.State); return; }
+                        if (!CreateMenuIdle(game)) return;
+                        createPreset = NativeCampaignBootstrap.Resolve();
+                        createEvidence["preset"] = new JObject { ["source"] = createPreset.Source, ["guid"] = createPreset.Preset.AssetGuid, ["area"] = createPreset.Area,
+                            ["makeAutosave"] = createPreset.MakeAutosave, ["charGen"] = createPreset.CharGen, ["presetPlayer"] = createPreset.HasPlayerCharacter,
+                            ["companions"] = createPreset.CompanionCount };
+                        CreateAssert(createPreset.MakeAutosave, "the authored preset makes its first autosave (declared as the isolated autosave leaf)");
+                        createIsolation = new IsolatedCampaignIsolation(request, saveAuthorization, createPreset.Area);
+                        CreateStage(1);
+                        return;
+                    case 1:
+                        if (!createIsolation.TryPrepare()) return;
+                        createEvidence["isolation"] = new JObject { ["root"] = createIsolation.Authority.Root, ["savePath"] = game.SaveManager.SavePath,
+                            ["runtimeBound"] = saveAuthorization.IsExactPersistenceScope(createIsolation.Authority), ["nativeBound"] = NativePersistenceIsolation.IsExactAuthority(createIsolation.Authority) };
+                        CreateAssert(game.SaveManager.SavePath == createIsolation.Authority.Root && saveAuthorization.IsExactPersistenceScope(createIsolation.Authority) &&
+                            NativePersistenceIsolation.IsExactAuthority(createIsolation.Authority), "every save is redirected to the run's own empty root before any world exists");
+                        CreateStage(2);
+                        return;
+                    case 2:
+                        if (!createIsolation.Ready || !CreateMenuIdle(game)) { createFailures.Add("Isolation or the idle main menu was lost before the native new game."); return; }
+                        // One native autosave slot, autosave on (getter patches over the isolated authority, no settings write), so the
+                        // engine's first autosave is exactly the declared Auto_1 leaf whatever the owner's own settings are.
+                        NativePersistenceIsolation.EnableNativeSlotRotation();
+                        createIsolation.Authority.OpenBootstrapWindow();
+                        CreateStage(3);
+                        game.UI.MainMenu.EnterGame(() =>
+                        {
+                            try
+                            {
+                                if (createFinished || CavalierDialogShown() || game.CurrentlyLoadedArea != null || Game.NewGameUnit != null ||
+                                    !NativePersistenceIsolation.IsExactAuthority(createIsolation.Authority) || game.SaveManager.SavePath != createIsolation.Authority.Root)
+                                    throw new InvalidOperationException("The native new game was cancelled or met an unexpected state before its owned callback.");
+                                game.LoadNewGame(createPreset.Preset, null);
+                            }
+                            catch (Exception error) { createFailures.Add("Native new game: " + error.GetType().Name + ": " + error.Message); }
+                            finally { createCallbackReturned = true; }
+                        });
+                        return;
+                    case 3:
+                        if (!createCallbackReturned || LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess)
+                        {
+                            // The story clock starts only once loading has ended.
+                            createStageStarted = elapsedSeconds;
+                            return;
+                        }
+                        var main = game.Player?.MainCharacter.Value;
+                        ObserveCreateWorld(game);
+                        if (game.CurrentlyLoadedArea == null || main == null || createIsolation.Authority.BootstrapGameId == null || NativePersistenceIsolation.HasPendingWrites)
+                        {
+                            if (elapsedSeconds - createStageStarted > CreateStoryWaitSeconds) createFailures.Add("The native world, its main actor or its first autosave did not settle.");
+                            return;
+                        }
+                        // Only the first autosave was the declared reason for one forced slot; the owner's own settings apply again.
+                        if (NativePersistenceIsolation.NativeSlotRotationEnabled) NativePersistenceIsolation.DisableNativeSlotRotation();
+                        // A native dialogue already fails the run above (no story input); a cutscene or a scheduled dialogue is waited out.
+                        if (game.CurrentMode != GameModeType.Default || game.CutsceneLock || game.Player.Dialog?.Scheduled != null || main.View?.AgentASP == null)
+                        {
+                            if (elapsedSeconds - createStageStarted > CreateStoryWaitSeconds) createFailures.Add("The authored start never reached an ordinary Default state without story input.");
+                            return;
+                        }
+                        createEvidence["world"] = new JObject { ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["gameId"] = game.Player.GameId,
+                            ["frozenGameId"] = createIsolation.Authority.BootstrapGameId, ["autosaveWrites"] = createIsolation.Authority.AdmittedNativeWriteRequests,
+                            ["mainActor"] = main.UniqueId, ["mainBlueprint"] = main.Blueprint.AssetGuid };
+                        CreateAssert(game.CurrentlyLoadedArea.AssetGuidThreadSafe == createPreset.Area && game.Player.GameId == createIsolation.Authority.BootstrapGameId &&
+                            createIsolation.Authority.AdmittedNativeWriteRequests == 1, "the native new game loads the preset area and its first autosave freezes the engine-minted campaign");
+                        createControlBefore = CreateControlFacts(main.Descriptor);
+                        CreateStage(4);
+                        return;
+                    case 4:
+                        BeginCavalierBuilder(service);
+                        if (createFailures.Count == 0) CreateStage(5);
+                        return;
+                    case 5:
+                        // One native builder step per frame, as the ordinary screens advance.
+                        if (++createSteps > 6) { createFailures.Add("The native builder chain did not end."); return; }
+                        if (createBuild.CommitBuilderLevel()) return;
+                        EndCavalierBuilder(service);
+                        if (createFailures.Count == 0) CreateStage(6);
+                        return;
+                    case 6:
+                        if (!SettleCavalierPet(game)) return;
+                        if (createFailures.Count == 0) { VerifyCavalierPair(game, service.Graph); }
+                        if (createFailures.Count == 0) CreateStage(7);
+                        return;
+                    case 7:
+                        if (!game.SaveManager.IsSaveAllowed() || game.CurrentMode != GameModeType.Default)
+                        {
+                            if (elapsedSeconds - createStageStarted > 60.0) createFailures.Add("A native Manual save was not allowed in the created campaign.");
+                            return;
+                        }
+                        createSaveCallback = false;
+                        var descriptor = game.SaveManager.CreateNewSave(IsolatedCampaignIsolation.ManualName);
+                        game.SaveGame(descriptor, () => createSaveCallback = true);
+                        CreateStage(8);
+                        return;
+                    case 8:
+                        if (!createSaveCallback || NativePersistenceIsolation.HasPendingWrites || LoadingProcess.Instance.IsLoadingInProcess)
+                        {
+                            if (elapsedSeconds - createStageStarted > 120.0) createFailures.Add("The native Manual save never completed.");
+                            return;
+                        }
+                        var manual = game.SaveManager.Where(save => save.Name == IsolatedCampaignIsolation.ManualName && save.HasFileOnDisk).ToArray();
+                        var path = manual.Length == 1 ? manual[0].FolderName : null;
+                        createEvidence["manual"] = manual.Length != 1 ? null : new JObject { ["fileName"] = manual[0].FileName, ["path"] = path, ["gameId"] = manual[0].GameId,
+                            ["gameName"] = manual[0].GameName, ["area"] = manual[0].Area?.AssetGuidThreadSafe, ["sha256"] = CreateHash(path), ["length"] = new FileInfo(path).Length };
+                        CreateAssert(manual.Length == 1 && manual[0].FileName == IsolatedCampaignIsolation.ManualLeaf && manual[0].GameId == createIsolation.Authority.BootstrapGameId &&
+                            Path.GetDirectoryName(path) == createIsolation.Authority.Root && manual[0].OperationState == SaveInfo.StateType.None &&
+                            createIsolation.Authority.AdmittedNativeWriteRequests == 2,
+                            "one native Manual save completes as the declared leaf of the created campaign in the isolated root (two writes in all)");
+                        FinishCavalierIsolatedCreate(service);
+                        return;
+                }
+            }
+            catch (Exception exception)
+            {
+                createFailures.Add("Cavalier isolated create fault at stage " + createStage + ": " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierIsolatedCreate(service);
+            }
+        }
+
+        // The publication window is exactly the native builder operation, inside the launcher's held authorization.
+        private void BeginCavalierBuilder(CavalierClassService service)
+        {
+            var graph = service.Graph;
+            var human = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid);
+            if (human == null || human.RaceId != Race.Human) { createFailures.Add("The native human race is unavailable."); return; }
+            var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);
+            if (authorization == null) { createFailures.Add("No live guarded runtime transaction; the class is not published."); return; }
+            createHeldAuthorization = authorization;
+            var root = BlueprintRoot.Instance.Progression;
+            createClassesBefore = root.CharacterClasses.ToArray();
+            if (!LockStillHeld(request.EvidenceRoot)) { createFailures.Add("The launcher's lock was released before publication."); return; }
+            var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot));
+            CreateAssert(published && root.CharacterClasses.SequenceEqual(createClassesBefore.Concat(new[] { graph.Class })),
+                "the private publication appends exactly the Cavalier for the builder operation: " + publishError);
+            if (createFailures.Count != 0) return;
+            createAutoLevelOriginal = SettingsRoot.Instance.AutoLevelup.CurrentValue;
+            SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
+            createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier" };
+            createBuild.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
+            createBuild.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
+            createBuild.StartHire();
+        }
+
+        private void EndCavalierBuilder(CavalierClassService service)
+        {
+            createEvidence["builderLevels"] = createBuild.Levels;
+            var withdrawn = WithdrawCreatePublication(service);
+            RestoreCreateAutoLevel();
+            CreateAssert(withdrawn && BlueprintRoot.Instance.Progression.CharacterClasses.SequenceEqual(createClassesBefore),
+                "the publication is withdrawn after the builder commit and the class list is exactly restored");
+            createHired = createBuild.Hired;
+            if (createHired == null) { createFailures.Add("The native builder produced no hired character."); return; }
+            // As a player would: the hired companion joins the party in the field, and its pet with it.
+            Sprint8Build.BringToField(createHired.Unit, Game.Instance.Player.MainCharacter.Value.Position);
+            createEvidence["hiredInGame"] = createHired.Unit.IsInGame;
+        }
+
+        // True once the Horse exists and its native progression has settled (its own native level commits made, one per frame).
+        private bool SettleCavalierPet(Game game)
+        {
+            var pet = createHired.Pet;
+            var addPet = createHired.Progression.Features.Enumerable.Select(fact => fact.Get<HorseCompanionAddPet>()).FirstOrDefault(value => value != null);
+            if (pet == null || addPet == null || addPet.DeferredProgressionPending || !addPet.NativeProgressionReady)
+            {
+                if (elapsedSeconds - createStageStarted > 20.0) { createFailures.Add("The Horse or its native progression did not settle."); return true; }
+                return false;
+            }
+            if (LevelUpController.CanLevelUp(pet.Descriptor))
+            {
+                if (createPetCommits.Count >= 4) { createFailures.Add("The Horse's native levels did not settle."); return true; }
+                var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
+                var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
+                createPetCommits.Add(record);
+                createEvidence["petLevelCommits"] = createPetCommits;
+                if (record.Value<bool>("committed") != true) createFailures.Add("A native Horse level did not commit: " + record);
+                return createFailures.Count != 0;
+            }
+            createEvidence["petProgression"] = new JObject { ["deferredFailed"] = addPet.DeferredProgressionFailed, ["ready"] = addPet.NativeProgressionReady };
+            return true;
+        }
+
+        private void VerifyCavalierPair(Game game, CavalierClassGraph graph)
+        {
+            var hired = createHired;
+            var owner = Sprint8Facts.Owner(horseCompanion, hired);
+            createEvidence["owner"] = owner;
+            var progression = hired.Progression;
+            var orders = graph.Orders.Where(pair => progression.Features.HasFact(pair.Value)).Select(pair => pair.Key.ToString()).ToArray();
+            var religion = hired.Stats.GetStat(StatType.SkillLoreReligion) as ModifiableValueSkill;
+            createEvidence["orders"] = new JArray(orders);
+            createEvidence["orderSkill"] = new JObject { ["skill"] = "SkillLoreReligion", ["classSkill"] = religion != null && (bool)religion.ClassSkill };
+            CreateAssert(progression.Race?.RaceId == Race.Human, "the hired character is a native human");
+            CreateAssert(progression.CharacterLevel == 1 && progression.GetClassLevel(graph.Class) == 1 && progression.Classes.Count == 1, "the character has exactly Cavalier 1");
+            CreateAssert(orders.Length == 1 && orders[0] == CavalierOrder.Sword.ToString() && religion != null && (bool)religion.ClassSkill,
+                "exactly one order, the Order of the Sword, with its class skill (Lore Religion)");
+            var pet = hired.Pet;
+            createEvidence["pet"] = pet == null ? null : Sprint8Facts.Pet(horseCompanion, pet);
+            CreateAssert(pet != null && owner.Value<int>("ownedPets") == 1 && pet.Blueprint == horseCompanion.HorseUnit && pet.Descriptor.Master.Value == hired.Unit &&
+                progression.Features.HasFact(graph.BondHorse), "exactly one KMC Horse whose master is the Cavalier and whose source is the Horse bond");
+            CreateAssert(owner.Value<int>("rank") == 1 && pet != null && pet.Descriptor.Progression.CharacterLevel == 2, "companion rank 1 and a 2 HD Horse");
+            var mainAfter = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
+            createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = mainAfter };
+            CreateAssert(JToken.DeepEquals(createControlBefore, mainAfter) && mainAfter.Value<int>("cavalierLevel") == 0 && !mainAfter.Value<bool>("hasPet"),
+                "the preset's main character (the control) is unchanged, with no Cavalier level and no pet");
+        }
+
+        private JObject CreateControlFacts(UnitDescriptor unit) => new JObject {
+            ["id"] = unit.Unit.UniqueId, ["blueprint"] = unit.Blueprint.AssetGuid, ["characterLevel"] = unit.Progression.CharacterLevel,
+            ["classes"] = new JArray(unit.Progression.Classes.Select(data => data.CharacterClass.AssetGuid + ":" + data.Level)),
+            ["featureCount"] = unit.Progression.Features.Enumerable.Count(),
+            ["cavalierLevel"] = CavalierClass?.Graph?.Class == null ? 0 : unit.Progression.GetClassLevel(CavalierClass.Graph.Class),
+            ["hasPet"] = unit.Pet != null };
+
+        private void ObserveCreateWorld(Game game)
+        {
+            if (createWorldObservations.Count >= 24 || frameCount % 60 != 0) return;
+            createWorldObservations.Add(new JObject { ["elapsed"] = Math.Round(elapsedSeconds, 1), ["mode"] = game.CurrentMode.ToString(),
+                ["area"] = game.CurrentlyLoadedArea?.AssetGuidThreadSafe, ["cutscene"] = game.CutsceneLock, ["dialog"] = game.IsModeActive(GameModeType.Dialog),
+                ["scheduledDialog"] = game.Player?.Dialog?.Scheduled != null, ["frozen"] = createIsolation?.Authority?.BootstrapGameId != null,
+                ["pendingWrites"] = NativePersistenceIsolation.HasPendingWrites });
+            createEvidence["worldObservations"] = createWorldObservations;
+        }
+
+        private static bool CreateMenuIdle(Game game) =>
+            game?.UI?.MainMenu != null && game.IsControllerMouse && SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded && LoadingScreen.Instance != null &&
+            LoadingProcess.Instance != null && !LoadingProcess.Instance.IsLoadingInProcess && game.CurrentlyLoadedArea == null &&
+            Game.NewGameUnit == null && game.Player?.MainCharacter.Value == null && !Chunk7NativeBootstrapScenario.NativeMenuAlreadyEntering(game.UI.MainMenu);
+
+        private static string CreateHash(string path)
+        {
+            if (path == null || !File.Exists(path)) return null;
+            using (var stream = File.OpenRead(path)) using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // Withdrawal retried within the call; a throwing attempt is recorded and retried, never let out.
+        private bool WithdrawCreatePublication(CavalierClassService service)
+        {
+            if (service == null) return true;
+            for (var attempt = 0; attempt < 30 && service.PrivatelyPublished; attempt++)
+            {
+                try { service.WithdrawPrivatePublication(out var _); }
+                catch (Exception exception) { logger.Warning("Cavalier isolated create withdrawal attempt failed: " + exception.Message); }
+            }
+            return !service.PrivatelyPublished;
+        }
+
+        private void RestoreCreateAutoLevel()
+        {
+            if (!createAutoLevelOriginal.HasValue) return;
+            try { SettingsRoot.Instance.AutoLevelup.CurrentValue = createAutoLevelOriginal.Value; createAutoLevelOriginal = null; }
+            catch (Exception exception) { createFailures.Add("Automatic level-up could not be restored: " + exception.Message); }
+        }
+
+        // Every finish withdraws a held publication first and always reaches Complete; a publication that could not be withdrawn
+        // keeps the launcher's authorization held, and the host keeps withdrawing after completion until it is released.
+        private void FinishCavalierIsolatedCreate(CavalierClassService service)
+        {
+            if (createFinished) return;
+            createFinished = true;
+            try
+            {
+                var withdrawn = WithdrawCreatePublication(service);
+                RestoreCreateAutoLevel();
+                if (!withdrawn) { createFailures.Add("The Cavalier publication could not be withdrawn."); cavalierHeldAuthorization = createHeldAuthorization; createHeldAuthorization = null; }
+                else { createHeldAuthorization?.Dispose(); createHeldAuthorization = null; }
+                if (createStage < 3) createIsolation?.Authority?.CloseUnusedBootstrapWindow();
+            }
+            catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
+            createEvidence["assertionPassCount"] = createPasses;
+            createEvidence["assertionFailCount"] = createFailures.Count;
+            createEvidence["errors"] = new JArray(createFailures);
+            createEvidence["stage"] = createStage;
+            var passed = createFailures.Count == 0 && createPasses == CreateExpectedAssertions;
+            Complete(passed ? "PASS" : "FAIL", passed ? new string[0] : createFailures.Count != 0 ? createFailures.ToArray() : new[] { "Not every isolated-create assertion ran." });
+        }
+    }
+}

@@ -124,6 +124,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // exists, so it must never be the reason one is created.
             request.Scenario != ModLoadSmokePolicy.ScenarioId &&
             !IsCavalierPublicationScenario(request.Scenario) &&
+            !IsCavalierIsolatedCreateScenario(request.Scenario) &&
             !Chunk7SmallFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7StockMammothFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7AcquiredManualScenario.SupportsScenario(request.Scenario) &&
@@ -609,7 +610,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
             // the process exits (the result is already committed as a failure).
-            if (completed && !disposed && IsCavalierPublicationScenario(request.Scenario)) RetryCavalierWithdrawalAfterCompletion();
+            if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario))) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;
@@ -665,6 +666,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     hostDeadline = request.OwnedPairs?.OwnerSeedSetup == true || request.OwnedPairs?.SmallThirdHorseSetup == true ||
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
+                if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
@@ -678,6 +680,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     if (IsLoadingProcessActive())
                     {
+                        return;
+                    }
+                    if (IsCavalierIsolatedCreateScenario(request.Scenario))
+                    {
+                        // A held publication is withdrawn before the failure completes; isolation stays bound until the process exits.
+                        createFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + createStage + ".");
+                        FinishCavalierIsolatedCreate(CavalierClass);
                         return;
                     }
                     if (IsCavalierPublicationScenario(request.Scenario))
@@ -701,6 +710,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (IsCavalierPublicationScenario(request.Scenario))
                 {
                     UpdateCavalierPublication();
+                    return;
+                }
+
+                if (IsCavalierIsolatedCreateScenario(request.Scenario))
+                {
+                    UpdateCavalierIsolatedCreate();
                     return;
                 }
 
@@ -1662,7 +1677,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 FrameCount = frameCount,
                 ElapsedSeconds = elapsedSeconds,
                 Errors = errors,
-                CavalierPublication = IsCavalierPublicationScenario(request.Scenario) ? cavalierEvidence : null
+                CavalierPublication = IsCavalierPublicationScenario(request.Scenario) ? cavalierEvidence : null,
+                CavalierIsolatedCreate = IsCavalierIsolatedCreateScenario(request.Scenario) ? createEvidence : null
             };
         }
 
@@ -2387,6 +2403,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 WithdrawCavalierPublicationOnAbort(exception);
                 if (completed) return;
             }
+            if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
+            {
+                createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierIsolatedCreate(CavalierClass);
+                if (completed) return;
+            }
             try
             {
                 if (IsManualReview)
@@ -2669,6 +2691,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // Only the Cavalier publication scenarios carry it (the mod-load smoke's result is unchanged).
             public object CavalierPublication { get; set; }
             public bool ShouldSerializeCavalierPublication() => CavalierPublication != null;
+            public object CavalierIsolatedCreate { get; set; }
+            public bool ShouldSerializeCavalierIsolatedCreate() => CavalierIsolatedCreate != null;
             public object StartupTrace { get; set; }
             public bool ShouldSerializeStartupTrace() => StartupTrace != null;
             public object EngineLogTail { get; set; }

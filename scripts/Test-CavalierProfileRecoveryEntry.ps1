@@ -80,6 +80,8 @@ try {
     Check ($unmarked.SetupOk -and $unmarked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $unmarked.LockUnchanged -and -not $unmarked.Receipt) ('the default entry refuses an unmarked stale Cavalier transaction before any change: ' + (Get-Tail $unmarked.Text))
     $marked = Invoke-Case 'cavalier-marked' 'no-save-v1' 'cavalier-private-publication' -Marked
     Check ($marked.SetupOk -and $marked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $marked.LockUnchanged -and -not $marked.Receipt) ('the default entry refuses a settled (marked) stale Cavalier transaction before any change: ' + (Get-Tail $marked.Text))
+    $create = Invoke-Case 'create-unmarked' 'no-save-v1' 'cavalier-isolated-create'
+    Check ($create.SetupOk -and $create.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $create.LockUnchanged -and -not $create.Receipt) ('the default entry refuses a stale isolated-create transaction before any change: ' + (Get-Tail $create.Text))
     $control = Invoke-Case 'save-backed' 'save-backed-v2' ''
     Check ($control.SetupOk -and $control.Text.Contains('PROFILE RECOVERY WHATIF PASS') -and $control.LockUnchanged -and -not $control.Receipt) ('an otherwise-restored save-backed stale transaction (control) still passes the default entry''s dry run: ' + (Get-Tail $control.Text))
     $smoke = Invoke-Case 'smoke' 'no-save-v1' 'mod-load-smoke'

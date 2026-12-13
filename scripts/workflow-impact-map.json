@@ -111,6 +111,11 @@
         "scripts/Test-CavalierPublicationScenario.ps1",
         "scripts/Test-CavalierPublicationProfileProtection.ps1",
         "scripts/Test-CavalierProfileRecoveryEntry.ps1",
+        "scripts/Test-CavalierIsolatedCreate.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignIsolation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",
         "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
         "scripts/runtime/PersistenceProfileProtection.ps1",
         "scripts/runtime/BaseGameIsolation.ps1",
@@ -122,7 +127,8 @@
         "Test-CavalierBond.ps1",
         "Test-CavalierPublicationScenario.ps1",
         "Test-CavalierPublicationProfileProtection.ps1",
-        "Test-CavalierProfileRecoveryEntry.ps1"
+        "Test-CavalierProfileRecoveryEntry.ps1",
+        "Test-CavalierIsolatedCreate.ps1"
       ],
       "nativeRoutes": [
         "pending: a private level-up fixture (no qualified disposable KMC fixture on this machine; charter Sprint 01 milestone demonstration)"
