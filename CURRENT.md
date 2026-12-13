@@ -9,6 +9,9 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   Call of the Wild's mixed-class list, removal guards, gate `scripts/Test-CavalierBond.ps1`.
 - Reviewed source H `75552a69` (14 Codex rounds, 192 min; round 14: 0 blocking, 5 should-fix and 2 notes left open, listed in
   the handoff). Clean-checkout gate on H: `TIER FAST PASS=8 FAIL=0` (bond 72/0, chassis 120/0, components 1639/0).
+- Owner follow-up review (2026-12-13): corrections through `bb2cb7ca`; Codex round 15 on `de37ee60` (the reviewed source H):
+  0 blocking, 6 should-fix (2 corrected after review, unreviewed; 4 open). Clean-checkout gate on `bb2cb7ca`: Fast 8/0
+  (bond 77/0, chassis 120/0). Open items and pending native evidence are listed in the handoff's "Follow-up" sections.
 - Not run in the game (no KMC fixture). Nothing packaged, installed, merged, released or version-bumped.
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)

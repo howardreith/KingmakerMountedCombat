@@ -335,3 +335,31 @@ time, so only what fits the remaining 52 minutes was done. Direct Codex review s
   progression in both orders, order switching and cancelling, respec, recovery, persistence round trip, both removal paths
   with a benched owner, and a guarded lab-only private-publication invocation for the owner playtest. Test names that call
   registration "load" evidence are not yet corrected. These need either more time or a qualified disposable fixture.
+- **Codex round 15** on `de37ee60` (14.9 min, the fresh direct decision on the corrected source): CHANGES REQUIRED, 0 blocking,
+  6 should-fix. Codex found the follow-up's open items honestly recorded (native progression, rollback, persistence and
+  removal evidence; the class check's dependence on preview timing), confirmed the builder-identity probe now uses the
+  production comparison and the impact map covers the bond service file.
+  - Corrected after the review in `bb2cb7ca`, **not independently reviewed**: S2 (a retried list attachment dropped the bond
+    progression, a regression from `d302af90`; it is now kept, and the retry case checks it), S3 (an activation callback
+    whose apply cannot settle now marks the owner, so the synchronization retries the same pet at the same Hit Dice).
+    Gate on `bb2cb7ca`: `TIER FAST PASS=8 FAIL=0` (1.21 min; bond 77/0, chassis 120/0, components 1639/0, persistence
+    228/0, post-load 38/0); clean disposable checkout of `bb2cb7ca`: `TIER FAST PASS=8 FAIL=0` (1.89 min). Logs
+    `bond-fast-bb2cb7ca.log`, `final-fast-bb2cb7ca.log`.
+  - **Open:** S1 (a linked dog with an empty saved master passes Paw; requiring a master needs every probe fixture to model
+    one, not done in the window), S4 (faulted Horse service: no retry for a saved stock companion's deferred benefit; also
+    follow-up item 2), S5 (the mixed-rank probe uses final level totals and cannot catch a duplicate grant; needs real
+    progression), S6 (order switch, benched-owner and save-member checks observe hand-built inputs, not the native flow).
+- Owner playtest: no product route calls `PublishPrivately` (the only callers are the detached probes), so there is no
+  guarded lab-only invocation of the private publication yet. Supplying one needs a lab-only runtime driver with its own
+  review and a qualified disposable fixture; both remain pending, and the playtest steps above cannot run until then.
+
+## Follow-up finalization
+
+- Reviewed source **H = `de37ee60805b0395a083e757016508892aecea04`** (Codex round 15: CHANGES REQUIRED, 0 blocking). The
+  branch head after it, `bb2cb7ca`, adds the two unreviewed corrections above. Both contain the chassis's reviewed source
+  `0db3c378`; the chassis branch stays at `ac4b11f6`.
+- Archive commit **A**: the head of `codex/kmc-cav-01-bond` after this section (records only).
+- Review totals: 15 Codex rounds, 207 min. Engineering verdict: not accepted; offline gates pass; no blocking finding open.
+- Time: the follow-up ran from 03:23 to about 03:55 UTC, inside the original window (16:15 UTC 12 December to 04:15 UTC
+  13 December, about 11 h 40 min used in all). Validation ledger: about 43 of 90 minutes.
+- No game run, nothing packaged, installed, merged, released, tagged or version-bumped; no runtime used, nothing to restore.
