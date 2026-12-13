@@ -176,7 +176,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 Choose(controller, pending, record);
             }
             if (SkipOptionalSelections)
-                record["skippedOptionalSelections"] = new JArray(controller.State.Selections.Where(selection => !selection.Selected && IsSkippedOptional(selection))
+                record["skippedOptionalSelections"] = new JArray(controller.State.Selections.Where(selection => !selection.Selected && IsSkippedOptional(selection) &&
+                    selection.CanSelectAnything(controller.State, controller.Preview))
                     .Select(selection => ((BlueprintScriptableObject)selection.Selection).name).Distinct().ToArray());
             foreach (var skill in StatTypeHelper.Skills)
                 while (controller.State.SkillPointsRemaining > 0 && controller.Preview.Stats.GetStat(skill).BaseValue < controller.State.NextLevel && controller.SpendSkillPoint(skill)) { }
@@ -190,8 +191,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool IsSkippedOptional(FeatureSelectionState selection)
         {
             var blueprint = selection.Selection as BlueprintFeatureSelection;
-            return blueprint != null && !blueprint.Obligatory && !Choices.ContainsKey(blueprint.AssetGuid);
+            // Never a feat selection (a basic, combat or racial bonus feat stays a real choice), never a pinned one.
+            return blueprint != null && !blueprint.Obligatory && !Choices.ContainsKey(blueprint.AssetGuid ?? "") &&
+                !IsFeatGroup(blueprint.Group) && !IsFeatGroup(blueprint.Group2);
         }
+
+        private static bool IsFeatGroup(FeatureGroup group) => group == FeatureGroup.Feat || group == FeatureGroup.CombatFeat || group == FeatureGroup.TeamworkFeat;
 
         private void Choose(LevelUpController controller, FeatureSelectionState pending, JObject record)
         {

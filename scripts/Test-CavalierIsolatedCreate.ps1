@@ -303,7 +303,7 @@ try {
         $createText.Contains('createBuild.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;')) 'the engine publishes once, from stage 4 only, hires only after a verified publication, and pins the order and the Horse bond'
     $sprint8Text = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Sprint8PaladinScenario.cs'))
     Check ($createText.Contains('SkipOptionalSelections = true') -and [regex]::Matches($sprint8Text, 'SkipOptionalSelections = true').Count -eq 0 -and
-        $sprint8Text.Contains('return blueprint != null && !blueprint.Obligatory && !Choices.ContainsKey(blueprint.AssetGuid);')) 'only the isolated-create hire leaves optional selections (alternate racial traits) unselected; pinned choices are never skipped'
+        $sprint8Text.Contains('return blueprint != null && !blueprint.Obligatory && !Choices.ContainsKey(blueprint.AssetGuid ?? "") &&') -and $sprint8Text.Contains('!IsFeatGroup(blueprint.Group) && !IsFeatGroup(blueprint.Group2);')) 'only the isolated-create hire leaves optional selections (alternate racial traits) unselected; pinned choices and feat selections are never skipped'
     Check ($createText.Contains('if (createFailures.Count != 0) { FinishCavalierIsolatedCreate(service); return; }') -and $createText.IndexOf('if (createFailures.Count != 0) { FinishCavalierIsolatedCreate(service); return; }') -lt $createText.IndexOf('switch (createStage)')) 'every stage stops on an earlier failure (checked before the stage switch)'
 }
 finally {
