@@ -73,8 +73,12 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
-        // The registration log's record of an accepted extension: its type and contents, so a real run shows what each donor carries.
-        internal static string Describe(BlueprintComponent component)
+        // The registration log's record of an accepted extension: its type and field values, so a real run shows what each donor
+        // carries. Bounded: a blueprint value prints only its identity, and only a conditional fact's own components are expanded,
+        // one level deep (their blueprint values again print identity only), so a cycle or a large graph is never walked.
+        internal static string Describe(BlueprintComponent component) => Describe(component, true);
+
+        private static string Describe(BlueprintComponent component, bool expandFact)
         {
             try
             {
@@ -82,7 +86,10 @@ namespace KingmakerMountedCombat.Integration
                 var values = type.GetFields(BindingFlags.Public | BindingFlags.Instance).OrderBy(field => field.Name, StringComparer.Ordinal).Select(field =>
                 {
                     var value = field.GetValue(component);
-                    var text = value is Array array ? "[" + string.Join(",", array.Cast<object>().Select(Name)) + "]" : Name(value);
+                    string text;
+                    if (expandFact && field.Name == "fact" && value is BlueprintFeature fact)
+                        text = Identity(fact) + "{" + string.Join(",", (fact.ComponentsArray ?? new BlueprintComponent[0]).Select(part => ReferenceEquals(part, null) ? "null" : Describe(part, false))) + "}";
+                    else text = value is Array array ? "[" + string.Join(",", array.Cast<object>().Select(Identity)) + "]" : Identity(value);
                     return field.Name + "=" + text;
                 });
                 return type.FullName + "(" + string.Join(" ", values) + ")";
@@ -90,8 +97,8 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception) { return component.GetType().FullName + "(unreadable: " + exception.Message + ")"; }
         }
 
-        private static string Name(object value) =>
-            value == null ? "null" : value is BlueprintScriptableObject blueprint ? blueprint.AssetGuid + (blueprint is BlueprintFeature feature && feature.ComponentsArray != null ? "{" + string.Join(",", feature.ComponentsArray.Select(part => ReferenceEquals(part, null) ? "null" : Describe(part))) + "}" : "") : value.ToString();
+        private static string Identity(object value) =>
+            value == null ? "null" : value is BlueprintScriptableObject blueprint ? (blueprint.AssetGuid ?? "<no guid>") : value.ToString();
 
         private static bool IsFullProficiency(BlueprintComponent component) =>
             Is(component, WildAssembly, FullProficiency) && Field(component, "category", out WeaponCategory _) && Field(component, "race", out BlueprintRace _);

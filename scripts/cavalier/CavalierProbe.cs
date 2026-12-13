@@ -607,6 +607,22 @@ public static class CavalierChassisProbe
             // the class was not offered. Verified proficiency extensions are accepted; anything else still refuses the offer.
             Natives extModded = NativeLibrary(); ExtendMartial(extModded, false); string extModdedOffer = OfferRefusal(extModded);
             Check(extModdedOffer == null, "C01A-3 the observed modded martial proficiency (extra category, CanHoldIn1Hand, AddFactIfFeature to a full-proficiency marker, AddProficienciesIfFeature) is offered: " + extModdedOffer);
+            List<string> extInputs = (List<string>)Get(lastOfferGraph, "NativeInputs");
+            Check(extInputs.Any(line => line.Contains("extensions [") && line.Contains("TweakOrTreat.AddFactIfFeature(") && line.Contains("CallOfTheWild.WeaponsFix+FullProficiency(")),
+                "C01A-3 the registration log records each accepted extension with its contents");
+            // Self-referencing prerequisites (the native "cannot take twice" pattern) on the conditional fact and on the condition:
+            // registration and the log stay bounded, and the class is still offered.
+            Natives extCycle = NativeLibrary(); ExtendMartial(extCycle, false);
+            BlueprintComponent cycleIf = extCycle.Martial.ComponentsArray.Single(component => component.GetType().FullName == "TweakOrTreat.AddFactIfFeature");
+            BlueprintFeature cycleFact = (BlueprintFeature)cycleIf.GetType().GetField("fact").GetValue(cycleIf);
+            BlueprintFeature cycleCondition = (BlueprintFeature)cycleIf.GetType().GetField("feature").GetValue(cycleIf);
+            PrerequisiteNoFeature onceFact = New<PrerequisiteNoFeature>("$OnceFact"); onceFact.Feature = cycleFact;
+            cycleFact.ComponentsArray = cycleFact.ComponentsArray.Concat(new BlueprintComponent[] { onceFact }).ToArray();
+            PrerequisiteNoFeature onceCondition = New<PrerequisiteNoFeature>("$OnceCondition"); onceCondition.Feature = cycleCondition;
+            cycleCondition.ComponentsArray = new BlueprintComponent[] { onceCondition };
+            string cycleOffer = OfferRefusal(extCycle);
+            Check(cycleOffer == null && ((List<string>)Get(lastOfferGraph, "NativeInputs")).All(line => line.Length < 4000),
+                "C01A-3 self-referencing prerequisites on the conditional fact and its condition register with a bounded log and are offered: " + cycleOffer);
             Natives extCotw = NativeLibrary(); ExtendMartial(extCotw, true); string extCotwOffer = OfferRefusal(extCotw);
             Check(extCotwOffer == null, "C01A-3 a Call of the Wild extension without TweakOrTreat (CanHoldIn1Hand, FullProficiency) is offered: " + extCotwOffer);
             Natives extBuckler = NativeLibrary(); BlueprintFeature extCondition = New<BlueprintFeature>("ShieldTraining");
