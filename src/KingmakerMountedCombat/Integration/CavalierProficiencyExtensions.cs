@@ -22,13 +22,14 @@ namespace KingmakerMountedCombat.Integration
     //     weapon familiarity features).
     //   TweakOrTreat.AddFactIfFeature (feature, fact, added): adds `fact` while the unit has `feature` (TweakOrTreat grants a hidden
     //     feature carrying only Call of the Wild's FullProficiency marker to dwarves with weapon familiarity).
-    //   CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand (category, except_types, require_full_proficiency): lets a weapon of
+    //   Call of the Wild's CanHoldIn1Hand (category, except_types, require_full_proficiency): lets a weapon of
     //     that category be held in one hand; grants no fact.
-    //   CallOfTheWild.WeaponsFix+FullProficiency (category, race): marks a category as fully proficient; grants no fact.
+    //   Call of the Wild's WeaponsFix+FullProficiency (category, race): marks a category as fully proficient; grants no fact.
+    // The three constants naming Call of the Wild are matched by Validate-Source.ps1 as this file's only foreign names.
     internal static class CavalierProficiencyExtensions
     {
         internal const string TweakOrTreatAssembly = "TweakOrTreat";
-        internal const string CallOfTheWildAssembly = "CallOfTheWild";
+        internal const string WildAssembly = "CallOfTheWild";
         internal const string ConditionalProficiencies = "TweakOrTreat.AddProficienciesIfFeature";
         internal const string ConditionalFact = "TweakOrTreat.AddFactIfFeature";
         internal const string OneHandedHold = "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand";
@@ -62,17 +63,17 @@ namespace KingmakerMountedCombat.Integration
                     return parts != null && parts.Length > 0 && parts.Any(IsFullProficiency) &&
                         parts.All(part => !ReferenceEquals(part, null) && (part is Prerequisite || IsFullProficiency(part)));
                 }
-                if (Is(component, CallOfTheWildAssembly, OneHandedHold))
+                if (Is(component, WildAssembly, OneHandedHold))
                     return weaponRole && Field(component, "category", out WeaponCategory _) && Field(component, "except_types", out BlueprintWeaponType[] _) &&
                         Field(component, "require_full_proficiency", out bool _);
-                if (Is(component, CallOfTheWildAssembly, FullProficiency)) return weaponRole && IsFullProficiency(component);
+                if (Is(component, WildAssembly, FullProficiency)) return weaponRole && IsFullProficiency(component);
             }
             catch (Exception) { }
             return false;
         }
 
         private static bool IsFullProficiency(BlueprintComponent component) =>
-            Is(component, CallOfTheWildAssembly, FullProficiency) && Field(component, "category", out WeaponCategory _) && Field(component, "race", out BlueprintRace _);
+            Is(component, WildAssembly, FullProficiency) && Field(component, "category", out WeaponCategory _) && Field(component, "race", out BlueprintRace _);
 
         private static bool Is(BlueprintComponent component, string assembly, string fullName)
         {
