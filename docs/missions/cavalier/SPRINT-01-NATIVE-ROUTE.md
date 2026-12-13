@@ -110,4 +110,25 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
 - Known first-run uncertainties (each fails safely): the authored opening dialogue; whether the hired companion has a view when
   brought to the field; the exact number of leased mounted-control facts (accepted 1 to 2 until observed); the native Manual number
   (declared `Manual_1_KMC_CAV.zks`).
-- Not started: the cold-load scenario (`cavalier-isolated-cold`) and the matrix.
+- Cold-load scenario `cavalier-isolated-cold` (`73a935dd`, review corrections to `39a9283f`; independent ACCEPT): one read-only,
+  hash-pinned copy of the producer's verified Manual in its own run root, loaded through `MainMenu.LoadGame` after a full process
+  exit; it verifies owner, order and skill, bond, the same pet id, blueprint and master, rank 1, 2 HD, hidden selection, loads 1 and
+  writes 0. Not yet run natively (it needs a create PASS first).
+- Native create attempt 1, `cavalier-create-39a9283f-live-1` (package `6fbd1cdb...`, DLL `29f7fc42...`): **FAIL** at stage 5, 4
+  assertions passed and 1 failed. The preset (dlc-endless), isolation in its own root, the frozen world and autosave
+  (`Auto_1.zks` only) and the exact private publication were observed. The builder commit faulted ("Collection was modified"): the
+  generic fallback had taken a TweakOrTreat human alternate racial trait whose `TweakOrTreat.RemoveSelection` component calls the
+  native `UpdatePreview` inside `ApplyLevelup` (game log stack). Restoration: exact (independent before/after Params, PlayerPrefs,
+  Mods, saves; profile bytes; no lock or authorization).
+- Native create attempt 2, `cavalier-create-de0d7a7a-live-1` (package `7e2c9080...`, DLL `faf708de...`; correction `ecfc4168`,
+  review narrowing `de0d7a7a`): **FAIL** at stage 5, 4 passed and 1 failed: the native level was incomplete. The correction left
+  optional selections empty, but native `LevelUpState.IsComplete` requires every selection with a selectable item filled, optional
+  or not. Observed choices: HumanExtraFeat, BasicFeatSelection, the pinned Sword order and Horse bond (illegal Paw order and
+  `CavalierMountContinue` attempts refused); empty: TraitsSelection, TraitSelection2Feature, FavoredClassSelection,
+  AlternativeRacialTraitsSelection0HumanRace. Restoration: exact (same independent readings).
+- Correction `a7dcbad7` (independent ACCEPT): the skip is removed; `Sprint8Build.AvoidOption` (null by default, so Sprint 8 and
+  Chunk 7 are unchanged) excludes, for this hire only, options whose feature carries `TweakOrTreat.RemoveSelection` (exact type and
+  assembly); every selection is still filled and avoided options are recorded. Clean Fast 13/0 (4.23 min); package `377e25d5...`,
+  DLL `92d1f51b...`, MVID `4907804f-...`; WhatIf `cavalier-create-a7dcbad7-whatif-1` PASS. Not run natively: the two attempts this
+  selection is allowed are used, so a third needs authorization. Ledger: 119.43 of 240 minutes.
+- Not proven: the first pair, its save, the cold reload and the whole matrix. No Sprint 01 acceptance is claimed.
