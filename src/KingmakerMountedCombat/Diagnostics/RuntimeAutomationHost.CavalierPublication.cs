@@ -307,7 +307,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool CavalierDialogShown()
         {
             try { return Game.Instance != null && Game.Instance.IsModeActive(GameModeType.Dialog) || DialogMessageBox.Instance != null && DialogMessageBox.Instance.IsShown; }
-            catch (Exception) { return false; }
+            // A dialog state that cannot be read is not a clear menu: the run stops as for a dialog.
+            catch (Exception) { return true; }
         }
 
         // The launcher's transaction lock still exists and is still held exclusively (read only).

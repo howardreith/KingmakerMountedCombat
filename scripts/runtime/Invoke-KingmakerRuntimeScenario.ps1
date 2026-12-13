@@ -1612,6 +1612,8 @@ try{
     }
 }
 catch{
+    # A stop revokes the Cavalier publication's launch phase before any failure I/O.
+    if($null-ne$cavalierLiveStream){try{$cavalierLiveStream.Dispose()}catch{};$cavalierLiveStream=$null}
     $errors.Add($_.Exception.Message)
     Write-KmcJsonAtomic (Join-Path $evidenceRoot 'launcher-failure.json') ([ordered]@{
         runId=$actualRunId;scenario=$Scenario;failedAtUtc=[DateTimeOffset]::UtcNow.ToString('o')
@@ -1631,9 +1633,11 @@ finally{
     # The Cavalier publication authorization ends with the launch phase (a late game publication is then refused). Only this
     # launcher's own authorization (its run, token and process) is removed: a launcher that lost the lock never touches another's.
     $removeOwnCavalierAuthorization={
+        param([bool]$Final)
         if(Test-Path -LiteralPath $cavalierAuthorizationPath){
             $ownCavalierAuthorization=$false
-            try{$existingAuthorization=Get-Content -Raw -LiteralPath $cavalierAuthorizationPath|ConvertFrom-Json;$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)}catch{}
+            try{$existingAuthorization=Get-Content -Raw -LiteralPath $cavalierAuthorizationPath|ConvertFrom-Json;$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)}
+            catch{if($Final){throw ('Cavalier publication authorization ownership could not be verified; the file was preserved: '+$_.Exception.Message)}}
             if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}
         }
     }
@@ -1669,7 +1673,7 @@ finally{
         }catch{$processExited=$false;$errors.Add('Stable post-exit verification failed: '+$_.Exception.Message)}
     }
     # Once the game has exited, the launcher's own authorization is removed again if the game held it open before.
-    if($processExited){try{& $removeOwnCavalierAuthorization}catch{$errors.Add('Cavalier publication authorization removal failed after exit: '+$_.Exception.Message)}}
+    if($processExited){try{& $removeOwnCavalierAuthorization $true}catch{$errors.Add('Cavalier publication authorization removal failed after exit: '+$_.Exception.Message)}}
     if($null-ne$combinedStatePath-and(Test-Path -LiteralPath $combinedStatePath)-and$processExited){
         try{
             $restoration=Restore-KmcRuntimeTransactions -Lock $lock -CombinedStatePath $combinedStatePath -StateRoot $runtimeState -BackupRoot $runtimeBackups -StagingRoot $runtimeStaging
