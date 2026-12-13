@@ -845,6 +845,8 @@ public static class CavalierChassisProbe
         typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(dogSourceA.ComponentsArray.OfType<AddPet>().Single(), spawnedRef);
         UnitDescriptor relinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(relinked, a.DogUnit, "dog-b");
         Check(!Admits(paw, relinked) && !Offers(pawBond, keepDog, relinked), "C01B-2 a link to another dog of the same blueprint than the one its source spawned admits neither Paw nor continuing it");
+        UnitDescriptor neverSpawned = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogNew", a.DogUnit, true)); LinkPet(neverSpawned, a.DogUnit, "dog-b");
+        Check(!Admits(paw, neverSpawned) && !Offers(pawBond, keepDog, neverSpawned), "C01B-2 a linked dog the source never spawned (no spawned id) admits neither Paw nor continuing it");
         UnitDescriptor samelinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(samelinked, a.DogUnit, "dog-a");
         Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
             "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");
@@ -873,6 +875,8 @@ public static class CavalierChassisProbe
         keepService.GetType().GetMethod("RetryCavalierAttach", F).Invoke(keepService, null);
         Check(!firstAttach && pendingList.Features.SequenceEqual(new[] { stockOnly, kmcHorseOnly, horse, dog }) && Get(keepService, "CavalierBondFailure") == null,
             "C01B-3 a refused first attachment is retried at the next enable once the list is exact again, and its failure clears");
+        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null });
+        Check(pendingList.Features.Count(x => ReferenceEquals(x, horse)) == 1 && pendingList.Features.Count(x => ReferenceEquals(x, dog)) == 1, "C01B-3 attaching again (a readoption) adds no duplicate companion to the list");
         PrerequisiteFeaturesFromList ownList = New<PrerequisiteFeaturesFromList>("$OwnList"); ownList.Features = new[] { stockOnly };
         object ownLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { horse } });
         SetMember(keepService, "emptyCompanionList", ownList); SetMember(keepService, "emptyCompanionLease", ownLease); SetMember(keepService, "cavalierOwnsEmptyLease", true);

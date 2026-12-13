@@ -535,6 +535,8 @@ namespace KingmakerMountedCombat.Integration
             }
             foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>())
             {
+                // Written only when the world may be written (not while a save worker serializes the live units).
+                if (!(InheritedFactRepairAllowed?.Invoke() ?? false)) { settled = false; break; }
                 try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {

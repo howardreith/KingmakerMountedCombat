@@ -31,7 +31,8 @@ the charter, direct Codex review, budget `cavalier-sprint01-20261212`).
   companion list (the exact lease is rebuilt from the same original with the two Cavalier companions appended, applied or
   withdrawn as found; drift by another mod is reported and not overwritten).
 - The Cavalier is offered only when the Horse service has registered its Horse and Riding Dog (no order is offered without its
-  companion); without them the graph still registers, so saved Cavaliers load (later rounds; see "Reviews").
+  companion); without them the graph still registers, so a saved Cavalier who continued a stock companion loads (one who took
+  the missing KMC mount names its absent blueprint, as the KMC companion itself is absent; later rounds, see "Reviews").
 - Removal: the serialized guard and the live scan name every active Cavalier identity, the bond's included, for any
   character the scan reaches (benched companions' owners too, through `Player.AllCharacters`).
 

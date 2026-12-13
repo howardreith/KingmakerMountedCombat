@@ -39,11 +39,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        private static PrerequisiteFeaturesFromList LiveEmptyCompanionList()
+        private static PrerequisiteFeaturesFromList[] LiveEmptyCompanionLists()
         {
             var byId = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
             if (byId == null || !byId.TryGetValue(EmptyCompanionGuid, out var empty) || !(empty is BlueprintFeature feature)) return null;
-            return feature.GetComponent<PrerequisiteFeaturesFromList>();
+            return feature.ComponentsArray.OfType<PrerequisiteFeaturesFromList>().ToArray();
         }
 
         // Allocation-free: runs every update for every party member.
@@ -127,7 +127,8 @@ namespace KingmakerMountedCombat.Integration
                 cavalierAttachPending = true;
                 return false;
             }
-            emptyCompanionItems = emptyCompanionItems.Concat(cavalierCompanionFeatures).ToArray();
+            // A readoption attaches again: only companions not already leased are added.
+            emptyCompanionItems = emptyCompanionItems.Concat(cavalierCompanionFeatures.Where(feature => Array.IndexOf(emptyCompanionItems, feature) < 0)).ToArray();
             emptyCompanionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(emptyCompanionLease.CreateOriginalValue(), emptyCompanionItems);
             if (applied) emptyCompanionList.Features = emptyCompanionLease.CreateAppendedValue();
             return true;
@@ -157,9 +158,12 @@ namespace KingmakerMountedCombat.Integration
             if (!selectionDesired || cavalierCompanionFeatures.Length == 0) return null;
             // The live filter: the empty companion's current list component (another mod may have added or replaced it after
             // registration).
-            var live = LiveEmptyCompanionList();
-            if (live != null && !ReferenceEquals(live, emptyCompanionList) && !cavalierCompanionFeatures.All(feature => live.Features != null && Array.IndexOf(live.Features, feature) >= 0))
-                return "Call of the Wild's mixed-class companion filter was added or replaced outside KMC and lacks the Cavalier companions";
+            // Every live list filter on the empty companion must admit the Cavalier companions (the cached one only counts while it
+            // is still among them).
+            var live = LiveEmptyCompanionLists();
+            if (live != null)
+                return live.All(filter => filter.Features != null && cavalierCompanionFeatures.All(feature => Array.IndexOf(filter.Features, feature) >= 0)) ? null
+                    : "Call of the Wild's mixed-class companion filter does not admit the Cavalier companions";
             if (ReferenceEquals(emptyCompanionList, null)) return null;
             var list = emptyCompanionList.Features ?? new BlueprintFeature[0];
             return cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0) ? null
