@@ -612,9 +612,11 @@ namespace KingmakerMountedCombat.Integration
             // A donor that also grants other facts (an AddFacts or AddFeature component, for example a tower shield proficiency)
             // would hand those to the Cavalier too.
             // The Cavalier receives the whole donor, so the donor may carry only its proficiency grants, prerequisites (which grant
-            // nothing) and an AddFacts that grants nothing. Anything else (a class skill, another fact, a feature) is refused.
+            // nothing), an AddFacts that grants nothing, and the verified proficiency extensions other mods add to the shared feature
+            // (CavalierProficiencyExtensions). Anything else (a class skill, another fact, a feature) is refused.
             var grantsOther = components.Any(component => !ReferenceEquals(component, null) && !(component is AddProficiencies) && !(component is Prerequisite) &&
-                !(component is AddFacts addFacts && (addFacts.Facts == null || addFacts.Facts.All(fact => ReferenceEquals(fact, null)))));
+                !(component is AddFacts addFacts && (addFacts.Facts == null || addFacts.Facts.All(fact => ReferenceEquals(fact, null)))) &&
+                !CavalierProficiencyExtensions.Admits(component, armor));
             granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
             weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
             var armorGranted = granted; var weaponsGranted = weaponGrants;

@@ -55,4 +55,21 @@ if (Test-Path -LiteralPath $scenarioFile) {
     if ($rootText -notmatch 'if \(runtimeAutomation != null\) runtimeAutomation\.CavalierClass = cavalierClass;') { $publicationCallers += 'MISSING: the class service is bound to the runtime host outside a runtime request' }
     if ($protocolText -notmatch 'ValidateLegacyNoSaveRequest[\s\S]*!IsCavalierPublicationScenario\(Scenario\)\)') { $publicationCallers += 'MISSING: the Cavalier publication scenarios are not admitted only as schema-v1 no-save requests' }
 }
+# Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
+# (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.
+$stubRoot = Join-Path $repoRoot ('obj\cavalier-foreign-stubs\' + [Guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($stubRoot)
+$stubReferences = @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'))
+$owned = 'Kingmaker.Blueprints.OwnedGameLogicComponent<Kingmaker.UnitLogic.UnitDescriptor>'
+$stubSources = [ordered]@{
+    'TweakOrTreat' = "namespace TweakOrTreat { public class AddProficienciesIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup[] ArmorProficiencies; public Kingmaker.Enums.WeaponCategory[] WeaponProficiencies; } public class AddFactIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Facts.BlueprintUnitFact fact; public bool added; } }"
+    'CallOfTheWild' = "namespace CallOfTheWild.HoldingItemsMechanics { public class CanHoldIn1Hand : $owned { public Kingmaker.Enums.WeaponCategory category; public Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[] except_types; public bool require_full_proficiency; } } namespace CallOfTheWild { public static class WeaponsFix { public class FullProficiency : $owned { public Kingmaker.Enums.WeaponCategory category; public Kingmaker.Blueprints.Classes.BlueprintRace race; } } }"
+    'Impostor' = "namespace TweakOrTreat { public class AddFactIfFeature : $owned { public Kingmaker.Blueprints.Classes.BlueprintFeature feature; public Kingmaker.Blueprints.Facts.BlueprintUnitFact fact; public bool added; } }"
+}
+$stubs = foreach ($name in $stubSources.Keys) {
+    $path = Join-Path $stubRoot ($name + '.dll')
+    Add-Type -TypeDefinition $stubSources[$name] -ReferencedAssemblies $stubReferences -OutputAssembly $path -OutputType Library
+    [Reflection.Assembly]::LoadFile($path)
+}
+[CavalierChassisProbe]::ForeignStubs = [Reflection.Assembly[]]@($stubs)
 exit ([CavalierChassisProbe]::RunChassis($kmc, [string[]]$writers, [string[]]$publicationCallers, [int]$serviceCalls, [int]$classAssignments, [bool]$updateTouchesClasses))

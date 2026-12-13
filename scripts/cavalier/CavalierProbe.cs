@@ -140,6 +140,42 @@ public static class CavalierChassisProbe
         return feature;
     }
 
+    // Other mods' proficiency extensions, built from stub assemblies the chassis gate compiles at run time with the installed
+    // mods' assembly names, type names and field shapes only (TweakOrTreat, CallOfTheWild, and an impostor). Null when absent.
+    public static Assembly[] ForeignStubs;
+    const string Tot = "TweakOrTreat", Cotw = "CallOfTheWild";
+    static BlueprintComponent Foreign(string assembly, string type, string name, params object[] fields)
+    {
+        Type t = ForeignStubs.Single(a => a.GetName().Name == assembly).GetType(type, true);
+        BlueprintComponent component = (BlueprintComponent)NewNative(t, name);
+        for (int i = 0; i < fields.Length; i += 2) t.GetField((string)fields[i]).SetValue(component, fields[i + 1]);
+        return component;
+    }
+    static BlueprintFeature FullProficiencyFeature(string name, WeaponCategory category)
+    {
+        BlueprintFeature feature = New<BlueprintFeature>(name);
+        feature.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$" + name, "category", category) };
+        return feature;
+    }
+    // The martial proficiency as the owner's installation extends it (2026-12-13 run): an extra martial category, a not-proficient
+    // prerequisite, Call of the Wild's one-handed hold, and TweakOrTreat's conditional racial grants (or, without TweakOrTreat,
+    // Call of the Wild's own full-proficiency marker).
+    static void ExtendMartial(Natives x, bool callOfTheWildOnly)
+    {
+        AddProficiencies grant = x.Martial.ComponentsArray.OfType<AddProficiencies>().Single();
+        grant.WeaponProficiencies = grant.WeaponProficiencies.Concat(new[] { (WeaponCategory)4934986 }).ToArray();
+        BlueprintFeature familiarity = New<BlueprintFeature>("DwarvenWeaponFamiliarity");
+        List<BlueprintComponent> extra = new List<BlueprintComponent> { New<PrerequisiteNotProficient>("$NotProficient"),
+            Foreign(Cotw, "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand", "$HoldIn1Hand", "category", WeaponCategory.BastardSword, "except_types", new Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[0]) };
+        if (callOfTheWildOnly) extra.Add(Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$WaraxeFull", "category", WeaponCategory.DwarvenWaraxe));
+        else
+        {
+            extra.Add(Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$WaraxeIfFamiliar", "feature", familiarity, "fact", FullProficiencyFeature("DwarvenWaraxeFullProfFeature", WeaponCategory.DwarvenWaraxe)));
+            extra.Add(Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$RacialIfFamiliar", "feature", familiarity, "WeaponProficiencies", new[] { WeaponCategory.DwarvenWaraxe }, "ArmorProficiencies", new ArmorProficiencyGroup[0]));
+        }
+        x.Martial.ComponentsArray = x.Martial.ComponentsArray.Concat(extra).ToArray();
+    }
+
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
@@ -546,6 +582,59 @@ public static class CavalierChassisProbe
         empty.Shields.ComponentsArray = empty.Shields.ComponentsArray.Concat(new BlueprintComponent[] { emptyGrant }).ToArray();
         string emptyMessage = Refusal(empty.ById, empty.All);
         Check(emptyMessage == null && Ids(true).All(g => empty.ById.ContainsKey(g)), "C01A-3 a donor carrying an AddFacts that grants nothing still registers: " + emptyMessage);
+        if (ForeignStubs != null)
+        {
+            // The owner's 2026-12-13 run: the shared martial proficiency carried TweakOrTreat's and Call of the Wild's extensions and
+            // the class was not offered. Verified proficiency extensions are accepted; anything else still refuses the offer.
+            Natives extModded = NativeLibrary(); ExtendMartial(extModded, false); string extModdedOffer = OfferRefusal(extModded);
+            Check(extModdedOffer == null, "C01A-3 the observed modded martial proficiency (extra category, CanHoldIn1Hand, AddFactIfFeature to a full-proficiency marker, AddProficienciesIfFeature) is offered: " + extModdedOffer);
+            Natives extCotw = NativeLibrary(); ExtendMartial(extCotw, true); string extCotwOffer = OfferRefusal(extCotw);
+            Check(extCotwOffer == null, "C01A-3 a Call of the Wild extension without TweakOrTreat (CanHoldIn1Hand, FullProficiency) is offered: " + extCotwOffer);
+            Natives extBuckler = NativeLibrary(); BlueprintFeature extCondition = New<BlueprintFeature>("ShieldTraining");
+            extBuckler.Shields.ComponentsArray = extBuckler.Shields.ComponentsArray.Concat(new[] { Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$BucklerIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.Buckler }, "WeaponProficiencies", new WeaponCategory[0]) }).ToArray();
+            string extBucklerOffer = OfferRefusal(extBuckler);
+            Check(extBucklerOffer == null, "C01A-3 a conditional grant inside an armor donor's own role (a buckler on the shield donor) is offered: " + extBucklerOffer);
+            // Genuine publication and withdrawal with the extModded shape: the exact list gains the Cavalier at its end, then returns.
+            Natives extLive = NativeLibrary(); ExtendMartial(extLive, false);
+            object extLiveService = NewService(false); InvokeOn(extLiveService, "TryRegister", extLive.ById, extLive.All, Host(), extLive.Animal, BondInputs(extLive));
+            BlueprintCharacterClass[] extLiveList = { extLive.Fighter };
+            string extLivePublish = Publish(extLiveService, () => extLiveList, v => extLiveList = v);
+            object extLiveGraph = Get(extLiveService, "Graph");
+            bool extAppended = extLivePublish == null && extLiveList.Length == 2 && ReferenceEquals(extLiveList[0], extLive.Fighter) && ReferenceEquals(extLiveList[1], Get(extLiveGraph, "Class"));
+            string extLiveWithdraw = Withdraw(extLiveService);
+            Check(extAppended && extLiveWithdraw == null && extLiveList.Length == 1 && ReferenceEquals(extLiveList[0], extLive.Fighter),
+                "C01A-3 with the modded donor the private publication appends exactly the Cavalier and its withdrawal restores the exact list: " + extLivePublish + " / " + extLiveWithdraw);
+            BlueprintFeature extStatGrant = New<BlueprintFeature>("NotAProficiency"); AddStatBonus extStat = New<AddStatBonus>("$NotAProficiencyStat"); extStat.Stat = StatType.Strength; extStat.Value = 2;
+            extStatGrant.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$MarkerBeside", "category", WeaponCategory.Longsword), extStat };
+            BlueprintFeature extEmptyFact = New<BlueprintFeature>("EmptyConditionalFact"); extEmptyFact.ComponentsArray = new BlueprintComponent[0];
+            foreach (object[] extBad in new[] {
+                new object[] { "a conditional fact that also grants a stat bonus", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$StatIf", "feature", extCondition, "fact", extStatGrant) },
+                new object[] { "a conditional fact with no component", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$EmptyIf", "feature", extCondition, "fact", extEmptyFact) },
+                new object[] { "a conditional fact on an armor donor", "Shields", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$ShieldFactIf", "feature", extCondition, "fact", FullProficiencyFeature("ShieldMarker", WeaponCategory.Longsword)) },
+                new object[] { "a conditional armor grant on the martial weapon donor", "Martial", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$ArmorIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.Light }, "WeaponProficiencies", new WeaponCategory[0]) },
+                new object[] { "a conditional tower shield grant on the shield donor", "Shields", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$TowerIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.TowerShield }, "WeaponProficiencies", new WeaponCategory[0]) },
+                new object[] { "a conditional grant with no condition feature", "Martial", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$NoConditionIf", "feature", null, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
+                new object[] { "a one-handed hold on an armor donor", "Heavy", Foreign(Cotw, "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand", "$HoldOnArmor", "category", WeaponCategory.BastardSword, "except_types", new Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[0]) },
+                new object[] { "the same type name from another assembly", "Martial", Foreign("Impostor", "TweakOrTreat.AddFactIfFeature", "$Impostor", "feature", extCondition, "fact", FullProficiencyFeature("ImpostorMarker", WeaponCategory.Longsword)) } })
+            {
+                Natives extX = NativeLibrary(); ExtendMartial(extX, false);
+                BlueprintFeature extDonor = (string)extBad[1] == "Martial" ? extX.Martial : (string)extBad[1] == "Shields" ? extX.Shields : extX.Heavy;
+                extDonor.ComponentsArray = extDonor.ComponentsArray.Concat(new[] { (BlueprintComponent)extBad[2] }).ToArray();
+                string extRefused = OfferRefusal(extX);
+                Check(extRefused != null && extRefused.StartsWith("The Cavalier class is not offered") && extRefused.Contains("do not fit"), "C01A-3 a foreign component outside the verified proficiency extensions refuses the offer (" + extBad[0] + "): " + extRefused);
+            }
+            // Late modification: the shared extDonor is extended after registration; the publication checks it again at that moment.
+            Natives extLate = NativeLibrary();
+            object extLateService = NewService(false); InvokeOn(extLateService, "TryRegister", extLate.ById, extLate.All, Host(), extLate.Animal, BondInputs(extLate));
+            extLate.Martial.ComponentsArray = extLate.Martial.ComponentsArray.Concat(new[] { Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$LateStatIf", "feature", extCondition, "fact", extStatGrant) }).ToArray();
+            BlueprintCharacterClass[] extLateList = { extLate.Fighter };
+            string extLateBad = Publish(extLateService, () => extLateList, v => extLateList = v);
+            extLate.Martial.ComponentsArray = extLate.Martial.ComponentsArray.Take(extLate.Martial.ComponentsArray.Length - 1).ToArray(); ExtendMartial(extLate, false);
+            string extLateGood = Publish(extLateService, () => extLateList, v => extLateList = v);
+            Check(extLateBad != null && extLateBad.Contains("do not fit") && extLateList.Length >= 1 && extLateGood == null && extLateList.Length == 2 && Withdraw(extLateService) == null && extLateList.Length == 1,
+                "C01A-3 a donor extended after registration is checked at publication: an unrelated grant refuses it, verified extensions publish: " + extLateBad + " / " + extLateGood);
+        }
+        else Check(false, "C01A-3 the foreign proficiency stubs were not supplied to the probe");
         Natives t = NativeLibrary(); t.Good.Bonuses[20] = 11; string tm = OfferRefusal(t);
         Check(tm != null && tm.StartsWith("The Cavalier class is not offered") && tm.Contains("do not fit") && tm.Contains("save table"), "C01A-3 a changed native save table registers but refuses the offer: " + tm);
         Natives w = NativeLibrary(); w.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield, ArmorProficiencyGroup.TowerShield };
