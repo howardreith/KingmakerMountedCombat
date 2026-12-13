@@ -352,7 +352,10 @@ function Assert-KmcNativeUmmStartupDelta {
         if($current.OuterXml-cne$original.OuterXml-and$current.OuterXml-cne$pruned.OuterXml){throw 'UMM parameters include a change beyond the removal-observer replacement.'}
         return
     }
-    # The one historical startup transition is still accepted, and nothing else.
+    # Ordinary UMM startup can advance its update check, with or without the historical SkipIntro append.
+    Step-KmcUmmLastUpdateCheck $original $current
+    if($current.OuterXml-ceq$original.OuterXml){return}
+    # Any remaining difference must be exactly the historical SkipIntro append.
     $old=@($original.SelectNodes("//Mod[@Id='SkipIntro']"))
     $added=@($current.SelectNodes("//Mod[@Id='SkipIntro']"))
     if($old.Count-ne0-or$added.Count-ne1-or$added[0].OuterXml-cne
