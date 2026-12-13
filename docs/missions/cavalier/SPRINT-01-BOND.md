@@ -522,3 +522,21 @@ path before the write predicate and the impact map entry.
   - Product corrections confirmed by reverting each temporarily (B1, S4, S5).
 - Gate on `cb32b0a9`: `TIER FAST PASS=12 FAIL=0` (2.32 min; bond 115/0, chassis 120/0, publication scenario 31/0, components
   1640/0). Ledger: 44.5 of 90 min.
+
+- **Codex round 19** on `12f132ba` (16.5 min): CHANGES REQUIRED, 2 blocking, 6 should-fix. Corrections in `2d449466`:
+  - B1: the live-transaction check also requires this run's state to be still `prepared` and to be the only unrestored run
+    transaction (the lock is global; another run's unrestored transaction, a recovery or a stale run, means the lock is not
+    provably this run's). Tested on real files with two distinct, internally consistent runs, and with each condition isolated.
+    Residual: a lock held by a fixture or profile recovery (which writes no run transaction) while this run's own state is
+    stale and unrestored; that needs an ordinary build launched by hand with this run's runtime arguments after a crash.
+  - B2: after a failed completion the host keeps withdrawing on every update until the process exits.
+  - S3, S4: a write that throws before adding clears every bond's claim on that pet for that feature (they are all stale),
+    and keeps a claim on another pet (a failed grant to a temporary replacement no longer erases the original pet's claim).
+  - S5: a smoke observation fault records a not-observed placeholder, so the result writers never observe again and a result
+    is always written. S6: the service counts every withdrawal call (the composition root's failure cleanup included), and
+    the evidence records that count.
+  - S7, S8: the reader accepts a missing publication observation only for a bootstrap failure (its service observations not
+    observed) and requires the class lists to be JSON arrays.
+  - Product corrections confirmed by reverting each temporarily (B1 twice, S3, S4).
+- Gate on `2d449466`: `TIER FAST PASS=12 FAIL=0` (2.44 min; bond 117/0, chassis 120/0, publication scenario 36/0, components
+  1640/0). Ledger: 47.0 of 90 min.
