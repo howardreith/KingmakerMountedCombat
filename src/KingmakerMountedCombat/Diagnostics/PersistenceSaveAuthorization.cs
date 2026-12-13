@@ -627,8 +627,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (entries.Count == 0) throw new ArgumentException("An exact save allowlist is required.");
             if (declaresBootstrap && entries.Values.All(entry => entry.Bootstrap) && !isolatedCampaignOnly)
                 throw new ArgumentException("A bootstrap campaign needs the validated fixture campaign beside it.");
-            if (isolatedCampaignOnly && (!declaresBootstrap || entries.Values.Any(entry => !entry.Bootstrap)))
-                throw new ArgumentException("An isolated campaign declares only its own new campaign's leaves.");
+            if (isolatedCampaignOnly && (!declaresBootstrap || entries.Values.Any(entry => !entry.Bootstrap) || entries.Count > 8 ||
+                maximumWriteRequests.Value > entries.Count ||
+                !System.Text.RegularExpressions.Regex.IsMatch(campaignId.Substring(IsolatedCampaignSentinelPrefix.Length), "^[A-Za-z0-9._-]{1,106}$")))
+                throw new ArgumentException("An isolated campaign declares only its own new campaign's leaves, within its bounds.");
             foreach (var path in Directory.EnumerateFileSystemEntries(Root))
             {
                 if (!entries.ContainsKey(Path.GetFileName(path)) || Directory.Exists(path))

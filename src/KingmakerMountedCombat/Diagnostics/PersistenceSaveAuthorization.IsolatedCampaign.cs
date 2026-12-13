@@ -33,15 +33,24 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new ArgumentException("An isolated campaign declares only empty writable leaves of its own new campaign.");
             if (maximumWriteRequests < 1 || maximumWriteRequests > declared.Count)
                 throw new ArgumentException("An isolated campaign's write count is bounded by its declared leaves.");
-            var root = Path.Combine(Canonical(authorizedRunRoot), "Saved Games");
-            RequireDirectory(root);
-            if (Directory.EnumerateFileSystemEntries(root).Any()) throw new ArgumentException("An isolated campaign starts from an empty owned root.");
+            // The root is the run's own (runtime-staging/persistence-<runId>), with an empty save folder and an empty area stash.
+            var runRoot = Canonical(authorizedRunRoot);
+            if (!string.Equals(Path.GetFileName(runRoot), "persistence-" + runId, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetFileName(Path.GetDirectoryName(runRoot)), "runtime-staging", StringComparison.Ordinal))
+                throw new ArgumentException("An isolated campaign's root must be its own runtime-staging/persistence-<runId>.");
+            var root = Path.Combine(runRoot, "Saved Games");
+            var areas = Path.Combine(runRoot, "Areas");
+            RequireDirectory(root); RequireDirectory(areas);
+            if ((File.GetAttributes(runRoot) & FileAttributes.ReparsePoint) != 0 || (File.GetAttributes(areas) & FileAttributes.ReparsePoint) != 0)
+                throw new ArgumentException("An isolated campaign's root and area stash must be owned directories, not links.");
+            if (Directory.EnumerateFileSystemEntries(root).Any() || Directory.EnumerateFileSystemEntries(areas).Any())
+                throw new ArgumentException("An isolated campaign starts from an empty owned root and area stash.");
             return new PersistenceSaveAuthorization(authorizedRunRoot, IsolatedCampaignSentinelPrefix + runId, "KMC isolated campaign " + runId,
                 IsolatedCampaignNoBaseline, declared, null, null, maximumWriteRequests, 0, isolatedCampaignOnly: true);
         }
 
         // The create plan: the preset's first autosave admitted before any area, one Manual output, no load, nothing frozen yet.
-        internal bool MatchesIsolatedCampaignCreatePlan(string presetArea, string manualLeaf, string manualName)
+        internal bool MatchesIsolatedCampaignCreatePlan(string presetArea, string autoName, string manualLeaf, string manualName)
         {
             lock (sync)
             {
@@ -50,8 +59,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     entries.Count == 2 && admittedNativeLoadRequests == 0 && admittedNativeWriteRequests == 0 &&
                     bootstrapGameId == null && !bootstrapWindowOpen &&
                     entries.TryGetValue(Chunk7NativeBootstrapSelection.AutoLeaf, out auto) && auto.Type == "Auto" && auto.Area == presetArea &&
+                    autoName != null && auto.Name == autoName &&
                     auto.Bootstrap && auto.Writable && auto.AdmitsBeforeArea && auto.Hash == null && !auto.Writing &&
-                    manualLeaf != null && entries.TryGetValue(manualLeaf, out manual) && manual.Type == "Manual" && manual.Name == manualName &&
+                    manualLeaf != null && entries.TryGetValue(manualLeaf, out manual) && manual.Type == "Manual" && manual.Name == manualName && manual.Area == presetArea &&
                     manual.Bootstrap && manual.Writable && !manual.AdmitsBeforeArea && manual.Hash == null && !manual.Writing;
             }
         }

@@ -18,10 +18,8 @@ namespace KingmakerMountedCombat.Tests
         // nothing else activates without a fixture, every decision is that authority's, and the lease releases both.
         private static void IsolatedCampaignActivation()
         {
-            var lab = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
-            var runRoot = Path.Combine(lab, "analysis-cache", "isolated-campaign-activation-tests", Guid.NewGuid().ToString("N"));
-            var root = Path.Combine(runRoot, "Saved Games");
-            Directory.CreateDirectory(root);
+            var run = new PersistenceSaveAuthorizationTests.IsolatedRun("cav-activation");
+            var runRoot = run.RunRoot; var root = run.Root;
             try
             {
                 var leaves = new[]
@@ -38,7 +36,7 @@ namespace KingmakerMountedCombat.Tests
                 thrown = false;
                 try { authorization.ActivateIsolatedCampaign(ordinary); } catch (ArgumentException) { thrown = true; }
                 TestRunner.True(thrown && !authorization.IsActive, "An ordinary fixture authority activated without a fixture.");
-                var scope = PersistenceSaveAuthorization.ForIsolatedCampaign(runRoot, "cav-activation", leaves, 2);
+                var scope = PersistenceSaveAuthorization.ForIsolatedCampaign(runRoot, run.RunId, leaves, 2);
                 var minted = Guid.NewGuid().ToString();
                 Func<string, string, RuntimeSaveTarget> target = (leaf, type) => new RuntimeSaveTarget { FileName = leaf, FullPath = Path.Combine(root, leaf),
                     InternalName = type == "Auto" ? "Autosave" : "KMC_CAV", SaveType = type, GameId = minted, GameName = "Native Hero", Area = type == "Auto" ? null : Area };
@@ -58,13 +56,7 @@ namespace KingmakerMountedCombat.Tests
                 }
                 TestRunner.True(!authorization.IsActive && !authorization.IsPersistenceMode && !authorization.IsExactPersistenceScope(scope), "The lease did not release the isolated authority.");
             }
-            finally
-            {
-                foreach (var file in Directory.GetFiles(root)) File.Delete(file);
-                Directory.Delete(root);
-                foreach (var file in Directory.GetFiles(runRoot)) File.Delete(file);
-                Directory.Delete(runRoot);
-            }
+            finally { run.Dispose(); }
         }
 
         public static void Register(TestRunner runner)
