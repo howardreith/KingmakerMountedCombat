@@ -104,8 +104,11 @@ public sealed class KmcAuthoredInteraction
 // An authored action (or the action list root): its class and the actions of its nested lists (Conditional's branches).
 public sealed class KmcAuthoredAction
 {
-    public string Class; public readonly List<KmcAuthoredAction> Nested=new List<KmcAuthoredAction>();
-    public string Flat(){ return Class.Substring(Class.LastIndexOf('.')+1)+(Nested.Count==0?"":"{"+string.Join(",",Nested.Select(n=>n.Flat()).ToArray())+"}"); }
+    // Nested: the action list (or a Conditional's IfTrue, a RandomAction's branches, a RunActionHolder's holder); NestedFalse: a
+    // Conditional's IfFalse, kept apart (owner review of PR #93, P3).
+    public string Class; public readonly List<KmcAuthoredAction> Nested=new List<KmcAuthoredAction>(); public readonly List<KmcAuthoredAction> NestedFalse=new List<KmcAuthoredAction>();
+    public string Flat(){ var t=string.Join(",",Nested.Select(n=>n.Flat()).ToArray()); var f=string.Join(",",NestedFalse.Select(n=>n.Flat()).ToArray());
+        return Class.Substring(Class.LastIndexOf('.')+1)+(Nested.Count==0 && NestedFalse.Count==0?"":"{"+t+(NestedFalse.Count==0?"":"|"+f)+"}"); }
 }
 
 public static class KmcSkillCheckProbe
@@ -203,7 +206,8 @@ public static class KmcSkillCheckProbe
         {
             owner.AString(); owner.I32(); PPtrs(owner);
             var ifTrue=PPtrs(owner); var ifFalse=PPtrs(owner);
-            foreach(var p in ifTrue.Concat(ifFalse)) action.Nested.Add(DecodeAction(owner,p,depth+1));
+            foreach(var p in ifTrue) action.Nested.Add(DecodeAction(owner,p,depth+1));
+            foreach(var p in ifFalse) action.NestedFalse.Add(DecodeAction(owner,p,depth+1));
         }
         owner.O=at;
         return action;
@@ -250,7 +254,7 @@ public static class KmcSkillCheckProbe
                 var wade=candlemere.Single(a=>a.Class==SkillCheck && a.GameObject=="FindWay");
                 Console.WriteLine("INFO bridges="+bridges.Count+"; FindWay passed="+wade.Passed.Flat());
                 return bridges.Count==6 && bridges.All(b=>b.Type==1 && b.TeleportOnSuccess.Length>0) && wade.Type==1 && wade.TeleportOnSuccess.Length==0 &&
-                    wade.TeleportOnFail.Length==0 && wade.Passed.Flat().Contains("Conditional{TeleportParty,TeleportParty}");
+                    wade.TeleportOnFail.Length==0 && wade.Passed.Flat().Contains("Conditional{TeleportParty|TeleportParty}");
             });
 
         // ---- NATIVE-IL ----
@@ -354,7 +358,15 @@ public static class KmcSkillCheckProbe
         Func<KmcAuthoredAction,object> buildAction=null;
         buildAction=a=>{
             var t=native.GetType(a.Class,true); var o=blank(t);
-            if(a.Class=="Kingmaker.Designers.EventConditionActionSystem.Actions.Conditional") setField(o,"IfTrue",actionList(a.Nested.Select(buildAction)));
+            if(a.Class=="Kingmaker.Designers.EventConditionActionSystem.Actions.Conditional")
+            {
+                setField(o,"IfTrue",actionList(a.Nested.Select(buildAction)));
+                setField(o,"IfFalse",actionList(a.NestedFalse.Select(buildAction)));
+            }
+            if(a.Class=="Kingmaker.Designers.EventConditionActionSystem.Actions.RunActionHolder")
+            {
+                var held=blank(native.GetType("Kingmaker.ElementsSystem.ActionsHolder",true)); setField(held,"m_Actions",actionList(a.Nested.Select(buildAction))); setField(o,"Holder",held);
+            }
             if(a.Class=="Kingmaker.Designers.EventConditionActionSystem.Actions.RandomAction")
             {
                 var weightType=native.GetType("Kingmaker.Designers.EventConditionActionSystem.Actions.ActionAndWeight",true);
@@ -444,6 +456,105 @@ public static class KmcSkillCheckProbe
                 Console.WriteLine("INFO cache: empty="+first+" runCommandTrigger="+second+" emptyAgain="+third);
                 return first=="SkillCheck" && second=="Other" && third=="SkillCheck";
             });
+        Check("PRODUCT-EXECUTED (owner review of PR #93, P3) the product's reader finds a sole disallowed action (RunCommand) wherever the production reader looks: in a Conditional's IfFalse, in the failed-check list, and behind a RunActionHolder's holder; each such Mudleaf stays native, and the otherwise identical Mudleaf with SpawnFx in that place is carried",
+            ()=>{
+                const string A="Kingmaker.Designers.EventConditionActionSystem.Actions.";
+                var herb=narlmarches.First(isMudleaf);
+                Func<Func<string,KmcAuthoredAction>,Func<string,KmcAuthoredAction>,string,string> place=(passed,failed,leaf)=>{
+                    var v=new KmcAuthoredInteraction{ GameObject=herb.GameObject, Class=herb.Class, Type=herb.Type, Radius=herb.Radius, Dialog=herb.Dialog, Trap=herb.Trap,
+                        TeleportOnSuccess=herb.TeleportOnSuccess, TeleportOnFail=herb.TeleportOnFail, Passed=passed(leaf), Failed=failed(leaf) };
+                    return classify(v,false); };
+                Func<KmcAuthoredAction,KmcAuthoredAction> copy=root=>{ var c=new KmcAuthoredAction{Class=root.Class}; c.Nested.AddRange(root.Nested); return c; };
+                Func<string,KmcAuthoredAction> herbPassed=leaf=>copy(herb.Passed);
+                Func<string,KmcAuthoredAction> herbFailed=leaf=>copy(herb.Failed);
+                Func<string,KmcAuthoredAction> ifFalse=leaf=>{ var r=copy(herb.Passed); var c=new KmcAuthoredAction{Class=A+"Conditional"}; c.Nested.Add(new KmcAuthoredAction{Class=A+"SpawnFx"}); c.NestedFalse.Add(new KmcAuthoredAction{Class=A+leaf}); r.Nested.Add(c); return r; };
+                Func<string,KmcAuthoredAction> inFailed=leaf=>{ var r=copy(herb.Failed); r.Nested.Add(new KmcAuthoredAction{Class=A+leaf}); return r; };
+                Func<string,KmcAuthoredAction> behindHolder=leaf=>{ var r=copy(herb.Passed); var h=new KmcAuthoredAction{Class=A+"RunActionHolder"}; h.Nested.Add(new KmcAuthoredAction{Class=A+leaf}); r.Nested.Add(h); return r; };
+                var rows=new[]{
+                    new[]{ place(ifFalse,herbFailed,"RunCommand"), place(ifFalse,herbFailed,"SpawnFx") },
+                    new[]{ place(herbPassed,inFailed,"RunCommand"), place(herbPassed,inFailed,"SpawnFx") },
+                    new[]{ place(behindHolder,herbFailed,"RunCommand"), place(behindHolder,herbFailed,"SpawnFx") } };
+                Console.WriteLine("INFO P3: ifFalse="+rows[0][0]+" / control "+rows[0][1]+"; failed list="+rows[1][0]+" / control "+rows[1][1]+"; holder="+rows[2][0]+" / control "+rows[2][1]);
+                return rows.All(r=>r[0]=="Other/None (non-ordinary action)" && r[1]=="SkillCheck/SkillCheckInteraction");
+            });
+        Check("PRODUCT-EXECUTED (owner review of PR #93, P2) on a genuine rider UnitCommands container built without the game, the product's RetireRiderOrders, stick capture and decisions: (1) a stick takeover before the first approach tick ends the older distant plant in the rider's slot and nothing else; (2) a stick admission that fails leaves the slot and the queued interaction; (3) an in-range chest under a held stick is not captured and survives; (4) a ground redirect or accepted attack ends the eligible slot and queued object orders and leaves unrelated slot and queued work",
+            ()=>{
+                var unitType=native.GetType("Kingmaker.EntitySystem.Entities.UnitEntityData",true); var descriptorType=native.GetType("Kingmaker.UnitLogic.UnitDescriptor",true);
+                var stateType=native.GetType("Kingmaker.UnitLogic.UnitState",true); var commandsType=native.GetType("Kingmaker.UnitLogic.Commands.UnitCommands",true);
+                var commandBase=native.GetType("Kingmaker.UnitLogic.Commands.Base.UnitCommand",true);
+                Func<object> newContainer=()=>{
+                    var u=blank(unitType); var d=blank(descriptorType); var s=blank(stateType);
+                    foreach(var f in descriptorType.GetFields(All)) if(f.FieldType==stateType) f.SetValue(d,s);
+                    foreach(var f in unitType.GetFields(All)) if(f.FieldType==descriptorType) f.SetValue(u,d);
+                    return Activator.CreateInstance(commandsType,new object[]{u}); };
+                var rawField=commandsType.GetField("m_Commands",All); var queueProp=commandsType.GetProperty("Queue");
+                Action<object,int,object> putSlot=(c,i,cmd)=>((Array)rawField.GetValue(c)).SetValue(cmd,i);
+                Action<object,object> enqueue=(c,cmd)=>queueProp.GetValue(c,null).GetType().GetMethod("AddLast",new[]{commandBase}).Invoke(queueProp.GetValue(c,null),new[]{cmd});
+                Func<object,List<object>> queued=c=>((IEnumerable)queueProp.GetValue(c,null)).Cast<object>().ToList();
+                var read=reader.GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public).Single(m=>m.Name=="Read" && m.GetParameters().Length==3 && !m.GetParameters()[2].ParameterType.IsByRef);
+                var commandKind=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedCommandKind",true);
+                Func<object,object> kindOf=cmd=>policy.GetMethod("Classify").Invoke(null,new object[]{false,classifier.GetMethod("Classify").Invoke(null,new[]{read.Invoke(null,new[]{cmd,interactType.IsInstanceOfType(cmd)?cmd:null,null})})});
+                Func<object,bool> started=cmd=>(bool)commandBase.GetProperty("IsStarted").GetValue(cmd,null);
+                Func<object,bool> finished=cmd=>(bool)commandBase.GetProperty("IsFinished").GetValue(cmd,null);
+                Func<object,bool> eligible=cmd=>(bool)policy.GetMethod("NewerOrderDisplacesRiderOrder").Invoke(null,new object[]{kindOf(cmd),started(cmd),finished(cmd),false});
+                Func<object,bool,bool> captures=(cmd,inRange)=>(bool)policy.GetMethod("StickCapturesRiderOrder").Invoke(null,new object[]{kindOf(cmd),started(cmd),finished(cmd),false,inRange});
+                // Typed delegates for RetireRiderOrders(UnitCommands, Func<UnitCommand,bool>, Func<UnitCommand,bool>, Action<UnitCommand>).
+                Func<Func<object,bool>,Delegate> predicate=f=>{ if(f==null) return null; var p=System.Linq.Expressions.Expression.Parameter(commandBase,"c");
+                    return System.Linq.Expressions.Expression.Lambda(typeof(Func<,>).MakeGenericType(commandBase,typeof(bool)),System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(f),System.Linq.Expressions.Expression.Convert(p,typeof(object))),p).Compile(); };
+                var interrupted=new List<object>();
+                Action<object> record=c=>interrupted.Add(c);
+                var recorder=System.Linq.Expressions.Expression.Parameter(commandBase,"c");
+                var interrupt=System.Linq.Expressions.Expression.Lambda(typeof(Action<>).MakeGenericType(commandBase),System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(record),System.Linq.Expressions.Expression.Convert(recorder,typeof(object))),recorder).Compile();
+                var retire=controller.GetMethod("RetireRiderOrders",BindingFlags.Static|BindingFlags.NonPublic);
+                Func<object,Func<object,bool>,Func<object,bool>,List<string>> run=(container,slot,queue)=>{ interrupted.Clear();
+                    var result=(IEnumerable)retire.Invoke(null,new object[]{container,predicate(slot),predicate(queue),interrupt});
+                    var r=new List<string>(); foreach(var e in result){ var k=e.GetType().GetProperty("Key").GetValue(e,null); var w=(string)e.GetType().GetProperty("Value").GetValue(e,null); r.Add(w+":"+k.GetHashCode()); } return r; };
+                var captureType=product.GetType("KingmakerMountedCombat.Domain.MountedStickOrderCapture",true);
+                Func<object> newCapture=()=>Activator.CreateInstance(captureType);
+                Action<object,long,IEnumerable<object>> begin=(c,g,o)=>captureType.GetMethod("Begin").Invoke(c,new object[]{g,o});
+                Action<object,object> bind=(c,s)=>captureType.GetMethod("Bind").Invoke(c,new[]{s});
+                Func<object,object,long,List<object>> take=(c,s,g)=>((IEnumerable)captureType.GetMethod("TakeForAdmission").Invoke(c,new object[]{s,g})).Cast<object>().ToList();
+                var mudleaf=narlmarches.First(isMudleaf); var chest=narlmarches.First(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" && a.Type==1);
+                var stickType=native.GetType("Kingmaker.UnitLogic.Commands.UnitMoveContiniously",true);
+                var standard=(int)Enum.Parse(native.GetType("Kingmaker.UnitLogic.Commands.Base.UnitCommand+CommandType",true),"Standard");
+                var swift=(int)Enum.Parse(native.GetType("Kingmaker.UnitLogic.Commands.Base.UnitCommand+CommandType",true),"Swift");
+                var outcomes=new List<string>(); var ok=true;
+
+                // (1) The stick takes over before the plant's first approach tick: unstarted, unbound, out of range, queue empty.
+                var c1=newContainer(); var plant1=build(mudleaf,false)[0]; putSlot(c1,standard,plant1);
+                var cap1=newCapture(); var stick1=blank(stickType);
+                begin(cap1,1L,new[]{plant1}.Where(p=>captures(p,false)));
+                bind(cap1,stick1);
+                var taken1=take(cap1,stick1,1L);
+                var r1=run(c1,o=>taken1.Contains(o) && !started(o) && !finished(o),null);
+                ok&=r1.Count==1 && interrupted.Count==1 && ReferenceEquals(interrupted[0],plant1); outcomes.Add("takeover="+string.Join(",",r1.ToArray()));
+
+                // (2) The stick admission fails (another command admitted, or none): the slot plant and the queued plant survive.
+                var c2=newContainer(); var plant2=build(mudleaf,false)[0]; var queuedPlant2=build(mudleaf,false)[0]; putSlot(c2,standard,plant2); enqueue(c2,queuedPlant2);
+                var cap2=newCapture(); var stick2=blank(stickType);
+                begin(cap2,1L,new[]{plant2}.Where(p=>captures(p,false))); bind(cap2,stick2);
+                var taken2=take(cap2,blank(stickType),1L);
+                var r2=run(c2,o=>taken2.Contains(o),null);
+                ok&=r2.Count==0 && interrupted.Count==0 && queued(c2).Count==1 && ReferenceEquals(queued(c2)[0],queuedPlant2); outcomes.Add("refused="+r2.Count+"/queue "+queued(c2).Count);
+
+                // (3) Stick held, a new in-range chest clicked: never captured, so it resolves natively once.
+                var c3=newContainer(); var chest3=build(chest,false)[0]; putSlot(c3,standard,chest3);
+                var cap3=newCapture(); var stick3=blank(stickType);
+                begin(cap3,1L,new[]{chest3}.Where(p=>captures(p,true))); bind(cap3,stick3);
+                var taken3=take(cap3,stick3,1L);
+                var r3=run(c3,o=>taken3.Contains(o),null);
+                ok&=taken3.Count==0 && r3.Count==0 && interrupted.Count==0; outcomes.Add("inRangeChest captured="+taken3.Count);
+
+                // (4) A ground redirect or an accepted rider attack: eligible slot and queued object orders end; unrelated work survives.
+                var c4=newContainer(); var plant4=build(mudleaf,false)[0]; var queuedChest4=build(chest,false)[0];
+                var ability=blank(native.GetType("Kingmaker.UnitLogic.Commands.UnitUseAbility",true)); var walk=blank(native.GetType("Kingmaker.UnitLogic.Commands.UnitMoveTo",true));
+                putSlot(c4,standard,plant4); putSlot(c4,swift,ability); enqueue(c4,queuedChest4); enqueue(c4,walk);
+                var r4=run(c4,eligible,eligible);
+                ok&=r4.Count==2 && interrupted.Count==1 && ReferenceEquals(interrupted[0],plant4) && queued(c4).Count==1 && ReferenceEquals(queued(c4)[0],walk) &&
+                    ReferenceEquals(((Array)rawField.GetValue(c4)).GetValue(swift),ability); outcomes.Add("redirect retired="+r4.Count+" queue left="+queued(c4).Count);
+                Console.WriteLine("INFO P2 containers: "+string.Join("; ",outcomes.ToArray())+" (native Interrupt is recorded through the interrupt seam: it needs the engine)");
+                return ok;
+            });
         Check("PRODUCT-EXECUTED the reader keeps the scene's other interactions in their 0.2.21 classes (approach loot components Container, the gate Door, barks and dialogs Other); the live entry MountedCombatController.ClassifyCarriedInteraction treats a component Unity reports destroyed (these uninitialized objects compare equal to null) as no component, as the 0.2.21 Unity test did: NotInteraction",
             ()=>{
                 Func<KmcAuthoredInteraction,string> seam=a=>classify(a,false);
@@ -468,7 +579,7 @@ public static class KmcSkillCheckProbe
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
             });
-        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (NewerOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount; an accepted rider-addressed attack (AcceptStockRequest) ends them too; the stick drops only the queued ones, from ContinuousDriveHost.ReleaseRiderHold (reached once the stick command owns the mount's Move slot), never from EndRiderOrdersForContinuousDrive; the tick decision (TryTickCarriedApproach) classifies from the reader's one read",
+        Check("PRODUCT-IL the live classifier is the compiled decision and only the rider's own routed ground order reaches the rider: ClassifyCarriedInteraction returns MountedCarriedInteractionClassifier.Classify of the reader's Read; the travel capture uses ReplacesOwnPlayerTravel; the ground-click prefix hands OpenGroundOrder the addressed and the routed unit; ObserveGroundOrderRun ends the rider's displaced slot and queued orders (NewerOrderDisplacesRiderOrder) only for the rider's order rewritten to the mount; an accepted rider-addressed attack (AcceptStockRequest) ends them too; the stick drops only the queued ones, from ContinuousDriveHost.ReleaseRiderHold (reached once the stick command owns the mount's Move slot), never from EndRiderOrdersForContinuousDrive, and there retires the slot orders its takeover captured (CaptureRiderOrdersForStick at the Init prefix through StickCapturesRiderOrder, BindStickCapture after Init, RetireStickCapture at admission); every slot and queue change goes through RetireRiderOrders; the tick decision (TryTickCarriedApproach) classifies from the reader's one read",
             ()=>{
                 if(reader==null) return false;
                 var live=Body(Method(controller,"ClassifyCarriedInteraction"));
@@ -476,10 +587,13 @@ public static class KmcSkillCheckProbe
                 var observe=Body(Method(controller,"ObserveGroundOrderRun"));
                 var displace=Body(Method(controller,"DisplaceRiderObjectOrders"));
                 var decide=Body(Method(controller,"DisplacedByNewerOrder"));
+                var retireBody=Body(Method(controller,"RetireRiderOrders")); var interruptBody=Body(Method(controller,"InterruptRiderOrder"));
+                var captureBody=Body(Method(controller,"CaptureRiderOrdersForStick")); var retireCapture=Body(Method(controller,"RetireStickCapture"));
                 var accept=Body(Method(controller,"AcceptStockRequest"));
                 var tick=Body(Method(controller,"TryTickCarriedApproach"));
                 var relationshipType=product.GetType("KingmakerMountedCombat.Integration.GameMountedRelationshipService",true);
                 var stickEnd=Body(Method(relationshipType,"EndRiderOrdersForContinuousDrive"));
+                var bindDrive=Body(Method(relationshipType,"BindContinuousDrive"));
                 var stick=Body(Method(relationshipType.GetNestedType("ContinuousDriveHost",BindingFlags.NonPublic|BindingFlags.Public),"ReleaseRiderHold"));
                 var stickCall=Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders"); var stickQueueOnly=stickCall.Count==1 && stickCall[0]>0 && stick[stickCall[0]-1].Op==OpCodes.Ldc_I4_0;
                 var open=Method(controller,"OpenGroundOrder");
@@ -491,7 +605,10 @@ public static class KmcSkillCheckProbe
                     open.GetParameters().Length==2 && Calls(prefix,"MountedCombatController","OpenGroundOrder").Count==1 &&
                     flag && Calls(observe,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 &&
                     Calls(decide,"MountedCarriedApproachPolicy","NewerOrderDisplacesRiderOrder").Count==1 &&
-                    Calls(displace,"UnitCommand","Interrupt").Count==1 && Calls(displace,"LinkedList`1","Remove").Count==1 &&
+                    Calls(displace,"MountedCombatController","RetireRiderOrders").Count==1 && Calls(retireBody,"LinkedList`1","Remove").Count==1 && Calls(interruptBody,"UnitCommand","Interrupt").Count==1 &&
+                    Calls(stick,"MountedCombatController","RetireStickCapture").Count==1 && Calls(stickEnd,"MountedCombatController","CaptureRiderOrdersForStick").Count==1 &&
+                    Calls(bindDrive,"MountedCombatController","BindStickCapture").Count==1 && Calls(retireCapture,"MountedCombatController","RetireRiderOrders").Count==1 &&
+                    Calls(captureBody,"MountedCarriedApproachPolicy","StickCapturesRiderOrder").Count==1 &&
                     Calls(accept,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && Calls(stick,"MountedCombatController","DisplaceRiderObjectOrders").Count==1 && stickQueueOnly && Calls(stickEnd,"MountedCombatController","DisplaceRiderObjectOrders").Count==0 &&
                     Calls(tick,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(tick,"MountedCarriedInteractionClassifier","Classify").Count==1;
             });

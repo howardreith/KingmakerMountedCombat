@@ -4184,41 +4184,97 @@ namespace KingmakerMountedCombat.Integration
 
         internal int NewerOrderDisplacedRiderOrderCount { get; private set; }
 
-        private bool DisplacedByNewerOrder(UnitCommand pending, out MountedCarriedCommandKind kind)
+        private static MountedCarriedCommandKind RiderOrderKind(UnitCommand pending) =>
+            MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(pending, pending as UnitInteractWithObject));
+
+        private static bool DisplacedByNewerOrder(UnitCommand pending)
         {
-            kind = MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(pending, pending as UnitInteractWithObject));
-            return MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, pending.IsStarted, pending.IsFinished, pending.AiAction != null);
+            return MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(RiderOrderKind(pending), pending.IsStarted, pending.IsFinished, pending.AiAction != null);
+        }
+
+        // The one slot-and-queue retirement of a rider's container, on the engine's own UnitCommands (run offline on genuine
+        // containers by Test-SkillCheckApproachContracts.ps1): each slot command endSlot selects is interrupted through interrupt
+        // (native Interrupt in play); each queued command dropQueued selects leaves the queue without an end, as native Run's
+        // queue clear drops it. Returns the retired commands with where they were.
+        internal static List<KeyValuePair<UnitCommand, string>> RetireRiderOrders(UnitCommands commands, Func<UnitCommand, bool> endSlot,
+            Func<UnitCommand, bool> dropQueued, Action<UnitCommand> interrupt)
+        {
+            var retired = new List<KeyValuePair<UnitCommand, string>>();
+            if (commands == null) return retired;
+            if (endSlot != null)
+            {
+                var raw = commands.Raw;
+                for (var index = 0; index < raw.Length; index++)
+                {
+                    var pending = raw[index];
+                    if (pending == null || !endSlot(pending)) continue;
+                    interrupt?.Invoke(pending);
+                    retired.Add(new KeyValuePair<UnitCommand, string>(pending, "slot"));
+                }
+            }
+            var queue = commands.Queue;
+            if (dropQueued == null || queue == null || queue.Count == 0) return retired;
+            var dropped = new List<UnitCommand>();
+            foreach (var queued in queue) if (queued != null && dropQueued(queued)) dropped.Add(queued);
+            foreach (var queued in dropped) { queue.Remove(queued); retired.Add(new KeyValuePair<UnitCommand, string>(queued, "queue")); }
+            return retired;
+        }
+
+        private void InterruptRiderOrder(UnitCommand pending, string newerOrder)
+        {
+            if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, pending)) ReleaseCarriedApproach("superseded by the rider's " + newerOrder);
+            pending.Interrupt();
         }
 
         // Codex rounds 1 to 4: the rider's newer player order the pair runs elsewhere (the ground order rewritten to the mount, a
         // rider-addressed attack dispatched on the mount) ends the rider's pending map-object orders, as native Run of that order on
         // the rider would have (its Standard slot replaced or paired out, its queue cleared). The stick (slots false) drops only the
-        // queued ones, once its command owns the mount's Move slot; its slot rules are the established stick rules.
+        // queued ones, once its command owns the mount's Move slot; its slot orders are the stick capture's (below).
         internal void DisplaceRiderObjectOrders(string newerOrder, bool slots = true)
         {
             if (disposed || relationship.State != RelationshipState.Mounted) return;
-            var riderCommands = relationship.Rider?.Commands;
-            if (riderCommands == null) return;
-            var raw = riderCommands.Raw;
-            for (var index = 0; slots && index < raw.Length; index++)
+            var retired = RetireRiderOrders(relationship.Rider?.Commands, slots ? (Func<UnitCommand, bool>)DisplacedByNewerOrder : null,
+                DisplacedByNewerOrder, pending => InterruptRiderOrder(pending, newerOrder));
+            foreach (var entry in retired) NoteRiderOrderDisplacement(RiderOrderKind(entry.Key), entry.Key, entry.Value, newerOrder);
+        }
+
+        // Owner review of PR #93 (P2). A fresh stick takeover (the native stick layer's prefix, before it creates its command)
+        // captures the rider's eligible, still out-of-range slot orders. Native InterruptMove there only reaches orders that have
+        // already ticked an approach (IsMoveUnit), so an order clicked just before the stick, not yet ticked, would otherwise bind
+        // once the mount was idle again. An in-range order is never captured (a held stick never cancels a newly clicked chest).
+        private readonly MountedStickOrderCapture stickCapture = new MountedStickOrderCapture();
+
+        internal void CaptureRiderOrdersForStick()
+        {
+            if (disposed || relationship.State != RelationshipState.Mounted) { stickCapture.Discard(); return; }
+            var captured = new List<object>();
+            var raw = relationship.Rider?.Commands?.Raw;
+            if (raw != null)
             {
-                var pending = raw[index];
-                MountedCarriedCommandKind kind;
-                if (pending == null || !DisplacedByNewerOrder(pending, out kind)) continue;
-                if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, pending)) ReleaseCarriedApproach("superseded by the rider's " + newerOrder);
-                pending.Interrupt();
-                NoteRiderOrderDisplacement(kind, pending, "slot", newerOrder);
+                foreach (var pending in raw)
+                {
+                    if (pending == null) continue;
+                    if (MountedCarriedApproachPolicy.StickCapturesRiderOrder(RiderOrderKind(pending), pending.IsStarted, pending.IsFinished,
+                            pending.AiAction != null, !pending.IsStarted && !pending.IsFinished && pending.IsUnitEnoughClose))
+                        captured.Add(pending);
+                }
             }
-            // Queued orders never ran: native Run's queue clear drops them without an end; only the eligible ones are dropped here.
-            var queue = riderCommands.Queue;
-            if (queue == null || queue.Count == 0) return;
-            var dropped = new List<UnitCommand>();
-            foreach (var queued in queue)
-            {
-                MountedCarriedCommandKind kind;
-                if (queued != null && DisplacedByNewerOrder(queued, out kind)) { dropped.Add(queued); NoteRiderOrderDisplacement(kind, queued, "queue", newerOrder); }
-            }
-            foreach (var queued in dropped) queue.Remove(queued);
+            stickCapture.Begin(relationship.MountedPairGeneration, captured);
+        }
+
+        // After native UnitMoveContiniously.Init for this pair's mount: the command the takeover created.
+        internal void BindStickCapture(UnitCommand stick) => stickCapture.Bind(stick);
+
+        // At the confirmed admission of the bound stick command (it owns the mount's Move slot): the captured orders this pair still
+        // holds unstarted in the rider's slots end; nothing else is touched.
+        internal void RetireStickCapture(UnitCommand admitted)
+        {
+            var orders = stickCapture.TakeForAdmission(admitted, relationship.MountedPairGeneration);
+            if (orders.Count == 0 || disposed || relationship.State != RelationshipState.Mounted) return;
+            var retired = RetireRiderOrders(relationship.Rider?.Commands,
+                pending => orders.Contains(pending) && !pending.IsStarted && !pending.IsFinished, null,
+                pending => InterruptRiderOrder(pending, "stick movement"));
+            foreach (var entry in retired) NoteRiderOrderDisplacement(RiderOrderKind(entry.Key), entry.Key, entry.Value, "stick movement");
         }
 
         private void NoteRiderOrderDisplacement(MountedCarriedCommandKind kind, UnitCommand pending, string where, string newerOrder)

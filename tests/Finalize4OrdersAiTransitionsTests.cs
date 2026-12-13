@@ -25,6 +25,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Mudleaf: scene passages, scripted checks, Direct and derived checks stay native; the existing classes are unchanged", ScriptedAndOtherChecksStayNative);
             runner.Run("Mudleaf: the action scan admits only verified ordinary leaves and walked wrappers at any nesting; any other action or an unfinished scan is non-ordinary", OrdinaryActionScan);
             runner.Run("Mudleaf: an admitted pair ground order ends the rider's own pending map-object order as native Run would; nothing else", GroundOrderDisplacement);
+            runner.Run("Mudleaf (owner review P2): a stick takeover retires the captured out-of-range plant order only at its own command's admission for the same pair", StickTakeoverCapture);
             runner.Run("Mudleaf: a new real-time skill-check order replaces only the pair's own player travel, by the chest's one eligibility decision", SkillCheckReplacesOwnTravel);
             runner.Run("Mudleaf: a skill attempt keeps its own accepted and unreachable wording and terminal kind text", SkillCheckWording);
         }
@@ -192,6 +193,47 @@ namespace KingmakerMountedCombat.Tests
             // so even a short redirect ends the pending plant order (the decision has no range input).
             TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.TrapInteraction) && !Displaces(MountedCarriedCommandKind.None),
                 "Spells, traps and uncarried commands keep their existing handling.");
+        }
+
+        private static void StickTakeoverCapture()
+        {
+            bool Captures(MountedCarriedCommandKind kind = MountedCarriedCommandKind.SkillCheckInteraction, bool started = false, bool finished = false,
+                bool ai = false, bool inRange = false) => MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, started, finished, ai, inRange);
+            TestRunner.True(Captures(), "An unticked out-of-range plant order present at a stick takeover must be captured.");
+            TestRunner.True(Captures(MountedCarriedCommandKind.ContainerInteraction), "An out-of-range chest order is captured as well.");
+            TestRunner.True(!Captures(inRange: true), "An in-range chest clicked under a held stick is never captured (Codex round 4 F2).");
+            TestRunner.True(!Captures(started: true) && !Captures(finished: true) && !Captures(ai: true), "Started, finished and AI orders are never captured.");
+            TestRunner.True(!Captures(MountedCarriedCommandKind.Ability) && !Captures(MountedCarriedCommandKind.TrapInteraction), "Spells and traps keep their handling.");
+
+            object plant = new object(), stick = new object(), otherStick = new object();
+            var capture = new MountedStickOrderCapture();
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            var taken = capture.TakeForAdmission(stick, 7);
+            TestRunner.True(taken.Count == 1 && ReferenceEquals(taken[0], plant), "The admitted takeover command must retire the captured plant order.");
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0, "A capture is spent once.");
+
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            TestRunner.True(capture.TakeForAdmission(otherStick, 7).Count == 0, "A refused takeover (another command admitted later) retires nothing.");
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0, "The capture is discarded after a non-matching admission.");
+
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            TestRunner.True(capture.TakeForAdmission(stick, 8).Count == 0, "Another pair generation retires nothing.");
+
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            capture.Begin(7, new object[0]);
+            capture.Bind(otherStick);
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0 && capture.TakeForAdmission(otherStick, 7).Count == 0,
+                "A newer takeover replaces the capture; the replaced command retires nothing.");
+
+            capture.Begin(7, new[] { plant });
+            capture.Bind(stick);
+            capture.Bind(otherStick);
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 1, "Only the first command bound after the takeover counts.");
+            TestRunner.True(capture.TakeForAdmission(stick, 7).Count == 0 && !capture.IsBound, "Nothing is bound without a takeover.");
         }
 
         private static void SkillCheckReplacesOwnTravel()

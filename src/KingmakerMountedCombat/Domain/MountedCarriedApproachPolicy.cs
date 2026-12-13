@@ -278,6 +278,14 @@ namespace KingmakerMountedCombat.Domain
             return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;
         }
 
+        // Owner review of PR #93 (P2): whether a fresh stick takeover captures one of the rider's pending orders, to retire it when
+        // that exact stick command is admitted. Only an eligible order (NewerOrderDisplacesRiderOrder) that is still out of range:
+        // an in-range chest clicked under a held stick (Codex round 4 F2) is never captured and resolves once.
+        public static bool StickCapturesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated, bool inRange)
+        {
+            return NewerOrderDisplacesRiderOrder(kind, started, finished, aiOriginated) && !inRange;
+        }
+
         // F4 review MAJOR-1: whether a new real-time player object order replaces the pair's own travel (the mount's
         // player-created UnitMoveTo alone, no other slot or queued command) on its first approach tick.
         public static bool NewOrderReplacesOwnTravel(MountedCarriedCommandKind kind, bool firstApproachTick, bool turnBasedCombat,
@@ -392,6 +400,53 @@ namespace KingmakerMountedCombat.Domain
         {
             MountedCarriedCommandKind parsed;
             return Enum.TryParse(kind, false, out parsed) && parsed != MountedCarriedCommandKind.None ? parsed : MountedCarriedCommandKind.Ability;
+        }
+    }
+
+    // Owner review of PR #93 (P2): the rider's pending orders a fresh stick takeover found (identities and pair generation), bound
+    // to the stick command that takeover created. Retired only when that exact command is admitted for the same pair; a refused or
+    // replaced stick command retires nothing, and each new takeover replaces the capture. Opaque identities: runs offline.
+    public sealed class MountedStickOrderCapture
+    {
+        private readonly List<object> orders = new List<object>();
+        private object stickCommand;
+        private long generation;
+        private bool open;
+
+        public int Count => orders.Count;
+        public bool IsBound => stickCommand != null;
+
+        // At the takeover (before native creates the stick command): replaces any earlier capture.
+        public void Begin(long pairGeneration, IEnumerable<object> capturedOrders)
+        {
+            Discard();
+            generation = pairGeneration;
+            if (capturedOrders != null) foreach (var order in capturedOrders) if (order != null) orders.Add(order);
+            open = true;
+        }
+
+        // The stick command native created for this takeover; only the first binding after Begin counts.
+        public void Bind(object command)
+        {
+            if (!open || command == null || stickCommand != null) return;
+            stickCommand = command;
+        }
+
+        // At the confirmed admission of a stick command: the captured orders when it is the bound command of the same pair,
+        // otherwise none. The capture is spent either way.
+        public List<object> TakeForAdmission(object admittedCommand, long pairGeneration)
+        {
+            var taken = new List<object>();
+            if (open && stickCommand != null && ReferenceEquals(stickCommand, admittedCommand) && generation == pairGeneration) taken.AddRange(orders);
+            Discard();
+            return taken;
+        }
+
+        public void Discard()
+        {
+            orders.Clear();
+            stickCommand = null;
+            open = false;
         }
     }
 
