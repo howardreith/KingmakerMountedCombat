@@ -113,6 +113,8 @@ try {
             'controlServiceSerializationSuspended')) { $g[$name] = $null }
         $g.frameCount = 0; $g.elapsedSeconds = 0.0
         Check (-not (Refused { Test-GameResult $scenario $g })) "game-result reader records a $scenario bootstrap FAIL (services not observed) that has no publication observation"
+        $g.loadRequestCount = 1
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a bootstrap-shaped $scenario FAIL that reports a load request"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('Runtime automation aborted'); $g.Remove('cavalierPublication')
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario FAIL after startup that lost its publication observation"
         $g = New-GameResult $scenario; $g.status = 'FAIL'; $g.errors = @('smoke observation fault'); $g.Remove('cavalierPublication'); $g['shippedMovementExperimentEnabled'] = $null
@@ -161,7 +163,7 @@ try {
     Check ($hostText.IndexOf('UpdateSaveBackedScenario();') -lt $hostText.IndexOf('UpdateCavalierPublication();') -and $hostText.IndexOf('UpdateCavalierPublication();') -lt $hostText.IndexOf('smokeObservation = ObserveModLoadSmoke();')) 'host dispatches the Cavalier scenario in the schema-v1 branch, after the save-backed return and before the smoke'
     Check ($scenarioText -match 'while \(service != null && service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and $scenarioText -match 'CurrentlyLoadedArea != null' -and
         $scenarioText.IndexOf('cavalierFinished = true;') -gt $scenarioText.IndexOf('cavalierWithdrawTries++;')) 'scenario retries a failed withdrawal before it completes, and fails if an area loads'
-    Check ($scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -gt 0 -and $scenarioText.IndexOf('if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
+    Check ($scenarioText.IndexOf('using (var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken))') -gt 0 -and $scenarioText.IndexOf('using (var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken))') -lt $scenarioText.IndexOf('service.PublishPrivately(')) 'scenario publishes only while a live guarded transaction holds the lab lock'
     Check ($hostText -match 'public void Update\(float deltaTime\)\s*\{\s*//[^\n]*\n\s*//[^\n]*\n\s*if \(completed && !disposed && IsCavalierPublicationScenario\(request\.Scenario\)\) RetryCavalierWithdrawalAfterCompletion\(\);') 'host keeps withdrawing after a failed completion, on every update until the process exits'
     Check ($scenarioText -match 'smoke observation fault[\s\S]{0,200}smokeObservation = new ModLoadSmokeObservation' -and $scenarioText -match 'cavalierEvidence\["withdrawAttempts"\] = service\.WithdrawCalls;') 'a smoke observation fault records a not-observed placeholder (a result is always written), and the evidence counts every withdrawal call'
     $rootText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs'))
@@ -174,6 +176,10 @@ try {
     Check ($rootText -match 'if \(root\.cavalierClass\.PrivatelyPublished\)\s*\{[\s\S]{0,300}?return false;\s*\}\s*return root\.horseCompanion\.SetSelectionEnabled\(false\);' ) 'a disable refuses while the publication could not be withdrawn'
     Check ($launcher.Contains('$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)') -and
         $launcher.Contains('if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}')) 'settlement removes only the launcher''s own authorization (its run, token and process)'
+    Check ($scenarioText -match 'while published the native class list is exactly the original classes followed by the Cavalier"\);\s*FinishCavalierPublication\(service\);\s*\}\s*catch' -and
+        $scenarioText -match 'using \(var authorization = OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)\)[\s\S]{0,400}PublishVerifyAndWithdraw\(service\);') 'the success path withdraws in the same call, inside the held authorization (publication never outlives the update)'
+    Check ($hostText -match 'CurrentGameMode = smoke\.CurrentGameMode \?\? SafeCurrentGameMode\(\),\s*LoadedAreaPresent = smoke\.CurrentGameMode != null \? smoke\.LoadedAreaPresent : SafeLoadedAreaPresent\(\),') 'the no-save result publishes the validated snapshot''s game mode and loaded area'
+    Check ($scenarioText -match 'SceneManager\.GetSceneByName\(SceneName\.MainMenu\)\.isLoaded' -and $scenarioText -match 'LoadingProcess\.Instance\.IsLoadingInProcess\) return;') 'the scenario waits for the exact loaded, idle main menu before publishing'
     Check ($hostText -match 'private void TryCompleteFailure\(Exception exception\)\s*\{\s*//[^\n]*\n\s*if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*WithdrawCavalierPublicationOnAbort\(exception\);') 'every failure path withdraws the publication before the failure is committed'
 }
 finally {

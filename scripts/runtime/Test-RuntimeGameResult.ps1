@@ -219,7 +219,8 @@ if ($schemaVersion -eq 1) {
         # Only a bootstrap failure (written before the composition root exists: its service observations are null, not observed)
         # may lack the publication observation.
         $bootstrapShape = $null -eq $game.shippedMovementExperimentEnabled -and (Test-KmcManifestJsonInteger $game.frameCount) -and [long]$game.frameCount -eq 0 -and
-            $null -ne $game.elapsedSeconds -and ($game.elapsedSeconds -is [double] -or $game.elapsedSeconds -is [long] -or $game.elapsedSeconds -is [int]) -and [double]$game.elapsedSeconds -eq 0.0
+            $null -ne $game.elapsedSeconds -and ($game.elapsedSeconds -is [double] -or $game.elapsedSeconds -is [long] -or $game.elapsedSeconds -is [int]) -and [double]$game.elapsedSeconds -eq 0.0 -and
+            (Test-KmcManifestJsonInteger $game.loadRequestCount) -and [long]$game.loadRequestCount -eq 0 -and (Test-KmcManifestJsonInteger $game.saveRequestCount) -and [long]$game.saveRequestCount -eq 0
         if ($null -eq $cp -and ([string]$game.status -ceq 'PASS' -or -not $bootstrapShape)) { throw 'Cavalier publication evidence is missing.' }
         if ($null -eq $cp) { $cp = [pscustomobject]@{ status = 'FAIL'; errors = @($game.errors) } }
         # Every list element is a lowercase 32-digit class id (a null list or element is not an observation).

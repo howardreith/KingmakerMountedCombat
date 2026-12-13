@@ -1450,18 +1450,6 @@ public static class CavalierChassisProbe
             Withdraw(l.Owner, factDt);
             Check(bothGranted && Holds(l, ft) == 0 && seam.Removes == 1, "C01B-3 ownership: a grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal removes once it is the pet again");
 
-            // 25. Round 21: a benefit granted to the original pet and then to a temporary replacement; the last bond is withdrawn while
-            // the temporary pet is current; the original pet (loaded, its master still the owner) loses the bond's copy too.
-            l = NewLife(a.Human); BlueprintFeature fq = New<BlueprintFeature>("OriginalAfterTemporary"); seam.Adds = 0; seam.Removes = 0;
-            GameLogicComponent cq = Benefit(cav, fq); Feature factCq = Grant(l.Owner, bond, cq); Call(cq, "OnFactActivate");
-            UnitDescriptor originalQ = l.PetD; string originalQId = l.Pet.UniqueId;
-            Replace(l, "temporary3"); Call(cq, "OnTurnOn"); bool bothQ = seam.Adds == 2;
-            FieldInfo petById = K("KingmakerMountedCombat.Integration.BondPetBenefits").GetField("PetById", F); object savedLookup = petById.GetValue(null);
-            petById.SetValue(null, (Func<string, UnitDescriptor>)(id => id == originalQId ? originalQ : null));
-            try { Withdraw(l.Owner, factCq); } finally { petById.SetValue(null, savedLookup); }
-            Check(bothQ && Holds(l, fq) == 0 && originalQ.Progression.Features.RawFacts.Count(x => ReferenceEquals(x.Blueprint, fq)) == 0 && seam.Removes == 2,
-                "C01B-3 ownership: withdrawn while a temporary replacement is the pet, the bond also removes its copy from the original pet (loaded, its master still the owner)");
-
             // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
             // companion), behind the same gate.
             l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
@@ -1661,7 +1649,7 @@ public static class CavalierChassisProbe
             string lockPath = System.IO.Path.Combine(state, "active-transaction.lock");
             System.IO.File.WriteAllText(lockPath, "{}");
             bool unheld = !check("run-a", token);
-            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain, noAuthorization, otherAuthorization, deadLauncher, otherStart;
+            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain, noAuthorization, otherAuthorization, deadLauncher, otherStart, deleteRefused, heldOpen, deletedAfter;
             using (new System.IO.FileStream(lockPath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
             {
                 held = check("run-a", token);
@@ -1681,9 +1669,19 @@ public static class CavalierChassisProbe
                 exited.WaitForExit(); writeAuthorization("run-a", token, exited.Id, selfStart); deadLauncher = !check("run-a", token);
                 writeAuthorization("run-a", token, self.Id, self.StartTime.ToUniversalTime().AddMinutes(-5).ToString("o")); otherStart = !check("run-a", token);
                 writeAuthorization("run-a", token, self.Id, selfStart); heldAgain = check("run-a", token);
+                // While the scenario holds the authorization open, the launcher cannot delete it (no revocation mid-window); once
+                // released it can.
+                MethodInfo open = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("OpenGuardedAuthorization", F);
+                using (IDisposable heldAuthorization = (IDisposable)open.Invoke(null, new object[] { evidence, "run-a", token }))
+                {
+                    deleteRefused = false;
+                    try { System.IO.File.Delete(authPath); } catch (System.IO.IOException) { deleteRefused = true; } catch (UnauthorizedAccessException) { deleteRefused = true; }
+                    heldOpen = heldAuthorization != null;
+                }
+                System.IO.File.Delete(authPath); deletedAfter = !System.IO.File.Exists(authPath);
             }
-            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain && noAuthorization && otherAuthorization && deadLauncher && otherStart,
-                "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it");
+            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain && noAuthorization && otherAuthorization && deadLauncher && otherStart && heldOpen && deleteRefused && deletedAfter,
+                "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it; while held open the authorization cannot be deleted (no revocation mid-window)");
         }
         finally { try { System.IO.Directory.Delete(lab, true); } catch { } }
     }

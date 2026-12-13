@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Kingmaker;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.UI.LoadingScreen;
+using UnityEngine.SceneManagement;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Root;
 using KingmakerMountedCombat.Integration;
@@ -54,41 +57,56 @@ namespace KingmakerMountedCombat.Diagnostics
         // and token and a launcher process that is still running (its id and start time). Read only.
         internal static bool GuardedTransactionLive(string evidenceRoot, string runId, string transactionToken)
         {
+            using (var held = OpenGuardedAuthorization(evidenceRoot, runId, transactionToken)) return held != null;
+        }
+
+        // The same check, returning the launcher's authorization file held open (others may read it but not delete or change
+        // it) while the caller publishes and withdraws: the launcher cannot revoke the run in the middle of that window. Null
+        // when the run is not live.
+        internal static FileStream OpenGuardedAuthorization(string evidenceRoot, string runId, string transactionToken)
+        {
+            FileStream held = null;
             try
             {
-                if (string.IsNullOrEmpty(runId) || string.IsNullOrEmpty(transactionToken) || runId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+                if (string.IsNullOrEmpty(runId) || string.IsNullOrEmpty(transactionToken) || runId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
                 var runEvidence = Path.GetFullPath(evidenceRoot ?? "");
                 var evidenceParent = Path.GetDirectoryName(runEvidence.TrimEnd(Path.DirectorySeparatorChar));
-                if (evidenceParent == null || !string.Equals(Path.GetFileName(evidenceParent), "runtime-evidence", StringComparison.OrdinalIgnoreCase)) return false;
+                if (evidenceParent == null || !string.Equals(Path.GetFileName(evidenceParent), "runtime-evidence", StringComparison.OrdinalIgnoreCase)) return null;
                 var lab = Path.GetDirectoryName(evidenceParent);
-                if (lab == null) return false;
+                if (lab == null) return null;
                 var stateRoot = Path.Combine(lab, "runtime-state");
                 var lockPath = Path.Combine(stateRoot, "active-transaction.lock");
                 var runs = Path.Combine(stateRoot, "run-transactions");
-                if (!File.Exists(lockPath)) return false;
-                try { using (File.Open(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { } return false; }
-                catch (FileNotFoundException) { return false; }
-                catch (DirectoryNotFoundException) { return false; }
+                if (!File.Exists(lockPath)) return null;
+                try { using (File.Open(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { } return null; }
+                catch (FileNotFoundException) { return null; }
+                catch (DirectoryNotFoundException) { return null; }
                 catch (IOException) { }
                 var statePath = Path.Combine(runs, runId + ".json");
-                if (!File.Exists(statePath)) return false;
+                if (!File.Exists(statePath)) return null;
                 var state = JObject.Parse(File.ReadAllText(statePath));
                 if (!string.Equals((string)state["runId"], runId, StringComparison.Ordinal) ||
                     !string.Equals((string)state["token"], transactionToken, StringComparison.Ordinal) ||
                     !string.Equals((string)state["mode"], "no-save-v1", StringComparison.Ordinal) ||
-                    !string.Equals((string)state["phase"], "prepared", StringComparison.Ordinal)) return false;
+                    !string.Equals((string)state["phase"], "prepared", StringComparison.Ordinal)) return null;
                 var authorizationPath = Path.Combine(stateRoot, "cavalier-publication-authorization.json");
-                if (!File.Exists(authorizationPath)) return false;
-                var authorization = JObject.Parse(File.ReadAllText(authorizationPath));
-                if (!string.Equals((string)authorization["runId"], runId, StringComparison.Ordinal) ||
-                    !string.Equals((string)authorization["token"], transactionToken, StringComparison.Ordinal)) return false;
-                var launcher = System.Diagnostics.Process.GetProcessById((int)authorization["launcherProcessId"]);
-                if (launcher.HasExited) return false;
-                var started = DateTime.Parse((string)authorization["launcherStartedAtUtc"], System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
-                return Math.Abs((launcher.StartTime.ToUniversalTime() - started).TotalSeconds) < 2.0;
+                if (!File.Exists(authorizationPath)) return null;
+                held = new FileStream(authorizationPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                string text;
+                using (var reader = new StreamReader(held, new System.Text.UTF8Encoding(false), false, 4096, true)) text = reader.ReadToEnd();
+                var authorization = JObject.Parse(text);
+                if (string.Equals((string)authorization["runId"], runId, StringComparison.Ordinal) &&
+                    string.Equals((string)authorization["token"], transactionToken, StringComparison.Ordinal))
+                {
+                    var launcher = System.Diagnostics.Process.GetProcessById((int)authorization["launcherProcessId"]);
+                    var started = DateTime.Parse((string)authorization["launcherStartedAtUtc"], System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
+                    if (!launcher.HasExited && Math.Abs((launcher.StartTime.ToUniversalTime() - started).TotalSeconds) < 2.0) return held;
+                }
             }
-            catch (Exception) { return false; }
+            catch (Exception) { }
+            held?.Dispose();
+            return null;
         }
 
         private void UpdateCavalierPublication()
@@ -112,12 +130,32 @@ namespace KingmakerMountedCombat.Diagnostics
                     FinishCavalierPublication(service);
                     return;
                 }
-                if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken))
+                // The exact PC main menu, loaded and idle (as the Working fixture loader requires); waited for within the deadline.
+                if (!SceneManager.GetSceneByName(SceneName.MainMenu).isLoaded || Game.Instance?.UI?.MainMenu == null || LoadingScreen.Instance == null ||
+                    LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess) return;
+                using (var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken))
                 {
-                    cavalierFailures.Add("No live guarded runtime transaction holds the lab's transaction lock; the class is not published.");
-                    FinishCavalierPublication(service);
-                    return;
+                    if (authorization == null)
+                    {
+                        cavalierFailures.Add("No live guarded runtime transaction holds the lab's transaction lock; the class is not published.");
+                        FinishCavalierPublication(service);
+                        return;
+                    }
+                    PublishVerifyAndWithdraw(service);
                 }
+            }
+            catch (Exception exception)
+            {
+                cavalierFailures.Add("Cavalier publication scenario fault: " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierPublication(service);
+            }
+        }
+
+        // Runs while the launcher's authorization is held open: publication, its check, the withdrawal and the restoration check.
+        private void PublishVerifyAndWithdraw(CavalierClassService service)
+        {
+            try
+            {
                 var root = BlueprintRoot.Instance?.Progression;
                 var cavalier = service.Graph.Class;
                 cavalierBefore = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
@@ -137,6 +175,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception exception)
             {
+                // Still inside the held authorization: the withdrawal happens before the launcher can revoke.
                 cavalierFailures.Add("Cavalier publication scenario fault: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierPublication(service);
             }
