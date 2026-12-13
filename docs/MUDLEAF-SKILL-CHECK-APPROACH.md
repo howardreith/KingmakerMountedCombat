@@ -319,6 +319,14 @@ Workflow budget `mudleaf-approach-20261212`, lab wrapper `analysis-cache/mudleaf
   - Gate on `70ae2373` (same four-script Fast selection): `TIER FAST PASS=7 FAIL=0` in 6.8 min (`fast-70ae2373.log`).
     Components 1638/0, contracts 18/0, continuous drive and MMR attack orders pass. DLL
     `3e1ccd59a24115803daad568a653b9384a1af428a4a5b5ffa0f1ea839923ab6f`, MVID `66af86f5-d0e7-4ff6-9809-ff5daadd2e5a`.
+- **Round 8** on `4038abbd`: it confirmed the round 7 fix and found two retention issues, both accepted and corrected in
+  `fb5db34f` (lab `codex-r08/`).
+  - P2: an `Init` aborted after the capture (a cancellation that throws) left an open capture. Now the takeover only
+    stages its orders. The `Init` postfix takes them before the drive binds and publishes them bound to that exact
+    command, and every settlement or dismount clears the staging.
+  - P3: a retired order stayed in the travel tracker. `ForgetContainerOrder` now drops it.
+  - Gate on `fb5db34f`: `TIER FAST PASS=7 FAIL=0` in 6.63 min (`fast-fb5db34f.log`). Components 1638/0, contracts 18/0.
+    DLL `99b88ac7460e3a69334e406d6783b8e68915e2ca47fb660ac55cf80dcbedfb02`, MVID `7447b3d4-7f58-4c78-a6bd-6c3e5f674f44`.
 
 ## Not verified
 
