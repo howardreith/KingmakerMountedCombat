@@ -665,3 +665,5 @@ path before the write predicate and the impact map entry.
   - S3: after the game exits, an authorization file whose ownership cannot be verified is preserved and reported as an error.
   - S4: the early release of the authorization is pinned exactly (conditional on nothing published, immediately before the
     result is committed).
+- Gate on `670ffe33` (after the lane was released at 14:03 UTC): `TIER FAST PASS=12 FAIL=0` (1.9 min; bond 120/0, chassis 120/0,
+  publication scenario 65/0, components 1640/0). Ledger: 63.8 of 90 min.
