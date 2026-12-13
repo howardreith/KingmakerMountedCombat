@@ -600,3 +600,20 @@ path before the write predicate and the impact map entry.
 - Gate on `77fe6544`: `TIER FAST PASS=12 FAIL=0` (2.67 min; bond 119/0, chassis 120/0, publication scenario 49/0, components
   1640/0). Ledger: 51.9 of 90 min. The Waking Rune session asked at 09:26 UTC for about 55 more quiet minutes; builds and tests
   are held meanwhile.
+
+- **Codex round 23** on `54ede318` (12.6 min): CHANGES REQUIRED, 3 blocking, 3 should-fix. Corrections in `44d859b3` (built and
+  tested after the Waking Rune session released the lane):
+  - B1: the launcher's lock is re-checked at the very moment of publication (inside the held authorization), so a launcher
+    that abandoned its transaction after a stall is not followed. A stall between that check and the list write itself (a few
+    instructions) remains the irreducible limit of a non-transactional file check; the launcher's own policy for a game that
+    does not exit (restoration blocked, lock abandoned with an error) is unchanged.
+  - B2: a publication that could not be withdrawn keeps the launcher's authorization held open until a later retry withdraws it
+    (or the process exits), so the launcher cannot end the run while the class is published.
+  - B3: an unexpected native dialog over the main menu (`DialogMessageBox` shown, or the dialog game mode) stops the run before
+    anything is published, as the native bootstrap does.
+  - S4: the bond benefit code is checked to contain no unit-pool lookup (a behavioural regression test of the reverted
+    former-pet withdrawal is not possible offline once the lookup is gone). S5: the source pattern now requires the publication
+    inside the held authorization and its release only once nothing is published. S6: the bootstrap shape requires every
+    service observation unobserved (null).
+- Gate on `44d859b3`: `TIER FAST PASS=12 FAIL=0` (1.89 min; bond 119/0, chassis 120/0, publication scenario 52/0, components
+  1640/0). Ledger: 53.8 of 90 min.
