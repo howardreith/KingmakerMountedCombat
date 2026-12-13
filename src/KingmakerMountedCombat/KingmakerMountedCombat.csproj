@@ -18,6 +18,7 @@
     <Compile Include="Diagnostics\PersistenceSaveAuthorization.SmallFixture.cs" />
     <Compile Include="Diagnostics\PersistenceSaveAuthorization.StockMammothFixture.cs" />
     <Compile Include="Diagnostics\PersistenceSaveAuthorization.IsolatedCampaign.cs" />
+    <Compile Include="Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.Observation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.Save.cs" />
