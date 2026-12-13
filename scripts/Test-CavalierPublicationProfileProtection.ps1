@@ -16,16 +16,46 @@ $runtime = Join-Path $PSScriptRoot 'runtime'
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 
-# ---- The launcher wiring (source patterns).
-$launcher = [IO.File]::ReadAllText((Join-Path $runtime 'Invoke-KingmakerRuntimeScenario.ps1'))
-$snapshotLine = @($launcher -split "`r`n" | Where-Object { $_ -match '^\s*if\(\$BaseGameOnly-or\$Scenario -cin @\(' })
-Check ($snapshotLine.Count -eq 1 -and $snapshotLine[0].EndsWith("-or`$Scenario-ceq'cavalier-private-publication'){") -and $snapshotLine[0] -notmatch "'mod-load-smoke'") 'the Cavalier publication run takes the profile snapshot (the mod-load smoke still does not)'
-$snapshotAt = $launcher.IndexOf("-or`$Scenario-ceq'cavalier-private-publication'){")
-Check ($snapshotAt -gt 0 -and $snapshotAt -lt $launcher.IndexOf('Invoke-KmcFinalizeF1GameStart -RepoRoot')) 'the snapshot is taken before the game starts'
-Check ($launcher.Contains('if($processExited-and$null-ne$profileSnapshot){') -and $launcher.Contains('Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot') -and
-    $launcher.Contains('$profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)')) 'settlement restores and verifies UMM parameters, PlayerPrefs and the profile whenever a snapshot exists'
-Check ($launcher.Contains('catch{$errors.Add($_.Exception.Message);$saveProtection=$false}') -and $launcher.Contains('saveProtectionPassed=$saveProtection')) 'a restoration or verification failure is an error and clears saveProtectionPassed (no PASS)'
-Check ($launcher.Contains('}elseif(-not$launchIssued){$processExited=$true}')) 'a launch that was never issued counts as exited, so the snapshot is restored on a failed launch too'
+# ---- The launcher wiring, read through the PowerShell parser (line endings and formatting do not matter).
+$launcherPath = Join-Path $runtime 'Invoke-KingmakerRuntimeScenario.ps1'
+$tokens = $null; $parseErrors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$tokens, [ref]$parseErrors)
+Check ($null -eq $parseErrors -or @($parseErrors).Count -eq 0) 'the launcher parses'
+$captures = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$profileSnapshot' -and $n.Right.Extent.Text -like 'New-KmcPersistenceProfileSnapshot *' }, $true))
+Check ($captures.Count -eq 1) 'the launcher captures the profile snapshot in exactly one place'
+$guard = $null; $outerConditionals = @()
+if ($captures.Count -eq 1) {
+    $node = $captures[0].Parent
+    while ($null -ne $node) {
+        if ($node -is [System.Management.Automation.Language.IfStatementAst] -or $node -is [System.Management.Automation.Language.LoopStatementAst] -or
+            $node -is [System.Management.Automation.Language.SwitchStatementAst] -or $node -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) {
+            if ($null -eq $guard -and $node -is [System.Management.Automation.Language.IfStatementAst]) { $guard = $node } else { $outerConditionals += $node }
+        }
+        $node = $node.Parent
+    }
+}
+Check ($null -ne $guard -and $guard.Clauses.Count -eq 1 -and $null -eq $guard.ElseClause -and $outerConditionals.Count -eq 0) 'the capture sits under exactly one condition and no other conditional, loop or script block (no save-backed or other outer gate)'
+function Test-SnapshotSelected([string]$ScenarioName, [bool]$BaseGame) {
+    $Scenario = $ScenarioName; $BaseGameOnly = $BaseGame
+    return [bool](& ([scriptblock]::Create($guard.Clauses[0].Item1.Extent.Text)))
+}
+if ($null -ne $guard) {
+    Check (Test-SnapshotSelected 'cavalier-private-publication' $false) 'the condition, evaluated, selects the no-save Cavalier publication run'
+    Check (-not (Test-SnapshotSelected 'mod-load-smoke' $false)) 'the condition, evaluated, still leaves the mod-load smoke without a snapshot'
+    Check ((Test-SnapshotSelected 'persistence-p06-load' $false) -and (Test-SnapshotSelected 'mod-load-smoke' $true) -and -not (Test-SnapshotSelected 'Cavalier-Private-Publication' $false)) 'the condition keeps the earlier selections and compares the Cavalier name case-sensitively'
+}
+$launchCall = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Invoke-KmcFinalizeF1GameStart' }, $true)
+Check ($captures.Count -eq 1 -and $null -ne $launchCall -and $captures[0].Extent.StartOffset -lt $launchCall.Extent.StartOffset) 'the snapshot is captured before the game starts'
+$settlement = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq '$processExited-and$null-ne$profileSnapshot' }, $true))
+$settlementText = if ($settlement.Count -eq 1) { $settlement[0].Extent.Text } else { '' }
+Check ($settlement.Count -eq 1 -and $settlementText.Contains('Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot') -and $settlementText.Contains('Wait-KmcPersistenceProfileUnchanged $profileSnapshot')) 'settlement restores and verifies UMM parameters, PlayerPrefs and the profile whenever a snapshot exists and the game has exited'
+$settleTry = if ($settlement.Count -eq 1) { $settlement[0].Clauses[0].Item2.Find({ param($n) $n -is [System.Management.Automation.Language.TryStatementAst] }, $false) } else { $null }
+$verifiedSet = @(if ($null -ne $settleTry) { $settleTry.Body.Statements | Where-Object { $_.Extent.Text -ceq '$profileVerified=$true' } })
+$waitAt = if ($null -ne $settleTry) { @($settleTry.Body.Statements | ForEach-Object { $_.Extent.Text }).IndexOf('$profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)') } else { -1 }
+Check ($verifiedSet.Count -eq 1 -and $waitAt -ge 0 -and @($settleTry.Body.Statements)[$waitAt + 1].Extent.Text -ceq '$profileVerified=$true' -and
+    $settleTry.CatchClauses.Count -eq 1 -and $settleTry.CatchClauses[0].Body.Extent.Text.Contains('$saveProtection=$false')) 'verification is marked complete only after the profile check succeeds, and a failure clears saveProtectionPassed'
+Check ($settlementText.Contains('profileBytesRestoredExactly=($profileVerified-and$profileCacheChanges.Count-eq0)') -and @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq '$profileVerified' }, $true)).Count -eq 2) 'the receipt reports exact restoration only after a completed verification (initialised false, set true in one place)'
+Check (@($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Extent.Text.Contains('}elseif(-not$launchIssued){$processExited=$true}') }, $true)).Count -ge 1) 'a launch that was never issued counts as exited, so the snapshot is restored on a failed launch too'
 $resultReader = [IO.File]::ReadAllText((Join-Path $runtime 'Test-RuntimeResult.ps1'))
 Check ($resultReader.Contains("if (`$result.saveProtectionPassed -ne `$true) { throw 'Runtime result does not prove no-save protection.' }")) 'the final reader refuses a no-save result without saveProtectionPassed'
 
@@ -91,6 +121,35 @@ try {
     } catch { $refusedPrefs = $true; $prefsMessage = $_.Exception.Message }
     $script:prefs = '[]'
     Check ($refusedPrefs -and $prefsMessage -like '*refusing a stale overwrite*') 'PlayerPrefs that changed after the restoration review are refused as stale before any write'
+
+    # A late exit defers profile restoration to Recover-KmcPersistenceProfile -AfterTransactionRecovery, which needs
+    # Assert-KmcCompletedTransactionRecovery to admit the completed transaction. The no-save Cavalier run has no save receipt.
+    $stateRoot = Join-Path $script:root 'recovery/state'; $evidence = Join-Path $script:root 'recovery/evidence'
+    $saveDigest = 'a' * 64
+    $s = New-Sandbox 'recovery'
+    function Set-RecoveryState([string]$Mode, [string]$Smoke, [string]$RestoredSaves, [switch]$WithSaveReceipt) {
+        if ([IO.Directory]::Exists($stateRoot)) { [IO.Directory]::Delete($stateRoot, $true) }
+        $combined = [ordered]@{ schemaVersion = 1; runId = 'cavalier-profile'; token = ('c' * 64); mode = $Mode; phase = 'restored'; preparedAtUtc = '2026-12-13T00:00:00.0000000+00:00'
+            liveModsRoot = 'C:\mods'; saveRoot = 'C:\saves'; modsDigestBefore = ('b' * 64); saveInventoryDigestBefore = $saveDigest
+            restoreAttemptedAtUtc = '2026-12-13T00:01:00.0000000+00:00'; modsRestored = $true; saveProtectionPassed = $true; baselineImmutable = $true; workingRestored = $true
+            saveWriteAllowlistPassed = $true; restoredModsDigest = ('b' * 64); restoredSaveInventoryDigest = $RestoredSaves; restorationErrors = @(); restoredAtUtc = '2026-12-13T00:01:00.0000000+00:00' }
+        if ($Smoke) { $combined['startupSmokeScenario'] = $Smoke }
+        Write-KmcJsonAtomic (Get-KmcRunTransactionStatePath $stateRoot 'cavalier-profile') $combined
+        Write-KmcJsonAtomic (Get-KmcTransactionStatePath $stateRoot 'cavalier-profile') ([ordered]@{ runId = 'cavalier-profile'; token = ('c' * 64); phase = 'restored' })
+        if ($WithSaveReceipt) { Write-KmcJsonAtomic (Get-KmcSaveTransactionStatePath $stateRoot 'cavalier-profile') ([ordered]@{ runId = 'cavalier-profile'; token = ('c' * 64); phase = 'restored' }) }
+    }
+    function Test-Recovery { try { [void](Assert-KmcCompletedTransactionRecovery -StateRoot $stateRoot -EvidenceRoot $evidence -RunId 'cavalier-profile' -Snapshot $s.snapshot); return '' } catch { return $_.Exception.Message } }
+    Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' $saveDigest
+    $message = Test-Recovery
+    Check ($message -ceq '') ('a completed no-save Cavalier transaction is admitted for post-transaction profile recovery without a save receipt' + $(if ($message) { ': ' + $message } else { '' }))
+    Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' ('d' * 64)
+    Check ((Test-Recovery) -like '*no exact save inventory proof*') 'the no-save Cavalier admission refuses restored save metadata that differs from the pre-run inventory'
+    Set-RecoveryState 'no-save-v1' 'cavalier-private-publication' $saveDigest -WithSaveReceipt
+    Check ((Test-Recovery) -like '*found a save transaction*') 'a save receipt for the no-save Cavalier run is ambiguous and refused'
+    Set-RecoveryState 'no-save-v1' 'mod-load-smoke' $saveDigest
+    Check ((Test-Recovery) -ceq 'Post-transaction profile recovery has no save transaction receipt.') 'every other run still needs its save receipt (the mod-load smoke shape is not admitted)'
+    Set-RecoveryState 'save-backed-v2' '' $saveDigest -WithSaveReceipt
+    Check ((Test-Recovery) -ceq '') 'a save-backed run with both receipts is still admitted'
 }
 finally {
     if ([IO.Directory]::Exists($script:root)) { [IO.Directory]::Delete($script:root, $true) }

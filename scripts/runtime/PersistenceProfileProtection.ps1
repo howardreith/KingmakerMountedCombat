@@ -435,7 +435,21 @@ function Assert-KmcCompletedTransactionRecovery {
         $combined.saveWriteAllowlistPassed-isnot[bool]-or-not$combined.saveWriteAllowlistPassed-or$errors.Count-ne0){
         throw 'Post-transaction profile recovery has no completed transaction recovery for this run and token.'
     }
-    foreach($part in @(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))){
+    # The Cavalier's lab-only publication run is no-save: it never creates a Working-save transaction, and its combined
+    # restoration proved the save metadata exactly equal to the pre-run inventory instead. Only that run's exact no-save shape
+    # is admitted without a save receipt; a save receipt present for it is ambiguous and refused. Every other run keeps both receipts.
+    $parts=@(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))
+    $cavalierNoSave=[string]$combined.mode-ceq'no-save-v1'-and$null-ne$combined.PSObject.Properties['startupSmokeScenario']-and
+        [string]$combined.startupSmokeScenario-ceq'cavalier-private-publication'
+    if($cavalierNoSave){
+        if(Test-Path -LiteralPath $parts[1][1]){throw 'Post-transaction profile recovery found a save transaction for a no-save Cavalier publication run.'}
+        if($null-eq$combined.PSObject.Properties['saveInventoryDigestBefore']-or[string]$combined.saveInventoryDigestBefore-cnotmatch'^[0-9a-f]{64}$'-or
+            [string]$combined.restoredSaveInventoryDigest-cne[string]$combined.saveInventoryDigestBefore){
+            throw 'Post-transaction profile recovery has no exact save inventory proof for the no-save Cavalier publication run.'
+        }
+        $parts=@(,$parts[0])
+    }
+    foreach($part in $parts){
         if(-not(Test-Path -LiteralPath $part[1] -PathType Leaf)){throw ('Post-transaction profile recovery has no '+$part[0]+' transaction receipt.')}
         $value=Read-KmcJson $part[1]
         if([string]$value.runId-cne$RunId-or[string]$value.token-cne[string]$Snapshot.token-or[string]$value.phase-cne'restored'){

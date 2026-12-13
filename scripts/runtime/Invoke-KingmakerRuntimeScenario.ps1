@@ -700,6 +700,7 @@ $baseGameDependenciesUnchanged=$false
 $baseGameNativeInventoryObserved=$false
 $baseGameNativeInventorySha256=$null
 $profileCacheChanges=@()
+$profileVerified=$false
 $process=$null
 $launchIssued=$false
 $processExited=$false
@@ -1741,6 +1742,7 @@ finally{
             # change, not restored bytes, so it is recorded rather than implied
             # away by a bare "profile unchanged" result.
             $profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)
+            $profileVerified=$true
         }
         catch{$errors.Add($_.Exception.Message);$saveProtection=$false}
         try{
@@ -1752,7 +1754,8 @@ finally{
                 acceptedNativeCacheChanges=@($profileCacheChanges|ForEach-Object{[ordered]@{
                     path=[string]$_.path;change=[string]$_.change;length=[long]$_.length
                     beforeSha256=[string]$_.beforeSha256;afterSha256=[string]$_.afterSha256}})
-                profileBytesRestoredExactly=($profileCacheChanges.Count-eq0)
+                # Exact only when restoration and verification both completed: a refused restoration is never reported exact.
+                profileBytesRestoredExactly=($profileVerified-and$profileCacheChanges.Count-eq0)
             })
         }catch{$errors.Add('Profile cache change receipt failed: '+$_.Exception.Message)}
     }
