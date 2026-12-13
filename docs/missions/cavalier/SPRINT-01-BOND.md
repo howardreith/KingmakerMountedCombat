@@ -617,3 +617,15 @@ path before the write predicate and the impact map entry.
     service observation unobserved (null).
 - Gate on `44d859b3`: `TIER FAST PASS=12 FAIL=0` (1.89 min; bond 119/0, chassis 120/0, publication scenario 52/0, components
   1640/0). Ledger: 53.8 of 90 min.
+
+- **Codex round 24** on `36e43ead` (14.4 min): CHANGES REQUIRED, 1 blocking, 3 should-fix. Codex accepted the remaining interval
+  after a write-boundary check and the current-pet-only cleanup as limits. Corrections in `6634d9e4`:
+  - B1: `PublishPrivately` takes an optional write guard, asked after every check, immediately before the lease is taken and
+    the class list written; the scenario passes the launcher-lock re-check as that guard (tested: a refusing guard leaves the
+    list unchanged and is asked once per publication; confirmed by removing the guard temporarily).
+  - S2: an unexpected native dialog (the dialog mode or a message box) stops the unattended run at once, even while the menu
+    is still loading, before the readiness wait. S3: a publication PASS must be observed in the main menu's game mode `None`
+    (the mode every recorded smoke run reports). S4: the bootstrap timing negatives start from the accepted bootstrap fixture
+    (the writer's own shape, `movementExperimentEnabled` false) and change one field each.
+- Gate on `6634d9e4`: `TIER FAST PASS=12 FAIL=0` (2.71 min; bond 120/0, chassis 120/0, publication scenario 56/0, components
+  1640/0). Ledger: 56.5 of 90 min.
