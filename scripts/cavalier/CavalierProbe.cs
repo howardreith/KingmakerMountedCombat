@@ -1154,10 +1154,17 @@ public static class CavalierChassisProbe
         owner.Progression.Features.RawFacts.Add(fact);
         return fact;
     }
+    // Only a deliberately injected fault (the seam's "injected fault ..." exceptions) is returned for the case to inspect; any
+    // other exception propagates and fails the probe, so an unexpected fault can never let a case pass silently.
+    static Exception Injected(TargetInvocationException e)
+    {
+        if (e.InnerException != null && e.InnerException.Message.StartsWith("injected fault", StringComparison.Ordinal)) return e.InnerException;
+        throw new InvalidOperationException("Unexpected exception in a lifecycle case: " + e.InnerException, e.InnerException);
+    }
     static Exception Call(object component, string method)
     {
         try { component.GetType().GetMethod(method, F).Invoke(component, null); return null; }
-        catch (TargetInvocationException e) { return e.InnerException; }
+        catch (TargetInvocationException e) { return Injected(e); }
     }
     // The native removal: the fact leaves the collection and deactivates.
     static Exception Withdraw(UnitDescriptor owner, Feature fact)
@@ -1179,7 +1186,7 @@ public static class CavalierChassisProbe
     static Exception Sync(object svc, Life l)
     {
         try { svc.GetType().GetMethod("SynchronizeBondBenefits", F).Invoke(svc, new object[] { new[] { l.OwnerUnit } }); return null; }
-        catch (TargetInvocationException e) { return e.InnerException; }
+        catch (TargetInvocationException e) { return Injected(e); }
     }
 
     static void BondLifecycle(Natives a, BlueprintFeatureSelection bond, BlueprintFeatureSelection pawBond, BlueprintFeature horse, BlueprintFeature dog)

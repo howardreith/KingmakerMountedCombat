@@ -108,12 +108,14 @@
         "src/KingmakerMountedCombat/Integration/Cavalier*.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.CavalierBond.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublication.cs",
-        "scripts/Test-CavalierPublicationScenario.ps1"
+        "scripts/Test-CavalierPublicationScenario.ps1",
+        "scripts/Test-CavalierPublicationProfileProtection.ps1"
       ],
       "focusedTests": [
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
-        "Test-CavalierPublicationScenario.ps1"
+        "Test-CavalierPublicationScenario.ps1",
+        "Test-CavalierPublicationProfileProtection.ps1"
       ],
       "nativeRoutes": [
         "pending: a private level-up fixture (no qualified disposable KMC fixture on this machine; charter Sprint 01 milestone demonstration)"
