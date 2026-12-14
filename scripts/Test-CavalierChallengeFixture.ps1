@@ -293,4 +293,60 @@ foreach ($id in @('cav02-challenge-life-01','cav02-challenge-life-02')) {
     $checks++
 }
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-life-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared life attempt'
+foreach ($goal in @(11,12)) {
+    $req.runId="cav02-demanding-l$goal-01"
+    $req.scenario=if ($goal -eq 11) { 'cavalier-demanding-eleven' } else { 'cavalier-demanding-twelve' }
+    $highCase=ConvertFrom-Json $sample
+    $hf=$highCase.combatFixture
+    $hf.runId=$req.runId; $hf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $hf.foe.durability=4096
+    $hpXp=0
+    $hf.levels=@(foreach ($n in 2..$goal) {
+        $start=$hpXp; $hpXp+=100*$n; $pool=1+[int][Math]::Floor(($n-1)/3)
+        @{level=$n;classLevel=$n;xpBefore=$start;threshold=$hpXp;xpAfter=$hpXp;rate=100;demanding=($n -ge 12)
+            builder=@{nextLevel=$n;mode='LevelUp';class='CavalierClass'};challenge=(Grant $pool $pool 0)}
+    })
+    $hf.beforeCombat.riderXp=$hpXp; $hf.afterCombat.riderXp=$hpXp
+    $hf.beforeCommand.resourceMax=4; $hf.beforeCommand.resourceLeft=4
+    $hf.afterCommand.resourceMax=4; $hf.afterCommand.resourceLeft=3
+    $hf.debits[1].before=4
+    $mark='70ed298ac35cf7ea1aab9a0f9a3d4816'
+    $inRange=$goal -eq 12
+    $cases=@(foreach ($name in @('own-mark','near-ordinary','near-pet','distant-pet','reengage-own','reengaged-pet','incapacitated-pet','recovered-pet')) {
+        $own=$name -cin @('own-mark','reengage-own')
+        $actor=if ($own){'rider'}elseif($name -ceq 'near-ordinary'){'main'}else{'horse'}
+        $awake=$name -cne 'incapacitated-pet'; $near=$name -cne 'distant-pet'
+        $condition=@{id='rider';markedTarget='target';level=$goal;demanding=$inRange;conscious=$awake;capabilityKnown=$true;canAttack=$awake;engaged=$near;enemy=$true;distance=1.3}
+        $mods=@(); $ac=@()
+        if ($own) { $mods=@(@{value=$goal;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+        if (!$own -and $inRange -and $awake -and $near) { $ac=@(@{value=-2;source=$mark;caster='rider'}) }
+        @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=809;rolls=@(@{actor=$actor;target='target';command=809;
+            roll=810;weaponRule=811;armorRule=812;sourceThreat=@($condition);acBonuses=$ac;damageModifiers=$mods})}
+    })
+    $hf | Add-Member NoteProperty threshold @{level=$goal;demanding=$inRange;markBlueprint=$mark;source='rider';target='target';attacks=$cases;
+        move=@{finished=$true;engaged=$false;actor='rider';command=817;displacement=7.7};difficulty=1;damage=15;deathThreshold=36;
+        beforeDamage=@{id='rider';conscious=$true};incapacitated=@{id='rider';conscious=$false;dead=$false;damage=16};recovered=@{id='rider';conscious=$true;dead=$false}}
+    $highSample=ConvertTo-Json -Depth 14 $highCase
+    Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $highSample)
+    $checks++
+    $thresholdMutants=[ordered]@{
+        'early Demanding level'={param($x) $x.levels[9].demanding=$true}
+        'wrong high daily budget'={param($x) $x.beforeCommand.resourceMax=2}
+        'foreign AC event'={param($x) $x.threshold.attacks[1].rolls[0].actor='other'}
+        'own attack takes penalty'={param($x) $x.threshold.attacks[0].rolls[0].acBonuses=@(@{value=-2;source=$mark;caster='rider'})}
+        'lost reach still engaged'={param($x) $x.threshold.attacks[3].rolls[0].sourceThreat[0].engaged=$true}
+        'incapacitated source still conscious'={param($x) $x.threshold.attacks[6].rolls[0].sourceThreat[0].conscious=$true}
+        'no actual movement'={param($x) $x.threshold.move.displacement=0}
+        'mark lost on recovery'={param($x) $x.threshold.attacks[7].rolls[0].sourceThreat[0].markedTarget='other'}
+    }
+    if ($goal -eq 11) { $thresholdMutants['early pet penalty']={param($x) $x.threshold.attacks[2].rolls[0].acBonuses=@(@{value=-2;source=$mark;caster='rider'})} }
+    else { $thresholdMutants['penalty from wrong caster']={param($x) $x.threshold.attacks[2].rolls[0].acBonuses[0].caster='main'} }
+    foreach ($name in $thresholdMutants.Keys) {
+        $copy=ConvertFrom-Json $highSample
+        & $thresholdMutants[$name] $copy.combatFixture
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } "$goal $name"
+    }
+    if ((Get-KmcCavalierDisplayPlanHash $req.runId $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing threshold plan.' }
+    $checks++
+    MustRefuse { Get-KmcCavalierDisplayPlanHash "cav02-demanding-l$goal-03" $req.scenario $req.commit $req.dllSha256 } 'undeclared threshold attempt'
+}
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

@@ -120,13 +120,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var row = new JObject { ["level"] = next, ["xpBefore"] = before, ["threshold"] = threshold,
                 ["rate"] = game.Player.ExperienceRatePercent };
             fixtureLevels.Add(row);
-            if (next < 2 || next > 5 || game.Player.ExperienceRatePercent != 100 || before > threshold)
+            if (next < 2 || next > fixtureAdmission.LevelGoal || game.Player.ExperienceRatePercent != 100 || before > threshold)
                 throw new InvalidOperationException("The disposable Cavalier does not meet the native level/XP grant preconditions.");
             if (threshold > before) progression.GainExperience(threshold - before, false);
             row["xpAfter"] = progression.Experience;
             if (progression.Experience != threshold) throw new InvalidOperationException("The native XP grant missed its exact threshold.");
             row["builder"] = fixtureBuilder.CommitOwnLevel(unit);
             row["classLevel"] = progression.GetClassLevel(graph.Class);
+            if (fixtureAdmission.ThresholdSelection) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
             row["challenge"] = ObserveChallenge(unit, graph);
             if (progression.CharacterLevel != next || progression.GetClassLevel(graph.Class) != next ||
                 graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next))
@@ -141,7 +142,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (source.DeferredProgressionFailed) throw new InvalidOperationException("The Horse's deferred native progression failed.");
             if (source.DeferredProgressionPending || !source.NativeProgressionReady) return false;
             if (!Kingmaker.UnitLogic.Class.LevelUp.LevelUpController.CanLevelUp(pet.Descriptor)) return true;
-            if (fixturePetLevels.Count >= 10) throw new InvalidOperationException("The bounded Horse level-up chain did not end.");
+            if (fixturePetLevels.Count >= Math.Max(10, fixtureAdmission.LevelGoal)) throw new InvalidOperationException("The bounded Horse level-up chain did not end.");
             fixtureAdmission.AssertLive();
             var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
             var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
@@ -168,15 +169,16 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 case 1:
                     if (!ChallengePetSettled()) return;
-                    if (rider.Descriptor.Progression.CharacterLevel < 5) { CommitChallengeFixtureLevel(game, graph); return; }
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection)
+                    if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph); return; }
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
                         var initialDaily = ObserveChallenge(rider.Descriptor, graph);
                         fixtureEvidence["dailyBeforeSetup"] = initialDaily;
-                        if ((int)initialDaily["resourceLeft"] < 2) Kingmaker.Controllers.Rest.RestController.ApplyRest(rider.Descriptor);
+                        var full = CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal);
+                        if ((int)initialDaily["resourceLeft"] < full) Kingmaker.Controllers.Rest.RestController.ApplyRest(rider.Descriptor);
                         fixtureEvidence["dailyAfterSetup"] = ObserveChallenge(rider.Descriptor, graph);
-                        if ((int)fixtureEvidence["dailyAfterSetup"]["resourceLeft"] != 2)
+                        if ((int)fixtureEvidence["dailyAfterSetup"]["resourceLeft"] != full)
                             throw new InvalidOperationException("The native L5 daily budget did not settle before the refusal controls.");
                     }
                     fixtureBefore = FixtureRewards(game, rider);
@@ -190,7 +192,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         unit => unit.Commands.Empty, unit => (bool)rawAi.GetValue(unit), unit => unit.IsAIEnabled,
                         (unit, value) => unit.IsAIEnabled = value);
                     fixturePairAi.Acquire(fixturePair);
-                    fixtureTargets = new DiagnosticCombatTargetService(logger);
+                    fixtureTargets = new DiagnosticCombatTargetService(logger, fixtureAdmission.ThresholdSelection);
                     target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider));
                     fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid,
                         ["group"] = fixtureTargets.CreatedRuntimeGroupId, ["noLoot"] = fixtureTargets.TargetHasNoLoot,
@@ -223,7 +225,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureEvidence["beforeCommand"] = before;
                     if (!(bool)before["onFoot"] || (bool)before["turnBased"] || (bool)before["saveAllowedInCombat"] || !(bool)before["canTarget"] ||
                         !(bool)before["available"] || !(bool)before["visible"] || (int)before["marks"] != 0 ||
-                        (int)before["resourceMax"] != 2 || (int)before["resourceLeft"] < 1)
+                        (int)before["resourceMax"] != CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal) || (int)before["resourceLeft"] < 1)
                         throw new InvalidOperationException("The native on-foot real-time Challenge preconditions were not met.");
                     var command = new UnitUseAbility(ability, wrapper);
                     fixtureDebits = new CavalierChallengeDebitObservation(command, graph.ChallengeResource);
@@ -255,15 +257,15 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
                         (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
                     {
                         fixtureAct.Dispose();
                         fixtureAct = null;
                         fixtureDebits.Dispose();
                         fixtureDebits = null;
-                        if (fixtureAdmission.LifeSelection)
+                        if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
                         {
-                            challengeRulesSequence = ChallengeLife(graph);
+                            challengeRulesSequence = fixtureAdmission.ThresholdSelection ? ChallengeThreshold(graph) : ChallengeLife(graph);
                             AdvanceChallengeFixture(11);
                         }
                         else StartChallengeRuleSequence(false, graph);

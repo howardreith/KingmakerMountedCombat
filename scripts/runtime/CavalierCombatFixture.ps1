@@ -4,11 +4,17 @@
 function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
     $src = $Request.cavalierCold
+    $level = switch -CaseSensitive ($Request.scenario) {
+        'cavalier-demanding-eleven' { 11 }
+        'cavalier-demanding-twelve' { 12 }
+        default { 5 }
+    }
+    $high = $level -ge 11
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
-    if ((!$rules -and !$spent -and !$life -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
+    $allowedIds = if ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    if ((!$high -and !$rules -and !$spent -and !$life -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
         $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
@@ -45,7 +51,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureInteger $f.controlBefore.abilities 0 'ordinary control ability'
     Assert-FixtureInteger $f.controlBefore.featureCount 0 'ordinary control feature'
     if (-not (Compare-FixtureReceipt $f.controlBefore $f.controlAfter)) { throw 'Challenge fixture ordinary control changed.' }
-    $legacy = !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
+    $legacy = !$high -and !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
     if (!$legacy -or $null -ne $f.PSObject.Properties['controlIdentityBefore'] -or $null -ne $f.PSObject.Properties['controlIdentityAfter']) {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) {
             if ($control.id -cne $f.control -or $control.featureIdentities -isnot [array] -or $control.features -isnot [array] -or
@@ -55,12 +61,13 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         }
         if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'Full ordinary control identity changed.' }
     }
-    if ($f.levels -isnot [array] -or $f.levels.Count -ne 4) { throw 'Challenge fixture requires four native Cavalier levels.' }
+    if ($f.levels -isnot [array] -or $f.levels.Count -ne ($level - 1)) { throw 'Challenge fixture has the wrong number of native Cavalier levels.' }
     $previousXp = $null
-    foreach ($next in 2..5) {
+    foreach ($next in 2..$level) {
         $row = $f.levels[$next - 2]
         Assert-FixtureInteger $row.level $next 'level'
         Assert-FixtureInteger $row.classLevel $next 'class level'
+        if ($high) { Assert-FixtureFlags $row @('demanding') ($next -ge 12) }
         Assert-FixtureInteger $row.builder.nextLevel $next 'builder level'
         if ($row.builder.mode -cne 'LevelUp' -or $row.builder.class -cne 'CavalierClass') { throw 'Challenge fixture builder did not select Cavalier.' }
         Assert-FixtureInteger $row.rate 100 'XP rate'
@@ -74,9 +81,10 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     if ($f.foe.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $f.foe.group -cne ('KMC.RuntimeHostile.' + $Request.runId) -or
         -not (Test-FixtureNumber $f.foe.distance) -or $f.foe.distance -lt 7 -or $f.foe.distance -gt 10) { throw 'Challenge fixture foe or placement differs.' }
     Assert-FixtureFlags $f.foe @('noLoot','noXp','hostile') $true
-    Assert-FixtureInteger $f.foe.durability $(if ($rules) { 128 } else { 0 }) 'temporary durability'
-    Assert-FixtureGrant $f.beforeCommand 2
-    Assert-FixtureGrant $f.afterCommand 2
+    Assert-FixtureInteger $f.foe.durability $(if ($high) { 4096 } elseif ($rules) { 128 } else { 0 }) 'temporary durability'
+    $maximum = 1 + [int][Math]::Floor(($level - 1) / 3)
+    Assert-FixtureGrant $f.beforeCommand $maximum
+    Assert-FixtureGrant $f.afterCommand $maximum
     Assert-FixtureFlags $f.beforeCommand @('onFoot','visible','canTarget','available') $true
     Assert-FixtureFlags $f.beforeCommand @('turnBased','saveAllowedInCombat') $false
     Assert-FixtureFlags $f.afterCommand @('acted','finished') $true
@@ -110,6 +118,53 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $null -ne $f.markAfterRemoval) { throw 'Challenge fixture left reward or mark residue.' }
     if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0) { throw 'Challenge fixture cleanup faulted.' }
     Assert-FixtureFlags $f.cleanup @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') $true
+    if ($high) {
+        $d=$f.threshold
+        $mark='70ed298ac35cf7ea1aab9a0f9a3d4816'
+        Assert-FixtureInteger $d.level $level 'threshold rider level'
+        Assert-FixtureFlags $d @('demanding') ($level -eq 12)
+        if ($d.markBlueprint -cne $mark -or $d.source -cne $f.rider -or $d.target -cne $f.foe.id) { throw 'Threshold mark, source or target differs.' }
+        $names=@('own-mark','near-ordinary','near-pet','distant-pet','reengage-own','reengaged-pet','incapacitated-pet','recovered-pet')
+        if ($d.attacks -isnot [array] -or $d.attacks.Count -ne $names.Count) { throw 'Missing threshold attack.' }
+        for ($index=0; $index -lt $names.Count; $index++) {
+            $name=$names[$index]; $case=$d.attacks[$index]
+            $own=$name -cin @('own-mark','reengage-own')
+            $actor=if ($own) { $f.rider } elseif ($name -ceq 'near-ordinary') { $f.control } else { $f.horse }
+            $awake=$name -cne 'incapacitated-pet'; $near=$name -cne 'distant-pet'
+            $applies=$level -eq 12 -and !$own -and $awake -and $near
+            if ($case.case -cne $name -or $case.actor -cne $actor -or $case.target -cne $f.foe.id -or
+                $case.rolls -isnot [array] -or $case.rolls.Count -ne 1) { throw "Wrong native threshold command $name." }
+            Assert-FixtureFlags $case @('onFoot','acted') $true
+            $roll=$case.rolls[0]; $at=$roll.sourceThreat
+            if ($roll.actor -cne $actor -or $roll.target -cne $f.foe.id -or $roll.command -ne $case.command -or
+                !(Test-KmcManifestJsonInteger $roll.armorRule) -or !(Test-KmcManifestJsonInteger $roll.weaponRule) -or
+                !(Test-KmcManifestJsonInteger $roll.roll) -or $at -isnot [array] -or $at.Count -ne 1) { throw "Missing incoming AC event for $name." }
+            $s=$at[0]
+            Assert-FixtureInteger $s.level $level 'event source level'
+            Assert-FixtureFlags $s @('conscious') $awake
+            Assert-FixtureFlags $s @('enemy','capabilityKnown') $true
+            Assert-FixtureFlags $s @('demanding') ($level -eq 12)
+            if ($awake) { Assert-FixtureFlags $s @('canAttack') $true; Assert-FixtureFlags $s @('engaged') $near }
+            if ($s.id -cne $f.rider -or $s.markedTarget -cne $f.foe.id -or !(Test-FixtureNumber $s.distance) -or
+                $roll.acBonuses -isnot [array] -or $roll.acBonuses.Count -ne [int]$applies -or
+                $roll.damageModifiers -isnot [array] -or $roll.damageModifiers.Count -ne [int]$own) { throw "Wrong source or modifiers in $name." }
+            if ($applies -and ($roll.acBonuses[0].value -ne -2 -or $roll.acBonuses[0].source -cne $mark -or $roll.acBonuses[0].caster -cne $f.rider)) {
+                throw "Wrong source-owned Demanding penalty in $name."
+            }
+            if ($own -and ($roll.damageModifiers[0].value -ne $level -or $roll.damageModifiers[0].descriptor -cne 'UntypedStackable' -or
+                $roll.damageModifiers[0].source -cne '9fbfdc4497a6bfc289c20381bf90dd31')) { throw 'Own Challenge damage differs at threshold.' }
+        }
+        Assert-FixtureFlags $d.move @('finished') $true
+        Assert-FixtureFlags $d.move @('engaged') $false
+        if ($d.move.actor -cne $f.rider -or !(Test-KmcManifestJsonInteger $d.move.command) -or
+            !(Test-FixtureNumber $d.move.displacement) -or $d.move.displacement -lt 3 -or $d.beforeDamage.id -cne $f.rider -or
+            $d.incapacitated.id -cne $f.rider -or $d.recovered.id -cne $f.rider -or $d.damage -le 0 -or $d.difficulty -le 0 -or
+            $d.incapacitated.damage -ge $d.deathThreshold) { throw 'Threshold movement or nonfatal native damage differs.' }
+        Assert-FixtureFlags $d.beforeDamage @('conscious') $true
+        Assert-FixtureFlags $d.incapacitated @('dead','conscious') $false
+        Assert-FixtureFlags $d.recovered @('conscious') $true
+        Assert-FixtureFlags $d.recovered @('dead') $false
+    }
     if ($life) {
         $l=$f.life
         $primary=$f.foe.id

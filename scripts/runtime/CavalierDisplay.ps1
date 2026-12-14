@@ -41,6 +41,8 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if (Test-KmcCavalierFoundationRun $RunId) { return 'cavalier-isolated-create' }
     if ($RunId -cin @('cav02-challenge-fixture-01','cav02-challenge-fixture-02')) { return 'cavalier-challenge-fixture' }
     if ($RunId -cin @('cav02-challenge-reload-01','cav02-challenge-reload-02')) { return 'cavalier-challenge-reload' }
+    if ($RunId -cin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) { return 'cavalier-demanding-eleven' }
+    if ($RunId -cin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) { return 'cavalier-demanding-twelve' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02')) { return 'cavalier-challenge-life' }
     if ($RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) { return 'cavalier-challenge-spent' }
     if ($RunId -cin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) { return 'cavalier-challenge-rules' }
@@ -77,7 +79,7 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
     $declared = Get-KmcCavalierPlannedScenario $Request.runId

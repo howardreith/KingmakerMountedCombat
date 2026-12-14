@@ -20,6 +20,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly CavalierClassGraph graph;
         internal readonly UnitEntityData Rider, Horse;
         internal string RunId => request.RunId;
+        internal int LevelGoal => request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
+            request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario ? 12 : 5;
+        internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
         internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;

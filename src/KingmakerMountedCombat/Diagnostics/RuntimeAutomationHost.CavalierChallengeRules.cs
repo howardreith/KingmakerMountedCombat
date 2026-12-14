@@ -7,6 +7,7 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Controllers.Combat;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.Utility;
@@ -25,22 +26,45 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Read each roll while the enclosing weapon attack still owns its temporary modifiers. A second
         // target or incidental reaction must never satisfy the exact command being demonstrated.
-        private sealed class ChallengeRollObservation : IGlobalRulebookHandler<RuleAttackRoll>, IDisposable
+        private sealed class ChallengeRollObservation : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateAC>, IDisposable
         {
             private readonly UnitEntityData actor, victim;
             private readonly CavalierClassGraph graph;
             private readonly IDisposable subscription;
+            private readonly UnitEntityData[] challengeSources;
+            private RuleCalculateAC measuredArmor;
+            private JArray threatAtArmor;
             internal UnitCommand Command;
             internal RuleAttackWithWeapon WeaponRule;
             internal RuleAttackRoll LastRoll;
             internal readonly JArray Rolls = new JArray();
 
-            internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph)
+            internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph, UnitEntityData[] sources = null)
             {
                 this.actor = actor;
                 this.victim = victim;
                 this.graph = graph;
+                challengeSources = sources;
                 subscription = EventBus.Subscribe(this);
+            }
+
+            public void OnEventAboutToTrigger(RuleCalculateAC evt) { }
+            public void OnEventDidTrigger(RuleCalculateAC evt)
+            {
+                if (challengeSources == null || Command == null || evt.Initiator != actor || evt.Target != victim ||
+                    !actor.Commands.Raw.Contains(Command) || Command.Target?.Unit != victim) return;
+                measuredArmor = evt;
+                threatAtArmor = new JArray(challengeSources.Select(source =>
+                {
+                    var buff = CavalierChallengeService.Current.SourceOf(source.UniqueId) as Buff;
+                    var capability = NativeActorCapability.Read(source);
+                    return new JObject { ["id"] = source.UniqueId, ["markedTarget"] = buff?.Owner?.Unit?.UniqueId,
+                        ["level"] = source.Descriptor.Progression.GetClassLevel(graph.Class),
+                        ["demanding"] = source.Descriptor.Progression.Features.HasFact(graph.DemandingChallenge),
+                        ["conscious"] = source.Descriptor.State.IsConscious, ["capabilityKnown"] = capability.Known, ["canAttack"] = !capability.CanNotAttack,
+                        ["engaged"] = source.CombatState.IsEngage(victim), ["enemy"] = source.IsEnemy(victim),
+                        ["distance"] = Vector3.Distance(source.Position, victim.Position) };
+                }));
             }
 
             public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
@@ -59,10 +83,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["weaponRule"] = RuntimeHelpers.GetHashCode(weapon), ["command"] = RuntimeHelpers.GetHashCode(Command),
                     ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
                     ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,
+                    ["armorRule"] = RuntimeHelpers.GetHashCode(ac),
+                    ["sourceThreat"] = ReferenceEquals(measuredArmor, ac) ? threatAtArmor : null,
                     ["d20"] = (int)evt.Roll, ["hit"] = evt.IsHit, ["attackBonus"] = evt.AttackBonus, ["ac"] = ac.TargetAC,
                     ["damageModifiers"] = new JArray(damage.Select(m => new JObject { ["value"] = m.ModValue,
                         ["descriptor"] = m.ModDescriptor.ToString(), ["source"] = m.Source.Blueprint.AssetGuid })),
-                    ["acBonuses"] = new JArray(armor.Select(b => new JObject { ["value"] = b.Bonus, ["source"] = b.Source.Blueprint.AssetGuid })) });
+                    ["acBonuses"] = new JArray(armor.Select(b => new JObject { ["value"] = b.Bonus, ["source"] = b.Source.Blueprint.AssetGuid,
+                        ["caster"] = (b.Source as Buff)?.MaybeContext?.MaybeCaster?.UniqueId })) });
             }
 
             public void Dispose() => subscription.Dispose();
@@ -210,7 +237,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private IEnumerator ChallengeWeaponCase(string name, UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph,
-            int damage, int armor, bool opportunity = false)
+            int damage, int armor, bool opportunity = false, UnitEntityData[] sources = null)
         {
             while (!actor.Commands.Empty || actor.AreHandsBusyWithAnimation || !actor.CombatState.CanActInCombat ||
                 !opportunity && actor.CombatState.Cooldown.StandardAction > 0f) yield return null;
@@ -222,8 +249,8 @@ namespace KingmakerMountedCombat.Diagnostics
             challengeAttacks.Add(row);
             var isMain = ReferenceEquals(actor, Game.Instance.Player.MainCharacter.Value);
             if (isMain && (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor) ||
-                !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor))) throw new InvalidOperationException("The control attack lease could not open.");
-            using (var observer = new ChallengeRollObservation(actor, victim, graph))
+                challengeBystander != null && !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor))) throw new InvalidOperationException("The control attack lease could not open.");
+            using (var observer = new ChallengeRollObservation(actor, victim, graph, sources))
             {
                 row["rolls"] = observer.Rolls;
                 if (opportunity)
@@ -247,12 +274,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var ordinary = observer.Command as UnitAttack;
                 if (roll == null || !observer.Command.IsActed || ordinary != null && !ReferenceEquals(ordinary.LastAttackRule, observer.WeaponRule) ||
                     (bool)roll["opportunity"] != opportunity || (name == "own-ranged-mark" && (bool)roll["melee"]) ||
-                    (name != "own-ranged-mark" && name != "other-attacker-mark" && !(bool)roll["melee"]) ||
+                    (name != "own-ranged-mark" && !isMain && !(bool)roll["melee"]) ||
                     !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], armor) ||
                     (opportunity && (int)row["reactionsBefore"] - (int)row["reactionsAfter"] != 1))
                     throw new InvalidOperationException("Native attack identity, typed modifier or reaction differs: " + name);
             }
-            if (isMain && (!challengeBystander.NonPairPartyAiLease.EndDeclaredMemberCommand(actor) ||
+            if (isMain && (challengeBystander != null && !challengeBystander.NonPairPartyAiLease.EndDeclaredMemberCommand(actor) ||
                 !fixtureTargets.NonPairPartyAiLease.EndDeclaredMemberCommand(actor))) throw new InvalidOperationException("The ordinary control's AI lease did not close.");
             fixtureStepStarted = elapsedSeconds;
         }

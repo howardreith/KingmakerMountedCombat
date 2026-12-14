@@ -402,3 +402,22 @@ HP as a string. Typing the fixture parameter as an integer corrected the sample.
 transitions and attribution remain pending. The separate save/reload driver is frozen at
 `6b91c23be086c340d54f89e96fb8ef55d9149fc3`. At 22:57 UTC the Gunslinger compatibility reservation
 was active again. No L5 game has launched.
+
+### Demanding Challenge at the level boundary
+
+The next batch starts with `cavalier-demanding-eleven` and `cavalier-demanding-twelve`. Each takes its own
+verified L1 input and records every native level, XP threshold, daily maximum and actual Demanding fact.
+Both builds have four daily uses. The L11 and L12 selections require different raw AC results from the same
+sequence of eight real weapon commands. The rider attacks its own mark, then an ordinary character and its
+Horse attack. A native move takes the rider out of reach. A subsequent melee command re-engages it. Finally
+a bounded native damage rule incapacitates the run-owned rider and a healing rule restores it.
+
+The observer binds the actual AC event to the enclosing attack roll and command. It samples the source's
+mark, level, feature, native capability, consciousness, hostility, engagement and distance during that event.
+The mark buff and caster must own the -2 on qualifying L12 attacks. The L11 rolls and the distant or
+incapacitated source controls must have zero such modifiers. This sequence declares the existing repeated-
+attack temporary HP lease on its one disposable foe. The separate death selection still has no HP lease.
+
+The two positive synthetic traces and their mutations brought the reader to 131 passing checks. Thirteen
+changed PowerShell files parsed. No native threshold observation or Windows gate is recorded for this source.
+The two-caster overlap remains a separate acceptance case.
