@@ -376,7 +376,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The one explained control transition, observed directly in cavalier-paladin-ac422b9b-live-1 (the feature appeared on the main
         // character between the world capture and the finish, before and without any Cavalier effect on it): the separately installed
-        // KingmakerGunslinger mod adds its KMG_ExpandedSummoning_AlignmentMode_Feature tens of seconds after load. Admitted only as exactly
+        // mod (its blueprint registry: KMG.Summoning.AlignmentMode.Feature) adds its KMG_ExpandedSummoning_AlignmentMode_Feature tens of seconds after load. Admitted only as exactly
         // that one feature added once, with everything else identical; any other difference still fails the control.
         internal const string ExplainedControlFeature = "KMG_ExpandedSummoning_AlignmentMode_Feature";
 
