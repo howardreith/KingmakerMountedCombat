@@ -20,6 +20,9 @@ using Kingmaker.Localization;
 using Kingmaker.RuleSystem;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
 
 public static class CavalierChassisProbe
 {
@@ -381,6 +384,51 @@ public static class CavalierChassisProbe
         return feature.ComponentsArray.OfType<Prerequisite>().Where(p => p.Group == Prerequisite.GroupType.All).All(p => p.Check(null, unit, null));
     }
 
+    // Sprint 02A: the Challenge blueprints as the registration builds them. Offline structure only: no unit, combat or spend is observed.
+    static void ChallengeChecks(object graph, BlueprintCharacterClass c, Type blueprints)
+    {
+        BlueprintFeature feature = (BlueprintFeature)Get(graph, "Challenge");
+        BlueprintAbility ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
+        BlueprintAbilityResource resource = (BlueprintAbilityResource)Get(graph, "ChallengeResource");
+        BlueprintBuff mark = (BlueprintBuff)Get(graph, "ChallengeMark");
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Func<string, string> guid = key => (string)ids.GetMethod("Guid", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Invoke(null, new object[] { key });
+        Check(feature.AssetGuid == guid("Challenge.Feature") && ability.AssetGuid == guid("Challenge.Ability") && resource.AssetGuid == guid("Challenge.Resource") && mark.AssetGuid == guid("Challenge.Buff"),
+            "C02A-1 the four reserved Challenge identities are the registered feature, ability, resource and mark");
+        MethodInfo shape = blueprints.GetMethod("ChallengeShape", BindingFlags.Static | BindingFlags.NonPublic);
+        Check((bool)shape.Invoke(null, new[] { graph }), "C02A-1 the Challenge shape: L1 feature grants the ability and restores the resource; the ability spends exactly one use; one mark buff per source");
+        Check(ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && ability.Type == AbilityType.Extraordinary && ability.CanTargetEnemies && !ability.CanTargetFriends && !ability.CanTargetSelf,
+            "C02A-1 a swift, extraordinary, enemies-only ability (the engine owns the swift action)");
+        AbilityResourceLogic spend = ability.ComponentsArray.OfType<AbilityResourceLogic>().Single();
+        spend.Amount = 2;
+        bool refusedTwo = !(bool)shape.Invoke(null, new[] { graph });
+        spend.Amount = 1;
+        Check(refusedTwo && (bool)shape.Invoke(null, new[] { graph }), "C02A-1 the shape refuses an ability that would spend two uses (and accepts it restored)");
+        Check(mark.Stacking == StackingType.Stack, "C02A-1 the mark stacks per source: a second cavalier's mark never replaces the first");
+        FieldInfo amountField = typeof(BlueprintAbilityResource).GetField("m_MaxAmount", F);
+        object amount = amountField.GetValue(resource);
+        Func<string, object> field = name => amount.GetType().GetField(name).GetValue(amount);
+        BlueprintCharacterClass[] classDiv = (BlueprintCharacterClass[])field("ClassDiv");
+        bool formula = (int)field("BaseValue") == 1 && (bool)field("IncreasedByLevelStartPlusDivStep") && !(bool)field("IncreasedByLevel") && !(bool)field("IncreasedByStat") &&
+            (int)field("StartingLevel") == 4 && (int)field("StartingIncrease") == 1 && (int)field("LevelStep") == 3 && (int)field("PerStepIncrease") == 1 &&
+            (int)field("MinClassLevelIncrease") == 0 && (float)field("OtherClassesModifier") == 0f && classDiv.Length == 1 && ReferenceEquals(classDiv[0], c) &&
+            ((BlueprintArchetype[])field("ArchetypesDiv")).Length == 0 && ((BlueprintCharacterClass[])field("Class")).Length == 0;
+        Check(formula, "C02A-1 the resource is the native class-level step formula over the Cavalier class alone (1 + max(1 + (L - 4) / 3, 0) from L4)");
+        Type rules = K("KingmakerMountedCombat.Domain.CavalierChallengeRules");
+        MethodInfo daily = rules.GetMethod("DailyUses", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        bool table = true;
+        for (int level = 1; level <= 20; level++)
+        {
+            int native = (int)field("BaseValue");
+            if ((int)field("StartingLevel") <= level)
+                native += Math.Max((int)field("StartingIncrease") + (int)field("PerStepIncrease") * (level - (int)field("StartingLevel")) / (int)field("LevelStep"), (int)field("MinClassLevelIncrease"));
+            table &= native == (int)daily.Invoke(null, new object[] { level });
+        }
+        Check(table, "C02A-1 that formula read from the built resource yields the charter's daily uses at every level 1-20 (1, 2 at 4, 3 at 7, 7 at 19)");
+        IDictionary<string, string> text = (IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierChallengeBlueprints"), "EnglishText");
+        Check(text.ContainsKey("KMC.Cavalier.Challenge.Name") && text.ContainsKey("KMC.Cavalier.Challenge.Description"), "C02A-1 the Challenge has its own text");
+    }
+
     public static int RunChassis(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, int classAssignments, bool updateTouchesClasses)
     {
         kmc = product;
@@ -410,8 +458,9 @@ public static class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies and one order choice; base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
             orderSelection.Features.SequenceEqual(orderSelection.AllFeatures), "C01A-1 the order menu holds exactly the six order progressions (Paw included), by reference");

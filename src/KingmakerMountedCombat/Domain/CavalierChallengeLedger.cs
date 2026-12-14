@@ -24,6 +24,9 @@ namespace KingmakerMountedCombat.Domain
 
         internal int Count { get { return marks.Count; } }
 
+        // Handler faults are never lost: each one a hook raised is counted and the adapter reports the count with its diagnostics.
+        internal int HandlerFaults { get; private set; }
+
         // C02A-1, before the cast (the ability's availability and target checks): whether a Challenge may start. A refusal means the
         // engine is never asked to spend the swift action or a use. Nothing is recorded here.
         internal CavalierChallengeRules.ChallengeRefusal Evaluate(string caster, string target, int usesLeft, bool swiftAvailable, bool targetHostile,
@@ -110,7 +113,7 @@ namespace KingmakerMountedCombat.Domain
             {
                 foreach (Action<string, string, bool> handler in hook.GetInvocationList())
                 {
-                    try { handler(target, killer, attributed); } catch (Exception) { }
+                    try { handler(target, killer, attributed); } catch (Exception) { HandlerFaults++; }
                 }
             }
             return CloseTarget(target, CloseReason.TargetDead);
@@ -124,7 +127,7 @@ namespace KingmakerMountedCombat.Domain
             {
                 foreach (Action<string, string, CloseReason> handler in hook.GetInvocationList())
                 {
-                    try { handler(pair.Key, pair.Value, reason); } catch (Exception) { }
+                    try { handler(pair.Key, pair.Value, reason); } catch (Exception) { HandlerFaults++; }
                 }
             }
         }

@@ -26,6 +26,20 @@ namespace KingmakerMountedCombat.Domain
             return cavalierLevel < 1 ? 0 : (cavalierLevel > MaximumLevel ? MaximumLevel : cavalierLevel);
         }
 
+        // The native resource formula (BlueprintAbilityResource.GetMaxAmount, IncreasedByLevelStartPlusDivStep over the Cavalier class
+        // alone, no other-class share): BaseValue + max(StartingIncrease + PerStepIncrease * (L - StartingLevel) / LevelStep, 0) once
+        // L >= StartingLevel. The blueprint uses these constants; NativeResourceAmount transcribes that branch so the gate can compare
+        // it with DailyUses at every level.
+        internal const int ResourceBaseValue = 1, ResourceStartingLevel = 4, ResourceStartingIncrease = 1, ResourcePerStepIncrease = 1, ResourceLevelStep = 3;
+
+        internal static int NativeResourceAmount(int cavalierLevel)
+        {
+            var amount = ResourceBaseValue;
+            if (ResourceStartingLevel <= cavalierLevel)
+                amount += System.Math.Max(ResourceStartingIncrease + ResourcePerStepIncrease * (cavalierLevel - ResourceStartingLevel) / ResourceLevelStep, 0);
+            return amount;
+        }
+
         internal static bool HasDemandingChallenge(int cavalierLevel)
         {
             return cavalierLevel >= DemandingChallengeLevel;

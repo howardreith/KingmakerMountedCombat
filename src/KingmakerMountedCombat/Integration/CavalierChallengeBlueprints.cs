@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.ResourceLinks;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.Visual.Animation.Kingmaker.Actions;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // Cavalier Sprint 02A: the Challenge blueprints, built as Celestial Smite is (HorseCompanionBlueprintService.CreateDivineAbility)
+    // without any Smite rule: a daily resource derived natively from the Cavalier class level, a swift enemies-only ability that
+    // spends one use, the caster-keyed mark buff and the level 1 feature that grants them.
+    internal static class CavalierChallengeBlueprints
+    {
+        private const int ResourceMaxAmountFieldToken = 0x04005FA3;
+
+        internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "KMC.Cavalier.Challenge.Name", "Challenge" },
+            { "KMC.Cavalier.Challenge.Description", "Once per day, as a swift action, a cavalier can challenge a foe. The cavalier deals extra damage equal to his cavalier level on melee attacks against the target of his challenge, but takes a -2 penalty to Armor Class against attacks made by anyone other than that target. The challenge lasts until the target is unconscious or dead or the combat ends. A cavalier has one active challenge at a time. At 4th level and every three levels thereafter, he can use this ability one more time per day." },
+            { "KMC.Cavalier.Challenge.Duration", "Until the target falls or the combat ends" },
+            { "KMC.Cavalier.Challenge.SavingThrow", "None" },
+        };
+
+        internal static void Build(CavalierClassGraph graph, CavalierBlueprintHost host)
+        {
+            var icon = graph.Fighter.m_Icon;
+
+            var resource = host.Create<BlueprintAbilityResource>("CavalierChallengeResource");
+            resource.AssetGuid = CavalierBlueprintIds.Guid("Challenge.Resource");
+            resource.ComponentsArray = new BlueprintComponent[0];
+            var maxAmount = CavalierClassBlueprints.ResolveField(typeof(BlueprintAbilityResource), "m_MaxAmount", ResourceMaxAmountFieldToken,
+                typeof(BlueprintAbilityResource).GetNestedType("Amount", BindingFlags.NonPublic));
+            var boxed = maxAmount.GetValue(resource);
+            void Set(string name, object value) => boxed.GetType().GetField(name).SetValue(boxed, value);
+            Set("BaseValue", CavalierChallengeRules.ResourceBaseValue);
+            Set("IncreasedByLevel", false);
+            Set("Class", new BlueprintCharacterClass[0]);
+            Set("Archetypes", new BlueprintArchetype[0]);
+            Set("IncreasedByLevelStartPlusDivStep", true);
+            Set("StartingLevel", CavalierChallengeRules.ResourceStartingLevel);
+            Set("StartingIncrease", CavalierChallengeRules.ResourceStartingIncrease);
+            Set("LevelStep", CavalierChallengeRules.ResourceLevelStep);
+            Set("PerStepIncrease", CavalierChallengeRules.ResourcePerStepIncrease);
+            Set("MinClassLevelIncrease", 0);
+            Set("OtherClassesModifier", 0f);
+            Set("ClassDiv", new[] { graph.Class });
+            Set("ArchetypesDiv", new BlueprintArchetype[0]);
+            Set("IncreasedByStat", false);
+            maxAmount.SetValue(resource, boxed);
+
+            var mark = host.Create<BlueprintBuff>("CavalierChallengeBuff");
+            mark.AssetGuid = CavalierBlueprintIds.Guid("Challenge.Buff");
+            // One buff per source: two cavaliers mark one target independently, and one never replaces the other's.
+            mark.Stacking = StackingType.Stack;
+            mark.IsClassFeature = true;
+            mark.FxOnStart = new PrefabLink();
+            mark.FxOnRemove = new PrefabLink();
+            mark.ResourceAssetIds = new string[0];
+            mark.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierChallengeMark>("$KMC_Cavalier_Challenge_Mark") };
+            CavalierClassBlueprints.Present(mark, "KMC.Cavalier.Challenge", icon, host);
+
+            var ability = host.Create<BlueprintAbility>("CavalierChallengeAbility");
+            ability.AssetGuid = CavalierBlueprintIds.Guid("Challenge.Ability");
+            ability.Type = AbilityType.Extraordinary;
+            ability.Range = AbilityRange.Long;
+            ability.CanTargetPoint = false;
+            ability.CanTargetEnemies = true;
+            ability.CanTargetFriends = false;
+            ability.CanTargetSelf = false;
+            ability.SpellResistance = false;
+            ability.LocalizedDuration = host.Text("KMC.Cavalier.Challenge.Duration");
+            ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Challenge.SavingThrow");
+            ability.ActionType = UnitCommand.CommandType.Swift;
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+            ability.HasFastAnimation = true;
+            ability.ResourceAssetIds = new string[0];
+            CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Challenge", icon, host);
+            var logic = host.Create<CavalierChallengeLogic>("$KMC_Cavalier_Challenge_Logic");
+            logic.Mark = mark;
+            var uses = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Challenge_Uses");
+            uses.RequiredResource = resource;
+            uses.IsSpendResource = true;
+            uses.Amount = 1;
+            ability.ComponentsArray = new BlueprintComponent[] { logic, uses };
+
+            var feature = host.Create<BlueprintFeature>("CavalierChallengeFeature");
+            CavalierClassBlueprints.InitializeFeature(feature, "Challenge.Feature", "KMC.Cavalier.Challenge", icon, host);
+            var facts = host.Create<AddFacts>("$KMC_Cavalier_Challenge_Facts");
+            facts.Facts = new BlueprintUnitFact[] { ability };
+            var restore = host.Create<AddAbilityResources>("$KMC_Cavalier_Challenge_Resource");
+            restore.Resource = resource;
+            restore.RestoreAmount = true;
+            var bonus = host.Create<CavalierChallengeBonus>("$KMC_Cavalier_Challenge_Bonus");
+            bonus.Mark = mark;
+            bonus.CavalierClass = graph.Class;
+            feature.ComponentsArray = new BlueprintComponent[] { facts, restore, bonus };
+
+            graph.ChallengeResource = resource;
+            graph.ChallengeMark = mark;
+            graph.ChallengeAbility = ability;
+            graph.Challenge = feature;
+            graph.Registered.Add(feature);
+            graph.Registered.Add(ability);
+            graph.Registered.Add(resource);
+            graph.Registered.Add(mark);
+        }
+    }
+}

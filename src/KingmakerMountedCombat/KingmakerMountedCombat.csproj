@@ -648,6 +648,8 @@
     <Compile Include="Diagnostics\Sprint5BootObservation.cs" />
     <Compile Include="Integration\HorseCompanionAddPet.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
+    <Compile Include="Integration\CavalierChallengeBlueprints.cs" />
+    <Compile Include="Integration\CavalierChallengeComponents.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />

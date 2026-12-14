@@ -111,5 +111,10 @@ Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 0) 'ledger C
 Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 0) 'ledger C02A-3: a threatening level-11 source contributes no Demanding penalty'
 $levels['L11'] = 12
 Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2) 'ledger C02A-3: the same source at level 12 does'
+# The resource formula the blueprint uses (a transcription of the native IncreasedByLevelStartPlusDivStep branch over these
+# constants; the chassis probe reads the same values back from the built resource).
+$formulaRows = @(1..20 | Where-Object { [KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount($_) -ne [KingmakerMountedCombat.Domain.CavalierChallengeRules]::DailyUses($_) })
+Check ($formulaRows.Count -eq 0) ('resource: the native step formula equals the daily uses at every level 1-20' + $(if ($formulaRows.Count) { ' (differs at ' + ($formulaRows -join ',') + ')' } else { '' }))
+Check ([KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount(3) -eq 1 -and [KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount(4) -eq 2 -and [KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount(19) -eq 7) 'resource: 1 at L3, 2 at L4, 7 at L19'
 Write-Output ('CAVALIER CHALLENGE PASS=' + $script:pass + ' FAIL=' + $script:fail + '; the pure rules and the service core with supplied inputs, not a native run')
 if ($script:fail -ne 0) { exit 1 }
