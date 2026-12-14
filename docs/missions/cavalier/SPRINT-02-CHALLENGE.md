@@ -447,3 +447,20 @@ PowerShell files parsed and the diff check passed. No build or launch is claimed
 The Gunslinger loader-compat reservation was active at 23:24 UTC on 14 December. The Horse foundation
 remains the only new native pass. Mounted Challenge, area damage and hostile undead/construct admission
 remain open in addition to the native qualification and independent review of the above selections.
+
+### Mounted Challenge at level five
+
+The fourth selection in the second batch is `cavalier-challenge-mounted`. The two declared attempts are
+`cav02-challenge-mounted-01` and `cav02-challenge-mounted-02`. The driver levels the verified foundation
+pair to Cavalier 5, selects the rider and uses the existing native Mount and Challenge ability clicks. The
+delivery receipt binds its one native swift and one resource debit to the rider's queued ability command.
+
+Five weapon controls cover rider versus mark, Horse versus mark, rider versus bystander and each enemy
+versus the rider. The outgoing controls use ordinary hostile clicks and the resulting paired command for
+the selected actor. The reader requires the same pair ID and generation at mount, cast, delivery, each roll
+and dismount. It checks the typed +5 and -2 or their absence, the native Stop boundaries and restoration
+of the original selected units. The on-foot rules selection separately exercises an eligible melee AoO.
+
+The combined Windows PowerShell reader passed 174 synthetic checks and thirteen changed PowerShell files
+parsed. The mounted selection has no native attempts or Windows build result. The first L5 freeze remains
+`ed42327e` for the preliminary attempt, subject to its own qualification and review.

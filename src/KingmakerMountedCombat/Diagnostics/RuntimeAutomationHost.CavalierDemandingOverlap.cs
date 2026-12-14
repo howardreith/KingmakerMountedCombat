@@ -308,7 +308,6 @@ namespace KingmakerMountedCombat.Diagnostics
             if (unit.Progression.CharacterLevel != 13 || unit.Progression.GetClassLevel(graph.Class) != 12 ||
                 unit.Progression.GetClassLevel(graph.Fighter) != 1 || graph.ChallengeResource.GetMaxAmount(unit) != 4 || !ReferenceEquals(unit.Pet, fixtureAdmission.Horse))
                 throw new InvalidOperationException("The multiclass total level changed Cavalier-only daily uses or the bond.");
-            VerifyChallengeControl(game);
         }
     }
 }

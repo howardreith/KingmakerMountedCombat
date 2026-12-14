@@ -12,11 +12,12 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     }
     $high = $level -ge 11
     $overlapCase = $Request.scenario -ceq 'cavalier-demanding-overlap'
+    $mountedCase = $Request.scenario -ceq 'cavalier-challenge-mounted'
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
-    if ((!$high -and !$rules -and !$spent -and !$life -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
+    $allowedIds = if ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
         $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
@@ -53,7 +54,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureInteger $f.controlBefore.abilities 0 'ordinary control ability'
     Assert-FixtureInteger $f.controlBefore.featureCount 0 'ordinary control feature'
     if (-not (Compare-FixtureReceipt $f.controlBefore $f.controlAfter)) { throw 'Challenge fixture ordinary control changed.' }
-    $legacy = !$high -and !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
+    $legacy = !$mountedCase -and !$high -and !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
     if (!$legacy -or $null -ne $f.PSObject.Properties['controlIdentityBefore'] -or $null -ne $f.PSObject.Properties['controlIdentityAfter']) {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) {
             if ($control.id -cne $f.control -or $control.featureIdentities -isnot [array] -or $control.features -isnot [array] -or
@@ -87,11 +88,12 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     if ($f.foe.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $f.foe.group -cne ('KMC.RuntimeHostile.' + $Request.runId) -or
         -not (Test-FixtureNumber $f.foe.distance) -or $f.foe.distance -lt 7 -or $f.foe.distance -gt 10) { throw 'Challenge fixture foe or placement differs.' }
     Assert-FixtureFlags $f.foe @('noLoot','noXp','hostile') $true
-    Assert-FixtureInteger $f.foe.durability $(if ($high) { 4096 } elseif ($rules) { 128 } else { 0 }) 'temporary durability'
+    Assert-FixtureInteger $f.foe.durability $(if ($high) { 4096 } elseif ($rules -or $mountedCase) { 128 } else { 0 }) 'temporary durability'
     $maximum = 1 + [int][Math]::Floor(($level - 1) / 3)
     Assert-FixtureGrant $f.beforeCommand $maximum
     Assert-FixtureGrant $f.afterCommand $maximum
-    Assert-FixtureFlags $f.beforeCommand @('onFoot','visible','canTarget','available') $true
+    Assert-FixtureFlags $f.beforeCommand @('visible','canTarget','available') $true
+    Assert-FixtureFlags $f.beforeCommand @('onFoot') (!$mountedCase)
     Assert-FixtureFlags $f.beforeCommand @('turnBased','saveAllowedInCombat') $false
     Assert-FixtureFlags $f.afterCommand @('acted','finished') $true
     Assert-FixtureInteger $f.beforeCommand.marks 0 'prior mark count'
@@ -124,6 +126,80 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $null -ne $f.markAfterRemoval) { throw 'Challenge fixture left reward or mark residue.' }
     if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0) { throw 'Challenge fixture cleanup faulted.' }
     Assert-FixtureFlags $f.cleanup @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') $true
+    if ($mountedCase) {
+        $m=$f.mounted
+        $pair=$m.atMount
+        function Assert-MountedChallengePair($At) {
+            if ($At.rider -cne $f.rider -or $At.horse -cne $f.horse -or $At.state -cne 'Mounted' -or
+                $At.id -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -or
+                $At.id -cne $pair.id -or !(Test-KmcManifestJsonInteger $At.generation) -or $At.generation -lt 0 -or
+                $At.generation -ne $pair.generation) { throw 'Mounted Challenge lost its exact pair or generation.' }
+        }
+        foreach ($name in @('atMount','atCast','atDelivery','beforeDismount')) { Assert-MountedChallengePair $m.$name }
+        if ($m.mountAbility -cne 'f053faad986631688defa003cd7bda0e' -or $m.dismountAbility -cne '3af2b81f4d72bbb30501fa730fcdf36e' -or
+            $m.challengeAbility -cne 'baafaf605cf7ae6d09d4f054690406c5' -or $m.other.id -isnot [string] -or
+            [string]::IsNullOrWhiteSpace($m.other.id) -or $m.other.id -cin $ids -or $m.other.group -cne ('KMC.RuntimeHostile.'+$Request.runId+'-bystander') -or
+            $m.selectionBefore -isnot [array] -or $m.selectionAfter -isnot [array] -or !(Compare-FixtureReceipt $m.selectionBefore $m.selectionAfter)) {
+            throw 'Wrong mounted controls, opponent or selection restoration.'
+        }
+        Assert-FixtureInteger $m.castCommand $f.command 'mounted native ability command'
+        Assert-FixtureInteger $m.other.durability 128 'mounted bystander durability'
+        Assert-FixtureFlags $m.other @('noLoot','noXp') $true
+        Assert-FixtureFlags $m @('otherRemoved','dismounted') $true
+        $prior=-1
+        foreach ($edge in @($m.mountFrame,$m.mountedFrame,$f.dispatchFrame,$f.afterCommand.frame,$m.dismountFrame,$m.dismountedFrame)) {
+            if (!(Test-KmcManifestJsonInteger $edge) -or $edge -lt $prior) { throw 'Mounted command and relationship frames differ.' }
+            $prior=$edge
+        }
+        Assert-FixtureInteger $f.beforeCommand.resourceLeft 2 'mounted L5 initial uses'
+        $cases = @(@('rider-mark',$f.rider,$f.foe.id,'RiderMelee',5,0),
+            @('horse-mark',$f.horse,$f.foe.id,'MountPrimaryNatural',0,0),
+            @('rider-other',$f.rider,$m.other.id,'RiderMelee',0,0),
+            @('mark-rider',$f.foe.id,$f.rider,'',0,0),@('other-rider',$m.other.id,$f.rider,'',0,-2))
+        if ($m.attacks -isnot [array] -or $m.attacks.Count -ne $cases.Count) { throw 'Missing mounted attack controls.' }
+        $lastFrame=$f.afterCommand.frame
+        for ($i=0; $i -lt $cases.Count; $i++) {
+            $name,$actor,$target,$action,$damage,$armor=$cases[$i]
+            $attack=$m.attacks[$i]
+            if ($attack.case -cne $name -or $attack.actor -cne $actor -or $attack.target -cne $target -or
+                !(Test-KmcManifestJsonInteger $attack.command) -or $attack.rolls -isnot [array] -or $attack.rolls.Count -lt 1 -or
+                (!$action -and $attack.rolls.Count -ne 1)) { throw "Wrong mounted command $name." }
+            Assert-FixtureFlags $attack @('onFoot') $false
+            Assert-FixtureFlags $attack @('acted') $true
+            if ($action) {
+                if ($attack.action -cne $action -or !(Test-KmcManifestJsonInteger $attack.clickFrame) -or
+                    !(Test-KmcManifestJsonInteger $attack.settledFrame) -or $attack.clickFrame -lt $lastFrame) { throw 'Wrong mounted action or native click.' }
+                Assert-FixtureInteger $attack.lastRoll $attack.rolls[-1].roll 'last roll of mounted command'
+                $lastFrame=$attack.clickFrame
+            }
+            foreach ($roll in $attack.rolls) {
+                if ($roll.actor -cne $actor -or $roll.target -cne $target -or $roll.weapon -cnotmatch '^[0-9a-f]{32}$' -or
+                    !(Test-KmcManifestJsonInteger $roll.roll) -or !(Test-KmcManifestJsonInteger $roll.weaponRule) -or
+                    !(Test-KmcManifestJsonInteger $roll.armorRule) -or !(Test-KmcManifestJsonInteger $roll.frame) -or
+                    $roll.frame -lt $lastFrame -or $roll.frame -gt $m.dismountFrame -or $roll.hit -isnot [bool] -or
+                    !(Test-KmcManifestJsonInteger $roll.d20) -or $roll.d20 -lt 1 -or $roll.d20 -gt 20) { throw "Wrong mounted roll $name." }
+                Assert-MountedChallengePair $roll.mountedPair
+                Assert-FixtureInteger $roll.command $attack.command 'mounted weapon command'
+                Assert-FixtureFlags $roll @('melee') $true
+                Assert-FixtureFlags $roll @('opportunity') $false
+                foreach ($field in @('damageModifiers','acBonuses')) {
+                    $value=if ($field -ceq 'acBonuses') { $armor } else { $damage }
+                    $mods=$roll.$field
+                    if ($mods -isnot [array] -or $mods.Count -ne [int]($value -ne 0)) { throw "Wrong mounted $field in $name." }
+                    if ($value) {
+                        if ($mods[0].source -cne '9fbfdc4497a6bfc289c20381bf90dd31' -or
+                            ($damage -gt 0 -and $mods[0].descriptor -cne 'UntypedStackable')) { throw "Wrong Challenge source in $name." }
+                        Assert-FixtureInteger $mods[0].value $value 'mounted native modifier'
+                    }
+                }
+                $lastFrame=$roll.frame
+            }
+            if ($action) {
+                if ($attack.settledFrame -lt $lastFrame -or $attack.settledFrame -gt $m.dismountFrame) { throw 'Mounted Stop settled outside its command window.' }
+                $lastFrame=$attack.settledFrame
+            }
+        }
+    }
     if ($high -and !$overlapCase) {
         $d=$f.threshold
         $mark='70ed298ac35cf7ea1aab9a0f9a3d4816'

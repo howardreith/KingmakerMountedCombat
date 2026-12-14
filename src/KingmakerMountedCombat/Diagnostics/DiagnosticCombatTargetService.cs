@@ -231,7 +231,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 otherPair = new[] { admission.SecondRider, admission.SecondHorse };
             }
             return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false,
-                admission.RulesSelection || admission.ThresholdSelection, false, otherPair, admission);
+                admission.RulesSelection || admission.ThresholdSelection || admission.MountedSelection, false, otherPair, admission);
         }
 
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,

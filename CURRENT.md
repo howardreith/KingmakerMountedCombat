@@ -25,7 +25,9 @@ review) are not current.
   have zero live attempts. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
   of eight attack cases each. The third selection covers two native L12 hires, overlapping marks, paid
   respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections
-  await Windows qualification and native observations. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  await Windows qualification and native observations. A fourth selection exercises the L5 rider and Horse
+  through native mount, Challenge, hostile-click and dismount controls. The reader now passes 174 synthetic
+  checks. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

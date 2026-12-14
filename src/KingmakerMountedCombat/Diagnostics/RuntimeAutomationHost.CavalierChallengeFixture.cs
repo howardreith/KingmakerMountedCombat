@@ -176,13 +176,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
                     if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
+                    if (fixtureAdmission.MountedSelection && mountedChallengeOwner == null)
+                    {
+                        challengeRulesSequence = MountChallengePair();
+                        AdvanceChallengeFixture(12);
+                        return;
+                    }
                     if (fixtureAdmission.OverlapSelection && !overlapPrepared)
                     {
                         challengeRulesSequence = PrepareDemandingSecondPair(game, graph);
                         AdvanceChallengeFixture(12);
                         return;
                     }
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
                         var initialDaily = ObserveChallenge(rider.Descriptor, graph);
@@ -230,18 +236,18 @@ namespace KingmakerMountedCombat.Diagnostics
                     var wrapper = new TargetWrapper(target);
                     var before = ObserveChallenge(rider.Descriptor, graph);
                     before["swift"] = rider.CombatState.Cooldown.SwiftAction;
-                    before["onFoot"] = relationship.State == RelationshipState.Unmounted;
+                    before["onFoot"] = fixtureAdmission.MountedSelection ? !ExactChallengePairActive() : relationship.State == RelationshipState.Unmounted;
                     before["turnBased"] = CombatController.IsInTurnBasedCombat();
                     before["saveAllowedInCombat"] = game.SaveManager.IsSaveAllowed();
                     before["visible"] = target.IsVisibleForPlayer;
                     before["canTarget"] = ability.CanTarget(wrapper);
                     before["available"] = ability.IsAvailable;
                     fixtureEvidence["beforeCommand"] = before;
-                    if (!(bool)before["onFoot"] || (bool)before["turnBased"] || (bool)before["saveAllowedInCombat"] || !(bool)before["canTarget"] ||
+                    if ((bool)before["onFoot"] == fixtureAdmission.MountedSelection || (bool)before["turnBased"] || (bool)before["saveAllowedInCombat"] || !(bool)before["canTarget"] ||
                         !(bool)before["available"] || !(bool)before["visible"] || (int)before["marks"] != 0 ||
                         (int)before["resourceMax"] != CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal) || (int)before["resourceLeft"] < 1)
-                        throw new InvalidOperationException("The native on-foot real-time Challenge preconditions were not met.");
-                    var command = new UnitUseAbility(ability, wrapper);
+                        throw new InvalidOperationException("The native real-time Challenge preconditions were not met.");
+                    var command = fixtureAdmission.MountedSelection ? ClickMountedChallenge(graph, target) : new UnitUseAbility(ability, wrapper);
                     fixtureDebits = new CavalierChallengeDebitObservation(command, graph.ChallengeResource);
                     fixtureEvidence["debits"] = fixtureDebits.Boundaries;
                     fixtureEvidence["observerErrors"] = fixtureDebits.Errors;
@@ -249,7 +255,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureEvidence["command"] = RuntimeHelpers.GetHashCode(command);
                     fixtureEvidence["events"] = fixtureAct.Acts;
                     fixtureEvidence["dispatchFrame"] = Time.frameCount;
-                    rider.Commands.Run(command);
+                    if (!fixtureAdmission.MountedSelection) rider.Commands.Run(command);
                     AdvanceChallengeFixture(4);
                     return;
                 case 4:
@@ -271,15 +277,16 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
                         (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection)
                     {
                         fixtureAct.Dispose();
                         fixtureAct = null;
                         fixtureDebits.Dispose();
                         fixtureDebits = null;
-                        if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
+                        if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection)
                         {
-                            challengeRulesSequence = fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :
+                            challengeRulesSequence = fixtureAdmission.MountedSelection ? MountedChallengeAttacks(graph) :
+                                fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :
                                 fixtureAdmission.ThresholdSelection ? ChallengeThreshold(graph) : ChallengeLife(graph);
                             AdvanceChallengeFixture(11);
                         }
@@ -289,11 +296,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     return;
                 case 12:
                 case 13:
+                case 14:
                 case 11:
                     if (challengeRulesSequence.MoveNext()) return;
                     (challengeRulesSequence as IDisposable)?.Dispose();
                     challengeRulesSequence = null;
-                    if (fixtureStep == 13) { FinishCavalierIsolatedCold(); return; }
+                    if (fixtureStep == 13 || fixtureStep == 14) { VerifyChallengeControl(game); FinishCavalierIsolatedCold(); return; }
                     AdvanceChallengeFixture(fixtureStep == 12 ? 1 : 5);
                     return;
                 case 6:
@@ -310,6 +318,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
                         CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
                         throw new InvalidOperationException("Target removal left a mark or changed unrelated experience, money, inventory or control facts.");
+                    if (fixtureAdmission.MountedSelection)
+                    {
+                        if (game.Player.IsInCombat || rider.IsInCombat || !rider.Commands.Empty || !fixtureAdmission.Horse.Commands.Empty) return;
+                        challengeRulesSequence = DismountChallengePair();
+                        AdvanceChallengeFixture(14);
+                        return;
+                    }
                     if (fixtureAdmission.OverlapSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) return;
@@ -455,8 +470,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
                 coldFailures.Add("The exact native respec selector or builder remained open at termination.");
             }
-            if (fixtureTargets == null || fixtureSettled) return false;
-            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify()) return false;
+            if (fixtureTargets == null || fixtureSettled)
+            {
+                if (SettleMountedChallenge()) return false;
+                if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
+                coldFailures.Add("The mounted fixture did not return its original relationship and selection.");
+                return false;
+            }
+            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge()) return false;
             if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
             coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");
             return false;

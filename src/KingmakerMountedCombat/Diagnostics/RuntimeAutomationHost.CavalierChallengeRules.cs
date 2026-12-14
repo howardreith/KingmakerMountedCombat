@@ -35,6 +35,8 @@ namespace KingmakerMountedCombat.Diagnostics
             private RuleCalculateAC measuredArmor;
             private JArray threatAtArmor;
             internal UnitCommand Command;
+            internal Func<UnitCommand> ResolveMountedCommand;
+            internal Func<JObject> CapturePair;
             internal RuleAttackWithWeapon WeaponRule;
             internal RuleAttackRoll LastRoll;
             internal readonly JArray Rolls = new JArray();
@@ -71,6 +73,8 @@ namespace KingmakerMountedCombat.Diagnostics
             public void OnEventDidTrigger(RuleAttackRoll evt)
             {
                 var weapon = evt.RuleAttackWithWeapon;
+                if (Command == null && ResolveMountedCommand != null && evt.Initiator == actor && evt.Target == victim && weapon != null &&
+                    !weapon.IsAttackOfOpportunity) Command = ResolveMountedCommand();
                 if (Command == null || evt.Initiator != actor || evt.Target != victim || weapon == null ||
                     !actor.Commands.Raw.Contains(Command) || Command.Target?.Unit != victim ||
                     weapon.IsAttackOfOpportunity != (Command is UnitAttackOfOpportunity)) return;
@@ -83,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["weaponRule"] = RuntimeHelpers.GetHashCode(weapon), ["command"] = RuntimeHelpers.GetHashCode(Command),
                     ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
                     ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,
-                    ["armorRule"] = RuntimeHelpers.GetHashCode(ac),
+                    ["armorRule"] = RuntimeHelpers.GetHashCode(ac), ["mountedPair"] = CapturePair?.Invoke(),
                     ["sourceThreat"] = ReferenceEquals(measuredArmor, ac) ? threatAtArmor : null,
                     ["d20"] = (int)evt.Roll, ["hit"] = evt.IsHit, ["attackBonus"] = evt.AttackBonus, ["ac"] = ac.TargetAC,
                     ["damageModifiers"] = new JArray(damage.Select(m => new JObject { ["value"] = m.ModValue,
@@ -245,7 +249,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!actor.Descriptor.State.IsConscious || !victim.Descriptor.State.IsConscious || !actor.IsEnemy(victim))
                 throw new InvalidOperationException("The native attack subjects are ineligible: " + name);
             var row = new JObject { ["case"] = name, ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId,
-                ["onFoot"] = relationship.State == Domain.RelationshipState.Unmounted };
+                ["onFoot"] = fixtureAdmission.MountedSelection ? !ExactChallengePairActive() : relationship.State == Domain.RelationshipState.Unmounted };
             challengeAttacks.Add(row);
             var isMain = ReferenceEquals(actor, Game.Instance.Player.MainCharacter.Value);
             var ordinaryLimit = fixtureAdmission.OverlapSelection ? 2 : 1;
@@ -253,6 +257,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 challengeBystander != null && !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor, ordinaryLimit))) throw new InvalidOperationException("The control attack lease could not open.");
             using (var observer = new ChallengeRollObservation(actor, victim, graph, sources))
             {
+                if (fixtureAdmission.MountedSelection) observer.CapturePair = CaptureChallengePair;
                 row["rolls"] = observer.Rolls;
                 if (opportunity)
                 {

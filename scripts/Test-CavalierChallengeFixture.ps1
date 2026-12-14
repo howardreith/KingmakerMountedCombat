@@ -435,4 +435,59 @@ foreach ($id in @('cav02-demanding-overlap-01','cav02-demanding-overlap-02')) {
 }
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-overlap-03' $req.scenario $req.commit $req.dllSha256 } 'third overlap attempt'
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-l12-01' $req.scenario $req.commit $req.dllSha256 } 'single-caster selection used for overlap'
+$req.runId='cav02-challenge-mounted-01'
+$req.scenario='cavalier-challenge-mounted'
+$mountedSample=ConvertFrom-Json $sample
+$mf=$mountedSample.combatFixture
+$mf.runId=$req.runId; $mf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $mf.foe.durability=128
+$mf.beforeCommand.onFoot=$false
+$pair=@{id='01234567-89ab-cdef-9876-543210abcdef';rider='rider';horse='horse';generation=31;state='Mounted'}
+$rollFrame=106
+$mountedRows=@(foreach ($expected in @(@('rider-mark','rider','target','RiderMelee',5,0),
+    @('horse-mark','horse','target','MountPrimaryNatural',0,0),@('rider-other','rider','other','RiderMelee',0,0),
+    @('mark-rider','target','rider','',0,0),@('other-rider','other','rider','',0,-2))) {
+    $name,$actor,$target,$action,$damage,$armor=$expected
+    $rollFrame+=3
+    $dm=@(); $ac=@()
+    if ($damage) { $dm=@(@{value=$damage;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+    if ($armor) { $ac=@(@{value=$armor;source='9fbfdc4497a6bfc289c20381bf90dd31'}) }
+    $roll=@{actor=$actor;target=$target;weapon=('e'*32);weaponRule=$rollFrame+10;armorRule=$rollFrame+20;frame=$rollFrame;d20=12;
+        hit=$true;command=$rollFrame+30;roll=$rollFrame+40;melee=$true;opportunity=$false;mountedPair=$pair;damageModifiers=$dm;acBonuses=$ac}
+    $row=@{case=$name;actor=$actor;target=$target;onFoot=$false;acted=$true;command=$roll.command;rolls=@($roll)}
+    if ($action) { $row+=@{action=$action;lastRoll=$roll.roll;clickFrame=$rollFrame-1;settledFrame=$rollFrame+1} }
+    $row
+})
+$mf | Add-Member NoteProperty mounted @{
+    mountAbility='f053faad986631688defa003cd7bda0e';dismountAbility='3af2b81f4d72bbb30501fa730fcdf36e';challengeAbility='baafaf605cf7ae6d09d4f054690406c5'
+    selectionBefore=@('main');selectionAfter=@('main');atMount=$pair;atCast=$pair;atDelivery=$pair;beforeDismount=$pair;castCommand=500
+    mountFrame=30;mountedFrame=40;dismountFrame=150;dismountedFrame=160;dismounted=$true;attacks=$mountedRows;otherRemoved=$true
+    other=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";noXp=$true;noLoot=$true;durability=128}}
+$serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedMounted)
+$checks++
+$mountedMutants=[ordered]@{
+    'cast remained on foot'={param($x) $x.beforeCommand.onFoot=$true}
+    'wrong initiative mode'={param($x) $x.beforeCommand.turnBased=$true}
+    'cast bound to different command'={param($x) $x.mounted.castCommand=32}
+    'rider generation changed after click'={param($x) $x.mounted.atDelivery.generation=32}
+    'Horse uses riders native action'={param($x) $x.mounted.attacks[1].action='RiderMelee'}
+    'wrong rider at incoming AC event'={param($x) $x.mounted.attacks[4].rolls[0].mountedPair.rider='main'}
+    'old pair reused'={param($x) $x.mounted.attacks[0].rolls[0].mountedPair.state='Unmounted'}
+    'pet gains riders own damage'={param($x) $x.mounted.attacks[1].rolls[0].damageModifiers=$x.mounted.attacks[0].rolls[0].damageModifiers}
+    'no native mounted attack'={param($x) $x.mounted.attacks[2].rolls=@()}
+    'rider receives AC penalty from mark'={param($x) $x.mounted.attacks[3].rolls[0].acBonuses=$x.mounted.attacks[4].rolls[0].acBonuses}
+    'weapon result belongs to another command'={param($x) $x.mounted.attacks[0].lastRoll=1234}
+    'no native dismount'={param($x) $x.mounted.dismounted=$false}
+    'selection restoration wrong'={param($x) $x.mounted.selectionAfter=@('horse')}
+}
+foreach ($name in $mountedMutants.Keys) {
+    $copy=ConvertFrom-Json $serializedMounted
+    & $mountedMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-mounted-01','cav02-challenge-mounted-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing mounted plan.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-mounted-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared mounted attempt'
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

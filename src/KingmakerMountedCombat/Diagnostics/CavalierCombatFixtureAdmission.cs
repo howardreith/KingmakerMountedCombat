@@ -28,11 +28,12 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
         internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+        internal bool MountedSelection => request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)
         {
             if (!bystander) return RunId;
-            if (!RulesSelection && !LifeSelection && !OverlapSelection) throw new InvalidOperationException("This combat selection has no bystander.");
+            if (!RulesSelection && !LifeSelection && !OverlapSelection && !MountedSelection) throw new InvalidOperationException("This combat selection has no bystander.");
             return RunId + "-bystander";
         }
 
@@ -125,7 +126,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
         {
             AssertLive();
-            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
+            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection || MountedSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
         }
     }
 }

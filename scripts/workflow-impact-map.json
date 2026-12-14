@@ -181,6 +181,7 @@
         "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierChallengeDebitObservation.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeFixture.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeMounted.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeRules.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeLife.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierDemandingChallenge.cs",
