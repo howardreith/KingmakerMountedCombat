@@ -188,3 +188,43 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
     the control re-checked and a second settlement pass that adds nothing; 18 assertions in all. The control records feature names.
     The cold scenario does not yet re-verify the Paw pair after reload.
 - Not proven: the first pair's save, the cold reload, the Paw hire and the rest of the matrix. No Sprint 01 acceptance is claimed.
+- Reviewed source `30039137` (records `1cce16c6`): clean combined Fast `TIER FAST PASS=13 FAIL=0` (3.33 min) in a disposable checkout;
+  diagnostic package `artifacts/KingmakerMountedCombat-0.2.21-cavalier-native-30039137-diagnostic.zip` (zip `098539b6...`, DLL
+  `9d43a115...`, MVID `7320a97a-d909-4594-84cd-f63b7b497f16`, version 0.2.21). Its create WhatIf was refused while another project's
+  game was running (correct) and is still to be repeated before any launch. Reviews: `9dd222c9` ACCEPT, `60259105` CHANGES REQUIRED
+  (corrected in `30039137`, recheck ACCEPT), recovery `99c09081` ACCEPT. Pro remains the primary reviewer.
+
+## Acceptance status (2026-12-14)
+
+Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
+observed natively here.
+
+- **C01A-1** (graph): offline (chassis gates). Native: the class was published privately, offered and used by the native builder
+  for a real level 1 (attempt 3). Missing: levels beyond 1 natively; the Paw stages would observe 2 to 4.
+- **C01A-2** (orders and skills): offline. Native: exactly one order (Sword) with Lore (Religion) as a class skill on a real
+  Cavalier 1; the illegal Paw order offered to a human and refused before commit. Missing: the other orders, switch and cancel.
+- **C01A-3** (registration, publication, hidden class): offline; native publication and withdrawal (`85a8b6e6` PASS) and both
+  builder windows of attempt 3 withdrawn exactly. Missing: the cold reload's hidden-class observation.
+- **C01B-1** (one rank per level, one companion): native: one KMC Horse from the bond at rank 1 and 2 HD, its native level committed
+  once, the illegal continue-companion choice refused. Missing: rank 2 to 4 (the Paw stages), Paladin 5 + Cavalier 1, the cap.
+- **C01B-2** (Paw ownership): offline; native: a human refused the Paw order before commit (wrong race). Missing: a halfling with
+  the Riding Dog, its continuation, an incompatible companion refused, the wrong-owner and pet-class controls.
+- **C01B-3** (lifecycle and persistence): offline only. Missing: the Manual, the cold reload, respec, death, removal, the clean
+  control (the pre-hire Auto is a candidate, not yet qualified).
+
+## Integration recommendation
+
+Hold. The owner's integration conditions are not met: no verified Manual and cold reload of the first pair, no native Paw hire or
+advancement, and further launches wait for the display decision. Recommended next steps, in order:
+1. Decide the display delta: either restore the console to 1920x1200 before the next launch, or authorize a reviewed admission of
+   the exact native display reset for every run (restored to the snapshot), which changes a safety guard.
+2. Repeat the create WhatIf on `30039137`, declare a new batch for this changed, reviewed experiment and run create; the control's
+   feature names identify attempt 3's drift (a deterministic drift fails at stage 6 again, before the Paw stages).
+3. On a create PASS, verify the producer as recorded above and run the cold WhatIf and the live cold reload of its Manual.
+4. Then the remaining matrix (order switch and cancel, L20 and the cap, Paladin 5 + Cavalier 1 in both orders, respec, death,
+   removal, the clean control) and the integration rehearsal against current main (0.2.22; CURRENT.md's top needs a manual merge).
+
+First executable 02A item, once 01 is integrated (not started): on `codex/kmc-cav-02-challenge` from the recorded main, trace the
+native swift-action ability path and its use accounting (resource, activation, cancellation) in the installed assembly, then build
+`scripts/Test-CavalierChallenge.ps1` around a C02A-1 table of daily uses 1 + floor((L - 1) / 3) for levels 1 to 20 (7 at L19) and
+the no-cost refusals (invalid, hidden or friendly target, insufficient swift, a second active target).
