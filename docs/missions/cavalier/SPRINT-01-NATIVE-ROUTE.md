@@ -131,4 +131,13 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   assembly); every selection is still filled and avoided options are recorded. Clean Fast 13/0 (4.23 min); package `377e25d5...`,
   DLL `92d1f51b...`, MVID `4907804f-...`; WhatIf `cavalier-create-a7dcbad7-whatif-1` PASS. Not run natively: the two attempts this
   selection is allowed are used, so a third needs authorization. Ledger: 119.43 of 240 minutes.
+- Owner authorization (2026-12-14) of a third create attempt on the unchanged `a7dcbad7` package, then the cold WhatIf and one live
+  cold reload of its verified Manual. Declared native batch `cav01-create-filter-a7dcbad7` (for `cavalier-isolated-create/-` and
+  `cavalier-isolated-cold/-`), recorded before launch. Rationale: attempt 1 (stage 5) took an alternate trait whose component changed
+  the selection collection during the commit; attempt 2 (stage 5) left four selectable rows empty, which native completeness refuses.
+  Changed input: the builder fills every selectable row and removes options carrying `TweakOrTreat.RemoveSelection` from this hire's
+  fallback only; native completeness and the pinned Sword and Horse remain mandatory. Predicted discriminating result: stage 5
+  completes with every formerly empty row filled by an option without that component (recorded in `*AvoidedOptions`), and no
+  "Collection was modified" fault; a fault or incomplete level would refute the hypothesis. Attempt numbering continues: this is
+  create attempt 3.
 - Not proven: the first pair, its save, the cold reload and the whole matrix. No Sprint 01 acceptance is claimed.
