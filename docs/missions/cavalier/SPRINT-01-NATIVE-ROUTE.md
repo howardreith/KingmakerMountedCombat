@@ -215,6 +215,40 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   control's change repeats, the run fails at stage 6 again (the control check stays strict) and its staged diffs name the feature
   by GUID, name, rank and source; that run is then diagnostic only, and the unexplained mutation remains FAIL.
 
+- Review of `3bb33c0a`: ACCEPT with two should-fix items (a multiset feature diff; MountState only when movement is disabled), corrected
+  in `ac9ecd65` with three notes (a first-point fault recorded, an observation at the finish, per-unit hotbar refusal); recheck
+  ACCEPT. Reviewed source `ac9ecd65`: clean Fast 13/0 (2.78 min); package `95c5f9f7...` (DLL `68ed2f63...`, MVID
+  `941aa645-16e4-43d0-872c-4e39cbce647e`); WhatIf `cavalier-create-ac9ecd65-whatif-1` PASS. The batch declared for `3bb33c0a` ran as
+  `cav01-create-human-ac9ecd65` for this corrected candidate.
+- **Native create attempt 4, `cavalier-create-ac9ecd65-live-1`: PASS** (48 s in game; 12 assertions, no error; both readers; the
+  launcher's final verdict; ledger entry completed). Session 2 was the remote-desktop session at 1920x1200.
+  - The authored new game (dlc-endless, area `c49315fe...`), campaign `9f8b9852-3134-4548-b4f4-0b1626d539d4`, main actor (the control)
+    `5f58e96e...`; the private publication for the builder and its exact withdrawal; a native human Cavalier 1, owner
+    `12f684ab-b3ab-446c-94e3-78f3e6f8bc41`, exactly the Order of the Sword with Lore (Religion), one KMC Horse
+    `c12ed004-5254-497b-bfb9-22382cc4b481` (`4016c7db...`) whose master it is, rank 1, 2 HD.
+  - The control: 35 features at every point (world capture, before publication, after the builder commit, after pet settlement, at
+    the finish), none added or removed. Attempt 3's single added feature did not recur; its identity remains unknown (attempt 3
+    recorded only counts), so that observation stays unexplained and its FAIL stands.
+  - Mounted controls: exactly `KMC_MountCompanionAbility` and `KMC_MountStateAbility` on the Cavalier owner, one each, as the lease
+    policy decided; none on the control or the Horse; one managed hotbar slot.
+  - Benefits before the save: `ShareFavoredEnemyPet` (`cd7b8316...`) claimed by the bond for the Horse and held at rank 1.
+  - Producer verified before cold (`Verify-CavalierProducer.ps1`): one completed launch entry; both readers of the candidate; exactly
+    `Auto_1.zks` (543175 bytes, `983f1f1d...`) and `Manual_1_KMC_CAV.zks` (542025 bytes,
+    `e7f44ab7c33a787aa55603adf573fed2681b6fa53b7f917a9f7d10545caa0ee3`), unlinked, equal across the game evidence, the inventory and the
+    disk; two saves, no load; the reviewed cold admission admitted it. A read-only master copy is kept in
+    `analysis-cache/cavalier-sprint01-20261212/masters/` and the producer leaves were made read-only.
+  - Restoration exact (independent Params, PlayerPrefs, Mods, saves and Areas readings; profile bytes; settled marker; no lock or
+    authorization).
+- **Native cold reload, `cavalier-cold-ac9ecd65-live-1`: PASS** (fresh process, the same source commit and DLL, the pinned Manual
+  as an ordinary copy in its own root; WhatIf `cavalier-cold-ac9ecd65-whatif-1` PASS first): 7 assertions, no error, one load, no
+  write; the same campaign, area and main actor; the same owner as Cavalier 1 of the Sword with its skill and the Horse bond, the
+  same Horse with the same master, rank 1, 2 HD; the class hidden; the benefit row equal to the producer's before the save; the copy
+  unchanged; both readers and the launcher's verdict; ledger entry completed. Restoration exact (independent readings, profile
+  bytes, settled marker, no lock). The producer is unchanged. Ledger: 139.12 of 240 minutes.
+- The first deliverable is shown natively: a human created through the native builder took Cavalier and the Order of the Sword,
+  received exactly one KMC Horse, saved, and reloaded with the same mount in a fresh process. The benefit row shows one observed
+  claimed benefit surviving the reload; withdrawal of an independently held benefit has not run.
+
 ## Acceptance status (2026-12-14)
 
 Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
@@ -230,8 +264,9 @@ observed natively here.
   once, the illegal continue-companion choice refused. Missing: rank 2 to 4 (the Paw stages), Paladin 5 + Cavalier 1, the cap.
 - **C01B-2** (Paw ownership): offline; native: a human refused the Paw order before commit (wrong race). Missing: a halfling with
   the Riding Dog, its continuation, an incompatible companion refused, the wrong-owner and pet-class controls.
-- **C01B-3** (lifecycle and persistence): offline only. Missing: the Manual, the cold reload, respec, death, removal, the clean
-  control (the pre-hire Auto is a candidate, not yet qualified).
+- **C01B-3** (lifecycle and persistence): native: the Manual save and the fresh-process cold reload of the pair through production
+  persistence (`cavalier-cold-ac9ecd65-live-1`), the class hidden after reload. Missing: respec, death, removal, the clean control
+  (the pre-hire Auto is a candidate, not yet qualified).
 
 ## Integration recommendation
 
