@@ -168,8 +168,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var rate = game.Player.ExperienceRatePercent;
             var target = BlueprintRoot.Instance.Progression.XPTable.GetBonus(level);
             var before = hire.Unit.Progression.Experience;
-            var grants = hire.Evidence["experience"] as JArray ?? new JArray();
-            hire.Evidence["experience"] = grants;
+            var grants = hire.Evidence["experience"] as JArray;
+            // Attached once: assigning an attached array again would store a copy and drop later rows.
+            if (grants == null) { grants = new JArray(); hire.Evidence["experience"] = grants; }
             if (rate != 100) { createFailures.Add("The native experience rate is " + rate + " percent; the disclosed grant needs 100."); return false; }
             if (target > before) hire.Unit.Progression.GainExperience(target - before, false);
             grants.Add(new JObject { ["level"] = level, ["before"] = before, ["target"] = target, ["after"] = hire.Unit.Progression.Experience, ["rate"] = rate });
@@ -239,8 +240,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void EndPaladinPublication(CavalierClassService service, Game game)
         {
+            // Automatic level-up stays off until the run's finish: B holds an unspent level after its cancelled preview.
             var withdrawn = WithdrawCreatePublication(service);
-            RestoreCreateAutoLevel();
             if (withdrawn) { createHeldAuthorization?.Dispose(); createHeldAuthorization = null; }
             var control = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = control };
@@ -260,22 +261,27 @@ namespace KingmakerMountedCombat.Diagnostics
             var basePet = baseline?["pet"] as JObject;
             var orders = graph.Orders.Where(pair => unit.Progression.Features.HasFact(pair.Value)).Select(pair => pair.Key.ToString()).ToArray();
             paladinA.Evidence["orders"] = new JArray(orders);
-            // The shared benefit: every untiered Divine Mount benefit claimed for this dog at the baseline must now be claimed by the
-            // Cavalier bond too (a join) and still by the Divine Mount, held once at rank 1. Without such a baseline the join is
-            // unobserved (recorded, not counted).
+            // The shared benefit: every untiered Divine Mount benefit claimed for this dog at the baseline whose feature the Cavalier
+            // bond also carries (its copied stock benefits) must now be claimed by the Cavalier bond too (a join) and still by the
+            // Divine Mount, held once at rank 1. A Divine-only benefit (no Cavalier counterpart, such as the Intelligence link) must
+            // stay claimed by the Divine Mount. Without a qualifying baseline the join is unobserved (recorded, not counted).
             var baseDivine = (baseline?["divineBenefits"] as JArray ?? new JArray()).OfType<JObject>().Where(row => row.Value<bool>("untiered") && row.Value<bool>("claimsPet")).ToArray();
             var nowCavalier = (after["cavalierBenefits"] as JArray ?? new JArray()).OfType<JObject>().ToArray();
             var nowDivine = (after["divineBenefits"] as JArray ?? new JArray()).OfType<JObject>().ToArray();
-            var joins = baseDivine.Select(row => new JObject { ["featureGuid"] = row["featureGuid"], ["feature"] = row["feature"],
+            var cavalierFeatures = new System.Collections.Generic.HashSet<string>(nowCavalier.Select(c => (string)c["featureGuid"]), StringComparer.Ordinal);
+            Func<JObject, bool> divineHolds = row => nowDivine.Any(d => (string)d["featureGuid"] == (string)row["featureGuid"] && d.Value<bool>("claimsPet") && d.Value<bool>("petHolds") && d.Value<int>("petRank") == 1);
+            var joins = baseDivine.Where(row => cavalierFeatures.Contains((string)row["featureGuid"])).Select(row => new JObject { ["featureGuid"] = row["featureGuid"], ["feature"] = row["feature"],
                 ["cavalierClaims"] = nowCavalier.Any(c => (string)c["featureGuid"] == (string)row["featureGuid"] && c.Value<bool>("claimsPet") && c.Value<bool>("petHolds") && c.Value<int>("petRank") == 1),
-                ["divineStillClaims"] = nowDivine.Any(d => (string)d["featureGuid"] == (string)row["featureGuid"] && d.Value<bool>("claimsPet") && d.Value<bool>("petHolds") && d.Value<int>("petRank") == 1) }).ToArray();
-            paladinA.Evidence["sharedClaims"] = new JObject { ["observed"] = joins.Length != 0, ["joins"] = new JArray(joins) };
+                ["divineStillClaims"] = divineHolds(row) }).ToArray();
+            var divineOnly = baseDivine.Where(row => !cavalierFeatures.Contains((string)row["featureGuid"])).Select(row => new JObject { ["featureGuid"] = row["featureGuid"], ["feature"] = row["feature"],
+                ["divineStillClaims"] = divineHolds(row) }).ToArray();
+            paladinA.Evidence["sharedClaims"] = new JObject { ["observed"] = joins.Length != 0, ["joins"] = new JArray(joins), ["divineOnly"] = new JArray(divineOnly) };
             CreateAssert(pet != null && basePet != null && pet.UniqueId == (string)basePet["id"] && pet.Blueprint == horseCompanion.RidingDogUnit && pet.Descriptor.Master.Value == unit.Unit &&
                 owner.Value<int>("ownedPets") == 1 && owner.Value<string>("mountChoice") == "RidingDog" && unit.Progression.Features.HasFact(horseCompanion.DivineMountRidingDog) &&
                 unit.Progression.GetClassLevel(horseCompanion.PaladinClass) == PaladinBaseLevel && unit.Progression.GetClassLevel(graph.Class) == 1 && unit.Progression.Classes.Count == 2 &&
                 orders.Length == 1 && orders[0] == CavalierOrder.Paw.ToString() && unit.Progression.Features.HasFact(graph.BondContinueDog) &&
                 owner.Value<int>("rank") == PaladinBaseLevel + 1 && pet.Descriptor.Progression.CharacterLevel == PaladinBaseLevel + 1 &&
-                joins.All(join => join.Value<bool>("cavalierClaims") && join.Value<bool>("divineStillClaims")),
+                joins.All(join => join.Value<bool>("cavalierClaims") && join.Value<bool>("divineStillClaims")) && divineOnly.All(row => row.Value<bool>("divineStillClaims")),
                 "the first Cavalier level takes Paw and continues the Paladin's own Riding Dog: the same dog, master and Divine Mount source, one companion, Paladin 5 + Cavalier 1, rank 6 and 6 HD, shared claims joined");
         }
     }

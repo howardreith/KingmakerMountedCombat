@@ -167,21 +167,25 @@ try {
     function New-PaladinSnapshot([string]$Owner, [string]$Pet, [string]$Blueprint, [string]$Choice, [int]$Level, [string[]]$Classes, [int]$Paladin) {
         [ordered]@{ owner = [ordered]@{ id = $Owner; characterLevel = $Level; paladinLevel = $Paladin; classes = $Classes; rank = $Level; ownedPets = 1; mountChoice = $Choice }
             pet = [ordered]@{ id = $Pet; blueprint = $Blueprint; master = $Owner; characterLevel = $Level }; features = @('A'); petFeatures = @('B:1')
-            cavalierBenefits = @(); divineBenefits = @([ordered]@{ fact = 'DivineMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = ('cd' * 16); untiered = $true; claimsPet = $true; petHolds = $true; petRank = 1 }) }
+            cavalierBenefits = @(); divineBenefits = @([ordered]@{ fact = 'DivineMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = ('cd' * 16); untiered = $true; claimsPet = $true; petHolds = $true; petRank = 1 },
+                [ordered]@{ fact = 'DivineMountIntelligenceLink'; feature = 'DivineMountIntelligence'; featureGuid = ('1e' * 16); untiered = $true; claimsPet = $true; petHolds = $true; petRank = 1 }) }
     }
     function New-PaladinGameResult {
         $g = New-GameResult; $g.scenario = 'cavalier-isolated-paladin'
         $ci = $g.cavalierIsolatedCreate
         foreach ($name in @('owner','pet','orders','orderSkill','builderLevels','benefits')) { $ci.Remove($name) }
         $dog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; $horse = '4016c7db400ab721ff125aef9e65e202'
-        $xp = @([ordered]@{ level = 6; before = 10000; target = 15000; after = 15000; rate = 100 })
+        $thresholds = @(0, 0, 2000, 5000, 9000, 15000, 23000)
+        $xp = @(2..6 | ForEach-Object { [ordered]@{ level = $_; before = $thresholds[$_ - 1]; target = $thresholds[$_]; after = $thresholds[$_]; rate = 100 } })
         $baseA = New-PaladinSnapshot 'pal-a' 'dog-a' $dog 'RidingDog' 5 @('PaladinClass:5') 5
         $afterA = New-PaladinSnapshot 'pal-a' 'dog-a' $dog 'RidingDog' 6 @('PaladinClass:5', 'CavalierClass:1') 5
+        $afterA.cavalierBenefits = @([ordered]@{ fact = 'CavalierPawMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = ('cd' * 16); claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false })
         $baseB = New-PaladinSnapshot 'pal-b' 'horse-b' $horse 'Horse' 5 @('PaladinClass:5') 5
         $ci['paladin'] = [ordered]@{ owners = @('pal-a', 'pal-b')
             caseA = [ordered]@{ race = 'Halfling'; baseline = $baseA; experience = $xp; orders = @('Paw'); afterContinuation = $afterA
                 cavalierLevel = [ordered]@{ mode = 'LevelUp'; nextLevel = 6; class = 'CavalierClass'; choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountContinueRidingDog') }
-                sharedClaims = [ordered]@{ observed = $true; joins = @([ordered]@{ featureGuid = ('cd' * 16); feature = 'ShareFavoredEnemyPet'; cavalierClaims = $true; divineStillClaims = $true }) }
+                sharedClaims = [ordered]@{ observed = $true; joins = @([ordered]@{ featureGuid = ('cd' * 16); feature = 'ShareFavoredEnemyPet'; cavalierClaims = $true; divineStillClaims = $true })
+                    divineOnly = @([ordered]@{ featureGuid = ('1e' * 16); feature = 'DivineMountIntelligence'; divineStillClaims = $true }) }
                 secondPass = [ordered]@{ before = $afterA; after = $afterA; petCommits = 0 } }
             caseB = [ordered]@{ race = 'Halfling'; baseline = $baseB; experience = $xp; beforePreview = $baseB; afterCancel = $baseB
                 preview = [ordered]@{ nextLevel = 6; complete = $true; choices = @('CavalierOrderSelection=CavalierOrderSwordProgression', 'CavalierMountSelection=CavalierMountContinue')
@@ -213,14 +217,18 @@ try {
         'whose continued dog has 5 HD' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.afterContinuation.pet.characterLevel = 5 }
         'whose continuation took a new dog' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.cavalierLevel.choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountRidingDog') }
         'whose continued owner has two pets' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.afterContinuation.owner.ownedPets = 2 }
-        'whose shared claim was not joined' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.sharedClaims.joins[0].cavalierClaims = $false }
-        'whose shared claim was lost by the Divine Mount' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.sharedClaims.joins[0].divineStillClaims = $false }
+        'whose Cavalier bond did not join the shared claim (snapshot)' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.afterContinuation.cavalierBenefits[0].claimsPet = $false }
+        'whose Divine Mount lost the shared claim (snapshot)' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.afterContinuation.divineBenefits[0].claimsPet = $false }
+        'whose Divine-only Intelligence claim was lost (snapshot)' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.afterContinuation.divineBenefits[1].claimsPet = $false }
+        'whose host reported no join though the snapshots show one' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.sharedClaims.observed = $false; $g.cavalierIsolatedCreate.paladin.caseA.sharedClaims.joins = @() }
+        'with only one experience grant recorded' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.experience = @($g.cavalierIsolatedCreate.paladin.caseB.experience[4]) }
         'whose second pass committed a pet level' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.secondPass.petCommits = 1 }
         'whose Paw was accepted for the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierOrderSelectionIllegalAttempts[0].accepted = $true }
         'whose preview was incomplete' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.complete = $false }
         'whose preview lacks the Horse continuation' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices = @('CavalierOrderSelection=CavalierOrderSwordProgression', 'CavalierMountSelection=CavalierMountHorse') }
         'whose cancel left a Cavalier level' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.afterCancel = (New-PaladinSnapshot 'pal-b' 'horse-b' '4016c7db400ab721ff125aef9e65e202' 'Horse' 6 @('PaladinClass:5', 'CavalierClass:1') 5) }
         'with an experience grant at another rate' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.experience[0].rate = 150 }
+        'with an experience grant beyond its threshold' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.experience[2].after = 9500 }
         'whose second owner lacks its controls' = { param($g) $g.cavalierIsolatedCreate.controlOwners[1].facts = @(); $g.cavalierIsolatedCreate.controlOwners[1].hotbarSlots = 0; $g.managedControlFactCount = 2; $g.managedHotbarSlotCount = 1 }
         'with a mounted control on a mount' = { param($g) $g.cavalierIsolatedCreate.controlOwners[3].facts = @([ordered]@{ guid = ('f8' * 16); ability = 'MountPrimary'; kind = 'MountPrimary'; desired = $true; count = 1 }); $g.managedControlFactCount = 5 }
         'whose control changed' = { param($g) $g.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; featureCount = 9 } }

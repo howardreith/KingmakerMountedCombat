@@ -291,7 +291,12 @@ if ($schemaVersion -eq 1) {
                         [string]$base.pet.blueprint -cne $pair[1] -or [long]$base.pet.characterLevel -ne 5 -or [string]$base.pet.master -cne [string]$base.owner.id) {
                         throw ('Cavalier isolated-paladin PASS does not show a halfling Paladin 5 with its Divine Mount ' + $pair[2] + ' at rank 5 and 5 HD as its baseline.')
                     }
-                    foreach ($grant in @($case.experience)) { if ($null -eq $grant -or [long]$grant.rate -ne 100 -or [long]$grant.after -ne [long]$grant.target) { throw 'Cavalier isolated-paladin PASS shows an experience grant other than exactly its threshold at 100 percent.' } }
+                    # Every grant, levels 2 to 6 in order, each to exactly its threshold at 100 percent.
+                    $grants = @($case.experience)
+                    if ($grants.Count -ne 5 -or @(0..4 | Where-Object { $null -eq $grants[$_] -or [long]$grants[$_].level -ne ($_ + 2) -or [long]$grants[$_].rate -ne 100 -or
+                            [long]$grants[$_].after -ne [long]$grants[$_].target -or [long]$grants[$_].before -ge [long]$grants[$_].target }).Count -ne 0) {
+                        throw 'Cavalier isolated-paladin PASS does not show the disclosed experience grants for levels 2 to 6, each to exactly its threshold at 100 percent.'
+                    }
                 }
                 $after = $A.afterContinuation; $baseA = $A.baseline
                 $levelA = $A.cavalierLevel; $choicesA = @(@($levelA.choices) | ForEach-Object { [string]$_ })
@@ -303,9 +308,25 @@ if ($schemaVersion -eq 1) {
                     $choicesA -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or $choicesA -cnotcontains 'CavalierPawMountSelection=CavalierMountContinueRidingDog') {
                     throw 'Cavalier isolated-paladin PASS does not show Paw continuing the same Paladin dog: one companion, Paladin 5 + Cavalier 1, rank 6 and 6 HD.'
                 }
+                # Recomputed from the snapshots: each untiered Divine Mount benefit claimed at the baseline whose feature the Cavalier bond
+                # carries must be claimed by both bonds and held once at rank 1; every other baseline claim must stay the Divine Mount's.
+                $cavalierNow = @($after.cavalierBenefits); $divineNow = @($after.divineBenefits)
+                $carried = @($cavalierNow | ForEach-Object { [string]$_.featureGuid })
+                $baseClaims = @(@($baseA.divineBenefits) | Where-Object { $_.untiered -eq $true -and $_.claimsPet -eq $true })
+                $expectedJoins = @($baseClaims | Where-Object { $carried -ccontains [string]$_.featureGuid })
+                foreach ($claim in $baseClaims) {
+                    $guid = [string]$claim.featureGuid
+                    if (@($divineNow | Where-Object { [string]$_.featureGuid -ceq $guid -and $_.claimsPet -eq $true -and $_.petHolds -eq $true -and [long]$_.petRank -eq 1 }).Count -ne 1) {
+                        throw ('Cavalier isolated-paladin PASS shows the Divine Mount no longer holding its claim on ' + [string]$claim.feature + '.')
+                    }
+                    if ($carried -ccontains $guid -and @($cavalierNow | Where-Object { [string]$_.featureGuid -ceq $guid -and $_.claimsPet -eq $true -and $_.petHolds -eq $true -and [long]$_.petRank -eq 1 }).Count -ne 1) {
+                        throw ('Cavalier isolated-paladin PASS shows the Cavalier bond not joining the shared claim on ' + [string]$claim.feature + '.')
+                    }
+                }
                 $shared = $A.sharedClaims
-                if ($null -eq $shared -or $shared.observed -isnot [bool] -or @(@($shared.joins) | Where-Object { $_.cavalierClaims -ne $true -or $_.divineStillClaims -ne $true }).Count -ne 0 -or
-                    ($shared.observed -eq $true) -ne (@($shared.joins).Count -ne 0)) { throw 'Cavalier isolated-paladin PASS does not show every shared Divine Mount claim joined by the Cavalier bond.' }
+                if ($null -eq $shared -or $shared.observed -isnot [bool] -or $shared.observed -ne ($expectedJoins.Count -ne 0) -or @($shared.joins).Count -ne $expectedJoins.Count) {
+                    throw 'Cavalier isolated-paladin PASS reports shared claims other than its snapshots show.'
+                }
                 $second = $A.secondPass
                 if ($null -eq $second -or [long]$second.petCommits -ne 0 -or ($second.before | ConvertTo-Json -Depth 8 -Compress) -cne ($second.after | ConvertTo-Json -Depth 8 -Compress)) {
                     throw 'Cavalier isolated-paladin PASS does not show a second settlement pass that adds nothing.'

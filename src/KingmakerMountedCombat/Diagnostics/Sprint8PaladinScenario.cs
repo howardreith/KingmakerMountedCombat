@@ -100,6 +100,7 @@ namespace KingmakerMountedCombat.Diagnostics
             LevelUpController controller = null;
             var committed = false;
             var record = new JObject { ["mode"] = "LevelUp", ["nextLevel"] = unit.Progression.CharacterLevel + 1 };
+            InProgressLevel = record;
             try
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
@@ -117,6 +118,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             Hired = unit;
             Finish(record);
+            InProgressLevel = null;
             return record;
         }
 
@@ -125,12 +127,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var original = SettingsRoot.Instance.AutoLevelup.CurrentValue;
             LevelUpController controller = null;
             var record = new JObject { ["nextLevel"] = unit.Progression.CharacterLevel + 1 };
+            InProgressLevel = record;
             try
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 controller = LevelUpController.StartWithoutAssigningStaticInstance(unit);
                 Fill(controller, record);
                 record["complete"] = controller.State.IsComplete();
+                InProgressLevel = null;
             }
             finally
             {
