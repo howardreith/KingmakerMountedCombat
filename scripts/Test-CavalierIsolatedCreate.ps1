@@ -51,9 +51,9 @@ try {
     function New-BenefitRows { @([ordered]@{ fact = 'CavalierMountHorse'; feature = 'StockCompanionBenefit'; featureGuid = ('12' * 16); claimsPet = $true; claimCount = 1
         petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }) }
     function New-ControlOwners([string]$Owner, [bool]$Movement = $true) {
-        $facts = if ($Movement) { @([ordered]@{ guid = ('26' * 16); ability = 'MountCompanionAbility'; kind = 'MountCompanion'; desired = $true; count = 1 },
-            [ordered]@{ guid = ('27' * 16); ability = 'MountStateAbility'; kind = 'MountState'; desired = $true; count = 1 }) } else { @() }
-        @([ordered]@{ unit = $Owner; hotbarSlots = $(if ($Movement) { 1 } else { 0 }); facts = @($facts) },
+        $state = [ordered]@{ guid = ('27' * 16); ability = 'MountStateAbility'; kind = 'MountState'; desired = $true; count = 1 }
+        $facts = if ($Movement) { @([ordered]@{ guid = ('26' * 16); ability = 'MountCompanionAbility'; kind = 'MountCompanion'; desired = $true; count = 1 }, $state) } else { @($state) }
+        @([ordered]@{ unit = $Owner; hotbarSlots = 1; facts = @($facts) },
             [ordered]@{ unit = 'main-1'; hotbarSlots = 0; facts = @() },
             [ordered]@{ unit = 'pet-1'; hotbarSlots = 0; facts = @() })
     }
@@ -118,8 +118,8 @@ try {
     }
     Check (-not (Refused { Test-GameResult (New-GameResult) })) 'game-result reader accepts an exact isolated-create PASS (world loaded, two saves, twelve assertions, one Cavalier owner with exactly MountCompanion and MountState)'
     $noMovement = New-GameResult; $noMovement.movementExperimentEnabled = $false; $noMovement.shippedMovementExperimentEnabled = $false; $noMovement.cavalierIsolatedCreate.controlOwners = @(New-ControlOwners 'hired-1' $false)
-    $noMovement.managedControlFactCount = 0; $noMovement.managedHotbarSlotCount = 0
-    Check (-not (Refused { Test-GameResult $noMovement })) 'game-result reader accepts the one-pair state with movement disabled (no owner controls, aggregates zero)'
+    $noMovement.managedControlFactCount = 1; $noMovement.managedHotbarSlotCount = 1
+    Check (-not (Refused { Test-GameResult $noMovement })) 'game-result reader accepts the one-pair state with movement disabled (MountState only on the owner)'
     $twice = New-GameResult; $twice.cavalierIsolatedCreate.builderLevels[0].choices += 'HumanExtraFeat=Dodge'
     Check (-not (Refused { Test-GameResult $twice })) 'game-result reader accepts an unpinned, unavoided selection the native level held twice'
     $mutations = [ordered]@{
@@ -134,6 +134,8 @@ try {
         'whose Cavalier owner lacks MountCompanion in policy' = { param($g) $g.cavalierIsolatedCreate.controlOwners[0].facts = @($g.cavalierIsolatedCreate.controlOwners[0].facts[1]); $g.managedControlFactCount = 1 }
         'whose aggregate fact count differs from the owners' = { param($g) $g.managedControlFactCount = 4 }
         'whose hotbar count differs from the owners' = { param($g) $g.managedHotbarSlotCount = 2 }
+        'with a managed hotbar slot on the control' = { param($g) $g.cavalierIsolatedCreate.controlOwners[1].hotbarSlots = 1; $g.managedHotbarSlotCount = 2 }
+        'without the Cavalier owner row' = { param($g) $g.cavalierIsolatedCreate.controlOwners = @($g.cavalierIsolatedCreate.controlOwners[1..2]); $g.managedControlFactCount = 0; $g.managedHotbarSlotCount = 0 }
         'with movement disabled but owner controls leased' = { param($g) $g.movementExperimentEnabled = $false; $g.shippedMovementExperimentEnabled = $false }
         'whose control gained a feature name' = { param($g) $g.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 2; features = @('FeatA', 'FeatC'); cavalierLevel = 0; hasPet = $false } }
         'with an error recorded' = { param($g) $g.cavalierIsolatedCreate.errors = @('x') }

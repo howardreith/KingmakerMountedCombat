@@ -426,12 +426,14 @@ if ($schemaVersion -eq 1) {
                 $desiredKinds = @(@($row.facts) | Where-Object { $_.desired } | ForEach-Object { [string]$_.kind } | Sort-Object)
                 if ([string]$row.unit -ceq $ownerId) {
                     $ownerSeen = $true
-                    $expected = if ($game.movementExperimentEnabled -eq $true) { 'MountCompanion|MountState' } else { '' }
+                    # The policy leases MountState to a supported unmounted owner whatever the movement feature; MountCompanion only with it.
+                    $expected = if ($game.movementExperimentEnabled -eq $true) { 'MountCompanion|MountState' } else { 'MountState' }
                     if (($desiredKinds -join '|') -cne $expected) { throw 'Cavalier isolated PASS does not lease exactly the expected mounted controls to its Cavalier owner.' }
                 }
-                elseif ($desiredKinds.Count -ne 0) { throw ('Cavalier isolated PASS leases mounted controls to a unit other than its Cavalier owner (' + [string]$row.unit + $(if ([string]$row.unit -ceq $controlId) { ', the control' } else { '' }) + ').') }
+                elseif ($desiredKinds.Count -ne 0 -or [long]$row.hotbarSlots -ne 0) { throw ('Cavalier isolated PASS leases mounted controls to a unit other than its Cavalier owner (' + [string]$row.unit + $(if ([string]$row.unit -ceq $controlId) { ', the control' } else { '' }) + ').') }
             }
-            if (-not $ownerSeen -or -not (Test-KmcManifestJsonInteger $game.managedControlFactCount) -or [long]$game.managedControlFactCount -ne $factTotal -or
+            if (-not $ownerSeen) { throw 'Cavalier isolated PASS lacks the mounted-control row of its Cavalier owner.' }
+            if (-not (Test-KmcManifestJsonInteger $game.managedControlFactCount) -or [long]$game.managedControlFactCount -ne $factTotal -or
                 -not (Test-KmcManifestJsonInteger $game.managedHotbarSlotCount) -or [long]$game.managedHotbarSlotCount -ne $slotTotal -or [long]$game.duplicateControlFactCount -ne 0) {
                 throw 'Cavalier isolated PASS mounted-control aggregates do not equal its owner observation.'
             }

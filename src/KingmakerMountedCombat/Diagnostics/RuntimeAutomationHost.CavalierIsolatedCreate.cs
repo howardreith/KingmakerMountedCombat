@@ -349,16 +349,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (createControlFeaturesPrevious == null) record["features"] = rows;
                 else
                 {
-                    var before = new HashSet<string>(createControlFeaturesPrevious.Select(row => row.ToString(Newtonsoft.Json.Formatting.None)), StringComparer.Ordinal);
-                    var after = new HashSet<string>(rows.Select(row => row.ToString(Newtonsoft.Json.Formatting.None)), StringComparer.Ordinal);
-                    record["added"] = new JArray(rows.Where(row => !before.Contains(row.ToString(Newtonsoft.Json.Formatting.None))));
-                    record["removed"] = new JArray(createControlFeaturesPrevious.Where(row => !after.Contains(row.ToString(Newtonsoft.Json.Formatting.None))));
+                    // A multiset difference: a second identical instance of a feature (same guid, rank and source) is reported too.
+                    var before = createControlFeaturesPrevious.GroupBy(row => row.ToString(Newtonsoft.Json.Formatting.None), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                    var after = rows.GroupBy(row => row.ToString(Newtonsoft.Json.Formatting.None), StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                    record["added"] = new JArray(after.Where(pair => pair.Value > (before.TryGetValue(pair.Key, out var was) ? was : 0))
+                        .Select(pair => new JObject { ["row"] = JToken.Parse(pair.Key), ["before"] = before.TryGetValue(pair.Key, out var b) ? b : 0, ["after"] = pair.Value }));
+                    record["removed"] = new JArray(before.Where(pair => pair.Value > (after.TryGetValue(pair.Key, out var now) ? now : 0))
+                        .Select(pair => new JObject { ["row"] = JToken.Parse(pair.Key), ["before"] = pair.Value, ["after"] = after.TryGetValue(pair.Key, out var a) ? a : 0 }));
                 }
                 createControlFeaturesPrevious = rows;
                 createControlStages[point] = record;
                 createEvidence["controlStages"] = createControlStages;
             }
-            catch (Exception exception) { createControlStages[point] = new JObject { ["fault"] = exception.GetType().Name + ": " + exception.Message }; }
+            catch (Exception exception)
+            {
+                createControlStages[point] = new JObject { ["fault"] = exception.GetType().Name + ": " + exception.Message };
+                createEvidence["controlStages"] = createControlStages;
+            }
         }
 
         private JObject CreateControlFacts(UnitDescriptor unit) => new JObject {
@@ -440,6 +447,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
             if (pawEvidence.Count != 0) createEvidence["paw"] = pawEvidence;
+            // One last bounded observation of the control, whatever stage the run ended at.
+            if (createControlFeaturesPrevious != null) ObserveCreateControl("atFinish", Game.Instance);
             createEvidence["controlOwners"] = CaptureControlOwners();
             createEvidence["assertionPassCount"] = createPasses;
             createEvidence["assertionFailCount"] = createFailures.Count;
