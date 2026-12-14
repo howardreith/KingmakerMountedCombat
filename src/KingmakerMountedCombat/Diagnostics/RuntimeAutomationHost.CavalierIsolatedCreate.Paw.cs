@@ -31,7 +31,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private int pawSteps;
         private JObject pawSettledSnapshot;
 
-        // Stages 10 to 15 (the human pair is stages 0 to 6, the save 7 and 8).
+        // Stages 10 to 16 (the human pair is stages 0 to 6, the save 7 and 8).
         private void UpdateCavalierPaw(CavalierClassService service, Game game)
         {
             var graph = service.Graph;
@@ -44,7 +44,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 11:
                     if (++pawSteps > 6) { createFailures.Add("The native Paw builder chain did not end."); return; }
                     if (pawBuild.CommitBuilderLevel()) return;
-                    pawEvidence["builderLevels"] = pawBuild.Levels;
+                    // A copy: the builder's own list keeps growing with the level-ups below (their records are kept in ownLevels).
+                    pawEvidence["builderLevels"] = pawBuild.Levels.DeepClone();
                     pawHired = pawBuild.Hired;
                     if (pawHired == null) { createFailures.Add("The native Paw builder produced no hired character."); return; }
                     Sprint8Build.BringToField(pawHired.Unit, game.Player.MainCharacter.Value.Position);
@@ -56,11 +57,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     VerifyPawFirstLevel(graph);
                     if (createFailures.Count != 0) return;
                     // The disclosed experience setup: exactly the native threshold of the target level, nothing granted beyond it.
+                    // The native grant is scaled by the experience rate, so it is made only at 100 percent and its result is checked.
                     var table = BlueprintRoot.Instance.Progression.XPTable;
                     var before = pawHired.Progression.Experience;
                     var target = table.GetBonus(PawTargetLevel);
+                    var rate = game.Player.ExperienceRatePercent;
+                    pawEvidence["experienceSetup"] = new JObject { ["before"] = before, ["targetThreshold"] = target, ["targetLevel"] = PawTargetLevel, ["experienceRatePercent"] = rate };
+                    if (rate != 100) { createFailures.Add("The native experience rate is " + rate + " percent; the disclosed grant needs 100."); return; }
                     if (target > before) pawHired.Progression.GainExperience(target - before, false);
-                    pawEvidence["experienceSetup"] = new JObject { ["before"] = before, ["targetThreshold"] = target, ["after"] = pawHired.Progression.Experience, ["targetLevel"] = PawTargetLevel };
+                    pawEvidence["experienceSetup"]["after"] = pawHired.Progression.Experience;
+                    if (pawHired.Progression.Experience != target) { createFailures.Add("The disclosed experience grant did not reach exactly the level-" + PawTargetLevel + " threshold."); return; }
                     CreateStage(13);
                     return;
                 case 13:
@@ -78,7 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 15:
                     EndPawBuilder(service);
                     if (createFailures.Count != 0) return;
-                    VerifyPawAdvanced(graph);
+                    VerifyPawAdvanced(game, graph);
                     if (createFailures.Count != 0) return;
                     pawSettledSnapshot = PawSnapshot();
                     CreateStage(16);
@@ -180,8 +186,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 "exactly one new KMC Riding Dog from the Paw bond, its master the halfling, at companion rank 1 and 2 HD");
         }
 
-        private void VerifyPawAdvanced(CavalierClassGraph graph)
+        private void VerifyPawAdvanced(Game game, CavalierClassGraph graph)
         {
+            // The control again, after the Paw hire, its publication and its level-ups.
+            var control = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
+            pawEvidence["controlAfter"] = control;
             var owner = Sprint8Facts.Owner(horseCompanion, pawHired);
             var pet = pawHired.Pet;
             var orders = PawOrders(graph);
@@ -189,8 +198,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["benefits"] = CavalierBenefitObservation.Observe(pawHired) };
             CreateAssert(pawHired.Progression.CharacterLevel == PawTargetLevel && pawHired.Progression.GetClassLevel(graph.Class) == PawTargetLevel && pawHired.Progression.Classes.Count == 1 &&
                 orders.Length == 1 && orders[0] == CavalierOrder.Paw.ToString() && pet != null && pet.UniqueId == pawDogId && pet.Blueprint == horseCompanion.RidingDogUnit &&
-                pet.Descriptor.Master.Value == pawHired.Unit && owner.Value<int>("ownedPets") == 1 && owner.Value<int>("rank") == PawTargetLevel && pet.Descriptor.Progression.CharacterLevel == 4,
-                "native level-ups take the same Riding Dog, not replaced, from rank 1 and 2 HD to rank 4 and 4 HD with Cavalier 4 and the one Paw order");
+                pet.Descriptor.Master.Value == pawHired.Unit && owner.Value<int>("ownedPets") == 1 && owner.Value<int>("rank") == PawTargetLevel && pet.Descriptor.Progression.CharacterLevel == 4 &&
+                JToken.DeepEquals(createControlBefore, control),
+                "native level-ups take the same Riding Dog, not replaced, from rank 1 and 2 HD to rank 4 and 4 HD with Cavalier 4 and the one Paw order, and the control stays unchanged");
         }
     }
 }

@@ -174,6 +174,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (elapsedSeconds - createStageStarted > 60.0) createFailures.Add("A native Manual save was not allowed in the created campaign.");
                             return;
                         }
+                        // The human's benefits and claims as they stand immediately before the save (the cold reload compares them).
+                        createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
                         createSaveCallback = false;
                         var descriptor = game.SaveManager.CreateNewSave(IsolatedCampaignIsolation.ManualName);
                         game.SaveGame(descriptor, () => createSaveCallback = true);
@@ -211,9 +213,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         createEvidence["builderLevels"] = createBuild.Levels;
                         if (createBuild.InProgressLevel != null) createEvidence["builderInProgress"] = createBuild.InProgressLevel.DeepClone();
                     }
-                    if (pawBuild != null)
+                    // Only while the Paw builder itself runs: afterwards its list also holds the level-ups (recorded in ownLevels).
+                    if (pawBuild != null && pawHired == null)
                     {
-                        pawEvidence["builderLevels"] = pawBuild.Levels;
+                        pawEvidence["builderLevels"] = pawBuild.Levels.DeepClone();
                         if (pawBuild.InProgressLevel != null) pawEvidence["builderInProgress"] = pawBuild.InProgressLevel.DeepClone();
                     }
                 }

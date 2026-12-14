@@ -298,7 +298,7 @@ if ($schemaVersion -eq 1) {
                 throw 'Cavalier isolated-create PASS does not show the same Riding Dog, not replaced, at rank 4 and 4 HD with Cavalier 4.'
             }
             $xp = $paw.experienceSetup; $own = @($paw.ownLevels)
-            if ($null -eq $xp -or [long]$xp.targetLevel -ne 4 -or [long]$xp.before -ge [long]$xp.targetThreshold -or [long]$xp.after -ne [long]$xp.targetThreshold -or
+            if ($null -eq $xp -or [long]$xp.experienceRatePercent -ne 100 -or [long]$xp.targetLevel -ne 4 -or [long]$xp.before -ge [long]$xp.targetThreshold -or [long]$xp.after -ne [long]$xp.targetThreshold -or
                 $own.Count -ne 3 -or @(0..2 | Where-Object { [string]$own[$_].mode -cne 'LevelUp' -or [long]$own[$_].nextLevel -ne ($_ + 2) -or [string]$own[$_].class -cne 'CavalierClass' }).Count -ne 0) {
                 throw 'Cavalier isolated-create PASS does not show the disclosed experience to exactly the level-4 threshold and three native Cavalier level-ups.'
             }
@@ -310,6 +310,9 @@ if ($schemaVersion -eq 1) {
                 @(@($pawLevels[0].PSObject.Properties | Where-Object { $_.Name.EndsWith('IllegalAttempts', [StringComparison]::Ordinal) }) | ForEach-Object { @($_.Value) } |
                     Where-Object { $null -eq $_ -or $_.accepted -ne $false }).Count -ne 0 -or $null -ne $paw.PSObject.Properties['builderInProgress']) {
                 throw 'Cavalier isolated-create PASS does not show the Paw order and Riding Dog bond chosen once in the native builder with every illegal alternative refused.'
+            }
+            if ($null -eq $paw.controlAfter -or ($paw.controlAfter | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.before | ConvertTo-Json -Depth 6 -Compress)) {
+                throw 'Cavalier isolated-create PASS does not show the control unchanged after the Paw hire.'
             }
             $second = $paw.secondPass
             if ($null -eq $second -or [long]$second.petCommits -ne 0 -or $null -eq $second.before -or
