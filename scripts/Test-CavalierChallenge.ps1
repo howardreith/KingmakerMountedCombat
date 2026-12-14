@@ -83,6 +83,16 @@ $events = New-Object System.Collections.Generic.List[string]
 $reentrant.add_Closed([Action[string,string,KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]]{ param($c, $t, $r) $events.Add("${c}>${t}"); if ($c -ceq 'A') { [void]$reentrant.Commit('B', 'U') }; throw 'handler fault' })
 [void]$reentrant.Commit('A', 'T'); [void]$reentrant.Commit('B', 'T')
 Check ($reentrant.CloseTarget('T', $closeReason::TargetDead) -eq 2 -and ($events -join ';') -ceq 'A>T;B>T' -and $reentrant.MarkOf('B') -ceq 'U' -and $reentrant.MarkOf('A') -eq $null) 'ledger: a re-entrant, throwing handler neither aborts the closures nor closes the handler''s new mark under the old reason'
+# Same caster and target, two actual callback identities. Deferred deactivation must close only its own instance.
+$deferred = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
+$oldBuff = New-Object object
+$newBuff = New-Object object
+[void]$deferred.Commit('A', 'T', $oldBuff)
+Check ($deferred.CloseOwned('A', $oldBuff, $closeReason::CombatEnded)) 'mark End releases the first buff before native deferred deactivation'
+[void]$deferred.Commit('A', 'T', $newBuff)
+Check (-not $deferred.CloseOwned('A', $oldBuff, $closeReason::Invalidated) -and [Object]::ReferenceEquals($deferred.SourceOf('A'),$newBuff) -and
+    $deferred.IsMarkOf('A','T')) 'late deactivation from the prior buff preserves a new mark on the same pair'
+Check ($deferred.CloseOwned('A', $newBuff, $closeReason::TargetUnconscious) -and $deferred.Count -eq 0) 'the successor closes on its own callback'
 # Rehydration from the persistent native mark: no spend implied, no conflict overwritten.
 $restored = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 Check ($restored.Restore('A', 'T') -and $restored.Restore('A', 'T') -and -not $restored.Restore('A', 'U') -and $restored.MarkOf('A') -ceq 'T' -and -not $restored.Restore('B', 'B')) 'ledger: Restore rebuilds a mark without any spend input and refuses a conflict or the caster itself'

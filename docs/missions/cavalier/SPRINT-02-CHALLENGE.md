@@ -171,3 +171,21 @@ The failed run's preserved output identifies Dice Roller's null reference in
 withdrawn. Its next refresh succeeded. This identifies the failing UI call. The Horse source's native activation,
 its spawn reference and the owner link require separate observations. The combat fixture will be built in the
 authorized isolated campaign after the Horse and Challenge are demonstrated on a real first-level hire.
+
+### L1 instrumentation and Challenge lifetime
+
+Source `d51cd874` adds bounded samples at Horse activation, turn-on, the native pet update and the two native Challenge
+grant components. Each records entry and return by owner role. The create result also collects UberDebug exceptions,
+the owner's pet ID, the component's spawned pet and their master links. The previous success and failure chose the
+same eleven builder options. Both retained engine tails show the same two asset-bundle errors.
+
+The lifetime edit uses the 2.1.7b `UnitHelper.AddBuff` overload at token `06001F3A` with a null nullable duration.
+The native mark component registers its own buff instance. A delayed deactivation can close only that instance.
+On successful disable or unload the owner stops new marks and removes the class's native mark buffs before clearing
+the mirror. Re-enable opens the service without recreating a mark. Target checks now include native player visibility
+and the in-game target's life and identity. The delivery path reports a failure and leaves spending to Kingmaker.
+
+For `UnitUseAbility.OnAction` (`06002737`), the normal path checks `CanTarget` at IL 0068, triggers `RuleCastSpell`
+at 01CB and calls `AbilityData.Spend` at 01F7 after the UMD-failure check. The separate 0101 spend belongs to a
+different branch. The ordering of an actual Challenge delivery, resource decrement and swift debit needs the combat
+fixture. Neither the installed method trace nor the pure refusal tests establishes the resulting budgets.

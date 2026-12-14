@@ -12,7 +12,14 @@ namespace KingmakerMountedCombat.Domain
     {
         internal enum CloseReason { TargetUnconscious, TargetDead, CombatEnded, Invalidated, CasterRemoved }
 
-        private readonly Dictionary<string, string> marks = new Dictionary<string, string>(StringComparer.Ordinal);
+        private sealed class Mark
+        {
+            internal readonly string Target;
+            internal readonly object Source;
+            internal Mark(string target, object source) { Target = target; Source = source; }
+        }
+
+        private readonly Dictionary<string, Mark> marks = new Dictionary<string, Mark>(StringComparer.Ordinal);
 
         // Narrow hook for later orders' close reasons: raised once per closed mark with caster, target and reason, after the ledger has
         // already removed it (a handler sees the final state). A handler that throws never aborts the remaining closures.
@@ -46,12 +53,12 @@ namespace KingmakerMountedCombat.Domain
 
         // After the engine has spent the swift action and the use (the ability's delivery): records the mark. It rechecks only what
         // the spend cannot change (identity, not the caster, no active mark); a cancelled or interrupted cast never reaches it.
-        internal CavalierChallengeRules.ChallengeRefusal Commit(string caster, string target)
+        internal CavalierChallengeRules.ChallengeRefusal Commit(string caster, string target, object source = null)
         {
             if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target)) return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
             if (string.Equals(caster, target, StringComparison.Ordinal)) return CavalierChallengeRules.ChallengeRefusal.TargetIsCaster;
             if (marks.ContainsKey(caster)) return CavalierChallengeRules.ChallengeRefusal.MarkAlreadyActive;
-            marks[caster] = target;
+            marks[caster] = new Mark(target, source);
             return CavalierChallengeRules.ChallengeRefusal.None;
         }
 
@@ -60,16 +67,27 @@ namespace KingmakerMountedCombat.Domain
         internal bool Restore(string caster, string target)
         {
             if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target) || string.Equals(caster, target, StringComparison.Ordinal)) return false;
-            string existing;
-            if (marks.TryGetValue(caster, out existing)) return string.Equals(existing, target, StringComparison.Ordinal);
-            marks[caster] = target;
+            Mark existing;
+            if (marks.TryGetValue(caster, out existing)) return string.Equals(existing.Target, target, StringComparison.Ordinal);
+            marks[caster] = new Mark(target, null);
             return true;
         }
 
         internal string MarkOf(string caster)
         {
-            string target;
-            return caster != null && marks.TryGetValue(caster, out target) ? target : null;
+            Mark mark;
+            return caster != null && marks.TryGetValue(caster, out mark) ? mark.Target : null;
+        }
+
+        internal object SourceOf(string caster)
+        {
+            Mark mark;
+            return caster != null && marks.TryGetValue(caster, out mark) ? mark.Source : null;
+        }
+
+        internal bool CloseOwned(string caster, object source, CloseReason reason)
+        {
+            return source != null && ReferenceEquals(SourceOf(caster), source) && Close(caster, reason);
         }
 
         internal bool IsMarkOf(string caster, string target)
@@ -79,16 +97,16 @@ namespace KingmakerMountedCombat.Domain
 
         internal IList<string> SourcesOn(string target)
         {
-            return marks.Where(pair => string.Equals(pair.Value, target, StringComparison.Ordinal)).Select(pair => pair.Key).OrderBy(id => id, StringComparer.Ordinal).ToList();
+            return marks.Where(pair => string.Equals(pair.Value.Target, target, StringComparison.Ordinal)).Select(pair => pair.Key).OrderBy(id => id, StringComparer.Ordinal).ToList();
         }
 
         // Closes only this caster's mark (another caster's mark on the same target stays).
         internal bool Close(string caster, CloseReason reason)
         {
-            string target;
-            if (caster == null || !marks.TryGetValue(caster, out target)) return false;
+            Mark mark;
+            if (caster == null || !marks.TryGetValue(caster, out mark)) return false;
             marks.Remove(caster);
-            Raise(new[] { new KeyValuePair<string, string>(caster, target) }, reason);
+            Raise(new[] { new KeyValuePair<string, Mark>(caster, mark) }, reason);
             return true;
         }
 
@@ -96,7 +114,7 @@ namespace KingmakerMountedCombat.Domain
         // reported separately), and marks on other targets stay. Returns the number actually closed.
         internal int CloseTarget(string target, CloseReason reason)
         {
-            var closing = marks.Where(pair => string.Equals(pair.Value, target, StringComparison.Ordinal)).OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
+            var closing = marks.Where(pair => string.Equals(pair.Value.Target, target, StringComparison.Ordinal)).OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
             foreach (var pair in closing) marks.Remove(pair.Key);
             Raise(closing, reason);
             return closing.Count;
@@ -126,7 +144,7 @@ namespace KingmakerMountedCombat.Domain
             return CloseTarget(target, CloseReason.TargetDead);
         }
 
-        private void Raise(IList<KeyValuePair<string, string>> closed, CloseReason reason)
+        private void Raise(IList<KeyValuePair<string, Mark>> closed, CloseReason reason)
         {
             var hook = Closed;
             if (hook == null) return;
@@ -134,7 +152,7 @@ namespace KingmakerMountedCombat.Domain
             {
                 foreach (Action<string, string, CloseReason> handler in hook.GetInvocationList())
                 {
-                    try { handler(pair.Key, pair.Value, reason); } catch (Exception) { HandlerFaults++; }
+                    try { handler(pair.Key, pair.Value.Target, reason); } catch (Exception) { HandlerFaults++; }
                 }
             }
         }

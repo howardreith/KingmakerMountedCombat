@@ -515,8 +515,6 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.Presentation = null;
             PatchBridge.RangedProvocation = null;
             DivineMountCallLogic.IsMountedPairMember = null;
-            CavalierChallengeService.Report = null;
-            CavalierChallengeService.Reset();
             DivineMountSmiteLogic.IsMountedMount = null;
             DivineMountSmiteLogic.ReportLateRefusal = null;
                 }

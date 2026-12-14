@@ -30,7 +30,14 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly CavalierChallengeLedger Ledger = new CavalierChallengeLedger();
 
         // Set by the composition root: anomalies (a committed Challenge whose mark could not start, a stale ledger entry) are reported.
-        internal static Action<string> Report;
+        private static Action<string> report;
+        internal static bool Enabled { get; private set; }
+
+        internal static void Start(Action<string> reporter)
+        {
+            report = reporter;
+            Enabled = true;
+        }
 
         private static object session;
 
@@ -47,85 +54,76 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // The mod's teardown: nothing of this session's mirror is kept.
-        internal static void Reset()
+        internal static void Stop(BlueprintBuff mark)
         {
+            Enabled = false;
+            var units = Game.Instance?.State?.Units;
+            if (mark != null && units != null)
+            {
+                foreach (var unit in units.ToArray())
+                {
+                    var buffs = unit.Descriptor?.Buffs;
+                    if (buffs == null) continue;
+                    foreach (var buff in buffs.Enumerable.Where(value => ReferenceEquals(value.Blueprint, mark)).ToArray())
+                        buff.Remove();
+                }
+            }
             Ledger.Reset();
             session = null;
+            report = null;
         }
 
-        internal static bool IsMarkBuff(Buff buff, BlueprintBuff mark, UnitEntityData caster) =>
-            buff != null && ReferenceEquals(buff.Blueprint, mark) && ReferenceEquals(buff.MaybeContext?.MaybeCaster, caster);
-
-        internal static bool HasLiveMark(UnitEntityData caster, UnitEntityData target, BlueprintBuff mark) =>
-            caster != null && target != null && mark != null && target.Descriptor.Buffs.Enumerable.Any(buff => IsMarkBuff(buff, mark, caster));
-
-        private static UnitEntityData Find(string id) =>
-            id == null ? null : Game.Instance?.State?.Units?.FirstOrDefault(unit => string.Equals(unit.UniqueId, id, StringComparison.Ordinal));
-
-        // The caster's live mark: the ledger's answer if the target still holds this caster's buff; a stale entry closes.
         internal static UnitEntityData LiveMarkOf(UnitEntityData caster, BlueprintBuff mark)
         {
-            var targetId = Current.MarkOf(Id(caster));
-            if (targetId == null) return null;
-            var target = Find(targetId);
-            if (HasLiveMark(caster, target, mark)) return target;
-            Current.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
-            Report?.Invoke("Challenge: a stale mark of " + Id(caster) + " on " + targetId + " was closed (no live mark buff).");
+            if (!Enabled || caster == null || mark == null) return null;
+            var buff = Current.SourceOf(Id(caster)) as Buff;
+            if (buff == null) return null;
+            var target = buff.Owner?.Unit;
+            if (target != null && !target.Destroyed && !target.ShouldBeDestroyed && target.IsInGame &&
+                ReferenceEquals(buff.Blueprint, mark) && ReferenceEquals(buff.MaybeContext?.MaybeCaster, caster) &&
+                target.Descriptor.Buffs.Enumerable.Any(value => ReferenceEquals(value, buff))) return target;
+            Current.CloseOwned(Id(caster), buff, CavalierChallengeLedger.CloseReason.Invalidated);
             return null;
         }
 
-        // C02A-1 before the cast. The swift action and the use are the engine's own availability checks (AbilityResourceLogic and
-        // the swift command), so they are passed as available here and never re-decided.
         internal static CavalierChallengeRules.ChallengeRefusal MayChallenge(UnitEntityData caster, UnitEntityData target, BlueprintBuff mark)
         {
-            if (caster == null || target == null) return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
+            if (!Enabled || mark == null || caster == null || target == null || !target.IsInGame || target.Destroyed || target.ShouldBeDestroyed)
+                return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
             LiveMarkOf(caster, mark);
-            return Current.Evaluate(Id(caster), Id(target), 1, true, caster.IsEnemy(target), true, target.Descriptor.State.IsConscious);
+            return Current.Evaluate(Id(caster), Id(target), 1, true, caster.IsEnemy(target), target.IsVisibleForPlayer, target.Descriptor.State.IsConscious);
         }
 
-        // At delivery, after the engine's spend: the mark starts or nothing does. A refusal here is an anomaly, reported and never refunded.
+        // UnitHelper.AddBuff(..., MechanicsContext, TimeSpan?) uses null for the native permanent duration.
+        // Activation binds the exact new buff. A rejected/partial delivery never owns a later caster's mark.
         internal static bool Begin(UnitEntityData caster, UnitEntityData target, BlueprintBuff mark, MechanicsContext context)
         {
-            LiveMarkOf(caster, mark);
-            var refusal = !target.Descriptor.State.IsConscious ? CavalierChallengeRules.ChallengeRefusal.TargetNotConscious : Current.Commit(Id(caster), Id(target));
-            if (refusal != CavalierChallengeRules.ChallengeRefusal.None)
+            var refusal = MayChallenge(caster, target, mark);
+            if (refusal == CavalierChallengeRules.ChallengeRefusal.None)
             {
-                Report?.Invoke("Challenge: the committed Challenge of " + Id(caster) + " on " + Id(target) + " started no mark (" + refusal + "); its cost stands.");
-                return false;
+                try
+                {
+                    var buff = target.Descriptor.AddBuff(mark, context, null);
+                    if (buff != null && ReferenceEquals(Current.SourceOf(Id(caster)), buff)) return true;
+                    buff?.Remove();
+                }
+                catch (Exception error)
+                {
+                    report?.Invoke("Native Challenge delivery fault for " + Id(caster) + " on " + Id(target) + ": " + error);
+                    throw;
+                }
             }
-            if (target.Descriptor.AddBuff(mark, context, TimeSpan.FromDays(1)) != null) return true;
-            Current.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
-            Report?.Invoke("Challenge: the mark of " + Id(caster) + " on " + Id(target) + " was refused by the target; its cost stands.");
+            report?.Invoke("Challenge delivery produced no mark for " + Id(caster) + " on " + Id(target) +
+                " during native execution (" + (refusal == CavalierChallengeRules.ChallengeRefusal.None ? "native buff missing or inactive" : refusal.ToString()) + ").");
             return false;
         }
 
-        // The mark buff became active (a new mark: a loaded buff is turned on, not activated, and ends at once): the ledger mirrors it.
-        internal static void Applied(UnitEntityData caster, UnitEntityData target)
-        {
-            if (caster == null || target == null) return;
-            if (Current.Restore(Id(caster), Id(target))) return;
-            Current.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
-            Current.Restore(Id(caster), Id(target));
-        }
-
-        // The mark buff ended: only this caster's mirrored mark on this target closes, with the reason its buff recorded.
-        internal static void Removed(UnitEntityData caster, UnitEntityData target, CavalierChallengeLedger.CloseReason reason)
-        {
-            if (caster != null && Current.IsMarkOf(Id(caster), Id(target))) Current.Close(Id(caster), reason);
-        }
-
-        // The caster lost its Challenge (respec, removal): only its own mark ends.
         internal static void EndOwn(UnitEntityData caster, BlueprintBuff mark, CavalierChallengeLedger.CloseReason reason)
         {
-            var target = LiveMarkOf(caster, mark);
-            if (target == null) return;
-            foreach (var buff in target.Descriptor.Buffs.Enumerable.Where(value => IsMarkBuff(value, mark, caster)).ToArray())
-            {
-                foreach (var logic in buff.SelectComponents<CavalierChallengeMark>()) logic.Close(reason);
-                buff.Remove();
-            }
-            Current.Close(Id(caster), reason);
+            var buff = Current.SourceOf(Id(caster)) as Buff;
+            if (buff == null || !ReferenceEquals(buff.Blueprint, mark) || !ReferenceEquals(buff.MaybeContext?.MaybeCaster, caster)) return;
+            Current.CloseOwned(Id(caster), buff, reason);
+            buff.Remove();
         }
     }
 
@@ -133,22 +131,20 @@ namespace KingmakerMountedCombat.Integration
     // unconsciousness or death and at combat end, as native RemoveBuffIfPartyNotInCombat ends its buff (deferred removal).
     internal sealed class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler
     {
-        private CavalierChallengeLedger.CloseReason closing = CavalierChallengeLedger.CloseReason.Invalidated;
-
         private UnitEntityData Caster => Buff?.MaybeContext?.MaybeCaster;
-
-        internal void Close(CavalierChallengeLedger.CloseReason reason) => closing = reason;
 
         public override void OnFactActivate()
         {
             base.OnFactActivate();
-            CavalierChallengeService.Applied(Caster, Owner.Unit);
+            if (!CavalierChallengeService.Enabled || CavalierChallengeService.Current.Commit(
+                CavalierChallengeService.Id(Caster), CavalierChallengeService.Id(Owner.Unit), Buff) != CavalierChallengeRules.ChallengeRefusal.None)
+                Buff.RemoveAfterDelay();
         }
 
         public override void OnFactDeactivate()
         {
             base.OnFactDeactivate();
-            CavalierChallengeService.Removed(Caster, Owner.Unit, closing);
+            CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, CavalierChallengeLedger.CloseReason.Invalidated);
         }
 
         // A save cannot hold a fight in progress: a loaded mark ends, as native RemoveBuffIfPartyNotInCombat ends its buff on load.
@@ -174,8 +170,7 @@ namespace KingmakerMountedCombat.Integration
         // removal, whose later deactivation finds nothing left to close.
         private void End(CavalierChallengeLedger.CloseReason reason)
         {
-            closing = reason;
-            CavalierChallengeService.Removed(Caster, Owner.Unit, reason);
+            CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, reason);
             Buff.RemoveAfterDelay();
         }
     }
@@ -234,7 +229,6 @@ namespace KingmakerMountedCombat.Integration
         {
             var caster = context?.Caster;
             var unit = target?.Unit;
-            if (caster == null || unit == null) yield break;
             if (!CavalierChallengeService.Begin(caster, unit, Mark, context)) yield break;
             yield return new AbilityDeliveryTarget(target);
         }

@@ -110,7 +110,6 @@ namespace KingmakerMountedCombat
                 world.BindPresentation(pairPresentation);
                 patches = new MountedPatchController(relationship, playerAction, combat, unifiedTurn, nativeControls, persistence, animation, dollRoomIk, saveAuthorization, lifecycleLedger, logger, mountedCombatDefense, horseCompanion, pairPresentation);
                 DivineMountCallLogic.IsMountedPairMember = actor => world.ForActor(actor) != null;
-                CavalierChallengeService.Report = message => logger.Warning(message);
                 DivineMountSmiteLogic.ReportLateRefusal = actor => world.ForActor(actor)?.Combat.ReportMountedSmiteRefusal(null, true);
                 DivineMountSmiteLogic.IsMountedMount = actor => { var pair = world.ForActor(actor); return pair != null && pair.Relationship.State == RelationshipState.Mounted && pair.Relationship.Mount == actor; };
                 runtimeAutomation = RuntimeAutomationHost.CreateFromCommandLine(
@@ -232,6 +231,7 @@ namespace KingmakerMountedCombat
         // The rest of the enable and successful-disable bodies, unchanged, run by ServiceLifecycleSequence after the repair action starts or stops.
         private void EnableRemainingServices()
         {
+            CavalierChallengeService.Start(message => logger.Warning(message));
             mountedCombatDefense.Enabled = true;
             mountedRangedMovement.Enabled = true;
             mountedShield.Enable();
@@ -311,6 +311,7 @@ namespace KingmakerMountedCombat
             {
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
+                CavalierChallengeService.Stop(root.cavalierClass.Graph?.ChallengeMark);
                 root.horseCompanion.OnServicesStopped();
             }
             public void DisableServices() => root.DisableRemainingServices();
@@ -517,6 +518,7 @@ namespace KingmakerMountedCombat
             explorationObserver.Reset();
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
+            CavalierChallengeService.Stop(cavalierClass.Graph?.ChallengeMark);
             mountedCombatDefense.Dispose();
             mountedRangedMovement.Dispose();
             mountedShield.Dispose();
