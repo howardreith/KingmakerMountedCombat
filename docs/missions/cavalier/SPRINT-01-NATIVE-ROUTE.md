@@ -199,6 +199,22 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   `TIER FAST PASS=13 FAIL=0` (2.95 min). Not an integration: the PRs stay drafts and the conditions above are unmet. Reviews: `9dd222c9` ACCEPT, `60259105` CHANGES REQUIRED
   (corrected in `30039137`, recheck ACCEPT), recovery `99c09081` ACCEPT. Pro remains the primary reviewer.
 
+- Pro's review of `30039137` (2026-12-14): the human case must save without the Paw stages; mounted controls checked per owner;
+  the control's added feature identified. Display: the active session's mode follows whether a remote-desktop connection is
+  attached. At 00:40 UTC session 2 was on the console (reported 1280x720, the reading behind attempt 3's display delta); at 02:28
+  UTC the same session 2 is a remote-desktop session (`rdp-tcp#50`) whose effective mode (DPI-aware metrics and the active display
+  device) is 1920x1200, the mode PlayerPrefs holds. No host display setting was changed. Attempt 3's single delta does not prove
+  a fixed rewrite on every launch; the earlier categorical statement is withdrawn.
+- Correction `3bb33c0a` (human case only; per-owner control checks; the control's features by identity at four points):
+  clean Fast 13/0 (2.69 min); package `269dd91d...` (DLL `adc17b4f...`, MVID `6d78b194-...`); WhatIf `cavalier-create-3bb33c0a-whatif-1`
+  PASS (ledger 132.37 of 240).
+- Declared batch `cav01-create-human-3bb33c0a` (create attempt 4, then the cold reload). Changed inputs: the Paw stages removed
+  from the human case; the control's features recorded by identity at the world capture, before publication, after the builder
+  commit and after pet settlement; per-owner control checks; the display effective at 1920x1200. Predicted: the human pair is made
+  again as in attempt 3 and saved (Auto and Manual), with exactly MountCompanion and MountState on the Cavalier owner. If the
+  control's change repeats, the run fails at stage 6 again (the control check stays strict) and its staged diffs name the feature
+  by GUID, name, rank and source; that run is then diagnostic only, and the unexplained mutation remains FAIL.
+
 ## Acceptance status (2026-12-14)
 
 Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
