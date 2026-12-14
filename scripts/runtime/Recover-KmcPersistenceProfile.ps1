@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$CurrentPrefsSha256,
     # b210 c3: after a native crash the transaction is recovered first (Recover-KingmakerRuntimeTransaction.ps1 closes the lock);
     # this mode then restores the startup settings under a fresh profile-recovery lock, bound to the completed transaction.
+    [ValidatePattern('^[0-9a-f]{64}$')][string]$CavalierDisplayReceiptSha256,
     [switch]$AfterTransactionRecovery
 )
 $ErrorActionPreference='Stop'
@@ -60,7 +61,9 @@ if($areasPending){Assert-KmcPersistenceProfileOutsideAreasUnchanged $snapshot}
 else{[void]@(Get-KmcPersistenceProfileRecoveryDelta $snapshot $currentProfile -EmptyNewLeaf Admit)}
 $admittedBefore=@(Get-KmcPersistenceProfileCacheDelta $snapshot.inventory $currentProfile -EmptyNewLeaf Admit|Where-Object change -CEQ 'created-empty')
 Assert-KmcObservedPreparationTimeoutRecord $RunId
-[void]@(Get-KmcPersistencePreferenceChanges -BeforeJson $snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $RunId)
+if ($CavalierDisplayReceiptSha256 -and -not $AfterTransactionRecovery) { throw 'Console display recovery requires the completed transaction.' }
+$displayReceipt=Read-KmcCavalierConsoleReceipt $snapshot $backups $CavalierDisplayReceiptSha256
+[void]@(Get-KmcPersistencePreferenceChanges -BeforeJson $snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $RunId -ConsoleReceipt $displayReceipt)
 $original=Join-Path $backups ('profile-'+$RunId+'/Params.xml')
 # A removal-observer run (the genuine no-DLL load) is named by its own request.
 $requestPath=Join-Path $lab ('runtime-evidence/'+$RunId+'/runtime-request.json')
@@ -103,7 +106,7 @@ try{
             schemaVersion=1;runId=$RunId;profileRoot=[string]$areas.profile;originalDigest=[string]$areas.originalDigest
             generatedDigest=[string]$areas.generatedDigest;generatedQuarantine=$areas.generatedQuarantine;originalAreasRestoredExactly=[bool]$areas.restored})
     }
-    Restore-KmcPersistenceStartupSettings -Lock $lock -RecoveredTransactionToken $(if($AfterTransactionRecovery){$runToken}else{''}) -Snapshot $snapshot -BackupRoot $backups -ExpectedCurrentParamsSha256 $CurrentParamsSha256 -ExpectedCurrentPrefsSha256 $CurrentPrefsSha256 -RemovalObserver:$removalObserver -BaseGameOnly:$baseGameOnly -Confirm:$false
+    Restore-KmcPersistenceStartupSettings -Lock $lock -RecoveredTransactionToken $(if($AfterTransactionRecovery){$runToken}else{''}) -Snapshot $snapshot -BackupRoot $backups -ExpectedCurrentParamsSha256 $CurrentParamsSha256 -ExpectedCurrentPrefsSha256 $CurrentPrefsSha256 -CavalierDisplayReceiptSha256 $CavalierDisplayReceiptSha256 -RemovalObserver:$removalObserver -BaseGameOnly:$baseGameOnly -Confirm:$false
     # Restore defers a zero-length native cache leaf; the settled-empty rule is the authority again after the mutation, and
     # the admitted leaf is recorded, so the PASS below never rests on a deferred check.
     $accepted=@(Assert-KmcPersistenceProfileUnchanged $snapshot -EmptyNewLeaf Admit)

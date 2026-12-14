@@ -121,6 +121,9 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
         "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/runtime/CavalierDisplay.ps1",
+        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1",
+        "scripts/Test-CavalierDisplay.ps1",
         "src/KingmakerMountedCombat/Diagnostics/BuilderFallbackChoice.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierBenefitObservation.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierControlContract.cs",
@@ -138,6 +141,7 @@
         "Test-CavalierBond.ps1",
         "Test-CavalierPublicationScenario.ps1",
         "Test-CavalierPublicationProfileProtection.ps1",
+        "Test-CavalierDisplay.ps1",
         "Test-CavalierProfileRecoveryEntry.ps1",
         "Test-CavalierIsolatedCreate.ps1"
       ],

@@ -97,6 +97,7 @@ param(
     [ValidatePattern('^[0-9a-f]{32}$')][string]$PersistenceAreaTargetArea,
     [ValidatePattern('^[0-9a-f]{32}$')][string[]]$PersistenceReplayAreaEnterPoints,
     [ValidatePattern('^[0-9a-f]{32}$')][string[]]$PersistenceReplayAreaAreas,
+    [ValidatePattern('^[0-9a-f]{64}$')][string]$CavalierDisplayPlanSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedPackageSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedPackageManifestSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedDllSha256,
@@ -140,6 +141,11 @@ if($F11NativeAllocationProbe -and ($Scenario -cne 'chunk7-owned-two-pair-campaig
 }
 . (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceProfileProtection.ps1')
+$isCavalierDisplay = $Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin')
+if (($CavalierDisplayPlanSha256 -or (Test-KmcCavalierFoundationRun $RunId)) -and
+    (-not (Test-KmcCavalierFoundationRun $RunId) -or $Scenario -cne 'cavalier-isolated-create' -or -not $CavalierDisplayPlanSha256)) {
+    throw 'Cavalier display plan requires its declared run, scenario and candidate checksum.'
+}
 . (Join-Path $PSScriptRoot 'PersistenceProfileAreasIsolation.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
 . (Join-Path $PSScriptRoot 'Chunk7PersistenceSaveFixtures.ps1')
@@ -632,6 +638,10 @@ if($isSaveBacked){
         -After $beforeSaves `
         -Description 'runtime preflight fixture-continuity save metadata'
 }
+if ($isCavalierDisplay) {
+    $displaySelection = [pscustomobject]@{runId=$RunId; scenario=$Scenario; commit=$manifest.commit; dllSha256=$manifest.dllSha256}
+    [void](Get-KmcCavalierDisplayMode $displaySelection $CavalierDisplayPlanSha256 (Get-KmcPersistencePlayerPrefs))
+}
 # Preflight validation is done: measured point for the budget before the guarded boundary.
 try{Update-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission}catch{}
 $WhatIfPreference=$requestedWhatIf
@@ -714,6 +724,7 @@ $lock=$null
 $request=$null
 $combinedStatePath=$null
 $profileSnapshot=$null
+$cavalierDisplay = @{ snapshotPath=$null; preflight=$null; receiptHash=$null; attributedReceiptHash=$null }
 $areasIsolationSelected=Test-KmcPersistenceAreasIsolationSelection -Scenario $Scenario -PersistenceCase $PersistenceCase -ObserveWorkingDeserialization ([bool]$ObserveWorkingDeserialization) -OwnerStockRemoval ([bool]$OwnerStockRemoval)
 $modsTransactionStatePath=$null
 $baseGameStaged=$false
@@ -932,6 +943,10 @@ try{
     # restored and verified in settlement, and any difference fails the run.
     if($BaseGameOnly-or$Scenario -cin @('chunk7-stock-mammoth-fixture-preparation','chunk7-small-fixture-preparation','chunk7-assisted-cold-inventory','chunk7-assisted-fixture-preparation','chunk7-owned-two-pair-campaign','chunk7-cumulative-acquisition','chunk7-acquired-manual-derivative','chunk7-manual-derived-acquisition','chunk7-bootstrap-manual-seed','chunk7-bootstrap-cold-inventory','chunk7-native-main-bootstrap','chunk7-native-progression','chunk7-small-profile-calibration','chunk7-ordinary-field-admission','chunk7-ordinary-acquisition','chunk7-persistence-save','chunk7-persistence-load','persistence-isolation','persistence-p07-save','persistence-p07-load','persistence-p01-save','persistence-p01-load','persistence-p02-save','persistence-p02-load','persistence-p03-save','persistence-p03-load','persistence-p04-save','persistence-p04-load','persistence-p05-save','persistence-p05-load','persistence-p06-load')-or$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')){
         $profileSnapshot=New-KmcPersistenceProfileSnapshot -Lock $lock -SaveRoot $saveRoot -GameRoot ([string]$intake.requestedLayout.kingmakerInstallDir) -BackupRoot $runtimeBackups
+        if ($isCavalierDisplay) {
+            $cavalierDisplay.snapshotPath = Join-Path $runtimeBackups ('profile-' + $actualRunId + '/snapshot.json')
+            $cavalierDisplay.preflight = New-KmcCavalierDisplayPreflight $lock $request $profileSnapshot $cavalierDisplay.snapshotPath $CavalierDisplayPlanSha256
+        }
         if($areasIsolationSelected){
             [void](Enter-KmcPersistenceAreasIsolation -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups)
         }
@@ -1324,8 +1339,11 @@ try{
         $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
         $cavalierLiveCreated=$true
     }
+    $startSteam = { [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru) }
     Invoke-KmcFinalizeF1GameStart -RepoRoot $repoRoot -Admission $workflowAdmission -StartGame {
-        [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru)
+        if ($isCavalierDisplay) {
+            $cavalierDisplay.receiptHash = Invoke-KmcCavalierDisplayStart $cavalierDisplay.preflight $lock $profileSnapshot $cavalierDisplay.snapshotPath $requestPath $requestHash $startSteam
+        } else { & $startSteam }
     }
     $launchIssued=$true
     $launchDeadline=[DateTimeOffset]::UtcNow.AddSeconds(60)
@@ -1362,6 +1380,7 @@ try{
         throw 'Captured Kingmaker process identity/path/hash/start time is unexpected.'
     }
     $orchestration.stage=if($isManualReview){'waiting-for-manual-review-ready'}else{'waiting-for-game-result'}
+    $cavalierDisplay.attributedReceiptHash = $cavalierDisplay.receiptHash
     $orchestration['kingmakerProcessId']=$process.Id
     Write-KmcJsonAtomic $orchestrationPath $orchestration
     $deadline=[DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -1795,7 +1814,7 @@ finally{
                 }
             }
             if($Scenario-ceq'finalize-f1-finish'){Restore-KmcF1FinishCreationPreferences -Lock $lock -Snapshot $profileSnapshot -EvidenceRoot $evidenceRoot}
-            Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups -ExpectedCurrentParamsSha256 (Get-KmcSha256 $profileSnapshot.paramsPath) -ExpectedCurrentPrefsSha256 (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs)) -RemovalObserver:$isObserver -BaseGameOnly:$baseGameStaged -Confirm:$false
+            Restore-KmcPersistenceStartupSettings -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups -ExpectedCurrentParamsSha256 (Get-KmcSha256 $profileSnapshot.paramsPath) -ExpectedCurrentPrefsSha256 (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs)) -CavalierDisplayReceiptSha256 $cavalierDisplay.attributedReceiptHash -RemovalObserver:$isObserver -BaseGameOnly:$baseGameStaged -Confirm:$false
             # Admitted native achievement-cache churn is an expected external
             # change, not restored bytes, so it is recorded rather than implied
             # away by a bare "profile unchanged" result.
