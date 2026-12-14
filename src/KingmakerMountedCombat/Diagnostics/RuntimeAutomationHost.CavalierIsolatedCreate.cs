@@ -39,10 +39,11 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool IsCavalierIsolatedCreateScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedCreateScenario(scenario);
         private const string CreateHumanRaceGuid = "0a5d473ead98b0646b94495af250fdc4";
         private const double CreateStoryWaitSeconds = 180.0;
-        // The human pair, campaign and save. The Paw stages (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs) are not part of this
-        // case: the first pair saves without them, and they run only once a separately selected case with its own request and reader
-        // reaches them (none does yet).
-        private const int CreateExpectedAssertions = 12;
+        // The human case (cavalier-isolated-create): the campaign, the human pair and the save, twelve assertions. The Paw case
+        // (cavalier-isolated-paw, selected by its own scenario name): the campaign, the Paw hire and its advancement
+        // (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs) and the save, ten assertions. Neither runs the other's stages.
+        private bool CreatePawCase => RuntimeRequest.IsCavalierIsolatedPawScenario(request.Scenario);
+        private int CreateExpectedAssertions => CreatePawCase ? 10 : 12;
         private int createStage;
         private IsolatedCampaignIsolation createIsolation;
         private NativeCampaignBootstrapPreset createPreset;
@@ -152,7 +153,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             createIsolation.Authority.AdmittedNativeWriteRequests == 1, "the native new game loads the preset area and its first autosave freezes the engine-minted campaign");
                         createControlBefore = CreateControlFacts(main.Descriptor);
                         ObserveCreateControl("worldCapture", game);
-                        CreateStage(4);
+                        // The Paw case goes to its own stages (10 to 16, then the save); the human case to its builder.
+                        CreateStage(CreatePawCase ? 10 : 4);
                         return;
                     case 4:
                         ObserveCreateControl("beforePublication", game);
@@ -203,6 +205,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         FinishCavalierIsolatedCreate(service);
                         return;
                     default:
+                        if (!CreatePawCase) { createFailures.Add("Unknown isolated create stage " + createStage + "."); return; }
                         UpdateCavalierPaw(service, game);
                         return;
                 }

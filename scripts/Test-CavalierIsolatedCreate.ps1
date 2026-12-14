@@ -117,6 +117,48 @@ try {
         & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
     }
     Check (-not (Refused { Test-GameResult (New-GameResult) })) 'game-result reader accepts an exact isolated-create PASS (world loaded, two saves, twelve assertions, one Cavalier owner with exactly MountCompanion and MountState)'
+    # The Paw case (cavalier-isolated-paw, its own scenario name): the same campaign and save, the Paw hire instead of the human pair.
+    function New-PawGameResult {
+        $g = New-GameResult; $g.scenario = 'cavalier-isolated-paw'
+        $ci = $g.cavalierIsolatedCreate
+        foreach ($name in @('owner','pet','orders','orderSkill','builderLevels','benefits')) { $ci.Remove($name) }
+        $ci['paw'] = (New-PawEvidence $ci.control.before)
+        $ci.controlOwners = @(@(New-ControlOwners 'paw-1') | ForEach-Object { if ($_.unit -ceq 'pet-1') { $_.unit = 'dog-1' }; $_ })
+        $ci.assertionPassCount = 10
+        return $g
+    }
+    function Test-PawGameResult($Game) {
+        foreach ($path in @($requestPath, $gameResultPath)) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
+        $r = New-Request; $r.scenario = 'cavalier-isolated-paw'
+        Write-KmcJsonAtomic $requestPath $r
+        Write-KmcJsonAtomic $gameResultPath $Game
+        & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
+    }
+    $pawRequest = New-Request; $pawRequest.scenario = 'cavalier-isolated-paw'
+    Check (-not (Refused { Test-Request $pawRequest })) 'request reader accepts the exact Paw-case request'
+    Check (-not (Refused { Test-PawGameResult (New-PawGameResult) })) 'game-result reader accepts an exact Paw-case PASS (ten assertions, the halfling and its dog from rank 1 to 4, controls on the Paw owner)'
+    $pawMutations = [ordered]@{
+        'without its Paw hire' = { param($g) $g.cavalierIsolatedCreate.Remove('paw') }
+        'carrying the human pair' = { param($g) $g.cavalierIsolatedCreate['owner'] = [ordered]@{ id = 'hired-1' } }
+        'with twelve assertions' = { param($g) $g.cavalierIsolatedCreate.assertionPassCount = 12 }
+        'whose hire is not a halfling' = { param($g) $g.cavalierIsolatedCreate.paw.first.race = 'Human' }
+        'whose hire took another order' = { param($g) $g.cavalierIsolatedCreate.paw.first.orders = @('Sword') }
+        'whose companion is not the KMC Riding Dog' = { param($g) $g.cavalierIsolatedCreate.paw.first.pet.blueprint = '4016c7db400ab721ff125aef9e65e202' }
+        'whose dog was replaced' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.pet.id = 'dog-2' }
+        'whose advanced dog has 5 HD' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.pet.characterLevel = 5 }
+        'whose advanced rank is 3' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.owner.rank = 3 }
+        'with two own level-ups' = { param($g) $g.cavalierIsolatedCreate.paw.ownLevels = @($g.cavalierIsolatedCreate.paw.ownLevels[0..1]) }
+        'with another experience rate' = { param($g) $g.cavalierIsolatedCreate.paw.experienceSetup.experienceRatePercent = 150 }
+        'whose builder chose the Horse bond' = { param($g) $g.cavalierIsolatedCreate.paw.builderLevels[0].choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierMountSelection=CavalierMountHorse') }
+        'whose builder record holds its level-ups' = { param($g) $g.cavalierIsolatedCreate.paw.builderLevels = @($g.cavalierIsolatedCreate.paw.builderLevels + $g.cavalierIsolatedCreate.paw.ownLevels) }
+        'whose second pass committed a pet level' = { param($g) $g.cavalierIsolatedCreate.paw.secondPass.petCommits = 1 }
+        'whose control changed' = { param($g) $g.cavalierIsolatedCreate.paw.controlAfter = [ordered]@{ id = 'main-1'; featureCount = 3 } }
+        'whose Paw owner lacks its controls' = { param($g) $g.cavalierIsolatedCreate.controlOwners[0].facts = @(); $g.managedControlFactCount = 0; $g.cavalierIsolatedCreate.controlOwners[0].hotbarSlots = 0; $g.managedHotbarSlotCount = 0 }
+    }
+    foreach ($name in $pawMutations.Keys) {
+        $g = New-PawGameResult; & $pawMutations[$name] $g
+        Check (Refused { Test-PawGameResult $g }) "game-result reader refuses a Paw-case PASS $name"
+    }
     $noMovement = New-GameResult; $noMovement.movementExperimentEnabled = $false; $noMovement.shippedMovementExperimentEnabled = $false; $noMovement.cavalierIsolatedCreate.controlOwners = @(New-ControlOwners 'hired-1' $false)
     $noMovement.managedControlFactCount = 1; $noMovement.managedHotbarSlotCount = 1
     Check (-not (Refused { Test-GameResult $noMovement })) 'game-result reader accepts the one-pair state with movement disabled (MountState only on the owner)'
@@ -367,16 +409,16 @@ try {
     # The launcher (source patterns, read through the PowerShell parser where order matters).
     $launcherPath = Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
     $launcher = [IO.File]::ReadAllText($launcherPath)
-    Check ($launcher.Contains("if([string]`$Scenario -ceq 'cavalier-isolated-create' -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview -or `$SaveAccessAllowed)){throw")) 'the launcher refuses isolated-create with base-game, observer, manual review or save access'
+    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw') -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview -or `$SaveAccessAllowed)){throw")) 'the launcher refuses isolated-create with base-game, observer, manual review or save access'
     $tokens = $null; $parseErrors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$tokens, [ref]$parseErrors)
-    $rootBlock = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-ceq'cavalier-isolated-create'" -and $n.Extent.Text.Contains("'owned isolated campaign root'") -and $n.Extent.Text.Contains('owner.json') }, $true)
+    $rootBlock = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw')" -and $n.Extent.Text.Contains("'owned isolated campaign root'") -and $n.Extent.Text.Contains('owner.json') }, $true)
     $launchCall = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Invoke-KmcFinalizeF1GameStart' }, $true)
     Check ($null -ne $rootBlock -and $null -ne $launchCall -and $rootBlock.Extent.StartOffset -lt $launchCall.Extent.StartOffset -and
         $rootBlock.Extent.Text.Contains("throw 'The isolated campaign root already exists; refusing ambiguous ownership.'") -and $rootBlock.Extent.Text.Contains("'Areas'")) 'the launcher makes the run''s own empty root (refusing an existing one) before the game starts'
-    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create')){") -and
-        $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold')){")) 'the launcher issues the publication authorization for isolated-create and the profile snapshot for both isolated scenarios'
-    $inventory = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-ceq'cavalier-isolated-create'-and`$processExited" }, $true)
+    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw')){") -and
+        $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold')){")) 'the launcher issues the publication authorization for isolated-create and the profile snapshot for both isolated scenarios'
+    $inventory = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw')-and`$processExited" }, $true)
     Check ($null -ne $inventory -and $inventory.Extent.Text.Contains('isolated-campaign-root.json') -and $inventory.Extent.Text.Contains("@('Auto_1.zks','Manual_1_KMC_CAV.zks')") -and
         $inventory.Extent.Text.Contains("`$errors.Add('The isolated campaign root holds an undeclared save leaf: '")) 'after exit the launcher hashes the isolated root and fails on any undeclared leaf'
 

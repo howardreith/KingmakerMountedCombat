@@ -63,13 +63,13 @@ if (Test-Path -LiteralPath $createFile) {
     if ([regex]::Matches($hostText, 'UpdateCavalierIsolatedCreate\(\)').Count -ne 1 -or $hostText -notmatch 'if \(IsCavalierIsolatedCreateScenario\(request\.Scenario\)\)\s*\{\s*UpdateCavalierIsolatedCreate\(\);') { $publicationCallers += 'MISSING: the host dispatches the isolated-create scenario other than once for its own name' }
     if ([regex]::Matches($createText, 'PublishPrivately\(').Count -ne 1 -or $createText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)') { $publicationCallers += 'MISSING: the isolated-create scenario publishes other than once, inside the held authorization and its write guard' }
 }
-# Its Paw stages (the same lab-only scenario's second hire, stages 10-16, reached only through its default dispatch): one guarded
+# Its Paw stages (the separately selected cavalier-isolated-paw case of the same lab-only route, stages 10-16, reached only through its case-guarded default dispatch): one guarded
 # publication for the Paw builder operation and its level-ups, withdrawn by its own end or the run's finish.
 $pawFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs'
 if (Test-Path -LiteralPath $pawFile) {
     $pawText = Get-Content -Raw -LiteralPath $pawFile
     if ([regex]::Matches($pawText, 'PublishPrivately\(').Count -ne 1 -or $pawText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
-        $createText -notmatch 'default:\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
+        $createText -notmatch 'default:\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
         $publicationCallers += 'MISSING: the Paw stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
 }

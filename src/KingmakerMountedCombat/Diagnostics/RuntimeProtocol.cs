@@ -22,8 +22,13 @@ namespace KingmakerMountedCombat.Diagnostics
         // Cavalier native milestone: the lab-only creation of one disposable native campaign with zero input saves, isolated in the
         // run's own root (a no-save request: it carries no fixture, archive or save access; its isolation is its own).
         public const string CavalierIsolatedCreateScenario = "cavalier-isolated-create";
+        // The Paw case of the same isolated create route, explicitly selected by its own scenario name (its own request, reader and
+        // expectation): the halfling Paw hire and its native advancement instead of the human pair.
+        public const string CavalierIsolatedPawScenario = "cavalier-isolated-paw";
         public static bool IsCavalierIsolatedCreateScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal);
+            string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal) || IsCavalierIsolatedPawScenario(scenario);
+        public static bool IsCavalierIsolatedPawScenario(string scenario) =>
+            string.Equals(scenario, CavalierIsolatedPawScenario, StringComparison.Ordinal);
         // Its cold reload: a fresh process loads an ordinary copy of that run's verified Manual from its own isolated root.
         public const string CavalierIsolatedColdScenario = "cavalier-isolated-cold";
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>

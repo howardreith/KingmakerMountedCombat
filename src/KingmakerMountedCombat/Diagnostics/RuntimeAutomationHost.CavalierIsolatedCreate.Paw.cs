@@ -31,7 +31,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private int pawSteps;
         private JObject pawSettledSnapshot;
 
-        // Stages 10 to 16 (the human pair is stages 0 to 6, the save 7 and 8).
+        // Stages 10 to 16, only in the Paw case (cavalier-isolated-paw), after the world capture (stage 3) and before the save (7 and 8).
         private void UpdateCavalierPaw(CavalierClassService service, Game game)
         {
             var graph = service.Graph;
@@ -191,6 +191,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The control again, after the Paw hire, its publication and its level-ups.
             var control = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             pawEvidence["controlAfter"] = control;
+            createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = control };
             var owner = Sprint8Facts.Owner(horseCompanion, pawHired);
             var pet = pawHired.Pet;
             var orders = PawOrders(graph);
