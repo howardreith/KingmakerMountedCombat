@@ -31,7 +31,10 @@ $game = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Assembly-CSharp.dll
 $kmc = [Reflection.Assembly]::LoadFile($dll)
 
 Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), (Join-Path $managed 'UnityModManager/0Harmony12.dll'), (Join-Path $managed 'UnityModManager/0Harmony.dll'), 'System.Runtime.Serialization', 'System.Core')
-if ($ChallengeOnly) { exit ([CavalierChassisProbe]::RunChallenge($kmc)) }
+if ($ChallengeOnly) {
+    try { exit ([CavalierChassisProbe]::RunChallenge($kmc)) }
+    catch { Write-Output $_.Exception.ToString(); exit 1 }
+}
 
 # Source facts the compiled probe cannot see: the class list has one writer, and no ordinary path calls the private publication.
 $sourceRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat'

@@ -510,7 +510,7 @@ public static class CavalierChassisProbe
         var cmd = (UnitUseAbility)FormatterServices.GetUninitializedObject(typeof(UnitUseAbility));
         typeof(UnitUseAbility).GetField("Spell", F).SetValue(cmd, cast);
         typeof(UnitCommand).GetProperty("Executor", F).GetSetMethod(true).Invoke(cmd, new object[] { caster });
-        typeof(UnitCommand).GetProperty("Type", F).GetSetMethod(true).Invoke(cmd, new object[] { UnitCommand.CommandType.Swift });
+        typeof(UnitCommand).GetField("<Type>k__BackingField", F).SetValue(cmd, UnitCommand.CommandType.Swift);
         typeof(UnitCommand).GetProperty("Target", F).GetSetMethod(true).Invoke(cmd, new object[] { new Kingmaker.Utility.TargetWrapper(target) });
         typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(target, true);
         var resources = new UnitAbilityResourceCollection(caster.Descriptor);
