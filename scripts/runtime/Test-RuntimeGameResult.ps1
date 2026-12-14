@@ -260,11 +260,46 @@ if ($schemaVersion -eq 1) {
             if ($null -eq $owner -or $null -eq $pet -or [string]$pet.master -cne [string]$owner.id -or [long]$owner.characterLevel -ne 1 -or [long]$owner.rank -ne 1 -or
                 -not (Test-KmcManifestJsonInteger $owner.ownedPets) -or [long]$owner.ownedPets -ne 1 -or [string]$pet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or
                 @($owner.classes).Count -ne 1 -or [string]@($owner.classes)[0] -cne 'CavalierClass:1' -or
-                [long]$pet.characterLevel -ne 2 -or @($ci.orders).Count -ne 1 -or [string]@($ci.orders)[0] -cne 'Sword' -or $ci.orderSkill.classSkill -ne $true) {
+                [long]$pet.characterLevel -ne 2 -or @($ci.orders).Count -ne 1 -or [string]@($ci.orders)[0] -cne 'Sword' -or $ci.orderSkill.classSkill -ne $true -or
+                [string]$ci.orderSkill.skill -cne 'SkillLoreReligion') {
                 throw 'Cavalier isolated-create PASS does not show one Cavalier 1 of the Sword with its skill, rank 1 and one 2 HD Horse whose master it is.'
             }
             if ($null -eq $ci.control -or $null -eq $ci.control.before -or ($ci.control.before | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.after | ConvertTo-Json -Depth 6 -Compress)) {
                 throw 'Cavalier isolated-create PASS does not show the control unchanged.'
+            }
+            # The native builder's own record (Sprint8Build): exactly one CharGen level of the Cavalier, each selection chosen once, the
+            # pinned Sword order and Horse bond, every illegal alternative of a pinned selection offered to the native controller and
+            # refused (a repeated click on the chosen option is reported as DuplicateAccepted, a native no-op, not a grant: the owner's
+            # one order and one pet above certify that), no avoided option chosen and no selection left unfilled by a skip.
+            $levels = @($ci.builderLevels)
+            if ($levels.Count -ne 1 -or $null -eq $levels[0] -or [string]$levels[0].mode -cne 'CharGen' -or -not (Test-KmcManifestJsonInteger $levels[0].nextLevel) -or
+                [long]$levels[0].nextLevel -ne 1 -or [string]$levels[0].class -cne 'CavalierClass' -or $null -ne $ci.PSObject.Properties['builderInProgress']) {
+                throw 'Cavalier isolated-create PASS does not carry exactly its one committed CharGen Cavalier level.'
+            }
+            $level = $levels[0]; $selected = @{}
+            foreach ($choice in @($level.choices)) {
+                $text = [string]$choice; $at = $text.IndexOf('=')
+                if ($at -lt 1 -or $at -eq $text.Length - 1 -or $selected.ContainsKey($text.Substring(0, $at))) { throw 'Cavalier isolated-create PASS carries a malformed or repeated builder choice.' }
+                $selected[$text.Substring(0, $at)] = $text.Substring($at + 1)
+            }
+            if ([string]$selected['CavalierOrderSelection'] -cne 'CavalierOrderSwordProgression' -or [string]$selected['CavalierMountSelection'] -cne 'CavalierMountHorse') {
+                throw 'Cavalier isolated-create PASS does not show the pinned Sword order and Horse bond chosen in the builder.'
+            }
+            foreach ($pinned in @('CavalierOrderSelection', 'CavalierMountSelection')) {
+                $attempts = $level.PSObject.Properties[$pinned + 'IllegalAttempts']; $repeat = $level.PSObject.Properties[$pinned + 'DuplicateAccepted']
+                if ($null -eq $attempts -or $attempts.Value -isnot [System.Array] -or $null -eq $repeat -or $repeat.Value -isnot [bool] -or
+                    @($attempts.Value | Where-Object { $null -eq $_ -or $_.accepted -ne $false -or [string]::IsNullOrEmpty([string]$_.name) -or [string]$_.name -ceq [string]$selected[$pinned] }).Count -ne 0) {
+                    throw ('Cavalier isolated-create PASS does not show every illegal ' + $pinned + ' alternative refused by the native controller.')
+                }
+            }
+            foreach ($property in @($level.PSObject.Properties)) {
+                if ($property.Name -ceq 'skippedOptionalSelections') { throw 'Cavalier isolated-create PASS records a skipped selection.' }
+                if ($property.Name.EndsWith('AvoidedOptions', [StringComparison]::Ordinal)) {
+                    $row = $property.Name.Substring(0, $property.Name.Length - 'AvoidedOptions'.Length)
+                    if ($property.Value -isnot [System.Array] -or @($property.Value).Count -eq 0 -or -not $selected.ContainsKey($row) -or @($property.Value | ForEach-Object { [string]$_ }) -ccontains [string]$selected[$row]) {
+                        throw ('Cavalier isolated-create PASS shows ' + $row + ' without a safe choice distinct from its avoided options.')
+                    }
+                }
             }
             if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne 2 -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 0) { throw 'Cavalier isolated-create PASS did not make exactly two native saves and no load.' }

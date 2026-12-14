@@ -20,6 +20,7 @@
     <Compile Include="Diagnostics\PersistenceSaveAuthorization.IsolatedCampaign.cs" />
     <Compile Include="Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignIsolation.cs" />
+    <Compile Include="Diagnostics\BuilderFallbackChoice.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />

@@ -39,6 +39,8 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed class Sprint8Build
     {
         internal readonly JArray Levels = new JArray();
+        // The builder level being filled, kept until it is committed, so a fault preserves the choices already made.
+        internal JObject InProgressLevel;
         internal readonly Dictionary<string, string> Choices = new Dictionary<string, string>(StringComparer.Ordinal);
         internal Func<int, BlueprintCharacterClass> ClassFor;
         internal BlueprintRace Race;
@@ -82,10 +84,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var controller = Builder.LevelUpController;
             if (controller == null || Builder.Unit == null) return false;
             var record = new JObject { ["mode"] = controller.State.Mode.ToString(), ["nextLevel"] = controller.State.NextLevel };
+            InProgressLevel = record;
             Fill(controller, record);
             if (!controller.State.IsComplete()) throw new InvalidOperationException("The native level was not complete at " + controller.State.NextLevel + ": " + record);
             Builder.Commit();
             Finish(record);
+            InProgressLevel = null;
             return Builder.LevelUpController != null && Builder.Unit != null;
         }
 
@@ -201,11 +205,14 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             else
             {
-                var avoided = AvoidOption == null ? new IFeatureSelectionItem[0] : items.Where(item => item.Feature != null && AvoidOption(item.Feature)).ToArray();
+                IFeatureSelectionItem[] avoided;
+                var avoid = AvoidOption;
+                chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
+                    item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
+                    avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
+                    item => ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item),
+                    item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);
                 if (avoided.Length != 0) record[selection.name + "AvoidedOptions"] = new JArray(avoided.Select(item => item.Feature.name).ToArray());
-                chosen = items.Where(item => item.Feature != null && item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature) && !avoided.Contains(item) &&
-                    ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item))
-                    .OrderBy(item => item.Feature.AssetGuid, StringComparer.Ordinal).FirstOrDefault(item => controller.SelectFeature(pending, item));
                 if (chosen == null) throw new InvalidOperationException("No legal choice in " + selection.name + ".");
                 RecordChoice(record, selection.name + "=" + chosen.Feature.name);
                 return;

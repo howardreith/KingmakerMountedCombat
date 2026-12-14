@@ -198,6 +198,16 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception exception)
             {
                 createFailures.Add("Cavalier isolated create fault at stage " + createStage + ": " + exception.GetType().Name + ": " + exception.Message);
+                // The builder's partial record survives a fault: committed levels and the level being filled when it happened.
+                try
+                {
+                    if (createBuild != null)
+                    {
+                        createEvidence["builderLevels"] = createBuild.Levels;
+                        if (createBuild.InProgressLevel != null) createEvidence["builderInProgress"] = createBuild.InProgressLevel.DeepClone();
+                    }
+                }
+                catch (Exception recordFault) { createFailures.Add("Cavalier isolated create builder record fault: " + recordFault.GetType().Name + ": " + recordFault.Message); }
                 FinishCavalierIsolatedCreate(service);
             }
         }

@@ -54,7 +54,12 @@ try {
             preset = [ordered]@{ source = 'main-campaign'; guid = ('11' * 16); area = $area; makeAutosave = $true; charGen = $true; presetPlayer = $false; companions = 0 }
             isolation = [ordered]@{ root = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-create-test\Saved Games')); runtimeBound = $true; nativeBound = $true }
             world = [ordered]@{ area = $area; gameId = $gameId; frozenGameId = $gameId; autosaveWrites = 1; mainActor = 'main-1'; mainBlueprint = ('ee' * 16) }
-            builderLevels = @(); orders = @('Sword'); orderSkill = [ordered]@{ skill = 'SkillLoreReligion'; classSkill = $true }
+            builderLevels = @([ordered]@{ mode = 'CharGen'; nextLevel = 1; class = 'CavalierClass'
+                choices = @('AlternativeRacialTraitsSelection0HumanRace=SafeTrait', 'HumanExtraFeat=TowerShieldProficiency', 'CavalierOrderSelection=CavalierOrderSwordProgression', 'CavalierMountSelection=CavalierMountHorse')
+                AlternativeRacialTraitsSelection0HumanRaceAvoidedOptions = @('FaultingTrait')
+                CavalierOrderSelectionIllegalAttempts = @([ordered]@{ name = 'CavalierOrderPawProgression'; accepted = $false }); CavalierOrderSelectionDuplicateAccepted = $true
+                CavalierMountSelectionIllegalAttempts = @([ordered]@{ name = 'CavalierMountContinue'; accepted = $false }); CavalierMountSelectionDuplicateAccepted = $false })
+            orders = @('Sword'); orderSkill = [ordered]@{ skill = 'SkillLoreReligion'; classSkill = $true }
             owner = [ordered]@{ id = 'hired-1'; characterLevel = 1; rank = 1; ownedPets = 1; classes = @('CavalierClass:1') }
             pet = [ordered]@{ id = 'pet-1'; blueprint = '4016c7db400ab721ff125aef9e65e202'; master = 'hired-1'; characterLevel = 2 }
             control = [ordered]@{ before = $control; after = $control }
@@ -108,6 +113,19 @@ try {
         'whose one class is not the Cavalier' = { param($g) $g.cavalierIsolatedCreate.owner.classes = @('FighterClass:1') }
         'with two classes' = { param($g) $g.cavalierIsolatedCreate.owner.classes = @('CavalierClass:1','FighterClass:1') }
         'whose isolation root is another run' = { param($g) $g.cavalierIsolatedCreate.isolation.root = 'C:\elsewhere\Saved Games' }
+        'without its builder record' = { param($g) $g.cavalierIsolatedCreate.builderLevels = @() }
+        'with two builder levels' = { param($g) $g.cavalierIsolatedCreate.builderLevels = @($g.cavalierIsolatedCreate.builderLevels[0], $g.cavalierIsolatedCreate.builderLevels[0]) }
+        'with a level in progress' = { param($g) $g.cavalierIsolatedCreate['builderInProgress'] = [ordered]@{ mode = 'CharGen' } }
+        'whose builder chose another order' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices[2] = 'CavalierOrderSelection=CavalierOrderLionProgression' }
+        'whose builder chose a selection twice' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices += 'HumanExtraFeat=Dodge' }
+        'whose builder record lacks the bond choice' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices = @($g.cavalierIsolatedCreate.builderLevels[0].choices[0..2]) }
+        'whose illegal order was accepted' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].CavalierOrderSelectionIllegalAttempts[0].accepted = $true }
+        'without the illegal-attempt record' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].Remove('CavalierMountSelectionIllegalAttempts') }
+        'without the repeated-click record' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].Remove('CavalierOrderSelectionDuplicateAccepted') }
+        'whose avoided option was chosen' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].AlternativeRacialTraitsSelection0HumanRaceAvoidedOptions = @('SafeTrait') }
+        'whose avoided row was left unfilled' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices = @($g.cavalierIsolatedCreate.builderLevels[0].choices[1..3]) }
+        'with a skipped selection' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0]['skippedOptionalSelections'] = @('TraitsSelection') }
+        'with another order skill' = { param($g) $g.cavalierIsolatedCreate.orderSkill.skill = 'SkillKnowledgeArcana' }
         'whose runtime authority was not bound' = { param($g) $g.cavalierIsolatedCreate.isolation.runtimeBound = $false }
         'with two first autosaves' = { param($g) $g.cavalierIsolatedCreate.world.autosaveWrites = 2 }
         'without a loaded world' = { param($g) $g.loadedAreaPresent = $false }
@@ -140,7 +158,7 @@ try {
         }
         $script:rootRunId = 'cavalier-create-test'
         $script:rootPath2 = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-create-test'))
-        $goodLeaves = @([ordered]@{ name = 'Auto_1.zks'; directory = $false; length = 10; sha256 = ('6b' * 32) }, [ordered]@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 10; sha256 = ('5a' * 32) })
+        $goodLeaves = @([ordered]@{ name = 'Auto_1.zks'; directory = $false; length = 10; sha256 = ('6b' * 32) }, [ordered]@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 1000; sha256 = ('5a' * 32) })
         $finalResultPath = Join-Path $testRoot 'runtime-result.json'
         function Test-FinalResult([string]$Digest) {
             if (Test-Path -LiteralPath $finalResultPath) { Remove-Item -LiteralPath $finalResultPath -Force }
@@ -269,8 +287,9 @@ try {
         Check (Refused { Test-ColdGameResult $g }) "game-result reader refuses an isolated-cold PASS $name"
     }
     $launcherForCold = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'))
-    Check ($launcherForCold.Contains("`$currentColdSource=Get-KmcCavalierColdSource `$PersistenceSourceRunId `$ExpectedPersistenceSourceSha256") -and
-        $launcherForCold.Contains("throw 'The cold producer is not a passed Cavalier isolated-create run with its preserved game result.'") -and
+    $coldSourceText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\CavalierColdSource.ps1'))
+    Check ($launcherForCold.Contains("`$currentColdSource=Get-KmcCavalierColdSource `$labRoot (Read-KmcWorkflowBudget `$repoRoot (Get-KmcWorkflowBudgetId '')).Record `$PersistenceSourceRunId `$ExpectedPersistenceSourceSha256") -and
+        $coldSourceText.Contains("throw 'The cold producer is not a passed Cavalier isolated-create run with its preserved game result.'") -and
         $launcherForCold.Contains("Assert-KmcNotHardLink `$coldCopy 'isolated cold copy'") -and $launcherForCold.Contains("`$errors.Add('The isolated cold root no longer holds exactly its unchanged copied Manual: '")) 'the launcher re-proves the passed producer under the lock, makes an ordinary copy and fails if the copy changes or the root gains a leaf'
 
     # The launcher (source patterns, read through the PowerShell parser where order matters).
@@ -304,8 +323,90 @@ try {
     $sprint8Text = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Sprint8PaladinScenario.cs'))
     Check ($createText.Contains('AvoidOption = CreateFaultingForeignOption') -and [regex]::Matches($sprint8Text, 'AvoidOption = ').Count -eq 0 -and
         $createText.Contains('component.GetType().FullName == "TweakOrTreat.RemoveSelection" && component.GetType().Assembly.GetName().Name == "TweakOrTreat"') -and
-        $sprint8Text.Contains('!avoided.Contains(item)') -and $sprint8Text.Contains('var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview));')) 'only the isolated-create hire avoids the faulting foreign alternate traits, by exact type and assembly; every selection is still filled'
+        $sprint8Text.Contains('chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,') -and [IO.File]::ReadAllText((Join-Path $sourceRoot 'BuilderFallbackChoice.cs')).Contains('!skipped.Contains(item)') -and $sprint8Text.Contains('var pending = controller.State.Selections.FirstOrDefault(selection => !selection.Selected && selection.CanSelectAnything(controller.State, controller.Preview));')) 'only the isolated-create hire avoids the faulting foreign alternate traits, by exact type and assembly; every selection is still filled'
     Check ($createText.Contains('if (createFailures.Count != 0) { FinishCavalierIsolatedCreate(service); return; }') -and $createText.IndexOf('if (createFailures.Count != 0) { FinishCavalierIsolatedCreate(service); return; }') -lt $createText.IndexOf('switch (createStage)')) 'every stage stops on an earlier failure (checked before the stage switch)'
+
+    # The cold producer admission (scripts/runtime/CavalierColdSource.ps1), behaviorally: the real function against a temporary lab
+    # and ledger. A producer is admitted only when its launcher completed successfully in the ledger, its evidence passes the create
+    # reader's contract and its root holds exactly the recorded Auto and the pinned Manual; the PASS string alone is not enough.
+    . (Join-Path $PSScriptRoot 'runtime\CavalierColdSource.ps1')
+    $lab = Join-Path $testRoot 'lab'
+    function New-ColdProducer([string]$RunId = 'cavalier-create-producer') {
+        $evidence = Join-Path (Join-Path $lab 'runtime-evidence') $RunId
+        $root = Join-Path (Join-Path $lab 'runtime-staging') ('persistence-' + $RunId)
+        foreach ($d in @($evidence, (Join-Path $root 'Saved Games'), (Join-Path $root 'Areas'))) { [void][IO.Directory]::CreateDirectory($d) }
+        $manual = Join-Path $root 'Saved Games\Manual_1_KMC_CAV.zks'; $auto = Join-Path $root 'Saved Games\Auto_1.zks'
+        [IO.File]::WriteAllBytes($manual, [byte[]](1..64)); [IO.File]::WriteAllBytes($auto, [byte[]](65..96))
+        $manualSha = Get-KmcSha256 $manual
+        $game = [ordered]@{ status = 'PASS'; saveRequestCount = 2; loadRequestCount = 0
+            cavalierIsolatedCreate = [ordered]@{ world = [ordered]@{ mainActor = 'main-1' }; owner = [ordered]@{ id = 'owner-1' }; pet = [ordered]@{ id = 'pet-1' }
+                manual = [ordered]@{ fileName = 'Manual_1_KMC_CAV.zks'; sha256 = $manualSha; length = 64; gameId = '6e0f230e-83cc-4992-90be-5eac65083a49'; gameName = 'KMC'; area = 'area-1' } } }
+        $gamePath = Join-Path $evidence 'runtime-game-result.json'; Write-KmcJsonAtomic $gamePath $game
+        Write-KmcJsonAtomic (Join-Path $evidence 'runtime-request.json') ([ordered]@{ runId = $RunId; scenario = 'cavalier-isolated-create'; evidenceRoot = $evidence })
+        Write-KmcJsonAtomic (Join-Path $evidence 'runtime-result.json') ([ordered]@{ runId = $RunId; scenario = 'cavalier-isolated-create'; status = 'PASS'
+            gameResultSha256 = (Get-KmcSha256 $gamePath); dllSha256 = ('ef' * 32); commit = ('a7' * 20) })
+        Write-KmcJsonAtomic (Join-Path $evidence 'isolated-campaign-root.json') ([ordered]@{ runId = $RunId; root = $root; unexpectedLeaves = @()
+            savedGames = @([ordered]@{ name = 'Auto_1.zks'; directory = $false; length = 32; sha256 = (Get-KmcSha256 $auto) },
+                [ordered]@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 64; sha256 = $manualSha }) })
+        $ledger = [pscustomobject]@{ entries = @([pscustomobject]@{ kind = 'native'; selection = ('cavalier-isolated-create/-/launch/' + $RunId); status = 'completed' }) }
+        return [pscustomobject]@{ RunId = $RunId; Evidence = $evidence; Root = $root; Manual = $manual; Auto = $auto; Sha = $manualSha; Ledger = $ledger }
+    }
+    function Reset-ColdLab { if ([IO.Directory]::Exists($lab)) { [IO.Directory]::Delete($lab, $true) } }
+    function Edit-ColdJson([string]$Path, [scriptblock]$Edit) { $j = Read-KmcJson $Path; & $Edit $j; Remove-Item -LiteralPath $Path -Force; Write-KmcJsonAtomic $Path $j }
+    Reset-ColdLab; $producer = New-ColdProducer
+    $admitted = Get-KmcCavalierColdSource $lab $producer.Ledger $producer.RunId $producer.Sha
+    Check ($admitted.sha256 -ceq $producer.Sha -and $admitted.length -eq 64 -and $admitted.request.ownerId -ceq 'owner-1' -and $admitted.request.petId -ceq 'pet-1' -and
+        $admitted.request.mainId -ceq 'main-1' -and $admitted.commit -ceq ('a7' * 20) -and $admitted.path -ceq $producer.Manual) 'cold admission admits a completed, verified producer and returns its pinned Manual and identities'
+    $coldNegatives = [ordered]@{
+        'a missing Auto on disk' = { param($p) Remove-Item -LiteralPath $p.Auto -Force }
+        'a missing Auto in both the inventory and disk (the final reader rejects it; the PASS string stays)' = { param($p) Remove-Item -LiteralPath $p.Auto -Force
+            Edit-ColdJson (Join-Path $p.Evidence 'isolated-campaign-root.json') { param($j) $j.savedGames = @($j.savedGames | Where-Object { $_.name -ceq 'Manual_1_KMC_CAV.zks' }) } }
+        'changed Manual bytes' = { param($p) [IO.File]::WriteAllBytes($p.Manual, [byte[]](2..65)) }
+        'an undeclared extra leaf' = { param($p) [IO.File]::WriteAllBytes((Join-Path $p.Root 'Saved Games\Manual_2.zks'), [byte[]](1..4)) }
+        'a result of another run' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.runId = 'cavalier-create-other' } }
+        'a request of another run' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-request.json') { param($j) $j.runId = 'cavalier-create-other' } }
+        'an inventory of another run' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'isolated-campaign-root.json') { param($j) $j.runId = 'cavalier-create-other' } }
+        'another scenario' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.scenario = 'cavalier-private-publication' } }
+        'a late launcher failure (ledger failed, PASS string intact)' = { param($p) $p.Ledger.entries[0].status = 'failed' }
+        'an incomplete launcher (ledger running)' = { param($p) $p.Ledger.entries[0].status = 'running' }
+        'an interrupted launcher' = { param($p) $p.Ledger.entries[0].status = 'interrupted' }
+        'no ledger entry' = { param($p) $p.Ledger.entries = @() }
+        'two ledger entries' = { param($p) $p.Ledger.entries = @($p.Ledger.entries[0], $p.Ledger.entries[0]) }
+        'a WhatIf entry only' = { param($p) $p.Ledger.entries[0].selection = ('cavalier-isolated-create/-/whatif/' + $p.RunId) }
+        'a game result changed after the verdict' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-game-result.json') { param($j) $j.loadRequestCount = 0; $j.status = 'PASS'; $j.saveRequestCount = 2; $j.cavalierIsolatedCreate.pet.id = 'pet-2' } }
+        'an inventory Manual length differing from the game evidence' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'isolated-campaign-root.json') { param($j) @($j.savedGames | Where-Object { $_.name -ceq 'Manual_1_KMC_CAV.zks' })[0].length = 63 } }
+        'a failed game result' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.status = 'FAIL' } }
+        'a changed Auto' = { param($p) [IO.File]::WriteAllBytes($p.Auto, [byte[]](66..97)) }
+    }
+    foreach ($name in $coldNegatives.Keys) {
+        Reset-ColdLab; $p = New-ColdProducer; & $coldNegatives[$name] $p
+        Check (Refused { Get-KmcCavalierColdSource $lab $p.Ledger $p.RunId $p.Sha }) ('cold admission refuses ' + $name)
+    }
+    Reset-ColdLab; $p = New-ColdProducer
+    Check (Refused { Get-KmcCavalierColdSource $lab $p.Ledger $p.RunId ('0' * 64) }) 'cold admission refuses a pin other than the recorded Manual'
+    Check (Refused { Get-KmcCavalierColdSource $lab $p.Ledger '..\escape' $p.Sha }) 'cold admission refuses a malformed or escaping producer id'
+    Reset-ColdLab
+    # The real launcher: an inadmissible producer refuses before admission, with no ledger entry, evidence, root or copy.
+    $probeBudgets = Join-Path $testRoot 'budgets'; [void][IO.Directory]::CreateDirectory($probeBudgets)
+    $probeRun = 'cav-cold-admission-probe-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+    $priorBudgetRoot = $env:KMC_WORKFLOW_BUDGET_ROOT; $env:KMC_WORKFLOW_BUDGET_ROOT = $probeBudgets
+    $priorPreference = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $probeOut = & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ("& '" + (Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1') + "' -Scenario cavalier-isolated-cold -RunId " + $probeRun +
+            " -PackagePath '" + (Join-Path $testRoot 'absent.zip') + "' -PersistenceSourceRunId cavalier-create-absent-" + $probeRun + " -ExpectedPersistenceSourceSha256 " + ('0' * 64) + " -WhatIf") 2>&1
+        $probeExit = $LASTEXITCODE
+    } finally { $env:KMC_WORKFLOW_BUDGET_ROOT = $priorBudgetRoot; $ErrorActionPreference = $priorPreference }
+    Check ($probeExit -ne 0 -and @(Get-ChildItem -LiteralPath $probeBudgets -Force).Count -eq 0 -and
+        -not (Test-Path -LiteralPath (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $probeRun)) -and
+        -not (Test-Path -LiteralPath (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + $probeRun)))) 'the real launcher refuses an absent producer before admission: no ledger entry, evidence, root or copy'
+    $coldTokens = $null; $coldParseErrors = $null
+    $coldAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'), [ref]$coldTokens, [ref]$coldParseErrors)
+    $coldCalls = @($coldAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Get-KmcCavalierColdSource' }, $true) | ForEach-Object { $_.Extent.StartOffset })
+    $admissionAt = @($coldAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Request-KmcWorkflowAdmission' }, $true) | ForEach-Object { $_.Extent.StartOffset })
+    $copyAt = $launcherForCold.IndexOf('Copy-Item -LiteralPath $currentColdSource.path -Destination $coldCopy')
+    Check ($coldCalls.Count -eq 2 -and $admissionAt.Count -ge 1 -and $coldCalls[0] -lt ($admissionAt | Measure-Object -Minimum).Minimum -and $copyAt -gt $coldCalls[1] -and $coldCalls[1] -gt ($admissionAt | Measure-Object -Minimum).Minimum) 'the launcher proves the producer before admission and again under the lock before the copy'
+    $resultReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Test-RuntimeResult.ps1'))
+    Check ($resultReader.Contains('[void](Assert-KmcCavalierCreateEvidence $request $result (Get-KmcLabRoot))') -and $coldSourceText.Contains('$verified = Assert-KmcCavalierCreateEvidence $producerRequest $producerResult $LabRoot')) 'the final reader and the cold admission share one create evidence contract'
 }
 finally {
     if ([IO.Directory]::Exists($testRoot)) { [IO.Directory]::Delete($testRoot, $true) }

@@ -446,35 +446,17 @@ if([string]$Scenario -ceq 'cavalier-isolated-create'){
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=780}
     elseif($TimeoutSeconds-lt780){throw 'The Cavalier isolated-create scenario requires its declared 780-second outer budget.'}
 }
-# The isolated cold reload reads exactly one producer: a passed cavalier-isolated-create run, its preserved game result and the
-# Manual it recorded, whose bytes are pinned by the caller. Checked here and again under the lock before its ordinary copy is made.
+# The isolated cold reload reads exactly one producer (scripts/runtime/CavalierColdSource.ps1): a create run whose launcher completed
+# successfully in the workflow ledger, whose evidence passes the create reader's contract and whose root still holds its two recorded
+# leaves, the Manual pinned by the caller. Checked before admission and again under the lock before its ordinary copy is made.
+. (Join-Path $PSScriptRoot 'CavalierColdSource.ps1')
 $cavalierColdSource=$null
-function Get-KmcCavalierColdSource([string]$ProducerRunId,[string]$ExpectedSha256){
-    $evidence=Assert-KmcChildPath (Join-Path (Join-Path $labRoot 'runtime-evidence') $ProducerRunId) (Join-Path $labRoot 'runtime-evidence') 'cold producer evidence'
-    $producerResult=Read-KmcJson (Join-Path $evidence 'runtime-result.json')
-    $producerGamePath=Join-Path $evidence 'runtime-game-result.json'
-    $producerGame=Read-KmcJson $producerGamePath
-    if([string]$producerResult.runId-cne$ProducerRunId-or[string]$producerResult.scenario-cne'cavalier-isolated-create'-or[string]$producerResult.status-cne'PASS'-or
-        (Get-KmcSha256 $producerGamePath)-cne[string]$producerResult.gameResultSha256-or[string]$producerGame.status-cne'PASS'){throw 'The cold producer is not a passed Cavalier isolated-create run with its preserved game result.'}
-    $created=$producerGame.cavalierIsolatedCreate
-    if([string]$created.manual.fileName-cne'Manual_1_KMC_CAV.zks'-or[string]$created.manual.sha256-cne$ExpectedSha256){throw 'The cold producer recorded another Manual than the pinned one.'}
-    $staging=Join-Path $labRoot 'runtime-staging'
-    $producerRoot=Assert-KmcChildPath (Join-Path $staging ('persistence-'+$ProducerRunId)) $staging 'cold producer root'
-    $manualPath=Join-Path (Join-Path $producerRoot 'Saved Games') 'Manual_1_KMC_CAV.zks'
-    Assert-KmcNotReparsePoint $producerRoot 'cold producer root';Assert-KmcNotReparsePoint $manualPath 'cold producer Manual';Assert-KmcNotHardLink $manualPath 'cold producer Manual'
-    if((Get-KmcSha256 $manualPath)-cne$ExpectedSha256){throw 'The cold producer Manual bytes differ from the pin.'}
-    return [pscustomobject]@{path=$manualPath;sha256=$ExpectedSha256;length=(Get-Item -LiteralPath $manualPath).Length;dllSha256=[string]$producerResult.dllSha256;commit=[string]$producerResult.commit
-        request=[ordered]@{producerRunId=$ProducerRunId;manual=[ordered]@{internalName='KMC_CAV';fileName='Manual_1_KMC_CAV.zks';sha256=$ExpectedSha256
-            length=(Get-Item -LiteralPath $manualPath).Length;lastWriteTimeUtcTicks=0;gameId=[string]$created.manual.gameId;gameName=[string]$created.manual.gameName;area=[string]$created.manual.area}
-            mainId=[string]$created.world.mainActor;ownerId=[string]$created.owner.id;petId=[string]$created.pet.id}}
-}
 if([string]$Scenario -ceq 'cavalier-isolated-cold'){
     if($BaseGameOnly-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
         throw 'The Cavalier isolated-cold scenario needs the KMC product, no save access, and exactly its producer run and pinned Manual hash.'
     }
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=600}
     elseif($TimeoutSeconds-lt600){throw 'The Cavalier isolated-cold scenario requires its declared 600-second outer budget.'}
-    $cavalierColdSource=Get-KmcCavalierColdSource $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
 }
 if($BootstrapOfflineCloudEvidence -and [string]$Scenario -cne 'mod-load-smoke'){
     throw '-BootstrapOfflineCloudEvidence is restricted to the no-save mod-load-smoke scenario.'
@@ -489,6 +471,8 @@ if($BootstrapOfflineCloudEvidence -and [string]$Scenario -cne 'mod-load-smoke'){
 $workflowBatchKey=$Scenario+'/'+$(if([string]::IsNullOrWhiteSpace($PersistenceCase)){'-'}else{$PersistenceCase})
 . (Join-Path $PSScriptRoot 'FinalizeF1LaunchAdmission.ps1')
 $f1Budget=Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')
+# Before admission: an inadmissible producer refuses here, without a ledger entry, evidence, lock, copy or launch.
+if([string]$Scenario -ceq 'cavalier-isolated-cold'){$cavalierColdSource=Get-KmcCavalierColdSource $labRoot $f1Budget.Record $PersistenceSourceRunId $ExpectedPersistenceSourceSha256}
 Assert-KmcFinalizeF1LaunchAllowance $f1Budget.Record $requestedWhatIf
 $workflowAdmission=Request-KmcWorkflowAdmission -RepoRoot $repoRoot -Kind native `
     -Selection ($workflowBatchKey+'/'+$(if($requestedWhatIf){'whatif'}else{'launch'})+'/'+$(if([string]::IsNullOrWhiteSpace($RunId)){'auto'}else{$RunId})) `
@@ -985,7 +969,7 @@ try{
     }
     # The cold reload's own root: an ordinary copy (never a link) of the producer's verified Manual, re-proved under the lock.
     if($Scenario-ceq'cavalier-isolated-cold'){
-        $currentColdSource=Get-KmcCavalierColdSource $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
+        $currentColdSource=Get-KmcCavalierColdSource $labRoot (Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')).Record $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
         if((ConvertTo-Json $currentColdSource.request -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierColdSource.request -Depth 6 -Compress)){throw 'The cold producer changed before locked staging.'}
         # The cold reload loads the save with the same candidate that made it.
         if($currentColdSource.dllSha256-cne[string]$manifest.dllSha256-or$currentColdSource.commit-cne[string]$manifest.commit){throw 'The cold producer ran another candidate than this package.'}

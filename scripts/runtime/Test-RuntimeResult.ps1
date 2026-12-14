@@ -13,6 +13,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'Chunk7SmallFixtureColdSource.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceValidationFixtures.ps1')
+. (Join-Path $PSScriptRoot 'CavalierColdSource.ps1')
 
 
 
@@ -190,26 +191,7 @@ if ($schemaVersion -eq 1) {
         }
     }
     if ([string]$request.scenario -ceq 'cavalier-isolated-create' -and [string]$result.status -ceq 'PASS') {
-        $createEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
-        $createGameResult = Join-Path $createEvidence 'runtime-game-result.json'
-        if (-not (Test-Path -LiteralPath $createGameResult -PathType Leaf) -or (Get-KmcSha256 $createGameResult) -cne [string]$result.gameResultSha256) {
-            throw 'Cavalier isolated-create PASS lacks its preserved game result matching gameResultSha256.'
-        }
-        $createRootPath = Join-Path $createEvidence 'isolated-campaign-root.json'
-        if (-not (Test-Path -LiteralPath $createRootPath -PathType Leaf)) { throw 'Cavalier isolated-create PASS lacks its isolated root inventory.' }
-        $createRoot = Read-KmcJson $createRootPath
-        $expectedCreateRoot = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
-        if ([string]$createRoot.runId -cne [string]$request.runId -or [IO.Path]::GetFullPath([string]$createRoot.root) -cne $expectedCreateRoot) {
-            throw 'Cavalier isolated-create root inventory belongs to another run or root.'
-        }
-        $createGame = Read-KmcJson $createGameResult
-        $leaves = @($createRoot.savedGames)
-        $names = @($leaves | ForEach-Object { [string]$_.name } | Sort-Object)
-        $manualLeaf = @($leaves | Where-Object { [string]$_.name -ceq 'Manual_1_KMC_CAV.zks' })
-        if (@($createRoot.unexpectedLeaves).Count -ne 0 -or ($names -join '|') -cne 'Auto_1.zks|Manual_1_KMC_CAV.zks' -or $manualLeaf.Count -ne 1 -or
-            [string]$manualLeaf[0].sha256 -cnotmatch '^[0-9a-f]{64}$' -or [string]$manualLeaf[0].sha256 -cne [string]$createGame.cavalierIsolatedCreate.manual.sha256) {
-            throw 'Cavalier isolated-create PASS does not show exactly its two declared leaves with the recorded Manual bytes.'
-        }
+        [void](Assert-KmcCavalierCreateEvidence $request $result (Get-KmcLabRoot))
     }
     Write-Host 'TOTAL PASS=11 FAIL=0'
     return
