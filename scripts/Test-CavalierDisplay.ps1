@@ -94,6 +94,9 @@ try {
     Reject {Start-TestGame { throw 'simulated external launch failure' }} 'simulated external launch failure'
     Restore-TestSettings ''
     Check ((Get-KmcPersistencePlayerPrefs) -ceq $original) 'failed external start restores unchanged settings without a console allowance'
+    $attributionPath=Join-Path $evidence 'orchestration.json'
+    Write-KmcJsonAtomic $attributionPath @{runId=$run;scenario=$request.scenario}
+    Reject {Restore-TestSettings (Get-KmcSha256 $receiptPath)} 'requires the launcher attribution'
     Move-Item -LiteralPath $receiptPath -Destination (Join-Path $evidence 'simulated-failed-start.json')
     $receiptHash=Start-TestGame {
         $started.count++
@@ -102,6 +105,11 @@ try {
         $key.Flush()
     }
     Check ($started.count -eq 1 -and $receiptHash -ceq (Get-KmcSha256 $receiptPath)) 'one external start with a durable receipt'
+    $attributed=@{runId=$run;scenario=$request.scenario;kingmakerProcessId=1234;cavalierDisplayReceiptSha256=('0'*64)}
+    Write-KmcJsonAtomic $attributionPath $attributed
+    Reject {Restore-TestSettings $receiptHash} 'requires the launcher attribution'
+    $attributed.cavalierDisplayReceiptSha256=$receiptHash
+    Write-KmcJsonAtomic $attributionPath $attributed
     $changed=Get-KmcPersistencePlayerPrefs
     Reject {Restore-TestSettings ('0'*64)} 'restore identity differs'
     $key.SetValue($width,1280,[Microsoft.Win32.RegistryValueKind]::DWord)

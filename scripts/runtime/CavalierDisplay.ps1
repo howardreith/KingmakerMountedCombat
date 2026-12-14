@@ -41,7 +41,7 @@ function Get-KmcCavalierDisplayPlanHash([string]$RunId, [string]$Scenario, [stri
 }
 
 function Assert-KmcCavalierDisplayPrefs([string]$Json) {
-    $rows = @(ConvertFrom-Json -InputObject $Json)
+    $rows = ConvertFrom-Json -InputObject $Json
     $expected = [ordered]@{
         'Screenmanager Resolution Width_h182942802' = 1920
         'Screenmanager Resolution Height_h2627697771' = 1200
@@ -140,5 +140,13 @@ function Read-KmcCavalierConsoleReceipt($Snapshot, [string]$BackupRoot, [string]
     Assert-KmcCavalierDisplayPrefs $Snapshot.playerPrefsJson
     if ($proof.mode -ceq 'matched') { return $null }
     if ($proof.mode -cne 'observed-console') { throw 'Unknown Cavalier display receipt mode.' }
+    $orchestrationPath = Join-Path $root 'orchestration.json'
+    Assert-KmcRecoveryLeafNoLinks $orchestrationPath 'Cavalier process attribution'
+    $record = Read-KmcJson $orchestrationPath
+    if ($record.runId -cne $id -or $record.scenario -cne $request.scenario -or
+        $null -eq $record.PSObject.Properties['kingmakerProcessId'] -or [int]$record.kingmakerProcessId -le 0 -or
+        $null -eq $record.PSObject.Properties['cavalierDisplayReceiptSha256'] -or $record.cavalierDisplayReceiptSha256 -cne $ReceiptHash) {
+        throw 'Cavalier console restore requires the launcher attribution for this process and receipt.'
+    }
     return $proof
 }

@@ -1380,9 +1380,10 @@ try{
         throw 'Captured Kingmaker process identity/path/hash/start time is unexpected.'
     }
     $orchestration.stage=if($isManualReview){'waiting-for-manual-review-ready'}else{'waiting-for-game-result'}
-    $cavalierDisplay.attributedReceiptHash = $cavalierDisplay.receiptHash
+    if ($cavalierDisplay.receiptHash) { $orchestration['cavalierDisplayReceiptSha256'] = $cavalierDisplay.receiptHash }
     $orchestration['kingmakerProcessId']=$process.Id
     Write-KmcJsonAtomic $orchestrationPath $orchestration
+    $cavalierDisplay.attributedReceiptHash = $cavalierDisplay.receiptHash
     $deadline=[DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)
     if($isManualReview){
         while(-not(Test-Path -LiteralPath $manualReadyPath -PathType Leaf)){
