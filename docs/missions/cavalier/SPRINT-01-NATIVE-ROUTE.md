@@ -191,7 +191,12 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
 - Reviewed source `30039137` (records `1cce16c6`): clean combined Fast `TIER FAST PASS=13 FAIL=0` (3.33 min) in a disposable checkout;
   diagnostic package `artifacts/KingmakerMountedCombat-0.2.21-cavalier-native-30039137-diagnostic.zip` (zip `098539b6...`, DLL
   `9d43a115...`, MVID `7320a97a-d909-4594-84cd-f63b7b497f16`, version 0.2.21). Its create WhatIf was refused while another project's
-  game was running (correct) and is still to be repeated before any launch. Reviews: `9dd222c9` ACCEPT, `60259105` CHANGES REQUIRED
+  game was running (correct); repeated as `cavalier-create-30039137-whatif-2`: purity PASS (ledger 129.2 of 240 minutes).
+- Integration rehearsal (disposable, not pushed): detached from main `0791033a` (0.2.22), merged charter `f0b88cc6`, chassis
+  `ac4b11f6` and bond `7307e1ce`; the only conflicts were the top of CURRENT.md (twice), combined by hand keeping every section
+  (main's three newest, then 01B, then 01A); both project files merged automatically with main's `MountedCarriedInteractionFactReader.cs`
+  and every Cavalier entry and no duplicate; version 0.2.22 kept. Rehearsal `d88a42e5` (tree `4abfd4aa...`): clean Fast
+  `TIER FAST PASS=13 FAIL=0` (2.95 min). Not an integration: the PRs stay drafts and the conditions above are unmet. Reviews: `9dd222c9` ACCEPT, `60259105` CHANGES REQUIRED
   (corrected in `30039137`, recheck ACCEPT), recovery `99c09081` ACCEPT. Pro remains the primary reviewer.
 
 ## Acceptance status (2026-12-14)
