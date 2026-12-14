@@ -537,6 +537,7 @@ namespace KingmakerMountedCombat.Integration
                 bonuses.Length == 1 && ReferenceEquals(bonuses[0].Mark, mark) && ReferenceEquals(bonuses[0].CavalierClass, graph.Class) &&
                 ability.ComponentsArray.Length == 2 && logic.Length == 1 && ReferenceEquals(logic[0].Mark, mark) &&
                 spends.Length == 1 && ReferenceEquals(spends[0].RequiredResource, resource) && spends[0].IsSpendResource && spends[0].Amount == 1 &&
+                !spends[0].CostIsCustom && (spends[0].ResourceCostIncreasingFacts == null || spends[0].ResourceCostIncreasingFacts.Count == 0) &&
                 ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends &&
                 !ability.CanTargetSelf && !ability.CanTargetPoint && mark.Stacking == StackingType.Stack &&
                 (mark.ComponentsArray ?? new BlueprintComponent[0]).OfType<CavalierChallengeMark>().Count() == 1 &&

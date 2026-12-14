@@ -91,6 +91,11 @@ $deaths = New-Object System.Collections.Generic.List[string]
 $restored.add_MarkedTargetKilled([Action[string,string,bool]]{ param($t, $k, $a) $deaths.Add("${t}:${k}:${a}") })
 [void]$restored.Commit('B', 'T')
 Check ($restored.ReportDeath('T', 'A') -eq 2 -and ($deaths -join ';') -ceq 'T:A:True' -and $restored.Count -eq 0) 'ledger: ReportDeath attributes the kill to a marking killer before closing every mark on the target'
+$silent = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
+$silentEvents = New-Object System.Collections.Generic.List[string]
+$silent.add_Closed([Action[string,string,KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]]{ param($c, $t, $r) $silentEvents.Add($c) })
+[void]$silent.Commit('A', 'T'); $silent.Reset()
+Check ($silent.Count -eq 0 -and $silentEvents.Count -eq 0 -and [string]$silent.Commit('A', 'U') -ceq 'None') 'ledger: Reset (a new game session) empties the mirror without raising a close, and a new mark may start'
 $ledger = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 # C02A-3 over a supplied source set: A and B mark T; levels and current threat are inputs.
 $levels = @{ 'A' = 12; 'B' = 12; 'L11' = 11 }

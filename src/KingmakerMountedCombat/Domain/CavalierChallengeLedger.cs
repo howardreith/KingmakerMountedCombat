@@ -24,8 +24,15 @@ namespace KingmakerMountedCombat.Domain
 
         internal int Count { get { return marks.Count; } }
 
-        // Handler faults are never lost: each one a hook raised is counted and the adapter reports the count with its diagnostics.
+        // A handler fault never aborts a closure; each is counted here (no diagnostic reads the count yet).
         internal int HandlerFaults { get; private set; }
+
+        // A new game session (a load, or the mod's teardown): the mirror empties silently. No hook is raised, because nothing ended
+        // in play; the marks of the session that was left are gone with it.
+        internal void Reset()
+        {
+            marks.Clear();
+        }
 
         // C02A-1, before the cast (the ability's availability and target checks): whether a Challenge may start. A refusal means the
         // engine is never asked to spend the swift action or a use. Nothing is recorded here.

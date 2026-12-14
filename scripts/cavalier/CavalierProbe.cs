@@ -403,7 +403,14 @@ public static class CavalierChassisProbe
         spend.Amount = 2;
         bool refusedTwo = !(bool)shape.Invoke(null, new[] { graph });
         spend.Amount = 1;
-        Check(refusedTwo && (bool)shape.Invoke(null, new[] { graph }), "C02A-1 the shape refuses an ability that would spend two uses (and accepts it restored)");
+        spend.ResourceCostIncreasingFacts.Add(ability);
+        bool refusedIncrease = !(bool)shape.Invoke(null, new[] { graph });
+        spend.ResourceCostIncreasingFacts.Clear();
+        spend.CostIsCustom = true;
+        bool refusedCustom = !(bool)shape.Invoke(null, new[] { graph });
+        spend.CostIsCustom = false;
+        Check(refusedTwo && refusedIncrease && refusedCustom && (bool)shape.Invoke(null, new[] { graph }),
+            "C02A-1 the shape refuses an ability that would spend two uses, a cost-increasing fact or a custom cost (and accepts it restored)");
         Check(mark.Stacking == StackingType.Stack, "C02A-1 the mark stacks per source: a second cavalier's mark never replaces the first");
         FieldInfo amountField = typeof(BlueprintAbilityResource).GetField("m_MaxAmount", F);
         object amount = amountField.GetValue(resource);
@@ -412,8 +419,9 @@ public static class CavalierChassisProbe
         bool formula = (int)field("BaseValue") == 1 && (bool)field("IncreasedByLevelStartPlusDivStep") && !(bool)field("IncreasedByLevel") && !(bool)field("IncreasedByStat") &&
             (int)field("StartingLevel") == 4 && (int)field("StartingIncrease") == 1 && (int)field("LevelStep") == 3 && (int)field("PerStepIncrease") == 1 &&
             (int)field("MinClassLevelIncrease") == 0 && (float)field("OtherClassesModifier") == 0f && classDiv.Length == 1 && ReferenceEquals(classDiv[0], c) &&
-            ((BlueprintArchetype[])field("ArchetypesDiv")).Length == 0 && ((BlueprintCharacterClass[])field("Class")).Length == 0;
-        Check(formula, "C02A-1 the resource is the native class-level step formula over the Cavalier class alone (1 + max(1 + (L - 4) / 3, 0) from L4)");
+            ((BlueprintArchetype[])field("ArchetypesDiv")).Length == 0 && ((BlueprintCharacterClass[])field("Class")).Length == 0 &&
+            !(bool)typeof(BlueprintAbilityResource).GetField("m_UseMax", F).GetValue(resource);
+        Check(formula, "C02A-1 the resource is the native class-level step formula over the Cavalier class alone (1 + max(1 + (L - 4) / 3, 0) from L4), unclamped");
         Type rules = K("KingmakerMountedCombat.Domain.CavalierChallengeRules");
         MethodInfo daily = rules.GetMethod("DailyUses", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
         bool table = true;

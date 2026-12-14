@@ -21,8 +21,9 @@ using KingmakerMountedCombat.Domain;
 namespace KingmakerMountedCombat.Integration
 {
     // Cavalier Sprint 02A: the native Challenge service. The live mark buff (one per caster, on the target, carrying the caster's
-    // context) is the source of truth across save and load; the ledger mirrors it for the hooks and the Demanding source set and is
-    // reconciled from the buffs before any answer that matters. The engine owns the swift action and the use: nothing here spends,
+    // context) is the source of truth; the ledger mirrors it for the hooks and the Demanding source set, is reconciled from the buffs
+    // before any answer that matters, and empties with each game session. No mark survives a load: saving is refused in combat and
+    // a loaded mark ends (CavalierChallengeMark.PostLoad), so a load never restores a mark and never refreshes a use. The engine owns the swift action and the use: nothing here spends,
     // refunds or prepares anything.
     internal static class CavalierChallengeService
     {
@@ -31,7 +32,27 @@ namespace KingmakerMountedCombat.Integration
         // Set by the composition root: anomalies (a committed Challenge whose mark could not start, a stale ledger entry) are reported.
         internal static Action<string> Report;
 
+        private static object session;
+
         internal static string Id(UnitEntityData unit) => unit?.UniqueId;
+
+        // The game's Player state is replaced by each load: a new one starts a new session and the mirror of the old one is dropped.
+        internal static CavalierChallengeLedger Current
+        {
+            get
+            {
+                var player = Game.Instance?.Player;
+                if (!ReferenceEquals(player, session)) { Ledger.Reset(); session = player; }
+                return Ledger;
+            }
+        }
+
+        // The mod's teardown: nothing of this session's mirror is kept.
+        internal static void Reset()
+        {
+            Ledger.Reset();
+            session = null;
+        }
 
         internal static bool IsMarkBuff(Buff buff, BlueprintBuff mark, UnitEntityData caster) =>
             buff != null && ReferenceEquals(buff.Blueprint, mark) && ReferenceEquals(buff.MaybeContext?.MaybeCaster, caster);
@@ -45,11 +66,11 @@ namespace KingmakerMountedCombat.Integration
         // The caster's live mark: the ledger's answer if the target still holds this caster's buff; a stale entry closes.
         internal static UnitEntityData LiveMarkOf(UnitEntityData caster, BlueprintBuff mark)
         {
-            var targetId = Ledger.MarkOf(Id(caster));
+            var targetId = Current.MarkOf(Id(caster));
             if (targetId == null) return null;
             var target = Find(targetId);
             if (HasLiveMark(caster, target, mark)) return target;
-            Ledger.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
+            Current.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
             Report?.Invoke("Challenge: a stale mark of " + Id(caster) + " on " + targetId + " was closed (no live mark buff).");
             return null;
         }
@@ -60,38 +81,38 @@ namespace KingmakerMountedCombat.Integration
         {
             if (caster == null || target == null) return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
             LiveMarkOf(caster, mark);
-            return Ledger.Evaluate(Id(caster), Id(target), 1, true, caster.IsEnemy(target), true, target.Descriptor.State.IsConscious);
+            return Current.Evaluate(Id(caster), Id(target), 1, true, caster.IsEnemy(target), true, target.Descriptor.State.IsConscious);
         }
 
         // At delivery, after the engine's spend: the mark starts or nothing does. A refusal here is an anomaly, reported and never refunded.
         internal static bool Begin(UnitEntityData caster, UnitEntityData target, BlueprintBuff mark, MechanicsContext context)
         {
             LiveMarkOf(caster, mark);
-            var refusal = !target.Descriptor.State.IsConscious ? CavalierChallengeRules.ChallengeRefusal.TargetNotConscious : Ledger.Commit(Id(caster), Id(target));
+            var refusal = !target.Descriptor.State.IsConscious ? CavalierChallengeRules.ChallengeRefusal.TargetNotConscious : Current.Commit(Id(caster), Id(target));
             if (refusal != CavalierChallengeRules.ChallengeRefusal.None)
             {
                 Report?.Invoke("Challenge: the committed Challenge of " + Id(caster) + " on " + Id(target) + " started no mark (" + refusal + "); its cost stands.");
                 return false;
             }
             if (target.Descriptor.AddBuff(mark, context, TimeSpan.FromDays(1)) != null) return true;
-            Ledger.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
+            Current.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
             Report?.Invoke("Challenge: the mark of " + Id(caster) + " on " + Id(target) + " was refused by the target; its cost stands.");
             return false;
         }
 
-        // The mark buff became active (a new mark, or a mark loaded with its save): the ledger mirrors it with no spend implied.
+        // The mark buff became active (a new mark: a loaded buff is turned on, not activated, and ends at once): the ledger mirrors it.
         internal static void Applied(UnitEntityData caster, UnitEntityData target)
         {
             if (caster == null || target == null) return;
-            if (Ledger.Restore(Id(caster), Id(target))) return;
-            Ledger.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
-            Ledger.Restore(Id(caster), Id(target));
+            if (Current.Restore(Id(caster), Id(target))) return;
+            Current.Close(Id(caster), CavalierChallengeLedger.CloseReason.Invalidated);
+            Current.Restore(Id(caster), Id(target));
         }
 
         // The mark buff ended: only this caster's mirrored mark on this target closes, with the reason its buff recorded.
         internal static void Removed(UnitEntityData caster, UnitEntityData target, CavalierChallengeLedger.CloseReason reason)
         {
-            if (caster != null && Ledger.IsMarkOf(Id(caster), Id(target))) Ledger.Close(Id(caster), reason);
+            if (caster != null && Current.IsMarkOf(Id(caster), Id(target))) Current.Close(Id(caster), reason);
         }
 
         // The caster lost its Challenge (respec, removal): only its own mark ends.
@@ -104,7 +125,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var logic in buff.SelectComponents<CavalierChallengeMark>()) logic.Close(reason);
                 buff.Remove();
             }
-            Ledger.Close(Id(caster), reason);
+            Current.Close(Id(caster), reason);
         }
     }
 
@@ -130,11 +151,11 @@ namespace KingmakerMountedCombat.Integration
             CavalierChallengeService.Removed(Caster, Owner.Unit, closing);
         }
 
-        // A save cannot hold a fight in progress: a mark loaded outside combat ends, as the native combat-bound buffs do.
+        // A save cannot hold a fight in progress: a loaded mark ends, as native RemoveBuffIfPartyNotInCombat ends its buff on load.
         public override void PostLoad()
         {
             base.PostLoad();
-            if (Game.Instance?.Player?.IsInCombat != true) End(CavalierChallengeLedger.CloseReason.CombatEnded);
+            End(CavalierChallengeLedger.CloseReason.Invalidated);
         }
 
         public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState prevLifeState)
@@ -149,9 +170,12 @@ namespace KingmakerMountedCombat.Integration
             if (!inCombat) End(CavalierChallengeLedger.CloseReason.CombatEnded);
         }
 
+        // The mark's state ends now (no bonus, no AC penalty, a new Challenge allowed); the buff itself leaves by the native deferred
+        // removal, whose later deactivation finds nothing left to close.
         private void End(CavalierChallengeLedger.CloseReason reason)
         {
             closing = reason;
+            CavalierChallengeService.Removed(Caster, Owner.Unit, reason);
             Buff.RemoveAfterDelay();
         }
     }
@@ -169,7 +193,7 @@ namespace KingmakerMountedCombat.Integration
             var target = evt?.Target;
             var weapon = evt?.Weapon;
             if (target == null || weapon == null || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), target)) return;
-            var bonus = CavalierChallengeService.Ledger.DamageBonus(CavalierChallengeService.Id(Owner.Unit), CavalierChallengeService.Id(target),
+            var bonus = CavalierChallengeService.Current.DamageBonus(CavalierChallengeService.Id(Owner.Unit), CavalierChallengeService.Id(target),
                 Owner.Progression.GetClassLevel(CavalierClass), weapon.Blueprint.IsMelee, false, false);
             if (bonus > 0) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalDamage.AddModifier(bonus, this, ModifierDescriptor.UntypedStackable));
         }
@@ -182,7 +206,7 @@ namespace KingmakerMountedCombat.Integration
             if (attacker == null || attacker == Owner.Unit || evt.Target != Owner.Unit) return;
             var mark = CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark);
             if (mark == null) return;
-            var penalty = CavalierChallengeService.Ledger.CasterArmorPenalty(CavalierChallengeService.Id(Owner.Unit), CavalierChallengeService.Id(attacker));
+            var penalty = CavalierChallengeService.Current.CasterArmorPenalty(CavalierChallengeService.Id(Owner.Unit), CavalierChallengeService.Id(attacker));
             if (penalty > 0) evt.AddBonus(-penalty, Fact);
         }
 
@@ -191,7 +215,7 @@ namespace KingmakerMountedCombat.Integration
         public override void OnFactDeactivate()
         {
             base.OnFactDeactivate();
-            if (Owner.Unit?.HoldingState == null) return;
+            if (Owner.Unit?.HoldingState == null || IsReapplying) return;
             CavalierChallengeService.EndOwn(Owner.Unit, Mark, CavalierChallengeLedger.CloseReason.CasterRemoved);
         }
     }

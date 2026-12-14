@@ -317,7 +317,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["abilities"] = hired.Abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, graph.ChallengeAbility)),
                 ["resourceMax"] = resource == null ? -1 : resource.GetMaxAmount(hired),
                 ["resourceLeft"] = resource == null ? -1 : hired.Resources.GetResourceAmount(resource),
-                ["marks"] = CavalierChallengeService.Ledger.Count,
+                ["marks"] = CavalierChallengeService.Current.Count,
             };
         }
 

@@ -91,6 +91,8 @@ namespace KingmakerMountedCombat.Integration
             uses.RequiredResource = resource;
             uses.IsSpendResource = true;
             uses.Amount = 1;
+            uses.CostIsCustom = false;
+            uses.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
             ability.ComponentsArray = new BlueprintComponent[] { logic, uses };
 
             var feature = host.Create<BlueprintFeature>("CavalierChallengeFeature");
