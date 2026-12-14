@@ -39,7 +39,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool IsCavalierIsolatedCreateScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedCreateScenario(scenario);
         private const string CreateHumanRaceGuid = "0a5d473ead98b0646b94495af250fdc4";
         private const double CreateStoryWaitSeconds = 180.0;
-        private const int CreateExpectedAssertions = 12;
+        // Twelve for the human pair, campaign and save; six for the Paw hire and its advancement (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs).
+        private const int CreateExpectedAssertions = 18;
         private int createStage;
         private IsolatedCampaignIsolation createIsolation;
         private NativeCampaignBootstrapPreset createPreset;
@@ -164,7 +165,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     case 6:
                         if (!SettleCavalierPet(game)) return;
                         if (createFailures.Count == 0) { VerifyCavalierPair(game, service.Graph); }
-                        if (createFailures.Count == 0) CreateStage(7);
+                        // The Paw hire and its advancement follow, then the Manual save (stage 7).
+                        if (createFailures.Count == 0) CreateStage(10);
                         return;
                     case 7:
                         if (!game.SaveManager.IsSaveAllowed() || game.CurrentMode != GameModeType.Default)
@@ -193,6 +195,9 @@ namespace KingmakerMountedCombat.Diagnostics
                             "one native Manual save completes as the declared leaf of the created campaign in the isolated root (two writes in all)");
                         FinishCavalierIsolatedCreate(service);
                         return;
+                    default:
+                        UpdateCavalierPaw(service, game);
+                        return;
                 }
             }
             catch (Exception exception)
@@ -205,6 +210,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         createEvidence["builderLevels"] = createBuild.Levels;
                         if (createBuild.InProgressLevel != null) createEvidence["builderInProgress"] = createBuild.InProgressLevel.DeepClone();
+                    }
+                    if (pawBuild != null)
+                    {
+                        pawEvidence["builderLevels"] = pawBuild.Levels;
+                        if (pawBuild.InProgressLevel != null) pawEvidence["builderInProgress"] = pawBuild.InProgressLevel.DeepClone();
                     }
                 }
                 catch (Exception recordFault) { createFailures.Add("Cavalier isolated create builder record fault: " + recordFault.GetType().Name + ": " + recordFault.Message); }
@@ -314,6 +324,8 @@ namespace KingmakerMountedCombat.Diagnostics
             ["id"] = unit.Unit.UniqueId, ["blueprint"] = unit.Blueprint.AssetGuid, ["characterLevel"] = unit.Progression.CharacterLevel,
             ["classes"] = new JArray(unit.Progression.Classes.Select(data => data.CharacterClass.AssetGuid + ":" + data.Level)),
             ["featureCount"] = unit.Progression.Features.Enumerable.Count(),
+            // The names too (attempt 3 saw the count move by one with no way to tell which feature): compared as strictly as the count.
+            ["features"] = new JArray(unit.Progression.Features.Enumerable.Select(fact => fact.Blueprint?.name ?? "<null>").OrderBy(name => name, StringComparer.Ordinal)),
             ["cavalierLevel"] = CavalierClass?.Graph?.Class == null ? 0 : unit.Progression.GetClassLevel(CavalierClass.Graph.Class),
             ["hasPet"] = unit.Pet != null };
 
@@ -373,6 +385,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (createStage < 3) createIsolation?.Authority?.CloseUnusedBootstrapWindow();
             }
             catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
+            if (pawEvidence.Count != 0) createEvidence["paw"] = pawEvidence;
             createEvidence["assertionPassCount"] = createPasses;
             createEvidence["assertionFailCount"] = createFailures.Count;
             createEvidence["errors"] = new JArray(createFailures);

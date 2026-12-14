@@ -257,7 +257,7 @@ if ($schemaVersion -eq 1) {
         if ($null -eq $ci -and [string]$game.status -ceq 'PASS') { throw 'Cavalier isolated-create evidence is missing.' }
         if ([string]$game.status -ceq 'PASS') {
             if ($null -eq $ci.PSObject.Properties['errors'] -or $ci.errors -isnot [System.Array] -or @($ci.errors).Count -ne 0 -or -not (Test-KmcManifestJsonInteger $ci.assertionPassCount) -or
-                [long]$ci.assertionPassCount -ne 12 -or -not (Test-KmcManifestJsonInteger $ci.assertionFailCount) -or [long]$ci.assertionFailCount -ne 0) { throw 'Cavalier isolated-create PASS does not carry twelve passing assertions and no error.' }
+                [long]$ci.assertionPassCount -ne 18 -or -not (Test-KmcManifestJsonInteger $ci.assertionFailCount) -or [long]$ci.assertionFailCount -ne 0) { throw 'Cavalier isolated-create PASS does not carry eighteen passing assertions and no error.' }
             $world = $ci.world; $manual = $ci.manual; $owner = $ci.owner; $pet = $ci.pet
             $guid = [Guid]::Empty
             if ($null -eq $world -or -not [Guid]::TryParse([string]$world.gameId, [ref]$guid) -or [string]$world.gameId -cne [string]$world.frozenGameId -or
@@ -280,6 +280,44 @@ if ($schemaVersion -eq 1) {
                 throw 'Cavalier isolated-create PASS does not show the control unchanged.'
             }
             Assert-KmcCavalierBenefitRows $ci 'Cavalier isolated-create'
+            # The Paw hire (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs): a halfling Cavalier 1 of the Paw with one new KMC Riding
+            # Dog at rank 1 and 2 HD; the disclosed experience to the level-4 threshold; three native level-ups; the same dog at rank 4
+            # and 4 HD with Cavalier 4; a second settlement pass that adds nothing.
+            $paw = $ci.PSObject.Properties['paw']
+            if ($null -eq $paw -or $null -eq $paw.Value.first -or $null -eq $paw.Value.advanced) { throw 'Cavalier isolated-create PASS lacks its Paw hire.' }
+            $paw = $paw.Value; $dog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'
+            $f = $paw.first; $a = $paw.advanced
+            if ([string]$f.race -cne 'Halfling' -or @($f.orders).Count -ne 1 -or [string]@($f.orders)[0] -cne 'Paw' -or @($f.owner.classes).Count -ne 1 -or [string]@($f.owner.classes)[0] -cne 'CavalierClass:1' -or
+                [long]$f.owner.rank -ne 1 -or [long]$f.owner.ownedPets -ne 1 -or $null -eq $f.pet -or [string]$f.pet.blueprint -cne $dog -or [long]$f.pet.characterLevel -ne 2 -or
+                [string]$f.pet.master -cne [string]$f.owner.id -or [string]$f.owner.id -ceq [string]$owner.id) {
+                throw 'Cavalier isolated-create PASS does not show a second, halfling Cavalier 1 of the Paw with one 2 HD KMC Riding Dog at rank 1.'
+            }
+            if ([string]$a.owner.id -cne [string]$f.owner.id -or @($a.orders).Count -ne 1 -or [string]@($a.orders)[0] -cne 'Paw' -or @($a.owner.classes).Count -ne 1 -or
+                [string]@($a.owner.classes)[0] -cne 'CavalierClass:4' -or [long]$a.owner.rank -ne 4 -or [long]$a.owner.ownedPets -ne 1 -or $null -eq $a.pet -or
+                [string]$a.pet.id -cne [string]$f.pet.id -or [string]$a.pet.blueprint -cne $dog -or [long]$a.pet.characterLevel -ne 4 -or [string]$a.pet.master -cne [string]$f.owner.id) {
+                throw 'Cavalier isolated-create PASS does not show the same Riding Dog, not replaced, at rank 4 and 4 HD with Cavalier 4.'
+            }
+            $xp = $paw.experienceSetup; $own = @($paw.ownLevels)
+            if ($null -eq $xp -or [long]$xp.targetLevel -ne 4 -or [long]$xp.before -ge [long]$xp.targetThreshold -or [long]$xp.after -ne [long]$xp.targetThreshold -or
+                $own.Count -ne 3 -or @(0..2 | Where-Object { [string]$own[$_].mode -cne 'LevelUp' -or [long]$own[$_].nextLevel -ne ($_ + 2) -or [string]$own[$_].class -cne 'CavalierClass' }).Count -ne 0) {
+                throw 'Cavalier isolated-create PASS does not show the disclosed experience to exactly the level-4 threshold and three native Cavalier level-ups.'
+            }
+            $pawLevels = @($paw.builderLevels)
+            $pawChoices = @(@($pawLevels | ForEach-Object { @($_.choices) }) | ForEach-Object { [string]$_ })
+            if ($pawLevels.Count -ne 1 -or [string]$pawLevels[0].mode -cne 'CharGen' -or [string]$pawLevels[0].class -cne 'CavalierClass' -or
+                @($pawChoices | Where-Object { $_ -clike 'CavalierOrderSelection=*' }).Count -ne 1 -or $pawChoices -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or
+                @($pawChoices | Where-Object { $_ -clike 'CavalierPawMountSelection=*' }).Count -ne 1 -or $pawChoices -cnotcontains 'CavalierPawMountSelection=CavalierMountRidingDog' -or
+                @(@($pawLevels[0].PSObject.Properties | Where-Object { $_.Name.EndsWith('IllegalAttempts', [StringComparison]::Ordinal) }) | ForEach-Object { @($_.Value) } |
+                    Where-Object { $null -eq $_ -or $_.accepted -ne $false }).Count -ne 0 -or $null -ne $paw.PSObject.Properties['builderInProgress']) {
+                throw 'Cavalier isolated-create PASS does not show the Paw order and Riding Dog bond chosen once in the native builder with every illegal alternative refused.'
+            }
+            $second = $paw.secondPass
+            if ($null -eq $second -or [long]$second.petCommits -ne 0 -or $null -eq $second.before -or
+                ($second.before | ConvertTo-Json -Depth 8 -Compress) -cne ($second.after | ConvertTo-Json -Depth 8 -Compress)) {
+                throw 'Cavalier isolated-create PASS does not show a second settlement pass that adds nothing.'
+            }
+            Assert-KmcCavalierBenefitRows $f 'Cavalier isolated-create Paw (rank 1)'
+            Assert-KmcCavalierBenefitRows $a 'Cavalier isolated-create Paw (rank 4)'
             # The native builder's own record (Sprint8Build): exactly one CharGen level of the Cavalier, each selection chosen once, the
             # pinned Sword order and Horse bond, every illegal alternative of a pinned selection offered to the native controller and
             # refused (a repeated click on the chosen option is reported as DuplicateAccepted, a native no-op, not a grant: the owner's

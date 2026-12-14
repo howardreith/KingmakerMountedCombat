@@ -38,7 +38,7 @@ $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
 $classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*(\[[^\]]*\]\s*)?=(?!=)|CharacterClasses\s*\.\s*SetValue') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
 Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
@@ -62,6 +62,16 @@ if (Test-Path -LiteralPath $createFile) {
     $createText = Get-Content -Raw -LiteralPath $createFile
     if ([regex]::Matches($hostText, 'UpdateCavalierIsolatedCreate\(\)').Count -ne 1 -or $hostText -notmatch 'if \(IsCavalierIsolatedCreateScenario\(request\.Scenario\)\)\s*\{\s*UpdateCavalierIsolatedCreate\(\);') { $publicationCallers += 'MISSING: the host dispatches the isolated-create scenario other than once for its own name' }
     if ([regex]::Matches($createText, 'PublishPrivately\(').Count -ne 1 -or $createText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)') { $publicationCallers += 'MISSING: the isolated-create scenario publishes other than once, inside the held authorization and its write guard' }
+}
+# Its Paw stages (the same lab-only scenario's second hire, stages 10-16, reached only through its default dispatch): one guarded
+# publication for the Paw builder operation and its level-ups, withdrawn by its own end or the run's finish.
+$pawFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs'
+if (Test-Path -LiteralPath $pawFile) {
+    $pawText = Get-Content -Raw -LiteralPath $pawFile
+    if ([regex]::Matches($pawText, 'PublishPrivately\(').Count -ne 1 -or $pawText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
+        $createText -notmatch 'default:\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
+        $publicationCallers += 'MISSING: the Paw stages publish other than once inside the guarded authorization of the isolated-create scenario'
+    }
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
 # (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.
