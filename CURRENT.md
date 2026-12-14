@@ -9,14 +9,13 @@ review) are not current.
   `cavalier-paladin-closeout-live-2` (all PASS) and the preserved FAIL runs; route and acceptance map:
   `docs/missions/cavalier/SPRINT-01-NATIVE-ROUTE.md`; control-identity audit: `docs/missions/cavalier/control-identity-audit-20261214.json`.
   Ledger `cavalier-sprint01-20261212` closed at 177.68 of 240 minutes.
-- Sprint 02A (`challenge`) is active on `codex/kmc-cav-02-challenge`, draft PR #96, unenrolled (no compatible controller enrollment
-  or kit exists; the charter's C02A/C02B contracts with manual records, the owner's named fallback). Deadline 17:10 UTC on 14 December
-  2026; separate ledger `cavalier-sprint02-20261214` (90 minutes; 10.6 spent). Pure rules accepted by Pro at `f31d0123`. Reviewed
-  (independent Claude ACCEPT) and offline-checked at `ad04f4f1`: the Challenge service core and the native adapters (resource,
-  swift ability, caster-keyed mark, damage and AC effects, lifetime); nothing of Challenge is observed natively yet. Native run
-  `cav02-create-ad04f4f1-1` FAILED before the Challenge stage (the Horse never spawned; the Challenge L1 grant is the suspect) and
-  was restored exactly through the reviewed recovery pin `12ab8bec`; no further launch while the console display is 1280x720.
-  Handoff: `docs/missions/cavalier/SPRINT-02-CHALLENGE.md`.
+- Sprint 02A is active on draft PR #96. Sprint 02 resumed at 19:00:55 UTC on 14 December 2026. The fixed deadline
+  for both children is 19:00 UTC on 15 December. The adjusted ledger `cavalier-sprint02-20261214` carries 645 seconds
+  (10.75 minutes) across the six existing entries, with 229.25 of 240 minutes available at adjustment.
+- The reviewed Challenge source is `ad04f4f1`. The isolated L1 run failed at the Horse observation and was restored
+  through recovery `12ab8bec`. The cause is open. Native proof of the Horse and Challenge, guarded console-display
+  handling, the combat fixture, and both children's combat demonstrations are pending. See the
+  [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md) and [continuation](docs/missions/cavalier/SPRINT-02-CODEX-HANDOFF.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

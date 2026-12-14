@@ -154,12 +154,20 @@ Engine contracts traced read-only in the installed 2.1.7b assembly and confirmed
   recovery pin admits only attempt 1. Ledger `cavalier-sprint02-20261214` after the run: 10.6 of 90 minutes (6 entries; the launch
   entry is recorded failed).
 
-## Next
+## Continuation on 14 December 2026
 
-Before any further native run: diagnose the Horse settlement failure with the Challenge L1 grant (offline: activate the built L1
-feature set on a probe descriptor and compare with Sprint 01's graph; natively: one create run with the display at 1920x1200, i.e.
-with the remote session attached, or an owner decision on the display). A regression of the Sprint 01 bond would block 02A.
+The original 05:10 to 17:10 UTC window expired. The owner resumed Sprint 02 at 19:00:55 UTC on 14 December
+with a fixed deadline of 19:00 UTC on 15 December (14:00 Eastern). Both children share the same window and ledger.
+The [continuation handoff](SPRINT-02-CODEX-HANDOFF.md) records the scope, lane coordination and acceptance cases.
 
-The first combat slice needs a disposable combat fixture (owner input): a legal L5 mark spending exactly one swift action and one use,
-a replacement that changes nothing, +5 on the mark versus nothing on a bystander, -2 AC against a bystander and none against the mark,
-and closing one caster's mark only. Then Demanding Challenge (cases A/B), two casters, lifetime, rest/respec and reload.
+At 20:04:43 UTC the repository's exclusive budget lock protected the change from 90 to 240 minutes. The six original
+entries sum to 645 charged seconds (10.75 minutes, including the failed run), leaving 229.25 minutes. The record's
+entries, step history, creation time, block ceiling and identity matched the preserved original after the edit.
+The original ledger is at `analysis-cache/cavalier-sprint02-20261214/preserved/budget-before-allowance-adjustment-to-240.json`
+in the lab, SHA-256 `953de80c3ce522b177cf72eae3b7233a2b1493534ebe53ae4356c7aa900ef36f`.
+
+The failed run's preserved output identifies Dice Roller's null reference in
+`CharacterBuildController.SetupUI` during its skills-page refresh, after the builder committed and publication was
+withdrawn. Its next refresh succeeded. This identifies the failing UI call. The Horse source's native activation,
+its spawn reference and the owner link require separate observations. The combat fixture will be built in the
+authorized isolated campaign after the Horse and Challenge are demonstrated on a real first-level hire.
