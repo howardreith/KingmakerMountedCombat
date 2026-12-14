@@ -84,7 +84,8 @@
         "scripts/WorkflowBudget.ps1",
         "scripts/Reconcile-WorkflowBudget.ps1",
         "scripts/workflow-impact-map.json",
-        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1"
+        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1",
+        "scripts/runtime/CavalierColdSource.ps1"
       ],
       "focusedTests": [
         "Test-TierSelection.ps1"

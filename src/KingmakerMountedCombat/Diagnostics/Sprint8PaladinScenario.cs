@@ -205,14 +205,21 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             else
             {
-                IFeatureSelectionItem[] avoided;
+                IFeatureSelectionItem[] avoided = null;
                 var avoid = AvoidOption;
-                chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
-                    item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
-                    avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
-                    item => ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item),
-                    item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);
-                if (avoided.Length != 0) record[selection.name + "AvoidedOptions"] = new JArray(avoided.Select(item => item.Feature.name).ToArray());
+                try
+                {
+                    chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
+                        item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
+                        avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
+                        item => ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item),
+                        item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);
+                }
+                finally
+                {
+                    // Recorded even when the native pick throws, so a faulted level's partial record keeps the row's avoided options.
+                    if (avoided != null && avoided.Length != 0) record[selection.name + "AvoidedOptions"] = new JArray(avoided.Select(item => item.Feature.name).ToArray());
+                }
                 if (chosen == null) throw new InvalidOperationException("No legal choice in " + selection.name + ".");
                 RecordChoice(record, selection.name + "=" + chosen.Feature.name);
                 return;

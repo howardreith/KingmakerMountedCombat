@@ -289,19 +289,24 @@ if ($schemaVersion -eq 1) {
                 [long]$levels[0].nextLevel -ne 1 -or [string]$levels[0].class -cne 'CavalierClass' -or $null -ne $ci.PSObject.Properties['builderInProgress']) {
                 throw 'Cavalier isolated-create PASS does not carry exactly its one committed CharGen Cavalier level.'
             }
-            $level = $levels[0]; $selected = @{}
+            # Choices per selection name (ordinal; a selection the native level holds twice may record two). The pinned rows and every
+            # row with avoided options must hold exactly one choice.
+            $level = $levels[0]; $selected = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[string]]' ([StringComparer]::Ordinal)
             foreach ($choice in @($level.choices)) {
                 $text = [string]$choice; $at = $text.IndexOf('=')
-                if ($at -lt 1 -or $at -eq $text.Length - 1 -or $selected.ContainsKey($text.Substring(0, $at))) { throw 'Cavalier isolated-create PASS carries a malformed or repeated builder choice.' }
-                $selected[$text.Substring(0, $at)] = $text.Substring($at + 1)
+                if ($at -lt 1 -or $at -eq $text.Length - 1) { throw 'Cavalier isolated-create PASS carries a malformed builder choice.' }
+                $row = $text.Substring(0, $at)
+                if (-not $selected.ContainsKey($row)) { $selected[$row] = New-Object 'System.Collections.Generic.List[string]' }
+                $selected[$row].Add($text.Substring($at + 1))
             }
-            if ([string]$selected['CavalierOrderSelection'] -cne 'CavalierOrderSwordProgression' -or [string]$selected['CavalierMountSelection'] -cne 'CavalierMountHorse') {
+            $single = { param($Row) if ($selected.ContainsKey($Row) -and $selected[$Row].Count -eq 1) { $selected[$Row][0] } else { $null } }
+            if ([string](& $single 'CavalierOrderSelection') -cne 'CavalierOrderSwordProgression' -or [string](& $single 'CavalierMountSelection') -cne 'CavalierMountHorse') {
                 throw 'Cavalier isolated-create PASS does not show the pinned Sword order and Horse bond chosen in the builder.'
             }
             foreach ($pinned in @('CavalierOrderSelection', 'CavalierMountSelection')) {
                 $attempts = $level.PSObject.Properties[$pinned + 'IllegalAttempts']; $repeat = $level.PSObject.Properties[$pinned + 'DuplicateAccepted']
                 if ($null -eq $attempts -or $attempts.Value -isnot [System.Array] -or $null -eq $repeat -or $repeat.Value -isnot [bool] -or
-                    @($attempts.Value | Where-Object { $null -eq $_ -or $_.accepted -ne $false -or [string]::IsNullOrEmpty([string]$_.name) -or [string]$_.name -ceq [string]$selected[$pinned] }).Count -ne 0) {
+                    @($attempts.Value | Where-Object { $null -eq $_ -or $_.accepted -ne $false -or [string]::IsNullOrEmpty([string]$_.name) -or [string]$_.name -ceq [string](& $single $pinned) }).Count -ne 0) {
                     throw ('Cavalier isolated-create PASS does not show every illegal ' + $pinned + ' alternative refused by the native controller.')
                 }
             }
@@ -309,7 +314,8 @@ if ($schemaVersion -eq 1) {
                 if ($property.Name -ceq 'skippedOptionalSelections') { throw 'Cavalier isolated-create PASS records a skipped selection.' }
                 if ($property.Name.EndsWith('AvoidedOptions', [StringComparison]::Ordinal)) {
                     $row = $property.Name.Substring(0, $property.Name.Length - 'AvoidedOptions'.Length)
-                    if ($property.Value -isnot [System.Array] -or @($property.Value).Count -eq 0 -or -not $selected.ContainsKey($row) -or @($property.Value | ForEach-Object { [string]$_ }) -ccontains [string]$selected[$row]) {
+                    $taken = & $single $row
+                    if ($property.Value -isnot [System.Array] -or @($property.Value).Count -eq 0 -or $null -eq $taken -or @($property.Value | ForEach-Object { [string]$_ }) -ccontains [string]$taken) {
                         throw ('Cavalier isolated-create PASS shows ' + $row + ' without a safe choice distinct from its avoided options.')
                     }
                 }

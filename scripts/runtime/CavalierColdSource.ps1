@@ -37,7 +37,7 @@ function Assert-KmcCavalierCreateEvidence($Request, $Result, [string]$LabRoot) {
 # recorded bytes, the Manual pinned by the caller. Called before admission and again under the lock before the ordinary copy.
 # Needs RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint, Assert-KmcNotHardLink).
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256) {
-    if ($ProducerRunId -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$' -or $ExpectedSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'The cold producer run id or pinned Manual hash is malformed.' }
+    if ($ProducerRunId -cnotmatch '^[A-Za-z0-9._-]{1,120}$' -or $ProducerRunId -cmatch '^\.+$' -or $ExpectedSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'The cold producer run id or pinned Manual hash is malformed.' }
     $evidenceParent = Join-Path $LabRoot 'runtime-evidence'
     $evidence = Assert-KmcChildPath (Join-Path $evidenceParent $ProducerRunId) $evidenceParent 'cold producer evidence'
     $producerResult = Read-KmcJson (Join-Path $evidence 'runtime-result.json')

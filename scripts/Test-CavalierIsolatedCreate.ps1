@@ -92,6 +92,8 @@ try {
         & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
     }
     Check (-not (Refused { Test-GameResult (New-GameResult) })) 'game-result reader accepts an exact isolated-create PASS (world loaded, two saves, twelve assertions)'
+    $twice = New-GameResult; $twice.cavalierIsolatedCreate.builderLevels[0].choices += 'HumanExtraFeat=Dodge'
+    Check (-not (Refused { Test-GameResult $twice })) 'game-result reader accepts an unpinned, unavoided selection the native level held twice'
     $mutations = [ordered]@{
         'without its observation' = { param($g) $g.Remove('cavalierIsolatedCreate') }
         'with eleven assertions' = { param($g) $g.cavalierIsolatedCreate.assertionPassCount = 11 }
@@ -124,7 +126,9 @@ try {
         'with two builder levels' = { param($g) $g.cavalierIsolatedCreate.builderLevels = @($g.cavalierIsolatedCreate.builderLevels[0], $g.cavalierIsolatedCreate.builderLevels[0]) }
         'with a level in progress' = { param($g) $g.cavalierIsolatedCreate['builderInProgress'] = [ordered]@{ mode = 'CharGen' } }
         'whose builder chose another order' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices[2] = 'CavalierOrderSelection=CavalierOrderLionProgression' }
-        'whose builder chose a selection twice' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices += 'HumanExtraFeat=Dodge' }
+        'whose builder chose the pinned order twice' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices += 'CavalierOrderSelection=CavalierOrderSwordProgression' }
+        'whose avoided row holds two choices' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices += 'AlternativeRacialTraitsSelection0HumanRace=OtherTrait' }
+        'with a malformed builder choice' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices += 'NoSeparator' }
         'whose builder record lacks the bond choice' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices = @($g.cavalierIsolatedCreate.builderLevels[0].choices[0..2]) }
         'whose illegal order was accepted' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].CavalierOrderSelectionIllegalAttempts[0].accepted = $true }
         'without the illegal-attempt record' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].Remove('CavalierMountSelectionIllegalAttempts') }
@@ -399,7 +403,17 @@ try {
         'a WhatIf entry only' = { param($p) $p.Ledger.entries[0].selection = ('cavalier-isolated-create/-/whatif/' + $p.RunId) }
         'a game result changed after the verdict' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-game-result.json') { param($j) $j.loadRequestCount = 0; $j.status = 'PASS'; $j.saveRequestCount = 2; $j.cavalierIsolatedCreate.pet.id = 'pet-2' } }
         'an inventory Manual length differing from the game evidence' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'isolated-campaign-root.json') { param($j) @($j.savedGames | Where-Object { $_.name -ceq 'Manual_1_KMC_CAV.zks' })[0].length = 63 } }
-        'a failed game result' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.status = 'FAIL' } }
+        'a failed launcher result' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.status = 'FAIL' } }
+        'a failed game result' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-game-result.json') { param($j) $j.status = 'FAIL' }
+            Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.gameResultSha256 = (Get-KmcSha256 (Join-Path $p.Evidence 'runtime-game-result.json')) } }
+        'an inventory naming an unexpected leaf' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'isolated-campaign-root.json') { param($j) $j.unexpectedLeaves = @('Manual_2.zks') } }
+        'an inventory leaf that is a directory' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'isolated-campaign-root.json') { param($j) @($j.savedGames | Where-Object { $_.name -ceq 'Auto_1.zks' })[0].directory = $true } }
+        'three save requests' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-game-result.json') { param($j) $j.saveRequestCount = 3 }
+            Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.gameResultSha256 = (Get-KmcSha256 (Join-Path $p.Evidence 'runtime-game-result.json')) } }
+        'a load request' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-game-result.json') { param($j) $j.loadRequestCount = 1 }
+            Edit-ColdJson (Join-Path $p.Evidence 'runtime-result.json') { param($j) $j.gameResultSha256 = (Get-KmcSha256 (Join-Path $p.Evidence 'runtime-game-result.json')) } }
+        'a request whose evidence root is elsewhere' = { param($p) Edit-ColdJson (Join-Path $p.Evidence 'runtime-request.json') { param($j) $j.evidenceRoot = 'C:\elsewhere' } }
+        'a non-native ledger entry' = { param($p) $p.Ledger.entries[0].kind = 'tier' }
         'a changed Auto' = { param($p) [IO.File]::WriteAllBytes($p.Auto, [byte[]](66..97)) }
     }
     foreach ($name in $coldNegatives.Keys) {
@@ -416,11 +430,14 @@ try {
     $priorBudgetRoot = $env:KMC_WORKFLOW_BUDGET_ROOT; $env:KMC_WORKFLOW_BUDGET_ROOT = $probeBudgets
     $priorPreference = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
-        $probeOut = & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ("& '" + (Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1') + "' -Scenario cavalier-isolated-cold -RunId " + $probeRun +
-            " -PackagePath '" + (Join-Path $testRoot 'absent.zip') + "' -PersistenceSourceRunId cavalier-create-absent-" + $probeRun + " -ExpectedPersistenceSourceSha256 " + ('0' * 64) + " -WhatIf") 2>&1
+        $probeMessage = Join-Path $testRoot 'probe-message.txt'
+        $probeOut = & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ("try { & '" + (Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1') + "' -Scenario cavalier-isolated-cold -RunId " + $probeRun +
+            " -PackagePath '" + (Join-Path $testRoot 'absent.zip') + "' -PersistenceSourceRunId cavalier-create-absent-" + $probeRun + " -ExpectedPersistenceSourceSha256 " + ('0' * 64) +
+            " -WhatIf } catch { [IO.File]::WriteAllText('" + $probeMessage + "', `$_.Exception.Message); exit 3 }") 2>&1
         $probeExit = $LASTEXITCODE
     } finally { $env:KMC_WORKFLOW_BUDGET_ROOT = $priorBudgetRoot; $ErrorActionPreference = $priorPreference }
-    Check ($probeExit -ne 0 -and @(Get-ChildItem -LiteralPath $probeBudgets -Force).Count -eq 0 -and
+    $probeText = if (Test-Path -LiteralPath $probeMessage) { [IO.File]::ReadAllText($probeMessage) } else { '' }
+    Check ($probeExit -eq 3 -and $probeText.Contains('JSON file is missing') -and $probeText.Contains('runtime-evidence\cavalier-create-absent-' + $probeRun + '\runtime-result.json') -and @(Get-ChildItem -LiteralPath $probeBudgets -Force).Count -eq 0 -and
         -not (Test-Path -LiteralPath (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $probeRun)) -and
         -not (Test-Path -LiteralPath (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + $probeRun)))) 'the real launcher refuses an absent producer before admission: no ledger entry, evidence, root or copy'
     $coldTokens = $null; $coldParseErrors = $null
