@@ -282,6 +282,10 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   strict control check is unchanged. A future reviewed change may admit exactly this transition (that guid, rank and source) with
   a regression, or take the baseline after it settles; none is needed for the passed runs.
 
+- Integration rehearsal refreshed (disposable, not pushed): main `0791033a` (0.2.22) with charter `f0b88cc6`, chassis `ac4b11f6` and
+  bond `d1e758f4`; only the top of CURRENT.md conflicted (twice), combined keeping every section; rehearsal `a3e3f5c9`: clean Fast
+  `TIER FAST PASS=13 FAIL=0` (3.82 min).
+
 ## Acceptance status (2026-12-14)
 
 Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
