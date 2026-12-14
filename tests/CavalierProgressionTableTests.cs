@@ -13,7 +13,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Cavalier BAB and saves follow the charter at every level, +20/+12/+6/+6 at 20", BabAndSavesAtEveryLevel);
             runner.Run("Cavalier B and Challenge uses follow the charter at every boundary", OrderBonusAndChallengeUses);
             runner.Run("Cavalier level table matches the charter rows for both paths", LevelTableRows);
-            runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order and Challenge, combat picks at 6/12/18", BoundGrantsAreTheImplementedOnes);
+            runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order and Challenge, combat picks at 6/12/18 and Demanding Challenge at 12", BoundGrantsAreTheImplementedOnes);
             runner.Run("Cavalier orders: six, each with its own class skills, Paw halfling only, no pet, one order", OrderRules);
             runner.Run("Cavalier identities are derived, unique and split into active and reserved", IdentitiesAreDerivedAndUnique);
             runner.Run("Cavalier rejects a level outside 1-20", RejectsLevelsOutsideTheTable);
@@ -93,11 +93,12 @@ namespace KingmakerMountedCombat.Tests
                 var bound = CavalierProgressionTable.BoundGrants(level);
                 var expected = new List<CavalierGrant>();
                 if (level == 1) { expected.Add(CavalierGrant.Proficiencies); expected.Add(CavalierGrant.OrderSelection); expected.Add(CavalierGrant.Challenge); }
+                if (level == 12) expected.Add(CavalierGrant.DemandingChallenge);
                 if (level == 6 || level == 12 || level == 18) expected.Add(CavalierGrant.BaseCombatPick);
                 TestRunner.True(bound.SequenceEqual(expected), "bound grants at " + level + ": " + string.Join(",", bound));
             }
             TestRunner.True(CavalierProgressionTable.IsImplemented(CavalierGrant.MountBond) && CavalierProgressionTable.RealizedThroughOrder(CavalierGrant.MountBond), "the bond is implemented through each order, not bound to the class");
-            TestRunner.True(CavalierProgressionTable.IsImplemented(CavalierGrant.Challenge) && !CavalierProgressionTable.IsImplemented(CavalierGrant.DemandingChallenge), "Challenge is implemented in Sprint 02A; Demanding Challenge is not bound yet");
+            TestRunner.True(CavalierProgressionTable.IsImplemented(CavalierGrant.Challenge) && CavalierProgressionTable.IsImplemented(CavalierGrant.DemandingChallenge), "Sprint 02A binds both Challenge features");
             foreach (var level in new[] { 1, 4, 7, 10, 13, 16, 19 })
                 TestRunner.True(CavalierProgressionTable.BoundGrants(level).Count(grant => grant == CavalierGrant.Challenge) == (level == 1 ? 1 : 0), "the Challenge feature binds at level 1 only; level " + level + " is a resource increase");
         }
@@ -130,8 +131,8 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Guid).Distinct().Count(), "unique GUIDs");
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Key).Distinct().Count(), "unique keys");
             var active = CavalierBlueprintIds.Active.Select(i => i.Key).ToArray();
-            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff" }), "active set: " + string.Join(",", active));
-            TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && CavalierBlueprintIds.Reserved.Any(i => i.Key == "DemandingChallenge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
+            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature" }), "active set: " + string.Join(",", active));
+            TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && CavalierBlueprintIds.Reserved.Any(i => i.Key == "Charge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
                 CavalierBlueprintIds.Reserved.Count(i => i.Key.StartsWith("Order.", StringComparison.Ordinal) && i.Key.Contains(".Ability")) == 18, "later grants reserved");
             foreach (var order in CavalierProgressionTable.Orders) TestRunner.True(active.Contains(CavalierBlueprintIds.OrderKey(order)), order + " active");
         }
