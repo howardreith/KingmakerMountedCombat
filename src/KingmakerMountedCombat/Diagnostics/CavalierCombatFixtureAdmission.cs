@@ -20,12 +20,13 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly CavalierClassGraph graph;
         internal readonly UnitEntityData Rider, Horse;
         internal string RunId => request.RunId;
+        internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
         internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)
         {
             if (!bystander) return RunId;
-            if (!RulesSelection) throw new InvalidOperationException("Only the combat rules selection has a bystander.");
+            if (!RulesSelection && !LifeSelection) throw new InvalidOperationException("This combat selection has no bystander.");
             return RunId + "-bystander";
         }
 
@@ -90,7 +91,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
         {
             AssertLive();
-            return (groupKey == RunId || RulesSelection && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
+            return (groupKey == RunId || (RulesSelection || LifeSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
         }
     }
 }

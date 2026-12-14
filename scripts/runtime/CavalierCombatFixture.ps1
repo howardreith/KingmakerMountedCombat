@@ -5,9 +5,10 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
     $src = $Request.cavalierCold
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
+    $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
-    if ((!$rules -and !$spent -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
+    $allowedIds = if ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    if ((!$rules -and !$spent -and !$life -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
         $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
@@ -44,7 +45,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureInteger $f.controlBefore.abilities 0 'ordinary control ability'
     Assert-FixtureInteger $f.controlBefore.featureCount 0 'ordinary control feature'
     if (-not (Compare-FixtureReceipt $f.controlBefore $f.controlAfter)) { throw 'Challenge fixture ordinary control changed.' }
-    $legacy = !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
+    $legacy = !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
     if (!$legacy -or $null -ne $f.PSObject.Properties['controlIdentityBefore'] -or $null -ne $f.PSObject.Properties['controlIdentityAfter']) {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) {
             if ($control.id -cne $f.control -or $control.featureIdentities -isnot [array] -or $control.features -isnot [array] -or
@@ -109,6 +110,86 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $null -ne $f.markAfterRemoval) { throw 'Challenge fixture left reward or mark residue.' }
     if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0) { throw 'Challenge fixture cleanup faulted.' }
     Assert-FixtureFlags $f.cleanup @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') $true
+    if ($life) {
+        $l=$f.life
+        $primary=$f.foe.id
+        $other=$l.secondary.id
+        if ($other -isnot [string] -or [string]::IsNullOrWhiteSpace($other) -or $other -cin $ids -or
+            $l.secondary.group -cne ('KMC.RuntimeHostile.'+$Request.runId+'-bystander')) { throw 'Life selection secondary identity differs.' }
+        Assert-FixtureFlags $l @('secondaryRemoved') $true
+        Assert-FixtureFlags $l.secondary @('noLoot','noXp') $true
+        Assert-FixtureInteger $l.secondary.durability 0 'lethal secondary HP lease'
+        Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft 2 'two L5 uses before life cases'
+        Assert-FixtureInteger $f.afterCommand.resourceLeft 1 'first legal life use'
+        foreach ($sample in @(@('directDeath',$primary,$true,$false),@('revived',$primary,$false,$true),
+            @('unconsciousBeforeCast',$other,$false,$false),@('recovered',$other,$false,$true),
+            @('unconsciousMarked',$other,$false,$false),@('laterDeath',$other,$true,$false))) {
+            $state=$l.($sample[0])
+            if ($state.id -cne $sample[1] -or !(Test-KmcManifestJsonInteger $state.frame) -or
+                !(Test-KmcManifestJsonInteger $state.hp) -or ($state.hp -gt 0) -ne $sample[3]) { throw "Wrong life sample $($sample[0])." }
+            Assert-FixtureFlags $state @('dead') $sample[2]
+            Assert-FixtureFlags $state @('conscious') $sample[3]
+            Assert-FixtureInteger $state.temporaryHp 0 'HP lease during life transition'
+        }
+        foreach ($stimulus in @(@('prepareFirst',$primary),@('prepareUnconscious',$other),@('markedToUnconscious',$other),@('laterDamage',$other))) {
+            $d=$l.($stimulus[0])
+            if ($d.before.id -cne $stimulus[1] -or $d.after.id -cne $stimulus[1] -or $d.target -cne $stimulus[1] -or $d.source -cne $f.rider -or
+                !(Test-KmcManifestJsonInteger $d.rule) -or !(Test-KmcManifestJsonInteger $d.amount) -or $d.amount -le 0 -or
+                $d.before.hp - $d.after.hp -ne $d.amount) { throw 'Native life stimulus does not match its actors and HP delta.' }
+        }
+        Assert-FixtureInteger $l.prepareFirst.after.hp 1 'positive preparation HP'
+        if ($l.weaponAttempts -isnot [array] -or $l.weaponAttempts.Count -lt 1 -or $l.weaponAttempts.Count -gt 5 -or $l.kills -isnot [array] -or
+            $l.kills.Count -ne 1 -or $l.closures -isnot [array] -or $l.closures.Count -ne 2) { throw 'Unbounded or incomplete life attribution.' }
+        foreach ($swing in $l.weaponAttempts) {
+            Assert-FixtureFlags $swing @('acted') $true
+            if ($swing.rolls -isnot [array] -or $swing.rolls.Count -ne 1) { throw 'Life attack did not produce exactly one roll.' }
+            $roll=$swing.rolls[0]
+            Assert-FixtureFlags $roll @('melee') $true
+            Assert-FixtureFlags $roll @('opportunity') $false
+            if ($roll.command -ne $swing.command -or $roll.actor -cne $f.rider -or $roll.target -cne $primary -or
+                $roll.damageModifiers.Count -ne 1 -or $roll.damageModifiers[0].source -cne '9fbfdc4497a6bfc289c20381bf90dd31' -or
+                $roll.damageModifiers[0].descriptor -cne 'UntypedStackable' -or $roll.damageModifiers[0].value -ne 5) { throw 'Wrong weapon attack on the marked foe.' }
+        }
+        $fatal=$l.weaponAttempts[-1]; $kill=$l.kills[0]
+        if ($fatal.fatalDamage -lt 1 -or !(Test-KmcManifestJsonInteger $fatal.damageRule) -or $fatal.rolls[0].hit -ne $true -or
+            !(Test-KmcManifestJsonInteger $kill.roll) -or $kill.roll -ne $fatal.rolls[0].roll -or $kill.attacker -cne $f.rider -or
+            $kill.target -cne $primary -or $kill.frame -lt $fatal.rolls[0].frame -or $kill.frame -gt $l.directDeath.frame) { throw 'Wrong killer, native attack or event ordering.' }
+        Assert-FixtureFlags $kill @('attributed') $true
+        if ($l.closures[0].caster -cne $f.rider -or $l.closures[0].target -cne $primary -or $l.closures[0].reason -cne 'TargetDead' -or
+            $l.closures[1].caster -cne $f.rider -or $l.closures[1].target -cne $other -or $l.closures[1].reason -cne 'TargetUnconscious' -or
+            $l.closures[1].frame -gt $l.laterDeath.frame -or $l.closures[1].frame -lt $l.secondCast.finishedFrame) { throw 'Wrong Challenge close reason, target or time.' }
+        $again=$l.recoveryAttacks
+        if ($again -isnot [array] -or $again.Count -ne 1 -or $again[0].case -cne 'revived-unmarked' -or $again[0].acted -ne $true -or
+            $again[0].rolls.Count -ne 1 -or $again[0].rolls[0].damageModifiers.Count -ne 0 -or $again[0].rolls[0].acBonuses.Count -ne 0 -or
+            $again[0].rolls[0].command -ne $again[0].command -or $again[0].rolls[0].actor -cne $f.rider -or $again[0].rolls[0].target -cne $primary) {
+            throw 'The revived target did not take an ordinary unmarked attack.'
+        }
+        $second=$l.secondCast
+        Assert-FixtureInteger $second.before.resourceLeft 1 'second cast starting pool'
+        Assert-FixtureInteger $second.after.resourceLeft 0 'second cast ending pool'
+        Assert-FixtureInteger $second.after.marks 1 'second legal mark'
+        if ($second.events.Count -ne 1 -or $second.debits.Count -ne 2 -or $second.errors.Count -ne 0 -or $second.events[0].actionType -cne 'Swift') { throw 'Second legal Challenge did not act and spend exactly once.' }
+        foreach ($edge in @($second.events)+@($second.debits)) {
+            if ($edge.command -ne $second.command -or $edge.actor -cne $f.rider -or $edge.target -cne $other -or
+                $edge.frame -lt $second.dispatchFrame -or $edge.frame -gt $second.finishedFrame) { throw 'Second cast has an unrelated command event.' }
+        }
+        $swift=@($second.debits | Where-Object kind -ceq 'swift'); $spend=@($second.debits | Where-Object kind -ceq 'resource')
+        if ($swift.Count -ne 1 -or $swift[0].token -cne '0600c3bb' -or $swift[0].before -ne 0 -or $swift[0].value -le 0 -or
+            $spend.Count -ne 1 -or $spend[0].token -cne '06001eb1' -or $spend[0].amount -ne 1 -or $spend[0].before -ne 1 -or
+            $spend[0].resource -cne '41793a4d36279bbceeca0b2d0a3eaa6f') { throw 'Second cast does not own both native costs.' }
+        if ($l.refusals.Count -ne 2 -or $l.refusals[0].case -cne 'unconscious' -or $l.refusals[0].target -cne $other -or
+            $l.refusals[0].canTargetAtCheck -ne $false -or $l.refusals[0].targetCheck -cne 'TargetNotConscious' -or $l.refusals[0].before.resourceLeft -ne 1 -or
+            $l.refusals[1].case -cne 'unaffordable' -or $l.refusals[1].target -cne $primary -or $l.refusals[1].available -ne $false -or
+            $l.refusals[1].targetCheck -cne 'None' -or $l.refusals[1].before.resourceLeft -ne 0) { throw 'Wrong unconscious or unaffordable command.' }
+        foreach ($command in $l.refusals) {
+            if ($command.actor -cne $f.rider -or $command.acted -ne $false -or $command.finished -ne $true -or
+                $command.debits.Count -ne 0 -or $command.events.Count -ne 0 -or $command.observerErrors.Count -ne 0 -or
+                $command.swiftBefore -ne 0 -or $command.swiftAfter -ne 0 -or !(Compare-FixtureReceipt $command.before $command.after)) { throw 'A refused life command spent or changed state.' }
+        }
+        Assert-FixtureInteger $l.after.resourceLeft 0 'remaining daily uses after later death'
+        Assert-FixtureInteger $l.after.marks 0 'residual marks after later death'
+        if ($l.dyingDuring -lt 1 -or $l.dyingBefore -ne $l.dyingAfter -or $l.dyingDuring -ne [Math]::Max(1,[int]$l.dyingBefore)) { throw 'Unrestored dying-condition fixture.' }
+    }
     if ($spent) {
         $cp = $f.checkpoint
         foreach ($record in @($f.dailyAfterSetup,$cp.before,$cp.after)) { Assert-FixtureGrant $record 2 }

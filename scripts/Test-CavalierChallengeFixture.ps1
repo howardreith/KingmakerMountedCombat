@@ -230,4 +230,67 @@ foreach ($id in @('cav02-challenge-reload-01','cav02-challenge-reload-02')) {
     $checks++
 }
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-reload-03' $reloadReq.scenario $req.commit $req.dllSha256 } 'undeclared fresh reload'
+$req.runId='cav02-challenge-life-01'
+$req.scenario='cavalier-challenge-life'
+$lifeCase=ConvertFrom-Json $sample
+$lifeCase.combatFixture.runId=$req.runId
+$lifeCase.combatFixture.foe.group="KMC.RuntimeHostile.$($req.runId)"
+$lifeCase.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+function LifeState([string]$id,[int]$hp,[bool]$dead,[bool]$conscious,[int]$frame) { @{id=$id;hp=$hp;dead=$dead;conscious=$conscious;frame=$frame;temporaryHp=0} }
+function LifeDamage($id,$start,$amount) { @{source='rider';target=$id;rule=807;amount=$amount;before=@{id=$id;hp=$start};after=@{id=$id;hp=($start-$amount)}} }
+function LifeRefusal($name,$id,$left) {
+    @{case=$name;target=$id;actor='rider';before=(Grant 2 $left 0);after=(Grant 2 $left 0);available=($left -gt 0);
+        canTargetAtCheck=$false;targetCheck=$(if($left){'TargetNotConscious'}else{'None'});
+        acted=$false;finished=$true;debits=@();events=@();observerErrors=@();swiftBefore=0;swiftAfter=0}
+}
+$secondEdge=@{command=901;actor='rider';target='other';frame=160}
+$hitRoll=@{command=805;roll=806;actor='rider';target='target';frame=116;hit=$true;melee=$true;opportunity=$false;
+    damageModifiers=@(@{source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable';value=5})}
+$lifeEvidence=@{
+    secondary=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";durability=0;noLoot=$true;noXp=$true};secondaryRemoved=$true
+    prepareFirst=(LifeDamage 'target' 10 9);prepareUnconscious=(LifeDamage 'other' 10 10);markedToUnconscious=(LifeDamage 'other' 10 10);laterDamage=(LifeDamage 'other' 0 22)
+    directDeath=(LifeState 'target' -7 $true $false 120);revived=(LifeState 'target' 20 $false $true 126)
+    unconsciousBeforeCast=(LifeState 'other' 0 $false $false 140);recovered=(LifeState 'other' 10 $false $true 155)
+    unconsciousMarked=(LifeState 'other' 0 $false $false 175);laterDeath=(LifeState 'other' -22 $true $false 190)
+    weaponAttempts=@(@{acted=$true;command=805;rolls=@($hitRoll);fatalDamage=8;damageRule=921})
+    kills=@(@{attacker='rider';target='target';attributed=$true;roll=806;frame=118})
+    closures=@(@{caster='rider';target='target';reason='TargetDead';frame=118},@{caster='rider';target='other';reason='TargetUnconscious';frame=172})
+    recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;rolls=@(@{actor='rider';target='target';command=888;damageModifiers=@();acBonuses=@()})})
+    secondCast=@{command=901;dispatchFrame=158;finishedFrame=164;before=(Grant 2 1 0);after=(Grant 2 0 1);errors=@();
+        events=@($secondEdge + @{actionType='Swift'});debits=@(($secondEdge + @{kind='swift';token='0600c3bb';before=0;value=6}),
+            ($secondEdge + @{kind='resource';token='06001eb1';amount=1;before=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))}
+    refusals=@((LifeRefusal 'unconscious' 'other' 1),(LifeRefusal 'unaffordable' 'target' 0))
+    dyingBefore=0;dyingDuring=1;dyingAfter=0;after=(Grant 2 0 0)
+}
+$lifeCase.combatFixture | Add-Member NoteProperty life $lifeEvidence
+$lifeSample=ConvertTo-Json -Depth 14 $lifeCase
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $lifeSample)
+$checks++
+$lifeMutants=[ordered]@{
+    'protected by temporary HP'={param($x) $x.secondary.durability=128}
+    'despawn without death'={param($x) $x.directDeath.dead=$false}
+    'miss credited as kill'={param($x) $x.weaponAttempts[0].rolls[0].hit=$false}
+    'wrong final roll'={param($x) $x.kills[0].roll=310}
+    'wrong killer'={param($x) $x.kills[0].attacker='horse'}
+    'double counted delayed death'={param($x) $x.kills+=@($x.kills[0])}
+    'unconscious classified as death'={param($x) $x.closures[1].reason='TargetDead'}
+    'revived foe still gains Challenge damage'={param($x) $x.recoveryAttacks[0].rolls[0].damageModifiers=@(@{value=5})}
+    'healed foe still unconscious'={param($x) $x.recovered.conscious=$false}
+    'second cast no native spend'={param($x) $x.secondCast.debits=@()}
+    'second cast wrong use'={param($x) $x.secondCast.debits[1].before=2}
+    'unconscious paid cost'={param($x) $x.refusals[0].debits=@(@{kind='swift'})}
+    'unaffordable target independently illegal'={param($x) $x.refusals[1].targetCheck='Friendly'}
+    'later death restored use'={param($x) $x.after.resourceLeft=1}
+    'dying lease leaked'={param($x) $x.dyingAfter=1}
+}
+foreach ($name in $lifeMutants.Keys) {
+    $copy=ConvertFrom-Json $lifeSample
+    & $lifeMutants[$name] $copy.combatFixture.life
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-life-01','cav02-challenge-life-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared life plan missing.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-life-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared life attempt'
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

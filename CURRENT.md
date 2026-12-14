@@ -20,8 +20,9 @@ review) are not current.
   inspection found a contradictory post-load guard. The correction at `ed42327e` awaits qualification and review.
   The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
   61 checks. The separate spent-use checkpoint and read-only reload take the same owner through a native save
-  and a fresh process. The expanded reader passed 88 synthetic checks. All four L5 selections await Windows
-  qualification and have zero live attempts. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  and a fresh process. The fifth L5 selection drives native life transitions and kill attribution on two disposable
+  foes. The expanded reader passed 107 synthetic checks. All five selections await Windows qualification and
+  have zero live attempts. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

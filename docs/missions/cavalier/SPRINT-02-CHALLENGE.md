@@ -381,3 +381,24 @@ The focused reader command `scripts/Test-CavalierChallengeFixture.ps1` passed 88
 write, wrong slot, duplicate load, direct storage, source mutation, output deletion and duplicate write refusals.
 Its Windows compile, native spending, checkpoint serialization, and fresh-process restoration remain unverified.
 No game launch or live save was attempted for these selections.
+
+### Native life and attribution driver
+
+`cavalier-challenge-life` is the fifth selection in the L5 combat batch, alongside fixture, rules, spent and reload.
+It redeclares the immutable foundation input and permits two fresh attempts, `cav02-challenge-life-01` and
+`cav02-challenge-life-02`. Neither opponent receives temporary HP, loot or XP. The first is marked, brought to
+one positive HP by a labelled native direct-damage rule, then attacked by the rider through at most five real
+single weapon commands. The killing damage, kill callback and exact committed attack roll must agree. The
+native resurrection API restores the same target for an ordinary, unmarked weapon attack.
+
+The second opponent uses a counted native dying-condition flag on that disposable entity. Its pre-existing
+count is restored in a finally block. The native life controller chooses the transitions. The driver requires
+an unconscious-target refusal, native healing, a second paid Challenge, mark closure on unconsciousness and
+subsequent death with no second kill attribution. An otherwise valid command at zero uses must preserve the
+swift action. The raw reader checks both close reasons, cost boundaries, modifiers and actor identities.
+
+The expanded reader passed 107 synthetic cases. An initial synthetic direct-death sample encoded negative
+HP as a string. Typing the fixture parameter as an integer corrected the sample. The Windows compile, live
+transitions and attribution remain pending. The separate save/reload driver is frozen at
+`6b91c23be086c340d54f89e96fb8ef55d9149fc3`. At 22:57 UTC the Gunslinger compatibility reservation
+was active again. No L5 game has launched.

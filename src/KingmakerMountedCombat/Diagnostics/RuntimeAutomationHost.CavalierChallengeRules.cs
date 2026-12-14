@@ -32,6 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly IDisposable subscription;
             internal UnitCommand Command;
             internal RuleAttackWithWeapon WeaponRule;
+            internal RuleAttackRoll LastRoll;
             internal readonly JArray Rolls = new JArray();
 
             internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph)
@@ -50,6 +51,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     !actor.Commands.Raw.Contains(Command) || Command.Target?.Unit != victim ||
                     weapon.IsAttackOfOpportunity != (Command is UnitAttackOfOpportunity)) return;
                 WeaponRule = weapon;
+                LastRoll = evt;
                 var ac = evt.ACRule;
                 var damage = actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
                 var armor = ac.BonusSources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Challenge) || ReferenceEquals(b.Source?.Blueprint, graph.ChallengeMark));
@@ -116,6 +118,8 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureAdmission.AssertLive();
             var row = new JObject { ["case"] = name, ["actor"] = rider.UniqueId, ["target"] = subject.UniqueId,
                 ["before"] = ObserveChallenge(rider.Descriptor, graph), ["swiftBefore"] = rider.CombatState.Cooldown.SwiftAction };
+            row["available"] = ability.IsAvailable;
+            row["targetCheck"] = CavalierChallengeService.MayChallenge(rider, subject, graph.ChallengeMark).ToString();
             challengeRefusals.Add(row);
             var command = new UnitUseAbility(ability, wrapper);
             row["command"] = RuntimeHelpers.GetHashCode(command);
@@ -150,8 +154,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["frameEnded"] = Time.frameCount;
                 row["after"] = ObserveChallenge(rider.Descriptor, graph);
                 row["swiftAfter"] = rider.CombatState.Cooldown.SwiftAction;
-                if ((bool)row["canTargetAtIssue"] != (name == "hidden" || name == "canceled") ||
-                    (bool)row["canTargetAtCheck"] != (name == "canceled") || name == "hidden" && (bool)row["visibleAtCheck"] ||
+                var unaffordable = name == "unaffordable";
+                if (name == "unconscious" && (string)row["targetCheck"] != "TargetNotConscious" ||
+                    unaffordable && ((bool)row["available"] || (string)row["targetCheck"] != "None" || (int)row["before"]["resourceLeft"] != 0) ||
+                    !unaffordable && ((bool)row["canTargetAtIssue"] != (name == "hidden" || name == "canceled") ||
+                        (bool)row["canTargetAtCheck"] != (name == "canceled")) || name == "hidden" && (bool)row["visibleAtCheck"] ||
                     command.IsActed || acted.Acts.Count != 0 || debits.Boundaries.Count != 0 || debits.Errors.Count != 0 ||
                     !JToken.DeepEquals(row["before"], row["after"]) || (float)row["swiftAfter"] != 0f)
                     throw new InvalidOperationException("Challenge refusal changed its target predicate, mark or native budget: " + name);

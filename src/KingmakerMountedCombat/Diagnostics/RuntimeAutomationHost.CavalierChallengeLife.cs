@@ -1,0 +1,212 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.Utility;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private static JObject ChallengeLifeState(UnitEntityData unit)
+        {
+            return new JObject { ["id"] = unit.UniqueId, ["hp"] = unit.HPLeft, ["dead"] = unit.Descriptor.State.IsDead,
+                ["conscious"] = unit.Descriptor.State.IsConscious, ["damage"] = unit.Damage, ["frame"] = Time.frameCount,
+                ["temporaryHp"] = unit.Stats.TemporaryHitPoints.ModifiedValue };
+        }
+
+        // Only the two exact disposable targets receive a stimulus. Preparatory direct damage is
+        // labelled separately from the real weapon roll needed for the attributed death.
+        private JObject ChallengeLifeDamage(UnitEntityData target, int amount)
+        {
+            fixtureAdmission.AssertLive();
+            if ((!ReferenceEquals(target, fixtureTargets.Target) && !ReferenceEquals(target, challengeBystander.Target)) ||
+                amount <= 0 || target.Stats.TemporaryHitPoints.ModifiedValue != 0 || target.Descriptor.State.Immortality ||
+                target.Descriptor.State.IsDead || target.Descriptor.Master.Value != null)
+                throw new InvalidOperationException("Challenge life stimulus needs its living, mortal, run-owned opponent.");
+            var before = ChallengeLifeState(target);
+            var result = Rulebook.Trigger(new RuleDealDamage(fixtureAdmission.Rider, target,
+                new DamageBundle(new DirectDamage(new DiceFormula(0, DiceType.Zero), amount))));
+            if (result.IsFake || result.Damage != amount || !ReferenceEquals(result, target.LastHandledDamage) ||
+                !ReferenceEquals(result.Initiator, fixtureAdmission.Rider) || result.AttackRoll != null)
+                throw new InvalidOperationException("The labelled direct damage stimulus did not resolve as declared.");
+            return new JObject { ["before"] = before, ["after"] = ChallengeLifeState(target), ["amount"] = result.Damage,
+                ["source"] = result.Initiator.UniqueId, ["target"] = target.UniqueId, ["rule"] = RuntimeHelpers.GetHashCode(result) };
+        }
+
+        private IEnumerator ChallengeLife(CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var first = fixtureTargets.Target;
+            var life = new JObject();
+            var closures = new JArray();
+            var kills = new JArray();
+            var swings = new JArray();
+            fixtureEvidence["life"] = life;
+            life["closures"] = closures; life["kills"] = kills; life["weaponAttempts"] = swings;
+            life["refusals"] = challengeRefusals; life["recoveryAttacks"] = challengeAttacks;
+            var ledger = CavalierChallengeService.Current;
+            RuleAttackRoll killingRoll = null;
+            RuleDealDamage killingDamage = null;
+            void Closed(string caster, string victim, CavalierChallengeLedger.CloseReason reason)
+            {
+                closures.Add(new JObject { ["caster"] = caster, ["target"] = victim, ["reason"] = reason.ToString(), ["frame"] = Time.frameCount });
+            }
+            void Killed(string target, string attacker, bool attributed, object attack)
+            {
+                killingRoll = attack as RuleAttackRoll;
+                killingDamage = target == first.UniqueId ? first.LastHandledDamage : null;
+                kills.Add(new JObject { ["target"] = target, ["attacker"] = attacker, ["attributed"] = attributed,
+                    ["roll"] = attack == null ? (int?)null : RuntimeHelpers.GetHashCode(attack), ["frame"] = Time.frameCount });
+            }
+
+            challengeBystander = new DiagnosticCombatTargetService(logger);
+            var other = challengeBystander.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider, first), true);
+            life["secondary"] = new JObject { ["id"] = other.UniqueId, ["group"] = challengeBystander.CreatedRuntimeGroupId,
+                ["noLoot"] = challengeBystander.TargetHasNoLoot, ["noXp"] = challengeBystander.NoExperienceReward,
+                ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
+            while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
+            if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other) || first.Descriptor.State.AllowDyingCondition ||
+                first.Descriptor.State.Immortality || first.HPLeft <= 1 || other.Descriptor.IsPet)
+                throw new InvalidOperationException("The disposable foes do not offer the two declared native life paths.");
+            var dying = other.Descriptor.State.AllowDyingCondition;
+            var initialDying = dying.Count;
+            var retained = false;
+            ledger.Closed += Closed;
+            ledger.MarkedTargetKilled += Killed;
+            try
+            {
+                life["prepareFirst"] = ChallengeLifeDamage(first, first.HPLeft - 1);
+                if (first.HPLeft != 1 || !first.Descriptor.State.IsConscious) throw new InvalidOperationException("The primary foe did not settle at one positive HP.");
+                for (var n = 0; n < 5 && !first.Descriptor.State.IsDead; n++)
+                {
+                    while (!rider.Commands.Empty || rider.AreHandsBusyWithAnimation || rider.CombatState.Cooldown.StandardAction > 0) yield return null;
+                    fixtureAdmission.AssertLive();
+                    using (var observer = new ChallengeRollObservation(rider, first, graph))
+                    {
+                        var attack = new UnitAttack(first) { CreatedByPlayer = true, IsSingleAttack = true };
+                        observer.Command = attack;
+                        var attempt = new JObject { ["command"] = RuntimeHelpers.GetHashCode(attack), ["rolls"] = observer.Rolls };
+                        swings.Add(attempt);
+                        rider.Commands.Run(attack);
+                        while (!attack.IsFinished || !rider.Commands.Empty) yield return null;
+                        if (!attack.IsActed || observer.Rolls.Count != 1 || !ReferenceEquals(attack.LastAttackRule, observer.WeaponRule) ||
+                            !(bool)observer.Rolls[0]["melee"] || !ChallengeModifiersMatch((JArray)observer.Rolls[0]["damageModifiers"], 5))
+                            throw new InvalidOperationException("The life case did not observe the exact rider melee command and its Challenge modifier.");
+                        attempt["acted"] = attack.IsActed;
+                        if (first.HPLeft <= 0)
+                        {
+                            while (first.Descriptor.State.IsConscious) yield return null;
+                            if (!first.Descriptor.State.IsDead || !ReferenceEquals(observer.LastRoll, killingRoll))
+                                throw new InvalidOperationException("The killing blow did not belong to the marked rider's actual attack roll.");
+                            var fatal = killingDamage;
+                            if (fatal == null || fatal.IsFake || fatal.Damage <= 0 || fatal.Initiator != rider || fatal.Target != first ||
+                                !ReferenceEquals(fatal.AttackRoll, killingRoll)) throw new InvalidOperationException("The terminal damage and attributed attack do not match.");
+                            attempt["fatalDamage"] = fatal.Damage;
+                            attempt["damageRule"] = RuntimeHelpers.GetHashCode(fatal);
+                        }
+                    }
+                    fixtureStepStarted = elapsedSeconds;
+                }
+                life["directDeath"] = ChallengeLifeState(first);
+                if (!first.Descriptor.State.IsDead || kills.Count != 1 || closures.Count != 1 ||
+                    (string)closures[0]["reason"] != "TargetDead" || (string)kills[0]["attacker"] != rider.UniqueId ||
+                    (bool)kills[0]["attributed"] != true || ledger.Count != 0) throw new InvalidOperationException("Missing direct marked-attack death.");
+                first.Descriptor.Resurrect(1f, true);
+                while (!first.Descriptor.State.IsConscious || first.HPLeft <= 0) yield return null;
+                life["revived"] = ChallengeLifeState(first);
+                var recovery = ChallengeWeaponCase("revived-unmarked", rider, first, graph, 0, 0);
+                try { while (recovery.MoveNext()) yield return null; }
+                finally { (recovery as IDisposable)?.Dispose(); }
+                if (!first.Descriptor.State.IsConscious || ledger.Count != 0) throw new InvalidOperationException("Revival did not leave an ordinary unmarked foe.");
+
+                // The stock enemy normally dies at zero. This counted, run-owned native flag enables
+                // the engine's dying interval on the second opponent. The fixture never assigns a life state.
+                if (initialDying == 0) { dying.Retain(); retained = true; }
+                life["dyingBefore"] = initialDying; life["dyingDuring"] = dying.Count;
+                life["prepareUnconscious"] = ChallengeLifeDamage(other, other.HPLeft);
+                while (other.Descriptor.State.IsConscious) yield return null;
+                life["unconsciousBeforeCast"] = ChallengeLifeState(other);
+                if (other.Descriptor.State.IsDead) throw new InvalidOperationException("The second foe did not enter the native dying interval.");
+                var refuse = ChallengeRefusal("unconscious", other, graph);
+                try { while (refuse.MoveNext()) yield return null; }
+                finally { (refuse as IDisposable)?.Dispose(); }
+                var heal = Rulebook.Trigger(new RuleHealDamage(rider, other, other.Stats.HitPoints.ModifiedValue));
+                while (!other.Descriptor.State.IsConscious) yield return null;
+                life["recovered"] = ChallengeLifeState(other);
+                life["healRule"] = RuntimeHelpers.GetHashCode(heal);
+                var cast = ChallengeSecondLifeCast(rider, other, graph, life);
+                try { while (cast.MoveNext()) yield return null; }
+                finally { (cast as IDisposable)?.Dispose(); }
+                life["markedToUnconscious"] = ChallengeLifeDamage(other, other.HPLeft);
+                while (other.Descriptor.State.IsConscious || ledger.Count != 0) yield return null;
+                life["unconsciousMarked"] = ChallengeLifeState(other);
+                if (other.Descriptor.State.IsDead || kills.Count != 1 || closures.Count != 2 ||
+                    (string)closures[1]["reason"] != "TargetUnconscious") throw new InvalidOperationException("The mark did not end on unconsciousness.");
+                life["laterDamage"] = ChallengeLifeDamage(other, checked(other.Stats.Constitution.ModifiedValue + Math.Max(0, other.HPLeft) + 2));
+                while (!other.Descriptor.State.IsDead) yield return null;
+                life["laterDeath"] = ChallengeLifeState(other);
+                foreach (var service in new[] { fixtureTargets, challengeBystander })
+                    if (service.Target.Descriptor.State.IsConscious && !service.RefreshBidirectionalCombatMemoryLease())
+                        throw new InvalidOperationException("The surviving hostile could not retain ordinary combat.");
+                var exhausted = ChallengeRefusal("unaffordable", first, graph);
+                try { while (exhausted.MoveNext()) yield return null; }
+                finally { (exhausted as IDisposable)?.Dispose(); }
+                life["after"] = ObserveChallenge(rider.Descriptor, graph);
+                if (kills.Count != 1 || closures.Count != 2 || (int)life["after"]["resourceLeft"] != 0 ||
+                    (int)life["after"]["marks"] != 0) throw new InvalidOperationException("Later death reattributed a closed mark or changed the spent balance.");
+            }
+            finally
+            {
+                ledger.Closed -= Closed;
+                ledger.MarkedTargetKilled -= Killed;
+                if (retained) dying.Release();
+                life["dyingAfter"] = dying.Count;
+                if (dying.Count != initialDying) throw new InvalidOperationException("The disposable dying-condition lease did not restore.");
+            }
+            while (!challengeBystander.DestroyAndVerify()) yield return null;
+            life["secondaryRemoved"] = true;
+        }
+
+        private IEnumerator ChallengeSecondLifeCast(UnitEntityData rider, UnitEntityData target, CavalierClassGraph graph, JObject life)
+        {
+            while (!rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0 || !rider.IsInCombat) yield return null;
+            fixtureAdmission.AssertLive();
+            var ability = rider.Descriptor.Abilities.GetAbility(graph.ChallengeAbility).Data;
+            var wrapper = new TargetWrapper(target);
+            var pre = ObserveChallenge(rider.Descriptor, graph);
+            if (!ability.IsAvailable || !ability.CanTarget(wrapper) || (int)pre["resourceLeft"] != 1 || (int)pre["marks"] != 0)
+                throw new InvalidOperationException("The recovered target is not legal for the rider's one remaining use.");
+            var command = new UnitUseAbility(ability, wrapper);
+            using (var act = new ChallengeActObservation(command))
+            using (var debit = new CavalierChallengeDebitObservation(command, graph.ChallengeResource))
+            {
+                var row = new JObject { ["command"] = RuntimeHelpers.GetHashCode(command), ["events"] = act.Acts,
+                    ["debits"] = debit.Boundaries, ["errors"] = debit.Errors, ["before"] = pre, ["dispatchFrame"] = Time.frameCount };
+                life["secondCast"] = row;
+                rider.Commands.Run(command);
+                while (!command.IsFinished) yield return null;
+                row["after"] = ObserveChallenge(rider.Descriptor, graph);
+                row["finishedFrame"] = Time.frameCount;
+                var spend = debit.Boundaries.SingleOrDefault(b => (string)b["kind"] == "resource");
+                var swift = debit.Boundaries.SingleOrDefault(b => (string)b["kind"] == "swift");
+                if (act.Acts.Count != 1 || !command.IsActed || debit.Errors.Count != 0 || debit.Boundaries.Count != 2 ||
+                    spend == null || (int)spend["amount"] != 1 || (int)spend["before"] != 1 || swift == null ||
+                    (float)swift["before"] != 0 || (float)swift["value"] <= 0 || (int)row["after"]["resourceLeft"] != 0 ||
+                    !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target))
+                    throw new InvalidOperationException("The second native legal Challenge did not spend exactly once on the recovered foe.");
+            }
+            fixtureStepStarted = elapsedSeconds;
+        }
+    }
+}

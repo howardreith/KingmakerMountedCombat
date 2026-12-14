@@ -169,7 +169,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled()) return;
                     if (rider.Descriptor.Progression.CharacterLevel < 5) { CommitChallengeFixtureLevel(game, graph); return; }
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
                         var initialDaily = ObserveChallenge(rider.Descriptor, graph);
@@ -255,15 +255,26 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
                         (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
-                    if (fixtureAdmission.RulesSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection)
                     {
                         fixtureAct.Dispose();
                         fixtureAct = null;
                         fixtureDebits.Dispose();
                         fixtureDebits = null;
-                        StartChallengeRuleSequence(false, graph);
+                        if (fixtureAdmission.LifeSelection)
+                        {
+                            challengeRulesSequence = ChallengeLife(graph);
+                            AdvanceChallengeFixture(11);
+                        }
+                        else StartChallengeRuleSequence(false, graph);
                     }
                     else AdvanceChallengeFixture(5);
+                    return;
+                case 11:
+                    if (challengeRulesSequence.MoveNext()) return;
+                    (challengeRulesSequence as IDisposable)?.Dispose();
+                    challengeRulesSequence = null;
+                    AdvanceChallengeFixture(5);
                     return;
                 case 6:
                 case 7:
