@@ -45,8 +45,17 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   settlement stopped on a display reset (the console is now 1280x720), recovered by a reviewed run-pinned guarded recovery. No Manual,
   so no cold reload ran. Later corrections (cold producer admission through the ledger and the shared create contract, builder
   evidence, benefit observations, the Paw hire to rank 4, control feature names) are reviewed and offline-tested, not run natively.
-  Further launches wait for a decision on the display delta. Ledger: about 121 of 240 minutes. Nothing installed, merged, released
-  or version-bumped (diagnostic packages were built for the guarded lab runs only).
+  After Pro's review of `30039137` (2026-12-14): the human case saves without the Paw stages, mounted controls are checked per owner,
+  and the control's features are recorded by identity; reviewed source `ac9ecd65` (clean Fast 13/0, package `95c5f9f7...`). The
+  display question resolved itself: the session's mode follows whether a remote-desktop connection is attached (1920x1200 now, as
+  PlayerPrefs hold; no host change). **Create attempt 4 `cavalier-create-ac9ecd65-live-1`: PASS** and **cold reload
+  `cavalier-cold-ac9ecd65-live-1`: PASS**: a human built through the native builder took Cavalier 1 and the Order of the Sword with
+  Lore (Religion), received exactly one KMC Horse (rank 1, 2 HD), saved a native Manual (`e7f44ab7...`, 542025 bytes) and reloaded
+  the same pair in a fresh process with the class hidden; the control unchanged at every point; exactly MountCompanion and
+  MountState on the Cavalier owner; one claimed benefit equal before and after. Restoration exact for both. Attempt 3's single added
+  control feature did not recur and stays unexplained (FAIL kept). The Paw case is its own selected scenario
+  (`cavalier-isolated-paw`), not yet run. Ledger: 139.12 of 240 minutes. Nothing installed, merged, released or version-bumped
+  (diagnostic packages were built for the guarded lab runs only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
