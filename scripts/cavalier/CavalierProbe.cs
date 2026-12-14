@@ -454,8 +454,8 @@ public static class CavalierChassisProbe
         Check(text.ContainsKey("KMC.Cavalier.Challenge.Name") && text.ContainsKey("KMC.Cavalier.Challenge.Description"), "C02A-1 the Challenge has its own text");
     }
 
-    // The process-local clock and owners substitute for the game world. End(), native RemoveAfterDelay(),
-    // both mark callbacks and the owning service are the methods shipped in the built product.
+    // The engine session, entity enumeration and removal queue are process-local substitutes. The compiled
+    // service and the live fact callbacks execute in their normal order on genuine native Buff objects.
     static GameLogicComponent ChallengeMarkInstance(BlueprintBuff blueprint, UnitEntityData caster, UnitEntityData target)
     {
         var context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
@@ -483,20 +483,13 @@ public static class CavalierChassisProbe
         var cls = (BlueprintCharacterClass)Get(graph, "Class");
         ChallengeChecks(graph, cls, K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"));
         var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
-        var gameType = typeof(Kingmaker.Game);
-        var currentGame = gameType.GetField("s_Instance", F);
-        if (currentGame.GetValue(null) != null) throw new InvalidOperationException("Expected an offline probe process.");
-        var game = (Kingmaker.Game)FormatterServices.GetUninitializedObject(gameType);
-        var state = (Kingmaker.EntitySystem.PersistentState)FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState));
-        var player = (Kingmaker.Player)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Player));
-        typeof(Kingmaker.EntitySystem.PersistentState).GetField("PlayerState", F).SetValue(state, player);
-        gameType.GetField("State", F).SetValue(game, state);
-        FieldInfo clock = gameType.GetField("TimeController", F);
-        clock.SetValue(game, FormatterServices.GetUninitializedObject(clock.FieldType));
-        currentGame.SetValue(null, game);
+        var player = new object();
+        var deferred = new List<Buff>();
+        var start = new object[] { new Action<string>(Console.WriteLine), new Func<object>(() => player),
+            new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(deferred.Add) };
         try
         {
-            Invoke(service, "Start", new Action<string>(Console.WriteLine));
+            Invoke(service, "Start", start);
             var ledger = Get(service, "Current");
             var caster = Entity(Unit(n.Human, false, cls, 5), "challenge-caster");
             var target = Entity(Unit(n.Human, false, null, 0), "challenge-target");
@@ -505,12 +498,11 @@ public static class CavalierChassisProbe
             var first = ChallengeMarkInstance(blueprint, caster, target);
             InvokeOn(first, "OnFactActivate");
             var firstBuff = (Buff)first.Fact;
-            player.GameTime += TimeSpan.FromDays(2);
-            Check(firstBuff.IsPermanent && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), firstBuff),
-                "C02A-2 the active native buff with indefinite duration remains permanent across the unrelated daily clock boundary");
+            Check(firstBuff.IsPermanent && firstBuff.EndTime > TimeSpan.FromDays(2) && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), firstBuff),
+                "C02A-2 the active permanent native buff has no expiry at the two-day boundary");
             InvokeOn(first, "HandlePartyCombatStateChanged", false);
-            Check(!firstBuff.IsPermanent && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), null),
-                "C02A-2 combat end releases the source and schedules the actual native buff for removal");
+            Check(deferred.Count == 1 && ReferenceEquals(firstBuff, deferred[0]) && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), null),
+                "C02A-2 combat end releases the source and passes its exact buff to the removal queue");
             var second = ChallengeMarkInstance(blueprint, caster, target);
             InvokeOn(second, "OnFactActivate");
             InvokeOn(first, "OnFactDeactivate");
@@ -520,14 +512,13 @@ public static class CavalierChassisProbe
             Check((int)Get(ledger, "Count") == 0, "C02A-2 the successor's own deactivation closes its mark");
             Invoke(service, "Stop", blueprint);
             Check(!(bool)Get(service, "Enabled") && Get(ledger, "ReportHookFault") == null, "C02A-2 stop clears the reporter and closes admission");
-            Invoke(service, "Start", new Action<string>(Console.WriteLine));
+            Invoke(service, "Start", start);
             Check((bool)Get(service, "Enabled") && (int)Get(Get(service, "Current"), "Count") == 0,
                 "C02A-2 re-enable starts with an empty session");
         }
         finally
         {
             Invoke(service, "Stop", blueprint);
-            currentGame.SetValue(null, null);
         }
         Console.WriteLine("CAVALIER CHALLENGE ADAPTER PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;

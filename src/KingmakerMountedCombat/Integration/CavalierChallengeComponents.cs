@@ -35,8 +35,19 @@ namespace KingmakerMountedCombat.Integration
         private static Action<string> report;
         internal static bool Enabled { get; private set; }
 
-        internal static void Start(Action<string> reporter)
+        private static Func<object> readSession;
+        private static Func<IEnumerable<UnitEntityData>> readUnits;
+        internal static Action<Buff> ScheduleRemoval { get; private set; } = DeferRemoval;
+        private static void DeferRemoval(Buff buff) => buff.RemoveAfterDelay();
+
+        internal static void Start(Action<string> reporter) => Start(reporter, () => Game.Instance?.Player,
+            () => Game.Instance?.State?.Units, DeferRemoval);
+
+        internal static void Start(Action<string> reporter, Func<object> player, Func<IEnumerable<UnitEntityData>> units, Action<Buff> defer)
         {
+            readSession = player;
+            readUnits = units;
+            ScheduleRemoval = defer;
             report = reporter;
             Ledger.ReportHookFault = (hook, error) => reporter?.Invoke("Cavalier Challenge " + hook + " subscriber failed: " + error);
             Enabled = true;
@@ -51,7 +62,7 @@ namespace KingmakerMountedCombat.Integration
         {
             get
             {
-                var player = Game.Instance?.Player;
+                var player = readSession?.Invoke();
                 if (!ReferenceEquals(player, session)) { Ledger.Reset(); session = player; }
                 return Ledger;
             }
@@ -60,7 +71,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void Stop(BlueprintBuff mark)
         {
             Enabled = false;
-            var units = Game.Instance?.State?.Units;
+            var units = readUnits?.Invoke();
             if (mark != null && units != null)
             {
                 foreach (var unit in units.ToArray())
@@ -73,6 +84,9 @@ namespace KingmakerMountedCombat.Integration
             }
             Ledger.Reset();
             session = null;
+            readSession = null;
+            readUnits = null;
+            ScheduleRemoval = DeferRemoval;
             Ledger.ReportHookFault = null;
             report = null;
         }
@@ -195,7 +209,7 @@ namespace KingmakerMountedCombat.Integration
             base.OnFactActivate();
             if (!CavalierChallengeService.Enabled || CavalierChallengeService.Current.Commit(
                 CavalierChallengeService.Id(Caster), CavalierChallengeService.Id(Owner.Unit), Buff) != CavalierChallengeRules.ChallengeRefusal.None)
-                Buff.RemoveAfterDelay();
+                CavalierChallengeService.ScheduleRemoval(Buff);
         }
 
         public override void OnFactDeactivate()
@@ -230,7 +244,7 @@ namespace KingmakerMountedCombat.Integration
             if (reason == CavalierChallengeLedger.CloseReason.TargetDead) CloseDeath(Owner.Unit);
             else CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, reason);
             fallingDamage = null;
-            Buff.RemoveAfterDelay();
+            CavalierChallengeService.ScheduleRemoval(Buff);
         }
     }
 
