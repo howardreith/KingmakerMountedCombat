@@ -87,28 +87,39 @@
 - Freeze `82f69909`: clean combined Fast with the affected Cavalier gates (challenge, chassis, bond, isolated create, profile
   protection) `TIER FAST PASS=8 FAIL=0` (1.8 min). Ledger `cavalier-sprint02-20261214`: 3.02 of 90 minutes (two entries).
 
-## Native plan (traced, not implemented yet)
+## Slice 3: the native Challenge adapters (`6ca52a8c`, review fixes `ad04f4f1`, recheck ACCEPT)
 
-- Resource: a `BlueprintAbilityResource` whose `m_MaxAmount` uses the native `IncreasedByLevelStartPlusDivStep` with `ClassDiv` =
-  the Cavalier class, `BaseValue` 1, `StartingLevel` 4, `StartingIncrease` 1, `PerStepIncrease` 1, `LevelStep` 3: the native
-  `GetMaxAmount` then yields 1 + floor((L - 1) / 3) from the Cavalier class level (multiclass-correct), 7 at L19. Restored by
-  `AddAbilityResources` (RestoreAmount) on the Challenge feature, so rest and respec follow the native resource.
-- Ability: as `HorseCompanionBlueprintService.CreateDivineAbility` builds Celestial Smite: `ActionType` Swift, enemies only, a custom
-  `AbilityCustomLogic, IAbilityTargetChecker` (conscious, visible, hostile, not the caster, no active mark: refused targets are never
-  castable, so nothing is spent) and `AbilityResourceLogic` (spend 1): the engine spends the swift action and the use.
-- Mark: a `BlueprintBuff` with `Stacking = Stack` applied with the caster's context (one buff per source); the live buffs are the
-  persistent source of truth (they survive save and load natively) and the ledger is rebuilt from them, so a reload neither loses a
-  mark nor refreshes uses. This persistence design is the open review question before the adapters are written.
-- Damage: a `RuleInitiatorLogicComponent<RuleAttackWithWeapon>` on the caster's Challenge feature adds a temporary
-  `AdditionalDamage` modifier (as `DivineMountSmiteBonus` does) when the target is the caster's own mark and the weapon is melee
-  (attacks of opportunity included; pets and area effects never reach the caster's initiator handler).
-- Caster AC: `ITargetRulebookHandler<RuleCalculateAC>` on the same feature calls the native `RuleCalculateAC.AddBonus(-2, fact)` when
-  the attacker is not its mark. Demanding: the target-side handler resolves the threatening sources from the engine's engagement state.
-- Lifetime: retire on the target's unconsciousness or death, combat end and fact deactivation; the progression table's `Challenge`
-  grant binds at level 1 (later uses come from the resource formula); `DemandingChallenge` at 12.
+Engine contracts traced read-only in the installed 2.1.7b assembly and confirmed by the independent review:
+- Resource: `BlueprintAbilityResource.GetMaxAmount`'s `IncreasedByLevelStartPlusDivStep` branch over `ClassDiv` = the Cavalier class
+  alone (`OtherClassesModifier` 0, so only Cavalier levels count: multiclass-correct), `BaseValue` 1, `StartingLevel` 4,
+  `StartingIncrease` 1, `LevelStep` 3, `PerStepIncrease` 1, unclamped: 1 + floor((L - 1) / 3), 7 at 19. `AddAbilityResources`
+  (RestoreAmount) on the level 1 feature; a load turns facts on without activating them, so a load never refills a use.
+- Ability: swift (`UnitCommand.CommandType.Swift`), extraordinary, enemies only, `AbilityResourceLogic` spending exactly one use (no
+  custom or increasing cost). `UnitUseAbility.OnAction` checks `CanTarget` before the single `Spend`, so a target the
+  `IAbilityTargetChecker` refuses (not hostile, not conscious, the caster, or while the caster's own mark is live) spends nothing;
+  delivery runs after the spend and either starts the mark or reports an anomaly ("its cost stands": never a refund).
+- Mark: a `BlueprintBuff` with `Stacking = Stack` carrying the caster's context (one per source). Its component mirrors it into the
+  ledger and ends the mark's state at once on the target's unconsciousness or death, at party combat end and on load (the buff
+  leaves by the native deferred removal, as `RemoveBuffIfPartyNotInCombat`). Saving is refused in combat, so no mark crosses a load.
+- Effects (on the caster's feature): `RuleAttackWithWeapon` + temporary `AdditionalDamage` (as Celestial Smite) of the Cavalier
+  level on the caster's own melee attacks (attacks of opportunity included; a pet or mount is its own initiator) against its live
+  mark; `ITargetRulebookHandler<RuleCalculateAC>` + native `AddBonus(-2)` against every attacker but the mark.
+- Lifetime: the caster losing Challenge (respec, removal; not a feature reapply) ends only its own mark. The ledger mirror empties
+  with each game session (each load replaces the Player state) and at the mod's teardown.
+- Binding: the four reserved Challenge identities are now active; the level 1 Challenge row binds the feature, later rows are
+  resource increases (never a second binding); graph self-validation (`ChallengeShape`) pins the shape.
+- Offline results at `ad04f4f1`: focused gate 64/0, chassis probe 150/0 (the built blueprints, the formula read back from the built
+  resource at every level, shape refusals), bond 120/0, components 1666/0, isolated create 241/0 (incl. the reader's Challenge
+  observation fixtures). Structure only: no swift spend, damage, AC or lifetime has been observed in the game.
+- Not wired natively yet: kill attribution (`ReportDeath` is a seam only), Demanding Challenge (level 12; the core derivation is
+  tested), order modifiers. Not traced: where the swift cooldown is consumed (shared with Celestial Smite). A cast that fails after
+  acting spends its use natively.
+- Native evidence path: the isolated create run (Cavalier 1) now records the Challenge grant as the game reports it (feature once,
+  ability once, the resource's native maximum and amount, no mark), checked strictly by the game-result reader. The swift-action,
+  damage and AC cases need a combat fixture this machine does not have (no KMC combat fixture on DATA).
 
 ## Next
 
-Review the persistence design, write the adapters and the blueprints above with probe-level offline checks, then the first isolated
-native slice: a legal L5 mark spending exactly one swift action and one use, a replacement that changes nothing, +5 on the mark versus
-nothing on a bystander, -2 AC against a bystander and none against the mark, and closing one caster's mark only.
+The first combat slice needs a disposable combat fixture (owner input): a legal L5 mark spending exactly one swift action and one use,
+a replacement that changes nothing, +5 on the mark versus nothing on a bystander, -2 AC against a bystander and none against the mark,
+and closing one caster's mark only. Then Demanding Challenge (cases A/B), two casters, lifetime, rest/respec and reload.
