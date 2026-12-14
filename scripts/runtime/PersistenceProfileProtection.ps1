@@ -281,10 +281,11 @@ function Test-KmcObservedPreparationResetPreference {
 # to the run, its exact keys, kinds and before/after values, restored to the run's snapshot). Recorded: cavalier-create-a7dcbad7-live-1
 # and cavalier-paladin-ac422b9b-live-1 started while the console display was not 1920x1200 (the snapshot recorded 1920x1200) and the game
 # wrote these two exact values at startup; cavalier-paladin-closeout-live-2 is the one pre-declared closeout run of the Paladin case.
+# cav02-create-ad04f4f1-1 (Sprint 02A, recovery only) started the same way and the game wrote the same two exact values.
 # Only these runs, names, kinds and exact values; every other run keeps the original contract.
 function Test-KmcObservedDisplayResetPreference {
     param([string]$RunId,$Before,$After)
-    if($RunId-cnotin@('cavalier-create-a7dcbad7-live-1','cavalier-paladin-ac422b9b-live-1','cavalier-paladin-closeout-live-2')-or
+    if($RunId-cnotin@('cavalier-create-a7dcbad7-live-1','cavalier-paladin-ac422b9b-live-1','cavalier-paladin-closeout-live-2','cav02-create-ad04f4f1-1')-or
         $null-eq$Before-or$null-eq$After-or$After.name-cne$Before.name-or$After.kind-cne$Before.kind){return $false}
     if($Before.name-ceq'Screenmanager Resolution Height_h2627697771'){
         return $Before.kind-ceq'DWord'-and($Before.value-is[int]-or$Before.value-is[long])-and($After.value-is[int]-or$After.value-is[long])-and[long]$Before.value-eq1200-and[long]$After.value-eq1080

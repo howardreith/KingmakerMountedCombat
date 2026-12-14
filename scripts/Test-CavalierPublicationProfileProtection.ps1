@@ -235,11 +235,12 @@ $widthChanged = (New-DisplayPrefs 1200 'MAA=').Replace('"value":1920', '"value":
 Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson $widthChanged -ObservedResetRunId $displayRun }) 'an unpinned display key (width) in the pinned run is refused'
 $kindChanged = (New-DisplayPrefs 1080 'OAA=').Replace('"kind":"DWord","value":1080', '"kind":"Binary","value":"MTA4MAA="')
 Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson $kindChanged -ObservedResetRunId $displayRun }) 'a changed value kind in the pinned run is refused'
-foreach ($pinned in @('cavalier-paladin-ac422b9b-live-1', 'cavalier-paladin-closeout-live-2')) {
+foreach ($pinned in @('cavalier-paladin-ac422b9b-live-1', 'cavalier-paladin-closeout-live-2', 'cav02-create-ad04f4f1-1')) {
     $pinnedChanges = @(Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=' 'MjMzOQA=') -ObservedResetRunId $pinned)
     Check ($pinnedChanges.Count -eq 3) ('the same exact display reset is admitted for the pinned run ' + $pinned)
 }
 Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=') -ObservedResetRunId 'cavalier-paladin-closeout-live-3' }) 'an unpinned later run is refused'
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=') -ObservedResetRunId 'cav02-create-ad04f4f1-2' }) 'the Sprint 02A recovery pin admits only its own run, not a second attempt'
 Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=') -ObservedResetRunId 'cavalier-isolated-paladin' }) 'a scenario name is not a run pin'
 # The typed writer itself, against a temporary key this test creates and deletes (never the game's key).
 $tempName = 'Software\KmcProfileProtectionTest-' + [Guid]::NewGuid().ToString('N')
