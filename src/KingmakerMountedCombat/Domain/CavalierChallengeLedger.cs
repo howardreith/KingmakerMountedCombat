@@ -14,20 +14,46 @@ namespace KingmakerMountedCombat.Domain
 
         private readonly Dictionary<string, string> marks = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        // Narrow hook for later orders (close reason, kill attribution): raised once per closed mark with caster, target and reason.
+        // Narrow hook for later orders' close reasons: raised once per closed mark with caster, target and reason, after the ledger has
+        // already removed it (a handler sees the final state). A handler that throws never aborts the remaining closures.
         internal event Action<string, string, CloseReason> Closed;
+
+        // Narrow kill-attribution hook: raised by ReportDeath before the target's marks close, with the killer and whether the killer
+        // was a caster marking that target. Order modifiers are deferred to their own sprints; only these seams exist now.
+        internal event Action<string, string, bool> MarkedTargetKilled;
 
         internal int Count { get { return marks.Count; } }
 
-        // C02A-1: a mark starts only if the rules accept it; a refusal leaves every mark unchanged (and the adapter does not spend).
-        internal CavalierChallengeRules.ChallengeRefusal TryBegin(string caster, string target, int usesLeft, bool swiftAvailable, bool targetHostile,
+        // C02A-1, before the cast (the ability's availability and target checks): whether a Challenge may start. A refusal means the
+        // engine is never asked to spend the swift action or a use. Nothing is recorded here.
+        internal CavalierChallengeRules.ChallengeRefusal Evaluate(string caster, string target, int usesLeft, bool swiftAvailable, bool targetHostile,
             bool targetVisible, bool targetConscious)
         {
-            if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target)) return CavalierChallengeRules.ChallengeRefusal.TargetNotHostile;
-            var refusal = CavalierChallengeRules.Evaluate(usesLeft, swiftAvailable, string.Equals(caster, target, StringComparison.Ordinal),
+            if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target)) return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
+            return CavalierChallengeRules.Evaluate(usesLeft, swiftAvailable, string.Equals(caster, target, StringComparison.Ordinal),
                 targetHostile, targetVisible, targetConscious, marks.ContainsKey(caster));
-            if (refusal == CavalierChallengeRules.ChallengeRefusal.None) marks[caster] = target;
-            return refusal;
+        }
+
+        // After the engine has spent the swift action and the use (the ability's delivery): records the mark. It rechecks only what
+        // the spend cannot change (identity, not the caster, no active mark); a cancelled or interrupted cast never reaches it.
+        internal CavalierChallengeRules.ChallengeRefusal Commit(string caster, string target)
+        {
+            if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target)) return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
+            if (string.Equals(caster, target, StringComparison.Ordinal)) return CavalierChallengeRules.ChallengeRefusal.TargetIsCaster;
+            if (marks.ContainsKey(caster)) return CavalierChallengeRules.ChallengeRefusal.MarkAlreadyActive;
+            marks[caster] = target;
+            return CavalierChallengeRules.ChallengeRefusal.None;
+        }
+
+        // Rehydration from the persistent native mark (the live caster-keyed buff is the source of truth across save and load): no
+        // spend is implied and no use is refreshed. Refuses an identity conflict instead of overwriting another mark.
+        internal bool Restore(string caster, string target)
+        {
+            if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target) || string.Equals(caster, target, StringComparison.Ordinal)) return false;
+            string existing;
+            if (marks.TryGetValue(caster, out existing)) return string.Equals(existing, target, StringComparison.Ordinal);
+            marks[caster] = target;
+            return true;
         }
 
         internal string MarkOf(string caster)
@@ -52,28 +78,59 @@ namespace KingmakerMountedCombat.Domain
             string target;
             if (caster == null || !marks.TryGetValue(caster, out target)) return false;
             marks.Remove(caster);
-            var closed = Closed;
-            if (closed != null) closed(caster, target, reason);
+            Raise(new[] { new KeyValuePair<string, string>(caster, target) }, reason);
             return true;
         }
 
-        // The target fell unconscious, died or became invalid: every caster's mark on it closes, each reported separately.
+        // The target fell unconscious, died or became invalid: every caster's mark on that target closes (all removed first, then each
+        // reported separately), and marks on other targets stay. Returns the number actually closed.
         internal int CloseTarget(string target, CloseReason reason)
         {
-            var sources = SourcesOn(target);
-            foreach (var caster in sources) Close(caster, reason);
-            return sources.Count;
+            var closing = marks.Where(pair => string.Equals(pair.Value, target, StringComparison.Ordinal)).OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
+            foreach (var pair in closing) marks.Remove(pair.Key);
+            Raise(closing, reason);
+            return closing.Count;
         }
 
-        // Combat ended: every mark closes.
+        // Combat ended: every mark closes (all removed first; a mark a handler begins afterwards is the handler's own new state).
         internal int CloseAll(CloseReason reason)
         {
-            var casters = marks.Keys.OrderBy(id => id, StringComparer.Ordinal).ToList();
-            foreach (var caster in casters) Close(caster, reason);
-            return casters.Count;
+            var closing = marks.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
+            marks.Clear();
+            Raise(closing, reason);
+            return closing.Count;
         }
 
-        // C02A-2: the attacker's own melee (incl. an eligible melee attack of opportunity) against its own mark.
+        // The target died: the killer's attribution is read before any mark closes, then the target's marks close as TargetDead.
+        internal int ReportDeath(string target, string killer)
+        {
+            var attributed = killer != null && IsMarkOf(killer, target);
+            var hook = MarkedTargetKilled;
+            if (hook != null && SourcesOn(target).Count != 0)
+            {
+                foreach (Action<string, string, bool> handler in hook.GetInvocationList())
+                {
+                    try { handler(target, killer, attributed); } catch (Exception) { }
+                }
+            }
+            return CloseTarget(target, CloseReason.TargetDead);
+        }
+
+        private void Raise(IList<KeyValuePair<string, string>> closed, CloseReason reason)
+        {
+            var hook = Closed;
+            if (hook == null) return;
+            foreach (var pair in closed)
+            {
+                foreach (Action<string, string, CloseReason> handler in hook.GetInvocationList())
+                {
+                    try { handler(pair.Key, pair.Value, reason); } catch (Exception) { }
+                }
+            }
+        }
+
+        // C02A-2: the attacker's own melee (incl. an eligible melee attack of opportunity) against its own mark. Convention for every
+        // method below: the attacker is the unit that actually attacks (a pet or mount is itself, never mapped to its owner).
         internal int DamageBonus(string attacker, string target, int attackerCavalierLevel, bool melee, bool area, bool petAttack)
         {
             return CavalierChallengeRules.DamageBonusFor(attackerCavalierLevel, MarkOf(attacker) != null, IsMarkOf(attacker, target), melee, area, petAttack);
@@ -88,7 +145,8 @@ namespace KingmakerMountedCombat.Domain
 
         // C02A-3: the target's penalty against this attacker: the qualifying sources are the casters marking this target whose
         // Cavalier level is at least 12 and who actually threaten it now, excluding the attacker itself (exempt only from its own
-        // effect); capped at one penalty. The adapter supplies level and current threat from the game.
+        // effect); capped at one penalty. The adapter supplies level and current threat from the game: threatens must be false for a
+        // source that is incapacitated, has lost its reach or has left threat range.
         internal int DemandingPenalty(string target, string attacker, Func<string, int> cavalierLevelOf, Func<string, string, bool> threatens)
         {
             var qualifying = SourcesOn(target).Count(source => !string.Equals(source, attacker, StringComparison.Ordinal) &&

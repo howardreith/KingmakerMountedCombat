@@ -40,7 +40,8 @@ namespace KingmakerMountedCombat.Domain
             TargetNotVisible,
             TargetNotConscious,
             TargetIsCaster,
-            MarkAlreadyActive
+            MarkAlreadyActive,
+            InvalidIdentity
         }
 
         // C02A-1: whether a Challenge may start. Every refusal costs nothing (the engine is not asked to spend the swift action or a

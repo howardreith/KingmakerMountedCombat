@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param()
 # Cavalier Sprint 02A (charter C02A-1 to C02A-3): the focused gate. Offline: the real pure rules file
-# (src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs) compiled in isolation and driven through every table row and refusal.
+# (src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs) and the service core (CavalierChallengeLedger.cs), compiled together
+# from the exact files, driven through every table row, refusal and ledger case.
 # The native ability, swift action, resource, mark lifetime and attack/AC events are added by later slices with their own checks.
 # Not native evidence.
 $ErrorActionPreference = 'Stop'
@@ -61,24 +62,42 @@ $closeReason = [KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReaso
 $ledger = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 $closed = New-Object System.Collections.Generic.List[string]
 $ledger.add_Closed([Action[string,string,KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]]{ param($c, $t, $r) $closed.Add("${c}>${t}:${r}") })
-Check ([string]$ledger.TryBegin('A', 'T', 2, $true, $true, $true, $true) -ceq 'None' -and $ledger.MarkOf('A') -ceq 'T') 'ledger: caster A marks T'
-Check ([string]$ledger.TryBegin('A', 'U', 1, $true, $true, $true, $true) -ceq 'MarkAlreadyActive' -and $ledger.MarkOf('A') -ceq 'T') 'ledger: a replacement while the mark is active is refused and the original mark stays'
-Check ([string]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true) -ceq 'MarkAlreadyActive' -and $ledger.Count -eq 1) 'ledger: a duplicate is refused and nothing is added'
-Check ([string]$ledger.TryBegin('B', 'T', 1, $true, $true, $true, $true) -ceq 'None' -and (@($ledger.SourcesOn('T')) -join ',') -ceq 'A,B') 'ledger: a second caster marks the same target independently'
+Check ([string]$ledger.Evaluate('A', 'T', 2, $true, $true, $true, $true) -ceq 'None' -and $ledger.Count -eq 0) 'ledger: Evaluate accepts a legal target and records nothing (the pre-cast check)'
+Check ([string]$ledger.Evaluate('', 'T', 2, $true, $true, $true, $true) -ceq 'InvalidIdentity' -and [string]$ledger.Evaluate('A', $null, 2, $true, $true, $true, $true) -ceq 'InvalidIdentity') 'ledger: an empty or null identity is refused as InvalidIdentity'
+Check ([string]$ledger.Commit('A', 'A') -ceq 'TargetIsCaster' -and [string]$ledger.Commit($null, 'T') -ceq 'InvalidIdentity' -and $ledger.Count -eq 0) 'ledger: Commit refuses the caster itself and a missing identity'
+Check ([string]$ledger.Commit('A', 'T') -ceq 'None' -and $ledger.MarkOf('A') -ceq 'T') 'ledger: Commit after the engine''s spend records A''s mark on T (no use or swift input: those were already spent)'
+Check ([string]$ledger.Evaluate('A', 'U', 1, $true, $true, $true, $true) -ceq 'MarkAlreadyActive' -and [string]$ledger.Commit('A', 'U') -ceq 'MarkAlreadyActive' -and $ledger.MarkOf('A') -ceq 'T') 'ledger: a replacement is refused before and after the cast and the original mark stays'
+Check ([string]$ledger.Commit('A', 'T') -ceq 'MarkAlreadyActive' -and $ledger.Count -eq 1) 'ledger: a duplicate is refused and nothing is added'
+Check ([string]$ledger.Commit('B', 'T') -ceq 'None' -and (@($ledger.SourcesOn('T')) -join ',') -ceq 'A,B') 'ledger: a second caster marks the same target independently'
 Check ($ledger.DamageBonus('A', 'T', 5, $true, $false, $false) -eq 5 -and $ledger.DamageBonus('A', 'U', 5, $true, $false, $false) -eq 0) 'ledger: the caster''s melee on its own mark gets +5 at L5; on a bystander nothing'
 Check ($ledger.DamageBonus('C', 'T', 5, $true, $false, $false) -eq 0 -and $ledger.DamageBonus('A', 'T', 5, $false, $false, $false) -eq 0 -and $ledger.DamageBonus('A', 'T', 5, $true, $false, $true) -eq 0) 'ledger: no bonus for an unmarked rider, a ranged attack or a pet attack on the mark'
 Check ($ledger.CasterArmorPenalty('A', 'U') -eq 2 -and $ledger.CasterArmorPenalty('A', 'T') -eq 0 -and $ledger.CasterArmorPenalty('C', 'U') -eq 0) 'ledger: the caster has -2 AC against a bystander, none against its mark; an unmarked rider has none'
-Check ($ledger.Close('A', $closeReason::Invalidated) -and $ledger.MarkOf('A') -eq $null -and $ledger.MarkOf('B') -ceq 'T' -and $ledger.CasterArmorPenalty('A', 'U') -eq 0 -and ($closed -join ';') -ceq 'A>T:Invalidated') 'ledger: closing A removes only A''s state and reports it once; B''s mark stays'
-[void]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true); $closed.Clear()
-Check ($ledger.CloseTarget('T', $closeReason::TargetDead) -eq 2 -and $ledger.Count -eq 0 -and ($closed -join ';') -ceq 'A>T:TargetDead;B>T:TargetDead') 'ledger: the target''s death closes each caster''s mark separately'
-[void]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true); [void]$ledger.TryBegin('B', 'U', 1, $true, $true, $true, $true); $closed.Clear()
-Check ($ledger.CloseAll($closeReason::CombatEnded) -eq 2 -and $ledger.Count -eq 0) 'ledger: combat end closes every mark'
+Check ($ledger.Close('A', $closeReason::Invalidated) -and $ledger.MarkOf('A') -eq $null -and $ledger.MarkOf('B') -ceq 'T' -and $ledger.CasterArmorPenalty('A', 'U') -eq 0 -and ($closed -join ';') -ceq 'A>T:Invalidated') 'ledger: Close(A) removes only A''s state and reports it once; B''s mark stays'
+[void]$ledger.Commit('A', 'T'); [void]$ledger.Commit('C', 'U'); $closed.Clear()
+Check ($ledger.CloseTarget('T', $closeReason::TargetDead) -eq 2 -and $ledger.MarkOf('C') -ceq 'U' -and ($closed -join ';') -ceq 'A>T:TargetDead;B>T:TargetDead') 'ledger: CloseTarget(T, TargetDead) closes each caster''s mark on T separately and keeps the mark on U'
+$closed.Clear()
+Check ($ledger.CloseAll($closeReason::CombatEnded) -eq 1 -and $ledger.Count -eq 0 -and ($closed -join ';') -ceq 'C>U:CombatEnded') 'ledger: CloseAll(CombatEnded) closes every mark and reports each with its reason'
+# Re-entrant and throwing handlers: all matching marks are removed before any handler runs; a throwing handler aborts nothing.
+$reentrant = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
+$events = New-Object System.Collections.Generic.List[string]
+$reentrant.add_Closed([Action[string,string,KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]]{ param($c, $t, $r) $events.Add("${c}>${t}"); if ($c -ceq 'A') { [void]$reentrant.Commit('B', 'U') }; throw 'handler fault' })
+[void]$reentrant.Commit('A', 'T'); [void]$reentrant.Commit('B', 'T')
+Check ($reentrant.CloseTarget('T', $closeReason::TargetDead) -eq 2 -and ($events -join ';') -ceq 'A>T;B>T' -and $reentrant.MarkOf('B') -ceq 'U' -and $reentrant.MarkOf('A') -eq $null) 'ledger: a re-entrant, throwing handler neither aborts the closures nor closes the handler''s new mark under the old reason'
+# Rehydration from the persistent native mark: no spend implied, no conflict overwritten.
+$restored = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
+Check ($restored.Restore('A', 'T') -and $restored.Restore('A', 'T') -and -not $restored.Restore('A', 'U') -and $restored.MarkOf('A') -ceq 'T' -and -not $restored.Restore('B', 'B')) 'ledger: Restore rebuilds a mark without any spend input and refuses a conflict or the caster itself'
+# Kill attribution is read before the marks close.
+$deaths = New-Object System.Collections.Generic.List[string]
+$restored.add_MarkedTargetKilled([Action[string,string,bool]]{ param($t, $k, $a) $deaths.Add("${t}:${k}:${a}") })
+[void]$restored.Commit('B', 'T')
+Check ($restored.ReportDeath('T', 'A') -eq 2 -and ($deaths -join ';') -ceq 'T:A:True' -and $restored.Count -eq 0) 'ledger: ReportDeath attributes the kill to a marking killer before closing every mark on the target'
+$ledger = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 # C02A-3 over a supplied source set: A and B mark T; levels and current threat are inputs.
 $levels = @{ 'A' = 12; 'B' = 12; 'L11' = 11 }
 $threat = @{}
 $levelOf = [Func[string,int]]{ param($id) if ($levels.ContainsKey($id)) { $levels[$id] } else { 1 } }
 $threatens = [Func[string,string,bool]]{ param($source, $target) $threat.ContainsKey($source) -and $threat[$source] }
-[void]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true); [void]$ledger.TryBegin('B', 'T', 1, $true, $true, $true, $true)
+[void]$ledger.Commit('A', 'T'); [void]$ledger.Commit('B', 'T')
 $threat['A'] = $true; $threat['B'] = $false
 Check ($ledger.DemandingPenalty('T', 'A', $levelOf, $threatens) -eq 0 -and $ledger.DemandingPenalty('T', 'B', $levelOf, $threatens) -eq 2 -and
     $ledger.DemandingPenalty('T', 'A-pet', $levelOf, $threatens) -eq 2 -and $ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2) 'ledger C02A-3: A threatens, B not: A is exempt from its own effect; B, A''s pet and a third attacker meet A''s penalty'
@@ -88,7 +107,7 @@ $threat['A'] = $false
 Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2 -and $ledger.DemandingPenalty('T', 'B', $levelOf, $threatens) -eq 0) 'ledger C02A-3: A leaves threat: its contribution ends at once while B''s stays'
 $threat['B'] = $false
 Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 0) 'ledger C02A-3: no source threatens: no penalty'
-[void]$ledger.CloseAll($closeReason::CombatEnded); [void]$ledger.TryBegin('L11', 'T', 1, $true, $true, $true, $true); $threat['L11'] = $true
+[void]$ledger.CloseAll($closeReason::CombatEnded); [void]$ledger.Commit('L11', 'T'); $threat['L11'] = $true
 Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 0) 'ledger C02A-3: a threatening level-11 source contributes no Demanding penalty'
 $levels['L11'] = 12
 Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2) 'ledger C02A-3: the same source at level 12 does'
