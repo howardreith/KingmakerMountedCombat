@@ -126,11 +126,19 @@ namespace KingmakerMountedCombat.Tests
                     "The exact cold plan was not admitted.");
                 TestRunner.True(!guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", new string('9', 64), campaign) &&
                     !guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, Guid.NewGuid().ToString()), "Another hash or campaign matched the cold plan.");
+                TestRunner.True(!guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign),
+                    "The combat fixture was admitted before its native load.");
                 var load = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = campaign, GameName = "Native Hero", Area = Area };
                 var foreign = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = Guid.NewGuid().ToString(), GameName = "Native Hero", Area = Area };
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, foreign, run.Root) != null, "A load of another campaign's identity was admitted.");
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, load, run.Root) != null, "A cold reload admitted a write.");
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) == null, "The pinned copy's one load was refused.");
+                TestRunner.True(!guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign) &&
+                    guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign) &&
+                    !guard.MatchesLoadedIsolatedCampaignColdPlan("another.zks", sha, campaign) &&
+                    !guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", new string('9', 64), campaign) &&
+                    !guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, Guid.NewGuid().ToString()),
+                    "Post-load fixture admission must require one exact read and zero writes to the same campaign.");
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) != null, "A second load was admitted.");
                 // Misuse: a sentinel or empty campaign, another run's root, a stale stash, an extra file, other bytes.
                 MustThrow(() => cold(PersistenceSaveAuthorization.IsolatedCampaignSentinelPrefix + run.RunId, sha));

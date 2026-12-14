@@ -54,14 +54,20 @@ namespace KingmakerMountedCombat.Diagnostics
             return scope;
         }
 
-        internal bool MatchesIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId)
+        internal bool MatchesIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId) =>
+            MatchesIsolatedCampaignColdState(fileName, sha256, campaignId, 0);
+
+        internal bool MatchesLoadedIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId) =>
+            MatchesIsolatedCampaignColdState(fileName, sha256, campaignId, 1);
+
+        private bool MatchesIsolatedCampaignColdState(string fileName, string sha256, string campaignId, int expectedLoads)
         {
             lock (sync)
             {
                 Entry entry;
                 return isolatedColdOnly && !isolatedCampaignOnly && !declaresBootstrap && maximumNativeLoadRequests == 1 && !maximumNativeWriteRequests.HasValue &&
                     entries.Count == 1 && entries.TryGetValue(fileName, out entry) && !entry.Writable && entry.Hash == sha256 && !entry.Bootstrap &&
-                    entry.ForeignGameId == null && gameId == campaignId && admittedNativeLoadRequests == 0 && admittedNativeWriteRequests == 0;
+                    entry.ForeignGameId == null && gameId == campaignId && admittedNativeLoadRequests == expectedLoads && admittedNativeWriteRequests == 0;
             }
         }
 

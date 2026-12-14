@@ -322,3 +322,15 @@ not demonstrate the live command. Freeze, review and full launcher WhatIf preced
 
 The native L5/AC/attack matrix, L11/L12 overlap, lifecycle, rest/respec and spent-use checkpoint/cold reload
 remain open. Advance to 02B only after completed and independently accepted 02A.
+
+The first freeze `81db0f709055616dcf42fdcf4573db7ef36df009` passed Fast 13/13, including 41 fixture-reader
+checks and 1,666 components. The gate log is `fast-81db0f70-4.log`; earlier gate starts preserve a busy reservation,
+missing loader references and missing local game paths. Diagnostic ZIP SHA-256
+`faeb53c7541ad23f88dcf6bd08f886a66fcc2cbf016efdd6f0b006019308bc52`, DLL
+`60390b2244700404a0dd94345c87ad6dc4eca88e29460f798beeb0ec0e9a4cb0`. Its WhatIf stopped on an active
+Gunslinger compatibility game. Zero live attempts.
+
+**Superseded before live use.** Source inspection found that the new post-load guard called the pristine cold
+plan predicate, which requires zero admitted loads. Its next condition required one. The replacement retains the
+pristine predicate at binding and uses a distinct post-load predicate for combat. The component regression drives
+the real authority through its one admitted native request and tests both states and wrong identities.
