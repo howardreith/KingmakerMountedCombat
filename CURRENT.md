@@ -1,3 +1,19 @@
+# CAVALIER: CURRENT STATUS (2026-12-14)
+
+Start here for the Cavalier program. The sections below are history; their pre-merge instructions (to integrate, to wait for a
+review) are not current.
+
+- Sprint 01 is closed and integrated: #90, #91 and #92 merged with merge commits into main
+  `32c9b20fb45fea21b8b06b2ca190869d1bd55236` (version 0.2.22), verified in a clean checkout (combined Fast 13/0). Native receipts:
+  `runtime-evidence/cavalier-create-ac9ecd65-live-1`, `cavalier-cold-ac9ecd65-live-1`, `cavalier-paw-328b0a64-live-1`,
+  `cavalier-paladin-closeout-live-2` (all PASS) and the preserved FAIL runs; route and acceptance map:
+  `docs/missions/cavalier/SPRINT-01-NATIVE-ROUTE.md`; control-identity audit: `docs/missions/cavalier/control-identity-audit-20261214.json`.
+  Ledger `cavalier-sprint01-20261212` closed at 177.68 of 240 minutes.
+- Sprint 02A (`challenge`) is active on `codex/kmc-cav-02-challenge`, draft PR #96, unenrolled (no compatible controller enrollment
+  or kit exists; the charter's C02A/C02B contracts with manual records, the owner's named fallback). Deadline 17:10 UTC on 14 December
+  2026; separate ledger `cavalier-sprint02-20261214` (90 minutes). Pure rules accepted by Pro at `f31d0123`; the native Challenge is in
+  progress. Handoff: `docs/missions/cavalier/SPRINT-02-CHALLENGE.md`.
+
 # Scene remount notice in the battle log (2026-12-13, development)
 
 Branch `codex/scene-combat-log-only` from `7bc6411a`. When combat starts before a scene's automatic remount,
@@ -176,7 +192,6 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   follows the final independent review. Nothing installed, released or version-bumped (diagnostic packages were built for the guarded
   lab runs only).
 
-||||||| 0db3c378
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
 Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassis" then "bond"); the charter is
@@ -194,7 +209,6 @@ Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassi
   borrowed native blueprints contain gates the offer instead (saved Cavaliers always load). Finalized: this branch is
   frozen; the bond child (`codex/kmc-cav-01-bond`) starts at H.
 
-||||||| 19551933
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
 Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,

@@ -22,7 +22,7 @@ foreach ($level in 1..20) { Check ($rules::DailyUses($level) -eq $expected[$leve
 Check ($rules::DailyUses(0) -eq 0 -and $rules::DailyUses(-3) -eq 0 -and $rules::DailyUses(25) -eq 7) 'C02A-1 no uses below level 1; the cap holds above level 20'
 
 # C02A-1: one valid use; every refusal names its reason (and so costs nothing).
-Check ($rules::Evaluate(1, $true, $false, $true, $true, $true, $false) -eq $refusal::None) 'C02A-1 a conscious, visible hostile target with a swift action and a use left is accepted'
+Check ($rules::Evaluate(1, $true, $false, $true, $true, $true, $false) -eq $refusal::None) 'C02A-1 the rules accept a conscious, visible hostile target with a swift action and a use left (no budget observed here)'
 $cases = [ordered]@{
     'no use left' = @(@(0, $true, $false, $true, $true, $true, $false), 'NoUsesLeft')
     'no swift action' = @(@(1, $false, $false, $true, $true, $true, $false), 'NoSwiftAction')
@@ -34,7 +34,7 @@ $cases = [ordered]@{
 }
 foreach ($name in $cases.Keys) {
     $a = $cases[$name][0]
-    Check ([string]$rules::Evaluate($a[0], $a[1], $a[2], $a[3], $a[4], $a[5], $a[6]) -ceq $cases[$name][1]) ("C02A-1 refuses " + $name + ' (' + $cases[$name][1] + ') without cost')
+    Check ([string]$rules::Evaluate($a[0], $a[1], $a[2], $a[3], $a[4], $a[5], $a[6]) -ceq $cases[$name][1]) ("C02A-1 selects the refusal " + $cases[$name][1] + ' for ' + $name + ' (refusal selection only; no budget observed here)')
 }
 
 # C02A-2: +L damage only for the caster's own melee (incl. an eligible melee AoO) against its own mark; the caster's -2 AC except vs its mark.
@@ -48,7 +48,7 @@ Check ($rules::CasterArmorPenaltyAgainst($true, $false) -eq 2 -and $rules::Caste
 
 # C02A-3: Demanding Challenge at 12, never 11; other attackers only; exempt only from one's own effect; capped at -2.
 Check (-not $rules::HasDemandingChallenge(11) -and $rules::HasDemandingChallenge(12) -and $rules::HasDemandingChallenge(20)) 'C02A-3 Demanding Challenge from level 12, never 11'
-Check ($rules::DemandingPenaltyFor(1) -eq 2 -and $rules::DemandingPenaltyFor(0) -eq 0) 'C02A-3 a threatening source penalizes the target against other attackers; the caster is exempt from its own'
-Check ($rules::DemandingPenaltyFor(2) -eq 2) 'C02A-3 two sources never stack past -2; an attacker that is itself a source still meets the other source'
+Check ($rules::DemandingPenaltyFor(1) -eq 2 -and $rules::DemandingPenaltyFor(0) -eq 0) 'C02A-3 the penalty calculation: one other qualifying source gives -2, none gives 0 (actual threat and source identity not observed here)'
+Check ($rules::DemandingPenaltyFor(2) -eq 2) 'C02A-3 the penalty calculation: two other qualifying sources still give -2 (no stacking; source identity not observed here)'
 Write-Output ('CAVALIER CHALLENGE PASS=' + $script:pass + ' FAIL=' + $script:fail + '; the pure rules only, not a native run')
 if ($script:fail -ne 0) { exit 1 }

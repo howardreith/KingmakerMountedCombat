@@ -5,9 +5,16 @@
 - Sprint 01 closed: #90, #91 and #92 merged in dependency order with merge commits (ancestry kept); integrated main
   `32c9b20fb45fea21b8b06b2ca190869d1bd55236` (version 0.2.22), verified in a clean checkout (combined Fast 13/0) and equal to the
   reviewed rehearsal apart from the final record fixes. The class stays hidden.
-- Contract: the charter's Sprint 02 text (02A then 02B; C02A-1 to C02A-3, C02B). As in Sprint 01, no sprint kit
-  (`sprints/02-challenge/contracts.json`) or installed controller exists for the Cavalier program; nothing is enrolled in a
-  controller. Planned sprint id `kmc-cav-02-challenge`.
+- Contract: the charter's Sprint 02 text (02A then 02B; C02A-1 to C02A-3, C02B). Enrollment check (2026-12-14, after Pro's review):
+  the installed controller is `C:\Dev\agent-review` (`agent_review.py`, installed 2026-12-10; its review route is Codex, which is
+  off by the owner's decision); no KingmakerMountedCombat project profile exists in `~/.agent-review/projects` (only Flight, Waking
+  Rune, Dice Roller and Last Azlanti); `agent_review.py list` shows 11 enrollments, none for this repository or the Cavalier; no
+  foreground sprint `kmc-cav-02-challenge` or `kmc-cav-01-foundation` exists (`sprint-status` refuses: no file under
+  `C:\ProgramData\agent-review\foreground-sprints`); no `sprints/02-challenge/contracts.json` was found in the checked kit locations
+  (`C:\Dev\missions`, `C:\Dev\development-process`, the repository). So Sprint 02 is **unenrolled** and proceeds under the owner's
+  named fallback: the charter's C02A/C02B contracts with persistent manual launch, child, review, time and evidence records (this
+  file, CURRENT.md, PR #96). The repository's validation-budget scripts (`scripts/WorkflowBudget.ps1`) are not a sprint controller;
+  they only meter the validation minutes. Planned sprint id `kmc-cav-02-challenge`.
 - Allowance: 12 elapsed development hours from 05:10 UTC on 14 December (to 17:10 UTC) and 90 validation minutes on the separate
   ledger `cavalier-sprint02-20261214` (created at the policy default of 90 minutes by its first tier run). Prior Sprint 02 seconds: none
   (the read-only Sprint 02 event map was Sprint 01 idle time, charged to nothing). Sprint 01's ledger closed at 177.68 of 240 and does
@@ -34,6 +41,20 @@
   attacker is exempt only from its own effect; any number of sources capped at one penalty.
 - Focused gate `scripts/Test-CavalierChallenge.ps1` compiles this exact file and checks every table row and refusal: 39/0. Offline
   only; no native behavior is claimed.
+
+## Post-integration harness correction (Pro review, P2) and records
+
+- The diagnostic control contract of the isolated-create scenarios now compares the control's full feature identities (guid, rank,
+  source, name) as a multiset and admits only exactly one added instance of `3ade320ab096401b9da60c6279701458|1||
+  KMG_ExpandedSummoning_AlignmentMode_Feature` where none was present (shared `CavalierControlContract`; the same rules in the result
+  reader); component tests through the real contract and reader cases (wrong guid, rank, source, duplicate, missing identities, an
+  accompanying change). Commit `8a974039`; its new validation is charged to this sprint's ledger, nothing transferred from Sprint 01.
+- Offline audit of the retained observations against it (`docs/missions/cavalier/control-identity-audit-20261214.json`): create
+  `ac9ecd65` and Paw `328b0a64` unchanged; Paladin attempt 1 (`ac422b9b`) and closeout exactly one added explained identity, nothing
+  removed or changed; original verdicts kept (attempt 1 FAIL). Limitation: in the Paladin case the last observation is at the finish,
+  just after its control-after capture. No new game run was needed.
+- CURRENT.md: the two leftover diff3 ancestor markers removed and a current Cavalier status added; the pure-test captions now state
+  refusal selection and penalty calculation only (no budget, threat or source identity is observed by those 39 checks).
 
 ## Next
 
