@@ -277,8 +277,8 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   capture (49.3 s, before any Cavalier step), against 35 in attempt 4 (captured at 44.8 s, unchanged to its finish at 48.3 s). The one
   difference is `KMG_ExpandedSummoning_AlignmentMode_Feature` (`3ade320ab096401b9da60c6279701458`, rank 1, no source), registered by
   the separately installed KingmakerGunslinger mod (`blueprints/blueprints.json`: `KMG.Summoning.AlignmentMode.Feature`, "Registered
-  in every feature-module state"). It reaches the main character tens of seconds after load whatever the Cavalier does, which
-  explains attempt 3's 35 to 36 as that mod's initialization landing between the two captures. Attempt 3's verdict stays FAIL; the
+  in every feature-module state"). It reached the main character tens of seconds after load before any Cavalier step, which makes
+  that mod's initialization the likely explanation of attempt 3's 35 to 36 (attempt 3 recorded only the count). Attempt 3's verdict stays FAIL; the
   strict control check is unchanged. A future reviewed change may admit exactly this transition (that guid, rank and source) with
   a regression, or take the baseline after it settles; none is needed for the passed runs.
 
@@ -286,26 +286,50 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   bond `d1e758f4`; only the top of CURRENT.md conflicted (twice), combined keeping every section; rehearsal `a3e3f5c9`: clean Fast
   `TIER FAST PASS=13 FAIL=0` (3.82 min).
 
-## Acceptance status (2026-12-14)
+## Acceptance status (2026-12-14, corrected after Pro's review of `bdb940f2`)
 
-Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
-observed natively here.
+Engineering review is not native proof. Offline evidence: the chassis and bond handoffs and the focused gates (`Test-CavalierChassis`
+142/0, `Test-CavalierBond` 120/0, `Test-CavalierIsolatedCreate`, components). Native evidence: the guarded lab runs named here, each on
+its own source and package (a later candidate's records do not make an earlier binary a native run of it).
 
-- **C01A-1** (graph): offline (chassis gates). Native: the class was published privately, offered and used by the native builder
-  for a real level 1 (attempt 3). Missing: levels beyond 1 natively; the Paw stages would observe 2 to 4.
-- **C01A-2** (orders and skills): offline. Native: exactly one order (Sword) with Lore (Religion) as a class skill on a real
-  Cavalier 1; the illegal Paw order offered to a human and refused before commit. Missing: the other orders, switch and cancel.
-- **C01A-3** (registration, publication, hidden class): offline; native publication and withdrawal (`85a8b6e6` PASS) and both
-  builder windows of attempt 3 withdrawn exactly. Missing: the cold reload's hidden-class observation.
-- **C01B-1** (one rank per level, one companion): native: one KMC Horse from the bond at rank 1 and 2 HD; one KMC Riding Dog from
-  the Paw bond advancing with three native Cavalier levels from rank 1 and 2 HD to rank 4 and 4 HD with no second increment (the
-  Paw case); illegal continue choices refused. Missing: Paladin 5 + Cavalier 1 in both orders, L20 and the cap.
-- **C01B-2** (Paw ownership): native: a fresh halfling selected Paw and received a new KMC Riding Dog, kept through advancement;
-  a human refused the Paw order before commit (wrong race). Missing: continuing an eligible dog obtained from another source, an
-  existing incompatible pet refused before commit with the other orders open, the wrong-owner and pet-class controls.
-- **C01B-3** (lifecycle and persistence): native: the Manual save and the fresh-process cold reload of the pair through production
-  persistence (`cavalier-cold-ac9ecd65-live-1`), the class hidden after reload. Missing: respec, death, removal, the clean control
-  (the pre-hire Auto is a candidate, not yet qualified).
+- **C01A-1** (one class, d10, 4 ranks, BAB and saves through the native tables, levels 1-20): offline: the full class table (chassis
+  gate). Native: the class published privately, offered and used by the native builder for real level 1s (human, `ac9ecd65`; halfling,
+  `328b0a64`) and real level-ups 2 to 4 (Paw case, `328b0a64`). Not native: levels 5 to 20, the BAB/save values themselves.
+- **C01A-2** (each order grants its own skills once; mutually exclusive orders): offline: all six orders. Native: exactly one order per
+  character: Sword with Lore (Religion) observed as a class skill (`ac9ecd65`); Paw chosen by a halfling (`328b0a64`, its order skills
+  not observed); Paw offered to a human and refused before commit (wrong race). Not native: the other four orders, the Paw skills,
+  switch and cancel of a committed order.
+- **C01A-3** (registration once, private publication, hidden in ordinary play): offline; native: publication and withdrawal
+  (`85a8b6e6`), every builder window withdrawn exactly (attempts 3 and 4, Paw), and the class hidden after the fresh-process cold
+  reload (`cavalier-cold-ac9ecd65-live-1`).
+- **C01B-1** (one native rank per contributing level, the bond progression, one companion): offline: Paladin 5 and Cavalier ranks in
+  both orders and the 20-level split ledger (bond probe). Native: one KMC Horse from the bond at rank 1 and 2 HD (`ac9ecd65`); one KMC
+  Riding Dog from the Paw bond advancing with three native Cavalier levels from rank 1 / 2 HD to rank 4 / 4 HD with no second
+  increment (`328b0a64`). Pending the Paladin case: Paladin 5 + Cavalier 1 = rank 6 natively. Not native: Cavalier 1 then Paladin 5,
+  L20 and the cap.
+- **C01B-2** (Paw ownership): offline: fresh and continuing halflings, refusal for other companions (bond probe). Native: a fresh
+  halfling selected Paw and received a new KMC Riding Dog kept through advancement (`328b0a64`); a human refused Paw (wrong race).
+  Pending the Paladin case: continuing a Divine Mount Riding Dog, and refusing Paw for an existing Horse with Sword still available.
+  Not native: the wrong-owner and pet-class controls.
+- **C01B-3** (lifecycle, persistence, removal): offline: the bond probe's lifecycle and ownership cases (Paladin-only activation,
+  deferred grants, repeat synchronization and withdrawal; older Divine Mount facts without saved claims; all four grant/withdrawal
+  orders of a shared benefit; independent, earned and natively granted benefits surviving withdrawal; replacement pets and foreign
+  masters; failure and retry; retraining and a modelled reload of the saved claim). Native: the Manual save and the fresh-process
+  cold reload of the pair through production persistence, with one claimed benefit (`ShareFavoredEnemyPet`) equal before and after
+  (`ac9ecd65`). Not native: respec, death and recovery, benched-owner removal, and the historical clean-save control (an older save
+  without KMC references; not to be confused with the unchanged party-control observations made in every create run).
+
+The attempt 3 control count: later runs identify the cross-run feature difference as `KMG_ExpandedSummoning_AlignmentMode_Feature`
+(KingmakerGunslinger), present before any Cavalier step in the Paw run, which makes that mod's delayed initialization the likely
+explanation; attempt 3 itself recorded only the count, so its added feature cannot now be established directly. Its FAIL and the
+strict control check stand.
+
+Accounting (2026-12-14): the owner extended the development deadline by four hours, from 04:38 UTC to 08:38 UTC on 14 December
+(the assignment's start and earlier allowances unchanged). The validation cap stays 240 cumulative minutes on
+`cavalier-sprint01-20261212`. The one `interrupted` entry (`...20261214T024723623Z:40316:80636c3b`, the queued Fast gate of `55330bef`)
+was stopped by hand between its last heartbeat (02:48:09, 45.3 s measured) and 02:50:13; the controller had already reconciled it at
+02:50:26 by charging its 166-second estimate (`charged-estimate-over-partial-measurement`), within that evidence bound, so its seconds
+are accounted and nothing was changed. Ledger at 04:00 UTC: 153.17 of 240 minutes (86.83 remaining).
 
 ## Integration recommendation
 
