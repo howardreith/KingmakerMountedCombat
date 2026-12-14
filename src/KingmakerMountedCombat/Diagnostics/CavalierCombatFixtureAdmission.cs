@@ -28,12 +28,17 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
         internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+        internal bool TypedSelection => request.Scenario == RuntimeRequest.CavalierChallengeTypesScenario;
+        internal const string SkeletonUnit = "63276a7a516ffbf4abc8b94d0874200a";
+        internal const string ScarecrowUnit = "19a8d635157d1814fb55fe270e1b5ccc";
+        internal string TargetBlueprint(bool bystander) => !TypedSelection ? KingmakerMountedPairRuntime.MammothBlueprintGuid :
+            bystander ? ScarecrowUnit : SkeletonUnit;
         internal bool MountedSelection => request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)
         {
             if (!bystander) return RunId;
-            if (!RulesSelection && !LifeSelection && !OverlapSelection && !MountedSelection) throw new InvalidOperationException("This combat selection has no bystander.");
+            if (!RulesSelection && !LifeSelection && !OverlapSelection && !MountedSelection && !TypedSelection) throw new InvalidOperationException("This combat selection has no bystander.");
             return RunId + "-bystander";
         }
 
@@ -126,7 +131,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
         {
             AssertLive();
-            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection || MountedSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
+            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection || MountedSelection || TypedSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
         }
     }
 }

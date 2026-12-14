@@ -490,7 +490,7 @@ function Assert-KmcCompletedTransactionRecovery {
     # is admitted without a save receipt; a save receipt present for it is ambiguous and refused. Every other run keeps both receipts.
     $parts=@(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))
     $cavalierNoSave=[string]$combined.mode-ceq'no-save-v1'-and$null-ne$combined.PSObject.Properties['startupSmokeScenario']-and
-        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold')
+        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold')
     if($cavalierNoSave){
         if(Test-Path -LiteralPath $parts[1][1]){throw 'Post-transaction profile recovery found a save transaction for a no-save Cavalier publication run.'}
         if($null-eq$combined.PSObject.Properties['saveInventoryDigestBefore']-or[string]$combined.saveInventoryDigestBefore-cnotmatch'^[0-9a-f]{64}$'-or

@@ -272,10 +272,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Loaded-area target creation services are unavailable.");
                 }
 
-                var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(KingmakerMountedPairRuntime.MammothBlueprintGuid);
-                if (blueprint == null || !string.Equals(blueprint.AssetGuid, KingmakerMountedPairRuntime.MammothBlueprintGuid, StringComparison.Ordinal))
+                var blueprintId = cavalier == null ? KingmakerMountedPairRuntime.MammothBlueprintGuid : cavalier.TargetBlueprint(runId != cavalier.RunId);
+                var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(blueprintId);
+                if (blueprint == null || !string.Equals(blueprint.AssetGuid, blueprintId, StringComparison.Ordinal))
                 {
-                    throw new InvalidOperationException("Exact stock Mammoth source blueprint is unavailable.");
+                    throw new InvalidOperationException("Exact stock target source blueprint is unavailable.");
                 }
 
                 var proposedRuntimeGroupId = RuntimeGroupPrefix + runId;
@@ -297,7 +298,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     blueprintPrimary.IsRanged ||
                     string.IsNullOrWhiteSpace(blueprintPrimary.AssetGuid))
                 {
-                    throw new InvalidOperationException("Exact stock Mammoth empty-hand natural-weapon source is unavailable.");
+                    throw new InvalidOperationException("Exact stock target empty-hand natural-weapon source is unavailable.");
                 }
                 BlueprintEmptyHandWeaponBlueprintId = blueprintPrimary.AssetGuid;
 
@@ -329,7 +330,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.EntityCreator.Tick();
                 if (target == null || !target.IsInState || target.View == null || target.View.AgentASP == null)
                 {
-                    throw new InvalidOperationException("Diagnostic Mammoth target did not enter the exact loaded state.");
+                    throw new InvalidOperationException("Diagnostic target did not enter the exact loaded state.");
                 }
                 LifeImmediatelyAfterCreation = DiagnosticTargetLifeSnapshot.Capture(target);
                 LastObservedLife = LifeImmediatelyAfterCreation;
@@ -444,7 +445,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 LifeAtActivation = DiagnosticTargetLifeSnapshot.Capture(target);
                 LastObservedLife = LifeAtActivation;
 
-                logger.Info("Created runtime-only diagnostic Mammoth target " + target.UniqueId + ".");
+                logger.Info("Created runtime-only diagnostic target " + target.UniqueId + " from " + blueprintId + ".");
                 return target;
             }
             catch (Exception exception)
@@ -897,6 +898,24 @@ namespace KingmakerMountedCombat.Diagnostics
                 targetDurabilityLeaseActive = false;
             }
             return TargetDurabilityLeaseReleased;
+        }
+
+        // The last owned opponent withdraws. Let the native party combat controller decide when combat ends.
+        internal void WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander)
+        {
+            admission.AssertLive();
+            var neutral = ResourcesLibrary.TryGetBlueprint<BlueprintFaction>("5b77c4c031391294b920f5a1e119b959");
+            if (!admission.TypedSelection || target == null || target.Blueprint.AssetGuid != admission.TargetBlueprint(bystander) ||
+                target.Group != runtimeGroup || runtimeGroup == null || runtimeGroup.Count != 1 || !ReferenceEquals(runtimeGroup[0], target) ||
+                CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(bystander) || borrowedNativeFaction ||
+                runtimeFaction == null || target.Faction != runtimeFaction || !target.Commands.Empty || !ValidateTargetBrainLeaseActive(target) ||
+                neutral == null || neutral == Game.Instance.BlueprintRoot.PlayerFaction || neutral.AlwaysEnemy ||
+                !ReferenceEquals(combatMemoryObserver, admission.Rider) || !ReferenceEquals(combatMemoryTarget, target) || !RemoveCombatMemory())
+                throw new InvalidOperationException("The withdrawing combatant is not the isolated opponent and its owned memory lease.");
+            target.Descriptor.SwitchFactions(neutral, true);
+            if (!ReferenceEquals(target.Faction, neutral) || target.IsDirectlyControllable || target.IsEnemy(admission.Rider) ||
+                admission.Rider.IsEnemy(target) || !target.IsInState || !target.Descriptor.State.IsConscious)
+                throw new InvalidOperationException("The native faction change did not remove hostility from the living opponent.");
         }
 
         private bool RemoveCombatMemory()

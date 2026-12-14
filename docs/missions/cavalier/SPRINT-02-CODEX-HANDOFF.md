@@ -3,6 +3,25 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
+## Codex checkpoint, 14 December 2026
+
+The 240-minute adjustment is in place. The latest settled ledger totals are 36.90 minutes used and 203.10
+remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
+Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
+R2 are corrected at `8069da37` with a passing focused Fast gate. Independent review of that correction
+remains open. The original Horse diagnostic passed 12/12, created the verified Manual and restored the
+owner's installation and protected saves. The earlier missing Horse did not recur and its cause is unknown.
+
+The first L5 driver at `81db0f70` passed Fast but used the pre-load authority after the load. Preserve its
+artifacts. The preliminary live experiment targets the correction at `ed42327e` once its gate, package,
+WhatIf and manual Pro verdict are in place. The later source on draft #96 adds the on-foot controls, spent
+checkpoint, fresh reload, life and attribution, L11 and L12 thresholds, two-caster overlap, native respec,
+mounted controls and stock creature/area cases. The combined reader has 195 passing synthetic checks.
+The native combat selections have zero attempts. Current source, frozen receipts, pending verification
+and separate selection scopes are recorded in [the 02A development record](SPRINT-02-CHALLENGE.md).
+The Gun Chemist loader-compat lane had an active game and lock again at 23:42 UTC. Waking Rune reported
+GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
+
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
 
 Complete all of Cavalier Sprint 02: 02A Challenge + Demanding Challenge, then 02B Cavalier's Charge, against C02A-1..3 and

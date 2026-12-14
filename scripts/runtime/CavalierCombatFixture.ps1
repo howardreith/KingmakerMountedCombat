@@ -13,11 +13,12 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $high = $level -ge 11
     $overlapCase = $Request.scenario -ceq 'cavalier-demanding-overlap'
     $mountedCase = $Request.scenario -ceq 'cavalier-challenge-mounted'
+    $typedCase = $Request.scenario -ceq 'cavalier-challenge-types'
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
-    if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
         $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
@@ -54,7 +55,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureInteger $f.controlBefore.abilities 0 'ordinary control ability'
     Assert-FixtureInteger $f.controlBefore.featureCount 0 'ordinary control feature'
     if (-not (Compare-FixtureReceipt $f.controlBefore $f.controlAfter)) { throw 'Challenge fixture ordinary control changed.' }
-    $legacy = !$mountedCase -and !$high -and !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
+    $legacy = !$typedCase -and !$mountedCase -and !$high -and !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
     if (!$legacy -or $null -ne $f.PSObject.Properties['controlIdentityBefore'] -or $null -ne $f.PSObject.Properties['controlIdentityAfter']) {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) {
             if ($control.id -cne $f.control -or $control.featureIdentities -isnot [array] -or $control.features -isnot [array] -or
@@ -64,14 +65,14 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         }
         if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'Full ordinary control identity changed.' }
     }
-    function Assert-CavalierLevels($Levels) {
-        if ($Levels -isnot [array] -or $Levels.Count -ne ($level - 1)) { throw 'Challenge fixture has the wrong number of native Cavalier levels.' }
-        $previousXp = $null
-        foreach ($next in 2..$level) {
-            $row = $Levels[$next - 2]
+    function Assert-CavalierLevels($Levels,[int]$First=2,[int]$Last=$level,$StartXp=$null,[bool]$CheckDemand=$high) {
+        if ($Levels -isnot [array] -or $Levels.Count -ne ($Last - $First + 1)) { throw 'Challenge fixture has the wrong number of native Cavalier levels.' }
+        $previousXp = $StartXp
+        foreach ($next in $First..$Last) {
+            $row = $Levels[$next - $First]
             Assert-FixtureInteger $row.level $next 'level'
             Assert-FixtureInteger $row.classLevel $next 'class level'
-            if ($high) { Assert-FixtureFlags $row @('demanding') ($next -ge 12) }
+            if ($CheckDemand) { Assert-FixtureFlags $row @('demanding') ($next -ge 12) }
             Assert-FixtureInteger $row.builder.nextLevel $next 'builder level'
             if ($row.builder.mode -cne 'LevelUp' -or $row.builder.class -cne 'CavalierClass') { throw 'Challenge fixture builder did not select Cavalier.' }
             Assert-FixtureInteger $row.rate 100 'XP rate'
@@ -84,8 +85,37 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         }
         return $previousXp
     }
+    function Assert-ExtraCavalierCast($cast,$caster,$victim,[int]$uses,[int]$max,[int]$marksBefore) {
+        Assert-FixtureGrant $cast.before $max
+        Assert-FixtureGrant $cast.after $max
+        Assert-FixtureInteger $cast.before.marks $marksBefore 'previous independent mark'
+        Assert-FixtureInteger $cast.after.marks ($marksBefore+1) 'second independent mark'
+        Assert-FixtureInteger $cast.before.resourceLeft $uses 'pool before independent use'
+        Assert-FixtureInteger $cast.after.resourceLeft ($uses-1) 'pool after independent use'
+        foreach ($field in @('command','dispatchFrame','finishedFrame')) {
+            if (!(Test-KmcManifestJsonInteger $cast.$field)) { throw "Missing second Challenge $field." }
+        }
+        if ($cast.finishedFrame -lt $cast.dispatchFrame -or $cast.events -isnot [array] -or $cast.events.Count -ne 1 -or
+            $cast.events[0].actionType -cne 'Swift' -or $cast.debits -isnot [array] -or $cast.debits.Count -ne 2 -or
+            $cast.errors -isnot [array] -or $cast.errors.Count) { throw 'The second Challenge lacks its native command and debits.' }
+        foreach ($edge in @($cast.events)+@($cast.debits)) {
+            if ($edge.actor -cne $caster -or $edge.target -cne $victim -or !(Test-KmcManifestJsonInteger $edge.frame) -or
+                $edge.frame -lt $cast.dispatchFrame -or $edge.frame -gt $cast.finishedFrame) { throw 'Unrelated second cast event.' }
+            Assert-FixtureInteger $edge.command $cast.command 'second cast command'
+        }
+        $swift=@($cast.debits | Where-Object kind -ceq 'swift')
+        $daily=@($cast.debits | Where-Object kind -ceq 'resource')
+        if ($swift.Count -ne 1 -or $swift[0].token -cne '0600c3bb' -or !(Test-FixtureNumber $swift[0].before) -or
+            $swift[0].before -ne 0 -or !(Test-FixtureNumber $swift[0].value) -or $swift[0].value -le 0 -or
+            $daily.Count -ne 1 -or $daily[0].token -cne '06001eb1' -or $daily[0].resource -cne '41793a4d36279bbceeca0b2d0a3eaa6f') {
+            throw 'Wrong native debit for independent Challenge.'
+        }
+        Assert-FixtureInteger $daily[0].before $uses 'native second cast balance'
+        Assert-FixtureInteger $daily[0].amount 1 'native second cast debit'
+    }
     $previousXp = Assert-CavalierLevels $f.levels
-    if ($f.foe.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $f.foe.group -cne ('KMC.RuntimeHostile.' + $Request.runId) -or
+    $foeBlueprint = if ($typedCase) { '63276a7a516ffbf4abc8b94d0874200a' } else { 'e7aa96d15a45238438ae4cfb476f6bb9' }
+    if ($f.foe.blueprint -cne $foeBlueprint -or $f.foe.group -cne ('KMC.RuntimeHostile.' + $Request.runId) -or
         -not (Test-FixtureNumber $f.foe.distance) -or $f.foe.distance -lt 7 -or $f.foe.distance -gt 10) { throw 'Challenge fixture foe or placement differs.' }
     Assert-FixtureFlags $f.foe @('noLoot','noXp','hostile') $true
     Assert-FixtureInteger $f.foe.durability $(if ($high) { 4096 } elseif ($rules -or $mountedCase) { 128 } else { 0 }) 'temporary durability'
@@ -126,6 +156,105 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $null -ne $f.markAfterRemoval) { throw 'Challenge fixture left reward or mark residue.' }
     if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0) { throw 'Challenge fixture cleanup faulted.' }
     Assert-FixtureFlags $f.cleanup @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') $true
+    if ($typedCase) {
+        $t=$f.types
+        $first=$f.foe.id
+        $second=$t.construct.id
+        if ($second -isnot [string] -or [string]::IsNullOrWhiteSpace($second) -or $second -cin $ids) { throw 'Duplicate typed opponent identity.' }
+        foreach ($set in @(@($t.undead,$first,$foeBlueprint,'19a2d9e58d916d04db4cd7ad2c7a3ee2','734a29b693e9ec346ba2951b27987e33','118fdd03e569a66459ab01a20af6811a',$true,''),
+            @($t.construct,$second,'19a8d635157d1814fb55fe270e1b5ccc','fd66bdea5c33e5f458e929022322e6bf','fd389783027d63343b4a5634bd81645f','10687d9b0cc29d54cb86a06c07f1400e',$false,'-bystander'))) {
+            $subject,$id,$bp,$cls,$fact,$weapon,$undead,$suffix=$set
+            if ($subject.id -cne $id -or $subject.blueprint -cne $bp -or $subject.class -cne $cls -or $subject.fact -cne $fact -or
+                $subject.weapon -cne $weapon -or $subject.group -cne ('KMC.RuntimeHostile.'+$Request.runId+$suffix) -or
+                !(Test-KmcManifestJsonInteger $subject.hp) -or $subject.hp -le 1 -or
+                !(Test-KmcManifestJsonInteger $subject.level) -or $subject.level -lt 1) { throw 'Stock hostile class, weapon or native identity differs.' }
+            Assert-FixtureFlags $subject @('undead') $undead
+            Assert-FixtureFlags $subject @('hasFact','conscious','hostile','noLoot','noXp') $true
+            Assert-FixtureInteger $subject.durability 0 'typed temporary HP'
+        }
+        $area=$t.area
+        $flask='fd56596e273d1ff49a8c29cc9802ae6e'
+        $spell='ccecb2d7053d7d149bb1f295f54d1f30'
+        if ($area.actor -cne $f.rider -or $area.main -cne $second -or $area.nativeSelector -cne 'Kingmaker.UnitLogic.Abilities.Components.AbilityTargetsAround' -or
+            !(Test-FixtureNumber $area.radius) -or [Math]::Abs($area.radius-1.524) -gt .01 -or !(Test-FixtureNumber $area.distance) -or
+            $area.distance -le 0 -or $area.distance -gt $area.radius -or $area.events -isnot [array] -or $area.errors -isnot [array] -or $area.errors.Count) {
+            throw 'The marked secondary victim is outside the observed stock area.'
+        }
+        foreach ($field in @('context','process','command','item')) {
+            if (!(Test-KmcManifestJsonInteger $area.$field) -or $area.$field -eq 0) { throw "The area control lacks $field." }
+        }
+        Assert-FixtureFlags $area @('acted') $true
+        Assert-FixtureInteger $area.before 2 'equipped area consumables'
+        Assert-FixtureInteger $area.after 1 'remaining area consumable'
+        Assert-FixtureInteger $area.otherUnitsInArea 0 'unrelated area targets'
+        Assert-FixtureFlags $t @('traceComplete','otherRemoved','livingConstruct') $true
+        $item=$t.item
+        if ($item.blueprint -cne $flask -or $item.rider -cne $f.rider -or $item.quickSlotsBefore -isnot [array] -or
+            !$item.quickSlotsBefore.Count -or !(Compare-FixtureReceipt $item.quickSlotsBefore $item.quickSlotsAfter)) { throw 'The area item or original quick slots changed.' }
+        Assert-FixtureFlags $item @('ownedItemReleased','noOwnedItemResident','slotOriginallyEmpty','slotRestored','disposed') $true
+        Assert-FixtureInteger $item.requestedCount 2 'requested area stack'
+        foreach ($entry in @(@($item.stacked,2),@($item.beforeCleanup,1))) {
+            $inventory,$count=$entry
+            Assert-FixtureInteger $inventory.item $area.item 'exact equipped native item'
+            Assert-FixtureInteger $inventory.count $count 'exact native stack'
+            Assert-FixtureFlags $inventory @('exactSlot','exactInventoryResident','exactRiderCollection') $true
+        }
+        foreach ($kind in @('action-before','cast-after','item-spend-before','item-spend-after')) {
+            $events=@($area.events | Where-Object kind -ceq $kind)
+            if ($events.Count -ne 1 -or $events[0].caseId -cne 'marked-splash' -or $events[0].actor -cne $f.rider) { throw "Missing or repeated area event $kind." }
+            $ev=$events[0]
+            if (!(Test-KmcManifestJsonInteger $ev.frame) -or $ev.frame -lt $area.startFrame -or $ev.frame -gt $area.endFrame) { throw 'Area event outside the cast.' }
+            switch ($kind) {
+                'action-before' {
+                    Assert-FixtureInteger $ev.identity $area.command 'native flask command'
+                    if ($ev.shell.spell.blueprint -cne $spell -or $ev.shell.spell.sourceItem -ne $area.item) { throw 'Wrong native flask shell.' }
+                }
+                'cast-after' {
+                    if ($ev.ability.blueprint -cne $spell -or $ev.target -cne $second -or $ev.ability.sourceItem -ne $area.item) { throw 'Wrong native area cast.' }
+                    Assert-FixtureFlags $ev @('spellFailed','arcaneFailed') $false
+                    Assert-FixtureInteger $ev.process $area.process 'area execution process'
+                    Assert-FixtureInteger $ev.context $area.context 'area execution context'
+                }
+                default {
+                    if ($ev.blueprint -cne $flask) { throw 'Wrong spent item.' }
+                    Assert-FixtureInteger $ev.identity $area.item 'spent item instance'
+                    Assert-FixtureInteger $ev.count $(if ($kind -ceq 'item-spend-before') { 2 } else { 1 }) 'native flask count'
+                    if ($kind -ceq 'item-spend-after') { Assert-FixtureFlags $ev @('result') $true }
+                }
+            }
+        }
+        if ($area.damage -isnot [array] -or $area.damage.Count -gt 16 -or @($area.damage | Where-Object { $_.victim -cnotin @($first,$second) }).Count) {
+            throw 'Foreign or unbounded area damage.'
+        }
+        $hits=@($area.damage | Where-Object victim -ceq $first)
+        if ($hits.Count -ne 1) { throw 'Missing exact secondary splash damage.' }
+        $hit=$hits[0]
+        if ($hit.actor -cne $f.rider -or $hit.main -cne $second -or $hit.spell -cne $spell -or $hit.marked -cne $first -or
+            $hit.challengeModifiers -isnot [array] -or $hit.challengeModifiers.Count -ne 0 -or !(Test-KmcManifestJsonInteger $hit.rule) -or
+            $hit.rule -eq 0 -or !(Test-KmcManifestJsonInteger $area.hpBefore) -or $area.hpBefore -le 1) { throw 'Secondary damage was not from the marking rider and exact stock ability.' }
+        Assert-FixtureFlags $hit @('fake','weaponAttack') $false
+        Assert-FixtureInteger $hit.item $area.item 'splash item'
+        Assert-FixtureInteger $hit.context $area.context 'splash context'
+        Assert-FixtureInteger $hit.beforeDifficulty 1 'unmodified native splash'
+        Assert-FixtureInteger $hit.damage 1 'actual splash damage'
+        Assert-FixtureInteger $area.hpAfter ($area.hpBefore-1) 'native splash HP'
+        Assert-ExtraCavalierCast $t.secondCast $f.rider $second 1 2 0
+        Assert-FixtureGrant $t.afterCombatEnd 2
+        Assert-FixtureInteger $t.afterCombatEnd.marks 0 'marks after native combat end'
+        Assert-FixtureInteger $t.afterCombatEnd.resourceLeft 0 'daily pool after native combat end'
+        if ($t.closures -isnot [array] -or $t.closures.Count -ne 2 -or $t.closures[0].reason -cne 'Invalidated' -or
+            $t.closures[0].target -cne $first -or $t.closures[1].reason -cne 'CombatEnded' -or $t.closures[1].target -cne $second -or
+            @($t.closures | Where-Object caster -cne $f.rider).Count) { throw 'Wrong native invalidation or combat-end events.' }
+        $last=$f.afterCommand.frame
+        foreach ($edge in @($area.startFrame,$hit.frame,$area.endFrame,$t.closures[0].frame,$t.secondCast.dispatchFrame,
+            $t.secondCast.finishedFrame,$t.withdrawFrame,$t.closures[1].frame,$t.endFrame)) {
+            if (!(Test-KmcManifestJsonInteger $edge) -or $edge -lt $last) { throw 'Typed combat events are out of order.' }
+            $last=$edge
+        }
+        $null=Assert-CavalierLevels $t.terminalLevels 6 19 $previousXp $true
+        Assert-FixtureGrant $t.final 7
+        Assert-FixtureInteger $t.final.marks 0 'marks on the final Cavalier'
+    }
     if ($mountedCase) {
         $m=$f.mounted
         $pair=$m.atMount
@@ -282,35 +411,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         }
         Assert-FixtureInteger $marks.count 2 'simultaneous marks'
         Assert-FixtureInteger $o.remainingBuff $marks.bBuff 'surviving mark identity'
-        foreach ($casting in @(@($o.secondCast,$b,$target,4),@($o.separate.secondCast,$a,$other,3))) {
-            $cast,$caster,$victim,$uses=$casting
-            Assert-FixtureGrant $cast.before 4
-            Assert-FixtureGrant $cast.after 4
-            Assert-FixtureInteger $cast.before.marks 1 'previous independent mark'
-            Assert-FixtureInteger $cast.after.marks 2 'second independent mark'
-            Assert-FixtureInteger $cast.before.resourceLeft $uses 'pool before independent use'
-            Assert-FixtureInteger $cast.after.resourceLeft ($uses-1) 'pool after independent use'
-            foreach ($field in @('command','dispatchFrame','finishedFrame')) {
-                if (!(Test-KmcManifestJsonInteger $cast.$field)) { throw "Missing second Challenge $field." }
-            }
-            if ($cast.finishedFrame -lt $cast.dispatchFrame -or $cast.events -isnot [array] -or $cast.events.Count -ne 1 -or
-                $cast.events[0].actionType -cne 'Swift' -or $cast.debits -isnot [array] -or $cast.debits.Count -ne 2 -or
-                $cast.errors -isnot [array] -or $cast.errors.Count) { throw 'The second Challenge lacks its native command and debits.' }
-            foreach ($edge in @($cast.events)+@($cast.debits)) {
-                if ($edge.actor -cne $caster -or $edge.target -cne $victim -or !(Test-KmcManifestJsonInteger $edge.frame) -or
-                    $edge.frame -lt $cast.dispatchFrame -or $edge.frame -gt $cast.finishedFrame) { throw 'Unrelated second cast event.' }
-                Assert-FixtureInteger $edge.command $cast.command 'second cast command'
-            }
-            $swift=@($cast.debits | Where-Object kind -ceq 'swift')
-            $daily=@($cast.debits | Where-Object kind -ceq 'resource')
-            if ($swift.Count -ne 1 -or $swift[0].token -cne '0600c3bb' -or !(Test-FixtureNumber $swift[0].before) -or
-                $swift[0].before -ne 0 -or !(Test-FixtureNumber $swift[0].value) -or $swift[0].value -le 0 -or
-                $daily.Count -ne 1 -or $daily[0].token -cne '06001eb1' -or $daily[0].resource -cne '41793a4d36279bbceeca0b2d0a3eaa6f') {
-                throw 'Wrong native debit for independent Challenge.'
-            }
-            Assert-FixtureInteger $daily[0].before $uses 'native second cast balance'
-            Assert-FixtureInteger $daily[0].amount 1 'native second cast debit'
-        }
+        Assert-ExtraCavalierCast $o.secondCast $b $target 4 4 1
+        Assert-ExtraCavalierCast $o.separate.secondCast $a $other 3 4 1
         $expected = [ordered]@{
             'a-alone-own' = @($a,12); 'a-alone-b-ranged' = @($b,0); 'a-alone-pet' = @($f.horse,0); 'a-alone-ordinary' = @($f.control,0)
             'both-b' = @($b,12); 'both-a' = @($a,12); 'both-ordinary' = @($f.control,0)

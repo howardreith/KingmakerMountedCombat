@@ -27,7 +27,9 @@ review) are not current.
   respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections
   await Windows qualification and native observations. A fourth selection exercises the L5 rider and Horse
   through native mount, Challenge, hostile-click and dismount controls. The reader now passes 174 synthetic
-  checks. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  checks. The fifth selection now has drivers for native undead/construct admission, secondary area damage,
+  living-target combat-end cleanup and progression through Cavalier 19. Its combined reader passed 195
+  synthetic checks. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

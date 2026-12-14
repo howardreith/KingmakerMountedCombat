@@ -30,12 +30,25 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string RodBuff = "db36e9189250df94a8e8474ee6c331e1";
         internal ItemEntityUsable Item { get; private set; }
         internal JObject Evidence { get; } = new JObject();
+        internal const string ChallengeFlask = "fd56596e273d1ff49a8c29cc9802ae6e";
+        internal static NativeCastingItemLease ForCavalierAreaControl(CavalierCombatFixtureAdmission admission,
+            NativeCastingItemTrace trace, NativeCastingOriginalSlots slots)
+        {
+            admission.AssertLive();
+            if (!admission.TypedSelection) throw new InvalidOperationException("Only the typed Cavalier fixture owns the area-control item.");
+            return new NativeCastingItemLease(admission.Rider, trace, ChallengeFlask, slots, admission);
+        }
+
         internal NativeCastingItemLease(UnitEntityData rider, NativeCastingItemTrace trace, string blueprint,
-            NativeCastingOriginalSlots originalQuickSlots)
+            NativeCastingOriginalSlots originalQuickSlots) : this(rider, trace, blueprint, originalQuickSlots, null) { }
+
+        private NativeCastingItemLease(UnitEntityData rider, NativeCastingItemTrace trace, string blueprint,
+            NativeCastingOriginalSlots originalQuickSlots, CavalierCombatFixtureAdmission admission)
         {
             this.rider = rider; this.trace = trace; this.blueprint = blueprint;
             this.originalQuickSlots = originalQuickSlots ?? throw new ArgumentNullException(nameof(originalQuickSlots));
-            if (blueprint != LesserQuickenRod && blueprint != CurePotion && blueprint != CureScroll)
+            if (blueprint != LesserQuickenRod && blueprint != CurePotion && blueprint != CureScroll &&
+                !(blueprint == ChallengeFlask && admission?.TypedSelection == true && ReferenceEquals(rider, admission.Rider)))
                 throw new InvalidOperationException("Casting fixture item is not in the exact native fixture list.");
         }
         // One exact native item entity. A count above one is the native stack of that many

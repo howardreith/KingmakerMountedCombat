@@ -37,6 +37,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Its cold reload: a fresh process loads an ordinary copy of that run's verified Manual from its own isolated root.
         public const string CavalierIsolatedColdScenario = "cavalier-isolated-cold";
         public const string CavalierChallengeFixtureScenario = "cavalier-challenge-fixture";
+        public const string CavalierChallengeTypesScenario = "cavalier-challenge-types";
         public const string CavalierChallengeMountedScenario = "cavalier-challenge-mounted";
         public const string CavalierChallengeRulesScenario = "cavalier-challenge-rules";
         public const string CavalierDemandingOverlapScenario = "cavalier-demanding-overlap";
@@ -47,10 +48,11 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
-            scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario;
+            scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario;
         internal static bool IsDeclaredCavalierCombat(string scenario, string run)
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
+            if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02";
             if (scenario == CavalierChallengeMountedScenario) return run == "cav02-challenge-mounted-01" || run == "cav02-challenge-mounted-02";
             if (scenario == CavalierDemandingOverlapScenario) return run == "cav02-demanding-overlap-01" || run == "cav02-demanding-overlap-02";
             if (scenario == CavalierDemandingElevenScenario) return run == "cav02-demanding-l11-01" || run == "cav02-demanding-l11-02";

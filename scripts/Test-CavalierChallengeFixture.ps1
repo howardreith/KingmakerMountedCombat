@@ -490,4 +490,72 @@ foreach ($id in @('cav02-challenge-mounted-01','cav02-challenge-mounted-02')) {
     $checks++
 }
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-mounted-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared mounted attempt'
+$req.runId='cav02-challenge-types-01'
+$req.scenario='cavalier-challenge-types'
+$typeCase=ConvertFrom-Json $sample
+$tf=$typeCase.combatFixture
+$tf.runId=$req.runId; $tf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $tf.foe.blueprint='63276a7a516ffbf4abc8b94d0874200a'
+$shared=@{level=1;hasFact=$true;conscious=$true;hostile=$true;noLoot=$true;noXp=$true;durability=0;hp=25}
+$skeleton=$shared+@{id='target';blueprint=$tf.foe.blueprint;class='19a2d9e58d916d04db4cd7ad2c7a3ee2';fact='734a29b693e9ec346ba2951b27987e33'
+    weapon='118fdd03e569a66459ab01a20af6811a';group=$tf.foe.group;undead=$true}
+$construct=$shared+@{id='construct';blueprint='19a8d635157d1814fb55fe270e1b5ccc';class='fd66bdea5c33e5f458e929022322e6bf';fact='fd389783027d63343b4a5634bd81645f'
+    weapon='10687d9b0cc29d54cb86a06c07f1400e';group=$tf.foe.group+'-bystander';undead=$false}
+$flask='fd56596e273d1ff49a8c29cc9802ae6e'; $spell='ccecb2d7053d7d149bb1f295f54d1f30'
+$ev=@{caseId='marked-splash';actor='rider';frame=112}
+$flaskUse=@{blueprint=$spell;sourceItem=420}
+$equipped=@{exactSlot=$true;exactInventoryResident=$true;exactRiderCollection=$true;item=420}
+$rawSlots=@(@{slot=55;item=0},@{slot=56;item=22})
+$second=New-IndependentCast 'rider' 'construct' 1 130
+$second.before=Grant 2 1 0; $second.after=Grant 2 0 1
+$xp=$tf.afterCombat.riderXp
+$terminalLevels=@(foreach ($n in 6..19) {
+    $beforeXp=$xp; $xp+=$n*100; $max=1+[int][Math]::Floor(($n-1)/3)
+    @{level=$n;classLevel=$n;xpBefore=$beforeXp;threshold=$xp;xpAfter=$xp;rate=100;demanding=($n -ge 12);
+        builder=@{class='CavalierClass';mode='LevelUp';nextLevel=$n};challenge=(Grant $max $max 0)}
+})
+$tf | Add-Member NoteProperty types @{
+    undead=$skeleton;construct=$construct;traceComplete=$true;otherRemoved=$true;livingConstruct=$true
+    item=@{blueprint=$flask;rider='rider';requestedCount=2;quickSlotsBefore=$rawSlots;quickSlotsAfter=$rawSlots;ownedItemReleased=$true
+        noOwnedItemResident=$true;slotOriginallyEmpty=$true;slotRestored=$true;disposed=$true;stacked=($equipped+@{count=2});beforeCleanup=($equipped+@{count=1})}
+    area=@{actor='rider';main='construct';nativeSelector='Kingmaker.UnitLogic.Abilities.Components.AbilityTargetsAround';radius=1.524;distance=1.3
+        startFrame=110;endFrame=120;command=83;item=420;process=85;context=86;acted=$true;before=2;after=1;hpBefore=25;hpAfter=24;otherUnitsInArea=0
+        events=@(($ev+@{kind='action-before';identity=83;shell=@{spell=$flaskUse}}),
+            ($ev+@{kind='cast-after';target='construct';ability=$flaskUse;process=85;context=86;spellFailed=$false;arcaneFailed=$false}),
+            ($ev+@{kind='item-spend-before';identity=420;blueprint=$flask;count=2}),($ev+@{kind='item-spend-after';identity=420;blueprint=$flask;count=1;result=$true}))
+        errors=@();damage=@(@{actor='rider';victim='target';main='construct';spell=$spell;marked='target';challengeModifiers=@();rule=751;frame=114
+            weaponAttack=$false;fake=$false;item=420;context=86;beforeDifficulty=1;damage=1})}
+    secondCast=$second;closures=@(@{caster='rider';target='target';reason='Invalidated';frame=121},@{caster='rider';target='construct';reason='CombatEnded';frame=140})
+    withdrawFrame=136;endFrame=142;afterCombatEnd=(Grant 2 0 0);terminalLevels=$terminalLevels;final=(Grant 7 7 0)}
+$serializedTypes=ConvertTo-Json -Depth 18 $typeCase
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedTypes)
+$checks++
+$typeMutants=[ordered]@{
+    'mammoth named skeleton'={param($x) $x.foe.blueprint='e7aa96d15a45238438ae4cfb476f6bb9'}
+    'construct missing native type'={param($x) $x.types.construct.hasFact=$false}
+    'typed target uses different natural weapon'={param($x) $x.types.undead.weapon=$x.types.construct.weapon}
+    'native level nineteen capped at six'={param($x) $x.types.terminalLevels[13].challenge.resourceMax=6}
+    'unrelated actor inside splash'={param($x) $x.types.area.otherUnitsInArea=1}
+    'native cast targeted marked creature directly'={param($x) $x.types.area.events[1].target='target'}
+    'item spend repeated'={param($x) $x.types.area.events+=@($x.types.area.events[3])}
+    'spent a different flask'={param($x) $x.types.area.events[2].identity=77}
+    'marked splash has a weapon source'={param($x) $x.types.area.damage[0].weaponAttack=$true}
+    'area from wrong process'={param($x) $x.types.area.damage[0].context=88}
+    'marked splash gains five'={param($x) $x.types.area.damage[0].beforeDifficulty=6}
+    'splash mark lost'={param($x) $x.types.area.damage[0].marked='construct'}
+    'flask remains in quick slot'={param($x) $x.types.item.quickSlotsAfter[0].item=420}
+    'removal masquerades as combat end'={param($x) $x.types.closures[1].reason='Invalidated'}
+    'second cast charged the first creature'={param($x) $x.types.secondCast.debits[0].target='target'}
+    'combat end manufactured a daily use'={param($x) $x.types.afterCombatEnd.resourceLeft=1}
+    'wrong end order'={param($x) $x.types.withdrawFrame=143}
+}
+foreach ($name in $typeMutants.Keys) {
+    $copy=ConvertFrom-Json $serializedTypes
+    & $typeMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-types-01','cav02-challenge-types-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing typed encounter plan.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-types-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared typed encounter'
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

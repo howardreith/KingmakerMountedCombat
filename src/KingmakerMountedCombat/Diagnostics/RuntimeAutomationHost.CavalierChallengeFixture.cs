@@ -122,14 +122,16 @@ namespace KingmakerMountedCombat.Diagnostics
             var row = new JObject { ["level"] = next, ["xpBefore"] = before, ["threshold"] = threshold,
                 ["rate"] = game.Player.ExperienceRatePercent };
             levels.Add(row);
-            if (next < 2 || next > fixtureAdmission.LevelGoal || game.Player.ExperienceRatePercent != 100 || before > threshold)
+            var terminalLevels = fixtureAdmission.TypedSelection && fixtureStep == 15 && ReferenceEquals(actor, fixtureAdmission.Rider);
+            var ceiling = terminalLevels ? 19 : fixtureAdmission.LevelGoal;
+            if (next < 2 || next > ceiling || game.Player.ExperienceRatePercent != 100 || before > threshold)
                 throw new InvalidOperationException("The disposable Cavalier does not meet the native level/XP grant preconditions.");
             if (threshold > before) progression.GainExperience(threshold - before, false);
             row["xpAfter"] = progression.Experience;
             if (progression.Experience != threshold) throw new InvalidOperationException("The native XP grant missed its exact threshold.");
             row["builder"] = builder.CommitOwnLevel(unit);
             row["classLevel"] = progression.GetClassLevel(graph.Class);
-            if (fixtureAdmission.ThresholdSelection) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
+            if (fixtureAdmission.ThresholdSelection || terminalLevels) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
             row["challenge"] = ObserveChallenge(unit, graph);
             if (progression.CharacterLevel != next || progression.GetClassLevel(graph.Class) != next ||
                 graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next))
@@ -188,7 +190,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         AdvanceChallengeFixture(12);
                         return;
                     }
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
                         var initialDaily = ObserveChallenge(rider.Descriptor, graph);
@@ -212,6 +214,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         unit => unit.Commands.Empty, unit => (bool)rawAi.GetValue(unit), unit => unit.IsAIEnabled,
                         (unit, value) => unit.IsAIEnabled = value);
                     fixturePairAi.Acquire(fixturePair);
+                    if (fixtureAdmission.TypedSelection) PrepareCavalierAreaItem();
                     fixtureTargets = new DiagnosticCombatTargetService(logger, fixtureAdmission.ThresholdSelection);
                     target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider));
                     fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid,
@@ -277,15 +280,16 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
                         (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
-                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                     {
                         fixtureAct.Dispose();
                         fixtureAct = null;
                         fixtureDebits.Dispose();
                         fixtureDebits = null;
-                        if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection)
+                        if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                         {
-                            challengeRulesSequence = fixtureAdmission.MountedSelection ? MountedChallengeAttacks(graph) :
+                            challengeRulesSequence = fixtureAdmission.TypedSelection ? ChallengeTargetTypes(graph) :
+                                fixtureAdmission.MountedSelection ? MountedChallengeAttacks(graph) :
                                 fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :
                                 fixtureAdmission.ThresholdSelection ? ChallengeThreshold(graph) : ChallengeLife(graph);
                             AdvanceChallengeFixture(11);
@@ -297,11 +301,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 12:
                 case 13:
                 case 14:
+                case 15:
                 case 11:
                     if (challengeRulesSequence.MoveNext()) return;
                     (challengeRulesSequence as IDisposable)?.Dispose();
                     challengeRulesSequence = null;
-                    if (fixtureStep == 13 || fixtureStep == 14) { VerifyChallengeControl(game); FinishCavalierIsolatedCold(); return; }
+                    if (fixtureStep == 13 || fixtureStep == 14 || fixtureStep == 15) { VerifyChallengeControl(game); FinishCavalierIsolatedCold(); return; }
                     AdvanceChallengeFixture(fixtureStep == 12 ? 1 : 5);
                     return;
                 case 6:
@@ -331,6 +336,14 @@ namespace KingmakerMountedCombat.Diagnostics
                         SettleChallengeFixture();
                         challengeRulesSequence = RespecDemandingSecond(game, graph);
                         AdvanceChallengeFixture(13);
+                        return;
+                    }
+                    if (fixtureAdmission.TypedSelection)
+                    {
+                        if (game.Player.IsInCombat || rider.IsInCombat) return;
+                        SettleChallengeFixture();
+                        challengeRulesSequence = ChallengeFinalLevels(game, graph);
+                        AdvanceChallengeFixture(15);
                         return;
                     }
                     if (fixtureAdmission.SpentSelection) { AdvanceChallengeFixture(9); return; }
@@ -492,6 +505,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { release(); }
                 catch (Exception error) { faults.Add(name + ": " + error); }
             }
+            Release("area item and original slots", ReleaseCavalierAreaItem);
             Release("active rule sequence", () => (challengeRulesSequence as IDisposable)?.Dispose());
             Release("bystander", () => challengeBystander?.Dispose());
             Release("act observer", () => fixtureAct?.Dispose());

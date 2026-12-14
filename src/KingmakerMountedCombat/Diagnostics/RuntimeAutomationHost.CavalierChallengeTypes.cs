@@ -1,0 +1,243 @@
+using System;
+using System.Collections;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.Utility;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private const string UndeadFact = "734a29b693e9ec346ba2951b27987e33";
+        private const string ConstructFact = "fd389783027d63343b4a5634bd81645f";
+        private const string FlaskSpell = "ccecb2d7053d7d149bb1f295f54d1f30";
+        private readonly JObject challengeTypes = new JObject();
+        private NativeCastingItemTrace areaTrace;
+        private NativeCastingOriginalSlots areaSlots;
+        private NativeCastingItemLease areaItem;
+
+        private void PrepareCavalierAreaItem()
+        {
+            fixtureAdmission.AssertLive();
+            var rider = fixtureAdmission.Rider;
+            if (!fixtureAdmission.TypedSelection || areaTrace != null) throw new InvalidOperationException("The single area fixture item was not admitted.");
+            fixtureEvidence["types"] = challengeTypes;
+            areaTrace = new NativeCastingItemTrace(rider, fixtureAdmission.Horse);
+            areaSlots = new NativeCastingOriginalSlots(rider, areaTrace);
+            areaItem = NativeCastingItemLease.ForCavalierAreaControl(fixtureAdmission, areaTrace, areaSlots);
+            challengeTypes["item"] = areaItem.Evidence;
+            areaItem.Acquire(2);
+            areaItem.RequireExactlyEquipped("Cavalier splash control", 2);
+        }
+
+        private void ReleaseCavalierAreaItem()
+        {
+            if (areaTrace == null) return;
+            if (!areaTrace.ProcessesSettled) throw new InvalidOperationException("A native item process still owns the splash fixture.");
+            areaItem?.ReleaseOwnedItem();
+            areaSlots?.Restore();
+            areaItem?.Dispose();
+            challengeTypes["traceComplete"] = areaTrace.Complete;
+            areaTrace.Dispose();
+            areaTrace = null;
+            areaItem = null;
+            areaSlots = null;
+        }
+
+        private JObject ChallengeCreature(DiagnosticCombatTargetService service, bool construct)
+        {
+            var u = service.Target;
+            var cls = ResourcesLibrary.TryGetBlueprint<BlueprintCharacterClass>(construct ? "fd66bdea5c33e5f458e929022322e6bf" : "19a2d9e58d916d04db4cd7ad2c7a3ee2");
+            var fact = ResourcesLibrary.TryGetBlueprint<BlueprintFeature>(construct ? ConstructFact : UndeadFact);
+            if (u == null || cls == null || fact == null || u.Blueprint.AssetGuid != fixtureAdmission.TargetBlueprint(construct) ||
+                u.Descriptor.Progression.GetClassLevel(cls) < 1 || !u.Descriptor.HasFact(fact) || u.Descriptor.IsUndead == construct ||
+                !u.IsEnemy(fixtureAdmission.Rider) || !fixtureAdmission.Rider.IsEnemy(u) ||
+                !u.Descriptor.State.IsConscious || u.HPLeft <= 1 || !service.NoExperienceReward || !service.TargetHasNoLoot ||
+                !service.TargetNativeSingleAttackWeaponIsNatural || !service.TargetNativeSingleAttackWeaponIsMelee)
+                throw new InvalidOperationException("The typed hostile lacks its stock class, fact, native natural weapon or target safety.");
+            return new JObject { ["id"] = u.UniqueId, ["blueprint"] = u.Blueprint.AssetGuid, ["group"] = service.CreatedRuntimeGroupId,
+                ["class"] = cls.AssetGuid, ["level"] = u.Descriptor.Progression.GetClassLevel(cls), ["fact"] = fact.AssetGuid,
+                ["hasFact"] = u.Descriptor.HasFact(fact), ["undead"] = u.Descriptor.IsUndead, ["conscious"] = u.Descriptor.State.IsConscious,
+                ["hostile"] = service.BidirectionalHostilityVerified, ["hp"] = u.HPLeft, ["weapon"] = service.TargetNativeSingleAttackWeaponBlueprintId,
+                ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["durability"] = service.TargetDurabilityLeaseAmount };
+        }
+
+        private static Vector3 ChallengeSplashPoint(UnitEntityData rider, UnitEntityData marked, float radius)
+        {
+            // The two ordinary medium targets must both fit before the native selector runs. No repositioning after spawn.
+            for (var i = 0; i < 24; i++)
+            {
+                var point = marked.Position + Quaternion.Euler(0f, 15f * i, 0f) * Vector3.forward * (radius * .82f);
+                var nearest = global::AstarPath.active.GetNearest(point);
+                var p = nearest.clampedPosition;
+                if (nearest.node != null && nearest.node.Walkable && Vector3.Distance(marked.Position, p) > radius * .7f &&
+                    Vector3.Distance(marked.Position, p) < radius && Vector3.Distance(rider.Position, p) > 5f &&
+                    !Game.Instance.State.Units.Any(u => u != marked && u.IsInGame && u.View != null &&
+                        Vector3.Distance(u.Position, p) <= radius + u.View.Corpulence + .5f)) return p;
+            }
+            throw new InvalidOperationException("No isolated, walkable splash placement fits both stock targets.");
+        }
+
+        private sealed class ChallengeSplashObservation : IGlobalRulebookHandler<RuleDealDamage>, IDisposable
+        {
+            private readonly UnitEntityData actor;
+            private readonly UnitUseAbility command;
+            private readonly CavalierClassGraph graph;
+            private readonly NativeCastingItemTrace trace;
+            private readonly IDisposable subscription;
+            internal readonly JArray Damage = new JArray();
+            internal readonly JArray Errors = new JArray();
+
+            internal ChallengeSplashObservation(UnitEntityData actor, UnitUseAbility command, CavalierClassGraph graph, NativeCastingItemTrace trace)
+            {
+                this.actor = actor; this.command = command; this.graph = graph; this.trace = trace;
+                subscription = EventBus.Subscribe(this);
+            }
+            public void OnEventAboutToTrigger(RuleDealDamage evt) { }
+            public void OnEventDidTrigger(RuleDealDamage evt)
+            {
+                if (evt.Initiator != actor || !ReferenceEquals(evt.SourceAbility, command.Spell.Blueprint)) return;
+                try
+                {
+                    var context = evt.Reason.Context?.SourceAbilityContext;
+                    var actual = context?.Ability;
+                    if (Damage.Count >= 16) throw new InvalidOperationException("The two-target flask exceeded its damage observation bound.");
+                    Damage.Add(new JObject { ["actor"] = actor.UniqueId, ["victim"] = evt.Target.UniqueId, ["frame"] = Time.frameCount,
+                        ["rule"] = trace.Identity(evt), ["context"] = trace.Identity(context), ["item"] = trace.Identity(actual?.SourceItem),
+                        ["spell"] = evt.SourceAbility.AssetGuid, ["main"] = context?.MainTarget?.Unit?.UniqueId,
+                        ["weaponAttack"] = evt.AttackRoll?.RuleAttackWithWeapon != null, ["fake"] = evt.IsFake,
+                        ["damage"] = evt.Damage, ["beforeDifficulty"] = evt.DamageBeforeDifficulty,
+                        ["marked"] = (CavalierChallengeService.Current.SourceOf(actor.UniqueId) as Buff)?.Owner.Unit.UniqueId,
+                        ["challengeModifiers"] = new JArray(actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge))
+                            .Select(m => new JObject { ["value"] = m.ModValue, ["source"] = m.Source.Blueprint.AssetGuid })) });
+                }
+                catch (Exception ex) { Errors.Add(ex.GetType().Name + ": " + ex.Message); }
+            }
+            public void Dispose() => subscription.Dispose();
+        }
+
+        private IEnumerator ChallengeTargetTypes(CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var skeleton = fixtureTargets.Target;
+            var ledger = CavalierChallengeService.Current;
+            challengeTypes["undead"] = ChallengeCreature(fixtureTargets, false);
+            var ability = areaItem.Item.Ability?.Data;
+            var selector = ability?.Blueprint.GetComponent<AbilityTargetsAround>();
+            if (ability?.Blueprint.AssetGuid != FlaskSpell || !ReferenceEquals(ability.SourceItem, areaItem.Item) || selector == null ||
+                !ReferenceEquals(ability.Caster, rider.Descriptor) || Math.Abs(selector.AoERadius.Meters - 1.524f) > .01f)
+                throw new InvalidOperationException("The owned item does not have its five-foot native area ability.");
+            var radius = selector.AoERadius.Meters;
+            challengeBystander = new DiagnosticCombatTargetService(logger);
+            var construct = challengeBystander.SpawnForCavalier(fixtureAdmission, ChallengeSplashPoint(rider, skeleton, radius), true);
+            challengeTypes["construct"] = ChallengeCreature(challengeBystander, true);
+            while (!challengeBystander.PrepareForPlayerClick(construct)) yield return null;
+            if (!challengeBystander.QueueBidirectionalCombatMemory(rider, construct)) throw new InvalidOperationException("Typed target has no combat memory.");
+            var closures = new JArray();
+            challengeTypes["closures"] = closures;
+            void Closed(string caster, string target, CavalierChallengeLedger.CloseReason reason) =>
+                closures.Add(new JObject { ["caster"] = caster, ["target"] = target, ["reason"] = reason.ToString(), ["frame"] = Time.frameCount });
+            ledger.Closed += Closed;
+            try
+            {
+                while (!rider.Commands.Empty || !rider.CombatState.CanActInCombat || rider.CombatState.Cooldown.StandardAction > 0) yield return null;
+                fixtureAdmission.AssertLive();
+                areaItem.RequireExactlyEquipped("Challenge area cast", 2);
+                var aim = new TargetWrapper(construct);
+                var distance = Vector3.Distance(skeleton.Position, construct.Position);
+                var extras = Game.Instance.State.Units.Where(u => u != skeleton && u != construct && u.IsInGame && u.View != null &&
+                    Vector3.Distance(u.Position, construct.Position) <= radius + u.View.Corpulence + .5f).ToArray();
+                if (!ability.IsAvailable || !ability.CanTarget(aim) || extras.Length != 0 || distance > radius || distance <= 0f ||
+                    !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), skeleton))
+                    throw new InvalidOperationException("The hostile stock ability cannot safely reach the marked secondary victim.");
+                var command = new UnitUseAbility(ability, aim);
+                var splash = new JObject { ["command"] = areaTrace.Identity(command), ["item"] = areaTrace.Identity(areaItem.Item),
+                    ["actor"] = rider.UniqueId, ["main"] = construct.UniqueId, ["radius"] = radius, ["distance"] = distance,
+                    ["nativeSelector"] = selector.GetType().FullName, ["otherUnitsInArea"] = extras.Length,
+                    ["before"] = areaItem.Item.Count, ["hpBefore"] = skeleton.HPLeft, ["startFrame"] = Time.frameCount };
+                challengeTypes["area"] = splash;
+                areaTrace.BeginCase("marked-splash");
+                var eventOffset = areaTrace.EventCount;
+                using (var observation = new ChallengeSplashObservation(rider, command, graph, areaTrace))
+                {
+                    splash["damage"] = observation.Damage; splash["errors"] = observation.Errors;
+                    rider.Commands.Run(command);
+                    while (!command.IsFinished || command.ExecutionProcess == null || !command.ExecutionProcess.IsEnded || !areaTrace.ProcessesSettled) yield return null;
+                    splash["events"] = areaTrace.EventsSince(eventOffset);
+                    splash["endFrame"] = Time.frameCount; splash["acted"] = command.IsActed;
+                    splash["context"] = areaTrace.Identity(command.ExecutionProcess.Context);
+                    splash["process"] = areaTrace.Identity(command.ExecutionProcess);
+                    splash["after"] = areaItem.Item.Count; splash["hpAfter"] = skeleton.HPLeft;
+                    var hit = observation.Damage.Where(row => (string)row["victim"] == skeleton.UniqueId).ToArray();
+                    if (!command.IsActed || areaItem.Item.Count != (int)splash["before"] - 1 || hit.Length != 1 || observation.Errors.Count != 0 ||
+                        (int)hit[0]["damage"] != 1 || (int)hit[0]["beforeDifficulty"] != 1 || (int)splash["hpBefore"] - skeleton.HPLeft != 1 ||
+                        (int)hit[0]["context"] != (int)splash["context"] || (int)hit[0]["item"] != (int)splash["item"] ||
+                        (bool)hit[0]["weaponAttack"] || (bool)hit[0]["fake"] || (string)hit[0]["marked"] != skeleton.UniqueId ||
+                        ((JArray)hit[0]["challengeModifiers"]).Count != 0 || observation.Damage.Any(row =>
+                            (string)row["victim"] != skeleton.UniqueId && (string)row["victim"] != construct.UniqueId))
+                        throw new InvalidOperationException("The real splash did not produce its unmodified secondary damage on the exact marked creature.");
+                }
+                ReleaseCavalierAreaItem();
+                // Native fact removal tests invalidation. Then independently spend the second use on the construct.
+                var mark = ledger.SourceOf(rider.UniqueId) as Buff;
+                if (!ReferenceEquals(mark?.Owner.Unit, skeleton)) throw new InvalidOperationException("The first native mark was lost before invalidation.");
+                mark.Remove();
+                while (ledger.Count != 0 || skeleton.Descriptor.Buffs.Enumerable.Contains(mark)) yield return null;
+                var cast = ChallengeSecondCast(rider, construct, graph, challengeTypes, 1, 0);
+                try { while (cast.MoveNext()) yield return null; }
+                finally { (cast as IDisposable)?.Dispose(); }
+                if (!Game.Instance.Player.IsInCombat || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), construct))
+                    throw new InvalidOperationException("The second native mark did not persist until disengagement.");
+                challengeTypes["withdrawFrame"] = Time.frameCount;
+                fixtureTargets.WithdrawTypedOpponent(fixtureAdmission, false);
+                challengeBystander.WithdrawTypedOpponent(fixtureAdmission, true);
+                while (Game.Instance.Player.IsInCombat || ledger.Count != 0 ||
+                    construct.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, graph.ChallengeMark))) yield return null;
+                challengeTypes["afterCombatEnd"] = ObserveChallenge(rider.Descriptor, graph);
+                challengeTypes["livingConstruct"] = construct.IsInGame && construct.IsInState && construct.Descriptor.State.IsConscious;
+                challengeTypes["endFrame"] = Time.frameCount;
+                if (!(bool)challengeTypes["livingConstruct"] || closures.Count != 2 || (string)closures[0]["reason"] != "Invalidated" ||
+                    (string)closures[1]["reason"] != "CombatEnded" || (int)challengeTypes["afterCombatEnd"]["resourceLeft"] != 0)
+                    throw new InvalidOperationException("The exact live mark did not expire on the native end of combat.");
+            }
+            finally { ledger.Closed -= Closed; }
+            while (!challengeBystander.DestroyAndVerify()) yield return null;
+            challengeTypes["otherRemoved"] = true;
+        }
+
+        private IEnumerator ChallengeFinalLevels(Game game, CavalierClassGraph graph)
+        {
+            if (!fixtureSettled || !fixtureAdmission.TypedSelection || game.Player.IsInCombat)
+                throw new InvalidOperationException("The L19 progression requires the settled typed encounter.");
+            var rider = fixtureAdmission.Rider;
+            var horse = fixtureAdmission.Horse;
+            var levels = new JArray();
+            challengeTypes["terminalLevels"] = levels;
+            while (true)
+            {
+                if (!ChallengePetSettled(rider, horse, fixturePetLevels)) { yield return null; continue; }
+                if (rider.Descriptor.Progression.CharacterLevel == 19) break;
+                CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, levels);
+                fixtureStepStarted = elapsedSeconds;
+                yield return null;
+            }
+            challengeTypes["final"] = ObserveChallenge(rider.Descriptor, graph);
+            if ((int)challengeTypes["final"]["resourceMax"] != 7 || (int)challengeTypes["final"]["marks"] != 0)
+                throw new InvalidOperationException("The native Cavalier 19 maximum or residual mark count differs.");
+        }
+    }
+}

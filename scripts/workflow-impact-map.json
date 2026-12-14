@@ -179,9 +179,11 @@
         "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.cs",
         "tests/PersistenceSaveAuthorizationTests.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
+        "src/KingmakerMountedCombat/Diagnostics/NativeCastingItemLease.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierChallengeDebitObservation.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeFixture.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeMounted.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeTypes.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeRules.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeLife.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierDemandingChallenge.cs",
@@ -206,6 +208,7 @@
         "scripts/Test-CavalierChallenge.ps1"
       ],
       "focusedTests": [
+        "Test-CastingItemObserver.ps1",
         "Test-CavalierChallengeFixture.ps1",
         "Test-CavalierChallenge.ps1",
         "Test-CavalierChassis.ps1",

@@ -464,3 +464,31 @@ of the original selected units. The on-foot rules selection separately exercises
 The combined Windows PowerShell reader passed 174 synthetic checks and thirteen changed PowerShell files
 parsed. The mounted selection has no native attempts or Windows build result. The first L5 freeze remains
 `ed42327e` for the preliminary attempt, subject to its own qualification and review.
+
+### Stock creature types, secondary area damage and the final daily maximum
+
+The fifth entry in the second batch is `cavalier-challenge-types`, with two declared attempts ending in
+`-01` and `-02`. Installed Kingmaker 2.1.7b asset metadata identifies the unarmed skeleton
+`63276a7a516ffbf4abc8b94d0874200a` and CR4 scarecrow `19a8d635157d1814fb55fe270e1b5ccc`. Both have
+native natural primary weapons. The fixture retains the stock target service's no-loot, no-XP, AI, group,
+weapon and teardown checks and gives these combatants zero temporary HP. The reader requires the actual
+Undead or Construct class and type fact, the weapon and reciprocal hostility for each target.
+
+The rider's first paid Challenge marks the skeleton. The stock Alchemist's Fire item
+`fd56596e273d1ff49a8c29cc9802ae6e` supplies an ability with a five-foot area around the addressed
+scarecrow. The reader connects one unit of item expenditure to the cast and requires one point of real
+splash damage to the marked skeleton. It checks the native item and execution context, secondary victim,
+HP change, absence of a weapon attack and zero Challenge modifiers. The exact disposable item and original
+quick slots must settle. The two-creature encounter is scoped to an area clear of all other units.
+
+Native removal of the first buff must close it as invalidated. The second daily use then marks the construct.
+The fixture releases its two run-owned enemy memory entries per opponent and moves only those disposable
+units to the stock neutral faction. The game must end combat while the marked construct is present and
+conscious. The reader requires the combat-end close reason and an empty daily pool. After cleanup it tracks
+each native level and XP threshold from 6 through 19, the level-12 Demanding fact and the seven-use maximum.
+
+The combined reader passed 195 synthetic checks. Thirteen changed PowerShell files parsed, and Roslyn
+parsed all twenty C# files changed since `8069da37` under C# 7.3 syntax rules. The next combined gate
+includes the existing casting-item observer regression. Windows compilation, independent review and
+native receipts for both combat batches are pending. The external loader-compat game and lock were present
+again at 23:42 UTC. No combat selection has consumed a live attempt.
