@@ -57,9 +57,14 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   arriving tens of seconds after load (present before any Cavalier step in a later run); attempt 3 stays FAIL. **Paw case
   `cavalier-paw-328b0a64-live-1` (its own scenario `cavalier-isolated-paw`): PASS**: a native halfling took Cavalier 1 of the Paw with
   one new KMC Riding Dog (rank 1, 2 HD), then three native level-ups took the same dog to rank 4 and 4 HD with no second increment.
-  Integration held: continuing an eligible dog from another source, refusing an existing incompatible pet, Paladin/shared-claim
-  regression evidence and the final combined review remain. Ledger: 149.33 of 240 minutes. Nothing installed, merged, released or
-  version-bumped (diagnostic packages were built for the guarded lab runs only).
+  Closeout (owner extension to 08:38 UTC): **Paladin case `cavalier-paladin-closeout-live-2` (reviewed source `4511bd78`): PASS**: a
+  halfling Paladin 5's Divine Mount Riding Dog continued by Paw at the first Cavalier level (same dog, rank 6, 6 HD, shared claim
+  joined) and a halfling Paladin 5's Horse refused by Paw with a complete Sword preview cancelled and nothing changed. Its first
+  attempt (`ac422b9b`) passed every case observation but FAILED the control, which gained the installed-mod feature directly
+  within the run; that exact transition is now admitted, nothing broader. The display reset of the pinned runs is restored by
+  reviewed run-bound admissions. The acceptance map per ID is in the native route. Ledger: 167.55 of 240 minutes. Integration
+  follows the final independent review. Nothing installed, released or version-bumped (diagnostic packages were built for the guarded
+  lab runs only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
