@@ -258,6 +258,30 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   exactly MountCompanion and MountState on the Paw owner; the campaign saves Auto and Manual. This case does not cover continuing an
   eligible dog obtained from another source, nor refusing an incompatible existing pet.
 
+- **Native Paw case `cavalier-paw-328b0a64-live-1` (batch `cav01-paw-328b0a64`, package `b0387ef3...`): PASS** (55 s in game; 10
+  assertions, no error; both readers; the launcher's verdict; ledger entry completed; WhatIf `cavalier-paw-328b0a64-whatif-1` first).
+  Run in a gap Gun Chemist opened by stopping its chain at a session boundary.
+  - A native halfling hired through the builder (owner `36d8eab6-a00c-481d-b677-b440276f98d4`) took Cavalier 1 with exactly the Order
+    of the Paw and one new KMC Riding Dog `ce9772d2-e8ae-49a1-946f-cf1312f21174` (`b7a14f25...`) at rank 1 and 2 HD; the illegal
+    continue-the-Riding-Dog choice was offered and refused (no dog yet). The disclosed experience: 0 to exactly 9000, the level-4
+    threshold, at a 100 percent rate. Three native level-ups (Cavalier 2 to 4; the level-3 feat by the generic fallback) and three
+    native dog level commits took the same dog, not replaced, to rank 4 and 4 HD with Cavalier 4 and the one Paw order; a second
+    settlement pass added nothing. Exactly MountCompanion and MountState on the Paw owner; none on the control or the dog.
+  - The benefit row: `ShareFavoredEnemyPet` claimed and held at rank 1, and still at rank 4.
+  - The campaign saved `Auto_1.zks` (548582) and `Manual_1_KMC_CAV.zks` (572658) in its own root, nothing else. Restoration exact
+    (independent readings, profile bytes, settled marker, no lock). Ledger: 149.33 of 240 minutes; one entry is `interrupted` (a
+    queued gate stopped by hand before it ran, after the compatibility lock refused it).
+  - Not covered by this case: continuing an eligible dog obtained from another source (a halfling Paladin's Divine Mount Riding
+    Dog), and refusing an existing incompatible pet before commit while other orders stay open.
+- The control's feature (attempt 3), identified by identity: in the Paw run the control already held 36 features at its world
+  capture (49.3 s, before any Cavalier step), against 35 in attempt 4 (captured at 44.8 s, unchanged to its finish at 48.3 s). The one
+  difference is `KMG_ExpandedSummoning_AlignmentMode_Feature` (`3ade320ab096401b9da60c6279701458`, rank 1, no source), registered by
+  the separately installed KingmakerGunslinger mod (`blueprints/blueprints.json`: `KMG.Summoning.AlignmentMode.Feature`, "Registered
+  in every feature-module state"). It reaches the main character tens of seconds after load whatever the Cavalier does, which
+  explains attempt 3's 35 to 36 as that mod's initialization landing between the two captures. Attempt 3's verdict stays FAIL; the
+  strict control check is unchanged. A future reviewed change may admit exactly this transition (that guid, rank and source) with
+  a regression, or take the baseline after it settles; none is needed for the passed runs.
+
 ## Acceptance status (2026-12-14)
 
 Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
@@ -269,18 +293,24 @@ observed natively here.
   Cavalier 1; the illegal Paw order offered to a human and refused before commit. Missing: the other orders, switch and cancel.
 - **C01A-3** (registration, publication, hidden class): offline; native publication and withdrawal (`85a8b6e6` PASS) and both
   builder windows of attempt 3 withdrawn exactly. Missing: the cold reload's hidden-class observation.
-- **C01B-1** (one rank per level, one companion): native: one KMC Horse from the bond at rank 1 and 2 HD, its native level committed
-  once, the illegal continue-companion choice refused. Missing: rank 2 to 4 (the Paw stages), Paladin 5 + Cavalier 1, the cap.
-- **C01B-2** (Paw ownership): offline; native: a human refused the Paw order before commit (wrong race). Missing: a halfling with
-  the Riding Dog, its continuation, an incompatible companion refused, the wrong-owner and pet-class controls.
+- **C01B-1** (one rank per level, one companion): native: one KMC Horse from the bond at rank 1 and 2 HD; one KMC Riding Dog from
+  the Paw bond advancing with three native Cavalier levels from rank 1 and 2 HD to rank 4 and 4 HD with no second increment (the
+  Paw case); illegal continue choices refused. Missing: Paladin 5 + Cavalier 1 in both orders, L20 and the cap.
+- **C01B-2** (Paw ownership): native: a fresh halfling selected Paw and received a new KMC Riding Dog, kept through advancement;
+  a human refused the Paw order before commit (wrong race). Missing: continuing an eligible dog obtained from another source, an
+  existing incompatible pet refused before commit with the other orders open, the wrong-owner and pet-class controls.
 - **C01B-3** (lifecycle and persistence): native: the Manual save and the fresh-process cold reload of the pair through production
   persistence (`cavalier-cold-ac9ecd65-live-1`), the class hidden after reload. Missing: respec, death, removal, the clean control
   (the pre-hire Auto is a candidate, not yet qualified).
 
 ## Integration recommendation
 
-Hold. The owner's integration conditions are not met: no verified Manual and cold reload of the first pair, no native Paw hire or
-advancement, and further launches wait for the display decision. Recommended next steps, in order:
+Hold (2026-12-14, 03:10 UTC). Met natively: the first pair created, saved and reloaded (`ac9ecd65`), the halfling Paw hire with
+its Riding Dog and real rank 1 to 4 / 2 to 4 HD advancement with no second increment (`328b0a64`), the cold admission repair with
+behavioral regressions, builder evidence, observed benefits. Not met before the deadline: continuing an eligible dog obtained from
+another source, refusing an existing incompatible pet before commit, adequate positive and negative Paladin/shared-claim
+regression evidence for this stack, the per-ID map with the final independent review of the combined changes. The earlier steps
+below are kept for the record (the display question resolved itself):
 1. Decide the display delta: either restore the console to 1920x1200 before the next launch, or authorize a reviewed admission of
    the exact native display reset for every run (restored to the snapshot), which changes a safety guard.
 2. Repeat the create WhatIf on `30039137`, declare a new batch for this changed, reviewed experiment and run create; the control's
