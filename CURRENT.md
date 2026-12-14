@@ -36,8 +36,17 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   (DLL `00960903...`, MVID `aa019763-...`); WhatIf PASS. **Corrected run `cavalier-publication-85a8b6e6-live-1`: PASS** (all five
   observations, real withdrawal, both readers, exact restoration with settled marker). Handoff "Recovery, publication repair and the
   corrected run".
-- Native evidence so far is the main-menu publication and withdrawal only; no level-up game run yet (no KMC fixture). Nothing
-  installed, merged, released or version-bumped (diagnostic packages were built for the guarded lab runs only).
+- Isolated level-up and cold reload (2026-12-13/14, owner assignment; route and records in
+  [the native route](docs/missions/cavalier/SPRINT-01-NATIVE-ROUTE.md)): a run-owned disposable campaign with zero input saves
+  (`cavalier-isolated-create`) and a fresh-process reload of its verified Manual (`cavalier-isolated-cold`). Three native create
+  attempts, all **FAIL**, each restored exactly: 1 (`39a9283f`) a foreign alternate trait faulted the builder; 2 (`de0d7a7a`) the
+  level stayed incomplete; 3 (`a7dcbad7`, the owner-authorized batch `cav01-create-filter-a7dcbad7`) the builder made a native human
+  Cavalier 1 of the Sword with Lore (Religion) and one 2 HD KMC Horse at rank 1, but the control gained one unidentified feature, and
+  settlement stopped on a display reset (the console is now 1280x720), recovered by a reviewed run-pinned guarded recovery. No Manual,
+  so no cold reload ran. Later corrections (cold producer admission through the ledger and the shared create contract, builder
+  evidence, benefit observations, the Paw hire to rank 4, control feature names) are reviewed and offline-tested, not run natively.
+  Further launches wait for a decision on the display delta. Ledger: about 121 of 240 minutes. Nothing installed, merged, released
+  or version-bumped (diagnostic packages were built for the guarded lab runs only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 

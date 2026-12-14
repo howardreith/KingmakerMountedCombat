@@ -1,7 +1,9 @@
 # Cavalier Sprint 01: the isolated level-up and cold-reload route (design)
 
-Status: the zero-input-save isolation and the create scenario are implemented, offline-tested and independently reviewed
-(2026-12-13, owner assignment "isolated level-up and cold reload"); see "Progress" at the end. Nothing has run natively yet. It records the route chosen for the first deliverable (a human built through the native builder
+Status (2026-12-14): the zero-input-save isolation, the create and cold scenarios are implemented and independently reviewed; three
+native create attempts ran (all FAIL, each restored exactly; the third through a reviewed guarded recovery). Attempt 3 observed the
+human Cavalier 1 of the Sword with its skill and one 2 HD KMC Horse at rank 1 in the native builder; its control check failed. The
+cold reload, the Paw hire and the matrix have not run natively. See "Progress" at the end. It records the route chosen for the first deliverable (a human built through the native builder
 takes Cavalier and the Order of the Sword, receives exactly one KMC Horse, saves, exits and reloads with the same mount in a fresh
 process) and why, from the code and the lab's records.
 
@@ -140,4 +142,49 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   completes with every formerly empty row filled by an option without that component (recorded in `*AvoidedOptions`), and no
   "Collection was modified" fault; a fault or incomplete level would refute the hypothesis. Attempt numbering continues: this is
   create attempt 3.
-- Not proven: the first pair, its save, the cold reload and the whole matrix. No Sprint 01 acceptance is claimed.
+- Native create attempt 3, `cavalier-create-a7dcbad7-live-1` (batch `cav01-create-filter-a7dcbad7`, the unchanged `a7dcbad7`
+  package `377e25d5...`, DLL `92d1f51b...`, MVID `4907804f-...`): **FAIL** at stage 6, 10 assertions passed, 1 failed, 54 s in game.
+  - Observed (expected): the preset (dlc-endless), isolation in the run's own root, the frozen campaign and its one autosave, the exact
+    private publication and its exact withdrawal; the builder completed: every formerly empty selectable row filled (TraitsSelection
+    CombatTrait, TraitSelection2Feature FaithTrait, FavoredClassSelection, both alternate-trait rows: GiantAncestery and the keep-normal
+    choice), the eight `TweakOrTreat.RemoveSelection` alternatives recorded in `*AvoidedOptions` and none chosen, the illegal Paw order
+    and the illegal continue-companion bond offered and refused, a repeated click on each pinned choice not accepted
+    (`*DuplicateAccepted` false; a native no-op, not a grant); a native human Cavalier 1, exactly the Order of the Sword with Lore
+    (Religion) as a class skill, one KMC Horse (`4016c7db...`) whose master is the Cavalier, companion rank 1, 2 HD, its native level
+    committed once. The hypothesis of attempts 1 and 2 is confirmed: no fault, a complete level.
+  - Failed: the control (the preset's main character) gained one feature (35 to 36) between the world capture and the pair check;
+    the evidence recorded only counts, so the feature is unknown. The run also reported 2 leased mounted-control facts, a lead to
+    check. Not saved (no Manual), so no cold reload was possible.
+  - Restoration: the launcher's settlement stopped fail-closed ("PlayerPrefs delta is outside the observed native startup
+    changes") and kept the lock: the console display had become 1280x720 (the profile held 1920x1200) and the game wrote
+    `Screenmanager Resolution Height` 1200 to 1080 and `ScreenResolution` 0 to 8 at startup (plus UMM's `LastUpdateCheck` and the
+    two session values). Mods, saves and Areas were exact. Recovered: preserved state hashes
+    (`preserved/original-cavalier-create-a7dcbad7-live-1.sha256`, 306 files); recovery branch `codex/kmc-cav-01-recovery-a7dcbad7`
+    from `a7dcbad7`, commit `99c09081`: a run-pinned exact admission of that one display reset (a DWord written back as a DWord),
+    sandbox cases 41/0, profile protection 130/0 with the LF recovery tool (the CRLF failure is pre-existing on the unpatched
+    candidate), independent review ACCEPT; read-only preflight clean; `Recover-KingmakerRuntimeTransaction` WhatIf PASS then PASS
+    (Mods `d3ba94b1...`, saves `6a8a8ad1...`, lock released); `Recover-KmcPersistenceProfile -AfterTransactionRecovery` WhatIf PASS then
+    PASS. Independent readings equal the pre-run readings (Params `d5985a92...`, PlayerPrefs, Mods, saves, Areas); no lock, process or
+    authorization. The verdict stays FAIL.
+  - Further launches are held: while the console display stays 1280x720 every launch writes the same display values and the
+    unmodified settlement refuses them. Admitting that delta for every run is a safety-guard decision for the owner and Pro.
+- Corrections after attempt 3 (bond tip, independently reviewed; not run natively):
+  - Cold producer admission (`9dd222c9`, `3eb1fb12`): the producer must have one completed launcher entry in the workflow ledger
+    (written only after its final reader passed; the PASS string in `runtime-result.json` is written before that reader), pass the
+    create reader's own evidence contract (shared `CavalierColdSource.ps1`) and still hold exactly its recorded Auto and Manual on
+    disk, before admission and again under the lock before the copy. Behavioral cases against a temporary lab (a valid producer,
+    a missing Auto, changed bytes, another run, late failed, incomplete, interrupted and absent ledger entries, and more) and the
+    real launcher refusing an absent producer before admission (no ledger entry, evidence, root or copy).
+  - Builder evidence (`9dd222c9`, `3eb1fb12`): the fallback choice is a pure tested helper (safe fallback, refused option, a row with
+    no safe option, an unchanged ordinary caller); a faulted level keeps its partial record; the create reader rejects missing or
+    contradictory builder evidence. The trait filter stays diagnostic-only (this hire only); whether an ordinary player taking that
+    trait with any class meets the same fault is a separate compatibility question, not isolated by these runs.
+  - Benefit ownership (`90bf93a3`, `30039137`): the bond's copied pet benefits and saved claims are observed immediately before the save
+    and after the cold reload, and the final cold reader requires them equal. Scope: the cold assertions prove the pair; benefit
+    rows are evidence only where they are non-empty, and no withdrawal of an independently held benefit has run natively.
+  - Paw hire (`60259105`, `30039137`): after the human pair and before the save, a native halfling takes Cavalier 1 of the Paw with
+    the KMC Riding Dog bond pinned, then the disclosed experience to exactly the level-4 threshold (refused unless the rate is 100
+    percent), three native level-ups inside the guarded publication window, the same dog from rank 1 and 2 HD to rank 4 and 4 HD,
+    the control re-checked and a second settlement pass that adds nothing; 18 assertions in all. The control records feature names.
+    The cold scenario does not yet re-verify the Paw pair after reload.
+- Not proven: the first pair's save, the cold reload, the Paw hire and the rest of the matrix. No Sprint 01 acceptance is claimed.
