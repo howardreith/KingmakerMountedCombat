@@ -34,7 +34,7 @@ $f = [ordered]@{runId=$run;candidate=$req.commit;dll=$req.dllSha256;sourceRun=$s
     beforeCombat=$reward;afterCombat=$reward;beforeCommand=$before;afterCommand=$after;command=500;dispatchFrame=99;peakSwift=5.8
     events=@($boundary + @{ actionType='Swift' });debits=@(($boundary + @{kind='swift';token='0600c3bb';before=0;value=6}),
         ($boundary + @{kind='resource';token='06001eb1';before=2;amount=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))
-    observerErrors=@();markAfterRemoval=$null;cleanup=@{errors=@();targetRemoved=$true;groupRemoved=$true;factionRemoved=$true;memoryRemoved=$true;brainReleased=$true
+    observerErrors=@();weaponObserverErrors=@();markAfterRemoval=$null;cleanup=@{errors=@();targetRemoved=$true;groupRemoved=$true;factionRemoved=$true;memoryRemoved=$true;brainReleased=$true
         sleeplessReleased=$true;aiRestored=$true;pairAiRestored=$true;pauseRestored=$true} }
 $sample = ConvertTo-Json -Depth 12 -InputObject @{combatFixture=$f}
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $sample)
@@ -139,6 +139,7 @@ $rulesSample = ConvertTo-Json -InputObject $rules -Depth 12
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $rulesSample)
 $checks++
 $ruleMutants = [ordered]@{
+    'fault alongside valid weapon receipts' = {param($x) $x.weaponObserverErrors=@('getter failed')}
     'wrong rules attempt' = {param($x) $x.runId='cav02-challenge-fixture-01'}
     'no bystander cleanup' = {param($x) $x.bystanderRemoved=$false}
     'refusal after debit' = {param($x) $x.refusals[1].debits=@('spent')}
@@ -462,10 +463,41 @@ $mf | Add-Member NoteProperty mounted @{
     selectionBefore=@('main');selectionAfter=@('main');atMount=$pair;atCast=$pair;atDelivery=$pair;beforeDismount=$pair;castCommand=500
     mountFrame=30;mountedFrame=40;dismountFrame=150;dismountedFrame=160;dismounted=$true;attacks=$mountedRows;otherRemoved=$true
     other=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";noXp=$true;noLoot=$true;durability=128}}
+function MountedCounters([int]$Count) { @{requests=$Count;accepted=$Count;refused=0;rejected=0} }
+$mf.mounted.controlsBeforeMount = MountedCounters 0
+$mf.mounted.controlsAfterMount = MountedCounters 1
+$mf.mounted.controlsBeforeDismount = MountedCounters 1
+$mf.mounted.controlsAfterDismount = MountedCounters 2
+$mf.mounted.controlEvents = @(foreach ($i in 0..3) {
+    $mount = $i -lt 2
+    $delivery = $i % 2 -eq 1
+    @{sequence=$i+1;activation=$(if ($mount) { 2 } else { 4 });caster='rider'
+        kind=$(if ($mount) { 'MountCompanion' } else { 'Dismount' });target=$(if ($mount) { 'horse' } else { 'rider' })
+        frame=$(if ($mount) { 30+$i } else { 150+$i });phase=$(if ($delivery) { 'DispatchCompleted' } else { 'CastRequested' })
+        ability=$(if ($mount) { $mf.mounted.mountAbility } else { $mf.mounted.dismountAbility });accepted=$(if ($delivery) { $true } else { $null }) }
+})
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedMounted)
 $checks++
+$finalControls = [pscustomobject]@{nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
+Assert-KmcMountedChallengeFinalControls $finalControls
+$checks++
+foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount')) {
+    $finalControls.$field++
+    MustRefuse { Assert-KmcMountedChallengeFinalControls $finalControls } "unaccounted final $field"
+    $finalControls.$field--
+}
 $mountedMutants=[ordered]@{
+    'cast before mount'={param($x) $x.mounted.controlsBeforeMount.requests=1}
+    'mount without dispatch'={param($x) $x.mounted.controlsAfterMount.accepted=0}
+    'unexpected control during ordinary combat'={param($x) $x.mounted.controlsBeforeDismount.requests=2}
+    'dismount refused'={param($x) $x.mounted.controlsAfterDismount.refused=1}
+    'out of order delivery'={param($x) $x.mounted.controlEvents[1].sequence=1}
+    'wrong delivered ability'={param($x) $x.mounted.controlEvents[1].ability=$x.mounted.dismountAbility}
+    'wrong dismount target'={param($x) $x.mounted.controlEvents[2].target='horse'}
+    'post-settlement request'={param($x) $x.mounted.controlEvents[2].frame=161}
+    'missing accepted delivery'={param($x) $x.mounted.controlEvents[3].accepted=$false}
+    'synthetic cast acceptance'={param($x) $x.mounted.controlEvents[0].accepted=$true}
     'cast remained on foot'={param($x) $x.beforeCommand.onFoot=$true}
     'wrong initiative mode'={param($x) $x.beforeCommand.turnBased=$true}
     'cast bound to different command'={param($x) $x.mounted.castCommand=32}
@@ -525,7 +557,9 @@ $tf | Add-Member NoteProperty types @{
         errors=@();damage=@(@{actor='rider';victim='target';main='construct';spell=$spell;marked='target';challengeModifiers=@();rule=751;frame=114
             weaponAttack=$false;fake=$false;item=420;context=86;beforeDifficulty=1;damage=1})}
     secondCast=$second;closures=@(@{caster='rider';target='target';reason='Invalidated';frame=121},@{caster='rider';target='construct';reason='CombatEnded';frame=140})
-    withdrawFrame=136;endFrame=142;afterCombatEnd=(Grant 2 0 0);terminalLevels=$terminalLevels;final=(Grant 7 7 0)}
+    withdrawFrame=136;endFrame=142;afterCombatEnd=(Grant 2 0 0);terminalLevels=$terminalLevels;final=(Grant 7 7 0)
+    finalOwner=@{id='rider';characterLevel=19;classes=@('CavalierClass:19');rank=19;ownedPets=1
+        pet=@{id='horse';master='rider';blueprint='4016c7db400ab721ff125aef9e65e202';characterLevel=15;classLevel=15;canLevelUp=$false}}}
 $serializedTypes=ConvertTo-Json -Depth 18 $typeCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedTypes)
 $checks++
@@ -533,6 +567,9 @@ $typeMutants=[ordered]@{
     'mammoth named skeleton'={param($x) $x.foe.blueprint='e7aa96d15a45238438ae4cfb476f6bb9'}
     'construct missing native type'={param($x) $x.types.construct.hasFact=$false}
     'typed target uses different natural weapon'={param($x) $x.types.undead.weapon=$x.types.construct.weapon}
+    'terminal Horse did not finish its granted native levels'={param($x) $x.types.finalOwner.pet.classLevel=12}
+    'terminal Horse has an outstanding level'={param($x) $x.types.finalOwner.pet.canLevelUp=$true}
+    'terminal Horse lost its actual master'={param($x) $x.types.finalOwner.pet.master='main'}
     'native level nineteen capped at six'={param($x) $x.types.terminalLevels[13].challenge.resourceMax=6}
     'unrelated actor inside splash'={param($x) $x.types.area.otherUnitsInArea=1}
     'native cast targeted marked creature directly'={param($x) $x.types.area.events[1].target='target'}

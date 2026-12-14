@@ -35,6 +35,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["rider"] = mountedChallengeOwner.RiderId, ["horse"] = mountedChallengeOwner.MountId, ["state"] = mountedChallengeOwner.Boundary.State.ToString() };
         }
 
+        private JObject ChallengeControlCounters() => new JObject
+        {
+            ["requests"] = nativeControls.NativeCastRequestCount, ["accepted"] = nativeControls.DispatchAcceptedCount,
+            ["rejected"] = nativeControls.DispatchRejectedCount, ["refused"] = nativeControls.NativeRefusalCount
+        };
+
         private IEnumerator MountChallengePair()
         {
             fixtureAdmission.AssertLive();
@@ -49,6 +55,7 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["mounted"] = mountedChallenge;
             mountedChallenge["selectionBefore"] = new JArray(challengeSelectionBefore.Select(unit => unit.UniqueId));
             mountedChallenge["mountAbility"] = nativeControls.MountAbility.AssetGuid;
+            mountedChallenge["controlsBeforeMount"] = ChallengeControlCounters();
             mountedChallenge["mountFrame"] = Time.frameCount;
             challengeMountRequested = true;
             if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, horse))
@@ -58,6 +65,7 @@ namespace KingmakerMountedCombat.Diagnostics
             mountedChallengeOwner = registry.FindActive(rider);
             mountedChallenge["atMount"] = CaptureChallengePair();
             mountedChallenge["mountedFrame"] = Time.frameCount;
+            mountedChallenge["controlsAfterMount"] = ChallengeControlCounters();
         }
 
         private UnitUseAbility ClickMountedChallenge(CavalierClassGraph graph, UnitEntityData target)
@@ -118,7 +126,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var row = new JObject { ["case"] = name, ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["onFoot"] = false,
                 ["action"] = expected.ToString(), ["clickFrame"] = Time.frameCount };
             challengeAttacks.Add(row);
-            using (var observer = new ChallengeRollObservation(actor, victim, graph) { ResolveMountedCommand = () => Resolve(), CapturePair = CaptureChallengePair })
+            using (var observer = new ChallengeRollObservation(actor, victim, graph, challengeRollErrors) { ResolveMountedCommand = () => Resolve(), CapturePair = CaptureChallengePair })
             {
                 row["rolls"] = observer.Rolls;
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
@@ -166,6 +174,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     fixtureAdmission.AssertLive();
                     mountedChallenge["beforeDismount"] = CaptureChallengePair();
+                    mountedChallenge["controlsBeforeDismount"] = ChallengeControlCounters();
                     mountedChallenge["dismountAbility"] = nativeControls.DismountAbility.AssetGuid;
                     challengeDismountRequested = true;
                     if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider))
@@ -176,12 +185,29 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (owner.Boundary.State != RelationshipState.Unmounted || registry.FindActive(horse) != null || registry.FindActive(rider) != null) return false;
             }
             if (mountedChallengeOwner != null && mountedChallengeOwner.Boundary.State != RelationshipState.Unmounted) return false;
+            if (nativeControls.HasUnsettledRelationshipTransition || nativeControls.NativeRelationshipShellCount != 0 ||
+                nativeControls.NativeRelationshipProcessBindingCount != 0 || nativeControls.PoisonedExecutionContextCount != 0 ||
+                pairedActivationPresentProvider() || pairedPartnerContextPresentProvider()) return false;
+            var owners = nativeControls.CaptureOwnerObservations();
+            var restored = owners.SingleOrDefault(row => row.UnitId == rider.UniqueId);
+            if (restored == null || !restored.Facts.Select(f => f.Kind).OrderBy(kind => kind, StringComparer.Ordinal)
+                .SequenceEqual(new[] { "MountCompanion", "MountState" }) ||
+                restored.Facts.Any(f => !f.Desired || f.Count != 1) ||
+                owners.Any(row => row != restored && (row.Facts.Count != 0 || row.HotbarSlots != 0))) return false;
             if (challengeSelectionBefore.Any(unit => !unit.IsInState || unit.View == null)) return false;
             SelectionManager.Instance.MultiSelect(challengeSelectionBefore.Select(unit => unit.View), false);
             mountedChallenge["selectionAfter"] = new JArray(SelectionManager.Instance.SelectedUnits.Select(unit => unit.UniqueId));
             if (!SelectionManager.Instance.SelectedUnits.SequenceEqual(challengeSelectionBefore)) throw new InvalidOperationException("The mounted fixture selection changed at restoration.");
             mountedChallenge["dismounted"] = challengeDismountRequested && registry.FindActive(rider) == null && registry.FindActive(horse) == null;
             mountedChallenge["dismountedFrame"] = Time.frameCount;
+            mountedChallenge["controlsAfterDismount"] = ChallengeControlCounters();
+            mountedChallenge["controlEvents"] = new JArray(nativeControls.SnapshotAbilityActivations()
+                .Where(record => record.Phase == NativeMountedAbilityActivationPhase.CastRequested ||
+                    record.Phase == NativeMountedAbilityActivationPhase.DispatchCompleted)
+                .Select(record => new JObject { ["sequence"] = record.Sequence, ["activation"] = record.ActivationId,
+                    ["frame"] = record.Frame, ["phase"] = record.Phase.ToString(), ["kind"] = record.Kind.ToString(),
+                    ["ability"] = record.AbilityGuid, ["caster"] = record.CasterId, ["target"] = record.TargetId,
+                    ["accepted"] = record.DispatchAccepted }));
             challengeSelectionBefore = null;
             return true;
         }

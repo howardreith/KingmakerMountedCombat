@@ -29,7 +29,9 @@ review) are not current.
   through native mount, Challenge, hostile-click and dismount controls. The reader now passes 174 synthetic
   checks. The fifth selection now has drivers for native undead/construct admission, secondary area damage,
   living-target combat-end cleanup and progression through Cavalier 19. Its combined reader passed 195
-  synthetic checks. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  synthetic checks. The latest reader reconciles the two mounted control clicks with the native ledger,
+  rejects weapon observation faults and verifies the 15-HD Horse at Cavalier 19. It passed 213 synthetic
+  checks. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

@@ -92,7 +92,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     while (!rider.Commands.Empty || rider.AreHandsBusyWithAnimation || rider.CombatState.Cooldown.StandardAction > 0) yield return null;
                     fixtureAdmission.AssertLive();
-                    using (var observer = new ChallengeRollObservation(rider, first, graph))
+                    using (var observer = new ChallengeRollObservation(rider, first, graph, challengeRollErrors))
                     {
                         var attack = new UnitAttack(first) { CreatedByPlayer = true, IsSingleAttack = true };
                         observer.Command = attack;

@@ -235,6 +235,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 fixtureStepStarted = elapsedSeconds;
                 yield return null;
             }
+            fixtureAdmission.AssertLive();
+            challengeTypes["finalOwner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor);
             challengeTypes["final"] = ObserveChallenge(rider.Descriptor, graph);
             if ((int)challengeTypes["final"]["resourceMax"] != 7 || (int)challengeTypes["final"]["marks"] != 0)
                 throw new InvalidOperationException("The native Cavalier 19 maximum or residual mark count differs.");

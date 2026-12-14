@@ -1,5 +1,26 @@
 . (Join-Path $PSScriptRoot 'CavalierControlEvidence.ps1')
 
+# Native relationship abilities increment the same process counters the schema-v1 final reader checks.
+function Assert-KmcMountedChallengeCounters($Receipt, [int]$Expected) {
+    foreach ($field in @('requests','accepted','refused','rejected')) {
+        $value = $Receipt.$field
+        if (!(Test-KmcManifestJsonInteger $value) -or $value -ne $(if ($field -cin @('requests','accepted')) { $Expected } else { 0 })) {
+            throw "Mounted Challenge has an unexpected $field count."
+        }
+    }
+}
+
+function Assert-KmcMountedChallengeFinalControls($Game) {
+    $last = $Game.cavalierIsolatedCold.combatFixture.mounted.controlsAfterDismount
+    Assert-KmcMountedChallengeCounters $last 2
+    foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount')) {
+        $expected = switch ($field) { nativeCastRequestCount { $last.requests } dispatchAcceptedCount { $last.accepted } dispatchRejectedCount { $last.rejected } }
+        if (!(Test-KmcManifestJsonInteger $Game.$field) -or $Game.$field -ne $expected) {
+            throw "Mounted Challenge final $field differs from its native dismount boundary."
+        }
+    }
+}
+
 # Raw evidence from the exact L1 producer through an on-foot native L5 Challenge and target removal.
 function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
@@ -56,6 +77,9 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureInteger $f.controlBefore.featureCount 0 'ordinary control feature'
     if (-not (Compare-FixtureReceipt $f.controlBefore $f.controlAfter)) { throw 'Challenge fixture ordinary control changed.' }
     $legacy = !$typedCase -and !$mountedCase -and !$high -and !$life -and !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
+    if ($rules -or $life -or $high -or $mountedCase) {
+        if ($f.weaponObserverErrors -isnot [array] -or $f.weaponObserverErrors.Count -ne 0) { throw 'Challenge weapon observation reported an error.' }
+    }
     if (!$legacy -or $null -ne $f.PSObject.Properties['controlIdentityBefore'] -or $null -ne $f.PSObject.Properties['controlIdentityAfter']) {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) {
             if ($control.id -cne $f.control -or $control.featureIdentities -isnot [array] -or $control.features -isnot [array] -or
@@ -252,6 +276,16 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $last=$edge
         }
         $null=Assert-CavalierLevels $t.terminalLevels 6 19 $previousXp $true
+        $owner = $t.finalOwner
+        if ($owner.id -cne $f.rider -or $owner.classes -isnot [array] -or $owner.classes.Count -ne 1 -or
+            $owner.classes[0] -cne 'CavalierClass:19' -or $owner.pet.id -cne $f.horse -or $owner.pet.master -cne $f.rider -or
+            $owner.pet.blueprint -cne '4016c7db400ab721ff125aef9e65e202') { throw 'Terminal bonded owner or Horse differs.' }
+        Assert-FixtureInteger $owner.rank 19 'terminal bond rank'
+        Assert-FixtureInteger $owner.ownedPets 1 'terminal owned pet count'
+        Assert-FixtureInteger $owner.characterLevel 19 'terminal Cavalier level'
+        Assert-FixtureInteger $owner.pet.characterLevel 15 'terminal Horse HD'
+        Assert-FixtureInteger $owner.pet.classLevel 15 'terminal Horse class level'
+        Assert-FixtureFlags $owner.pet @('canLevelUp') $false
         Assert-FixtureGrant $t.final 7
         Assert-FixtureInteger $t.final.marks 0 'marks on the final Cavalier'
     }
@@ -270,6 +304,29 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             [string]::IsNullOrWhiteSpace($m.other.id) -or $m.other.id -cin $ids -or $m.other.group -cne ('KMC.RuntimeHostile.'+$Request.runId+'-bystander') -or
             $m.selectionBefore -isnot [array] -or $m.selectionAfter -isnot [array] -or !(Compare-FixtureReceipt $m.selectionBefore $m.selectionAfter)) {
             throw 'Wrong mounted controls, opponent or selection restoration.'
+        }
+        Assert-KmcMountedChallengeCounters $m.controlsBeforeMount 0
+        Assert-KmcMountedChallengeCounters $m.controlsAfterMount 1
+        Assert-KmcMountedChallengeCounters $m.controlsBeforeDismount 1
+        Assert-KmcMountedChallengeCounters $m.controlsAfterDismount 2
+        if ($m.controlEvents -isnot [array] -or $m.controlEvents.Count -ne 4) { throw 'Expected two native control requests and their two deliveries.' }
+        $lastSequence = 0
+        foreach ($index in 0..3) {
+            $event = $m.controlEvents[$index]
+            $mount = $index -lt 2
+            $delivery = $index % 2 -eq 1
+            $start = if ($mount) { $m.mountFrame } else { $m.dismountFrame }
+            $end = if ($mount) { $m.mountedFrame } else { $m.dismountedFrame }
+            if ($event.kind -cne $(if ($mount) { 'MountCompanion' } else { 'Dismount' }) -or
+                $event.ability -cne $(if ($mount) { $m.mountAbility } else { $m.dismountAbility }) -or
+                $event.target -cne $(if ($mount) { $f.horse } else { $f.rider }) -or $event.caster -cne $f.rider -or
+                $event.phase -cne $(if ($delivery) { 'DispatchCompleted' } else { 'CastRequested' }) -or
+                !(Test-KmcManifestJsonInteger $event.sequence) -or $event.sequence -le $lastSequence -or
+                !(Test-KmcManifestJsonInteger $event.activation) -or $event.activation -le 0 -or
+                !(Test-KmcManifestJsonInteger $event.frame) -or $event.frame -lt $start -or $event.frame -gt $end -or
+                ($delivery -and ($event.accepted -isnot [bool] -or !$event.accepted -or $event.frame -lt $m.controlEvents[$index-1].frame)) -or
+                (!$delivery -and ($null -eq $event.PSObject.Properties['accepted'] -or $null -ne $event.accepted))) { throw ("Mounted Challenge control event $index differs in frames $start through $end after sequence $lastSequence. " + (ConvertTo-Json $event -Compress)) }
+            $lastSequence = $event.sequence
         }
         Assert-FixtureInteger $m.castCommand $f.command 'mounted native ability command'
         Assert-FixtureInteger $m.other.durability 128 'mounted bystander durability'

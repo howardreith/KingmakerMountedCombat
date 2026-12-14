@@ -492,3 +492,23 @@ parsed all twenty C# files changed since `8069da37` under C# 7.3 syntax rules. T
 includes the existing casting-item observer regression. Windows compilation, independent review and
 native receipts for both combat batches are pending. The external loader-compat game and lock were present
 again at 23:42 UTC. No combat selection has consumed a live attempt.
+
+### Mounted-control settlement and terminal Horse progression
+
+The shared final reader required zero native mounted casts for every isolated scenario. The new mounted
+selection issues exactly two. It now records the service counters before and after each click, and the
+activation ledger's ordered requests and accepted deliveries. The reader binds each to the rider, target,
+ability, frame and native sequence. It compares the last receipt with the final process totals. Other
+isolated selections still require zero casts. Unmounting waits for the command shells, process bindings,
+paired context and control facts to settle, then restores the original selection.
+
+The Horse starts at 2 HD. At Cavalier 19, its rank entitles it to 15 HD. The old cumulative ten-commit
+limit could stop manual progression at 12 HD. Each pet commit now requires native eligibility at the
+source's current XP and rank, and must advance exactly one level. The terminal reader checks the same
+Horse and master, one owned pet, rank 19, class level and HD 15, and no pending level. Weapon observers
+retain bounded getter exceptions with their rule, actor, target and frame. An observer fault fails the fixture.
+
+Windows PowerShell ran `scripts/Test-CavalierChallengeFixture.ps1` with **213 passing synthetic checks**.
+Sixteen changed PowerShell scripts and twenty C# sources parsed against the `8069da37` comparison.
+The two frozen preliminary builds are unchanged. Both combat batches still need qualification, Pro
+review and native evidence. The external loader-compat lock was present during these checks.

@@ -16,7 +16,8 @@ The first L5 driver at `81db0f70` passed Fast but used the pre-load authority af
 artifacts. The preliminary live experiment targets the correction at `ed42327e` once its gate, package,
 WhatIf and manual Pro verdict are in place. The later source on draft #96 adds the on-foot controls, spent
 checkpoint, fresh reload, life and attribution, L11 and L12 thresholds, two-caster overlap, native respec,
-mounted controls and stock creature/area cases. The combined reader has 195 passing synthetic checks.
+mounted controls and stock creature/area cases. The combined reader has 213 passing synthetic checks
+including the native control counter reconciliation and the level-19 owner's bonded 15-HD Horse.
 The native combat selections have zero attempts. Current source, frozen receipts, pending verification
 and separate selection scopes are recorded in [the 02A development record](SPRINT-02-CHALLENGE.md).
 The Gun Chemist loader-compat lane had an active game and lock again at 23:42 UTC. Waking Rune reported

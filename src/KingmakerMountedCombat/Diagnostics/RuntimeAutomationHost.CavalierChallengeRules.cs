@@ -23,6 +23,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private DiagnosticCombatTargetService challengeBystander;
         private readonly JArray challengeRefusals = new JArray();
         private readonly JArray challengeAttacks = new JArray();
+        private readonly JArray challengeRollErrors = new JArray();
 
         // Read each roll while the enclosing weapon attack still owns its temporary modifiers. A second
         // target or incidental reaction must never satisfy the exact command being demonstrated.
@@ -31,6 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly UnitEntityData actor, victim;
             private readonly CavalierClassGraph graph;
             private readonly IDisposable subscription;
+            private readonly JArray errors;
             private readonly UnitEntityData[] challengeSources;
             private RuleCalculateAC measuredArmor;
             private JArray threatAtArmor;
@@ -41,8 +43,9 @@ namespace KingmakerMountedCombat.Diagnostics
             internal RuleAttackRoll LastRoll;
             internal readonly JArray Rolls = new JArray();
 
-            internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph, UnitEntityData[] sources = null)
+            internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph, JArray errors, UnitEntityData[] sources = null)
             {
+                this.errors = errors;
                 this.actor = actor;
                 this.victim = victim;
                 this.graph = graph;
@@ -52,6 +55,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
             public void OnEventAboutToTrigger(RuleCalculateAC evt) { }
             public void OnEventDidTrigger(RuleCalculateAC evt)
+            {
+                try { ObserveArmor(evt); }
+                catch (Exception error) { RecordFault("RuleCalculateAC", error); }
+            }
+
+            private void ObserveArmor(RuleCalculateAC evt)
             {
                 if (challengeSources == null || Command == null || evt.Initiator != actor || evt.Target != victim ||
                     !actor.Commands.Raw.Contains(Command) || Command.Target?.Unit != victim) return;
@@ -71,6 +80,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
             public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
             public void OnEventDidTrigger(RuleAttackRoll evt)
+            {
+                try { ObserveRoll(evt); }
+                catch (Exception error) { RecordFault("RuleAttackRoll", error); }
+            }
+
+            private void ObserveRoll(RuleAttackRoll evt)
             {
                 var weapon = evt.RuleAttackWithWeapon;
                 if (Command == null && ResolveMountedCommand != null && evt.Initiator == actor && evt.Target == victim && weapon != null &&
@@ -94,6 +109,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         ["descriptor"] = m.ModDescriptor.ToString(), ["source"] = m.Source.Blueprint.AssetGuid })),
                     ["acBonuses"] = new JArray(armor.Select(b => new JObject { ["value"] = b.Bonus, ["source"] = b.Source.Blueprint.AssetGuid,
                         ["caster"] = (b.Source as Buff)?.MaybeContext?.MaybeCaster?.UniqueId })) });
+            }
+
+            private void RecordFault(string rule, Exception error)
+            {
+                if (errors.Count < 8) errors.Add(new JObject { ["rule"] = rule, ["actor"] = actor.UniqueId,
+                    ["target"] = victim.UniqueId, ["frame"] = Time.frameCount, ["error"] = error.ToString() });
             }
 
             public void Dispose() => subscription.Dispose();
@@ -255,7 +276,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var ordinaryLimit = fixtureAdmission.OverlapSelection ? 2 : 1;
             if (isMain && (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor, ordinaryLimit) ||
                 challengeBystander != null && !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor, ordinaryLimit))) throw new InvalidOperationException("The control attack lease could not open.");
-            using (var observer = new ChallengeRollObservation(actor, victim, graph, sources))
+            using (var observer = new ChallengeRollObservation(actor, victim, graph, challengeRollErrors, sources))
             {
                 if (fixtureAdmission.MountedSelection) observer.CapturePair = CaptureChallengePair;
                 row["rolls"] = observer.Rolls;

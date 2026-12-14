@@ -536,6 +536,10 @@ if ($schemaVersion -eq 1) {
     if ($createScenario -or $coldScenario) {
         $absentFlags = @($absentFlags | Where-Object { $_ -cne 'loadedAreaPresent' })
         $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('saveRequestCount','loadRequestCount','managedControlFactCount','managedHotbarSlotCount') })
+        if ($request.scenario -ceq 'cavalier-challenge-mounted' -and $game.status -ceq 'PASS') {
+            Assert-KmcMountedChallengeFinalControls $game
+            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount') })
+        }
         # The mounted controls per owner (controlOwners, the control service's own population and lease policy at the finish, when
         # the aggregate counters were taken): every fact exactly as the policy decides, the aggregates equal to the rows, no
         # duplicate; the one Cavalier owner holds exactly MountCompanion and MountState while movement is enabled (none when

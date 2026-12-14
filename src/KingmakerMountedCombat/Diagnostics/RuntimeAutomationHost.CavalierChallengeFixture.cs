@@ -80,6 +80,7 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["controlIdentityBefore"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             fixtureEvidence["controlBefore"] = ObserveChallenge(game.Player.MainCharacter.Value.Descriptor, graph);
             fixtureEvidence["levels"] = fixtureLevels;
+            fixtureEvidence["weaponObserverErrors"] = challengeRollErrors;
             fixtureEvidence["petLevels"] = fixturePetLevels;
             fixtureBuilder = new Sprint8Build(logger) { ClassFor = level => graph.Class, Race = owner.Descriptor.Progression.Race,
                 Name = owner.CharacterName, AvoidOption = CreateFaultingForeignOption };
@@ -149,13 +150,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 .Select(fact => fact.Get<HorseCompanionAddPet>()).Single(value => value != null);
             if (source.DeferredProgressionFailed) throw new InvalidOperationException("The Horse's deferred native progression failed.");
             if (source.DeferredProgressionPending || !source.NativeProgressionReady) return false;
-            if (!Kingmaker.UnitLogic.Class.LevelUp.LevelUpController.CanLevelUp(pet.Descriptor)) return true;
-            if (levels.Count >= Math.Max(10, fixtureAdmission.LevelGoal)) throw new InvalidOperationException("The bounded Horse level-up chain did not end.");
+            var before = pet.Descriptor.Progression.CharacterLevel;
+            var expected = source.ExpectedCharacterLevel;
+            if (!ReferenceEquals(source.SpawnedPet, pet) || before > expected)
+                throw new InvalidOperationException("The bond source does not match its declared Horse and native level.");
+            if (!Kingmaker.UnitLogic.Class.LevelUp.LevelUpController.CanLevelUp(pet.Descriptor)) return before == expected;
+            if (before >= expected || !source.NativeManualLevelingReady)
+                throw new InvalidOperationException("The Horse has a level available outside its native bond progression.");
             fixtureAdmission.AssertLive();
             var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
             var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
             levels.Add(record);
-            if (record.Value<bool>("committed") != true) throw new InvalidOperationException("A native Horse level did not commit.");
+            if (record.Value<bool>("committed") != true || pet.Descriptor.Progression.CharacterLevel != before + 1)
+                throw new InvalidOperationException("The native Horse level did not advance exactly once.");
             return false;
         }
 
@@ -171,6 +178,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var rider = fixtureAdmission.Rider;
             var target = fixtureTargets?.Target;
+            if (challengeRollErrors.Count != 0) throw new InvalidOperationException("Challenge weapon observation failed: " + challengeRollErrors[0]);
             if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
             if (!fixtureSettled && game.IsPaused) game.IsPaused = false;
             switch (fixtureStep)
