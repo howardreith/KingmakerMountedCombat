@@ -34,5 +34,28 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             return rows;
         }
+
+        // The Divine Mount's own pet benefits on the same owner, read the same way (diagnostics only): the untiered ones are the
+        // benefits a Cavalier bond may share by joining their claim.
+        internal static JArray ObserveDivine(UnitDescriptor owner)
+        {
+            var rows = new JArray();
+            if (owner?.Progression?.Features == null) return rows;
+            var pet = owner.Pet;
+            var petId = pet?.UniqueId;
+            foreach (var fact in owner.Progression.Features.RawFacts)
+            {
+                foreach (var component in fact.Components)
+                {
+                    var benefit = component as DivineMountPetBenefit;
+                    if (benefit == null || ReferenceEquals(benefit.Feature, null)) continue;
+                    var held = pet?.Descriptor?.GetFact(benefit.Feature) as Feature;
+                    rows.Add(new JObject {
+                        ["fact"] = fact.Blueprint?.name, ["feature"] = benefit.Feature.name, ["featureGuid"] = benefit.Feature.AssetGuid, ["untiered"] = benefit.IsUntiered,
+                        ["claimsPet"] = !string.IsNullOrEmpty(petId) && benefit.ClaimsPet(petId), ["petHolds"] = held != null, ["petRank"] = held?.GetRank() ?? 0 });
+                }
+            }
+            return rows;
+        }
     }
 }

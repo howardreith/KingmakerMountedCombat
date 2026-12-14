@@ -400,7 +400,7 @@ $permittedEvidence = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime
 if (-not $evidenceRoot.StartsWith($permittedEvidence + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Runtime request evidenceRoot escaped the KMC runtime-evidence root.' }
 
 if ($schemaVersion -eq 1) {
-    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     if ($request.saveAccessAllowed -ne $false -or $null -ne $request.saveName) { throw 'Schema-v1 runtime request is not an exact no-save request.' }
     if ([string]$request.scenario -ceq 'cavalier-isolated-cold') {
         # The cold source, as the product validates it: the declared Manual of a real created campaign and three distinct identities.

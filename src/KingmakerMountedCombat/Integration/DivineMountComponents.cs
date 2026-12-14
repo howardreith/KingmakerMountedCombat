@@ -74,6 +74,10 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool ClaimsShared(BlueprintFeature feature, string petId) => Untiered && ReferenceEquals(Feature, feature) && Claims(petId);
 
+        // Diagnostics only: whether this is an untiered benefit (the only kind shared with the Cavalier bond) and its saved claim.
+        internal bool IsUntiered => Untiered;
+        internal bool ClaimsPet(string petId) => Claims(petId);
+
         internal void ClearShared(BlueprintFeature feature, string petId)
         {
             if (Untiered && ReferenceEquals(Feature, feature)) addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);

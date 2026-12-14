@@ -165,7 +165,7 @@ if ($schemaVersion -eq 1) {
     # The Cavalier's lab-only private publication scenario adds its own observation (the smoke's fields stay exact).
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
-    if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
+    if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
     if ([string]$request.scenario -ceq 'cavalier-isolated-cold' -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
@@ -213,9 +213,11 @@ if ($RequirePass -and [string]$game.status -cne 'PASS') { throw 'Runtime game re
 
 if ($schemaVersion -eq 1) {
     $cavalierScenario = [string]$game.scenario -ceq 'cavalier-private-publication'
-    $createScenario = [string]$game.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw')
+    $createScenario = [string]$game.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')
     # The Paw case (cavalier-isolated-paw): the same isolated campaign and save, the Paw hire and its advancement instead of the human pair.
     $pawCase = [string]$game.scenario -ceq 'cavalier-isolated-paw'
+    # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners, a dog continued by Paw and a Horse refused by Paw.
+    $paladinCase = [string]$game.scenario -ceq 'cavalier-isolated-paladin'
     $coldScenario = [string]$game.scenario -ceq 'cavalier-isolated-cold'
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
@@ -262,7 +264,9 @@ if ($schemaVersion -eq 1) {
                 [long]$ci.assertionPassCount -ne $(if ($pawCase) { 10 } else { 12 }) -or -not (Test-KmcManifestJsonInteger $ci.assertionFailCount) -or [long]$ci.assertionFailCount -ne 0) { throw 'Cavalier isolated-create PASS does not carry its case''s passing assertions (twelve human, ten Paw) and no error.' }
             # Each case carries only its own hire: a Paw hire never in the human case, the human pair never in the Paw case.
             if (-not $pawCase -and $null -ne $ci.PSObject.Properties['paw']) { throw 'Cavalier isolated-create PASS carries a Paw hire; the human case has none.' }
-            if ($pawCase -and @(@('owner','pet','orders','builderLevels','benefits') | Where-Object { $null -ne $ci.PSObject.Properties[$_] }).Count -ne 0) { throw 'Cavalier isolated-paw PASS carries the human pair; the Paw case has none.' }
+            if (($pawCase -or $paladinCase) -and @(@('owner','pet','orders','builderLevels','benefits') | Where-Object { $null -ne $ci.PSObject.Properties[$_] }).Count -ne 0) { throw 'Cavalier isolated PASS of the Paw or Paladin case carries the human pair.' }
+            if ($paladinCase -and $null -ne $ci.PSObject.Properties['paw']) { throw 'Cavalier isolated-paladin PASS carries a Paw hire.' }
+            if (-not $paladinCase -and $null -ne $ci.PSObject.Properties['paladin']) { throw 'Cavalier isolated PASS carries the Paladin case outside its own scenario.' }
             $world = $ci.world; $manual = $ci.manual; $owner = $(if ($null -ne $ci.PSObject.Properties['owner']) { $ci.owner } else { $null }); $pet = $(if ($null -ne $ci.PSObject.Properties['pet']) { $ci.pet } else { $null })
             $guid = [Guid]::Empty
             if ($null -eq $world -or -not [Guid]::TryParse([string]$world.gameId, [ref]$guid) -or [string]$world.gameId -cne [string]$world.frozenGameId -or
@@ -274,7 +278,54 @@ if ($schemaVersion -eq 1) {
                 -not (Test-KmcManifestJsonInteger $world.autosaveWrites) -or [long]$world.autosaveWrites -ne 1 -or $game.loadedAreaPresent -ne $true) {
                 throw 'Cavalier isolated-create PASS does not show its own bound isolated root, one first autosave and a loaded world.'
             }
-            if ($pawCase) {
+            if ($paladinCase) {
+                # A: Paladin 5 with the KMC Riding Dog, then Paw continuing that same dog (committed). B: Paladin 5 with the KMC Horse,
+                # Paw refused before commit, a complete Sword preview continuing the Horse, cancelled with nothing changed.
+                $pd = $ci.PSObject.Properties['paladin']
+                if ($null -eq $pd -or $null -eq $pd.Value.caseA -or $null -eq $pd.Value.caseB) { throw 'Cavalier isolated-paladin PASS lacks its two Paladin cases.' }
+                $pd = $pd.Value; $A = $pd.caseA; $B = $pd.caseB; $dog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; $horse = '4016c7db400ab721ff125aef9e65e202'
+                foreach ($pair in @(@($A, $dog, 'RidingDog'), @($B, $horse, 'Horse'))) {
+                    $case = $pair[0]; $base = $case.baseline
+                    if ($null -eq $base -or [string]$case.race -cne 'Halfling' -or [long]$base.owner.characterLevel -ne 5 -or [long]$base.owner.paladinLevel -ne 5 -or @($base.owner.classes).Count -ne 1 -or
+                        [long]$base.owner.rank -ne 5 -or [long]$base.owner.ownedPets -ne 1 -or [string]$base.owner.mountChoice -cne $pair[2] -or $null -eq $base.pet -or
+                        [string]$base.pet.blueprint -cne $pair[1] -or [long]$base.pet.characterLevel -ne 5 -or [string]$base.pet.master -cne [string]$base.owner.id) {
+                        throw ('Cavalier isolated-paladin PASS does not show a halfling Paladin 5 with its Divine Mount ' + $pair[2] + ' at rank 5 and 5 HD as its baseline.')
+                    }
+                    foreach ($grant in @($case.experience)) { if ($null -eq $grant -or [long]$grant.rate -ne 100 -or [long]$grant.after -ne [long]$grant.target) { throw 'Cavalier isolated-paladin PASS shows an experience grant other than exactly its threshold at 100 percent.' } }
+                }
+                $after = $A.afterContinuation; $baseA = $A.baseline
+                $levelA = $A.cavalierLevel; $choicesA = @(@($levelA.choices) | ForEach-Object { [string]$_ })
+                if ($null -eq $after -or [string]$after.owner.id -cne [string]$baseA.owner.id -or @($after.owner.classes).Count -ne 2 -or @($after.owner.classes) -cnotcontains 'CavalierClass:1' -or
+                    [long]$after.owner.paladinLevel -ne 5 -or [long]$after.owner.rank -ne 6 -or [long]$after.owner.ownedPets -ne 1 -or [string]$after.owner.mountChoice -cne 'RidingDog' -or
+                    $null -eq $after.pet -or [string]$after.pet.id -cne [string]$baseA.pet.id -or [string]$after.pet.blueprint -cne $dog -or [long]$after.pet.characterLevel -ne 6 -or
+                    [string]$after.pet.master -cne [string]$baseA.owner.id -or @($A.orders).Count -ne 1 -or [string]@($A.orders)[0] -cne 'Paw' -or
+                    [string]$levelA.mode -cne 'LevelUp' -or [long]$levelA.nextLevel -ne 6 -or [string]$levelA.class -cne 'CavalierClass' -or
+                    $choicesA -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or $choicesA -cnotcontains 'CavalierPawMountSelection=CavalierMountContinueRidingDog') {
+                    throw 'Cavalier isolated-paladin PASS does not show Paw continuing the same Paladin dog: one companion, Paladin 5 + Cavalier 1, rank 6 and 6 HD.'
+                }
+                $shared = $A.sharedClaims
+                if ($null -eq $shared -or $shared.observed -isnot [bool] -or @(@($shared.joins) | Where-Object { $_.cavalierClaims -ne $true -or $_.divineStillClaims -ne $true }).Count -ne 0 -or
+                    ($shared.observed -eq $true) -ne (@($shared.joins).Count -ne 0)) { throw 'Cavalier isolated-paladin PASS does not show every shared Divine Mount claim joined by the Cavalier bond.' }
+                $second = $A.secondPass
+                if ($null -eq $second -or [long]$second.petCommits -ne 0 -or ($second.before | ConvertTo-Json -Depth 8 -Compress) -cne ($second.after | ConvertTo-Json -Depth 8 -Compress)) {
+                    throw 'Cavalier isolated-paladin PASS does not show a second settlement pass that adds nothing.'
+                }
+                $preview = $B.preview; $choicesB = @(@($preview.choices) | ForEach-Object { [string]$_ })
+                $refusedB = @(@($preview.CavalierOrderSelectionIllegalAttempts) | Where-Object { [string]$_.name -ceq 'CavalierOrderPawProgression' -and $_.accepted -eq $false })
+                if ($null -eq $preview -or $preview.complete -ne $true -or $refusedB.Count -ne 1 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderSwordProgression' -or
+                    $choicesB -cnotcontains 'CavalierMountSelection=CavalierMountContinue' -or @(@($preview.CavalierOrderSelectionIllegalAttempts) | Where-Object { $_.accepted -ne $false }).Count -ne 0) {
+                    throw 'Cavalier isolated-paladin PASS does not show Paw refused for the Horse while a complete Sword preview continues it.'
+                }
+                if ($null -eq $B.beforePreview -or ($B.beforePreview | ConvertTo-Json -Depth 8 -Compress) -cne ($B.afterCancel | ConvertTo-Json -Depth 8 -Compress) -or
+                    @($B.afterCancel.owner.classes).Count -ne 1 -or [long]$B.afterCancel.owner.rank -ne 5) {
+                    throw 'Cavalier isolated-paladin PASS does not show the cancelled preview leaving the Paladin and its Horse unchanged.'
+                }
+                if (@($pd.owners).Count -ne 2 -or [string]@($pd.owners)[0] -cne [string]$baseA.owner.id -or [string]@($pd.owners)[1] -cne [string]$B.baseline.owner.id) { throw 'Cavalier isolated-paladin PASS does not name its two owners.' }
+                if ($null -eq $ci.control -or $null -eq $ci.control.before -or ($ci.control.before | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.after | ConvertTo-Json -Depth 6 -Compress)) {
+                    throw 'Cavalier isolated-paladin PASS does not show the control unchanged.'
+                }
+            }
+            elseif ($pawCase) {
             # The Paw hire (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs): a halfling Cavalier 1 of the Paw with one new KMC Riding
             # Dog at rank 1 and 2 HD; the disclosed experience to the level-4 threshold; three native level-ups; the same dog at rank 4
             # and 4 HD with Cavalier 4; a second settlement pass that adds nothing.
@@ -454,11 +505,12 @@ if ($schemaVersion -eq 1) {
         # disabled); the control and every other unit hold none.
         if ([string]$game.status -ceq 'PASS') {
             $holder = if ($createScenario) { $game.cavalierIsolatedCreate } else { $game.cavalierIsolatedCold }
-            $ownerId = if ($pawCase) { [string]$holder.paw.advanced.owner.id } else { [string]$holder.owner.id }
+            $ownerIds = @(if ($paladinCase) { @($holder.paladin.owners) | ForEach-Object { [string]$_ } } elseif ($pawCase) { [string]$holder.paw.advanced.owner.id } else { [string]$holder.owner.id })
+            $ownerId = [string]$ownerIds[0]
             $controlId = if ($createScenario) { [string]$holder.control.before.id } else { [string]$holder.world.mainActor }
             $rows = $holder.PSObject.Properties['controlOwners']
             if ($null -eq $rows -or $rows.Value -isnot [System.Array] -or @($rows.Value).Count -eq 0 -or [string]::IsNullOrEmpty($ownerId)) { throw 'Cavalier isolated PASS lacks its mounted-control owner observation.' }
-            $factTotal = 0; $slotTotal = 0; $ownerSeen = $false
+            $factTotal = 0; $slotTotal = 0; $ownerSeen = $false; $ownersSeen = 0
             foreach ($row in @($rows.Value)) {
                 if ($null -eq $row -or $null -ne $row.PSObject.Properties['fault'] -or [string]::IsNullOrEmpty([string]$row.unit) -or -not (Test-KmcManifestJsonInteger $row.hotbarSlots) -or $row.facts -isnot [System.Array]) {
                     throw 'Cavalier isolated PASS carries a malformed mounted-control owner row.'
@@ -472,15 +524,15 @@ if ($schemaVersion -eq 1) {
                     $factTotal += [long]$fact.count
                 }
                 $desiredKinds = @(@($row.facts) | Where-Object { $_.desired } | ForEach-Object { [string]$_.kind } | Sort-Object)
-                if ([string]$row.unit -ceq $ownerId) {
-                    $ownerSeen = $true
+                if ($ownerIds -ccontains [string]$row.unit) {
+                    $ownerSeen = $true; $ownersSeen++
                     # The policy leases MountState to a supported unmounted owner whatever the movement feature; MountCompanion only with it.
                     $expected = if ($game.movementExperimentEnabled -eq $true) { 'MountCompanion|MountState' } else { 'MountState' }
                     if (($desiredKinds -join '|') -cne $expected) { throw 'Cavalier isolated PASS does not lease exactly the expected mounted controls to its Cavalier owner.' }
                 }
                 elseif ($desiredKinds.Count -ne 0 -or [long]$row.hotbarSlots -ne 0) { throw ('Cavalier isolated PASS leases mounted controls to a unit other than its Cavalier owner (' + [string]$row.unit + $(if ([string]$row.unit -ceq $controlId) { ', the control' } else { '' }) + ').') }
             }
-            if (-not $ownerSeen) { throw 'Cavalier isolated PASS lacks the mounted-control row of its Cavalier owner.' }
+            if (-not $ownerSeen -or $ownersSeen -ne $ownerIds.Count) { throw 'Cavalier isolated PASS lacks the mounted-control row of a selected owner.' }
             if (-not (Test-KmcManifestJsonInteger $game.managedControlFactCount) -or [long]$game.managedControlFactCount -ne $factTotal -or
                 -not (Test-KmcManifestJsonInteger $game.managedHotbarSlotCount) -or [long]$game.managedHotbarSlotCount -ne $slotTotal -or [long]$game.duplicateControlFactCount -ne 0) {
                 throw 'Cavalier isolated PASS mounted-control aggregates do not equal its owner observation.'

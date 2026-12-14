@@ -24,6 +24,7 @@
     <Compile Include="Diagnostics\CavalierBenefitObservation.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />

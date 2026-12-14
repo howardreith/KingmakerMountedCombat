@@ -25,8 +25,13 @@ namespace KingmakerMountedCombat.Diagnostics
         // The Paw case of the same isolated create route, explicitly selected by its own scenario name (its own request, reader and
         // expectation): the halfling Paw hire and its native advancement instead of the human pair.
         public const string CavalierIsolatedPawScenario = "cavalier-isolated-paw";
+        // The Paladin case (two halfling Paladin 5 owners: a dog continued by Paw, a Horse refused by Paw and a cancelled Sword preview).
+        public const string CavalierIsolatedPaladinScenario = "cavalier-isolated-paladin";
         public static bool IsCavalierIsolatedCreateScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal) || IsCavalierIsolatedPawScenario(scenario);
+            string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal) || IsCavalierIsolatedPawScenario(scenario) ||
+            IsCavalierIsolatedPaladinScenario(scenario);
+        public static bool IsCavalierIsolatedPaladinScenario(string scenario) =>
+            string.Equals(scenario, CavalierIsolatedPaladinScenario, StringComparison.Ordinal);
         public static bool IsCavalierIsolatedPawScenario(string scenario) =>
             string.Equals(scenario, CavalierIsolatedPawScenario, StringComparison.Ordinal);
         // Its cold reload: a fresh process loads an ordinary copy of that run's verified Manual from its own isolated root.

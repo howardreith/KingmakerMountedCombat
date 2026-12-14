@@ -115,6 +115,7 @@
         "scripts/Test-CavalierIsolatedCreate.ps1",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs",
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignIsolation.cs",
         "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",

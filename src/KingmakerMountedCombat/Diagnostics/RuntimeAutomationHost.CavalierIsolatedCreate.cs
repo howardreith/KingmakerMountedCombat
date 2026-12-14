@@ -43,7 +43,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // (cavalier-isolated-paw, selected by its own scenario name): the campaign, the Paw hire and its advancement
         // (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs) and the save, ten assertions. Neither runs the other's stages.
         private bool CreatePawCase => RuntimeRequest.IsCavalierIsolatedPawScenario(request.Scenario);
-        private int CreateExpectedAssertions => CreatePawCase ? 10 : 12;
+        private int CreateExpectedAssertions => CreatePawCase ? 10 : 12; // the human and the Paladin cases both carry twelve
         private int createStage;
         private IsolatedCampaignIsolation createIsolation;
         private NativeCampaignBootstrapPreset createPreset;
@@ -154,7 +154,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         createControlBefore = CreateControlFacts(main.Descriptor);
                         ObserveCreateControl("worldCapture", game);
                         // The Paw case goes to its own stages (10 to 16, then the save); the human case to its builder.
-                        CreateStage(CreatePawCase ? 10 : 4);
+                        CreateStage(CreatePawCase ? 10 : CreatePaladinCase ? 20 : 4);
                         return;
                     case 4:
                         ObserveCreateControl("beforePublication", game);
@@ -182,7 +182,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             return;
                         }
                         // The human's benefits and claims as they stand immediately before the save (the cold reload compares them).
-                        if (!CreatePawCase) createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
+                        if (!CreatePawCase && !CreatePaladinCase) createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
                         createSaveCallback = false;
                         var descriptor = game.SaveManager.CreateNewSave(IsolatedCampaignIsolation.ManualName);
                         game.SaveGame(descriptor, () => createSaveCallback = true);
@@ -205,6 +205,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         FinishCavalierIsolatedCreate(service);
                         return;
                     default:
+                        if (CreatePaladinCase && createStage >= 20) { UpdateCavalierPaladin(service, game); return; }
                         if (!CreatePawCase) { createFailures.Add("Unknown isolated create stage " + createStage + "."); return; }
                         UpdateCavalierPaw(service, game);
                         return;
@@ -222,6 +223,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (createBuild.InProgressLevel != null) createEvidence["builderInProgress"] = createBuild.InProgressLevel.DeepClone();
                     }
                     // Only while the Paw builder itself runs: afterwards its list also holds the level-ups (recorded in ownLevels).
+                    foreach (var hire in new[] { paladinA, paladinB })
+                        if (hire?.Build != null && hire.Build.InProgressLevel != null) hire.Evidence["builderInProgress"] = hire.Build.InProgressLevel.DeepClone();
                     if (pawBuild != null && pawHired == null)
                     {
                         pawEvidence["builderLevels"] = pawBuild.Levels.DeepClone();
@@ -450,6 +453,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
             if (pawEvidence.Count != 0) createEvidence["paw"] = pawEvidence;
+            if (paladinEvidence.Count != 0) createEvidence["paladin"] = paladinEvidence;
             // One last bounded observation of the control, whatever stage the run ended at.
             if (createControlFeaturesPrevious != null) ObserveCreateControl("atFinish", Game.Instance);
             createEvidence["controlOwners"] = CaptureControlOwners();

@@ -38,7 +38,7 @@ $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
 $classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*(\[[^\]]*\]\s*)?=(?!=)|CharacterClasses\s*\.\s*SetValue') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
 Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
@@ -69,8 +69,18 @@ $pawFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsol
 if (Test-Path -LiteralPath $pawFile) {
     $pawText = Get-Content -Raw -LiteralPath $pawFile
     if ([regex]::Matches($pawText, 'PublishPrivately\(').Count -ne 1 -or $pawText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
-        $createText -notmatch 'default:\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
+        $createText -notmatch 'default:\s*if \(CreatePaladinCase && createStage >= 20\) \{ UpdateCavalierPaladin\(service, game\); return; \}\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
         $publicationCallers += 'MISSING: the Paw stages publish other than once inside the guarded authorization of the isolated-create scenario'
+    }
+}
+# The Paladin stages (the separately selected cavalier-isolated-paladin case, stages 20-34, reached only through the case-guarded
+# default dispatch): one guarded publication for the two Cavalier builder operations, withdrawn by its own end or the run's finish.
+$paladinFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs'
+if (Test-Path -LiteralPath $paladinFile) {
+    $paladinText = Get-Content -Raw -LiteralPath $paladinFile
+    if ([regex]::Matches($paladinText, 'PublishPrivately\(').Count -ne 1 -or $paladinText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
+        [regex]::Matches($hostText + $createText, 'UpdateCavalierPaladin\(').Count -ne 1) {
+        $publicationCallers += 'MISSING: the Paladin stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only

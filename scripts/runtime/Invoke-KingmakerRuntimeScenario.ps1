@@ -2,7 +2,7 @@
 param(
     [ValidateSet(
         'chunk7-normal-player-control','chunk7-stock-mammoth-fixture-preparation','chunk7-small-fixture-preparation','chunk7-assisted-cold-inventory','chunk7-assisted-fixture-preparation','chunk7-owned-two-pair-campaign','chunk7-cumulative-acquisition','chunk7-acquired-manual-derivative','chunk7-manual-derived-acquisition','chunk7-bootstrap-manual-seed','chunk7-bootstrap-cold-inventory','chunk7-native-main-bootstrap','chunk7-native-progression','chunk7-small-profile-calibration','chunk7-ordinary-field-admission','chunk7-ordinary-acquisition','chunk7-two-pair-exploration','chunk7-persistence-save','chunk7-persistence-load','chunk7-two-pair-combat-rider-first','chunk7-two-pair-combat-mount-first','chunk7-two-pair-realtime-core','chunk7-two-pair-realtime-casting','chunk7-two-pair-realtime-charge','chunk7-two-pair-native-life-cleanup',
-        'mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold','finalize-f1-creation-ui','finalize-f1-finish','export-mounted-contracts','export-candidate-mount-rigs','observe-mount-diagnostic-availability','horse-native-asset-audit','horse-companion-blueprint-registration','horse-companion-unmounted-suite','horse-mounted-alpha-suite','horse-native-controls-ux-suite',
+        'mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold','finalize-f1-creation-ui','finalize-f1-finish','export-mounted-contracts','export-candidate-mount-rigs','observe-mount-diagnostic-availability','horse-native-asset-audit','horse-companion-blueprint-registration','horse-companion-unmounted-suite','horse-mounted-alpha-suite','horse-native-controls-ux-suite',
         'chunk6c-casting-rt','chunk6c-casting-tb','chunk6c-casting-unmounted-rt','chunk6c-casting-unmounted-tb','sprint3-approach-rt','sprint3-approach-rt-neighbor','sprint3-approach-rt-spells','sprint3-approach-rt-trap','sprint3-approach-tb','sprint4-natural-rt','finalize4-ai-rt','sprint4-natural-tb','sprint4-intent-rt','sprint5-small-rt','sprint5-dog-rt','sprint6-feat-rt','sprint6-feat-tb','sprint6-feat-forced-rt','sprint6-shield-rt','sprint6-shield-tb','sprint7-charge-rt','sprint7-charge-tb','sprint7-charge-tb-mount-first','sprint7-charge-pounce-rt','sprint7-charge-queue-rt','sprint7-charge-reforce-tb','sprint8-paladin-choice-rt','sprint8-paladin-mount-rt','sprint8-paladin-dog-rt','sprint8-paladin-mixed-rt','sprint8-paladin-celestial-rt','sprint8-paladin-tb','finalize-f2-controls-rt','finalize3-economy-tb','finalize3-economy-rt','finalize6-falls-tb','finalize6-falls-completion-tb',
         'chunk6d-staged-rt','chunk6d-staged-tb','chunk6e-reaction-rt','chunk6e-reaction-tb',
         'chunk6b-charge-rt','chunk6b-charge-core-rt','chunk6b-charge-interruption-rt','chunk6b-charge-lifecycle-rt', 'chunk6b-charge-tb', 'chunk6b-charge-path-rt', 'chunk6b-charge-path-tb', 'chunk6a-combat-mount-rt', 'chunk6a-combat-mount-tb', 'chunk6a-mount-preamble', 'chunk6a-mammoth-mount-rt','chunk6a-mammoth-mount-tb','chunk6a-paused-queue','chunk6a-refused-policy-disabled','chunk6a-refused-foreign-companion','chunk6a-refused-wrong-creature-target','chunk6a-refused-mount-selected','chunk6a-refused-multiple-selection','chunk6a-refused-foreign-selection','chunk6a-mount-approach','chunk6a-geometry-change','chunk6a-obstruction','chunk6a-stop-approach','chunk6a-combat-end-approach','chunk6a-disable-approach','chunk6a-command-replacement','chunk6a-repeated-mount-request','chunk6a-ownership-change','chunk6a-size-form-change','chunk6a-lost-direct-control','chunk6a-rider-incapacitated','chunk6a-mount-incapacitated','chunk6a-hotbar-approach','chunk6a-allocation-rider-first-tb','chunk6a-allocation-mount-first-tb','chunk6a-mount-spent-move-tb','chunk6a-mount-spent-standard-tb','chunk6a-mount-spent-all-tb','chunk6a-rider-without-move-tb','chunk6a-rider-other-action-tb','chunk6a-unrelated-candidate-between-tb','chunk6a-dismount-after-rider-expenditure-tb','chunk6a-dismount-after-mount-expenditure-tb','chunk6a-dismount-immediately-after-mount-tb','chunk6a-dismount-feature-disabled-rt','chunk6a-dismount-policy-disabled-rt','chunk6a-auto-use-mount-rt','chunk6a-auto-use-dismount-rt', 'chunk6a-adoption-compensation-rt', 'chunk6a-adoption-compensation-tb', 'chunk6a-left-area', 'chunk6a-view-agent-lost', 'chunk6a-loading-cutscene', 'chunk6a-generation-change', 'chunk6a-injected-exception', 'chunk6a-rider-death-approach', 'chunk6a-mount-death-approach', 'chunk6a-turn-end-approach-tb', 'chunk6a-mode-exit-tb', 'chunk4-rider-incapacitation-tb', 'chunk4-rider-death-tb', 'chunk4-mount-death-tb', 'chunk4-targeting-rider-rt', 'chunk4-targeting-mount-rt', 'chunk4-ground-arrival-rt', 'chunk4-horse-strike-comparison-rt', 'chunk4-targeting-area-unmounted-rt', 'chunk4-obstruction-ranged-rt', 'chunk4-ranged-native-control-rt', 'chunk4-interrupt-melee-rt', 'chunk4-interrupt-ranged-rt', 'chunk4-inspection-rt', 'chunk4-session-rt', 'chunk4-session-tb', 'chunk4-sustained-melee-rt', 'chunk4-sustained-ranged-rt', 'chunk4-sustained-tb', 'chunk4-charge-safety-rt', 'chunk4-charge-safety-tb', 'actor-allocation-rider-first-tb', 'actor-allocation-mount-first-tb', 'actor-allocation-rider-first-unmounted-tb', 'actor-allocation-mount-first-unmounted-tb', 'ordinary-attack-controls-tb', 'unmounted-attack-controls-rt', 'phase3h-combat-loop-rt', 'phase3h-combat-loop-tb', 'phase3g-native-controls-rt', 'phase3g-native-controls-tb', 'phase3d-unified-combat-rt-suite','phase3d-unified-combat-tb-suite','phase3d-horse-presentation-suite',
@@ -428,7 +428,7 @@ $cavalierLiveCreated=$false
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
 # asked, so a refused shape is never recorded as a native attempt of the sprint batch.
 # The no-save schema-v1 scenarios: the mod-load smoke and the Cavalier's lab-only private publication (main menu only).
-$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold')
+$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')
 $isSaveBacked=@($noSaveScenarios|Where-Object { $_ -ceq [string]$Scenario }).Count -ne 1
 $isManualReview=[string]$Scenario -ceq 'manual-visual-review'
 # Development-scoped WhatIf is opt-in, WhatIf-only and never a release/milestone proof.
@@ -439,10 +439,10 @@ if($DevelopmentScopedAudit){
 }
 if($BaseGameOnly-and($isObserver-or$isManualReview)){throw 'Base-game compatibility is a separate automated selection, not a removal-observer or human-review mode.'}
 if([string]$Scenario -ceq 'cavalier-private-publication' -and ($BaseGameOnly -or $isObserver -or $isManualReview)){throw 'The Cavalier publication scenario needs the KMC product: no base-game, observer or human-review mode.'}
-if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw') -and ($BaseGameOnly -or $isObserver -or $isManualReview -or $SaveAccessAllowed)){throw 'The Cavalier isolated-create scenario needs the KMC product and no save access: its saves are its own isolated root.'}
+if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and ($BaseGameOnly -or $isObserver -or $isManualReview -or $SaveAccessAllowed)){throw 'The Cavalier isolated-create scenario needs the KMC product and no save access: its saves are its own isolated root.'}
 # The isolated-create run starts a native campaign, builds and saves inside a 540-second host deadline, plus startup and restoration:
 # its outer budget is declared, never the generic 360-second default.
-if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw')){
+if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')){
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=780}
     elseif($TimeoutSeconds-lt780){throw 'The Cavalier isolated-create scenario requires its declared 780-second outer budget.'}
 }
@@ -930,7 +930,7 @@ try{
     # Snapshot only after the under-lock fixture and save-metadata proof.
     # The Cavalier's lab-only publication run snapshots the profile too: UMM Params.xml, PlayerPrefs and the game profile are
     # restored and verified in settlement, and any difference fails the run.
-    if($BaseGameOnly-or$Scenario -cin @('chunk7-stock-mammoth-fixture-preparation','chunk7-small-fixture-preparation','chunk7-assisted-cold-inventory','chunk7-assisted-fixture-preparation','chunk7-owned-two-pair-campaign','chunk7-cumulative-acquisition','chunk7-acquired-manual-derivative','chunk7-manual-derived-acquisition','chunk7-bootstrap-manual-seed','chunk7-bootstrap-cold-inventory','chunk7-native-main-bootstrap','chunk7-native-progression','chunk7-small-profile-calibration','chunk7-ordinary-field-admission','chunk7-ordinary-acquisition','chunk7-persistence-save','chunk7-persistence-load','persistence-isolation','persistence-p07-save','persistence-p07-load','persistence-p01-save','persistence-p01-load','persistence-p02-save','persistence-p02-load','persistence-p03-save','persistence-p03-load','persistence-p04-save','persistence-p04-load','persistence-p05-save','persistence-p05-load','persistence-p06-load')-or$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold')){
+    if($BaseGameOnly-or$Scenario -cin @('chunk7-stock-mammoth-fixture-preparation','chunk7-small-fixture-preparation','chunk7-assisted-cold-inventory','chunk7-assisted-fixture-preparation','chunk7-owned-two-pair-campaign','chunk7-cumulative-acquisition','chunk7-acquired-manual-derivative','chunk7-manual-derived-acquisition','chunk7-bootstrap-manual-seed','chunk7-bootstrap-cold-inventory','chunk7-native-main-bootstrap','chunk7-native-progression','chunk7-small-profile-calibration','chunk7-ordinary-field-admission','chunk7-ordinary-acquisition','chunk7-persistence-save','chunk7-persistence-load','persistence-isolation','persistence-p07-save','persistence-p07-load','persistence-p01-save','persistence-p01-load','persistence-p02-save','persistence-p02-load','persistence-p03-save','persistence-p03-load','persistence-p04-save','persistence-p04-load','persistence-p05-save','persistence-p05-load','persistence-p06-load')-or$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')){
         $profileSnapshot=New-KmcPersistenceProfileSnapshot -Lock $lock -SaveRoot $saveRoot -GameRoot ([string]$intake.requestedLayout.kingmakerInstallDir) -BackupRoot $runtimeBackups
         if($areasIsolationSelected){
             [void](Enter-KmcPersistenceAreasIsolation -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups)
@@ -956,7 +956,7 @@ try{
     # Cavalier native milestone: the isolated-create run starts with ZERO input saves. Its own empty root (runtime-staging/
     # persistence-<runId>, empty Saved Games and Areas, owner.json binding run, token, scenario and package; no source save) is made
     # here under the lock, before the game starts; the game installs its save isolation over exactly this root at the empty menu.
-    if($Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw')){
+    if($Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')){
         Assert-KmcNotReparsePoint $runtimeStaging 'runtime staging root'
         $isolatedRoot=Assert-KmcChildPath (Join-Path $runtimeStaging ('persistence-'+$actualRunId)) $runtimeStaging 'owned isolated campaign root'
         if(Test-Path -LiteralPath $isolatedRoot){throw 'The isolated campaign root already exists; refusing ambiguous ownership.'}
@@ -1315,7 +1315,7 @@ try{
     $workflowLaunchStarted=[DateTime]::UtcNow
     # The Cavalier's lab-only publication is authorized only while this launcher runs this transaction: the run's id, token,
     # this launcher's process id and start time, written just before the game starts and deleted as soon as settlement begins.
-    if([string]$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw')){
+    if([string]$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')){
         # A file left by an earlier run is moved aside (its bytes preserved), never deleted unverified.
         if(Test-Path -LiteralPath $cavalierAuthorizationPath){Move-Item -LiteralPath $cavalierAuthorizationPath -Destination ($cavalierAuthorizationPath+'.preserved-'+$actualRunId) -Force}
         Write-KmcJsonAtomic $cavalierAuthorizationPath ([ordered]@{schemaVersion=1;runId=$actualRunId;token=[string]$lock.Token;launcherProcessId=$PID;launcherStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')})
@@ -1802,7 +1802,7 @@ finally{
             $profileCacheChanges=@(Wait-KmcPersistenceProfileUnchanged $profileSnapshot)
             # The Cavalier run's settled marker exists only after restoration and verification succeeded: post-transaction
             # recovery refuses a marked run (no replay) and admits an unmarked one (a late exit or a refused settlement).
-            if($Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold')){Write-KmcJsonAtomic (Join-Path $evidenceRoot 'cavalier-profile-settled.json') ([ordered]@{schemaVersion=1;runId=$actualRunId;profileRestoredAndVerified=$true})}
+            if($Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')){Write-KmcJsonAtomic (Join-Path $evidenceRoot 'cavalier-profile-settled.json') ([ordered]@{schemaVersion=1;runId=$actualRunId;profileRestoredAndVerified=$true})}
             $profileVerified=$true
         }
         catch{$errors.Add($_.Exception.Message);$saveProtection=$false}
@@ -1832,7 +1832,7 @@ finally{
             if($coldUnexpected.Count-ne0-or$coldLeaves.Count-ne1){$errors.Add('The isolated cold root no longer holds exactly its unchanged copied Manual: '+($coldUnexpected-join', '))}
         }catch{$errors.Add('Isolated cold root inventory failed: '+$_.Exception.Message)}
     }
-    if($Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw')-and$processExited){
+    if($Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')-and$processExited){
         try{
             $isolatedRoot=Assert-KmcChildPath (Join-Path $runtimeStaging ('persistence-'+$actualRunId)) $runtimeStaging 'owned isolated campaign root'
             $isolatedLeaves=@(Get-ChildItem -LiteralPath (Join-Path $isolatedRoot 'Saved Games') -Force | ForEach-Object {

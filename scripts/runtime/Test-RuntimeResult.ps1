@@ -197,7 +197,7 @@ if ($schemaVersion -eq 1) {
             throw 'Cavalier isolated-cold PASS does not show its own root holding exactly the unchanged copied Manual.'
         }
     }
-    if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw') -and [string]$result.status -ceq 'PASS') {
+    if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and [string]$result.status -ceq 'PASS') {
         [void](Assert-KmcCavalierCreateEvidence $request $result (Get-KmcLabRoot))
     }
     Write-Host 'TOTAL PASS=11 FAIL=0'

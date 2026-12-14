@@ -35,7 +35,7 @@ if($AfterTransactionRecovery){
     # check: its transaction is recovered first (Recover-KingmakerRuntimeTransaction.ps1), then this tool runs with
     # -AfterTransactionRecovery, whose admission refuses a settled profile (Assert-KmcCompletedTransactionRecovery).
     if([string]$state.mode-ceq'no-save-v1'-and$null-ne$state.PSObject.Properties['startupSmokeScenario']-and
-        [string]$state.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-cold')){
+        [string]$state.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')){
         throw 'A no-save Cavalier publication run is recovered only by Recover-KingmakerRuntimeTransaction.ps1 and then this tool with -AfterTransactionRecovery.'
     }
     if($raw.runId-cne$RunId-or$snapshot.runId-cne$RunId-or$raw.token-cne$snapshot.token-or
