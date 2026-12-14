@@ -297,6 +297,28 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   with B, its Horse, rank, benefits and claims unchanged; exactly MountCompanion and MountState on each Paladin; the control unchanged;
   the campaign saved. A refusal of a pinned choice, an incomplete level or a mismatch fails the run with its partial record.
 
+- **Native Paladin case attempt 1, `cavalier-paladin-ac422b9b-live-1` (batch `cav01-paladin-ac422b9b`, package `ad9f04c3...`): FAIL**
+  (44 s in game; 10 assertions passed, 1 failed). Every case observation passed: two native halfling Paladin 5 owners, A with the
+  Divine Mount Riding Dog (`08bef437...`) and B with the Horse, each at rank 5 and 5 HD; A's first Cavalier level took Paw and continued
+  the same dog to Paladin 5 + Cavalier 1, rank 6 and 6 HD, with `ShareFavoredEnemyPet` claimed by both bonds and the Divine Mount
+  Intelligence link still the Divine Mount's, and a second pass adding nothing; B's Paw was offered and refused before commit while a
+  complete Sword preview continued the Horse, and the cancelled preview left B identical; exactly MountCompanion and MountState on
+  each Paladin; experience grants exact at 100 percent. Failed: the final combined assertion, because the control gained
+  `KMG_ExpandedSummoning_AlignmentMode_Feature` (`3ade320a...`) between its world capture (38.0 s) and the finish (44.1 s): the
+  installed-mod feature observed directly within one run. The display check and the launch were started together by mistake; the
+  console was 1920x1080, the game rewrote the two display values, and settlement stopped fail-closed with the lock held. Recovered:
+  306 files preserved; the reviewed run-pinned display admission (`a842825c`, review ACCEPT) and the guarded tools: transaction PASS,
+  profile recovery PASS; independent readings exact. The FAIL stands.
+- Correction `a842825c` / `71a86c7b` / `4511bd78` (review ACCEPT with should-fix items corrected; the last commit only rewords a comment
+  for the source validator): exactly that explained control transition admitted (one feature added once, everything else identical)
+  in the host and the readers; the display admission pinned to attempt 3, the Paladin run and one pre-declared closeout run; the
+  typed writer exercised against a temporary key. Reviewed source `4511bd78`: clean Fast 13/0 (2.84 min); package `1173b0bc...` (DLL
+  `296d0d2d...`, MVID `5fb1ae04-568b-4ebc-be37-9749a6112040`); WhatIf `cavalier-paladin-closeout-whatif-2` PASS (ledger 166.1 of 240).
+- Declared batch `cav01-paladin-closeout` (the Paladin case, materially changed: the explained control transition admitted and the
+  display reset of this one pinned run restored by settlement). Run `cavalier-paladin-closeout-live-2`. Predicted: the same case
+  observations as attempt 1, all twelve assertions passing (the control may gain exactly the explained feature), settlement restoring
+  the pinned display values and the session values with the settled marker.
+
 ## Acceptance status (2026-12-14, corrected after Pro's review of `bdb940f2`)
 
 Engineering review is not native proof. Offline evidence: the chassis and bond handoffs and the focused gates (`Test-CavalierChassis`
