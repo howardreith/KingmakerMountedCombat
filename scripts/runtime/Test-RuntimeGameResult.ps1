@@ -231,7 +231,9 @@ if ($schemaVersion -eq 1) {
         if ($null -eq $Before.PSObject.Properties['features'] -or $null -eq $After.PSObject.Properties['features']) { return $false }
         $beforeNames = @(@($Before.features) | ForEach-Object { [string]$_ }); $afterNames = @(@($After.features) | ForEach-Object { [string]$_ })
         if ($beforeNames -ccontains $explained -or @($afterNames | Where-Object { $_ -ceq $explained }).Count -ne 1) { return $false }
-        if ((@($afterNames | Where-Object { $_ -cne $explained }) -join '|') -cne ($beforeNames -join '|') -or [long]$After.featureCount -ne [long]$Before.featureCount + 1) { return $false }
+        $rest = @($afterNames | Where-Object { $_ -cne $explained })
+        if ($rest.Count -ne $beforeNames.Count -or [long]$After.featureCount -ne [long]$Before.featureCount + 1) { return $false }
+        for ($index = 0; $index -lt $rest.Count; $index++) { if ($rest[$index] -cne $beforeNames[$index]) { return $false } }
         if (@($After.PSObject.Properties).Count -ne @($Before.PSObject.Properties).Count) { return $false }
         foreach ($property in @($Before.PSObject.Properties)) {
             if ($property.Name -cin @('features', 'featureCount')) { continue }

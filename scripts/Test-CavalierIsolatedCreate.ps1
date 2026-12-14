@@ -250,11 +250,24 @@ try {
         'the explained feature with a Cavalier level' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 1; hasPet = $false }
         'the explained feature with a pet' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $true }
         'the explained feature with a wrong count' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+        'the explained feature with another class' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('bb:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+        'the explained feature with another level' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 2; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+        'a reordered list with the explained feature' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatB', 'FeatA', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+        'a joined name collision' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA|FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature', 'X'); cavalierLevel = 0; hasPet = $false }
     }
     foreach ($name in $controlMutations.Keys) {
         $g = New-GameResult; $g.cavalierIsolatedCreate.control.after = $controlMutations[$name]
         Check (Refused { Test-GameResult $g }) ("game-result reader refuses a control with " + $name)
     }
+    $already = New-GameResult; $already.cavalierIsolatedCreate.control.before.features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); $already.cavalierIsolatedCreate.control.before.featureCount = 3
+    $already.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+    Check (Refused { Test-GameResult $already }) 'game-result reader refuses a control that already held the explained feature and gains it again'
+    $noFeatures = New-GameResult; $noFeatures.cavalierIsolatedCreate.control.before.Remove('features'); $noFeatures.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; cavalierLevel = 0; hasPet = $false }
+    Check (Refused { Test-GameResult $noFeatures }) 'game-result reader refuses a changed control without feature names (older evidence admits only an exact match)'
+    $pawExplained = New-PawGameResult; $pawExplained.cavalierIsolatedCreate.paw.controlAfter = $explainedAfter
+    Check (-not (Refused { Test-PawGameResult $pawExplained })) 'the Paw-case reader admits the explained transition on its control after the Paw stages'
+    $pawOther = New-PawGameResult; $pawOther.cavalierIsolatedCreate.paw.controlAfter = $controlMutations['another added feature']
+    Check (Refused { Test-PawGameResult $pawOther }) 'the Paw-case reader refuses any other control change'
     $source = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs'))
     Check ($source.Contains('internal const string ExplainedControlFeature = "KMG_ExpandedSummoning_AlignmentMode_Feature";') -and
         [regex]::Matches(([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs')) + [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs')) + $source), 'JToken\.DeepEquals\(createControlBefore').Count -eq 0) 'every control assertion uses the one explained-transition comparison'
