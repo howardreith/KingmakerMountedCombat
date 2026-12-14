@@ -182,7 +182,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             return;
                         }
                         // The human's benefits and claims as they stand immediately before the save (the cold reload compares them).
-                        createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
+                        if (!CreatePawCase) createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
                         createSaveCallback = false;
                         var descriptor = game.SaveManager.CreateNewSave(IsolatedCampaignIsolation.ManualName);
                         game.SaveGame(descriptor, () => createSaveCallback = true);

@@ -134,12 +134,16 @@ try {
         Write-KmcJsonAtomic $gameResultPath $Game
         & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
     }
+    $createHostText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs'))
+    Check ($createHostText.Contains('if (!CreatePawCase) createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);') -and
+        [regex]::Matches($createHostText, 'createEvidence\["benefits"\]').Count -eq 2) 'the Paw case never writes the human benefit observation (the human case writes it at the pair check and before its save)'
     $pawRequest = New-Request; $pawRequest.scenario = 'cavalier-isolated-paw'
     Check (-not (Refused { Test-Request $pawRequest })) 'request reader accepts the exact Paw-case request'
     Check (-not (Refused { Test-PawGameResult (New-PawGameResult) })) 'game-result reader accepts an exact Paw-case PASS (ten assertions, the halfling and its dog from rank 1 to 4, controls on the Paw owner)'
     $pawMutations = [ordered]@{
         'without its Paw hire' = { param($g) $g.cavalierIsolatedCreate.Remove('paw') }
         'carrying the human pair' = { param($g) $g.cavalierIsolatedCreate['owner'] = [ordered]@{ id = 'hired-1' } }
+        'carrying a human benefit observation, even empty' = { param($g) $g.cavalierIsolatedCreate['benefits'] = @() }
         'with twelve assertions' = { param($g) $g.cavalierIsolatedCreate.assertionPassCount = 12 }
         'whose hire is not a halfling' = { param($g) $g.cavalierIsolatedCreate.paw.first.race = 'Human' }
         'whose hire took another order' = { param($g) $g.cavalierIsolatedCreate.paw.first.orders = @('Sword') }
