@@ -277,6 +277,21 @@ function Test-KmcObservedPreparationResetPreference {
         $Before.value-ceq'RmFsc2UA'-and$After.value-ceq'VHJ1ZQA='
 }
 
+# One observed owned display reset: the Cavalier isolated-create run cavalier-create-a7dcbad7-live-1 started while the console
+# display was 1280x720 (the snapshot recorded 1920x1200), and the game wrote these two exact display values at startup. Only that
+# run, only these names, kinds and exact before/after values; restored to the snapshot. Every other run keeps the original contract.
+function Test-KmcObservedDisplayResetPreference {
+    param([string]$RunId,$Before,$After)
+    if($RunId-cne'cavalier-create-a7dcbad7-live-1'-or$null-eq$Before-or$null-eq$After-or$After.name-cne$Before.name-or$After.kind-cne$Before.kind){return $false}
+    if($Before.name-ceq'Screenmanager Resolution Height_h2627697771'){
+        return $Before.kind-ceq'DWord'-and($Before.value-is[int]-or$Before.value-is[long])-and($After.value-is[int]-or$After.value-is[long])-and[long]$Before.value-eq1200-and[long]$After.value-eq1080
+    }
+    if($Before.name-ceq'ScreenResolution_h2617989511'){
+        return $Before.kind-ceq'Binary'-and[string]$Before.value-ceq'MAA='-and[string]$After.value-ceq'OAA='
+    }
+    return $false
+}
+
 function Assert-KmcObservedPreparationTimeoutRecord {
     param([string]$RunId)
     if($RunId-cne'20260921-chunk5-P03-condition-preparing-save-A'){return}
@@ -298,6 +313,10 @@ function Get-KmcPersistencePreferenceChanges {
         $new=$matches[0]
         if(($old|ConvertTo-Json -Depth 8 -Compress)-ceq($new|ConvertTo-Json -Depth 8 -Compress)){continue}
         $ownedReset=Test-KmcObservedPreparationResetPreference $ObservedResetRunId $old $new
+        if(Test-KmcObservedDisplayResetPreference $ObservedResetRunId $old $new){
+            if($old.kind-ceq'DWord'){[pscustomobject]@{name=[string]$old.name;before=[long]$old.value;after=[long]$new.value;kind='DWord'};continue}
+            $ownedReset=$true
+        }
         if(($old.name-cnotin@('KingdomDifficulty_h4200925179','unity.player_session_count_h922449978','unity.player_sessionid_h1351336811')-and
             -not$ownedReset)-or$old.kind-cne'Binary'-or$new.kind-cne'Binary'){
             throw 'PlayerPrefs delta is outside the observed native startup changes.'
@@ -547,7 +566,11 @@ function Restore-KmcPersistenceStartupSettings {
         $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
         try{
             if($null-eq$key){throw 'Exact PlayerPrefs key disappeared.'}
-            foreach($change in $changes){$key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)}
+            foreach($change in $changes){
+                # Only the exact observed display reset produces a DWord change (Test-KmcObservedDisplayResetPreference).
+                if($null-ne$change.PSObject.Properties['kind']-and[string]$change.kind-ceq'DWord'){$key.SetValue($change.name,[int]$change.before,[Microsoft.Win32.RegistryValueKind]::DWord)}
+                else{$key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)}
+            }
             $key.Flush()
         }finally{if($null-ne$key){$key.Dispose()}}
     }
