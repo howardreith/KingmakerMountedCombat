@@ -149,6 +149,30 @@
       "safetyChecks": [
         "the class is offered only through CavalierClassService's private exact lease; registration never writes the native class list"
       ]
+    },
+    {
+      "id": "cavalier-challenge",
+      "title": "Cavalier Challenge and Demanding Challenge (Sprint 02A)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs",
+        "scripts/Test-CavalierChallenge.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierChallenge.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1"
+      ],
+      "nativeRoutes": [
+        "none yet: the native swift ability, resource, mark and attack/AC events arrive in later 02A slices with their own isolated runs"
+      ],
+      "neighbors": [
+        "HorseCompanionBlueprintService.DivineMount.cs (the Celestial Smite swift-ability, resource and buff pattern)",
+        "MountedCombatController.cs swift-command accounting"
+      ],
+      "safetyChecks": [
+        "the engine owns every action budget and resource: the rules never spend, refund or synthesize",
+        "the class stays hidden in ordinary play"
+      ]
     }
   ]
 }
