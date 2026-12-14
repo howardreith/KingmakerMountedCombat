@@ -108,6 +108,75 @@ the traced click, the repair, cases, validation and the owner check with one fre
   `TIER CANDIDATE PASS=11 FAIL=0`; diagnostic package `artifacts/KingmakerMountedCombat-0.2.21-mudleaf-approach-diagnostic.zip`
   (`3d1a1162...`, DLL `99b88ac7...`), not installed; the owner check follows the handoff.
 
+# Cavalier Sprint 01B: bond (2026-12-12, owner launch)
+
+Start here for the Cavalier bond. Stacked on the chassis (below): branch `codex/kmc-cav-01-bond` from the chassis's reviewed
+source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `ac4b11f6`). Read
+[the handoff](docs/missions/cavalier/SPRINT-01-BOND.md).
+
+- `f636d391`: each order's level 1 entry resolves one companion (KMC Horse; KMC Riding Dog for Paw; or the existing companion
+  continued), one native companion rank per Cavalier level, Paw refused for other companions, synchronization sources,
+  Call of the Wild's mixed-class list, removal guards, gate `scripts/Test-CavalierBond.ps1`.
+- Reviewed source H `75552a69` (14 Codex rounds, 192 min; round 14: 0 blocking, 5 should-fix and 2 notes left open, listed in
+  the handoff). Clean-checkout gate on H: `TIER FAST PASS=8 FAIL=0` (bond 72/0, chassis 120/0, components 1639/0).
+- Owner follow-up review (2026-12-13): corrections through `bb2cb7ca`; Codex round 15 on `de37ee60` (the reviewed source H):
+  0 blocking, 6 should-fix (2 corrected after review, unreviewed; 4 open). Clean-checkout gate on `bb2cb7ca`: Fast 8/0
+  (bond 77/0, chassis 120/0). Open items and pending native evidence are listed in the handoff's "Follow-up" sections.
+- Independent review of `bb2cb7ca` (2026-12-13), then Codex rounds 16 to 29: **accepted at H `77cd7005`** (round 29). Shared claims for
+  the Divine Mount and Cavalier pet benefits, failure-safe callbacks, Paw ownership, complete class paths, Call of the Wild through the
+  service, a graph-driven rank ledger, and a guarded lab-only `cavalier-private-publication` runtime scenario (WhatIf PASS on H; the live
+  run needs the owner's consent). Clean-checkout gate on H: Fast 11/0 (bond 120/0, chassis 120/0, publication scenario 68/0, components
+  1640/0). Handoff "Second follow-up finalization".
+- Owner review before the live run (2026-12-13): the lab-only run now takes the existing profile snapshot (UMM `Params.xml`,
+  PlayerPrefs, game profile restored and verified; any failure fails the run), with late-exit recovery and a settled marker against
+  replay; probe exceptions fail the probe. Codex rounds 30 to 32 each required changes, all corrected; **current source `07eb49ba`**
+  (records `b73e2089`), focused Fast 11/0 (profile protection 27/0). Codex round 33 was stopped unfinished, and the owner then retired
+  the Codex review route: the owner sends each completion to Pro. The one authorized live run waits for that review, then a fresh
+  package and WhatIf on the reviewed commit. Handoff "Owner review before the live run".
+- Authorized publication run (2026-12-13, run `cavalier-publication-07eb49ba-live-1`, package `a2c80984...`, DLL `65217e4d...`, MVID
+  `7a78c274-...`): **FAIL**. Game: the publication was refused before any write because another installed mod gives the borrowed
+  martial weapon proficiency conditional grant components (class list unchanged; 3 of 5 assertions). Restoration: Mods and saves
+  exact, but UMM `LastUpdateCheck` and two Unity session PlayerPrefs were refused by the ordinary startup rule and remain changed; the
+  run lock is held; machine reserved; escalated to Pro. Combined clean check refused by the held lock (gap). Handoff "The authorized
+  publication run".
+- Recovery, repair and corrected run (2026-12-13, owner assignment): the failed run was recovered exactly (the Pro-reviewed
+  LastUpdateCheck patch, then guarded transaction and profile recovery; original verdict kept FAIL); the class now accepts verified
+  TweakOrTreat and Call of the Wild proficiency extensions on the shared donors; the default recovery entry refuses a no-save Cavalier
+  transaction. Independent Claude review ACCEPT at **reviewed source `85a8b6e6`**; clean combined Fast 12/0; package `e74c500b...`
+  (DLL `00960903...`, MVID `aa019763-...`); WhatIf PASS. **Corrected run `cavalier-publication-85a8b6e6-live-1`: PASS** (all five
+  observations, real withdrawal, both readers, exact restoration with settled marker). Handoff "Recovery, publication repair and the
+  corrected run".
+- Isolated level-up and cold reload (2026-12-13/14, owner assignment; route and records in
+  [the native route](docs/missions/cavalier/SPRINT-01-NATIVE-ROUTE.md)): a run-owned disposable campaign with zero input saves
+  (`cavalier-isolated-create`) and a fresh-process reload of its verified Manual (`cavalier-isolated-cold`). Three native create
+  attempts, all **FAIL**, each restored exactly: 1 (`39a9283f`) a foreign alternate trait faulted the builder; 2 (`de0d7a7a`) the
+  level stayed incomplete; 3 (`a7dcbad7`, the owner-authorized batch `cav01-create-filter-a7dcbad7`) the builder made a native human
+  Cavalier 1 of the Sword with Lore (Religion) and one 2 HD KMC Horse at rank 1, but the control gained one unidentified feature, and
+  settlement stopped on a display reset (the console is now 1280x720), recovered by a reviewed run-pinned guarded recovery. No Manual,
+  so no cold reload ran. Later corrections (cold producer admission through the ledger and the shared create contract, builder
+  evidence, benefit observations, the Paw hire to rank 4, control feature names) are reviewed and offline-tested, not run natively.
+  After Pro's review of `30039137` (2026-12-14): the human case saves without the Paw stages, mounted controls are checked per owner,
+  and the control's features are recorded by identity; reviewed source `ac9ecd65` (clean Fast 13/0, package `95c5f9f7...`). The
+  display question resolved itself: the session's mode follows whether a remote-desktop connection is attached (1920x1200 now, as
+  PlayerPrefs hold; no host change). **Create attempt 4 `cavalier-create-ac9ecd65-live-1`: PASS** and **cold reload
+  `cavalier-cold-ac9ecd65-live-1`: PASS**: a human built through the native builder took Cavalier 1 and the Order of the Sword with
+  Lore (Religion), received exactly one KMC Horse (rank 1, 2 HD), saved a native Manual (`e7f44ab7...`, 542025 bytes) and reloaded
+  the same pair in a fresh process with the class hidden; the control unchanged at every point; exactly MountCompanion and
+  MountState on the Cavalier owner; one claimed benefit equal before and after. Restoration exact for both. Attempt 3's single added
+  control feature is most likely the separately installed KingmakerGunslinger mod's `KMG_ExpandedSummoning_AlignmentMode_Feature`
+  arriving tens of seconds after load (observed directly in later runs; attempt 3 recorded only a count); attempt 3 stays FAIL. **Paw case
+  `cavalier-paw-328b0a64-live-1` (its own scenario `cavalier-isolated-paw`): PASS**: a native halfling took Cavalier 1 of the Paw with
+  one new KMC Riding Dog (rank 1, 2 HD), then three native level-ups took the same dog to rank 4 and 4 HD with no second increment.
+  Closeout (owner extension to 08:38 UTC): **Paladin case `cavalier-paladin-closeout-live-2` (reviewed source `4511bd78`): PASS**: a
+  halfling Paladin 5's Divine Mount Riding Dog continued by Paw at the first Cavalier level (same dog, rank 6, 6 HD, shared claim
+  joined) and a halfling Paladin 5's Horse refused by Paw with a complete Sword preview cancelled and nothing changed. Its first
+  attempt (`ac422b9b`) passed every case observation but FAILED the control, which gained the installed-mod feature directly
+  within the run; that exact transition is now admitted, nothing broader. The display reset of the pinned runs is restored by
+  reviewed run-bound admissions. The acceptance map per ID is in the native route. Ledger: 167.55 of 240 minutes. Integration
+  follows the final independent review. Nothing installed, released or version-bumped (diagnostic packages were built for the guarded
+  lab runs only).
+
+||||||| 0db3c378
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
 Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassis" then "bond"); the charter is

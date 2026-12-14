@@ -26,6 +26,23 @@ using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
+    // Diagnostics only (CaptureOwnerObservations).
+    internal sealed class NativeMountedControlOwnerObservation
+    {
+        public string UnitId { get; set; }
+        public int HotbarSlots { get; set; }
+        public List<NativeMountedControlFactObservation> Facts { get; } = new List<NativeMountedControlFactObservation>();
+    }
+
+    internal sealed class NativeMountedControlFactObservation
+    {
+        public string AbilityGuid { get; set; }
+        public string Ability { get; set; }
+        public string Kind { get; set; }
+        public bool Desired { get; set; }
+        public int Count { get; set; }
+    }
+
     internal sealed class NativeMountedControlSnapshot
     {
         public bool Registered { get; set; }
@@ -1202,6 +1219,28 @@ namespace KingmakerMountedCombat.Integration
                 },
                 () => { if (ownsScope) EndSaveSerializationScope(); });
         }
+        // Diagnostics only, read-only: per candidate unit (the population CaptureSnapshot counts), every managed control ability
+        // the lease policy wants or the unit holds, with the policy's own decision and the unit's fact count, and its managed
+        // hotbar slots. Lets a reader check each owner's facts against the production policy instead of an aggregate bound.
+        internal List<NativeMountedControlOwnerObservation> CaptureOwnerObservations()
+        {
+            var rows = new List<NativeMountedControlOwnerObservation>();
+            foreach (var unit in CollectCandidateUnits())
+            {
+                var row = new NativeMountedControlOwnerObservation { UnitId = unit?.UniqueId, HotbarSlots = CountManagedHotbarSlots(unit) };
+                foreach (var blueprint in EnumerateBlueprints())
+                {
+                    var kind = ResolveKind(blueprint);
+                    var desired = ShouldLease(unit, kind);
+                    var count = CountFacts(unit, blueprint);
+                    if (desired || count != 0)
+                        row.Facts.Add(new NativeMountedControlFactObservation { AbilityGuid = blueprint.AssetGuid, Ability = blueprint.name, Kind = kind.ToString(), Desired = desired, Count = count });
+                }
+                rows.Add(row);
+            }
+            return rows;
+        }
+
         internal NativeMountedControlSnapshot CaptureSnapshot()
         {
             var units = CollectCandidateUnits();

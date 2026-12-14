@@ -39,6 +39,8 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed class Sprint8Build
     {
         internal readonly JArray Levels = new JArray();
+        // The builder level being filled, kept until it is committed, so a fault preserves the choices already made.
+        internal JObject InProgressLevel;
         internal readonly Dictionary<string, string> Choices = new Dictionary<string, string>(StringComparer.Ordinal);
         internal Func<int, BlueprintCharacterClass> ClassFor;
         internal BlueprintRace Race;
@@ -47,6 +49,11 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string Archetype;
         internal Func<UnitDescriptor, JObject> Snapshot;
         internal Action<LevelUpController, FeatureSelectionState, JObject> OnSelection;
+        // Opt-in (null by default, so the existing rows are unchanged): options the generic fallback never takes. The native level is
+        // complete only when every selection with a selectable item is filled (LevelUpState.IsComplete), so nothing is skipped; the
+        // Cavalier native milestone uses it to avoid another installed mod's alternate racial traits whose component faults the
+        // native preview (TweakOrTreat.RemoveSelection calls UpdatePreview inside ApplyLevelup).
+        internal Func<BlueprintFeature, bool> AvoidOption;
         private readonly IModLogger logger;
 
         internal Sprint8Build(IModLogger logger) { this.logger = logger; }
@@ -77,10 +84,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var controller = Builder.LevelUpController;
             if (controller == null || Builder.Unit == null) return false;
             var record = new JObject { ["mode"] = controller.State.Mode.ToString(), ["nextLevel"] = controller.State.NextLevel };
+            InProgressLevel = record;
             Fill(controller, record);
             if (!controller.State.IsComplete()) throw new InvalidOperationException("The native level was not complete at " + controller.State.NextLevel + ": " + record);
             Builder.Commit();
             Finish(record);
+            InProgressLevel = null;
             return Builder.LevelUpController != null && Builder.Unit != null;
         }
 
@@ -91,6 +100,7 @@ namespace KingmakerMountedCombat.Diagnostics
             LevelUpController controller = null;
             var committed = false;
             var record = new JObject { ["mode"] = "LevelUp", ["nextLevel"] = unit.Progression.CharacterLevel + 1 };
+            InProgressLevel = record;
             try
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
@@ -108,6 +118,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             Hired = unit;
             Finish(record);
+            InProgressLevel = null;
             return record;
         }
 
@@ -116,12 +127,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var original = SettingsRoot.Instance.AutoLevelup.CurrentValue;
             LevelUpController controller = null;
             var record = new JObject { ["nextLevel"] = unit.Progression.CharacterLevel + 1 };
+            InProgressLevel = record;
             try
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 controller = LevelUpController.StartWithoutAssigningStaticInstance(unit);
                 Fill(controller, record);
                 record["complete"] = controller.State.IsComplete();
+                InProgressLevel = null;
             }
             finally
             {
@@ -196,9 +209,21 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             else
             {
-                chosen = items.Where(item => item.Feature != null && item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature) &&
-                    ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item))
-                    .OrderBy(item => item.Feature.AssetGuid, StringComparer.Ordinal).FirstOrDefault(item => controller.SelectFeature(pending, item));
+                IFeatureSelectionItem[] avoided = null;
+                var avoid = AvoidOption;
+                try
+                {
+                    chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
+                        item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
+                        avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
+                        item => ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item),
+                        item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);
+                }
+                finally
+                {
+                    // Recorded even when the native pick throws, so a faulted level's partial record keeps the row's avoided options.
+                    if (avoided != null && avoided.Length != 0) record[selection.name + "AvoidedOptions"] = new JArray(avoided.Select(item => item.Feature.name).ToArray());
+                }
                 if (chosen == null) throw new InvalidOperationException("No legal choice in " + selection.name + ".");
                 RecordChoice(record, selection.name + "=" + chosen.Feature.name);
                 return;

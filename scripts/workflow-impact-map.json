@@ -84,7 +84,8 @@
         "scripts/WorkflowBudget.ps1",
         "scripts/Reconcile-WorkflowBudget.ps1",
         "scripts/workflow-impact-map.json",
-        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1"
+        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1",
+        "scripts/runtime/CavalierColdSource.ps1"
       ],
       "focusedTests": [
         "Test-TierSelection.ps1"
@@ -105,10 +106,38 @@
       "title": "Cavalier class graph, orders, private publication and bond",
       "paths": [
         "src/KingmakerMountedCombat/Domain/Cavalier*.cs",
-        "src/KingmakerMountedCombat/Integration/Cavalier*.cs"
+        "src/KingmakerMountedCombat/Integration/Cavalier*.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.CavalierBond.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublication.cs",
+        "scripts/Test-CavalierPublicationScenario.ps1",
+        "scripts/Test-CavalierPublicationProfileProtection.ps1",
+        "scripts/Test-CavalierProfileRecoveryEntry.ps1",
+        "scripts/Test-CavalierIsolatedCreate.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignIsolation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
+        "scripts/runtime/CavalierColdSource.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/BuilderFallbackChoice.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierBenefitObservation.cs",
+        "tests/BuilderFallbackChoiceTests.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
+        "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
+        "scripts/runtime/PersistenceProfileProtection.ps1",
+        "scripts/runtime/BaseGameIsolation.ps1",
+        "scripts/cavalier/CavalierProbe.cs",
+        "scripts/Validate-Source.ps1"
       ],
       "focusedTests": [
-        "Test-CavalierChassis.ps1"
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierPublicationScenario.ps1",
+        "Test-CavalierPublicationProfileProtection.ps1",
+        "Test-CavalierProfileRecoveryEntry.ps1",
+        "Test-CavalierIsolatedCreate.ps1"
       ],
       "nativeRoutes": [
         "pending: a private level-up fixture (no qualified disposable KMC fixture on this machine; charter Sprint 01 milestone demonstration)"

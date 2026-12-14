@@ -42,6 +42,11 @@ try {
     Require ($null -eq (Get-KmcStartupSmokeRewriteReceipt $state $mods $staging $false)) 'Save drift allowed.'
     $state.startupSmokeScenario = 'other'
     Require ($null -eq (Get-KmcStartupSmokeRewriteReceipt $state $mods $staging $true)) 'Unrelated scenario allowed.'
+    # The Cavalier's lab-only publication run is a no-save main-menu startup too: the same known rewrite is preserved.
+    foreach ($cavalierScenario in @('cavalier-private-publication')) {
+        $state.startupSmokeScenario = $cavalierScenario
+        Require ($null -ne (Get-KmcStartupSmokeRewriteReceipt $state $mods $staging $true)) "The no-save Cavalier run $cavalierScenario lost the startup receipt."
+    }
     $state.startupSmokeScenario = 'mod-load-smoke'
     $state.mode = 'save-backed-v3-suite'
     Require ($null -eq (Get-KmcStartupSmokeRewriteReceipt $state $mods $staging $true)) 'Save-backed operation allowed.'

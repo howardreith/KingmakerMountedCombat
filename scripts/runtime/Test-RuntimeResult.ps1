@@ -13,6 +13,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'Chunk7SmallFixtureColdSource.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceValidationFixtures.ps1')
+. (Join-Path $PSScriptRoot 'CavalierColdSource.ps1')
 
 
 
@@ -166,6 +167,39 @@ if ([string]$result.status -ceq 'PASS' -and [string]$result.gameResultSha256 -cn
 
 if ($schemaVersion -eq 1) {
     if ($result.saveProtectionPassed -ne $true) { throw 'Runtime result does not prove no-save protection.' }
+    # A Cavalier publication PASS keeps its game evidence: the preserved runtime-game-result.json must match the recorded digest.
+    if ([string]$request.scenario -ceq 'cavalier-private-publication' -and [string]$result.status -ceq 'PASS') {
+        $publicationGameResult = Join-Path ([IO.Path]::GetFullPath([string]$request.evidenceRoot)) 'runtime-game-result.json'
+        if (-not (Test-Path -LiteralPath $publicationGameResult -PathType Leaf) -or (Get-KmcSha256 $publicationGameResult) -cne [string]$result.gameResultSha256) {
+            throw 'Cavalier publication PASS lacks its preserved game result matching gameResultSha256.'
+        }
+    }
+    # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the
+    # Manual's bytes being the ones the game recorded.
+    if ([string]$request.scenario -ceq 'cavalier-isolated-cold' -and [string]$result.status -ceq 'PASS') {
+        $coldEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
+        $coldGameResult = Join-Path $coldEvidence 'runtime-game-result.json'
+        if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
+            throw 'Cavalier isolated-cold PASS lacks its preserved game result matching gameResultSha256.'
+        }
+        # The bond's pet benefits and claims reload exactly as the producer observed them before its save.
+        $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
+        $coldGame = Read-KmcJson $coldGameResult
+        $before = $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits']; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
+            throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
+        }
+        $coldRoot = Read-KmcJson (Join-Path $coldEvidence 'isolated-campaign-root.json')
+        $expectedColdRun = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
+        $coldLeaves = @($coldRoot.savedGames)
+        if ([string]$coldRoot.runId -cne [string]$request.runId -or [IO.Path]::GetFullPath([string]$coldRoot.root) -cne $expectedColdRun -or @($coldRoot.unexpectedLeaves).Count -ne 0 -or
+            $coldLeaves.Count -ne 1 -or [string]$coldLeaves[0].name -cne 'Manual_1_KMC_CAV.zks' -or [string]$coldLeaves[0].sha256 -cne [string]$request.cavalierCold.manual.sha256) {
+            throw 'Cavalier isolated-cold PASS does not show its own root holding exactly the unchanged copied Manual.'
+        }
+    }
+    if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and [string]$result.status -ceq 'PASS') {
+        [void](Assert-KmcCavalierCreateEvidence $request $result (Get-KmcLabRoot))
+    }
     Write-Host 'TOTAL PASS=11 FAIL=0'
     return
 }

@@ -174,8 +174,11 @@
     <Compile Include="MountedChargeSafetyTests.cs" />
     <Compile Include="DivineMountPolicyTests.cs" />
     <Compile Include="CavalierProgressionTableTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\BuilderFallbackChoice.cs"><Link>Shared\Diagnostics\BuilderFallbackChoice.cs</Link></Compile>
+    <Compile Include="BuilderFallbackChoiceTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierProgressionTable.cs"><Link>Shared\Domain\CavalierProgressionTable.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBlueprintIds.cs"><Link>Shared\Domain\CavalierBlueprintIds.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBondPolicy.cs"><Link>Shared\Domain\CavalierBondPolicy.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\FeatSelectorSelectionPolicy.cs" />
     <Compile Include="FeatSelectorSelectionPolicyTests.cs" />
     <Compile Include="MountedChargePolicyTests.cs" />
@@ -269,6 +272,8 @@
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7StockMammothFixtureSelection.cs"><Link>Shared\Chunk7StockMammothFixtureSelection.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.SmallFixture.cs"><Link>Shared\PersistenceSaveAuthorization.SmallFixture.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.StockMammothFixture.cs"><Link>Shared\PersistenceSaveAuthorization.StockMammothFixture.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.IsolatedCampaign.cs"><Link>Shared\PersistenceSaveAuthorization.IsolatedCampaign.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs"><Link>Shared\RuntimeSaveAuthorization.IsolatedCampaign.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7ProgressionSelection.cs"><Link>Shared\Chunk7ProgressionSelection.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7OrdinaryFieldSelection.cs">
       <Link>Diagnostics\Chunk7OrdinaryFieldSelection.cs</Link>

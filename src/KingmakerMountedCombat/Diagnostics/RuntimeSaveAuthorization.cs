@@ -153,7 +153,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 fixture.Working.GameName,
                 fixture.Working.Area,
                 allowWorkingWrites);
+            return Begin(scope, null);
+        }
 
+        // One start for every scope: the counters are reset in one place, and a persistence scope bound here is bound in the same
+        // lock as the activation (the isolated-campaign activation has no fixture scope that could decide anything first).
+        private IDisposable Begin(AuthorizationScope scope, PersistenceSaveAuthorization boundPersistenceScope)
+        {
             lock (sync)
             {
                 if (activeScope != null)
@@ -162,6 +168,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
 
                 activeScope = scope;
+                persistenceScope = boundPersistenceScope;
                 generation++;
                 fatalViolationCount = 0;
                 lastFatalViolation = null;

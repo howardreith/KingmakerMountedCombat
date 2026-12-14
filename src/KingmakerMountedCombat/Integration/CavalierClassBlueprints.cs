@@ -62,6 +62,11 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeatureSelection CombatPick;
         internal BlueprintRace HalflingRace;
         internal BlueprintCharacterClass AnimalClass;
+        // Sprint 01 bond (CavalierBondBlueprints).
+        internal CavalierBondInputs Bond;
+        internal BlueprintProgression BondProgression;
+        internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
+        internal BlueprintFeatureSelection BondSelection, BondPawSelection;
         // Every blueprint this graph registered, in registration order.
         internal readonly List<BlueprintScriptableObject> Registered = new List<BlueprintScriptableObject>();
         // The native blueprints the graph borrows, as observed ("role=guid/name"), for the record.
@@ -141,7 +146,7 @@ namespace KingmakerMountedCombat.Integration
         // One transaction: every check precedes the first library write, and a failure during the writes removes exactly
         // what this call added. On success every active identity is registered once; on any failure none is.
         internal static CavalierClassGraph Register(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host,
-            BlueprintCharacterClass rootAnimalCompanion)
+            BlueprintCharacterClass rootAnimalCompanion, CavalierBondInputs bond)
         {
             if (byId == null || all == null || host == null) throw new InvalidOperationException("The Cavalier registration surface is unavailable.");
             var listIndex = ListIndex(all);
@@ -150,7 +155,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (!ReferenceEquals(retained.AnimalClass, rootAnimalCompanion) ||
                     !retained.Registered.All(blueprint => byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint)) ||
-                    !CavalierBlueprintIds.Active.All(identity => retained.Registered.Any(blueprint => blueprint.AssetGuid == identity.Guid))) continue;
+                    !ExpectedActive(retained).All(guid => retained.Registered.Any(blueprint => blueprint.AssetGuid == guid))) continue;
                 Validate(retained, byId, all);
                 var drift = LibraryDrift(retained, byId, all);
                 if (drift != null) throw new InvalidOperationException("Cavalier was not adopted: " + drift + "; nothing was changed.");
@@ -204,6 +209,7 @@ namespace KingmakerMountedCombat.Integration
             graph.NativeInputs.Add("starting kit=" + string.Join(",", (fighter.StartingItems ?? new BlueprintItem[0]).Select(item => ReferenceEquals(item, null) ? "<null>" : item.AssetGuid + "/" + host.NameOf(item))));
 
             Build(graph, fighter, bab, good, poor, proficiencies, host);
+            CavalierBondBlueprints.Build(graph, bond, host);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
             // a save that names the Cavalier must still load. The problems are logged and refuse publication.
@@ -407,7 +413,7 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private static void InitializeFeature(BlueprintFeature feature, string key, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
+        internal static void InitializeFeature(BlueprintFeature feature, string key, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
         {
             feature.AssetGuid = CavalierBlueprintIds.Guid(key);
             feature.Groups = new FeatureGroup[0];
@@ -437,8 +443,10 @@ namespace KingmakerMountedCombat.Integration
                 Need(ReferenceEquals(c.Progression, graph.Progression) && graph.Progression.Classes.Length == 1 && ReferenceEquals(graph.Progression.Classes[0], c), "class progression link");
                 Need(c.ClassSkills.SequenceEqual(CavalierProgressionTable.BaseClassSkills.Select(ToStat)), "base class skills");
                 Need(ReferenceEquals(c.FortitudeSave, c.ReflexSave) == false && ReferenceEquals(c.ReflexSave, c.WillSave), "save progressions");
-                Need(c.ComponentsArray.Length == 2 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
-                    c.ComponentsArray[1] is CavalierNotPetPrerequisite, "pet exclusion");
+                // The bond adds a third: the class-level union of the order rules (first level only).
+                Need(c.ComponentsArray.Length == 3 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
+                    c.ComponentsArray[1] is CavalierNotPetPrerequisite && c.ComponentsArray[2] is CavalierExistingPetPrerequisite orderPath && orderPath.AllowNone && orderPath.AnyPet &&
+                    ReferenceEquals(orderPath.RequiredRank, graph.Bond?.LevelRank) && ReferenceEquals(orderPath.PassesWithLevelsIn, c), "pet exclusion and an order path for every first-level candidate");
                 Need(c.Archetypes.Length == 0, "no archetype yet");
                 var grantedFacts = graph.Proficiencies.ComponentsArray.OfType<AddFacts>().ToArray();
                 Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 && grantedFacts.Length == 1 && grantedFacts[0].Facts != null &&
@@ -463,8 +471,9 @@ namespace KingmakerMountedCombat.Integration
                     var others = CavalierProgressionTable.Orders.Where(value => value != order).Select(value => (BlueprintFeature)graph.Orders[value]).ToArray();
                     Need(exclusions.Length == 5 && others.All(other => exclusions.Count(target => ReferenceEquals(target, other)) == 1), order + " excludes exactly the other five orders");
                     Need(CavalierOrderPolicy.RequiresHalfling(order) ? halfling.Length == 1 && ReferenceEquals(halfling[0].Feature, graph.HalflingRace) : halfling.Length == 0, order + " race rule");
-                    Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c) && feature.LevelEntries.Length == 0, order + " progression shell");
+                    Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c), order + " progression of this class");
                 }
+                if (problems.Count == 0) CavalierBondBlueprints.Validate(graph, problems);
             }
             if (byId != null)
             {
@@ -480,11 +489,22 @@ namespace KingmakerMountedCombat.Integration
 
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
-                Need(graph.Registered.Count == CavalierBlueprintIds.Active.Count() &&
+                Need(graph.Registered.Count == ExpectedActive(graph).Count() &&
                     graph.Registered.Select(item => item.AssetGuid).OrderBy(item => item, StringComparer.Ordinal)
-                        .SequenceEqual(CavalierBlueprintIds.Active.Select(item => item.Guid).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
+                        .SequenceEqual(ExpectedActive(graph).OrderBy(item => item, StringComparer.Ordinal)), "active identities registered");
             }
             if (problems.Count > 0) throw new InvalidOperationException("The Cavalier class graph failed self-validation: " + string.Join("; ", problems) + ".");
+        }
+
+        // The active identities this graph registers: all of them, except the bond's Riding Dog when the KMC Riding Dog is missing
+        // (the class then registers without it and is not offered).
+        internal static IEnumerable<string> ExpectedActive(CavalierClassGraph graph)
+        {
+            var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
+            var horse = CavalierBlueprintIds.Guid("Bond.Horse");
+            var bonded = graph != null && graph.Bond != null;
+            return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid =>
+                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)));
         }
 
         // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry
@@ -571,6 +591,9 @@ namespace KingmakerMountedCombat.Integration
             try { ProficiencyFits(feature, armor, weapons, out granted, out weaponGrants); } catch (Exception) { }
             // The full grant goes into the registration log, so the first game run records what each donor actually grants.
             graph.NativeInputs[graph.NativeInputs.Count - 1] += " grants armor [" + string.Join(",", granted) + "] weapons [" + string.Join(",", weaponGrants) + "]";
+            // Accepted foreign proficiency extensions are recorded with their contents (a later mod version that widens one shows here).
+            var extensions = (feature.ComponentsArray ?? new BlueprintComponent[0]).Where(component => CavalierProficiencyExtensions.Admits(component, armor)).Select(CavalierProficiencyExtensions.Describe).ToArray();
+            if (extensions.Length > 0) graph.NativeInputs[graph.NativeInputs.Count - 1] += " extensions [" + string.Join("; ", extensions) + "]";
             return feature;
         }
 
@@ -592,9 +615,11 @@ namespace KingmakerMountedCombat.Integration
             // A donor that also grants other facts (an AddFacts or AddFeature component, for example a tower shield proficiency)
             // would hand those to the Cavalier too.
             // The Cavalier receives the whole donor, so the donor may carry only its proficiency grants, prerequisites (which grant
-            // nothing) and an AddFacts that grants nothing. Anything else (a class skill, another fact, a feature) is refused.
+            // nothing), an AddFacts that grants nothing, and the verified proficiency extensions other mods add to the shared feature
+            // (CavalierProficiencyExtensions). Anything else (a class skill, another fact, a feature) is refused.
             var grantsOther = components.Any(component => !ReferenceEquals(component, null) && !(component is AddProficiencies) && !(component is Prerequisite) &&
-                !(component is AddFacts addFacts && (addFacts.Facts == null || addFacts.Facts.All(fact => ReferenceEquals(fact, null)))));
+                !(component is AddFacts addFacts && (addFacts.Facts == null || addFacts.Facts.All(fact => ReferenceEquals(fact, null)))) &&
+                !CavalierProficiencyExtensions.Admits(component, armor));
             granted = grants.SelectMany(value => value.ArmorProficiencies ?? new ArmorProficiencyGroup[0]).Distinct().OrderBy(value => value).ToArray();
             weaponGrants = grants.SelectMany(value => value.WeaponProficiencies ?? new Kingmaker.Enums.WeaponCategory[0]).Distinct().ToArray();
             var armorGranted = granted; var weaponsGranted = weaponGrants;
@@ -638,6 +663,7 @@ namespace KingmakerMountedCombat.Integration
                     problems.Add("the starting kit is empty or names an item the library does not hold");
             }
             catch (Exception exception) { problems.Add("the borrowed blueprints could not be checked (" + exception.Message + ")"); }
+            problems.AddRange(CavalierBondBlueprints.Problems(graph));
             return problems;
         }
 

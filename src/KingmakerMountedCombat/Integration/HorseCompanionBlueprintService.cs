@@ -252,6 +252,13 @@ namespace KingmakerMountedCombat.Integration
                 SynchronizeLiveHorseCompanionProgression();
                 return;
             }
+            if (state == HorseCompanionBlueprintState.Faulted)
+            {
+                // A faulted companion registration keeps one guarded step: the Cavalier bond's pet benefits for a continued stock
+                // companion (behind the same world write gate; no KMC mount is offered or needed).
+                if (cavalierBondSelections.Length > 0) SynchronizeBondBenefitsWhileFaulted();
+                return;
+            }
             if (state != HorseCompanionBlueprintState.Pending) { return; }
             LibraryScriptableObject library = null;
             try
@@ -335,7 +342,8 @@ namespace KingmakerMountedCombat.Integration
                     var fact = owner?.Descriptor?.GetFact(horseFeature) ??
                         (ridingDogFeature == null ? null : owner?.Descriptor?.GetFact(ridingDogFeature)) ??
                         (divineMountHorse == null ? null : owner?.Descriptor?.GetFact(divineMountHorse)) ??
-                        (divineMountRidingDog == null ? null : owner?.Descriptor?.GetFact(divineMountRidingDog));
+                        (divineMountRidingDog == null ? null : owner?.Descriptor?.GetFact(divineMountRidingDog)) ??
+                        CavalierCompanionFact(owner);
                     var addPet = fact?.Get<HorseCompanionAddPet>();
                     if (fact != null)
                     {
@@ -378,6 +386,9 @@ namespace KingmakerMountedCombat.Integration
                         }
                     }
                     if (addPet == null || !addPet.DeferredProgressionPending) { continue; }
+                    // The deferred native update writes the pet: it waits, still pending, while the world may not be written (a
+                    // save worker serializing the live units).
+                    if (InheritedFactRepairAllowed != null && !InheritedFactRepairAllowed()) { continue; }
 
                     try
                     {
@@ -460,6 +471,7 @@ namespace KingmakerMountedCombat.Integration
                 ApplyRidingDogSelectionsReported(selectionDesired);
                 ApplyMountedCombatSelectionsReported(selectionDesired);
                 ApplyDivineBondReported(selectionDesired);
+                ApplyCavalierEmptyLease(selectionDesired);
                 return false;
             }
             return true;
@@ -516,7 +528,8 @@ namespace KingmakerMountedCombat.Integration
 
         public void Dispose()
         {
-            if (disposed) { return; }
+            // A repeated teardown still retries the Cavalier's own list release that another mod's edit refused before.
+            if (disposed) { ReleaseCavalierEmptyLease(); return; }
             if (state == HorseCompanionBlueprintState.Registered && rangerSelection != null &&
                 selectionLease != null)
             {
@@ -529,6 +542,7 @@ namespace KingmakerMountedCombat.Integration
 
             // Successful teardown only: the Mounted Shield selection check no longer names this service.
             ReleaseMountedShieldSelectable();
+            ReleaseCavalierEmptyLease();
             // Blueprint facts may already be serialized into the active Working
             // process. Keep the exact KMC definitions in the in-memory library
             // until process exit; only the selectable Ranger surface is leased.
@@ -846,6 +860,8 @@ namespace KingmakerMountedCombat.Integration
             ApplyRidingDogSelectionsReported(selectionDesired);
             ApplyMountedCombatSelectionsReported(selectionDesired);
             ApplyDivineBondReported(selectionDesired);
+            ApplyCavalierEmptyLease(selectionDesired);
+            if (selectionDesired) RetryCavalierAttach();
             return ApplyRangerSelection(out error);
         }
 
@@ -931,6 +947,7 @@ namespace KingmakerMountedCombat.Integration
             ApplyRidingDogSelectionsReported(false);
             ApplyMountedCombatSelectionsReported(false);
             ApplyDivineBondReported(false);
+            ApplyCavalierEmptyLease(false);
             return TryRestoreRangerSelection(out error);
         }
 

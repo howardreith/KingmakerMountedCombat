@@ -14,6 +14,78 @@ namespace KingmakerMountedCombat.Tests
         private const string Area = "0123456789abcdef0123456789abcdef";
         private const string Sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+        // Cavalier native milestone: a zero-input-save run activates with its isolated-campaign authority bound in the same lock;
+        // nothing else activates without a fixture, every decision is that authority's, and the lease releases both.
+        private static void IsolatedCampaignActivation()
+        {
+            var run = new PersistenceSaveAuthorizationTests.IsolatedRun("cav-activation");
+            var runRoot = run.RunRoot; var root = run.Root;
+            try
+            {
+                var leaves = new[]
+                {
+                    new PersistenceSaveEntry { FileName = "Auto_1.zks", InternalName = "Autosave", SaveType = "Auto", Area = Area, Writable = true, Campaign = "B", AdmitsBeforeArea = true },
+                    new PersistenceSaveEntry { FileName = "Manual_1_KMC_CAV.zks", InternalName = "KMC_CAV", SaveType = "Manual", Area = Area, Writable = true, Campaign = "B" }
+                };
+                var authorization = new RuntimeSaveAuthorization();
+                var thrown = false;
+                try { authorization.ActivateIsolatedCampaign(null); } catch (ArgumentException) { thrown = true; }
+                TestRunner.True(thrown && !authorization.IsActive, "A null authority activated.");
+                var ordinary = new PersistenceSaveAuthorization(runRoot, GameId, GameName, Sha, new[] { new PersistenceSaveEntry {
+                    FileName = "Manual_9_owned.zks", InternalName = "owned", SaveType = "Manual", Area = Area, Writable = true } });
+                thrown = false;
+                try { authorization.ActivateIsolatedCampaign(ordinary); } catch (ArgumentException) { thrown = true; }
+                TestRunner.True(thrown && !authorization.IsActive, "An ordinary fixture authority activated without a fixture.");
+                var scope = PersistenceSaveAuthorization.ForIsolatedCampaign(runRoot, run.RunId, leaves, 2);
+                var minted = Guid.NewGuid().ToString();
+                Func<string, string, RuntimeSaveTarget> target = (leaf, type) => new RuntimeSaveTarget { FileName = leaf, FullPath = Path.Combine(root, leaf),
+                    InternalName = type == "Auto" ? "Autosave" : "KMC_CAV", SaveType = type, GameId = minted, GameName = "Native Hero", Area = type == "Auto" ? null : Area };
+                using (authorization.ActivateIsolatedCampaign(scope))
+                {
+                    TestRunner.True(authorization.IsActive && authorization.IsPersistenceMode && authorization.IsExactPersistenceScope(scope), "The isolated authority is not the bound scope.");
+                    thrown = false;
+                    try { authorization.ActivateIsolatedCampaign(scope); } catch (InvalidOperationException) { thrown = true; }
+                    TestRunner.True(thrown, "A second activation was accepted while active.");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Load, target("Auto_1.zks", "Auto"), root).Allowed, "A load was authorized.");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Write, target("Auto_1.zks", "Auto"), root).Allowed, "A write was authorized before the native new game.");
+                    var sentinel = target("kmc-isolated-campaign-has-no-fixture", "Manual");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Write, sentinel, root).Allowed, "The sentinel fixture leaf was authorized.");
+                    scope.OpenBootstrapWindow();
+                    TestRunner.True(authorization.Authorize(RuntimeSaveOperation.Write, target("Auto_1.zks", "Auto"), root).Allowed, "The native first autosave was refused.");
+                    TestRunner.Equal(1, authorization.AuthorizedWriteCount, "Authorized write count differs.");
+                }
+                TestRunner.True(!authorization.IsActive && !authorization.IsPersistenceMode && !authorization.IsExactPersistenceScope(scope), "The lease did not release the isolated authority.");
+            }
+            finally { run.Dispose(); }
+        }
+
+        private static void IsolatedColdActivation()
+        {
+            var run = new PersistenceSaveAuthorizationTests.IsolatedRun("cav-cold-activation");
+            try
+            {
+                var campaign = Guid.NewGuid().ToString();
+                var path = Path.Combine(run.Root, "Manual_1_KMC_CAV.zks");
+                File.WriteAllText(path, "the created campaign's verified Manual");
+                string sha;
+                using (var stream = File.OpenRead(path)) using (var hasher = System.Security.Cryptography.SHA256.Create())
+                    sha = BitConverter.ToString(hasher.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+                var scope = PersistenceSaveAuthorization.ForIsolatedCampaignCold(run.RunRoot, run.RunId, "Manual_1_KMC_CAV.zks", "KMC_CAV", Area, sha, campaign, "Native Hero");
+                var authorization = new RuntimeSaveAuthorization();
+                var target = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = campaign, GameName = "Native Hero", Area = Area };
+                using (authorization.ActivateIsolatedCampaign(scope))
+                {
+                    TestRunner.True(authorization.IsPersistenceMode && authorization.IsExactPersistenceScope(scope), "The cold authority is not the bound scope.");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Write, target, run.Root).Allowed, "A cold reload authorized a write.");
+                    TestRunner.True(authorization.Authorize(RuntimeSaveOperation.Load, target, run.Root).Allowed, "The one load of the pinned copy was refused.");
+                    TestRunner.True(!authorization.Authorize(RuntimeSaveOperation.Load, target, run.Root).Allowed, "A second load was authorized.");
+                }
+                TestRunner.True(!authorization.IsActive, "The lease did not release the cold authority.");
+                File.Delete(path);
+            }
+            finally { run.Dispose(); }
+        }
+
         public static void Register(TestRunner runner)
         {
             runner.Run("early load admission is read-only and retains strict Working authority", () =>
@@ -34,6 +106,8 @@ namespace KingmakerMountedCombat.Tests
                         "Early load check granted a write.");
                 }
             });
+            runner.Run("an isolated campaign activates without a fixture only with its own bound authority", IsolatedCampaignActivation);
+            runner.Run("an isolated cold reload activates with its own authority and admits one load and no write", IsolatedColdActivation);
             runner.Run("save authorization is inert outside automation", InactiveAuthorizationPassesThrough);
             runner.Run("save authorization permits exact Working load", ExactWorkingLoadIsAllowed);
             runner.Run("save authorization requires express Working write permission", WorkingWriteRequiresPermission);

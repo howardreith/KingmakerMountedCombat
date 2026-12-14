@@ -17,6 +17,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Cavalier orders: six, each with its own class skills, Paw halfling only, no pet, one order", OrderRules);
             runner.Run("Cavalier identities are derived, unique and split into active and reserved", IdentitiesAreDerivedAndUnique);
             runner.Run("Cavalier rejects a level outside 1-20", RejectsLevelsOutsideTheTable);
+            runner.Run("Cavalier bond: one rank per level, Paladin adds in either order, native cap", BondRanks);
+            runner.Run("Cavalier bond: Paw admits only no companion or the KMC Riding Dog; one choice per case", BondChoices);
         }
 
         private static void BabAndSavesAtEveryLevel()
@@ -94,7 +96,7 @@ namespace KingmakerMountedCombat.Tests
                 if (level == 6 || level == 12 || level == 18) expected.Add(CavalierGrant.BaseCombatPick);
                 TestRunner.True(bound.SequenceEqual(expected), "bound grants at " + level + ": " + string.Join(",", bound));
             }
-            TestRunner.True(!CavalierProgressionTable.IsImplemented(CavalierGrant.MountBond), "the bond is the next child's grant");
+            TestRunner.True(CavalierProgressionTable.IsImplemented(CavalierGrant.MountBond) && CavalierProgressionTable.RealizedThroughOrder(CavalierGrant.MountBond), "the bond is implemented through each order, not bound to the class");
             TestRunner.True(!CavalierProgressionTable.IsImplemented(CavalierGrant.Challenge), "Challenge is Sprint 02");
         }
 
@@ -126,10 +128,43 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Guid).Distinct().Count(), "unique GUIDs");
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Key).Distinct().Count(), "unique keys");
             var active = CavalierBlueprintIds.Active.Select(i => i.Key).ToArray();
-            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame" }), "active set: " + string.Join(",", active));
+            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog" }), "active set: " + string.Join(",", active));
             TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && CavalierBlueprintIds.Reserved.Any(i => i.Key == "Challenge.Ability") &&
                 CavalierBlueprintIds.Reserved.Count(i => i.Key.StartsWith("Order.", StringComparison.Ordinal) && i.Key.Contains(".Ability")) == 18, "later grants reserved");
             foreach (var order in CavalierProgressionTable.Orders) TestRunner.True(active.Contains(CavalierBlueprintIds.OrderKey(order)), order + " active");
+        }
+
+        private static void BondRanks()
+        {
+            TestRunner.Equal(2, CavalierBondPolicy.ExpectedPetHitDice(1, 0, 0), "L1: 2 HD");
+            TestRunner.Equal(4, CavalierBondPolicy.ExpectedPetHitDice(4, 0, 0), "L4: 4 HD");
+            TestRunner.Equal(16, CavalierBondPolicy.ExpectedPetHitDice(20, 0, 0), "L20: 16 HD");
+            for (var level = 1; level <= 20; level++) TestRunner.Equal(level, CavalierBondPolicy.EffectiveRank(level, 0, 0), "one rank per level at " + level);
+            TestRunner.True(!CavalierBondPolicy.ProgressionGrantsRank(1) && CavalierBondPolicy.ProgressionGrantsRank(2) && CavalierBondPolicy.ProgressionGrantsRank(20), "the choice gives L1, the progression 2-20");
+            TestRunner.Equal(0, CavalierBondPolicy.RanksFromPaladin(4), "Paladin 4 contributes nothing");
+            TestRunner.Equal(5, CavalierBondPolicy.RanksFromPaladin(5), "Paladin 5 contributes five");
+            TestRunner.Equal(6, CavalierBondPolicy.EffectiveRank(1, 5, 0), "Paladin 5 then Cavalier 1, or the reverse: rank 6");
+            TestRunner.Equal(9, CavalierBondPolicy.EffectiveRank(2, 0, 7), "another contributor (a druid's 7) is kept");
+            TestRunner.Equal(20, CavalierBondPolicy.EffectiveRank(15, 10, 3), "the native cap");
+            TestRunner.Equal(16, CavalierBondPolicy.ExpectedPetHitDice(15, 10, 3), "16 Hit Dice at the cap");
+        }
+
+        private static void BondChoices()
+        {
+            foreach (var order in CavalierProgressionTable.Orders)
+                foreach (CavalierExistingPet pet in Enum.GetValues(typeof(CavalierExistingPet)))
+                {
+                    var choices = CavalierBondPolicy.Choices(order, pet);
+                    var allowed = CavalierBondPolicy.OrderAllowed(order, pet);
+                    TestRunner.Equal(order != CavalierOrder.Paw || pet == CavalierExistingPet.None || pet == CavalierExistingPet.KmcRidingDog, allowed, order + " with " + pet);
+                    TestRunner.Equal(allowed ? 1 : 0, choices.Count, order + " with " + pet + " has exactly one legal choice when allowed");
+                    if (!allowed) continue;
+                    var expected = pet != CavalierExistingPet.None ? CavalierBondChoice.ContinueExisting : order == CavalierOrder.Paw ? CavalierBondChoice.NewRidingDog : CavalierBondChoice.NewHorse;
+                    TestRunner.Equal(expected, choices[0], order + " with " + pet);
+                }
+            TestRunner.True(CavalierBondPolicy.CanRide(CavalierExistingPet.KmcHorse, false) && CavalierBondPolicy.CanRide(CavalierExistingPet.KmcHorse, true), "the Horse carries Medium and Small riders");
+            TestRunner.True(CavalierBondPolicy.CanRide(CavalierExistingPet.KmcRidingDog, true) && !CavalierBondPolicy.CanRide(CavalierExistingPet.KmcRidingDog, false), "the Riding Dog carries only a Small rider");
+            TestRunner.True(!CavalierBondPolicy.CanRide(CavalierExistingPet.StockDog, true) && !CavalierBondPolicy.CanRide(CavalierExistingPet.Other, true), "other companions are not ridden");
         }
 
         private static void RejectsLevelsOutsideTheTable()

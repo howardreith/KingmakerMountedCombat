@@ -244,6 +244,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 var guid = fact?.Blueprint?.AssetGuid;
                 if (guid != null && active.TryGetValue(guid, out var key)) yield return "has the KMC Cavalier fact " + key;
+                // A native fact (a companion rank, for example) whose recorded source is a Cavalier blueprint names it too.
+                var source = fact?.Source?.AssetGuid;
+                if (source != null && active.TryGetValue(source, out var sourceKey)) yield return "has a fact granted by the KMC Cavalier " + sourceKey;
             }
         }
 

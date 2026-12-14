@@ -60,7 +60,7 @@ namespace KingmakerMountedCombat
             {
                 settings = new DiagnosticSettings();
                 horseCompanion = new HorseCompanionBlueprintService(logger);
-                cavalierClass = new CavalierClassService(logger);
+                cavalierClass = new CavalierClassService(logger, horseCompanion);
                 var blueprintText = horseCompanion;
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
@@ -83,6 +83,8 @@ namespace KingmakerMountedCombat
                 // Shield's writes. No repair file is read or written.
                 horseCompanion.InheritedFactRepairAllowed = () => MountedWorldWriteGate.Allows(IsEnabled, persistence.SaveSuspended,
                     persistence.AreaTransitionPending, persistence.CombatRestorationPending, persistence.ActiveSaveWorkerRunning, persistence.LoadInFlight);
+                // The Cavalier bond's pet benefits write through the same gate from their fact callbacks.
+                KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = horseCompanion.InheritedFactRepairAllowed;
                 world.ArchiveWorkerRunning = () => persistence.ActiveSaveWorkerRunning;
                 world.AdmissionFenced = () => persistence.HasSaveAdmissionFence;
                 explorationObserver = new MountedExplorationObserver(world, logger);
@@ -132,6 +134,8 @@ namespace KingmakerMountedCombat
                     () => unifiedTurn.ActivationIdentity != null,
                     () => unifiedTurn.PartnerContext != null,
                     () => movementTelemetry);
+                // The lab-only Cavalier publication scenarios (a guarded runtime request only) reach the class service here.
+                if (runtimeAutomation != null) runtimeAutomation.CavalierClass = cavalierClass;
                 // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
                 // Sprint 4 ordinary-control rows never select them.
                 nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&
@@ -170,6 +174,7 @@ namespace KingmakerMountedCombat
                 try { nativeControls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { lifecycle?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { cavalierClass?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = KingmakerMountedCombat.Integration.CavalierPetBenefit.Refuse;
                 try { horseCompanion?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 if (rollbackException != null)
                 {
@@ -291,6 +296,13 @@ namespace KingmakerMountedCombat
             {
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
+                // A lab-only publication that could not be withdrawn refuses the disable (the services stay as they were and the
+                // runtime host keeps retrying); ordinary play never holds one.
+                if (root.cavalierClass.PrivatelyPublished)
+                {
+                    try { root.logger.Error("Mounted combat services stay enabled: the Cavalier test publication could not be withdrawn."); } catch { }
+                    return false;
+                }
                 return root.horseCompanion.SetSelectionEnabled(false);
             }
             // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.
@@ -461,6 +473,17 @@ namespace KingmakerMountedCombat
             {
                 return;
             }
+            // The lab-only Cavalier test publication (a guarded runtime run only) is withdrawn before anything is torn down; if it
+            // cannot be, the unload is refused and nothing is disposed, so the runtime host keeps retrying the withdrawal.
+            if (cavalierClass != null && cavalierClass.PrivatelyPublished)
+            {
+                for (var attempt = 0; attempt < 5 && cavalierClass.PrivatelyPublished; attempt++)
+                {
+                    try { cavalierClass.WithdrawPrivatePublication(out _); } catch (Exception exception) { logger.Exception("Cavalier test publication withdrawal at unload", exception); }
+                }
+                if (cavalierClass.PrivatelyPublished)
+                    throw new InvalidOperationException("The Cavalier test publication could not be withdrawn; the unload is refused until it is.");
+            }
 
             // PR #70 R14-F5 (round 15): an owned load in flight refuses the unload FIRST: nothing waits, drains or cancels pair work while
             // the world is being replaced; the root, its hooks, observers, per-frame drain and outstanding obligations stay, and the throw
@@ -504,6 +527,8 @@ namespace KingmakerMountedCombat
             lifecycle.Dispose();
             world.Dispose();
             cavalierClass.Dispose();
+            // The fact callbacks no longer reach this root: an unbound gate refuses writes.
+            KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = KingmakerMountedCombat.Integration.CavalierPetBenefit.Refuse;
             // The unload cannot retry a failed withdrawal of the test publication: report it.
             if (cavalierClass.PrivatelyPublished) logger.Error("The Cavalier test publication could not be withdrawn at unload; restart the game before ordinary play.");
             horseCompanion.Dispose();

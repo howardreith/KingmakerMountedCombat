@@ -1,0 +1,1881 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Prerequisites;
+using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.Blueprints.Items.Armors;
+using Kingmaker.Blueprints.Items.Weapons;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Enums;
+using Kingmaker.Localization;
+using Kingmaker.RuleSystem;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.FactLogic;
+
+public static class CavalierChassisProbe
+{
+    const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    static int passed;
+    static readonly List<string> failures = new List<string>();
+    static readonly Dictionary<object, string> names = new Dictionary<object, string>();
+    static FieldInfo cachedPtr;
+    static Assembly kmc;
+
+    static void Check(bool ok, string text) { if (ok) { passed++; Console.WriteLine("PASS " + text); } else { failures.Add(text); Console.WriteLine("FAIL " + text); } }
+
+    static object NewNative(Type type, string name)
+    {
+        object value = FormatterServices.GetUninitializedObject(type);
+        IntPtr block = Marshal.AllocHGlobal(64);
+        Marshal.Copy(new byte[64], 0, block, 64);
+        cachedPtr.SetValue(value, block);
+        if (name != null) names[value] = name;
+        return value;
+    }
+    static T New<T>(string name) where T : class { return (T)NewNative(typeof(T), name); }
+    static Type K(string name) { return kmc.GetType(name, true); }
+    static object Get(object target, string member)
+    {
+        Type type = target as Type ?? target.GetType();
+        object instance = target is Type ? null : target;
+        FieldInfo field = type.GetField(member, F);
+        if (field != null) return field.GetValue(instance);
+        return type.GetProperty(member, F).GetValue(instance, null);
+    }
+    static void SetMember(object target, string member, object value)
+    {
+        FieldInfo field = target.GetType().GetField(member, F);
+        if (field != null) { field.SetValue(target, value); return; }
+        PropertyInfo property = target.GetType().GetProperty(member, F);
+        property.GetSetMethod(true).Invoke(target, new object[] { value });
+    }
+    static object InvokeOn(object target, string method, params object[] args)
+    {
+        try { return target.GetType().GetMethods(F).Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(target, args); }
+        catch (TargetInvocationException error) { throw error.InnerException; }
+    }
+    static object Invoke(Type type, string method, params object[] args)
+    {
+        try { return type.GetMethods(F).Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(null, args); }
+        catch (TargetInvocationException error) { throw error.InnerException; }
+    }
+
+    // The library pair the builder writes: a dictionary that can fail its nth Add (a write fault part-way through).
+    sealed class FaultingDictionary : IDictionary<string, BlueprintScriptableObject>
+    {
+        readonly Dictionary<string, BlueprintScriptableObject> inner;
+        public int FailOnAdd = -1; int adds;
+        public FaultingDictionary(Dictionary<string, BlueprintScriptableObject> inner) { this.inner = inner; }
+        public BlueprintScriptableObject this[string key] { get { return inner[key]; } set { inner[key] = value; } }
+        public ICollection<string> Keys { get { return inner.Keys; } }
+        public ICollection<BlueprintScriptableObject> Values { get { return inner.Values; } }
+        public int Count { get { return inner.Count; } }
+        public bool IsReadOnly { get { return false; } }
+        public void Add(string key, BlueprintScriptableObject value) { adds++; if (adds == FailOnAdd) throw new InvalidOperationException("injected library write fault"); inner.Add(key, value); }
+        public void Add(KeyValuePair<string, BlueprintScriptableObject> item) { Add(item.Key, item.Value); }
+        public void Clear() { inner.Clear(); }
+        public bool Contains(KeyValuePair<string, BlueprintScriptableObject> item) { return ((IDictionary<string, BlueprintScriptableObject>)inner).Contains(item); }
+        public bool ContainsKey(string key) { return inner.ContainsKey(key); }
+        public void CopyTo(KeyValuePair<string, BlueprintScriptableObject>[] array, int index) { ((IDictionary<string, BlueprintScriptableObject>)inner).CopyTo(array, index); }
+        public IEnumerator<KeyValuePair<string, BlueprintScriptableObject>> GetEnumerator() { return inner.GetEnumerator(); }
+        public bool Remove(string key) { return inner.Remove(key); }
+        public bool Remove(KeyValuePair<string, BlueprintScriptableObject> item) { return ((IDictionary<string, BlueprintScriptableObject>)inner).Remove(item); }
+        public bool TryGetValue(string key, out BlueprintScriptableObject value) { return inner.TryGetValue(key, out value); }
+        IEnumerator IEnumerable.GetEnumerator() { return GetEnumerator(); }
+    }
+
+    sealed class FaultingList : IList<BlueprintScriptableObject>
+    {
+        readonly List<BlueprintScriptableObject> inner; public int FailOnAdd = -1; int adds;
+        public FaultingList(List<BlueprintScriptableObject> inner) { this.inner = inner; }
+        public BlueprintScriptableObject this[int index] { get { return inner[index]; } set { inner[index] = value; } }
+        public int Count { get { return inner.Count; } }
+        public bool IsReadOnly { get { return false; } }
+        public void Add(BlueprintScriptableObject item) { adds++; if (adds == FailOnAdd) throw new InvalidOperationException("injected list write fault"); inner.Add(item); }
+        public void Clear() { inner.Clear(); }
+        public bool Contains(BlueprintScriptableObject item) { return inner.Contains(item); }
+        public void CopyTo(BlueprintScriptableObject[] array, int index) { inner.CopyTo(array, index); }
+        public IEnumerator<BlueprintScriptableObject> GetEnumerator() { return inner.GetEnumerator(); }
+        public int IndexOf(BlueprintScriptableObject item) { return inner.IndexOf(item); }
+        public void Insert(int index, BlueprintScriptableObject item) { inner.Insert(index, item); }
+        public bool Remove(BlueprintScriptableObject item) { return inner.Remove(item); }
+        public void RemoveAt(int index) { inner.RemoveAt(index); }
+        IEnumerator IEnumerable.GetEnumerator() { return GetEnumerator(); }
+    }
+
+    sealed class Natives
+    {
+        public BlueprintCharacterClass Fighter, Animal, Wizard; public BlueprintStatProgression Bab, Good, Poor;
+        public BlueprintFeature Simple, Martial, Light, Medium, Heavy, Shields; public BlueprintFeatureSelection CombatPick;
+        public BlueprintRace Halfling, Human, Gnome; public BlueprintItemWeapon Longsword;
+        // The Mounted Combat companions the bond binds to, and other companions a character may already own.
+        public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
+        public BlueprintFeatureSelection StockSelection;
+        public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
+        public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
+        public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
+    }
+
+    static BlueprintStatProgression Table(string name, Func<int, int> value)
+    {
+        BlueprintStatProgression table = New<BlueprintStatProgression>(name);
+        table.Bonuses = Enumerable.Range(0, 21).Select(level => level == 0 ? 0 : value(level)).ToArray();
+        return table;
+    }
+    static BlueprintFeature Proficiency(string name, ArmorProficiencyGroup[] armor, WeaponCategory[] weapons)
+    {
+        BlueprintFeature feature = New<BlueprintFeature>(name);
+        AddProficiencies grant = New<AddProficiencies>("$" + name);
+        grant.ArmorProficiencies = armor; grant.WeaponProficiencies = weapons;
+        feature.ComponentsArray = new BlueprintComponent[] { grant };
+        return feature;
+    }
+
+    // Other mods' proficiency extensions, built from stub assemblies the chassis gate compiles at run time with the installed
+    // mods' assembly names, type names and field shapes only (TweakOrTreat, CallOfTheWild, and an impostor). Null when absent.
+    public static Assembly[] ForeignStubs;
+    const string Tot = "TweakOrTreat", Cotw = "CallOfTheWild";
+    // The first assembly of each name is the faithful stub; a second "TweakOrTreat" (ForeignStubs[3]) has a retyped and a renamed field.
+    static BlueprintComponent Foreign(string assembly, string type, string name, params object[] fields)
+    {
+        return ForeignFrom(ForeignStubs.First(a => a.GetName().Name == assembly), type, name, fields);
+    }
+    static BlueprintComponent ForeignFrom(Assembly stub, string type, string name, params object[] fields)
+    {
+        Type t = stub.GetType(type, true);
+        BlueprintComponent component = (BlueprintComponent)NewNative(t, name);
+        for (int i = 0; i < fields.Length; i += 2) t.GetField((string)fields[i]).SetValue(component, fields[i + 1]);
+        return component;
+    }
+    static BlueprintFeature FullProficiencyFeature(string name, WeaponCategory category)
+    {
+        BlueprintFeature feature = New<BlueprintFeature>(name);
+        feature.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$" + name, "category", category) };
+        return feature;
+    }
+    static BlueprintFeature PrerequisiteOnlyFeature()
+    {
+        BlueprintFeature feature = New<BlueprintFeature>("PrerequisiteOnlyFact");
+        feature.ComponentsArray = new BlueprintComponent[] { New<PrerequisiteNotProficient>("$OnlyPrerequisite") };
+        return feature;
+    }
+    // A progression is a feature subtype that carries level entries beside its components: never an accepted conditional fact.
+    static BlueprintProgression MarkerProgression()
+    {
+        BlueprintProgression progression = New<BlueprintProgression>("MarkerProgression");
+        progression.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$ProgressionMarker", "category", WeaponCategory.Longsword) };
+        progression.LevelEntries = new LevelEntry[0];
+        return progression;
+    }
+    // The martial proficiency as the owner's installation extends it (2026-12-13 run): an extra martial category, a not-proficient
+    // prerequisite, Call of the Wild's one-handed hold, and TweakOrTreat's conditional racial grants (or, without TweakOrTreat,
+    // Call of the Wild's own full-proficiency marker).
+    static void ExtendMartial(Natives x, bool callOfTheWildOnly)
+    {
+        AddProficiencies grant = x.Martial.ComponentsArray.OfType<AddProficiencies>().Single();
+        grant.WeaponProficiencies = grant.WeaponProficiencies.Concat(new[] { (WeaponCategory)4934986 }).ToArray();
+        BlueprintFeature familiarity = New<BlueprintFeature>("DwarvenWeaponFamiliarity");
+        List<BlueprintComponent> extra = new List<BlueprintComponent> { New<PrerequisiteNotProficient>("$NotProficient"),
+            Foreign(Cotw, "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand", "$HoldIn1Hand", "category", WeaponCategory.BastardSword, "except_types", new Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[0]) };
+        if (callOfTheWildOnly) extra.Add(Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$WaraxeFull", "category", WeaponCategory.DwarvenWaraxe));
+        else
+        {
+            extra.Add(Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$WaraxeIfFamiliar", "feature", familiarity, "fact", FullProficiencyFeature("DwarvenWaraxeFullProfFeature", WeaponCategory.DwarvenWaraxe)));
+            extra.Add(Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$RacialIfFamiliar", "feature", familiarity, "WeaponProficiencies", new[] { WeaponCategory.DwarvenWaraxe }, "ArmorProficiencies", new ArmorProficiencyGroup[0]));
+        }
+        x.Martial.ComponentsArray = x.Martial.ComponentsArray.Concat(extra).ToArray();
+    }
+
+    static Natives NativeLibrary()
+    {
+        Natives n = new Natives();
+        current = n;
+        n.Fighter = New<BlueprintCharacterClass>("FighterClass"); n.Fighter.StartingGold = 411; n.Fighter.PrimaryColor = 7; n.Fighter.SecondaryColor = 9;
+        n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
+        n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
+        n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
+        n.Animal = New<BlueprintCharacterClass>("AnimalClass");
+        n.Wizard = New<BlueprintCharacterClass>("WizardClass");
+        n.Bab = Table("BABFull", l => l); n.Good = Table("SavesHigh", l => 2 + l / 2); n.Poor = Table("SavesLow", l => l / 3);
+        n.Fighter.BaseAttackBonus = n.Bab; n.Fighter.FortitudeSave = n.Good; n.Fighter.ReflexSave = n.Poor; n.Fighter.WillSave = n.Poor;
+        n.Simple = Proficiency("SimpleWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Dagger, WeaponCategory.Club, WeaponCategory.Quarterstaff, WeaponCategory.Spear, WeaponCategory.LightCrossbow, WeaponCategory.HeavyCrossbow, WeaponCategory.LightMace });
+        n.Martial = Proficiency("MartialWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Longsword, WeaponCategory.Greatsword, WeaponCategory.Scimitar, WeaponCategory.Longbow, WeaponCategory.Shortbow, WeaponCategory.Greataxe });
+        n.Light = Proficiency("LightArmorProficiency", new[] { ArmorProficiencyGroup.Light }, new WeaponCategory[0]);
+        n.Medium = Proficiency("MediumArmorProficiency", new[] { ArmorProficiencyGroup.Medium }, new WeaponCategory[0]);
+        n.Heavy = Proficiency("HeavyArmorProficiency", new[] { ArmorProficiencyGroup.Heavy }, new WeaponCategory[0]);
+        n.Shields = Proficiency("ShieldsProficiency", new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }, new WeaponCategory[0]);
+        n.CombatPick = New<BlueprintFeatureSelection>("FighterFeatSelection"); n.CombatPick.Group = FeatureGroup.CombatFeat; n.CombatPick.Group2 = FeatureGroup.None;
+        BlueprintFeature powerAttack = New<BlueprintFeature>("PowerAttackFeature"); powerAttack.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat };
+        n.CombatPick.AllFeatures = new[] { powerAttack };
+        n.Halfling = New<BlueprintRace>("HalflingRace"); n.Human = New<BlueprintRace>("HumanRace"); n.Gnome = New<BlueprintRace>("GnomeRace");
+        n.Halfling.RaceId = Race.Halfling; n.Human.RaceId = Race.Human; n.Gnome.RaceId = Race.Gnome;
+        Type b = K("KingmakerMountedCombat.Integration.CavalierClassBlueprints");
+        n.Add((string)Get(b, "FighterClassGuid"), n.Fighter); n.Add((string)Get(b, "AnimalClassGuid"), n.Animal);
+        n.Add((string)Get(b, "FullBabGuid"), n.Bab); n.Add((string)Get(b, "GoodSaveGuid"), n.Good); n.Add((string)Get(b, "PoorSaveGuid"), n.Poor);
+        n.Add((string)Get(b, "SimpleWeaponsGuid"), n.Simple); n.Add((string)Get(b, "MartialWeaponsGuid"), n.Martial); n.Add((string)Get(b, "LightArmorGuid"), n.Light);
+        n.Add((string)Get(b, "MediumArmorGuid"), n.Medium); n.Add((string)Get(b, "HeavyArmorGuid"), n.Heavy); n.Add((string)Get(b, "ShieldsGuid"), n.Shields);
+        n.Add((string)Get(b, "CombatPickGuid"), n.CombatPick); n.Add((string)Get(b, "HalflingRaceGuid"), n.Halfling);
+        n.Add("0000000000000000000000000000a001", n.Human); n.Add("0000000000000000000000000000a002", n.Gnome);
+        n.HorseUnit = New<BlueprintUnit>("AnimalCompanionUnitHorse"); n.DogUnit = New<BlueprintUnit>("AnimalCompanionUnitRidingDog");
+        n.StockDogUnit = New<BlueprintUnit>("AnimalCompanionUnitDog"); n.WolfUnit = New<BlueprintUnit>("AnimalCompanionUnitWolf");
+        n.HorseUpgrade = New<BlueprintFeature>("AnimalCompanionUpgradeHorse"); n.DogUpgrade = New<BlueprintFeature>("AnimalCompanionUpgradeRidingDog");
+        n.LevelRank = New<BlueprintFeature>("AnimalCompanionRank"); n.LevelRank.Ranks = 20;
+        n.StockBenefit = New<BlueprintFeature>("StockCompanionBenefit");
+        n.StockSelection = New<BlueprintFeatureSelection>("AnimalCompanionSelectionRanger");
+        AddFeatureToCompanion toPet = New<AddFeatureToCompanion>("$StockToPet"); toPet.Feature = n.StockBenefit;
+        n.StockSelection.ComponentsArray = new BlueprintComponent[] { toPet };
+        n.StockSelection.Group = FeatureGroup.AnimalCompanion; n.StockSelection.Mode = SelectionMode.Default;
+        Type horseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService");
+        n.Add((string)Get(horseService, "LevelRankGuid"), n.LevelRank); n.Add((string)Get(horseService, "RangerSelectionGuid"), n.StockSelection);
+        n.Add("0000000000000000000000000000a003", n.Longsword);
+        n.Add("0000000000000000000000000000a004", n.CombatPick.AllFeatures[0]);
+        return n;
+    }
+
+    // A host whose created objects are owned by the given service, as the production host's are.
+    // Records every creation independently; the service's own tracking (CavalierBlueprintHost.Tracking) owns them.
+    sealed class OwnedRecorder
+    {
+        public readonly IList Owned; public readonly List<object> Created;
+        public OwnedRecorder(IList owned, List<object> created) { Owned = owned; Created = created; }
+        public void Add(object value) { Created.Add(value); }
+    }
+    static object OwningHost(OwnedRecorder owned)
+    {
+        Func<Type, string, UnityEngine.ScriptableObject> create = (type, name) => { UnityEngine.ScriptableObject value = (UnityEngine.ScriptableObject)NewNative(type, name); owned.Add(value); return value; };
+        Func<UnityEngine.Object, string> nameOf = value => { string name; return names.TryGetValue(value, out name) ? name : "<unnamed>"; };
+        FieldInfo key = typeof(LocalizedString).GetField("m_Key", F);
+        Func<string, LocalizedString> text = k => { LocalizedString s = new LocalizedString(); key.SetValue(s, k); return s; };
+        return K("KingmakerMountedCombat.Integration.CavalierBlueprintHost").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { create, nameOf, text });
+    }
+    // The offer gate: a fresh service registers the library and tries the private publication; null when offered.
+    // Requires registration (or adoption) to succeed with every active identity resolving, then a refused offer that leaves
+    // the class list as it was; returns the refusal, or a "NOT REFUSED"/"NOT REGISTERED" marker the callers' checks reject.
+    static object lastOfferGraph;
+    static string OfferRefusal(Natives x)
+    {
+        object offerService = NewService(false);
+        InvokeOn(offerService, "TryRegister", x.ById, x.All, Host(), x.Animal, BondInputs(x));
+        lastOfferGraph = Get(offerService, "Graph");
+        if (Get(offerService, "State").ToString() != "Registered" ||
+            !((IEnumerable<string>)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"), "ExpectedActive", lastOfferGraph)).All(g => x.ById.ContainsKey(g)))
+            return "NOT REGISTERED " + Get(offerService, "Failure");
+        BlueprintCharacterClass[] list = { x.Fighter }; BlueprintCharacterClass[] before = list;
+        string refusal = Publish(offerService, () => list, v => list = v);
+        if (refusal == null) return null;
+        return ReferenceEquals(list, before) && list.Length == 1 && ReferenceEquals(list[0], x.Fighter) ? refusal : "LIST CHANGED " + refusal;
+    }
+    static string Problems(object graph, Natives n)
+    {
+        List<string> found = (List<string>)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"), "DonorProblems", graph, n.ById);
+        return found.Count == 0 ? null : string.Join("; ", found.ToArray());
+    }
+    static object Host()
+    {
+        Func<Type, string, UnityEngine.ScriptableObject> create = (type, name) => (UnityEngine.ScriptableObject)NewNative(type, name);
+        Func<UnityEngine.Object, string> nameOf = value => { string name; return names.TryGetValue(value, out name) ? name : "<unnamed>"; };
+        FieldInfo key = typeof(LocalizedString).GetField("m_Key", F);
+        Func<string, LocalizedString> text = k => { LocalizedString s = new LocalizedString(); key.SetValue(s, k); return s; };
+        Type hostType = K("KingmakerMountedCombat.Integration.CavalierBlueprintHost");
+        return hostType.GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { create, nameOf, text });
+    }
+
+    // The root's animal companion class follows the library being registered into, as the service passes the native root's.
+    static Natives current;
+    static object rootAnimalOverride;
+    static object Register(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
+    {
+        return Invoke(K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"), "Register", byId, all, Host(), rootAnimalOverride ?? current.Animal, BondInputs(current));
+    }
+    // The Mounted Combat companions as the Horse service hands them over (a missing Riding Dog stays null).
+    static object BondInputs(Natives n)
+    {
+        if (n == null) return null;
+        object inputs = K("KingmakerMountedCombat.Integration.CavalierBondInputs").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[0]);
+        SetMember(inputs, "HorseUnit", n.HorseUnit); SetMember(inputs, "HorseUpgrade", n.HorseUpgrade); SetMember(inputs, "RidingDogUnit", n.DogUnit);
+        SetMember(inputs, "RidingDogUpgrade", n.DogUpgrade); SetMember(inputs, "LevelRank", n.LevelRank); SetMember(inputs, "StockSelection", n.StockSelection);
+        SetMember(inputs, "HorseReapplyOnLevelUp", true); SetMember(inputs, "RidingDogReapplyOnLevelUp", false);
+        return inputs;
+    }
+    static bool loggerThrew;
+    static object NewService(bool throwingReport)
+    {
+        object companions = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        object created = K("KingmakerMountedCombat.Integration.CavalierClassService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder(throwingReport), companions });
+        // No engine here: the service's destruction of a failed attempt's objects is recorded, not performed.
+        SetMember(created, "DestroyObject", new Action<UnityEngine.Object>(value => { }));
+        return created;
+    }
+    static string Publish(object service, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write)
+    {
+        // The list's identity is its read accessor: the same delegate is the same list.
+        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 5);
+        object[] args = { read, write, read, null, null };
+        return (bool)method.Invoke(service, args) ? null : (string)args[3];
+    }
+    static string Withdraw(object service)
+    {
+        object[] args = { null };
+        return (bool)service.GetType().GetMethod("WithdrawPrivatePublication", F).Invoke(service, args) ? null : (string)args[0];
+    }
+
+    static string Refusal(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all)
+    {
+        try { Register(byId, all); return null; } catch (InvalidOperationException error) { return error.Message; }
+    }
+
+    static string[] Ids(bool? active)
+    {
+        IEnumerable all = (IEnumerable)Get(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "All");
+        List<string> result = new List<string>();
+        foreach (object id in all) if (active == null || (bool)Get(id, "Active") == active.Value) result.Add((string)Get(id, "Guid"));
+        return result.ToArray();
+    }
+
+    static string Snapshot(Natives n)
+    {
+        return string.Join(",", n.ById.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + RuntimeHelpers(p.Value)).ToArray()) + "|" + string.Join(",", n.All.Select(RuntimeHelpers).ToArray());
+    }
+    static string RuntimeHelpers(object value) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value).ToString(); }
+
+    // A unit with a race fact, other facts and class levels; a pet when it has a master.
+    static UnitDescriptor Unit(BlueprintRace race, bool pet, BlueprintCharacterClass levelClass, int levels, params BlueprintFact[] facts)
+    {
+        UnitDescriptor unit = (UnitDescriptor)FormatterServices.GetUninitializedObject(typeof(UnitDescriptor));
+        UnitProgressionData progression = (UnitProgressionData)FormatterServices.GetUninitializedObject(typeof(UnitProgressionData));
+        List<ClassData> classes = new List<ClassData>();
+        if (levelClass != null) { ClassData data = new ClassData(levelClass); data.Level = levels; classes.Add(data); }
+        typeof(UnitProgressionData).GetField("Classes", F).SetValue(progression, classes);
+        FeatureCollection features = new FeatureCollection(unit);
+        typeof(UnitProgressionData).GetField("Features", F).SetValue(progression, features);
+        typeof(UnitDescriptor).GetField("Progression", F).SetValue(unit, progression);
+        typeof(UnitDescriptor).GetField("Logic", F).SetValue(unit, new UnitLogicCollection(unit));
+        List<Fact> raw = features.RawFacts;
+        foreach (BlueprintFact blueprint in new BlueprintFact[] { race }.Concat(facts).Where(f => f != null))
+        {
+            Feature feature = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature));
+            typeof(Fact).GetField("Blueprint", F).SetValue(feature, blueprint);
+            // The fact's bound components, as a live fact holds them (native PrerequisitePet reads them through Fact.Get).
+            typeof(Fact).GetField("m_Components", F).SetValue(feature, blueprint.ComponentsArray.OfType<GameLogicComponent>().ToList());
+            raw.Add(feature);
+        }
+        if (pet)
+        {
+            UnitReference reference = (UnitReference)typeof(UnitReference).GetConstructors(F).First(c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType == typeof(string)).Invoke(new object[] { "probe-master" });
+            typeof(UnitDescriptor).GetField("Master", F).SetValue(unit, reference);
+        }
+        return unit;
+    }
+
+    static bool Admits(BlueprintFeature feature, UnitDescriptor unit)
+    {
+        return feature.ComponentsArray.OfType<Prerequisite>().Where(p => p.Group == Prerequisite.GroupType.All).All(p => p.Check(null, unit, null));
+    }
+
+    public static int RunChassis(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, int classAssignments, bool updateTouchesClasses)
+    {
+        kmc = product;
+        Type unityObject = typeof(BlueprintFeature); while (unityObject.FullName != "UnityEngine.Object") unityObject = unityObject.BaseType;
+        cachedPtr = unityObject.GetField("m_CachedPtr", F);
+        Type blueprints = K("KingmakerMountedCombat.Integration.CavalierClassBlueprints");
+
+        // C01A-1: the actual graph, twice.
+        Natives a = NativeLibrary();
+        int before = a.All.Count;
+        object graph = Register(a.ById, a.All);
+        BlueprintCharacterClass c = (BlueprintCharacterClass)Get(graph, "Class");
+        BlueprintProgression progression = (BlueprintProgression)Get(graph, "Progression");
+        BlueprintFeatureSelection orderSelection = (BlueprintFeatureSelection)Get(graph, "OrderSelection");
+        BlueprintFeature proficiencies = (BlueprintFeature)Get(graph, "Proficiencies");
+        IDictionary orders = (IDictionary)Get(graph, "Orders");
+        Check(a.All.Count == before + Ids(true).Length && Ids(true).All(g => a.ById.ContainsKey(g)) && Ids(false).All(g => !a.ById.ContainsKey(g)), "C01A-1 registration adds the " + Ids(true).Length + " active identities and no reserved one");
+        Check(Ids(true).Count(g => ReferenceEquals(a.ById[g], c)) == 1 && a.All.Count(x => ReferenceEquals(x, c)) == 1, "C01A-1 one class");
+        Check(c.HitDie == DiceType.D10 && c.SkillPoints == 4 && !c.PrestigeClass && !c.HideIfRestricted && c.Spellbook == null && !c.IsArcaneCaster && !c.IsDivineCaster, "C01A-1 d10, 4 + Int ranks, no spellbook");
+        Check(ReferenceEquals(c.BaseAttackBonus, a.Bab) && ReferenceEquals(c.FortitudeSave, a.Good) && ReferenceEquals(c.ReflexSave, a.Poor) && ReferenceEquals(c.WillSave, a.Poor), "C01A-1 full BAB, good Fortitude, poor Reflex and Will (native tables)");
+        bool tables = true;
+        for (int level = 1; level <= 20; level++) tables &= c.BaseAttackBonus.GetBonus(level) == level && c.FortitudeSave.GetBonus(level) == 2 + level / 2 && c.ReflexSave.GetBonus(level) == level / 3 && c.WillSave.GetBonus(level) == level / 3;
+        Check(tables && c.BaseAttackBonus.GetBonus(20) == 20 && c.FortitudeSave.GetBonus(20) == 12 && c.ReflexSave.GetBonus(20) == 6 && c.WillSave.GetBonus(20) == 6, "C01A-1 BAB and saves at levels 1-20 through the native GetBonus, +20/+12/+6/+6 at 20");
+        Check(c.ClassSkills.SequenceEqual(new[] { StatType.SkillAthletics, StatType.SkillMobility, StatType.SkillPersuasion }), "C01A-1 class skills Athletics, Mobility, Persuasion");
+        BlueprintUnitFact[] granted = proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts;
+        Check(granted.Length == 6 && granted.SequenceEqual(new BlueprintUnitFact[] { a.Simple, a.Martial, a.Light, a.Medium, a.Heavy, a.Shields }), "C01A-1 simple and martial weapons, light, medium and heavy armor, shields (no tower shield)");
+        Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
+        Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
+        string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies and one order choice; base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
+        Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
+            orderSelection.Features.SequenceEqual(orderSelection.AllFeatures), "C01A-1 the order menu holds exactly the six order progressions (Paw included), by reference");
+        Check(orderSelection.Obligatory && orderSelection.AllFeatures.Length == 6 && orderSelection.AllFeatures.Distinct().Count() == 6 && orders.Count == 6 &&
+            progression.LevelEntries.Sum(e => e.Features.Count(f => ReferenceEquals(f, orderSelection))) == 1, "C01A-1 six orders, offered once, one pick at level 1");
+        Check(c.ComponentsArray.Length == 3 && c.ComponentsArray[2].GetType().Name == "CavalierExistingPetPrerequisite" && c.ComponentsArray[0] is PrerequisiteNoClassLevel && ReferenceEquals(((PrerequisiteNoClassLevel)c.ComponentsArray[0]).CharacterClass, a.Animal), "C01A-1 the vanilla player-class animal exclusion (with the bond's order-path rule third)");
+        // The second inspection: a fresh library gives the same identities and the same layout.
+        Natives b = NativeLibrary();
+        object graph2 = Register(b.ById, b.All);
+        Invoke(blueprints, "Validate", graph2, b.ById, b.All);
+        Invoke(blueprints, "Validate", graph, a.ById, a.All);
+        BlueprintProgression progression2 = (BlueprintProgression)Get(graph2, "Progression");
+        string[] layout2 = progression2.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
+        Check(layout.SequenceEqual(layout2) && Ids(true).All(g => b.ById.ContainsKey(g)) && ((BlueprintCharacterClass)Get(graph2, "Class")).AssetGuid == c.AssetGuid, "C01A-1 second inspection: same identities and layout in a fresh library, both graphs self-validate");
+
+        // The documented native identities, pinned literally (the fixture keys its stand-ins by the product's constants).
+        string[][] pins = {
+            new[] { "FighterClassGuid", "48ac8db94d5de7645906c7d0ad3bcfbd" }, new[] { "AnimalClassGuid", "4cd1757a0eea7694ba5c933729a53920" },
+            new[] { "FullBabGuid", "b3057560ffff3514299e8b93e7648a9d" }, new[] { "GoodSaveGuid", "ff4662bde9e75f145853417313842751" },
+            new[] { "PoorSaveGuid", "dc0c7c1aba755c54f96c089cdf7d14a3" }, new[] { "SimpleWeaponsGuid", "e70ecf1ed95ca2f40b754f1adb22bbdd" },
+            new[] { "MartialWeaponsGuid", "203992ef5b35c864390b4e4a1e200629" }, new[] { "LightArmorGuid", "6d3728d4e9c9898458fe5e9532951132" },
+            new[] { "MediumArmorGuid", "46f4fb320f35704488ba3d513397789d" }, new[] { "HeavyArmorGuid", "1b0f68188dcc435429fb87a022239681" },
+            new[] { "ShieldsGuid", "cb8686e7357a68c42bdd9d4e65334633" }, new[] { "CombatPickGuid", "41c8486641f7d6d4283ca9dae4147a9f" },
+            new[] { "HalflingRaceGuid", "b0c3ef2729c498f47970bb50fa1acd30" } };
+        Check(pins.All(pin => (string)Get(blueprints, pin[0]) == pin[1]), "C01A-3 the native identities are the documented ones (handoff table)");
+
+        // C01A-2: order skills, exclusivity, Paw and pets, decided by the native prerequisites.
+        string[] orderNames = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
+        Dictionary<string, StatType[]> expectedSkills = new Dictionary<string, StatType[]>
+        {
+            { "Sword", new[] { StatType.SkillLoreReligion } }, { "Lion", new[] { StatType.SkillKnowledgeWorld } }, { "Cockatrice", new StatType[0] },
+            { "Shroud", new[] { StatType.SkillLoreReligion } }, { "Paw", new[] { StatType.SkillLoreNature } }, { "Flame", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreNature } }
+        };
+        Dictionary<string, BlueprintProgression> byName = new Dictionary<string, BlueprintProgression>();
+        foreach (DictionaryEntry entry in orders) byName[entry.Key.ToString()] = (BlueprintProgression)entry.Value;
+        foreach (string order in orderNames)
+        {
+            BlueprintProgression o = byName[order];
+            Check(o.ComponentsArray.OfType<AddClassSkill>().Select(s => s.Skill).SequenceEqual(expectedSkills[order]) && o.ComponentsArray.OfType<AddClassSkill>().Count() == expectedSkills[order].Length,
+                "C01A-2 (structure) " + order + " carries its class skills once, on its own fact (native AddClassSkill releases them with the fact)");
+        }
+        Check(c.ClassSkills.Intersect(new[] { StatType.SkillLoreReligion, StatType.SkillLoreNature, StatType.SkillKnowledgeWorld }).Count() == 0, "C01A-2 the class itself carries no order skill");
+        UnitDescriptor halfling = Unit(a.Halfling, false, null, 0);
+        UnitDescriptor human = Unit(a.Human, false, null, 0);
+        UnitDescriptor gnome = Unit(a.Gnome, false, null, 0);
+        UnitDescriptor reducedHuman = Unit(a.Human, false, null, 0); // Reduce Person changes size, never the race fact; the rule reads only the race fact.
+        UnitDescriptor pet = Unit(null, true, a.Animal, 2);
+        UnitDescriptor petWithoutAnimalLevels = Unit(null, true, null, 0); // a companion levelled by another route.
+        foreach (string order in orderNames)
+        {
+            bool paw = order == "Paw";
+            Check(Admits(byName[order], halfling), "C01A-2 " + order + " open to a halfling");
+            Check(Admits(byName[order], human) == !paw && Admits(byName[order], gnome) == !paw && Admits(byName[order], reducedHuman) == !paw, "C01A-2 " + order + (paw ? " refused to a human, a gnome and a reduced human" : " open to a human, a gnome and a reduced human"));
+        }
+        PrerequisiteFeature pawRule = byName["Paw"].ComponentsArray.OfType<PrerequisiteFeature>().Single();
+        Check(!pawRule.HideInUI && ReferenceEquals(pawRule.Feature, a.Halfling), "C01A-2 Paw shows its native halfling requirement");
+        Check(!c.MeetsPrerequisites(pet, null) && !c.MeetsPrerequisites(petWithoutAnimalLevels, null), "C01A-2 a pet cannot take Cavalier, with or without animal levels (native MeetsPrerequisites)");
+        Check(((PrerequisiteNoClassLevel)c.ComponentsArray[0]).Check(null, petWithoutAnimalLevels, null), "C01A-2 control: the animal-level rule alone would admit a companion levelled by another route (Call of the Wild's pet level-up)");
+        Check(c.MeetsPrerequisites(human, null) && c.MeetsPrerequisites(halfling, null), "C01A-2 a character can take Cavalier");
+        foreach (string order in orderNames)
+        {
+            UnitDescriptor sworn = Unit(a.Halfling, false, null, 0, byName[order]);
+            Check(orderNames.Where(x => x != order).All(x => !Admits(byName[x], sworn)), "C01A-2 a " + order + " cavalier can take no second order");
+        }
+        Check(orderSelection.AllFeatures.All(f => f.Ranks == 1) && !orderSelection.IgnorePrerequisites && orderSelection.Mode == SelectionMode.Default, "C01A-2 (structure) rank 1 orders, prerequisites honored; the preview transition itself is a native check");
+
+        // C01A-3: a second initialization, a missing reference, a preoccupied identity, a corrupted native table, a write fault.
+        string snapshot = Snapshot(b);
+        object adopted = Register(b.ById, b.All);
+        Check(ReferenceEquals(adopted, graph2) && Snapshot(b) == snapshot, "C01A-3 a second initialization in the same process adopts its retained graph and changes nothing");
+        string snapshotA = Snapshot(a);
+        rootAnimalOverride = a.Animal;
+        Check(ReferenceEquals(Register(a.ById, a.All), graph) && Snapshot(a) == snapshotA, "C01A-3 initializing the first library again after a second one still adopts the first graph");
+        rootAnimalOverride = b.Animal;
+        string wrongRoot = Refusal(a.ById, a.All);
+        rootAnimalOverride = a.Animal;
+        Check(wrongRoot != null && Snapshot(a) == snapshotA, "C01A-3 a retained graph is not adopted under another root animal class: " + wrongRoot);
+        BlueprintStatProgression keptBab = c.BaseAttackBonus; c.BaseAttackBonus = a.Poor;
+        string brokenBab = OfferRefusal(a); bool brokenBabAdopted = ReferenceEquals(lastOfferGraph, graph); c.BaseAttackBonus = keptBab;
+        Check(brokenBabAdopted && brokenBab != null && brokenBab.StartsWith("The Cavalier class is not offered") && brokenBab.Contains("table"), "C01A-3 a retained graph with a changed BAB table is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + brokenBab);
+        orderSelection.IgnorePrerequisites = true; string ignoring = Refusal(a.ById, a.All); orderSelection.IgnorePrerequisites = false;
+        Check(ignoring != null && ignoring.Contains("prerequisites"), "C01A-3 a retained graph whose order menu ignores prerequisites is not adopted: " + ignoring);
+        BlueprintFeature[] menu = orderSelection.AllFeatures;
+        BlueprintFeature toughness = New<BlueprintFeature>("ToughnessFeature");
+        orderSelection.AllFeatures = menu.Select(f => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Paw")]) ? toughness : f).ToArray();
+        string tampered = Refusal(a.ById, a.All);
+        orderSelection.AllFeatures = menu;
+        Check(tampered != null && tampered.Contains("six orders"), "C01A-3 a retained graph whose order menu was changed is not adopted: " + tampered);
+        BlueprintCharacterClass shadow = New<BlueprintCharacterClass>("ShadowClass"); shadow.AssetGuid = c.AssetGuid; a.All.Add(shadow);
+        string shadowed = Refusal(a.ById, a.All);
+        a.All.Remove(shadow);
+        BlueprintProgression sword = (BlueprintProgression)orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Sword")];
+        PrerequisiteNoFeature exclusion = sword.ComponentsArray.OfType<PrerequisiteNoFeature>().First(); BlueprintFeature keptTarget = exclusion.Feature;
+        exclusion.Feature = New<BlueprintFeature>("DodgeFeature"); string lostExclusion = Refusal(a.ById, a.All); exclusion.Feature = keptTarget;
+        Check(lostExclusion != null && lostExclusion.Contains("excludes exactly the other five orders"), "C01A-3 a retained order whose exclusion was retargeted is not adopted: " + lostExclusion);
+        BlueprintFeature lateReserved = New<BlueprintFeature>("LateReservedFeature"); a.Add(Ids(false)[1], lateReserved);
+        object readopted = Register(a.ById, a.All);
+        Check(ReferenceEquals(readopted, graph) && ((List<string>)Get(readopted, "Warnings")).Any(warning => warning.Contains(Ids(false)[1])), "C01A-3 a later adoption reports a reserved identity claimed since registration");
+        a.ById.Remove(Ids(false)[1]); a.All.Remove(lateReserved); Register(a.ById, a.All);
+        string keptSimpleGuid = a.Simple.AssetGuid; a.Simple.AssetGuid = "00000000000000000000000000000bad";
+        string movedDonor = Refusal(a.ById, a.All); a.Simple.AssetGuid = keptSimpleGuid;
+        Check(movedDonor != null && movedDonor.Contains("resolves to itself"), "C01A-3 a retained graph whose borrowed donor no longer carries its own identity is not adopted: " + movedDonor);
+        BlueprintUnitFact[] keptFacts = proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts;
+        proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = keptFacts.Select(f => ReferenceEquals(f, a.Shields) ? (BlueprintUnitFact)a.Simple : f).ToArray();
+        string noShields = Refusal(a.ById, a.All); proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = keptFacts;
+        Check(noShields != null && noShields.Contains("six donors"), "C01A-3 a retained graph whose proficiency grant lost the shields is not adopted: " + noShields);
+        proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = null;
+        string nullFacts = Refusal(a.ById, a.All); proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts = keptFacts;
+        Check(nullFacts != null, "C01A-3 a malformed proficiency grant is refused, not thrown: " + nullFacts);
+        AddProficiencies shieldGrant = a.Shields.ComponentsArray.OfType<AddProficiencies>().Single(); ArmorProficiencyGroup[] keptShields = shieldGrant.ArmorProficiencies;
+        shieldGrant.ArmorProficiencies = keptShields.Concat(new[] { ArmorProficiencyGroup.TowerShield }).ToArray();
+        string towerLater = OfferRefusal(a); bool towerLaterAdopted = ReferenceEquals(lastOfferGraph, graph) &&
+            ((List<string>)Get(lastOfferGraph, "DonorWarnings")).Any(warning => warning.Contains("TowerShield")); shieldGrant.ArmorProficiencies = keptShields;
+        Check(towerLaterAdopted && towerLater != null && towerLater.StartsWith("The Cavalier class is not offered") && towerLater.Contains("TowerShield"), "C01A-3 a shared shield donor edited to grant tower shields after registration is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + towerLater);
+        FeatureGroup keptGroup = a.CombatPick.Group; a.CombatPick.Group = FeatureGroup.Feat;
+        string featGroup = OfferRefusal(a); bool featGroupAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.Group = keptGroup;
+        Check(featGroupAdopted && featGroup != null && featGroup.StartsWith("The Cavalier class is not offered") && featGroup.Contains("combat pick"), "C01A-3 a fighter selection moved out of the combat feat group after registration is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + featGroup);
+        BlueprintFeature[] keptOptions = a.CombatPick.AllFeatures; a.CombatPick.AllFeatures = new BlueprintFeature[0];
+        string noOptions = OfferRefusal(a); bool noOptionsAdopted = ReferenceEquals(lastOfferGraph, graph); a.CombatPick.AllFeatures = keptOptions;
+        Check(noOptionsAdopted && noOptions != null && noOptions.StartsWith("The Cavalier class is not offered") && noOptions.Contains("combat pick"), "C01A-3 a retained graph whose combat pick was emptied is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + noOptions);
+        Kingmaker.Blueprints.Items.BlueprintItem[] keptKit = c.StartingItems; c.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
+        string noKit = OfferRefusal(a); bool noKitAdopted = ReferenceEquals(lastOfferGraph, graph); c.StartingItems = keptKit;
+        Check(noKitAdopted && noKit != null && noKit.StartsWith("The Cavalier class is not offered") && noKit.Contains("starting kit"), "C01A-3 a retained graph whose starting kit was emptied is adopted (its identities stay registered for saves; registration evidence, not a load) but listed as unfit to offer: " + noKit);
+        rootAnimalOverride = null;
+        Check(shadowed != null && shadowed.Contains("nothing else carries that identity"), "C01A-3 a retained graph is not adopted while another object carries its identity in the canonical list: " + shadowed);
+        foreach (string missing in new[] { "FullBabGuid", "HalflingRaceGuid", "ShieldsGuid" })
+        {
+            Natives m = NativeLibrary(); string guid = (string)Get(blueprints, missing); m.All.Remove(m.ById[guid]); m.ById.Remove(guid);
+            string s = Snapshot(m); string message = Refusal(m.ById, m.All);
+            Check(message != null && message.Contains(guid) && message.Contains("missing") && Snapshot(m) == s && Ids(null).All(g => !m.ById.ContainsKey(g)), "C01A-3 missing " + missing + ": refused, nothing published: " + message);
+        }
+        foreach (string active in new[] { Ids(true).First(), Ids(true).Last() })
+        {
+            Natives p = NativeLibrary(); string guid = active;
+            BlueprintFeature foreign = New<BlueprintFeature>("ForeignModFeature"); p.Add(guid, foreign);
+            string s = Snapshot(p); string message = Refusal(p.ById, p.All);
+            Check(message != null && message.Contains(guid) && message.Contains("ForeignModFeature") && ReferenceEquals(p.ById[guid], foreign) && Snapshot(p) == s &&
+                Ids(null).Where(g => g != guid).All(g => !p.ById.ContainsKey(g)), "C01A-3 a preoccupied active identity: no foreign replacement, no half-published class: " + message);
+        }
+        Natives r = NativeLibrary(); string reservedGuid = Ids(false).Last(); BlueprintFeature squatter = New<BlueprintFeature>("ForeignModFeature"); r.Add(reservedGuid, squatter);
+        object reservedGraph = Register(r.ById, r.All);
+        Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
+            "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and the identities saves name) stays registered (registration evidence, not a load)");
+        foreach (string[] corrupt in new[] { new[] { "donorSkill", "a shield donor that also grants a class skill" }, new[] { "pickIgnores", "a combat pick that ignores feat prerequisites" }, new[] { "pickDlc", "a combat pick whose only combat feat needs a DLC" }, new[] { "armorWeapon", "a shield donor that also grants an exotic weapon" }, new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
+            new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
+            new[] { "pickNonCombat", "a combat selection with no combat feat" }, new[] { "race", "the halfling GUID resolves to a gnome" }, new[] { "pick", "an empty combat feat selection" }, new[] { "simple", "a simple proficiency with only a dagger" },
+            new[] { "buckler", "a shield proficiency without the buckler" }, new[] { "martial", "a martial proficiency missing the greatsword" } })
+        {
+            Natives x = NativeLibrary();
+            if (corrupt[0] == "race") x.Halfling.RaceId = Race.Gnome;
+            if (corrupt[0] == "identity") x.Simple.AssetGuid = "00000000000000000000000000000bad";
+            if (corrupt[0] == "extraFact") { BlueprintFeature tower = Proficiency("TowerShieldProficiency", new[] { ArmorProficiencyGroup.TowerShield }, new WeaponCategory[0]); x.Add("0000000000000000000000000000a006", tower);
+                AddFacts towerFact = New<AddFacts>("$TowerShieldGrant"); towerFact.Facts = new BlueprintUnitFact[] { tower };
+                x.Shields.ComponentsArray = x.Shields.ComponentsArray.Concat(new BlueprintComponent[] { towerFact }).ToArray(); }
+            if (corrupt[0] == "donorSkill") { AddClassSkill extraSkill = New<AddClassSkill>("$DonorSkill"); extraSkill.Skill = StatType.SkillLoreNature;
+                x.Shields.ComponentsArray = x.Shields.ComponentsArray.Concat(new BlueprintComponent[] { extraSkill }).ToArray(); }
+            if (corrupt[0] == "pickIgnores") x.CombatPick.IgnorePrerequisites = true;
+            if (corrupt[0] == "pickDlc") x.CombatPick.AllFeatures[0].DlcType = (Kingmaker.Blueprints.Root.DlcType)Enum.GetValues(typeof(Kingmaker.Blueprints.Root.DlcType)).Cast<object>().Last();
+            if (corrupt[0] == "armorWeapon") x.Shields.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Fauchard };
+            if (corrupt[0] == "kitItem") { x.ById.Remove(x.Longsword.AssetGuid); x.All.Remove(x.Longsword); }
+            if (corrupt[0] == "pickUnresolved") { BlueprintFeature option = x.CombatPick.AllFeatures[0]; x.ById.Remove(option.AssetGuid); x.All.Remove(option); }
+            rootAnimalOverride = corrupt[0] == "animal" ? x.Wizard : null;
+            if (corrupt[0] == "kit") x.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[0];
+            if (corrupt[0] == "pickNull") x.CombatPick.AllFeatures = new BlueprintFeature[] { x.CombatPick.AllFeatures[0], null };
+            if (corrupt[0] == "pickNonCombat") { BlueprintFeature nonCombat = New<BlueprintFeature>("ToughnessFeature"); nonCombat.Groups = new[] { FeatureGroup.Feat }; x.Add("0000000000000000000000000000a005", nonCombat); x.CombatPick.AllFeatures = new[] { nonCombat }; }
+            if (corrupt[0] == "pick") x.CombatPick.AllFeatures = new BlueprintFeature[0];
+            if (corrupt[0] == "simple") x.Simple.ComponentsArray.OfType<AddProficiencies>().Single().WeaponProficiencies = new[] { WeaponCategory.Dagger };
+            if (corrupt[0] == "buckler") x.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield };
+            if (corrupt[0] == "martial") { AddProficiencies martialGrant = x.Martial.ComponentsArray.OfType<AddProficiencies>().Single(); martialGrant.WeaponProficiencies = martialGrant.WeaponProficiencies.Where(weapon => weapon != WeaponCategory.Greatsword).ToArray(); }
+            string xs = Snapshot(x); string xm = Refusal(x.ById, x.All);
+            rootAnimalOverride = null;
+            if (corrupt[0] == "identity" || corrupt[0] == "animal")
+                Check(xm != null && xm.Contains("nothing was changed") && Snapshot(x) == xs && Ids(null).All(g => !x.ById.ContainsKey(g)), "C01A-3 a wrong native identity is refused at registration (" + corrupt[1] + "): " + xm);
+            else
+            {
+                // Content problems never stop registration (a saved Cavalier must still load); they refuse the offer.
+                string offer = OfferRefusal(x);
+                Check(xm == null && Ids(true).All(g => x.ById.ContainsKey(g)) && offer != null && offer.StartsWith("The Cavalier class is not offered") && offer.Contains("do not fit"),
+                    "C01A-3 a native donor that does not fit is registered (registration evidence, not a load) but the class is not offered (" + corrupt[1] + "): " + offer);
+            }
+        }
+        Natives withPrerequisite = NativeLibrary(); PrerequisiteFeature needsMedium = New<PrerequisiteFeature>("$NeedsMedium"); needsMedium.Feature = withPrerequisite.Medium;
+        withPrerequisite.Heavy.ComponentsArray = withPrerequisite.Heavy.ComponentsArray.Concat(new BlueprintComponent[] { needsMedium }).ToArray();
+        string prerequisiteMessage = Refusal(withPrerequisite.ById, withPrerequisite.All);
+        Check(prerequisiteMessage == null, "C01A-3 a donor carrying its own feat prerequisite (heavy armor needs medium) still registers: " + prerequisiteMessage);
+        Natives empty = NativeLibrary(); AddFacts emptyGrant = New<AddFacts>("$EmptyGrant"); emptyGrant.Facts = new BlueprintUnitFact[0];
+        empty.Shields.ComponentsArray = empty.Shields.ComponentsArray.Concat(new BlueprintComponent[] { emptyGrant }).ToArray();
+        string emptyMessage = Refusal(empty.ById, empty.All);
+        Check(emptyMessage == null && Ids(true).All(g => empty.ById.ContainsKey(g)), "C01A-3 a donor carrying an AddFacts that grants nothing still registers: " + emptyMessage);
+        if (ForeignStubs != null)
+        {
+            // The owner's 2026-12-13 run: the shared martial proficiency carried TweakOrTreat's and Call of the Wild's extensions and
+            // the class was not offered. Verified proficiency extensions are accepted; anything else still refuses the offer.
+            Natives extModded = NativeLibrary(); ExtendMartial(extModded, false); string extModdedOffer = OfferRefusal(extModded);
+            Check(extModdedOffer == null, "C01A-3 the observed modded martial proficiency (extra category, CanHoldIn1Hand, AddFactIfFeature to a full-proficiency marker, AddProficienciesIfFeature) is offered: " + extModdedOffer);
+            List<string> extInputs = (List<string>)Get(lastOfferGraph, "NativeInputs");
+            Check(extInputs.Any(line => line.Contains("extensions [") && line.Contains("TweakOrTreat.AddFactIfFeature(") && line.Contains("CallOfTheWild.WeaponsFix+FullProficiency(")),
+                "C01A-3 the registration log records each accepted extension with its contents");
+            // Self-referencing prerequisites (the native "cannot take twice" pattern) on the conditional fact and on the condition:
+            // registration and the log stay bounded, and the class is still offered.
+            Natives extCycle = NativeLibrary(); ExtendMartial(extCycle, false);
+            BlueprintComponent cycleIf = extCycle.Martial.ComponentsArray.Single(component => component.GetType().FullName == "TweakOrTreat.AddFactIfFeature");
+            BlueprintFeature cycleFact = (BlueprintFeature)cycleIf.GetType().GetField("fact").GetValue(cycleIf);
+            BlueprintFeature cycleCondition = (BlueprintFeature)cycleIf.GetType().GetField("feature").GetValue(cycleIf);
+            PrerequisiteNoFeature onceFact = New<PrerequisiteNoFeature>("$OnceFact"); onceFact.Feature = cycleFact;
+            cycleFact.ComponentsArray = cycleFact.ComponentsArray.Concat(new BlueprintComponent[] { onceFact }).ToArray();
+            PrerequisiteNoFeature onceCondition = New<PrerequisiteNoFeature>("$OnceCondition"); onceCondition.Feature = cycleCondition;
+            cycleCondition.ComponentsArray = new BlueprintComponent[] { onceCondition };
+            string cycleOffer = OfferRefusal(extCycle);
+            Check(cycleOffer == null && ((List<string>)Get(lastOfferGraph, "NativeInputs")).All(line => line.Length < 4000),
+                "C01A-3 self-referencing prerequisites on the conditional fact and its condition register with a bounded log and are offered: " + cycleOffer);
+            Natives extCotw = NativeLibrary(); ExtendMartial(extCotw, true); string extCotwOffer = OfferRefusal(extCotw);
+            Check(extCotwOffer == null, "C01A-3 a Call of the Wild extension without TweakOrTreat (CanHoldIn1Hand, FullProficiency) is offered: " + extCotwOffer);
+            Natives extBuckler = NativeLibrary(); BlueprintFeature extCondition = New<BlueprintFeature>("ShieldTraining");
+            extBuckler.Shields.ComponentsArray = extBuckler.Shields.ComponentsArray.Concat(new[] { Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$BucklerIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.Buckler }, "WeaponProficiencies", new WeaponCategory[0]) }).ToArray();
+            string extBucklerOffer = OfferRefusal(extBuckler);
+            Check(extBucklerOffer == null, "C01A-3 a conditional grant inside an armor donor's own role (a buckler on the shield donor) is offered: " + extBucklerOffer);
+            // Genuine publication and withdrawal with the extModded shape: the exact list gains the Cavalier at its end, then returns.
+            Natives extLive = NativeLibrary(); ExtendMartial(extLive, false);
+            object extLiveService = NewService(false); InvokeOn(extLiveService, "TryRegister", extLive.ById, extLive.All, Host(), extLive.Animal, BondInputs(extLive));
+            BlueprintCharacterClass[] extLiveList = { extLive.Fighter };
+            string extLivePublish = Publish(extLiveService, () => extLiveList, v => extLiveList = v);
+            object extLiveGraph = Get(extLiveService, "Graph");
+            bool extAppended = extLivePublish == null && extLiveList.Length == 2 && ReferenceEquals(extLiveList[0], extLive.Fighter) && ReferenceEquals(extLiveList[1], Get(extLiveGraph, "Class"));
+            string extLiveWithdraw = Withdraw(extLiveService);
+            Check(extAppended && extLiveWithdraw == null && extLiveList.Length == 1 && ReferenceEquals(extLiveList[0], extLive.Fighter),
+                "C01A-3 with the modded donor the private publication appends exactly the Cavalier and its withdrawal restores the exact list: " + extLivePublish + " / " + extLiveWithdraw);
+            BlueprintFeature extStatGrant = New<BlueprintFeature>("NotAProficiency"); AddStatBonus extStat = New<AddStatBonus>("$NotAProficiencyStat"); extStat.Stat = StatType.Strength; extStat.Value = 2;
+            extStatGrant.ComponentsArray = new BlueprintComponent[] { Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$MarkerBeside", "category", WeaponCategory.Longsword), extStat };
+            BlueprintFeature extEmptyFact = New<BlueprintFeature>("EmptyConditionalFact"); extEmptyFact.ComponentsArray = new BlueprintComponent[0];
+            foreach (object[] extBad in new[] {
+                new object[] { "a conditional fact that also grants a stat bonus", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$StatIf", "feature", extCondition, "fact", extStatGrant) },
+                new object[] { "a conditional fact with no component", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$EmptyIf", "feature", extCondition, "fact", extEmptyFact) },
+                new object[] { "a conditional fact on an armor donor", "Shields", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$ShieldFactIf", "feature", extCondition, "fact", FullProficiencyFeature("ShieldMarker", WeaponCategory.Longsword)) },
+                new object[] { "a conditional armor grant on the martial weapon donor", "Martial", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$ArmorIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.Light }, "WeaponProficiencies", new WeaponCategory[0]) },
+                new object[] { "a conditional tower shield grant on the shield donor", "Shields", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$TowerIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.TowerShield }, "WeaponProficiencies", new WeaponCategory[0]) },
+                new object[] { "a conditional grant with no condition feature", "Martial", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$NoConditionIf", "feature", null, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
+                new object[] { "a one-handed hold on an armor donor", "Heavy", Foreign(Cotw, "CallOfTheWild.HoldingItemsMechanics.CanHoldIn1Hand", "$HoldOnArmor", "category", WeaponCategory.BastardSword, "except_types", new Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType[0]) },
+                new object[] { "the same type name from another assembly", "Martial", Foreign("Impostor", "TweakOrTreat.AddFactIfFeature", "$Impostor", "feature", extCondition, "fact", FullProficiencyFeature("ImpostorMarker", WeaponCategory.Longsword)) },
+                new object[] { "a conditional weapon grant on an armor donor", "Light", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$WeaponOnArmorIf", "feature", extCondition, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
+                new object[] { "a conditional armor grant outside the armor donor's role", "Light", Foreign(Tot, "TweakOrTreat.AddProficienciesIfFeature", "$HeavyOnLightIf", "feature", extCondition, "ArmorProficiencies", new[] { ArmorProficiencyGroup.Heavy }, "WeaponProficiencies", new WeaponCategory[0]) },
+                new object[] { "a full-proficiency marker placed directly on an armor donor", "Medium", Foreign(Cotw, "CallOfTheWild.WeaponsFix+FullProficiency", "$MarkerOnArmor", "category", WeaponCategory.Longsword) },
+                new object[] { "a conditional grant whose condition field is retyped", "Martial", ForeignFrom(ForeignStubs[3], "TweakOrTreat.AddProficienciesIfFeature", "$RetypedIf", "feature", extCondition, "ArmorProficiencies", new ArmorProficiencyGroup[0], "WeaponProficiencies", new[] { WeaponCategory.Longsword }) },
+                new object[] { "a conditional fact whose fact field is renamed", "Martial", ForeignFrom(ForeignStubs[3], "TweakOrTreat.AddFactIfFeature", "$RenamedIf", "feature", extCondition, "grantedFact", FullProficiencyFeature("RenamedMarker", WeaponCategory.Longsword)) },
+                new object[] { "a conditional fact made only of prerequisites", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$PrerequisiteOnlyIf", "feature", extCondition, "fact", PrerequisiteOnlyFeature()) },
+                new object[] { "a conditional progression carrying only the marker", "Martial", Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$ProgressionIf", "feature", extCondition, "fact", MarkerProgression()) } })
+            {
+                Natives extX = NativeLibrary(); ExtendMartial(extX, false);
+                string role = (string)extBad[1];
+                BlueprintFeature extDonor = role == "Martial" ? extX.Martial : role == "Shields" ? extX.Shields : role == "Light" ? extX.Light : role == "Medium" ? extX.Medium : extX.Heavy;
+                extDonor.ComponentsArray = extDonor.ComponentsArray.Concat(new[] { (BlueprintComponent)extBad[2] }).ToArray();
+                string extRefused = OfferRefusal(extX);
+                Check(extRefused != null && extRefused.StartsWith("The Cavalier class is not offered") && extRefused.Contains("do not fit"), "C01A-3 a foreign component outside the verified proficiency extensions refuses the offer (" + extBad[0] + "): " + extRefused);
+            }
+            // Late modification: the shared extDonor is extended after registration; the publication checks it again at that moment.
+            Natives extLate = NativeLibrary();
+            object extLateService = NewService(false); InvokeOn(extLateService, "TryRegister", extLate.ById, extLate.All, Host(), extLate.Animal, BondInputs(extLate));
+            extLate.Martial.ComponentsArray = extLate.Martial.ComponentsArray.Concat(new[] { Foreign(Tot, "TweakOrTreat.AddFactIfFeature", "$LateStatIf", "feature", extCondition, "fact", extStatGrant) }).ToArray();
+            BlueprintCharacterClass[] extLateList = { extLate.Fighter };
+            string extLateBad = Publish(extLateService, () => extLateList, v => extLateList = v);
+            extLate.Martial.ComponentsArray = extLate.Martial.ComponentsArray.Take(extLate.Martial.ComponentsArray.Length - 1).ToArray(); ExtendMartial(extLate, false);
+            string extLateGood = Publish(extLateService, () => extLateList, v => extLateList = v);
+            Check(extLateBad != null && extLateBad.Contains("do not fit") && extLateList.Length >= 1 && extLateGood == null && extLateList.Length == 2 && Withdraw(extLateService) == null && extLateList.Length == 1,
+                "C01A-3 a donor extended after registration is checked at publication: an unrelated grant refuses it, verified extensions publish: " + extLateBad + " / " + extLateGood);
+        }
+        else Check(false, "C01A-3 the foreign proficiency stubs were not supplied to the probe");
+        Natives t = NativeLibrary(); t.Good.Bonuses[20] = 11; string tm = OfferRefusal(t);
+        Check(tm != null && tm.StartsWith("The Cavalier class is not offered") && tm.Contains("do not fit") && tm.Contains("save table"), "C01A-3 a changed native save table registers but refuses the offer: " + tm);
+        Natives w = NativeLibrary(); w.Shields.ComponentsArray.OfType<AddProficiencies>().Single().ArmorProficiencies = new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield, ArmorProficiencyGroup.TowerShield };
+        string wm = OfferRefusal(w);
+        Check(wm != null && wm.StartsWith("The Cavalier class is not offered") && wm.Contains("do not fit") && wm.Contains("TowerShield"), "C01A-3 a shield proficiency that grants tower shields registers but refuses the offer: " + wm);
+        Natives fl = NativeLibrary(); FaultingDictionary faulting = new FaultingDictionary(fl.ById); faulting.FailOnAdd = 6; string fs = Snapshot(fl);
+        string fm = Refusal(faulting, fl.All);
+        Check(fm != null && fm.Contains("injected") && Snapshot(fl) == fs && Ids(null).All(g => !fl.ById.ContainsKey(g)), "C01A-3 a fault at the sixth dictionary write removes the five already written");
+        Natives ll = NativeLibrary(); FaultingList faultingList = new FaultingList(ll.All); faultingList.FailOnAdd = 1; string ls = Snapshot(ll);
+        string lm = Refusal(ll.ById, faultingList);
+        Check(lm != null && lm.Contains("injected") && Snapshot(ll) == ls && Ids(null).All(g => !ll.ById.ContainsKey(g)), "C01A-3 a fault at the first list write after its dictionary write leaves neither collection holding the class");
+
+        // An ordinary build offers no Cavalier: registration never touches the class list; only the private lease does, exactly.
+        Check(writers.Length == 1 && writers[0] == "CavalierClassService.cs", "C01A-3 one writer of the native class list: " + string.Join(",", writers));
+        Check(publicationCallers.Length == 0, "C01A-3 no ordinary path outside the service calls the private publication (the one diagnostic caller is the lab-only no-save runtime scenario, checked as a source pattern): " + string.Join(",", publicationCallers));
+        Check(serviceCalls == 3 && classAssignments == 1 && !updateTouchesClasses, "C01A-3 the publication is named only by its own two overloads, one assignment writes the class list, and registration touches no class list (" + serviceCalls + ", " + classAssignments + ")");
+        // The service's own lifecycle: a registration through TryRegister (a report that throws cannot undo it), publication
+        // binding its list, withdrawal and Dispose acting on that list only.
+        Natives z = NativeLibrary();
+        BlueprintCharacterClass[] roster = { z.Fighter, z.Animal };
+        BlueprintCharacterClass[] original = roster;
+        object service = NewService(true);
+        InvokeOn(service, "TryRegister", z.ById, z.All, Host(), z.Animal, BondInputs(z));
+        BlueprintCharacterClass c2 = (BlueprintCharacterClass)Get(Get(service, "Graph"), "Class");
+        Check(Get(service, "State").ToString() == "Registered" && ReferenceEquals(z.ById[c2.AssetGuid], c2) && loggerThrew, "C01A-3 a registration report that throws leaves the committed graph registered and kept");
+        Func<BlueprintCharacterClass[]> read = () => roster;
+        Action<BlueprintCharacterClass[]> write = value => roster = value;
+        Check(ReferenceEquals(roster, original) && roster.Length == 2 && !roster.Contains(c2), "C01A-3 registered and unpublished: registration has no access to a class list (the source pin covers Update and TryRegister); the list is unchanged");
+        Check(Publish(service, read, write) == null && roster.Length == 3 && ReferenceEquals(roster[2], c2) && roster.Take(2).SequenceEqual(original), "C01A-3 private test publication appends the class once");
+        Check(Publish(service, read, write) == null && roster.Count(x => ReferenceEquals(x, c2)) == 1, "C01A-3 a repeated private publication adds nothing");
+        BlueprintCharacterClass impostorInList = New<BlueprintCharacterClass>("ImpostorInList"); impostorInList.AssetGuid = c2.AssetGuid;
+        roster = roster.Concat(new[] { impostorInList }).ToArray();
+        string impostorRepublish = Publish(service, read, write);
+        Check(impostorRepublish != null && roster.SequenceEqual(original.Concat(new[] { impostorInList })) && (bool)Get(service, "PrivatelyPublished") == false, "C01A-3 another class with the Cavalier identity in the published list withdraws the Cavalier: " + impostorRepublish);
+        roster = original; Publish(service, read, write);
+        BlueprintCharacterClass[] other = { z.Fighter, z.Animal }; BlueprintCharacterClass[] otherOriginal = other;
+        Check(Publish(service, () => other, v => other = v) != null && ReferenceEquals(other, otherOriginal), "C01A-3 a second list cannot take a publication while one is held");
+        BlueprintCharacterClass foreignClass = New<BlueprintCharacterClass>("ForeignClass");
+        roster = roster.Concat(new[] { foreignClass }).ToArray();
+        Check((bool)Get(service, "PrivatelyPublished"), "C01A-3 a held publication still reports as held after another mod changed the list");
+        string withdrawn = Withdraw(service);
+        Check(withdrawn != null && withdrawn.Contains("only the Cavalier entry") && roster.SequenceEqual(original.Concat(new[] { foreignClass })),
+            "C01A-3 after a foreign edit, withdrawal keeps the other mod's change and still removes the Cavalier: " + withdrawn);
+        Publish(service, read, write);
+        BlueprintCharacterClass foreignClass2 = New<BlueprintCharacterClass>("ForeignClass2");
+        roster = roster.Concat(new[] { foreignClass2 }).ToArray();
+        ((IDisposable)service).Dispose();
+        Check(roster.SequenceEqual(original.Concat(new[] { foreignClass, foreignClass2 })) && Get(service, "State").ToString() == "Disposed",
+            "C01A-3 Dispose withdraws the publication from the list it was made in, and completes even when its report throws");
+        object failing = NewService(false); Natives zf = NativeLibrary(); InvokeOn(failing, "TryRegister", zf.ById, zf.All, Host(), zf.Animal, BondInputs(zf));
+        BlueprintCharacterClass[] faulty = { zf.Fighter }; BlueprintCharacterClass cf = (BlueprintCharacterClass)Get(Get(failing, "Graph"), "Class");
+        int faultyWrites = 0;
+        string thrown = Publish(failing, () => faulty, v => { faulty = v; if (faultyWrites++ == 0) throw new InvalidOperationException("roster write fault"); });
+        Check(thrown != null && thrown.Contains("roster write fault") && !faulty.Contains(cf) && faulty.Length == 1 && (bool)Get(failing, "PrivatelyPublished") == false,
+            "C01A-3 a publication whose write threw after assigning is taken back at once: " + thrown);
+        BlueprintCharacterClass impostor = New<BlueprintCharacterClass>("ImpostorClass"); impostor.AssetGuid = cf.AssetGuid; BlueprintCharacterClass[] imp = { zf.Fighter, impostor };
+        string impMessage = Publish(failing, () => imp, v => imp = v);
+        Check(impMessage != null && impMessage.Contains("identity") && !imp.Contains(cf), "C01A-3 publication refuses a list already holding another class with the Cavalier identity");
+        object driftService = NewService(false); Natives zd = NativeLibrary(); InvokeOn(driftService, "TryRegister", zd.ById, zd.All, Host(), zd.Animal, BondInputs(zd));
+        string lion = Ids(true).Single(g => g == ((BlueprintScriptableObject)((IDictionary)Get(Get(driftService, "Graph"), "Orders"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Lion")]).AssetGuid);
+        zd.ById[lion] = New<BlueprintFeature>("ForeignLionFeature");
+        BlueprintCharacterClass[] dr = { zd.Fighter }; string driftMessage = Publish(driftService, () => dr, v => dr = v);
+        Check(driftMessage != null && driftMessage.Contains(lion) && dr.Length == 1, "C01A-3 an identity claimed by another mod after registration refuses publication: " + driftMessage);
+        object lateService = NewService(false); Natives zl = NativeLibrary(); InvokeOn(lateService, "TryRegister", zl.ById, zl.All, Host(), zl.Animal, BondInputs(zl));
+        zl.Add(Ids(false).First(), New<BlueprintFeature>("LateForeignFeature"));
+        BlueprintCharacterClass[] lr = { zl.Fighter }; string lateMessage = Publish(lateService, () => lr, v => lr = v);
+        Check(lateMessage != null && lateMessage.Contains("reserved") && lr.Length == 1, "C01A-3 a reserved identity claimed after registration refuses publication: " + lateMessage);
+        object listOnlyService = NewService(false); Natives zo = NativeLibrary(); InvokeOn(listOnlyService, "TryRegister", zo.ById, zo.All, Host(), zo.Animal, BondInputs(zo));
+        BlueprintFeature listOnly = New<BlueprintFeature>("ListOnlyFeature"); listOnly.AssetGuid = Ids(false)[2]; zo.All.Add(listOnly);
+        BlueprintCharacterClass[] lo = { zo.Fighter }; string listOnlyMessage = Publish(listOnlyService, () => lo, v => lo = v);
+        Check(listOnlyMessage != null && listOnlyMessage.Contains(Ids(false)[2]) && lo.Length == 1, "C01A-3 a reserved identity held only in the canonical list (not the dictionary) refuses publication: " + listOnlyMessage);
+        object sentinelService = NewService(false);
+        IList owned = (IList)Get(sentinelService, "ownedObjects"); object sentinel = NewNative(typeof(BlueprintFeature), "EarlierCommittedObject"); owned.Add(sentinel);
+        Natives zbad = NativeLibrary(); zbad.All.Remove(zbad.ById[(string)Get(blueprints, "ShieldsGuid")]); zbad.ById.Remove((string)Get(blueprints, "ShieldsGuid"));
+        List<UnityEngine.Object> destroyed = new List<UnityEngine.Object>();
+        SetMember(sentinelService, "DestroyObject", new Action<UnityEngine.Object>(value => destroyed.Add(value)));
+        Natives zfault = NativeLibrary(); FaultingDictionary late = new FaultingDictionary(zfault.ById); late.FailOnAdd = 6;
+        List<object> created = new List<object>();
+        OwnedRecorder recorder = new OwnedRecorder(owned, created);
+        InvokeOn(sentinelService, "TryRegister", late, zfault.All, OwningHost(recorder), zfault.Animal, BondInputs(zfault));
+        Check(Get(sentinelService, "State").ToString() == "Faulted" && created.Count > 10 && destroyed.Count == created.Count &&
+            created.All(x => destroyed.Count(d => ReferenceEquals(d, x)) == 1) && owned.Count == 1 && ReferenceEquals(owned[0], sentinel),
+            "C01A-3 an attempt that fails after creating its objects destroys each of them exactly once (" + created.Count + "), never an earlier committed graph's");
+        object reservedService = NewService(false); Natives zr = NativeLibrary(); zr.Add(Ids(false).First(), New<BlueprintFeature>("ForeignModFeature"));
+        InvokeOn(reservedService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal, BondInputs(zr));
+        BlueprintCharacterClass[] rr = { zr.Fighter }; string reservedMessage = Publish(reservedService, () => rr, v => rr = v);
+        Check(Get(reservedService, "State").ToString() == "Registered" && reservedMessage != null && reservedMessage.Contains("not offered") && rr.Length == 1,
+            "C01A-3 with a reserved identity held by another mod, the identities a saved Cavalier names stay registered (not a load) but the class is not offered: " + reservedMessage);
+        object adoptingService = NewService(false); rootAnimalOverride = zr.Animal;
+        InvokeOn(adoptingService, "TryRegister", zr.ById, zr.All, Host(), zr.Animal, BondInputs(zr)); rootAnimalOverride = null;
+        Check(Get(adoptingService, "State").ToString() == "Registered" && ReferenceEquals(Get(adoptingService, "Graph"), Get(reservedService, "Graph")), "C01A-3 a second service adopts the graph despite the reserved clash (repeatable)");
+        BlueprintScriptableObject reservedHolder = zr.ById[Ids(false).First()]; zr.ById.Remove(Ids(false).First()); zr.All.Remove(reservedHolder);
+        Func<BlueprintCharacterClass[]> rread = () => rr; string cleared = Publish(reservedService, rread, v => rr = v);
+        Check(cleared == null && rr.Length == 2, "C01A-3 once the reserved identity is free again, the class can be published: " + cleared);
+        zd.ById[lion] = ((IDictionary)Get(Get(driftService, "Graph"), "Orders"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Lion")] as BlueprintScriptableObject;
+        Func<BlueprintCharacterClass[]> dread = () => dr; Action<BlueprintCharacterClass[]> dwrite = v => dr = v;
+        Check(Publish(driftService, dread, dwrite) == null && dr.Length == 2, "control: the drift service publishes once the Lion identity is its own again");
+        zd.ById[lion] = New<BlueprintFeature>("ForeignLionFeature2");
+        string republish = Publish(driftService, dread, dwrite);
+        Check(republish != null && dr.Length == 1 && !(bool)Get(driftService, "PrivatelyPublished"), "C01A-3 a collision found at a repeated publication withdraws the existing one: " + republish);
+        object mutatedService = NewService(false); Natives zm = NativeLibrary(); InvokeOn(mutatedService, "TryRegister", zm.ById, zm.All, Host(), zm.Animal, BondInputs(zm));
+        ((BlueprintFeatureSelection)Get(Get(mutatedService, "Graph"), "OrderSelection")).IgnorePrerequisites = true;
+        BlueprintCharacterClass[] mr = { zm.Fighter }; string mutated = Publish(mutatedService, () => mr, v => mr = v);
+        Check(mutated != null && mutated.Contains("prerequisites") && mr.Length == 1, "C01A-3 a graph changed after registration (order menu ignoring prerequisites) is not published: " + mutated);
+        object stuckService = NewService(false); Natives zs = NativeLibrary(); InvokeOn(stuckService, "TryRegister", zs.ById, zs.All, Host(), zs.Animal, BondInputs(zs));
+        BlueprintCharacterClass[] sr = { zs.Fighter }; int stuckWrites = 0;
+        Publish(stuckService, () => sr, v => { if (stuckWrites++ == 1) throw new InvalidOperationException("withdrawal write fault"); sr = v; });
+        ((IDisposable)stuckService).Dispose();
+        Check(Get(stuckService, "State").ToString() != "Disposed" && (bool)Get(stuckService, "PrivatelyPublished"), "C01A-3 a teardown whose withdrawal write failed stays undisposed with its publication held");
+        ((IDisposable)stuckService).Dispose();
+        Check(Get(stuckService, "State").ToString() == "Disposed" && sr.Length == 1, "C01A-3 a later teardown retries and withdraws");
+
+        // Identities: no clash with an existing KMC blueprint identity; the removal guard knows every registered one.
+        HashSet<string> cavalier = new HashSet<string>(Ids(null));
+        List<string> clashes = new List<string>();
+        foreach (Type type in kmc.GetTypes())
+            if (type.FullName != "KingmakerMountedCombat.Domain.CavalierBlueprintIds")
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Where(x => x.IsLiteral && x.FieldType == typeof(string)))
+                {
+                    string value = (string)field.GetRawConstantValue();
+                    if (value != null && cavalier.Contains(value) && !type.FullName.StartsWith("KingmakerMountedCombat.Integration.Cavalier")) clashes.Add(type.Name + "." + field.Name);
+                }
+        Check(clashes.Count == 0, "C01A-3 no Cavalier identity equals another KMC identity: " + string.Join(",", clashes.ToArray()));
+        string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
+        Check(Ids(true).All(g => guarded.Contains(g)) && Ids(false).All(g => !guarded.Contains(g)), "C01A-3 the removal guard names every registered Cavalier identity (and no reserved one)");
+        MethodInfo cavalierReferences = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetMethod("CavalierReferences", F);
+        UnitDescriptor partyCavalier = Unit(a.Human, false, c, 1, byName["Lion"]);
+        string[] found = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { partyCavalier })).ToArray();
+        Check(found.Any(x => x.Contains("class levels")) && found.Any(x => x.Contains("Order.Lion")), "C01A-3 the live removal assessment names a party Cavalier's class and order: " + string.Join("; ", found));
+        Check(!((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { Unit(a.Human, false, null, 0) })).Any(), "C01A-3 a character without Cavalier content gives no reference");
+        Console.WriteLine("Native inputs recorded by the builder: " + string.Join("; ", ((IEnumerable<string>)Get(graph, "NativeInputs")).ToArray()));
+
+        Console.WriteLine("CAVALIER CHASSIS PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // A companion feature as a character owns it: a native AddPet (or KMC's HorseCompanionAddPet) naming its unit.
+    static BlueprintFeature petRank;
+    static BlueprintFeature PetFeature(string name, BlueprintUnit unit, bool kmc)
+    {
+        BlueprintFeature feature = New<BlueprintFeature>(name);
+        AddPet addPet = kmc ? (AddPet)NewNative(K("KingmakerMountedCombat.Integration.HorseCompanionAddPet"), "$" + name + "_AddPet") : New<AddPet>("$" + name + "_AddPet");
+        addPet.Pet = unit; addPet.LevelRank = petRank;
+        feature.ComponentsArray = new BlueprintComponent[] { addPet };
+        return feature;
+    }
+
+    // Links a live pet of the given unit blueprint to the owner, as another companion provider might, without any fact.
+    static void LinkPet(UnitDescriptor owner, BlueprintUnit petBlueprint) { LinkPet(owner, petBlueprint, null); }
+    static void LinkPet(UnitDescriptor owner, BlueprintUnit petBlueprint, string petId)
+    {
+        UnitDescriptor petDescriptor = (UnitDescriptor)FormatterServices.GetUninitializedObject(typeof(UnitDescriptor));
+        typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(petDescriptor, new object[] { petBlueprint });
+        UnitEntityData pet = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(pet, new object[] { petDescriptor });
+        object reference = Activator.CreateInstance(typeof(UnitReference));
+        typeof(UnitReference).GetField("m_Unit", F).SetValue(reference, pet);
+        if (petId != null) typeof(UnitReference).GetField("m_UniqueId", F).SetValue(reference, petId);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(owner, reference);
+        // The pet points back to its owner (a live pet's saved master), unless a case sets another master.
+        SetMaster(owner, OwnerId(owner));
+    }
+
+    static int ownerIds;
+    // The owner's own unit and unique id (created once per descriptor).
+    static string OwnerId(UnitDescriptor owner)
+    {
+        if (owner.Unit == null)
+        {
+            UnitEntityData unit = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+            typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(unit, new object[] { owner });
+            typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F).GetSetMethod(true).Invoke(unit, new object[] { "owner-" + (++ownerIds) });
+            typeof(UnitDescriptor).GetProperty("Unit", F).GetSetMethod(true).Invoke(owner, new object[] { unit });
+        }
+        return owner.Unit.UniqueId;
+    }
+
+    static void SetMaster(UnitDescriptor owner, string masterId)
+    {
+        object master = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(master, masterId);
+        typeof(UnitDescriptor).GetField("Master").SetValue(owner.Pet.Descriptor, master);
+    }
+
+    static bool Offers(BlueprintFeatureSelection selection, BlueprintFeature choice, UnitDescriptor unit)
+    {
+        return selection.AllFeatures.Contains(choice) && Admits(choice, unit);
+    }
+
+    public static int RunBond(Assembly product, string[] scanSources)
+    {
+        kmc = product;
+        Type unityObject = typeof(BlueprintFeature); while (unityObject.FullName != "UnityEngine.Object") unityObject = unityObject.BaseType;
+        cachedPtr = unityObject.GetField("m_CachedPtr", F);
+        Type blueprints = K("KingmakerMountedCombat.Integration.CavalierClassBlueprints");
+        Type policy = K("KingmakerMountedCombat.Domain.CavalierBondPolicy");
+        Type progressionPolicy = K("KingmakerMountedCombat.Domain.HorseCompanionProgressionPolicy");
+        Natives a = NativeLibrary();
+        petRank = a.LevelRank;
+        object graph = Register(a.ById, a.All);
+        IDictionary orders = (IDictionary)Get(graph, "Orders");
+        Dictionary<string, BlueprintProgression> byName = new Dictionary<string, BlueprintProgression>();
+        foreach (DictionaryEntry entry in orders) byName[entry.Key.ToString()] = (BlueprintProgression)entry.Value;
+        BlueprintFeatureSelection bond = (BlueprintFeatureSelection)Get(graph, "BondSelection");
+        BlueprintFeatureSelection pawBond = (BlueprintFeatureSelection)Get(graph, "BondPawSelection");
+        BlueprintProgression bondProgression = (BlueprintProgression)Get(graph, "BondProgression");
+        BlueprintFeature horse = (BlueprintFeature)Get(graph, "BondHorse"), dog = (BlueprintFeature)Get(graph, "BondRidingDog");
+        BlueprintFeature keep = (BlueprintFeature)Get(graph, "BondContinue"), keepDog = (BlueprintFeature)Get(graph, "BondContinueDog");
+        BlueprintProgression classProgression = (BlueprintProgression)Get(graph, "Progression");
+
+        // C01B-1: one effective rank per Cavalier level on the shared native rank feature.
+        foreach (BlueprintFeatureSelection selection in new[] { bond, pawBond })
+        {
+            AddFeatureOnApply[] apply = selection.ComponentsArray.OfType<AddFeatureOnApply>().ToArray();
+            Check(apply.Count(x => ReferenceEquals(x.Feature, a.LevelRank)) == 1 && apply.Count(x => ReferenceEquals(x.Feature, bondProgression)) == 1 && apply.Length == 2,
+                "C01B-1 " + names[selection] + " adds exactly one native companion rank and the bond progression when chosen");
+        }
+        Check(bondProgression.Classes.Single() == ((BlueprintCharacterClass)Get(graph, "Class")) && bondProgression.LevelEntries.Select(e => e.Level).SequenceEqual(Enumerable.Range(2, 19)) &&
+            bondProgression.LevelEntries.All(e => e.Features.Count == 1 && ReferenceEquals(e.Features[0], a.LevelRank)), "C01B-1 the bond progression adds one rank at each Cavalier level 2-20, counted by Cavalier levels only");
+        foreach (int level in new[] { 1, 4, 20 })
+        {
+            int ranks = 1 + bondProgression.LevelEntries.Count(e => e.Level <= level);
+            int hitDice = (int)Invoke(progressionPolicy, "ExpectedCharacterLevel", ranks);
+            int expected = level == 1 ? 2 : level == 4 ? 4 : 16;
+            Check(ranks == level && hitDice == expected && (int)Invoke(policy, "ExpectedPetHitDice", level, 0, 0) == expected, "C01B-1 Cavalier " + level + ": rank " + ranks + ", pet Hit Dice " + hitDice + " (charter " + expected + ")");
+        }
+        Check((int)Invoke(policy, "EffectiveRank", 1, 5, 0) == 6 && (int)Invoke(policy, "EffectiveRank", 5, 5, 0) == 10 && (int)Invoke(policy, "EffectiveRank", 3, 4, 0) == 3,
+            "C01B-1 Paladin 5 and Cavalier add on the same rank in either order (Paladin 5 + Cavalier 1 = 6; Paladin 4 contributes nothing yet)");
+        Check((int)Invoke(policy, "EffectiveRank", 20, 20, 0) == 20 && (int)Invoke(policy, "ExpectedPetHitDice", 20, 20, 0) == 16, "C01B-1 the native cap holds (rank 20, 16 Hit Dice)");
+        Check(new[] { horse, dog }.All(f => f.ComponentsArray.OfType<AddPet>().Single().LevelRank == a.LevelRank), "C01B-1 both companions read the same native rank feature the bond adds");
+        Check(((IEnumerable<BlueprintScriptableObject>)Get(graph, "Registered")).OfType<BlueprintFeature>().All(x => x.Ranks == 1), "C01B-1 no Cavalier-owned ranked feature: the rank, its other contributors and its cap stay native");
+
+        // C01B-2: Paw and the bond choice, decided by the native prerequisites on characters with and without companions.
+        UnitDescriptor freshHalfling = Unit(a.Halfling, false, null, 0);
+        UnitDescriptor halflingWithKmcDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true));
+        UnitDescriptor halflingWithDivineDog = Unit(a.Halfling, false, null, 0, PetFeature("DivineMountRidingDogFeature", a.DogUnit, true));
+        UnitDescriptor halflingWithHorse = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureHorse", a.HorseUnit, true));
+        UnitDescriptor halflingWithStockDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureDog", a.StockDogUnit, false));
+        UnitDescriptor halflingWithWolf = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
+        UnitDescriptor freshHuman = Unit(a.Human, false, null, 0);
+        UnitDescriptor humanWithWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
+        BlueprintFeature eidolonEarly = PetFeature("EidolonFeatureEarly", a.WolfUnit, false); eidolonEarly.ComponentsArray.OfType<AddPet>().Single().LevelRank = New<BlueprintFeature>("OtherRankEarly");
+        UnitDescriptor twoDogSourcesEarly = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogE1", a.DogUnit, true), PetFeature("DivineMountRidingDogFeatureE2", a.DogUnit, true));
+        UnitDescriptor otherRankOwnerEarly = Unit(a.Human, false, null, 0, eidolonEarly);
+        BlueprintProgression paw = byName["Paw"];
+        Check(Admits(paw, freshHalfling) && Admits(paw, halflingWithKmcDog) && Admits(paw, halflingWithDivineDog), "C01B-2 Paw accepts a fresh halfling and a halfling continuing the KMC Riding Dog (its own or the Divine Mount's)");
+        Check(!Admits(paw, halflingWithHorse) && !Admits(paw, halflingWithStockDog) && !Admits(paw, halflingWithWolf), "C01B-2 Paw refuses a halfling with the Horse, a generic Dog or another companion, before commit");
+        foreach (string order in new[] { "Sword", "Lion", "Cockatrice", "Shroud", "Flame" })
+            Check(Admits(byName[order], halflingWithHorse) && Admits(byName[order], halflingWithStockDog) && Admits(byName[order], halflingWithWolf) && Admits(byName[order], humanWithWolf),
+                "C01B-2 " + order + " stays open whatever the companion (the legal alternative)");
+        Check(Offers(pawBond, dog, freshHalfling) && !Offers(pawBond, keepDog, freshHalfling), "C01B-2 Paw without a companion: only the new Riding Dog");
+        Check(Offers(pawBond, keepDog, halflingWithKmcDog) && !Offers(pawBond, dog, halflingWithKmcDog), "C01B-2 Paw with the Riding Dog: only continuing it (no second dog)");
+        Check(Offers(bond, horse, freshHuman) && !Offers(bond, keep, freshHuman) && !bond.AllFeatures.Contains(dog), "C01B-2 another order without a companion: only the Horse");
+        foreach (UnitDescriptor owner in new[] { humanWithWolf, halflingWithHorse, halflingWithStockDog, halflingWithKmcDog })
+            Check(Offers(bond, keep, owner) && !Offers(bond, horse, owner), "C01B-2 another order with a companion continues it once; no Horse is added beside it");
+        Check(new[] { true, false }.All(small => (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "KmcHorse"), small)) &&
+            !(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "Other"), true) &&
+            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("cannot ride it"),
+            "C01B-2 a companion Mounted Combat cannot seat the rider still continues, and its choice says so before commit");
+
+        // C01B-3: the order resolves the bond inside the same level-up; no class-level bond; removal guards.
+        Check(classProgression.LevelEntries.SelectMany(e => e.Features).All(f => !ReferenceEquals(f, bond) && !ReferenceEquals(f, pawBond)), "C01B-3 structural check: the class's own level entries hold no bond choice (each order's entry holds it); switching or cancelling an order in the native preview is pending");
+        foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
+        {
+            LevelEntry[] entries = pair.Value.LevelEntries;
+            Check(entries.Length == 1 && entries[0].Level == 1 && entries[0].Features.Single() == (pair.Key == "Paw" ? pawBond : bond) && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
+                "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
+        }
+        string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
+        Check(new BlueprintScriptableObject[] { bond, pawBond, bondProgression, horse, dog, keep, keepDog }.All(x => guarded.Contains(x.AssetGuid)), "C01B-3 the serialized removal scan names every bond identity");
+        BlueprintCharacterClass cavalierClass = (BlueprintCharacterClass)Get(graph, "Class");
+        UnitDescriptor benchedCavalier = Unit(a.Human, false, cavalierClass, 3, byName["Lion"], bond, keep, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
+        UnitDescriptor cleanOwner = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
+        MethodInfo cavalierReferences = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetMethod("CavalierReferences", F);
+        string[] found = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { benchedCavalier })).ToArray();
+        Check(found.Any(x => x.Contains("class levels")) && found.Count(x => x.Contains("fact")) == 3, "C01B-3 the live removal scan reports an unmounted Cavalier's class, order and bond facts with no pair present: " + string.Join("; ", found));
+        Check(!((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { cleanOwner })).Any(), "C01B-3 a character without Cavalier content stays clean (direct descriptor check; a clean older save is pending a native round trip)");
+        Check(scanSources.Length == 1 && !scanSources[0].StartsWith("MISSING"), "C01B-3 source-pattern check: the live scan enumerates game.Player.AllCharacters (benched companions included) the live synchronization lookup reaches the Cavalier companions, and a faulted Horse update runs the bond-benefit step (a benched owner in a real removal is pending): " + string.Join("; ", scanSources));
+
+        // The Call of the Wild mixed-class list and synchronization: the Horse service's exact lease grows by the two Cavalier companions.
+        object service = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        PrerequisiteFeaturesFromList list = New<PrerequisiteFeaturesFromList>("$EmptyCompanionList");
+        BlueprintFeature stockA = New<BlueprintFeature>("StockCompanionA"), kmcHorse = New<BlueprintFeature>("AnimalCompanionFeatureHorse");
+        BlueprintFeature[] original = { stockA };
+        Type leaseType = K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature));
+        object lease = Activator.CreateInstance(leaseType, new object[] { original, new[] { kmcHorse } });
+        SetMember(service, "emptyCompanionList", list); SetMember(service, "emptyCompanionLease", lease); SetMember(service, "emptyCompanionItems", new[] { kmcHorse });
+        list.Features = (BlueprintFeature[])leaseType.GetMethod("CreateAppendedValue").Invoke(lease, null);
+        MethodInfo attach = service.GetType().GetMethod("AttachCavalierBond", F);
+        Check((bool)attach.Invoke(service, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
+            "C01B-3 an applied mixed-class list gains the Cavalier Horse and Riding Dog after the existing KMC companions");
+        object grown = Get(service, "emptyCompanionLease");
+        Check((bool)leaseType.GetMethod("MatchesAppended").Invoke(grown, new object[] { list.Features }) && ((BlueprintFeature[])leaseType.GetMethod("CreateOriginalValue").Invoke(grown, null)).SequenceEqual(original),
+            "C01B-3 the grown lease still withdraws to the exact original list");
+        object service2 = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        PrerequisiteFeaturesFromList drifted = New<PrerequisiteFeaturesFromList>("$Drifted");
+        object lease2 = Activator.CreateInstance(leaseType, new object[] { original, new[] { kmcHorse } });
+        BlueprintFeature foreign = New<BlueprintFeature>("ForeignCompanion");
+        drifted.Features = new[] { stockA, foreign };
+        SetMember(service2, "emptyCompanionList", drifted); SetMember(service2, "emptyCompanionLease", lease2); SetMember(service2, "emptyCompanionItems", new[] { kmcHorse });
+        Check(!(bool)attach.Invoke(service2, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
+
+        // Chassis round 18 note 2: donors that carry their own prerequisite or an AddFacts granting nothing are offered too.
+        Natives valid = NativeLibrary();
+        PrerequisiteFeature needsMedium = New<PrerequisiteFeature>("$NeedsMedium"); needsMedium.Feature = valid.Medium;
+        valid.Heavy.ComponentsArray = valid.Heavy.ComponentsArray.Concat(new BlueprintComponent[] { needsMedium }).ToArray();
+        AddFacts emptyGrant = New<AddFacts>("$EmptyGrant"); emptyGrant.Facts = new BlueprintUnitFact[0];
+        valid.Shields.ComponentsArray = valid.Shields.ComponentsArray.Concat(new BlueprintComponent[] { emptyGrant }).ToArray();
+        Check(OfferRefusal(valid) == null, "chassis note: donors with a feat prerequisite or an empty AddFacts register and the class is offered");
+        // The bond refuses to register without Mounted Combat's companions: no order is published without its mount.
+        Natives noDog = NativeLibrary(); noDog.DogUnit = null; noDog.DogUpgrade = null;
+        string noDogRegistration = Refusal(noDog.ById, noDog.All);
+        string noDogOffer = OfferRefusal(noDog);
+        object noDogGraph = lastOfferGraph;
+        Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
+            noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
+            "C01B-3 without the KMC Riding Dog the Cavalier still registers (registration evidence: the identities a saved Cavalier names stay registered), Paw offers no new dog and the class is not offered: " + noDogOffer);
+        // Round 10 corrections.
+        MethodInfo admits = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetMethod("FiltersAdmitEachCompanion", F);
+        PrerequisiteFeaturesFromList needsTwo = New<PrerequisiteFeaturesFromList>("$NeedsTwo"); needsTwo.Features = new[] { horse, dog }; needsTwo.Amount = 2; needsTwo.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList anyOk = New<PrerequisiteFeaturesFromList>("$AnyOk"); anyOk.Features = new[] { horse, dog }; anyOk.Amount = 1; anyOk.Group = Prerequisite.GroupType.Any;
+        PrerequisiteFeaturesFromList anyStock = New<PrerequisiteFeaturesFromList>("$AnyStock"); anyStock.Features = new[] { New<BlueprintFeature>("StockAny") }; anyStock.Amount = 1; anyStock.Group = Prerequisite.GroupType.Any;
+        Func<PrerequisiteFeaturesFromList[], bool> admitted = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, null });
+        PrerequisiteFeaturesFromList twoWithRank = New<PrerequisiteFeaturesFromList>("$TwoWithRank"); twoWithRank.Features = new[] { a.LevelRank, horse, dog }; twoWithRank.Amount = 2; twoWithRank.Group = Prerequisite.GroupType.All;
+        Check(!admitted(new[] { needsTwo }) && admitted(new[] { twoWithRank }) && admitted(new[] { anyOk, anyStock }) && !admitted(new[] { anyStock }),
+            "C01B-3 the mixed-class filter check follows the native combination: two matches are counted over the owner's facts (companion and rank), one admitting Any alternative suffices");
+        PrerequisiteFeaturesFromList rankOnly = New<PrerequisiteFeaturesFromList>("$RankOnly"); rankOnly.Features = new[] { a.LevelRank }; rankOnly.Amount = 1; rankOnly.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList species = New<PrerequisiteFeaturesFromList>("$Species"); species.Features = new[] { horse, dog }; species.Amount = 1; species.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList withPaw = New<PrerequisiteFeaturesFromList>("$WithPaw"); withPaw.Features = new BlueprintFeature[] { horse, dog, pawBond }; withPaw.Amount = 2; withPaw.Group = Prerequisite.GroupType.All;
+        Func<PrerequisiteFeaturesFromList[], bool> credited = filters => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, new BlueprintFeature[] { bond, pawBond } });
+        PrerequisiteFeaturesFromList bothChoices = New<PrerequisiteFeaturesFromList>("$BothChoices"); bothChoices.Features = new BlueprintFeature[] { horse, dog, bond, pawBond }; bothChoices.Amount = 2; bothChoices.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList horsePaw = New<PrerequisiteFeaturesFromList>("$HorsePaw"); horsePaw.Features = new BlueprintFeature[] { horse, pawBond }; horsePaw.Amount = 2; horsePaw.Group = Prerequisite.GroupType.All;
+        // Swapped credits are caught: with the right credits the Horse owner {Horse, ordinary choice} and the Dog owner {Dog, Paw
+        // choice} each meet both one-match filters [Horse, Paw choice] and [Dog, ordinary choice]; swapped, the Horse owner
+        // {Horse, Paw choice} meets neither entry of [Dog, ordinary choice].
+        PrerequisiteFeaturesFromList horseOrPaw = New<PrerequisiteFeaturesFromList>("$HorseOrPaw"); horseOrPaw.Features = new BlueprintFeature[] { horse, pawBond }; horseOrPaw.Amount = 1; horseOrPaw.Group = Prerequisite.GroupType.All;
+        PrerequisiteFeaturesFromList dogOrOrdinary = New<PrerequisiteFeaturesFromList>("$DogOrOrdinary"); dogOrOrdinary.Features = new BlueprintFeature[] { dog, bond }; dogOrOrdinary.Amount = 1; dogOrOrdinary.Group = Prerequisite.GroupType.All;
+        Func<BlueprintFeature[], PrerequisiteFeaturesFromList[], bool> creditedAs = (credits, filters) => (bool)admits.Invoke(null, new object[] { filters, new[] { horse, dog }, new[] { a.LevelRank }, credits });
+        Check(creditedAs(new BlueprintFeature[] { bond, pawBond }, new[] { horseOrPaw, dogOrOrdinary }) && !creditedAs(new BlueprintFeature[] { pawBond, bond }, new[] { horseOrPaw, dogOrOrdinary }),
+            "C01B-3 the correct credits meet [Horse, Paw choice] and [Dog, ordinary choice]; the swapped credits do not");
+        PrerequisiteFeaturesFromList rankProgression = New<PrerequisiteFeaturesFromList>("$RankProgression"); rankProgression.Features = new BlueprintFeature[] { a.LevelRank, bondProgression }; rankProgression.Amount = 2; rankProgression.Group = Prerequisite.GroupType.All;
+        Func<BlueprintFeature[], bool> withCommon = common => (bool)admits.Invoke(null, new object[] { new[] { species, rankProgression }, new[] { horse, dog }, common, new BlueprintFeature[] { bond, pawBond } });
+        Check(withCommon(new BlueprintFeature[] { a.LevelRank, bondProgression }) && !withCommon(new BlueprintFeature[] { a.LevelRank }),
+            "C01B-3 a two-match [rank, bond progression] filter is met when both common grants are credited (the service now credits both), and not with the rank alone");
+        Check(admitted(new[] { species, rankOnly }) && !admitted(new[] { withPaw }) && credited(new[] { bothChoices }) && !credited(new[] { horsePaw }),
+            "C01B-3 a rank-only second filter admits both owners; each owner is credited with its own bond choice only (Paw's never to a Horse owner)");
+        // Round 6 corrections.
+        BlueprintFeature dogSourceA = PetFeature("AnimalCompanionFeatureRidingDogA", a.DogUnit, true);
+        object spawnedRef = Activator.CreateInstance(typeof(UnitReference)); typeof(UnitReference).GetField("m_UniqueId", F).SetValue(spawnedRef, "dog-a");
+        typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(dogSourceA.ComponentsArray.OfType<AddPet>().Single(), spawnedRef);
+        UnitDescriptor relinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(relinked, a.DogUnit, "dog-b");
+        Check(!Admits(paw, relinked) && !Offers(pawBond, keepDog, relinked), "C01B-2 a link to another dog of the same blueprint than the one its source spawned admits neither Paw nor continuing it");
+        UnitDescriptor neverSpawned = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogNew", a.DogUnit, true)); LinkPet(neverSpawned, a.DogUnit, "dog-b");
+        Check(!Admits(paw, neverSpawned) && !Offers(pawBond, keepDog, neverSpawned), "C01B-2 a linked dog the source never spawned (no spawned id) admits neither Paw nor continuing it");
+        UnitDescriptor samelinked = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(samelinked, a.DogUnit, "dog-a");
+        // Only the external builder lookup is mocked: the builder levels "halfling" through ownMaster (its unit) with a separate
+        // preview descriptor; the production comparison decides which descriptors get the builder's identity.
+        FieldInfo builderField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("BuilderLookup", F);
+        object savedBuilder = builderField.GetValue(null);
+        UnitDescriptor foreignMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(foreignMaster, a.DogUnit, "dog-a"); SetMaster(foreignMaster, "someone-else");
+        UnitDescriptor ownMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(ownMaster, a.DogUnit, "dog-a"); SetMaster(ownMaster, "halfling");
+        UnitDescriptor previewOfOwn = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(previewOfOwn, a.DogUnit, "dog-a"); SetMaster(previewOfOwn, "halfling");
+        UnitDescriptor otherPreview = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(otherPreview, a.DogUnit, "dog-a"); SetMaster(otherPreview, "halfling");
+        builderField.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => Tuple.Create(ownMaster, previewOfOwn, "halfling")));
+        Check(!Admits(paw, foreignMaster) && !Offers(pawBond, keepDog, foreignMaster) && Admits(paw, ownMaster) && Offers(pawBond, keepDog, ownMaster) && Admits(paw, previewOfOwn) && !Admits(paw, otherPreview),
+            "C01B-2 a linked dog whose saved master is another character is refused; the builder's identity reaches its own unit and preview, never an unrelated descriptor");
+        builderField.SetValue(null, savedBuilder);
+        UnitDescriptor noMaster = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(noMaster, a.DogUnit, "dog-a"); SetMaster(noMaster, null);
+        UnitDescriptor ownSaved = Unit(a.Halfling, false, null, 0, dogSourceA); LinkPet(ownSaved, a.DogUnit, "dog-a");
+        Check(!Admits(paw, noMaster) && !Offers(pawBond, keepDog, noMaster) && Admits(paw, ownSaved) && Offers(pawBond, keepDog, ownSaved),
+            "C01B-2 a linked dog with no saved master admits neither Paw nor continuing it; one whose saved master is the owner itself does");
+        Check(Admits(paw, samelinked) && Offers(pawBond, keepDog, samelinked) && !Offers(pawBond, dog, samelinked),
+            "C01B-2 a halfling whose linked dog is the one its source spawned is admitted to Paw and continues it (no second dog)");
+        PrerequisiteFeaturesFromList driftOnRelease = New<PrerequisiteFeaturesFromList>("$DriftOnRelease"); BlueprintFeature baseEntry = New<BlueprintFeature>("BaseEntry");
+        object releaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        object releaseLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { baseEntry }, new[] { horse } });
+        driftOnRelease.Features = new[] { baseEntry, horse, New<BlueprintFeature>("LateForeignEntry") };
+        SetMember(releaseService, "emptyCompanionList", driftOnRelease); SetMember(releaseService, "emptyCompanionLease", releaseLease); SetMember(releaseService, "cavalierOwnsEmptyLease", true);
+        releaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(releaseService, null);
+        Check((bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.Length == 3, "C01B-3 a release refused by another mod's edit keeps the Cavalier's lease owned (reported, retried), and leaves the list as found");
+        // Round 20: the teardown itself, twice: refused while the foreign edit stands, released by the repeated teardown once it is undone.
+        MethodInfo teardown = releaseService.GetType().GetMethod("Dispose", F, null, Type.EmptyTypes, null);
+        Exception firstTeardown = null; try { teardown.Invoke(releaseService, null); } catch (TargetInvocationException e) { firstTeardown = e.InnerException; }
+        bool stillOwned = (bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.Length == 3;
+        driftOnRelease.Features = new[] { baseEntry, horse };
+        teardown.Invoke(releaseService, null);
+        Check(firstTeardown == null && stillOwned && !(bool)Get(releaseService, "cavalierOwnsEmptyLease") && driftOnRelease.Features.SequenceEqual(new[] { baseEntry }),
+            "C01B-3 a teardown refused by another mod's list edit keeps the lease; a repeated teardown, once the edit is undone, restores the exact original list");
+        // Round 4 corrections.
+        Check(horse.ReapplyOnLevelUp && !dog.ReapplyOnLevelUp, "C01B-1 the bond's Horse and Riding Dog each keep their own KMC companion's level-up refresh (ReapplyOnLevelUp, per species)");
+        object fallbackService = NewService(false);
+        object fallbackInputs = fallbackService.GetType().GetMethod("BondInputs", F).Invoke(fallbackService, new object[] { a.ById });
+        Check(ReferenceEquals(Get(fallbackInputs, "LevelRank"), a.LevelRank) && ReferenceEquals(Get(fallbackInputs, "StockSelection"), a.StockSelection) && Get(fallbackInputs, "HorseUnit") == null,
+            "C01B-3 with the Horse service not registered, the bond inputs read the native rank and stock selection from the library (production fallback)");
+        object keepService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        SetMember(keepService, "selectionDesired", true);
+        BlueprintFeature stockOnly = New<BlueprintFeature>("StockOnly"), kmcHorseOnly = New<BlueprintFeature>("AnimalCompanionFeatureHorse2");
+        PrerequisiteFeaturesFromList pendingList = New<PrerequisiteFeaturesFromList>("$PendingList");
+        object pendingLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { kmcHorseOnly } });
+        SetMember(keepService, "emptyCompanionList", pendingList); SetMember(keepService, "emptyCompanionLease", pendingLease); SetMember(keepService, "emptyCompanionItems", new[] { kmcHorseOnly });
+        BlueprintFeature intruder = New<BlueprintFeature>("Intruder"); pendingList.Features = new[] { stockOnly, intruder };
+        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, bondProgression, null });
+        pendingList.Features = new[] { stockOnly, kmcHorseOnly };
+        keepService.GetType().GetMethod("RetryCavalierAttach", F).Invoke(keepService, null);
+        Check(!firstAttach && pendingList.Features.SequenceEqual(new[] { stockOnly, kmcHorseOnly, horse, dog }) && Get(keepService, "CavalierBondFailure") == null,
+            "C01B-3 a refused first attachment is retried at the next enable once the list is exact again, and its failure clears");
+        Check(ReferenceEquals(keepService.GetType().GetField("cavalierBondProgression", F).GetValue(keepService), bondProgression),
+            "C01B-3 the retried attachment keeps the bond progression for the mixed-class check");
+        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
+        Check(pendingList.Features.Count(x => ReferenceEquals(x, horse)) == 1 && pendingList.Features.Count(x => ReferenceEquals(x, dog)) == 1, "C01B-3 attaching again (a readoption) adds no duplicate companion to the list");
+        PrerequisiteFeaturesFromList ownList = New<PrerequisiteFeaturesFromList>("$OwnList"); ownList.Features = new[] { stockOnly };
+        object ownLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { horse } });
+        SetMember(keepService, "emptyCompanionList", ownList); SetMember(keepService, "emptyCompanionLease", ownLease); SetMember(keepService, "cavalierOwnsEmptyLease", true);
+        SetMember(keepService, "CavalierBondFailure", "stale failure");
+        keepService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(keepService, new object[] { true });
+        Check(Get(keepService, "CavalierBondFailure") == null, "C01B-3 a list reconciled again clears the earlier failure, so the offer is no longer refused for it");
+        // Round 3 corrections.
+        Natives noHorse = NativeLibrary(); noHorse.HorseUnit = null; noHorse.HorseUpgrade = null;
+        string noHorseRegistration = Refusal(noHorse.ById, noHorse.All); string noHorseOffer = OfferRefusal(noHorse);
+        Check(noHorseRegistration == null && noHorseOffer != null && noHorseOffer.Contains("KMC Horse") && ((BlueprintFeatureSelection)Get(lastOfferGraph, "BondSelection")).AllFeatures.Length == 1 &&
+            noHorse.ById.ContainsKey((string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.Continue")),
+            "C01B-3 without the KMC Horse the Cavalier still registers (registration evidence for a continued stock companion, not a load), no new Horse is offered and the class is not offered: " + noHorseOffer);
+        Prerequisite pawRuleOnly = paw.ComponentsArray.OfType<Prerequisite>().Single(p => p.GetType().Name == "CavalierExistingPetPrerequisite");
+        Check(pawRuleOnly.Check(null, Unit(a.Halfling, false, null, 0, horse), null) && !pawRuleOnly.Check(null, halflingWithHorse, null),
+            "C01B-2 revisiting the order in the preview, the bond's own provisional Horse does not count as an existing companion (an older KMC Horse still does)");
+        Check(!Admits(byName["Lion"], otherRankOwnerEarly) && Admits(byName["Lion"], humanWithWolf) && Admits(byName["Lion"], freshHuman),
+            "C01B-2 an order whose bond could only fail (a companion Cavalier ranks cannot advance) is refused before commit; ordinary cases stay open");
+        // Follow-up review item 1: the class carries the union of the order rules, so no admitted first-level candidate is left
+        // without a legal order (Paw needs a halfling as well); a character who already has Cavalier levels passes the class.
+        BlueprintCharacterClass orderPathClass = (BlueprintCharacterClass)Get(graph, "Class");
+        Func<UnitDescriptor, bool> classAdmits = u => orderPathClass.ComponentsArray.OfType<Prerequisite>().All(p => p.Check(null, u, null));
+        // A complete path: an order the character may take (Paw only for halflings), whose own level 1 bond choice offers at least
+        // one companion the character may legally take.
+        Func<UnitDescriptor, bool> completePath = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u) &&
+            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single()).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single(), choice, u)));
+        UnitDescriptor humanLinkedHorse = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureHorsePath", a.HorseUnit, true)); LinkPet(humanLinkedHorse, a.HorseUnit);
+        UnitDescriptor halflingLinkedDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogPath", a.DogUnit, true)); LinkPet(halflingLinkedDog, a.DogUnit);
+        UnitDescriptor humanLinkedWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolfPath", a.WolfUnit, false)); LinkPet(humanLinkedWolf, a.WolfUnit);
+        UnitDescriptor linkedNoMaster = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogNoMaster", a.DogUnit, true)); LinkPet(linkedNoMaster, a.DogUnit); SetMaster(linkedNoMaster, null);
+        UnitDescriptor gnomeFresh = Unit(a.Gnome, false, null, 0);
+        UnitDescriptor[] candidates = { freshHalfling, halflingWithKmcDog, halflingWithDivineDog, halflingWithHorse, halflingWithStockDog, halflingWithWolf, freshHuman, humanWithWolf,
+            otherRankOwnerEarly, twoDogSourcesEarly, humanLinkedHorse, halflingLinkedDog, humanLinkedWolf, linkedNoMaster, gnomeFresh };
+        int admittedCount = candidates.Count(u => classAdmits(u));
+        string missing = string.Join(", ", Enumerable.Range(0, candidates.Length).Where(i => classAdmits(candidates[i]) && !completePath(candidates[i])).Select(i => i.ToString()).ToArray());
+        Check(admittedCount >= 10 && missing.Length == 0 && !classAdmits(otherRankOwnerEarly) && classAdmits(freshHuman) && classAdmits(humanWithWolf) && classAdmits(halflingWithKmcDog),
+            "C01B-2 every first-level candidate the class admits (" + admittedCount + " of " + candidates.Length + ") has a complete class, order and legal companion path; the human whose companion another rank advances is refused at the class" + (missing.Length == 0 ? "" : "; no path for candidates " + missing));
+        // The native class phase evaluates class prerequisites before the class level is applied (SelectClass.Check runs only
+        // while LevelUpState.SelectedClass is null, before AddClassLevel; the class selector checks LevelUpController.Unit, the
+        // real unit): a first-level candidate is judged at Cavalier level 0. A real Cavalier 1 or 2 advancing passes the class.
+        UnitDescriptor cavalierOne = Unit(a.Human, false, orderPathClass, 1, eidolonEarly), laterLevel = Unit(a.Human, false, orderPathClass, 2, eidolonEarly);
+        Check(!classAdmits(otherRankOwnerEarly) && classAdmits(cavalierOne) && classAdmits(laterLevel),
+            "C01B-2 at Cavalier level 0 (first level) the impossible companion is refused; a real Cavalier 1 advancing to 2, and a Cavalier 2, still pass the class (committed levels are exempt)");
+        UnitDescriptor twoDogSources = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("DivineMountRidingDogFeature", a.DogUnit, true));
+        Check(!Admits(paw, twoDogSources) && !Offers(pawBond, keepDog, twoDogSources), "C01B-2 two companion sources, even for the same dog, admit neither Paw nor a continue choice");
+        Check(new[] { keep, keepDog, horse, dog }.All(leaf => !leaf.ComponentsArray.OfType<AddFeatureOnApply>().Any()), "C01B-1 no bond choice leaf grants a rank of its own (the selection's single grant is the only one)");
+        object syncService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        UnitDescriptor horseOwnerDescriptor = Unit(a.Human, false, null, 0, horse);
+        UnitEntityData horseOwner = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(horseOwner, new object[] { horseOwnerDescriptor });
+        MethodInfo companionFact = syncService.GetType().GetMethod("CavalierCompanionFact", F);
+        bool beforeAttach = companionFact.Invoke(syncService, new object[] { horseOwner }) == null;
+        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
+        object foundFact = companionFact.Invoke(syncService, new object[] { horseOwner });
+        Check(beforeAttach && foundFact != null && ReferenceEquals(((Fact)foundFact).Blueprint, horse), "C01B-3 the live synchronization lookup finds an owner's Cavalier Horse once the bond is attached");
+        // Round 2 corrections.
+        UnitDescriptor linkedStockDog = Unit(a.Halfling, false, null, 0); LinkPet(linkedStockDog, a.StockDogUnit);
+        Check(!Admits(paw, linkedStockDog) && !Offers(pawBond, dog, linkedStockDog) && !Offers(bond, horse, linkedStockDog), "C01B-2 a pet linked by another provider without a companion fact admits neither Paw nor a new mount");
+        BlueprintFeature dogOtherRank = PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true); dogOtherRank.ComponentsArray.OfType<AddPet>().Single().LevelRank = New<BlueprintFeature>("OtherRank2");
+        Check(!Admits(paw, Unit(a.Halfling, false, null, 0, dogOtherRank)), "C01B-2 Paw is refused when the existing Riding Dog is advanced by another rank (its continue choice would be impossible)");
+        MethodInfo shouldRemove = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetMethod("ShouldRemove", F);
+        Func<bool, bool, bool, bool> remove = (added, has, other) => (bool)shouldRemove.Invoke(null, new object[] { added, has, other });
+        Check(!remove(false, true, false) && remove(true, true, false) && !remove(true, true, true) && !remove(true, false, false),
+            "C01B-3 the bond removes a pet benefit only if it added it and no other source grants it (a benefit the pet already had survives)");
+        // Round 1 corrections.
+        BlueprintFeature otherRank = New<BlueprintFeature>("OtherCompanionRank");
+        BlueprintFeature eidolonSource = PetFeature("EidolonFeature", a.WolfUnit, false); eidolonSource.ComponentsArray.OfType<AddPet>().Single().LevelRank = otherRank;
+        UnitDescriptor otherRankOwner = Unit(a.Human, false, null, 0, eidolonSource);
+        Check(!Offers(bond, keep, otherRankOwner) && !Offers(bond, horse, otherRankOwner), "C01B-2 a companion advanced by another rank cannot be continued (Cavalier ranks would not advance it), and no Horse is added beside it");
+        UnitDescriptor conflicting = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDog", a.DogUnit, true), PetFeature("AnimalCompanionFeatureHorse", a.HorseUnit, true));
+        Check(!Admits(paw, conflicting) && !Offers(pawBond, keepDog, conflicting), "C01B-2 conflicting companion sources admit neither Paw nor continuing the dog");
+        BlueprintFeature benefit = a.StockBenefit; // the same stock benefit the bond copies, granted by the Ranger's own selection too
+        BlueprintFeature rangerSource = New<BlueprintFeature>("RangerCompanionSelectionFact"); AddFeatureToCompanion rangerGrant = New<AddFeatureToCompanion>("$RangerGrant"); rangerGrant.Feature = benefit;
+        rangerSource.ComponentsArray = new BlueprintComponent[] { rangerGrant };
+        UnitDescriptor ranger = Unit(a.Human, false, null, 0, rangerSource, bond);
+        MethodInfo otherSource = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetMethod("OtherSourceGrants", F);
+        UnitDescriptor bondOnly = Unit(a.Human, false, null, 0, bond);
+        Fact bondFact = ranger.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, bond));
+        Check((bool)otherSource.Invoke(null, new object[] { ranger, bondFact, benefit }) && !(bool)otherSource.Invoke(null, new object[] { bondOnly, bondOnly.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, bond)), benefit }),
+            "C01B-3 the bond's pet benefit is not taken away while a Ranger's own selection grants the same one");
+        Check(bond.ComponentsArray.Any(c => c.GetType().Name == "CavalierPetBenefit") && !bond.ComponentsArray.Any(c => c is AddFeatureToCompanion || c.GetType().Name == "DivineMountPetBenefit"),
+            "C01B-3 the bond copies stock benefits with its own ownership-aware component");
+        object registeredService = NewService(false); Natives zi = NativeLibrary(); InvokeOn(registeredService, "TryRegister", zi.ById, zi.All, Host(), zi.Animal, BondInputs(zi));
+        BlueprintFeatureSelection registeredBond = (BlueprintFeatureSelection)Get(Get(registeredService, "Graph"), "BondSelection");
+        registeredBond.IgnorePrerequisites = true;
+        BlueprintCharacterClass[] il = { zi.Fighter }; string ignoring = Publish(registeredService, () => il, v => il = v);
+        Check(Get(registeredService, "State").ToString() == "Registered" && ignoring != null && ignoring.StartsWith("The Cavalier class is not offered") && ignoring.Contains("continue or the Horse") && il.Length == 1,
+            "C01B-2 on a registered service, a bond choice changed to ignore its prerequisites refuses the publication: " + ignoring);
+        Feature rankFact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature)); typeof(Fact).GetField("Blueprint", F).SetValue(rankFact, a.LevelRank);
+        typeof(Fact).GetField("m_Components", F).SetValue(rankFact, new List<GameLogicComponent>()); rankFact.Source = bondProgression;
+        UnitDescriptor retrained = Unit(a.Human, false, null, 0); retrained.Progression.Features.RawFacts.Add(rankFact);
+        string[] sourced = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { retrained })).ToArray();
+        Check(sourced.Any(x => x.Contains("granted by the KMC Cavalier Bond.Progression")), "C01B-3 the live removal scan names a native fact whose source is a Cavalier blueprint: " + string.Join("; ", sourced));
+        Check(!(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), true) &&
+            (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), false) &&
+            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("supported mammoth (Medium riders, once it has grown larger than its rider)") && ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("halfling and gnome Small riders"),
+            "C01B-2 a Small rider is told before commit that the Mammoth cannot carry them");
+        object leaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        BlueprintFeature emptyCompanion = New<BlueprintFeature>("AnimalCompanionEmptyCompanion"); PrerequisiteFeaturesFromList emptyList = New<PrerequisiteFeaturesFromList>("$EmptyList");
+        BlueprintFeature stockCompanion = New<BlueprintFeature>("StockCompanionFeature"); emptyList.Features = new[] { stockCompanion }; emptyCompanion.ComponentsArray = new BlueprintComponent[] { emptyList };
+        Dictionary<string, BlueprintScriptableObject> leaseLibrary = new Dictionary<string, BlueprintScriptableObject>();
+        leaseLibrary.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), "EmptyCompanionGuid"), emptyCompanion);
+        SetMember(leaseService, "selectionDesired", true); // the services are on, as in play
+        MethodInfo attachWith = leaseService.GetType().GetMethod("AttachCavalierBond", F);
+        attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary, null, null });
+        Check(emptyList.Features.SequenceEqual(new[] { stockCompanion, horse, dog }), "C01B-3 without the Divine Mount's lease the Cavalier leases Call of the Wild's mixed-class list itself");
+        leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { false });
+        Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 disabling the services withdraws the Cavalier's own lease");
+        leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { true });
+        leaseService.GetType().GetMethod("ReleaseCavalierEmptyLease", F).Invoke(leaseService, null);
+        Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 the Cavalier's own lease withdraws to the exact original list");
+        ProgressionLedger(a, byName, bondProgression, horse, keep, policy, progressionPolicy);
+        BondLifecycle(a, bond, pawBond, horse, dog);
+        CallOfTheWildThroughService();
+        GuardedTransactionCheck();
+        PublicationWriteGuard();
+        Console.WriteLine("CAVALIER BOND PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // ---- Follow-up review: the bond benefits through the components' own callbacks (activation, deactivation, PostLoad) and
+    // the live synchronization. Only the two pet-fact writes are replaced (BondPetBenefits.AddToPet/RemoveFromPet: a native
+    // Feature cannot be built offline); the replacements add and remove one fact per blueprint, as the native collection does
+    // for an unranked benefit. Units are detached Kingmaker objects; nothing here is native lifecycle evidence.
+    sealed class Seam
+    {
+        public bool Open = true, ThrowBefore, ThrowAfter;
+        public int Adds, Removes;
+        public bool Gate() { return Open; }
+        public void Add(FeatureCollection c, BlueprintFeature f)
+        {
+            Adds++;
+            if (ThrowBefore) { ThrowBefore = false; throw new InvalidOperationException("injected fault before the grant"); }
+            c.RawFacts.Add(PetFact(f));
+            if (ThrowAfter) { ThrowAfter = false; throw new InvalidOperationException("injected fault after the grant"); }
+        }
+        public void Remove(FeatureCollection c, BlueprintFeature f) { Removes++; c.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, f)); }
+    }
+
+    sealed class Life { public UnitDescriptor Owner, PetD; public UnitEntityData OwnerUnit, Pet; }
+
+    static int lifeIds;
+    static UnitEntityData Entity(UnitDescriptor d, string id)
+    {
+        UnitEntityData u = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(u, new object[] { d });
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F).GetSetMethod(true).Invoke(u, new object[] { id });
+        typeof(UnitDescriptor).GetProperty("Unit", F).GetSetMethod(true).Invoke(d, new object[] { u });
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(u, new object[] { FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.SceneEntitiesState)) });
+        return u;
+    }
+    static object Ref(UnitEntityData unit, string id)
+    {
+        object r = Activator.CreateInstance(typeof(UnitReference));
+        typeof(UnitReference).GetField("m_Unit", F).SetValue(r, unit);
+        typeof(UnitReference).GetField("m_UniqueId", F).SetValue(r, id);
+        return r;
+    }
+    static Life NewLife(BlueprintRace race)
+    {
+        Life l = new Life();
+        int n = ++lifeIds;
+        l.Owner = Unit(race, false, null, 0); l.OwnerUnit = Entity(l.Owner, "life-owner-" + n);
+        l.PetD = Unit(race, false, null, 0); l.Pet = Entity(l.PetD, "life-pet-" + n);
+        Bind(l, l.OwnerUnit);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Ref(l.Pet, l.Pet.UniqueId));
+        return l;
+    }
+    // The pet's saved master link, resolved to the given unit (another unit object models a link not yet resolved to this owner).
+    static void Bind(Life l, UnitEntityData master) { typeof(UnitDescriptor).GetField("Master").SetValue(l.PetD, Ref(master, l.OwnerUnit.UniqueId)); }
+    static void Replace(Life l, string tag)
+    {
+        l.PetD = Unit((BlueprintRace)l.Owner.Progression.Features.RawFacts[0].Blueprint, false, null, 0); l.Pet = Entity(l.PetD, "life-pet-" + tag + "-" + (++lifeIds));
+        Bind(l, l.OwnerUnit);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Ref(l.Pet, l.Pet.UniqueId));
+    }
+    static Feature PetFact(BlueprintFeature f)
+    {
+        Feature fact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature));
+        typeof(Fact).GetField("Blueprint", F).SetValue(fact, f);
+        typeof(Fact).GetField("m_Components", F).SetValue(fact, new List<GameLogicComponent>());
+        return fact;
+    }
+    static GameLogicComponent Benefit(Type type, BlueprintFeature feature)
+    {
+        GameLogicComponent c = (GameLogicComponent)NewNative(type, null);
+        type.GetField("Feature", F).SetValue(c, feature);
+        return c;
+    }
+    // An owner fact holding its own runtime component instance (as a live fact does).
+    static Feature Grant(UnitDescriptor owner, BlueprintFact blueprint, GameLogicComponent component)
+    {
+        Feature fact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature));
+        typeof(Fact).GetField("Blueprint", F).SetValue(fact, blueprint);
+        typeof(Fact).GetField("m_Components", F).SetValue(fact, new List<GameLogicComponent> { component });
+        component.Fact = fact;
+        component.GetType().GetProperty("Owner").SetValue(component, owner, null);
+        owner.Progression.Features.RawFacts.Add(fact);
+        return fact;
+    }
+    // Only a deliberately injected fault (the seam's "injected fault ..." exceptions) is returned for the case to inspect; any
+    // other exception propagates and fails the probe, so an unexpected fault can never let a case pass silently.
+    static Exception Injected(TargetInvocationException e)
+    {
+        if (e.InnerException != null && e.InnerException.Message.StartsWith("injected fault", StringComparison.Ordinal)) return e.InnerException;
+        throw new InvalidOperationException("Unexpected exception in a lifecycle case: " + e.InnerException, e.InnerException);
+    }
+    static Exception Call(object component, string method)
+    {
+        try { component.GetType().GetMethod(method, F).Invoke(component, null); return null; }
+        catch (TargetInvocationException e) { return Injected(e); }
+    }
+    // The native removal: the fact leaves the collection and deactivates.
+    static Exception Withdraw(UnitDescriptor owner, Feature fact)
+    {
+        owner.Progression.Features.RawFacts.Remove(fact);
+        Exception e = null;
+        foreach (GameLogicComponent c in fact.Components) e = e ?? Call(c, "OnFactDeactivate");
+        return e;
+    }
+    static int Holds(Life l, BlueprintFeature f) { return l.PetD.Progression.Features.RawFacts.Count(x => ReferenceEquals(x.Blueprint, f)); }
+    static object BondSync(Seam seam, BlueprintFeatureSelection bond, BlueprintFeatureSelection pawBond, BlueprintFeature horse, BlueprintFeature dog, BlueprintFeatureSelection divineSelection)
+    {
+        object svc = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        svc.GetType().GetProperty("InheritedFactRepairAllowed", F).SetValue(svc, (Func<bool>)seam.Gate, null);
+        svc.GetType().GetMethod("AttachCavalierBond", F).Invoke(svc, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
+        if (divineSelection != null) svc.GetType().GetField("divineMountSelection", F).SetValue(svc, divineSelection);
+        return svc;
+    }
+    static Exception Sync(object svc, Life l)
+    {
+        try { svc.GetType().GetMethod("SynchronizeBondBenefits", F).Invoke(svc, new object[] { new[] { l.OwnerUnit } }); return null; }
+        catch (TargetInvocationException e) { return Injected(e); }
+    }
+
+    static void BondLifecycle(Natives a, BlueprintFeatureSelection bond, BlueprintFeatureSelection pawBond, BlueprintFeature horse, BlueprintFeature dog)
+    {
+        Type cav = K("KingmakerMountedCombat.Integration.CavalierPetBenefit"), div = K("KingmakerMountedCombat.Integration.DivineMountPetBenefit");
+        Type seams = K("KingmakerMountedCombat.Integration.BondPetBenefits");
+        FieldInfo addField = seams.GetField("AddToPet", F), removeField = seams.GetField("RemoveFromPet", F), gateField = cav.GetField("WriteAllowed", F);
+        object savedAdd = addField.GetValue(null), savedRemove = removeField.GetValue(null), savedGate = gateField.GetValue(null);
+        Seam seam = new Seam();
+        addField.SetValue(null, (Action<FeatureCollection, BlueprintFeature>)seam.Add);
+        removeField.SetValue(null, (Action<FeatureCollection, BlueprintFeature>)seam.Remove);
+        gateField.SetValue(null, (Func<bool>)seam.Gate);
+        BlueprintFeatureSelection divineSelection = New<BlueprintFeatureSelection>("DivineMountSelectionLife");
+        try
+        {
+            // 1. A settled pet, then a new benefit activated at a closed gate on the same pet at the same Hit Dice.
+            Life l = NewLife(a.Human); BlueprintFeature fa = New<BlueprintFeature>("BenefitA"), fb = New<BlueprintFeature>("BenefitB");
+            Grant(l.Owner, bond, Benefit(cav, fa)); object svc = BondSync(seam, bond, pawBond, horse, dog, null);
+            seam.Open = true; seam.Adds = 0; Sync(svc, l); int settledAdds = seam.Adds;
+            GameLogicComponent cb = Benefit(cav, fb); Grant(l.Owner, New<BlueprintFeature>("SecondBondFact"), cb);
+            seam.Open = false; Exception skipped = Call(cb, "OnFactActivate"); Sync(svc, l); bool quietWhileClosed = seam.Adds == settledAdds && Holds(l, fb) == 0;
+            seam.Open = true; Sync(svc, l); Sync(svc, l); Sync(svc, l);
+            Check(settledAdds == 1 && skipped == null && quietWhileClosed && Holds(l, fb) == 1 && Holds(l, fa) == 1 && seam.Adds == 2,
+                "C01B-3 lifecycle: after a settled synchronization, a benefit activated at a closed gate on the same pet at the same Hit Dice is granted once when the gate opens (no write while closed; repeated synchronizations write nothing more)");
+
+            // 2. The pet's master link not yet resolved to this owner: the activation does not settle; resolved later, one grant.
+            l = NewLife(a.Human); BlueprintFeature fc = New<BlueprintFeature>("BenefitC"); GameLogicComponent cc = Benefit(cav, fc);
+            svc = BondSync(seam, bond, pawBond, horse, dog, null);
+            Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("BenefitC0"))); Sync(svc, l);   // settled with another benefit first
+            UnitEntityData stale = Entity(Unit(a.Human, false, null, 0), "stale-owner"); Bind(l, stale);
+            seam.Adds = 0; Grant(l.Owner, New<BlueprintFeature>("BondFactC"), cc); Exception unresolved = Call(cc, "OnFactActivate"); Sync(svc, l); Sync(svc, l);
+            bool none = seam.Adds == 0 && Holds(l, fc) == 0;
+            Bind(l, l.OwnerUnit); Sync(svc, l); Sync(svc, l);
+            Check(unresolved == null && none && Holds(l, fc) == 1 && seam.Adds == 1, "C01B-3 lifecycle: while the pet's master link is not yet this owner's, nothing is written; once resolved (same pet, same Hit Dice) the benefit is granted exactly once");
+
+            // 3. An exception before the grant: it propagates from the callback (the native diagnostic), the owner stays marked,
+            // and the synchronization grants once.
+            l = NewLife(a.Human); BlueprintFeature fd = New<BlueprintFeature>("BenefitD"); GameLogicComponent cd = Benefit(cav, fd);
+            svc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("BenefitD0"))); Sync(svc, l);
+            Grant(l.Owner, New<BlueprintFeature>("BondFactD"), cd); seam.Adds = 0; seam.ThrowBefore = true;
+            Exception before = Call(cd, "OnFactActivate"); bool marked = ((HashSet<string>)cav.GetField("SkippedOwners", F).GetValue(null)).Contains(l.OwnerUnit.UniqueId);
+            Sync(svc, l); Sync(svc, l);
+            Check(before != null && before.Message.Contains("before the grant") && marked && Holds(l, fd) == 1 && seam.Adds == 2,
+                "C01B-3 lifecycle: an exception before the grant propagates from the activation, marks the owner, and the next synchronization grants the benefit once (no second write after)");
+
+            // 4. An exception after a partial write: the fact is there; the next apply claims it (no second write), and the bond's
+            // withdrawal takes it away (the claim is reconciled with the actual fact).
+            l = NewLife(a.Human); BlueprintFeature fe = New<BlueprintFeature>("BenefitE"); GameLogicComponent ce = Benefit(cav, fe);
+            svc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("BenefitE0"))); Sync(svc, l);
+            Feature factE = Grant(l.Owner, New<BlueprintFeature>("BondFactE"), ce); seam.Adds = 0; seam.Removes = 0; seam.ThrowAfter = true;
+            Exception after = Call(ce, "OnFactActivate"); Sync(svc, l); Sync(svc, l);
+            bool once = Holds(l, fe) == 1 && seam.Adds == 1;
+            Exception withdrawE = Withdraw(l.Owner, factE);
+            Check(after != null && after.Message.Contains("after the grant") && once && withdrawE == null && Holds(l, fe) == 0 && seam.Removes == 1,
+                "C01B-3 lifecycle: an exception after a partial write leaves one fact that the next apply claims without writing again; the bond's withdrawal then removes it");
+
+            // 5. A fault inside the synchronization: the owner stays unsettled (reported once), and a later synchronization grants.
+            l = NewLife(a.Human); BlueprintFeature ff = New<BlueprintFeature>("BenefitF");
+            svc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, ff));
+            seam.Adds = 0; seam.ThrowBefore = true; Exception syncFault = Sync(svc, l); seam.ThrowBefore = true; Sync(svc, l); Sync(svc, l); Sync(svc, l);
+            Check(syncFault == null && Holds(l, ff) == 1 && seam.Adds == 3, "C01B-3 lifecycle: a fault inside the synchronization is contained, the owner stays unsettled, and the next synchronization grants once");
+
+            // 6. A Paladin with no Cavalier levels (Divine Mount only): its own activation, a deferred activation, repeat
+            // synchronization and its sole-grantor withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fg = New<BlueprintFeature>("BenefitG"), fh = New<BlueprintFeature>("BenefitH");
+            object paladinSvc = BondSync(seam, bond, pawBond, horse, dog, divineSelection);
+            GameLogicComponent dg = Benefit(div, fg); Feature factG = Grant(l.Owner, divineSelection, dg); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+            Call(dg, "OnFactActivate"); Sync(paladinSvc, l); Sync(paladinSvc, l);
+            bool applied = Holds(l, fg) == 1 && seam.Adds == 1;
+            GameLogicComponent dh = Benefit(div, fh); Grant(l.Owner, New<BlueprintFeature>("DivineFactH"), dh); seam.Open = false; Call(dh, "OnFactActivate"); Sync(paladinSvc, l);
+            bool deferred = Holds(l, fh) == 0; seam.Open = true; Sync(paladinSvc, l); Sync(paladinSvc, l);
+            Withdraw(l.Owner, factG);
+            Check(applied && deferred && Holds(l, fh) == 1 && seam.Adds == 2 && Holds(l, fg) == 0 && seam.Removes == 1,
+                "C01B-3 lifecycle: a Paladin without Cavalier levels: the Divine Mount grants on activation, a deferred activation is granted once when the gate opens, repeat synchronization writes nothing, and its sole-grantor withdrawal removes its benefit");
+
+            // 6b. A Divine Mount fact loaded from a save made before claims were recorded keeps its earlier behaviour: it holds the
+            // benefit it finds and removes it on withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fl = New<BlueprintFeature>("BenefitLegacy"); l.PetD.Progression.Features.RawFacts.Add(PetFact(fl));
+            GameLogicComponent dl = Benefit(div, fl); Feature factL = Grant(l.Owner, divineSelection, dl); Call(dl, "PostLoad"); seam.Removes = 0; seam.Adds = 0;
+            Call(dl, "OnTurnOn"); Withdraw(l.Owner, factL);
+            Check(seam.Adds == 0 && Holds(l, fl) == 0 && seam.Removes == 1, "C01B-3 lifecycle: a Divine Mount fact whose PostLoad finds no recorded claims (as from an older save) holds the benefit it finds (as before) and removes it on withdrawal");
+
+            // 7. Shared ownership: one pet, the same stock benefit granted by the Divine Mount and the Cavalier bond, in both grant
+            // orders and both withdrawal orders.
+            string[] orders = { "DC-DC", "DC-CD", "CD-DC", "CD-CD" };
+            foreach (string order in orders)
+            {
+                l = NewLife(a.Human); BlueprintFeature fs = New<BlueprintFeature>("Shared" + order); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+                GameLogicComponent ds = Benefit(div, fs), cs = Benefit(cav, fs);
+                Feature factD = null, factC = null;
+                foreach (char who in order.Substring(0, 2))
+                {
+                    if (who == 'D') { factD = Grant(l.Owner, divineSelection, ds); Call(ds, "OnFactActivate"); }
+                    else { factC = Grant(l.Owner, bond, cs); Call(cs, "OnFactActivate"); }
+                }
+                bool oneGrant = Holds(l, fs) == 1 && seam.Adds == 1;
+                Feature first = order[3] == 'D' ? factD : factC, last = order[3] == 'D' ? factC : factD;
+                Withdraw(l.Owner, first); bool stays = Holds(l, fs) == 1;
+                Withdraw(l.Owner, last);
+                Check(oneGrant && stays && Holds(l, fs) == 0 && seam.Removes == 1,
+                    "C01B-3 ownership " + order + " (grant order, then withdrawal order): one grant; the benefit stays after the first withdrawal and disappears after the last");
+            }
+
+            // 7b. The first bond is withdrawn while the pet is away (no hand-over can reach it); the remaining bond joined the hold
+            // when it activated, so its own withdrawal still removes the benefit.
+            l = NewLife(a.Human); BlueprintFeature fj = New<BlueprintFeature>("SharedAway"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent dj = Benefit(div, fj), cj = Benefit(cav, fj);
+            Feature factDj = Grant(l.Owner, divineSelection, dj); Call(dj, "OnFactActivate"); Feature factCj = Grant(l.Owner, bond, cj); Call(cj, "OnFactActivate");
+            object linked = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner);
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Activator.CreateInstance(typeof(UnitReference)));
+            Withdraw(l.Owner, factDj); bool untouched = Holds(l, fj) == 1 && seam.Removes == 0;
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, linked); Withdraw(l.Owner, factCj);
+            Check(untouched && Holds(l, fj) == 0 && seam.Removes == 1, "C01B-3 ownership: a bond that joined a shared hold removes the benefit on its own withdrawal even when the other bond was withdrawn while the pet was away");
+
+            // 8. A benefit the pet held before either bond (independently) survives both withdrawals, in both orders.
+            foreach (string order in new[] { "DC", "CD" })
+            {
+                l = NewLife(a.Human); BlueprintFeature fi = New<BlueprintFeature>("Independent" + order); l.PetD.Progression.Features.RawFacts.Add(PetFact(fi));
+                seam.Adds = 0; seam.Removes = 0;
+                GameLogicComponent di = Benefit(div, fi), ci = Benefit(cav, fi);
+                Feature factD = Grant(l.Owner, divineSelection, di), factC = Grant(l.Owner, bond, ci);
+                if (order == "DC") { Call(di, "OnFactActivate"); Call(ci, "OnFactActivate"); } else { Call(ci, "OnFactActivate"); Call(di, "OnFactActivate"); }
+                Withdraw(l.Owner, order == "DC" ? factD : factC); Withdraw(l.Owner, order == "DC" ? factC : factD);
+                Check(seam.Adds == 0 && seam.Removes == 0 && Holds(l, fi) == 1, "C01B-3 ownership: a benefit the pet held before either bond survives the withdrawal of both (" + order + ")");
+            }
+
+            // 9. A Ranger's native grant of the same benefit keeps it through both bonds' withdrawals; a replacement pet's own fact
+            // is never stripped by the bond, and the replacement gets the bond's own grant only when it lacks the benefit.
+            l = NewLife(a.Human); BlueprintFeature fr = New<BlueprintFeature>("RangerShared"); seam.Adds = 0; seam.Removes = 0;
+            BlueprintFeature rangerFact = New<BlueprintFeature>("RangerSelectionFactLife"); AddFeatureToCompanion rangerGrant = New<AddFeatureToCompanion>("$RangerGrantLife"); rangerGrant.Feature = fr;
+            rangerFact.ComponentsArray = new BlueprintComponent[] { rangerGrant }; Grant(l.Owner, rangerFact, Benefit(cav, New<BlueprintFeature>("Unrelated")));
+            GameLogicComponent cr = Benefit(cav, fr), dr = Benefit(div, fr);
+            Feature factCr = Grant(l.Owner, bond, cr); Call(cr, "OnFactActivate"); Feature factDr = Grant(l.Owner, divineSelection, dr); Call(dr, "OnFactActivate");
+            Withdraw(l.Owner, factCr); Withdraw(l.Owner, factDr);
+            bool rangerKeeps = Holds(l, fr) == 1 && seam.Removes == 0;
+            l = NewLife(a.Human); BlueprintFeature fp = New<BlueprintFeature>("ReplacementPet"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cp = Benefit(cav, fp); Feature factP = Grant(l.Owner, bond, cp); Call(cp, "OnFactActivate");
+            Replace(l, "new"); l.PetD.Progression.Features.RawFacts.Add(PetFact(fp)); Call(cp, "OnTurnOn"); Withdraw(l.Owner, factP);
+            bool replacementKeeps = Holds(l, fp) == 1 && seam.Adds == 1 && seam.Removes == 0;
+            Check(rangerKeeps && replacementKeeps, "C01B-3 ownership: a Ranger's native grant keeps the benefit through both bonds' withdrawals; a replacement pet's own fact is not stripped");
+
+            // 10. Retraining (the bond fact removed and granted again) and a reload (the claim is saved with the fact: a new
+            // component instance carrying the saved claim) keep exactly one benefit and remove it on the final withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fk = New<BlueprintFeature>("Retrain"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent ck = Benefit(cav, fk); Feature factK = Grant(l.Owner, bond, ck); Call(ck, "OnFactActivate");
+            Withdraw(l.Owner, factK); GameLogicComponent ck2 = Benefit(cav, fk); Feature factK2 = Grant(l.Owner, bond, ck2); Call(ck2, "OnFactActivate");
+            GameLogicComponent ck3 = Benefit(cav, fk); cav.GetField("addedTo", F).SetValue(ck3, cav.GetField("addedTo", F).GetValue(ck2));
+            l.Owner.Progression.Features.RawFacts.Remove(factK2); Feature factK3 = Grant(l.Owner, bond, ck3); Call(ck3, "PostLoad"); Call(ck3, "OnTurnOn");
+            Withdraw(l.Owner, factK3);
+            Check(seam.Adds == 2 && seam.Removes == 2 && Holds(l, fk) == 0, "C01B-3 ownership: retraining removes and grants again, and the claim kept in the fact's saved field survives a modelled reload (a new component instance carrying it), so the final withdrawal removes the benefit");
+
+            // 12. Round 16: a Divine Mount never touches a pet whose saved master is another character (no grant, no claim, retried).
+            l = NewLife(a.Human); BlueprintFeature fm = New<BlueprintFeature>("ForeignMasterBenefit"); seam.Adds = 0; seam.Open = true;
+            object foreignSvc = BondSync(seam, bond, pawBond, horse, dog, divineSelection);
+            UnitEntityData someoneElse = Entity(Unit(a.Human, false, null, 0), "someone-else"); Bind(l, someoneElse);
+            GameLogicComponent dm = Benefit(div, fm); Grant(l.Owner, divineSelection, dm); Call(dm, "OnFactActivate"); Sync(foreignSvc, l); Sync(foreignSvc, l);
+            bool untouchedForeign = Holds(l, fm) == 0 && seam.Adds == 0 && div.GetField("addedTo", F).GetValue(dm) == null;
+            Bind(l, l.OwnerUnit); Sync(foreignSvc, l);
+            Check(untouchedForeign && Holds(l, fm) == 1 && seam.Adds == 1, "C01B-3 lifecycle: a Divine Mount never grants or claims a benefit on a pet whose saved master is another character; once the pet is the owner's again it is granted once");
+
+            // 13. Round 16: a benefit the pet earns through its own progression after the bond granted it survives the bond's withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fe2 = New<BlueprintFeature>("EarnedLater"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent ce2 = Benefit(cav, fe2); Feature factE2 = Grant(l.Owner, bond, ce2); Call(ce2, "OnFactActivate");
+            BlueprintProgression petProgression = New<BlueprintProgression>("PetOwnProgression"); petProgression.Classes = new BlueprintCharacterClass[0];
+            petProgression.LevelEntries = new[] { new LevelEntry { Level = 2, Features = new List<BlueprintFeatureBase> { fe2 } } };
+            typeof(UnitProgressionData).GetProperty("CharacterLevel", F).GetSetMethod(true).Invoke(l.PetD.Progression, new object[] { 3 });
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(petProgression));
+            Withdraw(l.Owner, factE2);
+            Check(seam.Adds == 1 && seam.Removes == 0 && Holds(l, fe2) == 1, "C01B-3 ownership: a benefit the pet earns on its own (its progression grants it at a level it has reached) survives the bond's withdrawal");
+
+            // 14. Round 16: an exception after a partial write, then the bond withdrawn before any synchronization: the claim was
+            // taken before the write, so the withdrawal removes the temporary benefit.
+            l = NewLife(a.Human); BlueprintFeature fp2 = New<BlueprintFeature>("PartialThenWithdrawn"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cp2 = Benefit(cav, fp2); Feature factP2 = Grant(l.Owner, bond, cp2); seam.ThrowAfter = true;
+            Exception partial = Call(cp2, "OnFactActivate"); Withdraw(l.Owner, factP2);
+            Check(partial != null && seam.Adds == 1 && seam.Removes == 1 && Holds(l, fp2) == 0, "C01B-3 lifecycle: a write that threw after adding the fact, withdrawn before any synchronization, is removed (claimed before the write)");
+
+            // 15. Round 16: a settled pet, a new benefit activated while the owner's pet link is away (nothing to do then), the same
+            // animal linked again: the activation marked the owner, so the next synchronization grants it.
+            l = NewLife(a.Human); BlueprintFeature fl2 = New<BlueprintFeature>("LinkAway"); seam.Adds = 0; seam.Open = true;
+            object awaySvc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, New<BlueprintFeature>("LinkAway0"))); Sync(awaySvc, l);
+            object petLink = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner);
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, Activator.CreateInstance(typeof(UnitReference)));
+            GameLogicComponent cl2 = Benefit(cav, fl2); Grant(l.Owner, New<BlueprintFeature>("LinkAwayFact"), cl2); Call(cl2, "OnFactActivate");
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, petLink); seam.Adds = 0; Sync(awaySvc, l); Sync(awaySvc, l);
+            Check(Holds(l, fl2) == 1 && seam.Adds == 1, "C01B-3 lifecycle: a benefit activated while the pet link was away is granted once when the same animal is linked again");
+
+            // 16. Round 16: a benefit another source removes while the pet gains an unrelated fact (same fact count) is applied again.
+            l = NewLife(a.Human); BlueprintFeature fr2 = New<BlueprintFeature>("RemovedElsewhere"); seam.Adds = 0; seam.Open = true;
+            object countSvc = BondSync(seam, bond, pawBond, horse, dog, null); Grant(l.Owner, bond, Benefit(cav, fr2)); Sync(countSvc, l);
+            l.PetD.Progression.Features.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, fr2)); l.PetD.Progression.Features.RawFacts.Add(PetFact(New<BlueprintFeature>("Unrelated2")));
+            Sync(countSvc, l); Sync(countSvc, l);
+            Check(Holds(l, fr2) == 1 && seam.Adds == 2, "C01B-3 lifecycle: a benefit another source removed is applied again even when the pet's fact count did not change");
+
+            // 17. Round 17: an unbound callback gate refuses writes (and marks the owner for the synchronization).
+            l = NewLife(a.Human); BlueprintFeature fu = New<BlueprintFeature>("UnboundGate"); seam.Adds = 0;
+            GameLogicComponent cu = Benefit(cav, fu); Grant(l.Owner, bond, cu);
+            gateField.SetValue(null, null); Call(cu, "OnFactActivate"); bool unboundRefused = seam.Adds == 0 && Holds(l, fu) == 0 &&
+                ((HashSet<string>)cav.GetField("SkippedOwners", F).GetValue(null)).Contains(l.OwnerUnit.UniqueId);
+            gateField.SetValue(null, (Func<bool>)seam.Gate);
+            Check(unboundRefused, "C01B-3 lifecycle: with the callback gate unbound, an activation writes nothing and marks the owner");
+
+            // 18. Round 17: a benefit the pet earns through a level feature that adds it (AddFacts) survives the bond's withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fa2 = New<BlueprintFeature>("EarnedViaAddFacts"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent ca2 = Benefit(cav, fa2); Feature factA2 = Grant(l.Owner, bond, ca2); Call(ca2, "OnFactActivate");
+            BlueprintFeature parentFeature = New<BlueprintFeature>("PetLevelFeature"); AddFacts adds = New<AddFacts>("$PetLevelAddFacts"); adds.Facts = new BlueprintUnitFact[] { fa2 };
+            parentFeature.ComponentsArray = new BlueprintComponent[] { adds };
+            BlueprintProgression petProgression2 = New<BlueprintProgression>("PetOwnProgression2"); petProgression2.Classes = new BlueprintCharacterClass[0];
+            petProgression2.LevelEntries = new[] { new LevelEntry { Level = 1, Features = new List<BlueprintFeatureBase> { parentFeature } } };
+            typeof(UnitProgressionData).GetProperty("CharacterLevel", F).GetSetMethod(true).Invoke(l.PetD.Progression, new object[] { 2 });
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(petProgression2)); l.PetD.Progression.Features.RawFacts.Add(PetFact(parentFeature));
+            Withdraw(l.Owner, factA2);
+            Check(seam.Removes == 0 && Holds(l, fa2) == 1, "C01B-3 ownership: a benefit the pet earns through a level feature that adds it (AddFacts) survives the bond's withdrawal");
+
+            // 19. Round 17: a write that throws before adding anything releases the claim, so a copy another effect supplies before the
+            // next synchronization is not the bond's and survives its withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fb2 = New<BlueprintFeature>("ThrowBeforeThenIndependent"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cb2 = Benefit(cav, fb2); Feature factB2 = Grant(l.Owner, bond, cb2); seam.ThrowBefore = true;
+            Exception beforeInsert = Call(cb2, "OnFactActivate"); bool released = cav.GetField("addedTo", F).GetValue(cb2) == null;
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(fb2)); Withdraw(l.Owner, factB2);
+            Check(beforeInsert != null && released && seam.Removes == 0 && Holds(l, fb2) == 1,
+                "C01B-3 ownership: a write that throws before adding anything releases the claim; an independent copy supplied later survives the withdrawal");
+
+            // 20. Round 18: a benefit the pet earns through a feat it selected (a held fact whose AddFacts adds it) survives withdrawal.
+            l = NewLife(a.Human); BlueprintFeature ff2 = New<BlueprintFeature>("EarnedViaSelectedFeat"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent cf2 = Benefit(cav, ff2); Feature factF2 = Grant(l.Owner, bond, cf2); Call(cf2, "OnFactActivate");
+            BlueprintFeature feat = New<BlueprintFeature>("PetSelectedFeat"); AddFacts featAdds = New<AddFacts>("$PetFeatAddFacts"); featAdds.Facts = new BlueprintUnitFact[] { ff2 };
+            feat.ComponentsArray = new BlueprintComponent[] { featAdds }; l.PetD.Progression.Features.RawFacts.Add(PetFact(feat));
+            Withdraw(l.Owner, factF2);
+            Check(seam.Removes == 0 && Holds(l, ff2) == 1, "C01B-3 ownership: a benefit the pet earns through a feat it selected (AddFacts on a held fact) survives the bond's withdrawal");
+
+            // 21. Round 18: a stale claim (the bond's earlier copy removed elsewhere) is cleared when the re-grant throws before adding,
+            // so an independent copy supplied later survives the withdrawal.
+            l = NewLife(a.Human); BlueprintFeature fs2 = New<BlueprintFeature>("StaleClaim"); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+            GameLogicComponent cs2 = Benefit(cav, fs2); Feature factS2 = Grant(l.Owner, bond, cs2); Call(cs2, "OnFactActivate");
+            l.PetD.Progression.Features.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, fs2));
+            seam.ThrowBefore = true; Exception regrant = Call(cs2, "OnTurnOn"); bool cleared = cav.GetField("addedTo", F).GetValue(cs2) == null;
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(fs2)); Withdraw(l.Owner, factS2);
+            Check(regrant != null && cleared && seam.Removes == 0 && Holds(l, fs2) == 1, "C01B-3 ownership: a stale claim is cleared when the re-grant throws before adding; an independent copy supplied later survives the withdrawal");
+
+            // 22. Round 19: a shared stale claim (both bonds claimed the pet's copy, which is then lost) is cleared on both when a
+            // re-grant throws before adding, so an independent copy supplied later survives both withdrawals.
+            l = NewLife(a.Human); BlueprintFeature fz = New<BlueprintFeature>("SharedStale"); seam.Adds = 0; seam.Removes = 0; seam.Open = true;
+            GameLogicComponent dz = Benefit(div, fz), cz = Benefit(cav, fz);
+            Feature factDz = Grant(l.Owner, divineSelection, dz); Call(dz, "OnFactActivate"); Feature factCz = Grant(l.Owner, bond, cz); Call(cz, "OnFactActivate");
+            l.PetD.Progression.Features.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, fz));
+            seam.ThrowBefore = true; Call(cz, "OnTurnOn");
+            bool bothCleared = cav.GetField("addedTo", F).GetValue(cz) == null && div.GetField("addedTo", F).GetValue(dz) == null;
+            l.PetD.Progression.Features.RawFacts.Add(PetFact(fz)); Withdraw(l.Owner, factCz); Withdraw(l.Owner, factDz);
+            Check(bothCleared && seam.Removes == 0 && Holds(l, fz) == 1, "C01B-3 ownership: a shared stale claim is cleared on both bonds when a re-grant throws before adding; an independent copy survives both withdrawals");
+
+            // 23. Round 19: a failed grant to a replacement pet keeps the claim on the original pet, which still holds the bond's copy.
+            l = NewLife(a.Human); BlueprintFeature fo = New<BlueprintFeature>("OriginalPetClaim"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent do2 = Benefit(div, fo); Feature factDo = Grant(l.Owner, divineSelection, do2); Call(do2, "OnFactActivate");
+            object originalLink = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner); UnitDescriptor originalPet = l.PetD; UnitEntityData originalUnit = l.Pet;
+            Replace(l, "temporary"); seam.ThrowBefore = true; Call(do2, "OnTurnOn");
+            bool keptOriginal = string.Equals((string)div.GetField("addedTo", F).GetValue(do2), originalUnit.UniqueId, StringComparison.Ordinal);
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, originalLink); l.PetD = originalPet; l.Pet = originalUnit;
+            Withdraw(l.Owner, factDo);
+            Check(keptOriginal && Holds(l, fo) == 0 && seam.Removes == 1, "C01B-3 ownership: a failed grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal then removes");
+
+            // 24. Round 20: a successful grant to a temporary replacement pet keeps the claim on the original pet (a claim set), so
+            // the original's copy is still removed by the withdrawal once it is the pet again.
+            l = NewLife(a.Human); BlueprintFeature ft = New<BlueprintFeature>("TemporaryPetGrant"); seam.Adds = 0; seam.Removes = 0;
+            GameLogicComponent dt = Benefit(div, ft); Feature factDt = Grant(l.Owner, divineSelection, dt); Call(dt, "OnFactActivate");
+            object firstLink = typeof(UnitDescriptor).GetField("m_Pet", F).GetValue(l.Owner); UnitDescriptor firstPet = l.PetD; UnitEntityData firstUnit = l.Pet;
+            Replace(l, "temporary2"); Call(dt, "OnTurnOn"); bool bothGranted = seam.Adds == 2;
+            typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(l.Owner, firstLink); l.PetD = firstPet; l.Pet = firstUnit;
+            Withdraw(l.Owner, factDt);
+            Check(bothGranted && Holds(l, ft) == 0 && seam.Removes == 1, "C01B-3 ownership: a grant to a temporary replacement pet keeps the claim on the original pet, whose copy the withdrawal removes once it is the pet again");
+
+            // 11. The faulted companion registration: the bond-benefit step runs without any KMC Horse (a continued stock
+            // companion), behind the same gate.
+            l = NewLife(a.Human); BlueprintFeature fw = New<BlueprintFeature>("WolfBenefit"); seam.Adds = 0;
+            object faulted = BondSync(seam, bond, pawBond, null, null, null);
+            faulted.GetType().GetField("state", F).SetValue(faulted, Enum.Parse(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintState"), "Faulted"));
+            GameLogicComponent cw = Benefit(cav, fw); Grant(l.Owner, bond, cw); seam.Open = false; Call(cw, "OnTurnOn"); Sync(faulted, l);
+            bool waited = Holds(l, fw) == 0; seam.Open = true; Sync(faulted, l); Sync(faulted, l);
+            Check(waited && Holds(l, fw) == 1 && seam.Adds == 1, "C01B-3 lifecycle: with the companion registration faulted, a continued stock companion's deferred benefit is granted once by the bond-benefit step (no KMC Horse involved)");
+        }
+        finally
+        {
+            addField.SetValue(null, savedAdd); removeField.SetValue(null, savedRemove); gateField.SetValue(null, savedGate);
+        }
+    }
+
+    // ---- Follow-up review item 4: Call of the Wild's mixed-class companion filter through the service and the actual graph. Only
+    // the external lookup of the live list filters is replaced (LiveEmptyCompanionListsLookup); the registration, attachment,
+    // drift, retry, reattachment and the publication decision are the product's own. Not a test of an installed Call of the Wild.
+    static PrerequisiteFeaturesFromList Filter(string name, int amount, params BlueprintFeature[] features)
+    {
+        PrerequisiteFeaturesFromList filter = New<PrerequisiteFeaturesFromList>(name); filter.Features = features; filter.Amount = amount; filter.Group = Prerequisite.GroupType.All;
+        return filter;
+    }
+    static void CallOfTheWildThroughService()
+    {
+        // The services are on and the shared list is leased (stock entry, then the KMC Horse) before the class registers, so the
+        // registration's own attachment (CavalierClassService.TryRegister) is the one tested.
+        object service = NewService(false); Natives n = NativeLibrary(); object companions = Get(service, "companions");
+        SetMember(companions, "selectionDesired", true);
+        BlueprintFeature stock = New<BlueprintFeature>("CotwStock"), kmcHorse = New<BlueprintFeature>("CotwKmcHorse");
+        PrerequisiteFeaturesFromList list = Filter("$CotwList", 1, stock, kmcHorse);
+        object lease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stock }, new[] { kmcHorse } });
+        SetMember(companions, "emptyCompanionList", list); SetMember(companions, "emptyCompanionLease", lease); SetMember(companions, "emptyCompanionItems", new[] { kmcHorse });
+        InvokeOn(service, "TryRegister", n.ById, n.All, Host(), n.Animal, BondInputs(n));
+        object graph = Get(service, "Graph");
+        BlueprintFeature horse = (BlueprintFeature)Get(graph, "BondHorse"), dog = (BlueprintFeature)Get(graph, "BondRidingDog");
+        BlueprintFeatureSelection bond = (BlueprintFeatureSelection)Get(graph, "BondSelection"), paw = (BlueprintFeatureSelection)Get(graph, "BondPawSelection");
+        BlueprintProgression progression = (BlueprintProgression)Get(graph, "BondProgression");
+        MethodInfo attach = companions.GetType().GetMethod("AttachCavalierBond", F);
+        bool attached = Get(companions, "CavalierBondFailure") == null;
+        PrerequisiteFeaturesFromList[] live = null;
+        companions.GetType().GetField("LiveEmptyCompanionListsLookup", F).SetValue(companions, (Func<PrerequisiteFeaturesFromList[]>)(() => live));
+        BlueprintCharacterClass[] classes = { n.Fighter };
+        Func<string> offer = () => { string refusal = Publish(service, () => classes, v => classes = v); if (refusal == null) Withdraw(service); return refusal; };
+        BlueprintFeature[] companionFeatures = (BlueprintFeature[])Get(companions, "cavalierCompanionFeatures");
+        Check(attached && (bool)Get(companions, "selectionDesired") && horse != null && dog != null && companionFeatures.Length == 2 && list.Features.SequenceEqual(new[] { stock, kmcHorse, horse, dog }),
+            "C01B-3 service: the services are enabled, and the registration's own attachment put both Cavalier companions on the live list (no early return can decide the cases below)");
+        PrerequisiteFeaturesFromList horseOrPaw = Filter("$SvcHorseOrPaw", 1, horse, paw), dogOrOrdinary = Filter("$SvcDogOrOrdinary", 1, dog, bond);
+        PrerequisiteFeaturesFromList rankProgression = Filter("$SvcRankProgression", 2, n.LevelRank, progression), rankOther = Filter("$SvcRankOther", 2, n.LevelRank, New<BlueprintFeature>("CotwOther"));
+        live = new[] { list }; string plain = offer();
+        live = new[] { list, horseOrPaw, dogOrOrdinary, rankProgression }; string crossed = offer();
+        live = new[] { list, rankOther }; string omitted = offer();
+        Check(plain == null && crossed == null && omitted != null && omitted.Contains("does not admit the Cavalier companions") && classes.Length == 1,
+            "C01B-3 service: the crossed one-match filters and the two-match [rank, bond progression] filter are admitted; a filter needing a grant no owner has refuses the offer: " + omitted);
+        // A deliberately swapped attachment (manual), then the production attachment again (a readoption through the service).
+        attach.Invoke(companions, new object[] { horse, dog, new[] { paw, bond }, null, progression, n.LevelRank });
+        live = new[] { list, horseOrPaw, dogOrOrdinary }; string swapped = offer();
+        InvokeOn(service, "AttachBond", new object[] { null }); string restored = offer();
+        Check(swapped != null && swapped.Contains("does not admit") && restored == null && list.Features.Count(x => ReferenceEquals(x, horse)) == 1 && list.Features.Count(x => ReferenceEquals(x, dog)) == 1,
+            "C01B-3 service: attached with the bond choices swapped, the crossed filters refuse the offer; reattached correctly they admit it, with no duplicate list entries");
+        // A refused first attachment (another mod's edit), the exact list restored, then the retry at the next enable: the
+        // progression is kept, so the rank-plus-progression filter is still admitted.
+        object retryService = NewService(false); Natives r = NativeLibrary(); object retryCompanions = Get(retryService, "companions");
+        SetMember(retryCompanions, "selectionDesired", true);
+        BlueprintFeature rStock = New<BlueprintFeature>("RetryStock"), rKmc = New<BlueprintFeature>("RetryKmcHorse"), rIntruder = New<BlueprintFeature>("RetryIntruder");
+        PrerequisiteFeaturesFromList rList = Filter("$RetryList", 1, rStock, rIntruder);
+        object rLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { rStock }, new[] { rKmc } });
+        SetMember(retryCompanions, "emptyCompanionList", rList); SetMember(retryCompanions, "emptyCompanionLease", rLease); SetMember(retryCompanions, "emptyCompanionItems", new[] { rKmc });
+        InvokeOn(retryService, "TryRegister", r.ById, r.All, Host(), r.Animal, BondInputs(r));
+        object retryGraph = Get(retryService, "Graph");
+        BlueprintFeature rh = (BlueprintFeature)Get(retryGraph, "BondHorse"), rd = (BlueprintFeature)Get(retryGraph, "BondRidingDog");
+        BlueprintProgression rprog = (BlueprintProgression)Get(retryGraph, "BondProgression");
+        bool refusedFirst = Get(retryCompanions, "CavalierBondFailure") != null && (bool)Get(retryCompanions, "cavalierAttachPending");
+        PrerequisiteFeaturesFromList[] rLive = null;
+        retryCompanions.GetType().GetField("LiveEmptyCompanionListsLookup", F).SetValue(retryCompanions, (Func<PrerequisiteFeaturesFromList[]>)(() => rLive));
+        BlueprintCharacterClass[] rClasses = { r.Fighter };
+        rLive = new[] { rList }; string whileRefused = Publish(retryService, () => rClasses, v => rClasses = v);
+        rList.Features = new[] { rStock, rKmc };
+        retryCompanions.GetType().GetMethod("RetryCavalierAttach", F).Invoke(retryCompanions, null);
+        rLive = new[] { rList, Filter("$RetryRankProgression", 2, r.LevelRank, rprog) }; string afterRetry = Publish(retryService, () => rClasses, v => rClasses = v);
+        if (afterRetry == null) Withdraw(retryService);
+        Check(refusedFirst && whileRefused != null && afterRetry == null && rList.Features.SequenceEqual(new[] { rStock, rKmc, rh, rd }),
+            "C01B-3 service: a refused first attachment refuses the offer; after the exact list returns and the retry runs, the rank-plus-progression filter is admitted (the progression survived the retry): " + whileRefused);
+    }
+
+    // ---- Follow-up review, C01B-1: a grant ledger that walks the actual graph's grants level by level, in both orders. The
+    // Cavalier side is the graph itself (the order's level 1 entry, the bond choice's AddFeatureOnApply grants, the bond
+    // progression's entries at each later Cavalier level). The Paladin side is modelled from DivineMountPolicy (the Divine
+    // Mount graph is not registered offline). A modelled native rule: a gained progression applies its entries up to its
+    // class's current level, and each later class level applies that level's entries. Not a native level-up.
+    sealed class Ledger { public int Rank; public readonly List<BlueprintProgression> Held = new List<BlueprintProgression>(); public int Cavalier, Paladin; public readonly HashSet<LevelEntry> Applied = new HashSet<LevelEntry>(); public readonly List<BlueprintFeature> Chosen = new List<BlueprintFeature>(); }
+    static void Grant(Ledger l, BlueprintFeature feature, BlueprintFeature rank, Func<BlueprintFeatureSelection, BlueprintFeature> choose)
+    {
+        if (ReferenceEquals(feature, rank)) { l.Rank++; return; }
+        BlueprintProgression progression = feature as BlueprintProgression;
+        if (progression != null)
+        {
+            l.Held.Add(progression);
+            foreach (LevelEntry entry in progression.LevelEntries.Where(e => e.Level <= l.Cavalier)) { l.Applied.Add(entry); foreach (BlueprintFeatureBase f in entry.Features) Grant(l, (BlueprintFeature)f, rank, choose); }
+        }
+        foreach (AddFeatureOnApply apply in feature.ComponentsArray.OfType<AddFeatureOnApply>()) Grant(l, apply.Feature, rank, choose);
+        BlueprintFeatureSelection selection = feature as BlueprintFeatureSelection;
+        if (selection != null) { BlueprintFeature choice = choose(selection); if (choice != null) { l.Chosen.Add(choice); Grant(l, choice, rank, choose); } }
+    }
+    static void GainCavalier(Ledger l, BlueprintProgression order, BlueprintFeature rank, Func<BlueprintFeatureSelection, BlueprintFeature> choose)
+    {
+        l.Cavalier++;
+        if (l.Cavalier == 1) { Grant(l, order, rank, choose); return; }
+        foreach (BlueprintProgression held in l.Held.ToArray())
+            foreach (LevelEntry entry in held.LevelEntries.Where(e => e.Level == l.Cavalier)) { l.Applied.Add(entry); foreach (BlueprintFeatureBase f in entry.Features) Grant(l, (BlueprintFeature)f, rank, choose); }
+    }
+    // A second advancement pass over an already advanced owner: every held progression's entries up to the current level that were
+    // not yet applied (the native update applies each entry once). It must add nothing.
+    static int Reapply(Ledger l, BlueprintFeature rank, Func<BlueprintFeatureSelection, BlueprintFeature> choose)
+    {
+        int before = l.Rank;
+        foreach (BlueprintProgression held in l.Held.ToArray())
+            foreach (LevelEntry entry in held.LevelEntries.Where(e => e.Level <= l.Cavalier && !l.Applied.Contains(e)).ToArray()) { l.Applied.Add(entry); foreach (BlueprintFeatureBase f in entry.Features) Grant(l, (BlueprintFeature)f, rank, choose); }
+        return l.Rank - before;
+    }
+    static void GainPaladin(Ledger l, int bondRanks)
+    {
+        l.Paladin++;
+        if (l.Paladin == bondRanks) l.Rank += bondRanks; else if (l.Paladin > bondRanks) l.Rank++;
+    }
+    static void ProgressionLedger(Natives a, Dictionary<string, BlueprintProgression> byName, BlueprintProgression bondProgression, BlueprintFeature horse, BlueprintFeature keep, Type policy, Type progressionPolicy)
+    {
+        // The bond choice a character takes: continuing the companion it has (a Paladin 5 or more has the Divine Mount's), or the Horse.
+        Ledger current = null;
+        Func<BlueprintFeatureSelection, BlueprintFeature> chooseHorse = selection => current != null && current.Paladin >= 5
+            ? selection.AllFeatures.First(f => ReferenceEquals(f, keep)) : selection.AllFeatures.First(f => ReferenceEquals(f, horse));
+        BlueprintProgression lion = byName["Lion"];
+        Func<int, int> hitDice = rank => (int)progressionPolicy.GetMethod("ExpectedCharacterLevel", F).Invoke(null, new object[] { rank });
+        Func<string, Ledger> run = steps => { current = new Ledger(); foreach (char step in steps) { if (step == 'C') GainCavalier(current, lion, a.LevelRank, chooseHorse); else GainPaladin(current, 5); } return current; };
+        Func<string, int> rankOf = steps => run(steps).Rank;
+        string p5c1 = "PPPPPC", c1p5 = "CPPPPP";
+        int pure1 = rankOf("C"), pure4 = rankOf("CCCC"), pure20 = rankOf(new string('C', 20));
+        Ledger p5c1Ledger = run(p5c1); bool continued = p5c1Ledger.Chosen.Count == 1 && ReferenceEquals(p5c1Ledger.Chosen[0], keep);
+        int secondPass = Reapply(p5c1Ledger, a.LevelRank, chooseHorse) + Reapply(p5c1Ledger, a.LevelRank, chooseHorse);
+        Ledger c1p5Ledger = run(c1p5); bool newHorse = c1p5Ledger.Chosen.Count == 1 && ReferenceEquals(c1p5Ledger.Chosen[0], horse);
+        int secondPassReverse = Reapply(c1p5Ledger, a.LevelRank, chooseHorse);
+        Ledger pureLedger = run(new string('C', 20)); int secondPassPure = Reapply(pureLedger, a.LevelRank, chooseHorse);
+        Check(continued && newHorse && secondPass == 0 && secondPassReverse == 0 && secondPassPure == 0 && p5c1Ledger.Rank == 6 && c1p5Ledger.Rank == 6 && pureLedger.Rank == 20,
+            "C01B-1 ledger: a modelled replay of the held entries adds nothing (Paladin 5 then Cavalier 1 continues the Divine Mount's companion; Cavalier 1 then Paladin 5 took the Horse; rank 6, 6 and 20 stay); the native level-up applies each committed entry once, and its own second pass is pending native evidence");
+        // A grant a second pass would add (an entry at a level the owner already passed, as a changed graph would bring) is caught.
+        Ledger stale = run("CCC"); LevelEntry late = new LevelEntry { Level = 2, Features = new List<BlueprintFeatureBase> { a.LevelRank } };
+        bondProgression.LevelEntries = bondProgression.LevelEntries.Concat(new[] { late }).ToArray();
+        int caughtSecondPass = Reapply(stale, a.LevelRank, chooseHorse);
+        bondProgression.LevelEntries = bondProgression.LevelEntries.Where(e => !ReferenceEquals(e, late)).ToArray();
+        Check(caughtSecondPass == 1, "C01B-1 ledger: an entry the replay would grant (one at an already passed level, as a changed graph would bring) raises the rank, so the replay check would catch it");
+        Check(rankOf(p5c1) == 6 && rankOf(c1p5) == 6 && pure1 == 1 && pure4 == 4 && pure20 == 20 && hitDice(pure1) == 2 && hitDice(pure4) == 4 && hitDice(pure20) == 16,
+            "C01B-1 ledger: Paladin 5 then Cavalier 1, and Cavalier 1 then Paladin 5, both reach rank 6 from the graph's own grants (a replay from scratch gives the same); pure Cavalier 1, 4 and 20 give rank 1, 4 and 20 (2, 4 and 16 Hit Dice)");
+        bool agrees = true;
+        for (int c = 0; c <= 20; c++) for (int pl = 0; pl + c <= 20; pl++)
+        {
+            string steps = new string('P', pl) + new string('C', c), reverse = new string('C', c) + new string('P', pl);
+            int expected = (int)policy.GetMethod("EffectiveRank", F).Invoke(null, new object[] { c, pl, 0 });
+            if (rankOf(steps) != expected || rankOf(reverse) != expected) agrees = false;
+        }
+        Check(agrees, "C01B-1 ledger: for every split of 20 levels between Paladin and Cavalier, in both orders, the graph's grants equal the product's EffectiveRank");
+        // A deliberately duplicated grant is caught: one more rank in the bond progression's level 2 entry, then one more rank on
+        // the bond choice itself.
+        LevelEntry second = bondProgression.LevelEntries.Single(e => e.Level == 2);
+        second.Features.Add(a.LevelRank);
+        bool caughtProgression = rankOf("CC") != 2 && rankOf("PPPPPCC") != 7;
+        second.Features.RemoveAt(second.Features.Count - 1);
+        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features.Single();
+        BlueprintComponent[] original = bondChoice.ComponentsArray;
+        AddFeatureOnApply extra = New<AddFeatureOnApply>("$DuplicatedRank"); extra.Feature = a.LevelRank;
+        bondChoice.ComponentsArray = original.Concat(new BlueprintComponent[] { extra }).ToArray();
+        bool caughtChoice = rankOf(c1p5) != 6;
+        bondChoice.ComponentsArray = original;
+        Check(caughtProgression && caughtChoice && rankOf("CC") == 2 && rankOf(c1p5) == 6, "C01B-1 ledger: a deliberately duplicated rank (in the bond progression, or on the bond choice) changes the result, so the ledger would catch it");
+    }
+
+    // ---- Follow-up review (round 18): the lab-only publication's live-transaction check on real files in a temporary lab. The
+    // lock is held exclusively as the launcher holds it; the run state is written as the launcher writes it.
+    static void GuardedTransactionCheck()
+    {
+        MethodInfo live = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("GuardedTransactionLive", F);
+        string lab = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-cavalier-lock-" + Guid.NewGuid().ToString("N"));
+        string evidence = System.IO.Path.Combine(System.IO.Path.Combine(lab, "runtime-evidence"), "run-a");
+        string state = System.IO.Path.Combine(lab, "runtime-state"), runs = System.IO.Path.Combine(state, "run-transactions");
+        string token = new string('a', 64), otherToken = new string('b', 64);
+        Func<string, string, bool> check = (run, tok) => (bool)live.Invoke(null, new object[] { evidence, run, tok });
+        Action<string, string, string, string> writeState = (run, tok, mode, phase) => System.IO.File.WriteAllText(System.IO.Path.Combine(runs, run + ".json"),
+            "{\"schemaVersion\":1,\"runId\":\"" + run + "\",\"token\":\"" + tok + "\",\"mode\":\"" + mode + "\",\"phase\":\"" + phase + "\"}");
+        System.Diagnostics.Process self = System.Diagnostics.Process.GetCurrentProcess();
+        string selfStart = self.StartTime.ToUniversalTime().ToString("o");
+        Action<string, string, int, string> writeAuthorization = (run, tok, pid, start) => System.IO.File.WriteAllText(System.IO.Path.Combine(state, "cavalier-publication-authorization.json"),
+            "{\"schemaVersion\":1,\"runId\":\"" + run + "\",\"token\":\"" + tok + "\",\"launcherProcessId\":" + pid + ",\"launcherStartedAtUtc\":\"" + start + "\"}");
+        try
+        {
+            System.IO.Directory.CreateDirectory(evidence); System.IO.Directory.CreateDirectory(runs);
+            writeState("run-a", token, "no-save-v1", "prepared"); writeAuthorization("run-a", token, self.Id, selfStart);
+            bool noLock = !check("run-a", token);
+            string lockPath = System.IO.Path.Combine(state, "active-transaction.lock");
+            System.IO.File.WriteAllText(lockPath, "{}");
+            bool unheld = !check("run-a", token);
+            bool held, wrongToken, wrongRun, restored, saveBacked, otherLive, attempted, heldAgain, noAuthorization, otherAuthorization, deadLauncher, otherStart, deleteRefused, heldOpen, deletedAfter, phaseAbsent, phaseHeld, phaseReleased;
+            using (new System.IO.FileStream(lockPath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
+            {
+                held = check("run-a", token);
+                wrongToken = !check("run-a", otherToken);
+                writeState("run-b", otherToken, "no-save-v1", "prepared"); wrongRun = !check("run-b", token); writeState("run-b", otherToken, "no-save-v1", "restored");
+                writeState("run-a", token, "no-save-v1", "restored"); restored = !check("run-a", token);
+                writeState("run-a", token, "save-backed-v3-suite", "prepared"); saveBacked = !check("run-a", token);
+                writeState("run-a", token, "no-save-v1", "restoration-attempted"); attempted = !check("run-a", token);
+                writeState("run-a", token, "no-save-v1", "prepared");
+                // A closed historical run left unrestored no longer blocks a valid run: the launcher's own authorization binds the
+                // lock to this run.
+                writeState("run-b", otherToken, "no-save-v1", "restoration-attempted"); otherLive = check("run-a", token);
+                string authPath = System.IO.Path.Combine(state, "cavalier-publication-authorization.json");
+                System.IO.File.Delete(authPath); noAuthorization = !check("run-a", token);
+                writeAuthorization("run-b", otherToken, self.Id, selfStart); otherAuthorization = !check("run-a", token);
+                System.Diagnostics.Process exited = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c exit") { UseShellExecute = false, CreateNoWindow = true });
+                exited.WaitForExit(); writeAuthorization("run-a", token, exited.Id, selfStart); deadLauncher = !check("run-a", token);
+                writeAuthorization("run-a", token, self.Id, self.StartTime.ToUniversalTime().AddMinutes(-5).ToString("o")); otherStart = !check("run-a", token);
+                writeAuthorization("run-a", token, self.Id, selfStart); heldAgain = check("run-a", token);
+                // While the scenario holds the authorization open, the launcher cannot delete it (no revocation mid-window); once
+                // released it can.
+                MethodInfo open = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("OpenGuardedAuthorization", F);
+                using (IDisposable heldAuthorization = (IDisposable)open.Invoke(null, new object[] { evidence, "run-a", token }))
+                {
+                    deleteRefused = false;
+                    try { System.IO.File.Delete(authPath); } catch (System.IO.IOException) { deleteRefused = true; } catch (UnauthorizedAccessException) { deleteRefused = true; }
+                    heldOpen = heldAuthorization != null;
+                }
+                System.IO.File.Delete(authPath); deletedAfter = !System.IO.File.Exists(authPath);
+                // The launch phase: held by the launcher with write access (detected), released (not held), absent (not held).
+                MethodInfo phase = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("LaunchPhaseHeld", F);
+                string livePath = System.IO.Path.Combine(state, "cavalier-publication-live.lock");
+                phaseAbsent = !(bool)phase.Invoke(null, new object[] { evidence });
+                using (System.IO.FileStream launchPhase = new System.IO.FileStream(livePath, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.ReadWrite, System.IO.FileShare.Read))
+                    phaseHeld = (bool)phase.Invoke(null, new object[] { evidence });
+                phaseReleased = !(bool)phase.Invoke(null, new object[] { evidence });
+            }
+            Check(noLock && unheld && held && wrongToken && wrongRun && restored && saveBacked && attempted && otherLive && heldAgain && noAuthorization && otherAuthorization && deadLauncher && otherStart && heldOpen && deleteRefused && deletedAfter && phaseAbsent && phaseHeld && phaseReleased,
+                "lab-only publication: the live-transaction check holds only for an exclusively held lock, this run's own prepared no-save state and the launcher's own authorization (this run, this token, a running launcher with its start time); a closed historical run does not block it; while held open the authorization cannot be deleted (no revocation mid-window); the launch phase counts only while the launcher holds its live file");
+        }
+        finally { try { System.IO.Directory.Delete(lab, true); } catch { } }
+    }
+
+    // ---- Round 24: the publication's write guard is asked after every check, immediately before the write; false refuses it
+    // and leaves the list unchanged; a refusal for drift never reaches it.
+    static void PublicationWriteGuard()
+    {
+        object service = NewService(false); Natives n = NativeLibrary();
+        InvokeOn(service, "TryRegister", n.ById, n.All, Host(), n.Animal, BondInputs(n));
+        MethodInfo method = service.GetType().GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 5);
+        BlueprintCharacterClass[] classes = { n.Fighter }; int asked = 0;
+        Func<BlueprintCharacterClass[]> read = () => classes; Action<BlueprintCharacterClass[]> write = v => classes = v;
+        object[] refused = { read, write, read, null, (Func<bool>)(() => { asked++; return false; }) };
+        bool refusedResult = (bool)method.Invoke(service, refused);
+        bool unchanged = classes.Length == 1 && !(bool)Get(service, "PrivatelyPublished");
+        object[] allowed = { read, write, read, null, (Func<bool>)(() => { asked++; return true; }) };
+        bool allowedResult = (bool)method.Invoke(service, allowed);
+        bool appended = classes.Length == 2 && (bool)Get(service, "PrivatelyPublished");
+        Withdraw(service);
+        // The guard is asked after the service's own read of the list: an authorization revoked during that read refuses the write
+        // (the writer is never called).
+        bool revoked = false; int writes = 0;
+        Func<BlueprintCharacterClass[]> revokingRead = () => { revoked = true; return classes; };
+        Action<BlueprintCharacterClass[]> countingWrite = v => { writes++; classes = v; };
+        object[] late = { revokingRead, countingWrite, revokingRead, null, (Func<bool>)(() => !revoked) };
+        bool lateResult = (bool)method.Invoke(service, late);
+        Check(!refusedResult && unchanged && ((string)refused[3]).Contains("write guard") && allowedResult && appended && asked == 2 && !lateResult && writes == 0 && classes.Length == 1,
+            "lab-only publication: the write guard is asked once per publication after the service's checks and its read of the list, immediately before the write; refusing it (also when revoked during that read) leaves the class list unwritten");
+    }
+
+    static object Recorder(bool throwOnInfo = false)
+    {
+        Type logger = K("KingmakerMountedCombat.Logging.IModLogger");
+        return new LoggerProxy(logger, throwOnInfo).GetTransparentProxy();
+    }
+
+    sealed class LoggerProxy : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        readonly bool throwOnInfo;
+        public LoggerProxy(Type type, bool throwOnInfo) : base(type) { this.throwOnInfo = throwOnInfo; }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
+        {
+            System.Runtime.Remoting.Messaging.IMethodCallMessage call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message;
+            Console.WriteLine("LOG " + call.MethodName + ": " + string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray()));
+            if (throwOnInfo && call.MethodName == "Info") { loggerThrew = true; return new System.Runtime.Remoting.Messaging.ReturnMessage(new InvalidOperationException("injected report fault"), call); }
+            return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+        }
+    }
+}

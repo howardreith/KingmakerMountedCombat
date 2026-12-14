@@ -123,6 +123,9 @@ namespace KingmakerMountedCombat.Diagnostics
             // The mod-load smoke is observational and asserts that no overlay object
             // exists, so it must never be the reason one is created.
             request.Scenario != ModLoadSmokePolicy.ScenarioId &&
+            !IsCavalierPublicationScenario(request.Scenario) &&
+            !IsCavalierIsolatedCreateScenario(request.Scenario) &&
+            !IsCavalierIsolatedColdScenario(request.Scenario) &&
             !Chunk7SmallFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7StockMammothFixtureScenario.SupportsScenario(request.Scenario) &&
             !Chunk7AcquiredManualScenario.SupportsScenario(request.Scenario) &&
@@ -606,6 +609,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         public void Update(float deltaTime)
         {
+            // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
+            // the process exits (the result is already committed as a failure).
+            if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario))) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;
@@ -661,10 +667,42 @@ namespace KingmakerMountedCombat.Diagnostics
                     hostDeadline = request.OwnedPairs?.OwnerSeedSetup == true || request.OwnedPairs?.SmallThirdHorseSetup == true ||
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
+                if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
+                if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = 360.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
+                    // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
+                    // there to answer it), withdrawing and verifying first.
+                    if (IsCavalierPublicationScenario(request.Scenario) && CavalierDialogShown())
+                    {
+                        var dialogText = "Runtime automation exceeded its deadline with an unexpected native dialog shown.";
+                        if (!cavalierFailures.Contains(dialogText)) cavalierFailures.Add(dialogText);
+                        FinishCavalierPublication(CavalierClass);
+                        return;
+                    }
                     if (IsLoadingProcessActive())
                     {
+                        return;
+                    }
+                    if (IsCavalierIsolatedColdScenario(request.Scenario))
+                    {
+                        coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
+                        FinishCavalierIsolatedCold();
+                        return;
+                    }
+                    if (IsCavalierIsolatedCreateScenario(request.Scenario))
+                    {
+                        // A held publication is withdrawn before the failure completes; isolation stays bound until the process exits.
+                        createFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + createStage + ".");
+                        FinishCavalierIsolatedCreate(CavalierClass);
+                        return;
+                    }
+                    if (IsCavalierPublicationScenario(request.Scenario))
+                    {
+                        // A held publication is withdrawn and its restoration verified before the failure completes.
+                        var deadlineText = "Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.";
+                        if (!cavalierFailures.Contains(deadlineText)) cavalierFailures.Add(deadlineText);
+                        FinishCavalierPublication(CavalierClass);
                         return;
                     }
                     Complete("FAIL", new[] { "Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline." });
@@ -677,9 +715,27 @@ namespace KingmakerMountedCombat.Diagnostics
                     return;
                 }
 
+                if (IsCavalierPublicationScenario(request.Scenario))
+                {
+                    UpdateCavalierPublication();
+                    return;
+                }
+
+                if (IsCavalierIsolatedCreateScenario(request.Scenario))
+                {
+                    UpdateCavalierIsolatedCreate();
+                    return;
+                }
+
+                if (IsCavalierIsolatedColdScenario(request.Scenario))
+                {
+                    UpdateCavalierIsolatedCold();
+                    return;
+                }
+
                 if (!string.Equals(request.Scenario, ModLoadSmokePolicy.ScenarioId, StringComparison.Ordinal))
                 {
-                    Complete("FAIL", new[] { "Schema-v1 diagnostic build implements only mod-load-smoke." });
+                    Complete("FAIL", new[] { "Schema-v1 diagnostic build implements only mod-load-smoke and the Cavalier publication scenarios." });
                     return;
                 }
 
@@ -1627,14 +1683,31 @@ namespace KingmakerMountedCombat.Diagnostics
                 OverlayObjectPresent = smoke.OverlayObjectPresent,
                 ControlServiceSerializationSuspended = smoke.ControlServiceSerializationSuspended,
                 ProcessId = Process.GetCurrentProcess().Id,
-                CurrentGameMode = Kingmaker.Game.Instance == null ? null : Kingmaker.Game.Instance.CurrentMode.ToString(),
-                LoadedAreaPresent = Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.CurrentlyLoadedArea != null,
+                // The observation the verdict was made from (read again, defensively, only when it holds no mode).
+                CurrentGameMode = smoke.CurrentGameMode ?? SafeCurrentGameMode(),
+                LoadedAreaPresent = smoke.CurrentGameMode != null ? smoke.LoadedAreaPresent : SafeLoadedAreaPresent(),
                 SaveRequestCount = saveRequestCount,
                 LoadRequestCount = loadRequestCount,
                 FrameCount = frameCount,
                 ElapsedSeconds = elapsedSeconds,
-                Errors = errors
+                Errors = errors,
+                CavalierPublication = IsCavalierPublicationScenario(request.Scenario) ? cavalierEvidence : null,
+                CavalierIsolatedCreate = IsCavalierIsolatedCreateScenario(request.Scenario) ? createEvidence : null,
+                CavalierIsolatedCold = IsCavalierIsolatedColdScenario(request.Scenario) ? coldEvidence : null
             };
+        }
+
+        // Read defensively: a fault in either read must not stop the result from being written.
+        private static string SafeCurrentGameMode()
+        {
+            try { return Kingmaker.Game.Instance == null ? "Unavailable" : Kingmaker.Game.Instance.CurrentMode.ToString(); }
+            catch (Exception exception) { return "Unreadable: " + exception.GetType().Name; }
+        }
+
+        private static bool SafeLoadedAreaPresent()
+        {
+            try { return Kingmaker.Game.Instance != null && Kingmaker.Game.Instance.CurrentlyLoadedArea != null; }
+            catch (Exception) { return false; }
         }
 
         private bool IsChunk7NativeFamily => Chunk7StockMammothFixtureScenario.SupportsScenario(request.Scenario) || Chunk7SmallFixtureScenario.SupportsScenario(request.Scenario) || Chunk7AssistedColdInventoryScenario.SupportsScenario(request.Scenario) || Chunk7AssistedFixtureScenario.SupportsScenario(request.Scenario) || Chunk7AcquiredManualScenario.SupportsScenario(request.Scenario) || Chunk7ManualDerivedScenario.SupportsScenario(request.Scenario) || Chunk7ManualSeedScenario.SupportsScenario(request.Scenario) || Chunk7BootstrapInventoryScenario.SupportsScenario(request.Scenario) || Chunk7NativeBootstrapScenario.SupportsScenario(request.Scenario) || Chunk7ProgressionScenario.SupportsScenario(request.Scenario) || Chunk7SmallCalibrationScenario.SupportsScenario(request.Scenario) || Chunk7OrdinaryFieldScenario.SupportsScenario(request.Scenario) || Chunk7OrdinaryAcquisitionScenario.SupportsScenario(request.Scenario) || Chunk7WorldScenarioEngine.SupportsRequest(request) ||
@@ -2339,6 +2412,24 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void TryCompleteFailure(Exception exception)
         {
+            // A Cavalier publication run withdraws (and verifies the restoration) before its failure is committed.
+            if (IsCavalierPublicationScenario(request.Scenario))
+            {
+                WithdrawCavalierPublicationOnAbort(exception);
+                if (completed) return;
+            }
+            if (IsCavalierIsolatedColdScenario(request.Scenario) && !coldFinished)
+            {
+                coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierIsolatedCold();
+                if (completed) return;
+            }
+            if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
+            {
+                createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierIsolatedCreate(CavalierClass);
+                if (completed) return;
+            }
             try
             {
                 if (IsManualReview)
@@ -2618,6 +2709,13 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class RuntimeGameResult
         {
+            // Only the Cavalier publication scenarios carry it (the mod-load smoke's result is unchanged).
+            public object CavalierPublication { get; set; }
+            public bool ShouldSerializeCavalierPublication() => CavalierPublication != null;
+            public object CavalierIsolatedCreate { get; set; }
+            public bool ShouldSerializeCavalierIsolatedCreate() => CavalierIsolatedCreate != null;
+            public object CavalierIsolatedCold { get; set; }
+            public bool ShouldSerializeCavalierIsolatedCold() => CavalierIsolatedCold != null;
             public object StartupTrace { get; set; }
             public bool ShouldSerializeStartupTrace() => StartupTrace != null;
             public object EngineLogTail { get; set; }

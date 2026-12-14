@@ -541,8 +541,17 @@ namespace KingmakerMountedCombat.Diagnostics
             int? maximumLoadRequests = null, RuntimeRequest acquiredManualReservationRequest = null,
             object acquiredManualNativeGame = null, object acquiredManualNativeManager = null,
             RuntimeRequest ownedPairsSelectionRequest = null, object ownedPairsNativeGame = null, object ownedPairsNativeManager = null,
-            string ownedPairsNativeOutputName = null)
+            string ownedPairsNativeOutputName = null, bool isolatedCampaignOnly = false)
         {
+            // The isolated-campaign mode is reached only through ForIsolatedCampaign (PersistenceSaveAuthorization.IsolatedCampaign.cs).
+            if (isolatedCampaignOnly && (declaredTransitionSource != null || declaredTransitionTarget != null || maximumLoadRequests != 0 ||
+                !maximumWriteRequests.HasValue || acquiredManualReservationRequest != null || acquiredManualNativeGame != null ||
+                acquiredManualNativeManager != null || ownedPairsSelectionRequest != null || ownedPairsNativeGame != null ||
+                ownedPairsNativeManager != null || ownedPairsNativeOutputName != null ||
+                campaignId == null || !campaignId.StartsWith(IsolatedCampaignSentinelPrefix, StringComparison.Ordinal) ||
+                protectedBaselineHash != IsolatedCampaignNoBaseline))
+                throw new ArgumentException("The isolated-campaign mode admits only its own exact zero-load bootstrap plan.");
+            this.isolatedCampaignOnly = isolatedCampaignOnly;
             if (maximumWriteRequests.HasValue && (maximumWriteRequests.Value < (ownedPairsSelectionRequest != null ? 0 : 1) || maximumWriteRequests.Value > 128))
                 throw new ArgumentException("A selected isolated write count must be positive and bounded.");
             if (maximumLoadRequests.HasValue && (maximumLoadRequests.Value < 0 || maximumLoadRequests.Value > 128))
@@ -616,8 +625,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     ForeignGameName = foreignDeclared ? Required(item.ForeignGameName, 256) : null });
             }
             if (entries.Count == 0) throw new ArgumentException("An exact save allowlist is required.");
-            if (declaresBootstrap && entries.Values.All(entry => entry.Bootstrap))
+            if (declaresBootstrap && entries.Values.All(entry => entry.Bootstrap) && !isolatedCampaignOnly)
                 throw new ArgumentException("A bootstrap campaign needs the validated fixture campaign beside it.");
+            if (isolatedCampaignOnly && (!declaresBootstrap || entries.Values.Any(entry => !entry.Bootstrap) || entries.Count > 8 ||
+                maximumWriteRequests.Value > entries.Count ||
+                !System.Text.RegularExpressions.Regex.IsMatch(campaignId.Substring(IsolatedCampaignSentinelPrefix.Length), "^[A-Za-z0-9._-]{1,106}$")))
+                throw new ArgumentException("An isolated campaign declares only its own new campaign's leaves, within its bounds.");
             foreach (var path in Directory.EnumerateFileSystemEntries(Root))
             {
                 if (!entries.ContainsKey(Path.GetFileName(path)) || Directory.Exists(path))

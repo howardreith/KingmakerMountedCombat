@@ -23,6 +23,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo LocalizedStringKeyField = ResolveKeyField();
 
         private readonly IModLogger logger;
+        // Sprint 01 bond: the Mounted Combat companions the Cavalier's mount bond binds to.
+        private readonly HorseCompanionBlueprintService companions;
         private readonly List<UnityEngine.Object> ownedObjects = new List<UnityEngine.Object>();
         private LocalizationPack localizedPack;
         private ExactAppendOnlyArrayLease<BlueprintCharacterClass> publication;
@@ -32,9 +34,10 @@ namespace KingmakerMountedCombat.Integration
         private object publishedTarget;
         private Action<BlueprintCharacterClass[]> writeClasses;
 
-        internal CavalierClassService(IModLogger logger)
+        internal CavalierClassService(IModLogger logger, HorseCompanionBlueprintService companions)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.companions = companions ?? throw new ArgumentNullException(nameof(companions));
             State = CavalierClassState.Pending;
         }
 
@@ -69,6 +72,12 @@ namespace KingmakerMountedCombat.Integration
                 else
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
+                    // A held private offer is withdrawn when the mixed-class companion filter stops admitting the companions.
+                    if (PrivatelyPublished && companions.CavalierListProblem() is string listProblem)
+                    {
+                        logger.Warning("Cavalier private offer withdrawn: " + listProblem);
+                        WithdrawPrivatePublication(out _);
+                    }
                     return;
                 }
             }
@@ -84,6 +93,8 @@ namespace KingmakerMountedCombat.Integration
                 State = CavalierClassState.Pending;
             }
             if (State != CavalierClassState.Pending) return;
+            // The bond binds to Mounted Combat's own Horse and Riding Dog: wait for them, and never register a class without them.
+            if (companions.State == HorseCompanionBlueprintState.Pending) return;
             var library = ResourcesLibrary.LibraryObject;
             if (library == null || library.BlueprintsByAssetId == null || library.BlueprintsByAssetId.Count == 0) return;
             // The text is added to the pack only once the graph is registered; registration waits for a pack.
@@ -95,13 +106,24 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             TryRegister(library.BlueprintsByAssetId, library.GetAllBlueprints(), ProductionHost(),
-                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion);
+                Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression?.AnimalCompanion, BondInputs(library.BlueprintsByAssetId));
+        }
+
+        // The Horse service's companions, or (when it faulted) the native rank and stock selection read from the library, so the
+        // class still registers and a Cavalier who continued a stock companion still loads; the missing mounts refuse the offer.
+        private CavalierBondInputs BondInputs(IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var inputs = companions.CavalierBondInputs() ?? new CavalierBondInputs();
+            if (ReferenceEquals(inputs.LevelRank, null) && byId.TryGetValue(HorseCompanionBlueprintService.LevelRankGuid, out var rank)) inputs.LevelRank = rank as BlueprintFeature;
+            if (ReferenceEquals(inputs.StockSelection, null) && byId.TryGetValue(HorseCompanionBlueprintService.RangerSelectionGuid, out var selection))
+                inputs.StockSelection = selection as Kingmaker.Blueprints.Classes.Selection.BlueprintFeatureSelection;
+            return inputs;
         }
 
         // One registration attempt and its report. A failure leaves the library as found; after a commit nothing (a failing
         // report included) takes the graph back.
         internal void TryRegister(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host,
-            BlueprintCharacterClass rootAnimalCompanion)
+            BlueprintCharacterClass rootAnimalCompanion, CavalierBondInputs bond)
         {
             if (State != CavalierClassState.Pending) return;
             // Only the objects this attempt creates are destroyed if it fails; an earlier committed graph keeps its own.
@@ -111,7 +133,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 if (all == null) throw new InvalidOperationException("The initialized blueprint library has no canonical all-blueprints list.");
-                Graph = CavalierClassBlueprints.Register(byId, all, host, rootAnimalCompanion);
+                Graph = CavalierClassBlueprints.Register(byId, all, host, rootAnimalCompanion, bond);
                 libraryById = byId; libraryAll = all;
             }
             catch (Exception exception)
@@ -132,6 +154,8 @@ namespace KingmakerMountedCombat.Integration
             }
             State = CavalierClassState.Registered;
             failedLibrary = null; failedRoot = null; Failure = null;
+            try { AttachBond(byId); }
+            catch (Exception exception) { try { logger.Exception("Cavalier bond synchronization", exception); } catch { } }
             try
             {
                 EnsureLocalization();
@@ -145,19 +169,26 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The bond's attachment to the Horse service (companion features, the bond choices in Horse then Paw order, the bond
+        // progression and the bond's own rank): the one call the registration makes.
+        internal void AttachBond(IDictionary<string, BlueprintScriptableObject> byId = null) =>
+            companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }, byId, Graph.BondProgression, Graph.Bond?.LevelRank);
+
         // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease.
         // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.
-        internal bool PublishPrivately(out string error)
+        // beforeWrite (optional): asked after every check, immediately before the lease is taken and the list is written; false
+        // refuses the publication (the lab-only scenario re-checks the launcher's transaction there).
+        internal bool PublishPrivately(out string error, Func<bool> beforeWrite = null)
         {
             // The progression root of this publication is captured, so withdrawal acts on it even if the root is replaced.
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
             if (root == null) { error = "The native class list is unavailable."; return false; }
             // Only into the library the graph was registered in.
             if (!ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, libraryById)) { error = "The blueprint library changed since the Cavalier registered; it is not offered."; return false; }
-            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, root, out error);
+            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, root, out error, beforeWrite);
         }
 
-        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, object target, out string error)
+        internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, object target, out string error, Func<bool> beforeWrite = null)
         {
             error = null;
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
@@ -187,6 +218,7 @@ namespace KingmakerMountedCombat.Integration
             var current = read();
             if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class) || item != null && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
             { error = "The native class list already holds the Cavalier, or a class with its identity, outside the private lease."; return false; }
+            if (beforeWrite != null && !beforeWrite()) { error = "The publication's write guard refused the write."; return false; }
             publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
             readClasses = read; writeClasses = write; publishedTarget = target;
             // The lease is held before the write, so even a write that fails after assigning can be withdrawn.
@@ -205,13 +237,23 @@ namespace KingmakerMountedCombat.Integration
         private string DonorDrift()
         {
             var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
+            // A refused or drifted Call of the Wild list keeps a Cavalier's companion from being advanced by a later class.
+            if (!string.IsNullOrEmpty(companions.CavalierBondFailure)) problems.Add(companions.CavalierBondFailure);
+            // A faulted companion service cannot advance a new companion (a pending one is the detached cases' own state).
+            if (companions.State == HorseCompanionBlueprintState.Faulted) problems.Add("Mounted Combat's companion service is faulted, so a new Cavalier companion could not advance");
+            var listProblem = companions.CavalierListProblem();
+            if (listProblem != null) problems.Add(listProblem);
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
 
         // Withdraws the private publication from the list it was made in. Another mod's later change stays; only the Cavalier
         // entry is taken out, so the unfinished class never remains selectable (disable and teardown included).
+        // Every withdrawal call, whichever caller makes it (the lab-only scenario's evidence records the real count).
+        internal int WithdrawCalls { get; private set; }
+
         internal bool WithdrawPrivatePublication(out string error)
         {
+            WithdrawCalls++;
             error = null;
             if (publication == null) return true;
             var current = readClasses();
@@ -244,7 +286,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var pack = LocalizationManager.CurrentPack;
             if (pack == null || pack.Strings == null) return false;
-            foreach (var entry in CavalierClassBlueprints.EnglishText)
+            foreach (var entry in CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText))
             {
                 if (pack.Strings.TryGetValue(entry.Key, out var current))
                 {

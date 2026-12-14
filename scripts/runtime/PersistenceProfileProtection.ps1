@@ -277,6 +277,34 @@ function Test-KmcObservedPreparationResetPreference {
         $Before.value-ceq'RmFsc2UA'-and$After.value-ceq'VHJ1ZQA='
 }
 
+# The observed owned display reset of exactly these Cavalier lab runs (owner authorization 2026-12-14: a Cavalier-only admission bound
+# to the run, its exact keys, kinds and before/after values, restored to the run's snapshot). Recorded: cavalier-create-a7dcbad7-live-1
+# and cavalier-paladin-ac422b9b-live-1 started while the console display was not 1920x1200 (the snapshot recorded 1920x1200) and the game
+# wrote these two exact values at startup; cavalier-paladin-closeout-live-2 is the one pre-declared closeout run of the Paladin case.
+# Only these runs, names, kinds and exact values; every other run keeps the original contract.
+function Test-KmcObservedDisplayResetPreference {
+    param([string]$RunId,$Before,$After)
+    if($RunId-cnotin@('cavalier-create-a7dcbad7-live-1','cavalier-paladin-ac422b9b-live-1','cavalier-paladin-closeout-live-2')-or
+        $null-eq$Before-or$null-eq$After-or$After.name-cne$Before.name-or$After.kind-cne$Before.kind){return $false}
+    if($Before.name-ceq'Screenmanager Resolution Height_h2627697771'){
+        return $Before.kind-ceq'DWord'-and($Before.value-is[int]-or$Before.value-is[long])-and($After.value-is[int]-or$After.value-is[long])-and[long]$Before.value-eq1200-and[long]$After.value-eq1080
+    }
+    if($Before.name-ceq'ScreenResolution_h2617989511'){
+        return $Before.kind-ceq'Binary'-and[string]$Before.value-ceq'MAA='-and[string]$After.value-ceq'OAA='
+    }
+    return $false
+}
+
+# Writes each change's original value back with its own registry kind: only the exact observed display reset produces a DWord change
+# (Test-KmcObservedDisplayResetPreference); every other change is the Binary value it always was.
+function Set-KmcPersistencePreferenceChanges {
+    param([Microsoft.Win32.RegistryKey]$Key,$Changes)
+    foreach($change in @($Changes)){
+        if($null-ne$change.PSObject.Properties['kind']-and[string]$change.kind-ceq'DWord'){$Key.SetValue($change.name,[int]$change.before,[Microsoft.Win32.RegistryValueKind]::DWord)}
+        else{$Key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)}
+    }
+}
+
 function Assert-KmcObservedPreparationTimeoutRecord {
     param([string]$RunId)
     if($RunId-cne'20260921-chunk5-P03-condition-preparing-save-A'){return}
@@ -298,6 +326,10 @@ function Get-KmcPersistencePreferenceChanges {
         $new=$matches[0]
         if(($old|ConvertTo-Json -Depth 8 -Compress)-ceq($new|ConvertTo-Json -Depth 8 -Compress)){continue}
         $ownedReset=Test-KmcObservedPreparationResetPreference $ObservedResetRunId $old $new
+        if(Test-KmcObservedDisplayResetPreference $ObservedResetRunId $old $new){
+            if($old.kind-ceq'DWord'){[pscustomobject]@{name=[string]$old.name;before=[long]$old.value;after=[long]$new.value;kind='DWord'};continue}
+            $ownedReset=$true
+        }
         if(($old.name-cnotin@('KingdomDifficulty_h4200925179','unity.player_session_count_h922449978','unity.player_sessionid_h1351336811')-and
             -not$ownedReset)-or$old.kind-cne'Binary'-or$new.kind-cne'Binary'){
             throw 'PlayerPrefs delta is outside the observed native startup changes.'
@@ -352,7 +384,10 @@ function Assert-KmcNativeUmmStartupDelta {
         if($current.OuterXml-cne$original.OuterXml-and$current.OuterXml-cne$pruned.OuterXml){throw 'UMM parameters include a change beyond the removal-observer replacement.'}
         return
     }
-    # The one historical startup transition is still accepted, and nothing else.
+    # Ordinary UMM startup can advance its update check, with or without the historical SkipIntro append.
+    Step-KmcUmmLastUpdateCheck $original $current
+    if($current.OuterXml-ceq$original.OuterXml){return}
+    # Any remaining difference must be exactly the historical SkipIntro append.
     $old=@($original.SelectNodes("//Mod[@Id='SkipIntro']"))
     $added=@($current.SelectNodes("//Mod[@Id='SkipIntro']"))
     if($old.Count-ne0-or$added.Count-ne1-or$added[0].OuterXml-cne
@@ -435,7 +470,25 @@ function Assert-KmcCompletedTransactionRecovery {
         $combined.saveWriteAllowlistPassed-isnot[bool]-or-not$combined.saveWriteAllowlistPassed-or$errors.Count-ne0){
         throw 'Post-transaction profile recovery has no completed transaction recovery for this run and token.'
     }
-    foreach($part in @(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))){
+    # The Cavalier's lab-only publication run is no-save: it never creates a Working-save transaction, and its combined
+    # restoration proved the save metadata exactly equal to the pre-run inventory instead. Only that run's exact no-save shape
+    # is admitted without a save receipt; a save receipt present for it is ambiguous and refused. Every other run keeps both receipts.
+    $parts=@(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))
+    $cavalierNoSave=[string]$combined.mode-ceq'no-save-v1'-and$null-ne$combined.PSObject.Properties['startupSmokeScenario']-and
+        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')
+    if($cavalierNoSave){
+        if(Test-Path -LiteralPath $parts[1][1]){throw 'Post-transaction profile recovery found a save transaction for a no-save Cavalier publication run.'}
+        if($null-eq$combined.PSObject.Properties['saveInventoryDigestBefore']-or[string]$combined.saveInventoryDigestBefore-cnotmatch'^[0-9a-f]{64}$'-or
+            [string]$combined.restoredSaveInventoryDigest-cne[string]$combined.saveInventoryDigestBefore){
+            throw 'Post-transaction profile recovery has no exact save inventory proof for the no-save Cavalier publication run.'
+        }
+        # Never a replay: the launcher writes this marker only after its own restoration and verification succeeded. An unmarked
+        # run is a late exit or a refused settlement (for example a dialog at exit), which this recovery exists to finish.
+        $settledReceipt=Join-Path ([IO.Path]::GetFullPath($EvidenceRoot)) ($RunId+'/cavalier-profile-settled.json')
+        if(Test-Path -LiteralPath $settledReceipt){throw 'The no-save Cavalier publication run already settled its profile; post-transaction recovery is refused.'}
+        $parts=@(,$parts[0])
+    }
+    foreach($part in $parts){
         if(-not(Test-Path -LiteralPath $part[1] -PathType Leaf)){throw ('Post-transaction profile recovery has no '+$part[0]+' transaction receipt.')}
         $value=Read-KmcJson $part[1]
         if([string]$value.runId-cne$RunId-or[string]$value.token-cne[string]$Snapshot.token-or[string]$value.phase-cne'restored'){
@@ -526,7 +579,7 @@ function Restore-KmcPersistenceStartupSettings {
         $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
         try{
             if($null-eq$key){throw 'Exact PlayerPrefs key disappeared.'}
-            foreach($change in $changes){$key.SetValue($change.name,[Convert]::FromBase64String($change.before),[Microsoft.Win32.RegistryValueKind]::Binary)}
+            Set-KmcPersistencePreferenceChanges $key $changes
             $key.Flush()
         }finally{if($null-ne$key){$key.Dispose()}}
     }

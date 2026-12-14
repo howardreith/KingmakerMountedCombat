@@ -34,31 +34,120 @@ namespace KingmakerMountedCombat.Integration
         // Set on the celestial link: Feature is then the lowest tier, and the pet's actual Hit Dice choose among the three.
         public BlueprintFeature StandardTier, GreaterTier;
 
-        public override void OnFactActivate() => TryApply();
+        // The same world write gate as the Cavalier bond's benefits (closed while loading or while a save worker runs); an apply
+        // that does not settle marks the owner for the synchronization (BondPetBenefits.Attempt).
+        public override void OnFactActivate()
+        {
+            // A new fact records claims from the start (only a fact loaded from an older save is a legacy one).
+            if (!loadedWithoutClaims) ownershipRecorded = true;
+            BondPetBenefits.Attempt(Owner, TryApply);
+        }
 
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            TryApply();
+            if (!loadedWithoutClaims) ownershipRecorded = true;
+            BondPetBenefits.Attempt(Owner, TryApply);
+        }
+
+        public override void PostLoad()
+        {
+            base.PostLoad();
+            if (!ownershipRecorded) loadedWithoutClaims = true;
+        }
+
+        // The claim on the untiered stock benefit (Feature, when there are no tiers), with the shared rules of BondPetBenefits
+        // (Cavalier Sprint 01 bond follow-up). Saved with the owner's fact. A fact loaded from a save made before claims were
+        // recorded holds the benefit it finds as its own, as the Divine Mount always treated it, so existing saves keep their
+        // behaviour; a new fact claims only what it adds or a hold the other bond already claims.
+        [JsonProperty]
+        private string addedTo;
+        [JsonProperty]
+        private bool ownershipRecorded;
+        private bool loadedWithoutClaims;
+
+        private bool Legacy => !ownershipRecorded && loadedWithoutClaims;
+
+        private bool Untiered => GreaterTier == null && Feature != null;
+
+        private bool Claims(string petId) => BondPetBenefits.ClaimHas(addedTo, petId);
+
+        internal bool ClaimsShared(BlueprintFeature feature, string petId) => Untiered && ReferenceEquals(Feature, feature) && Claims(petId);
+
+        // Diagnostics only: whether this is an untiered benefit (the only kind shared with the Cavalier bond) and its saved claim.
+        internal bool IsUntiered => Untiered;
+        internal bool ClaimsPet(string petId) => Claims(petId);
+
+        internal void ClearShared(BlueprintFeature feature, string petId)
+        {
+            if (Untiered && ReferenceEquals(Feature, feature)) addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
+        }
+
+        internal bool TakesShared(BlueprintFeature feature, string petId)
+        {
+            if (!Untiered || !ReferenceEquals(Feature, feature)) return false;
+            addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
+            ownershipRecorded = true;
+            return true;
         }
 
         public override void OnFactDeactivate()
         {
+            var petId = Owner.Pet?.UniqueId;
             var features = RealPetFeatures();
             if (features == null) return;
+            if (Untiered)
+            {
+                var claimed = Legacy || Claims(petId);
+                if (claimed && features.HasFact(Feature))
+                {
+                    // Another bond that grants it now holds it; a native grantor keeps it; a benefit the pet earns on its own stays;
+                    // otherwise the last claim takes it away.
+                    var handed = BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
+                    if (!handed && !BondPetBenefits.NativeGrants(Owner, Fact, Feature) && !BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature))
+                        BondPetBenefits.RemoveFromPet(features, Feature);
+                }
+                addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
+                return;
+            }
             foreach (var feature in new[] { Feature, StandardTier, GreaterTier })
-                if (feature != null && features.HasFact(feature)) features.RemoveFact(feature);
+                // A tier another owner source still grants stays (the tiers are the Divine Mount's own).
+                if (feature != null && features.HasFact(feature) && !CavalierPetBenefit.OtherSourceGrants(Owner, Fact, feature)) BondPetBenefits.RemoveFromPet(features, feature);
         }
 
-        internal void TryApply()
+        // True when nothing is left to do (a preview, no pet, or the benefit settled); false while the linked pet's saved master is
+        // not this owner (another character's animal is never touched; the synchronization tries again).
+        internal bool TryApply()
         {
+            if (Owner.Unit?.HoldingState == null || Owner.Pet == null) return true;
             var features = RealPetFeatures();
-            if (features == null) return;
-            var wanted = Wanted(Owner.Pet.Descriptor.Progression.CharacterLevel);
-            foreach (var feature in new[] { Feature, StandardTier, GreaterTier })
-                if (feature != null && !ReferenceEquals(feature, wanted) && features.HasFact(feature)) features.RemoveFact(feature);
-            if (!features.HasFact(wanted)) features.AddFeature(wanted);
+            if (features == null) return false;
+            var petId = Owner.Pet.UniqueId;
+            if (!Untiered)
+            {
+                var wanted = Wanted(Owner.Pet.Descriptor.Progression.CharacterLevel);
+                foreach (var feature in new[] { Feature, StandardTier, GreaterTier })
+                    if (feature != null && !ReferenceEquals(feature, wanted) && features.HasFact(feature)) BondPetBenefits.RemoveFromPet(features, feature);
+                if (!features.HasFact(wanted)) BondPetBenefits.AddToPet(features, wanted);
+                return true;
+            }
+            if (features.HasFact(Feature))
+            {
+                if (Legacy) addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
+                else if (!Claims(petId) && BondPetBenefits.OtherBondClaims(Owner, Fact, Feature, petId)) addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
+                ownershipRecorded = true;
+                return true;
+            }
+            // Claimed before the write (saved with the fact), and released if the write throws before adding it, as the Cavalier
+            // bond does.
+            ownershipRecorded = true;
+            BondPetBenefits.ClaimedAdd(features, Feature, () => addedTo = BondPetBenefits.ClaimAdd(addedTo, petId),
+                () => { addedTo = BondPetBenefits.ClaimRemove(addedTo, petId); BondPetBenefits.ClearStaleClaims(Owner, Feature, petId); });
+            return true;
         }
+
+        // The benefit this bond keeps on a pet of these Hit Dice (the settled synchronization checks it is still there).
+        internal BlueprintFeature Expected(int hitDice) => Untiered ? Feature : Wanted(hitDice);
 
         private BlueprintFeature Wanted(int hitDice)
         {
@@ -71,8 +160,14 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private FeatureCollection RealPetFeatures() =>
-            Owner.Unit?.HoldingState == null ? null : Owner.Pet?.Descriptor?.Progression?.Features;
+        // Only the owner's own pet (its saved master is this owner), as the Cavalier bond's benefits require.
+        private FeatureCollection RealPetFeatures()
+        {
+            if (Owner.Unit?.HoldingState == null) return null;
+            var pet = Owner.Pet;
+            if (pet?.Descriptor == null || !ReferenceEquals(pet.Descriptor.Master.Value, Owner.Unit)) return null;
+            return pet.Descriptor.Progression?.Features;
+        }
     }
 
     // Spell resistance follows the master's current paladin level, so it cannot be a fixed native value.

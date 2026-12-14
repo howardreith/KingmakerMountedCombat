@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UnitLogic;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // Cavalier native milestone (2026-12-13): the cold reload of the isolated campaign a cavalier-isolated-create run produced. In a
+    // fresh process, at the empty main menu, the run isolates its saves in its own root holding only an ordinary copy of that run's
+    // verified Manual (IsolatedCampaignColdIsolation), loads it through the native main-menu load (the production persistence path),
+    // and compares the stable identities the create run recorded: the campaign, the main actor (the control), the Cavalier owner (one
+    // Cavalier 1 of the Sword with the Horse bond and its order skill) and its one KMC Horse (same id, master and 2 HD). The Cavalier
+    // stays hidden: nothing is published, and the native class list does not hold it. One load, no write.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        internal static bool IsCavalierIsolatedColdScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedColdScenario(scenario);
+        private const int ColdExpectedAssertions = 7;
+        private int coldStage;
+        private IsolatedCampaignColdIsolation coldIsolation;
+        private readonly JObject coldEvidence = new JObject();
+        private readonly List<string> coldFailures = new List<string>();
+        private int coldPasses;
+        private bool coldFinished;
+        private double coldStageStarted;
+        private int coldStableFrames;
+
+        private void ColdAssert(bool condition, string text)
+        {
+            if (condition) coldPasses++; else coldFailures.Add(text);
+            logger.Info("Cavalier isolated cold " + (condition ? "PASS " : "FAIL ") + text);
+        }
+
+        private void UpdateCavalierIsolatedCold()
+        {
+            if (coldFinished) return;
+            var service = CavalierClass;
+            var game = Game.Instance;
+            var source = request.CavalierCold;
+            try
+            {
+                if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
+                if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
+                switch (coldStage)
+                {
+                    case 0:
+                        if (service == null) { coldFailures.Add("No Cavalier class service is bound to the runtime host."); return; }
+                        if (service.State == CavalierClassState.Pending || horseCompanion.State == HorseCompanionBlueprintState.Pending) return;
+                        if (service.State != CavalierClassState.Registered || horseCompanion.State != HorseCompanionBlueprintState.Registered)
+                        { coldFailures.Add("The Cavalier or Horse service is not registered: " + service.State + " / " + horseCompanion.State); return; }
+                        if (!CreateMenuIdle(game)) return;
+                        coldIsolation = new IsolatedCampaignColdIsolation(request, saveAuthorization);
+                        coldStage = 1; coldStageStarted = elapsedSeconds;
+                        return;
+                    case 1:
+                        if (!coldIsolation.TryPrepare()) return;
+                        coldEvidence["isolation"] = new JObject { ["root"] = coldIsolation.Authority.Root, ["savePath"] = game.SaveManager.SavePath,
+                            ["runtimeBound"] = saveAuthorization.IsExactPersistenceScope(coldIsolation.Authority), ["nativeBound"] = NativePersistenceIsolation.IsExactAuthority(coldIsolation.Authority) };
+                        ColdAssert(game.SaveManager.SavePath == coldIsolation.Authority.Root && saveAuthorization.IsExactPersistenceScope(coldIsolation.Authority) &&
+                            NativePersistenceIsolation.IsExactAuthority(coldIsolation.Authority), "every save is redirected to the run's own root holding only the copied Manual");
+                        coldStage = 2; coldStageStarted = elapsedSeconds;
+                        return;
+                    case 2:
+                        if (!CreateMenuIdle(game)) { coldFailures.Add("The idle main menu was lost before the native load."); return; }
+                        coldStage = 3; coldStageStarted = elapsedSeconds;
+                        game.UI.MainMenu.LoadGame(coldIsolation.Source);
+                        return;
+                    case 3:
+                        // The world, an idle loader and an ordinary Default state held for 30 frames (the toolbar and pets settle first).
+                        if (LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
+                            game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock)
+                        {
+                            coldStableFrames = 0;
+                            if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
+                            return;
+                        }
+                        if (++coldStableFrames < 30) return;
+                        var main = game.Player.MainCharacter.Value;
+                        coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
+                        ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
+                            "the native load restores the created campaign, its area and its main actor (the control)");
+                        VerifyColdPair(service, game);
+                        FinishCavalierIsolatedCold();
+                        return;
+                }
+            }
+            catch (Exception exception)
+            {
+                coldFailures.Add("Cavalier isolated cold fault at stage " + coldStage + ": " + exception.GetType().Name + ": " + exception.Message);
+                FinishCavalierIsolatedCold();
+            }
+        }
+
+        private void VerifyColdPair(CavalierClassService service, Game game)
+        {
+            var source = request.CavalierCold;
+            var graph = service.Graph;
+            var units = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().ToArray();
+            var owner = units.FirstOrDefault(unit => unit.UniqueId == source.OwnerId);
+            var facts = owner == null ? null : Sprint8Facts.Owner(horseCompanion, owner.Descriptor);
+            coldEvidence["owner"] = facts;
+            var progression = owner?.Descriptor.Progression;
+            var orders = progression == null ? new string[0] : graph.Orders.Where(pair => progression.Features.HasFact(pair.Value)).Select(pair => pair.Key.ToString()).ToArray();
+            var religion = owner?.Descriptor.Stats.GetStat(StatType.SkillLoreReligion) as ModifiableValueSkill;
+            coldEvidence["orders"] = new JArray(orders);
+            ColdAssert(progression != null && progression.CharacterLevel == 1 && progression.GetClassLevel(graph.Class) == 1 && progression.Classes.Count == 1 &&
+                progression.Race?.RaceId == Kingmaker.Blueprints.Race.Human, "the saved owner reloads as a human with exactly Cavalier 1");
+            ColdAssert(orders.Length == 1 && orders[0] == CavalierOrder.Sword.ToString() && religion != null && (bool)religion.ClassSkill && progression.Features.HasFact(graph.BondHorse),
+                "the saved owner keeps exactly the Order of the Sword, its class skill and the Horse bond");
+            var pet = owner?.Descriptor.Pet;
+            coldEvidence["pet"] = pet == null ? null : Sprint8Facts.Pet(horseCompanion, pet);
+            // Observed only (the final reader compares it with the producer's observation before the save).
+            coldEvidence["benefits"] = owner == null ? new JArray() : CavalierBenefitObservation.Observe(owner.Descriptor);
+            ColdAssert(pet != null && pet.UniqueId == source.PetId && pet.Blueprint == horseCompanion.HorseUnit && pet.Descriptor.Master.Value == owner &&
+                facts.Value<int>("ownedPets") == 1 && facts.Value<int>("rank") == 1 && pet.Descriptor.Progression.CharacterLevel == 2,
+                "the same one KMC Horse reloads with its master, rank 1 and 2 HD");
+            ColdAssert(!service.PrivatelyPublished && !BlueprintRoot.Instance.Progression.CharacterClasses.Contains(graph.Class),
+                "the Cavalier stays hidden after the reload (nothing published, not in the native class list)");
+            ColdAssert(coldIsolation.Authority.AdmittedNativeLoadRequests == 1 && coldIsolation.Authority.AdmittedNativeWriteRequests == 0,
+                "exactly one native load and no write");
+        }
+
+        private void FinishCavalierIsolatedCold()
+        {
+            if (coldFinished) return;
+            coldFinished = true;
+            coldEvidence["controlOwners"] = CaptureControlOwners();
+            coldEvidence["assertionPassCount"] = coldPasses;
+            coldEvidence["assertionFailCount"] = coldFailures.Count;
+            coldEvidence["errors"] = new JArray(coldFailures);
+            coldEvidence["stage"] = coldStage;
+            var passed = coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions;
+            Complete(passed ? "PASS" : "FAIL", passed ? new string[0] : coldFailures.Count != 0 ? coldFailures.ToArray() : new[] { "Not every isolated-cold assertion ran." });
+        }
+    }
+}
