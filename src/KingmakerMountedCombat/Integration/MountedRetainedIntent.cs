@@ -671,9 +671,8 @@ namespace KingmakerMountedCombat.Integration
                 // the encounter), and a regroup walk in progress stops so it spends nothing of the mount's turn.
                 var encounter = player?.IsInCombat == true;
                 if (encounter) InterruptRegroups(custody, game, "an encounter began");
-                // Known issues C03: the player is told once per custody and encounter, through the native warning
-                // notification (review R3 of b30c24f8: a persistence Report reaches no player-facing display). Review R4
-                // of 263ac3ea: never during a load, and spent only when a warning receiver was reached.
+                // C03: one battle-log entry per custody and encounter. Wait for loading to finish and for a log
+                // receiver even if the warning banner is already subscribed.
                 combatHoldNotifier.Evaluate(custody, encounter, LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess,
                     () => custody.Pairs.Select(p => DescribePair(ResolveUnique(game, p.RiderId), ResolveUnique(game, p.MountId), p)).ToArray(),
                     () => "pairs=" + string.Join(", ", custody.Pairs.Select(p => p.RiderId + "/" + p.MountId).ToArray()) +

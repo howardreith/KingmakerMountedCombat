@@ -1,3 +1,113 @@
+# Scene remount notice in the battle log (2026-12-13, development)
+
+Branch `codex/scene-combat-log-only` from `7bc6411a`. When combat starts before a scene's automatic remount,
+`MountedCombatHoldNotifier` now sends the explanation only to the desktop and controller logs. Only a log receiver
+counts toward delivery, even if the banner subscribes first. The message no longer assumes the scene still controls
+the pair. The same notice can occur during the settling delay or regroup. The exact cause in the reported encounter
+is unknown. The C03 rule, initiative, actions, saves and other warnings are unchanged.
+
+## Review corrections to `4a77dd02`
+
+- **P3.** The controller log must come from the same assembly as Kingmaker's desktop log. A mod with an identical
+  type name can no longer consume the notice before the real log subscribes.
+- **P2.** `Test-ScenePlacementAttributionContracts.ps1` now subscribes instances of the installed desktop, controller
+  and banner types without constructing the UI. It checks that the bus sees each receiver, then records the final
+  UI call by object identity. It checks the production sender separately. The synthetic controller lookalike is
+  a negative control. The reviewed build fails that control and lacks the new recording hook.
+- Linux, .NET 10 SDK, temporary runner with a simulated bus and UI, `dotnet csc.dll -langversion:7.3` and `dotnet`
+  (20.3 s including mutations). **87 passed, 0 failed**, including the four C03 behaviour checks as one group.
+  The checks caught all six deliberate faults (missing desktop entry, missing controller entry, banner shown,
+  foreign receiver accepted, disabled sender and disabled log flag). Earlier temporary runner attempts had a local
+  variable collision, conflicting test assembly names and an incorrect output path. The corrected runner passed.
+  PowerShell parsing, the embedded probe's C# 5 compile check with compatibility stubs and `git diff --check` passed.
+- The Windows Fast check below and in-game verification remain pending. No game assemblies were available here.
+
+## Original checkpoint at `4a77dd02`
+
+- Linux, .NET 10 SDK, C# 7.3, temporary test projects. `dotnet build -c Release -m:1` and `dotnet` on the focused
+  runner gave **87 passed, 0 failed** (22.9 s), versus 76 passed, 11 failed with the original notifier (17.0 s).
+  The runner covered 74 existing scene, notice and arrival cases, 12 delivery cases and one group running the
+  three C03 behaviour checks from `Test-ScenePlacementAttributionContracts.ps1` with a simulated event bus and UI.
+  The original banner consumed the notice before the log subscribed. PowerShell parse and `git diff --check` passed.
+- The unmodified component sources under `dotnet run -c Release` on Linux gave 1,617 passed and 21 failed (22.5 s).
+  The failures cover save paths, native file operations and one tack symmetry check. That suite excludes the notifier.
+- Pending on Windows with the game assemblies is `scripts/Test-Tiers.ps1 -Tier Fast -Focused Test-ScenePlacementAttributionContracts.ps1`,
+  including validation of the controller log type. No mod DLL, package or live run. A scene that delays a remount
+  until after combat should produce one battle-log entry, no banner and a normal remount when eligible.
+
+# RELEASE 0.2.22 (2026-12-13, OWNER AUTHORIZATION)
+
+Start here. After the Mudleaf change (PR #93, below) was pushed with its diagnostic package, the owner ordered: "Please merge
+this PR and cut a new release." PR #93 merged as `ac8c2413` (head `cbcf2689`). Branch `codex/kmc-release-0.2.22` from main
+`ac8c2413`:
+
+- `12621e79` Docs: `docs/RELEASE-NOTES-0.2.22.md`, current release links in README and CURRENT-SUPPORT, issue ledger (scripted
+  skill checks unchanged; turn-based skill checks not exercised).
+- `0ba201ed` release: version 0.2.22 (`Info.json`, `version.json`, `BuildIdentity.cs`). **The release's product commit;
+  tagged `v0.2.22`.** `BuildIdentity.RangedProvocationTrace` stays `false`.
+- Gates at `0ba201ed`, workflow budget `release-0.2.22`, lab wrapper `analysis-cache/mudleaf-approach-20261212/release-0222/Gate-Release.ps1`:
+  - **First Candidate run: FAIL, environmental, preserved.** `Test-Harness.ps1` 226/61: every failure was a runtime-transaction
+    case refusing "Runtime state is ambiguous: Kingmaker=1" while another lab's private game copy
+    (`C:\Dev\KingmakerFlightLab\game-copy`) was running. Every earlier step passed. The guard was not changed. Log
+    `release-candidate-0ba201ed-run1-FAIL-game-running.log` `ce0fbfa7...`.
+  - **Rerun with no Kingmaker process on the machine** (Flight paused, then left this machine; Waking Rune and Cavalier held):
+    `-Tier Candidate -AssemblyTarget Kingmaker -Focused` the 0.2.21 Candidate set plus `Test-SkillCheckApproachContracts.ps1`
+    `TIER CANDIDATE PASS=13 FAIL=0` (8.57 min; Test-Harness PASS, components 1638/0), then `-Tier Fast -Focused` the 0.2.21
+    rest set (TB approach, seat, Trip, Bite, Mounted Shield, package admission and reuse, qualification packaging, base-game
+    isolation, startup-smoke rewrite) `TIER FAST PASS=12 FAIL=0` (28.79 min, its own process). Logs
+    `release-candidate-0ba201ed.log` `b16c7dd6...`, `release-rest-0ba201ed.log` `e0570987...`.
+- Package (`scripts/Package.ps1 -ArtifactQualifier release` under Windows PowerShell 5.1, clean worktree on local alias branch
+  `codex/mounted-combat-release-0222-native` at `0ba201ed`, 1.17 min, log `release-package-0ba201ed.log` `d35ad75e...`): ZIP
+  `6dd334e045c803670584bf00a793e51450bb9ba6a8fd1cb7b19793003ca7702b`, DLL
+  `ed7b6b3f407c1b92736be8586dfd2726f2a33d6b91b25e49380bc0625357b074` (the DLL both gate blocks built and tested), MVID
+  `9b0077eb-746e-4079-a63f-c25a2e83e425`. Validator 12/0; Python's namelist is exactly the two members. Redacted copies:
+  `docs/evidence/release-0.2.22/`. Published as GitHub release `v0.2.22` (Latest) with the ZIP and its manifest; the
+  downloaded assets hash to the recorded values.
+- **Startup smoke: not run** (the installed game holds the owner's playthrough). The launcher's `-WhatIf` qualification of
+  `mod-load-smoke` on the exact ZIP passed (`Runtime WhatIf purity PASS`).
+- **Not verified in the game.** No KMC combat fixture exists on this machine, and the owner's check with the Mudleaf
+  diagnostic package (cancellation first, then the same unspent bush) had not been reported when the owner ordered the
+  release. The marker-ownership contract's baseline failure (17/1, expects 6 play sites, finds 8; identical on the 0.2.21
+  DLL) is unchanged and outside these gates. Save format unchanged from 0.2.16 (schema 4).
+
+# Mudleaf: a mounted rider's skill-check click brings the pair to the plant (2026-12-12, owner mission)
+
+Start here. Owner task: a mounted rider clicking a reachable Mudleaf from a distance is not brought to it. Branch
+`codex/mounted-mudleaf-approach` from main `19551933`. Read [the handoff](docs/MUDLEAF-SKILL-CHECK-APPROACH.md): scene facts,
+the traced click, the repair, cases, validation and the owner check with one fresh plant.
+
+- **Cause (installed scene data and assembly; not observed in a game).** The Mudleaf (`level342` `Herbs3_*`) is an exact
+  approach `InteractionSkillCheck` (Lore (Nature) DC 25, 2 m). Native gives the chosen rider a player-created
+  `UnitInteractWithObject`. The 0.2.21 classifier left every skill check native, so the order waited on the rider's disabled
+  stock agent (the F4 chest defect for another component).
+- **Repair `47d605f0`**, then **Codex corrections `3bd801ac`, `7ece4f08`, `a79be064` and `72e7f58d` (rounds 1 to 4)**, all pushed (draft PR #93):
+  - `MountedCarriedInteractionClassifier` carries an ordinary skill check from observed facts. Ordinary means: Approach; no
+    component teleport, dialog, trap or authored after-interaction callback; and only verified ordinary actions. The
+    action check is an allowlist of 15 leaves and 3 walked wrappers, built from an inventory of all 854 authored skill
+    checks.
+  - Bridges, Candlemere's crossing, cutscenes and commands stay native, and the other classes are unchanged.
+  - Every newer rider order the pair runs elsewhere ends the rider's pending map-object order (in its slot or queued), as
+    native `Run` would (`DisplaceRiderObjectOrders`). Those orders are: the ground order rewritten to the mount, a
+    rider-addressed attack on the mount, and the stick (queued orders only, once its command owns the mount). An abandoned plant is never checked later, and an order addressed to
+    the mount itself never touches the rider.
+  - `ReplacesOwnPlayerTravel` is shared by both travel sites. Diagnostics are bounded.
+- **Gate** (budget `mudleaf-approach-20261212`): `-Tier Fast -Focused Test-SkillCheckApproachContracts.ps1,
+  Test-Sprint3ApproachReaders.ps1, Test-ContinuousDriveContracts.ps1, Test-MmrAttackOrdersFocused.ps1` on `72e7f58d` gave
+  `TIER FAST PASS=7 FAIL=0` in 4.35 min:
+  - components 1637/0, contracts 16/0, continuous drive 59/0, MMR attack orders 16/16 children;
+  - DLL `ba188435...`, MVID `7dd17f44-b33f-4247-b7fd-43204a3cb942`;
+  - the contract runs the product's reader on the engine's own objects built from the scene;
+  - the 0.2.21 DLL and two reader mutants fail it.
+- **Baseline failure, not from this change:** `Test-MarkerOwnershipContracts.ps1` fails 17/1 (inventory expects 6 sites,
+  finds 8) on this build and on the 0.2.21 release DLL alike. Recorded, not changed.
+- **Not run in the game** (no fixture; the installed game holds the owner's playthrough). Nothing installed, merged, released
+  or version-bumped (a diagnostic package is built; see below). Save format unchanged (schema 4). Review: direct Codex rounds 1 to 4 CHANGES
+  REQUIRED (all corrected); round 5 on `39296608`: VERDICT ACCEPT. Owner review of PR #93 (Pro): P2 stick takeover and P3
+  reader coverage, corrected in `d1afebe6` (Fast 7/0, contracts 18/0); Codex rounds 6 to 8 on it CHANGES REQUIRED (capture lifecycle, retention), corrected
+  in `11c5f1d5`, `70ae2373` and `fb5db34f` (Fast 7/0 on `fb5db34f`, DLL `99b88ac7...`); **Codex round 9: VERDICT ACCEPT**. Candidate on `67263423`
+  `TIER CANDIDATE PASS=11 FAIL=0`; diagnostic package `artifacts/KingmakerMountedCombat-0.2.21-mudleaf-approach-diagnostic.zip`
+  (`3d1a1162...`, DLL `99b88ac7...`), not installed; the owner check follows the handoff.
+
 # Cavalier Sprint 01B: bond (2026-12-12, owner launch)
 
 Start here for the Cavalier bond. Stacked on the chassis (below): branch `codex/kmc-cav-01-bond` from the chassis's reviewed
@@ -66,6 +176,7 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   follows the final independent review. Nothing installed, released or version-bumped (diagnostic packages were built for the guarded
   lab runs only).
 
+||||||| 0db3c378
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
 Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassis" then "bond"); the charter is
@@ -78,7 +189,12 @@ Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassi
   gate `scripts/Test-CavalierChassis.ps1`. `TIER FAST PASS=7 FAIL=0` (3.63 min, budget `cavalier-sprint01-20261212`).
 - Hidden from ordinary play (the class is never in the native class list outside the private lease). Not run in the game:
   no KMC fixture on this machine. Nothing packaged, installed, merged, released or version-bumped.
+- Review: 18 direct Codex rounds; **accepted in round 18** on `0db3c378` (reviewed source H). Last gate on `6ca32d05`:
+  `TIER FAST PASS=6 FAIL=0` (chassis 120/0, components 1637/0). Registration now refuses only structural problems; what the
+  borrowed native blueprints contain gates the offer instead (saved Cavaliers always load). Finalized: this branch is
+  frozen; the bond child (`codex/kmc-cav-01-bond`) starts at H.
 
+||||||| 19551933
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
 Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,

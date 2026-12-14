@@ -61,6 +61,15 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **Release 0.2.22 (2026-12-13):** a seated rider's click on a Mudleaf, or on another skill-check object whose
+  authored outcome is ordinary (items, damage, experience, fatigue, visibility, effects, sounds or barks; no component
+  teleport, dialog, trap or callback), is carried by the mount into range, and the game makes the check once with the rider
+  mounted ([notes](RELEASE-NOTES-0.2.22.md), [handoff](MUDLEAF-SKILL-CHECK-APPROACH.md)). A newer ground, stick or attack
+  order cancels the pending check. Released by owner order; no automated in-game check was run (no combat fixture on the
+  build machine), and the owner's playtest of the diagnostic package had not been reported. **Unchanged:** scripted skill
+  checks (teleports, dialogs, cutscenes, commands and other non-ordinary actions) keep 0.2.21's behaviour, so the pair is
+  not carried to them; turn-based skill checks were not exercised. The 0.2.16, 0.2.18, 0.2.19 and 0.2.21 observations and
+  X05 are unchanged.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)
