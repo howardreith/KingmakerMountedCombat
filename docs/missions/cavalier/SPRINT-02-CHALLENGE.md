@@ -62,8 +62,42 @@
 - CURRENT.md: the two leftover diff3 ancestor markers removed and a current Cavalier status added; the pure-test captions now state
   refusal selection and penalty calculation only (no budget, threat or source identity is observed by those 39 checks).
 
+## Slice 2: the Challenge service core (`src/KingmakerMountedCombat/Domain/CavalierChallengeLedger.cs`, `b972d7d0`)
+
+- Marks keyed to the individual caster (one active target per caster); several casters on one target independently; a replacement or
+  duplicate refused with the original mark unchanged; closing removes only that caster's state; close by target (unconsciousness,
+  death, invalidation: each caster's mark reported separately) and at combat end; a narrow `Closed(caster, target, reason)` hook for
+  later orders' close reasons and kill attribution.
+- Damage and caster AC through the ledger (the caster's own melee on its own mark; -2 AC against everyone but its mark).
+- Demanding Challenge from an explicit source set: the casters marking the target, level at least 12, actually threatening it (level
+  and threat supplied by the adapter), excluding the attacker (exempt only from its own effect), capped at one penalty. The gate
+  distinguishes: A threatens and B not (A exempt; B, A's pet and a third attacker penalized); both threaten (each penalized by the
+  other; a third attacker -2 only); a source leaving threat (its contribution ends, the other's stays); level 11 none, level 12 yes.
+- Focused gate 55/0 (the rules and this core compiled from the exact files; identities, levels and threat are supplied inputs, not
+  game observations).
+
+## Native plan (traced, not implemented yet)
+
+- Resource: a `BlueprintAbilityResource` whose `m_MaxAmount` uses the native `IncreasedByLevelStartPlusDivStep` with `ClassDiv` =
+  the Cavalier class, `BaseValue` 1, `StartingLevel` 4, `StartingIncrease` 1, `PerStepIncrease` 1, `LevelStep` 3: the native
+  `GetMaxAmount` then yields 1 + floor((L - 1) / 3) from the Cavalier class level (multiclass-correct), 7 at L19. Restored by
+  `AddAbilityResources` (RestoreAmount) on the Challenge feature, so rest and respec follow the native resource.
+- Ability: as `HorseCompanionBlueprintService.CreateDivineAbility` builds Celestial Smite: `ActionType` Swift, enemies only, a custom
+  `AbilityCustomLogic, IAbilityTargetChecker` (conscious, visible, hostile, not the caster, no active mark: refused targets are never
+  castable, so nothing is spent) and `AbilityResourceLogic` (spend 1): the engine spends the swift action and the use.
+- Mark: a `BlueprintBuff` with `Stacking = Stack` applied with the caster's context (one buff per source); the live buffs are the
+  persistent source of truth (they survive save and load natively) and the ledger is rebuilt from them, so a reload neither loses a
+  mark nor refreshes uses. This persistence design is the open review question before the adapters are written.
+- Damage: a `RuleInitiatorLogicComponent<RuleAttackWithWeapon>` on the caster's Challenge feature adds a temporary
+  `AdditionalDamage` modifier (as `DivineMountSmiteBonus` does) when the target is the caster's own mark and the weapon is melee
+  (attacks of opportunity included; pets and area effects never reach the caster's initiator handler).
+- Caster AC: `ITargetRulebookHandler<RuleCalculateAC>` on the same feature calls the native `RuleCalculateAC.AddBonus(-2, fact)` when
+  the attacker is not its mark. Demanding: the target-side handler resolves the threatening sources from the engine's engagement state.
+- Lifetime: retire on the target's unconsciousness or death, combat end and fact deactivation; the progression table's `Challenge`
+  grant binds at level 1 (later uses come from the resource formula); `DemandingChallenge` at 12.
+
 ## Next
 
-The native ability, resource, mark buff (caster-keyed, cleared on unconsciousness, death, combat end and invalidation), the
-damage and AC hooks at the incoming events, then the first isolated native slice: a legal L5 mark, an invalid replacement that
-spends nothing, and the marked-versus-bystander damage and AC checks.
+Review the persistence design, write the adapters and the blueprints above with probe-level offline checks, then the first isolated
+native slice: a legal L5 mark spending exactly one swift action and one use, a replacement that changes nothing, +5 on the mark versus
+nothing on a bystander, -2 AC against a bystander and none against the mark, and closing one caster's mark only.
