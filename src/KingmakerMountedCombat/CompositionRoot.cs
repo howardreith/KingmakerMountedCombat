@@ -231,7 +231,7 @@ namespace KingmakerMountedCombat
         // The rest of the enable and successful-disable bodies, unchanged, run by ServiceLifecycleSequence after the repair action starts or stops.
         private void EnableRemainingServices()
         {
-            CavalierChallengeService.Start(message => logger.Warning(message));
+            CavalierChallengeService.Start(message => logger.Warning(message), () => cavalierClass.Graph);
             mountedCombatDefense.Enabled = true;
             mountedRangedMovement.Enabled = true;
             mountedShield.Enable();

@@ -15,6 +15,7 @@ using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
+using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Mechanics;
@@ -36,16 +37,18 @@ namespace KingmakerMountedCombat.Integration
         private static Action<string> report;
         internal static bool Enabled { get; private set; }
 
+        private static Func<CavalierClassGraph> readGraph;
         private static Func<object> readSession;
         private static Func<IEnumerable<UnitEntityData>> readUnits;
         internal static Action<Buff> ScheduleRemoval { get; private set; } = DeferRemoval;
         private static void DeferRemoval(Buff buff) => buff.RemoveAfterDelay();
 
-        internal static void Start(Action<string> reporter) => Start(reporter, () => Game.Instance?.Player,
+        internal static void Start(Action<string> reporter, Func<CavalierClassGraph> graph) => Start(reporter, graph, () => Game.Instance?.Player,
             () => Game.Instance?.State?.Units, DeferRemoval);
 
-        internal static void Start(Action<string> reporter, Func<object> player, Func<IEnumerable<UnitEntityData>> units, Action<Buff> defer)
+        internal static void Start(Action<string> reporter, Func<CavalierClassGraph> graph, Func<object> player, Func<IEnumerable<UnitEntityData>> units, Action<Buff> defer)
         {
+            readGraph = graph;
             readSession = player;
             readUnits = units;
             ScheduleRemoval = defer;
@@ -85,6 +88,7 @@ namespace KingmakerMountedCombat.Integration
             }
             Ledger.Reset();
             session = null;
+            readGraph = null;
             readSession = null;
             readUnits = null;
             ScheduleRemoval = DeferRemoval;
@@ -135,6 +139,19 @@ namespace KingmakerMountedCombat.Integration
             report?.Invoke("Challenge delivery produced no mark for " + Id(caster) + " on " + Id(target) +
                 " during native execution (" + (refusal == CavalierChallengeRules.ChallengeRefusal.None ? "native buff missing or inactive" : refusal.ToString()) + ").");
             return false;
+        }
+
+        // UnitCommand.Tick sets IsActed even when UnitUseAbility.OnAction returns Fail. At the controller's
+        // earlier native interruption check, a now-invalid Challenge can still end without that debit.
+        internal static bool ShouldInterrupt(UnitUseAbility command)
+        {
+            if (!Enabled || command == null || command.IsActed || command.Spell == null) return false;
+            var graph = readGraph?.Invoke();
+            if (graph?.ChallengeAbility == null || !ReferenceEquals(command.Spell.Blueprint, graph.ChallengeAbility)) return false;
+            var caster = command.Executor;
+            return caster == null || !ReferenceEquals(command.Spell.Caster?.Unit, caster) ||
+                command.Target?.Unit == null || !command.Spell.CanTarget(command.Target) ||
+                !command.Spell.IsAvailable || caster.CombatState.HasCooldownForCommand(command);
         }
 
         internal static void EndOwn(UnitEntityData caster, BlueprintBuff mark, CavalierChallengeLedger.CloseReason reason)

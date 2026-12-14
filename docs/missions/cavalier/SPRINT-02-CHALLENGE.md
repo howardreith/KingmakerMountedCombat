@@ -242,3 +242,11 @@ session 2, EnumDisplaySettingsW reported 1920x1080 and Screen.Bounds reported 12
 original physical-mode expectation conflated those measurements. The new candidate binds both values plus
 the non-remote session to the named run, package and transaction. Evidence is in
 `package-37b2e295.log` and `whatif-foundation-37b2e295-1.log`. Ledger at this refusal was 19.15/240 minutes.
+
+For a target no longer accepted by AbilityData.CanTarget, UnitUseAbility.OnAction returns ResultType.Fail
+at 007D/007E. UnitCommand.Tick sets IsActed unconditionally after OnAction at 0181. During a real cast,
+rejection at OnAction alone can therefore occur too late to prevent the native swift debit. The new adapter
+uses the earlier native UnitUseAbility.ShouldBeInterrupted getter (0600271C). The controller reads it at
+0012 of TickCommand and takes its existing Interrupt branch at 0056. Only the current graph's exact Challenge
+ability adds a refusal. The target checker, native cast availability and native command cooldown decide the
+answer. The control getter and all native spending still run through their ordinary game paths.

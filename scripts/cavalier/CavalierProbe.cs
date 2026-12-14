@@ -471,6 +471,8 @@ public static class CavalierChassisProbe
         return component;
     }
 
+    static Func<T> GraphReader<T>(T graph) { return () => graph; }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -485,12 +487,21 @@ public static class CavalierChassisProbe
         var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
         var player = new object();
         var deferred = new List<Buff>();
-        var start = new object[] { new Action<string>(Console.WriteLine), new Func<object>(() => player),
+        var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
+        var start = new object[] { new Action<string>(Console.WriteLine), readGraph, new Func<object>(() => player),
             new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(deferred.Add) };
         try
         {
             Invoke(service, "Start", start);
             var ledger = Get(service, "Current");
+            var cmdType = typeof(Kingmaker.UnitLogic.Commands.UnitUseAbility);
+            var cmd = FormatterServices.GetUninitializedObject(cmdType);
+            var cast = (Kingmaker.UnitLogic.Abilities.AbilityData)FormatterServices.GetUninitializedObject(typeof(Kingmaker.UnitLogic.Abilities.AbilityData));
+            typeof(Kingmaker.UnitLogic.Abilities.AbilityData).GetField("Blueprint", F).SetValue(cast, Get(graph, "ChallengeAbility"));
+            cmdType.GetField("Spell", F).SetValue(cmd, cast);
+            Check((bool)Invoke(service, "ShouldInterrupt", cmd), "C02A-1 a queued Challenge that lost its executor is rejected before the native Act boundary");
+            typeof(Kingmaker.UnitLogic.Abilities.AbilityData).GetField("Blueprint", F).SetValue(cast, New<BlueprintAbility>("unrelated-ability"));
+            Check(!(bool)Invoke(service, "ShouldInterrupt", cmd), "C02A-1 the same command with an unrelated ability keeps its native result");
             var caster = Entity(Unit(n.Human, false, cls, 5), "challenge-caster");
             var target = Entity(Unit(n.Human, false, null, 0), "challenge-target");
             typeof(UnitDescriptor).GetField("Buffs", F).SetValue(target.Descriptor, new BuffCollection(target.Descriptor));
