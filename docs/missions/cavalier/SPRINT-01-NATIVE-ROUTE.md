@@ -286,6 +286,17 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   bond `d1e758f4`; only the top of CURRENT.md conflicted (twice), combined keeping every section; rehearsal `a3e3f5c9`: clean Fast
   `TIER FAST PASS=13 FAIL=0` (3.82 min).
 
+- The Paladin case as its own selected scenario `cavalier-isolated-paladin` (`14c409da`; review CHANGES REQUIRED: the shared-claim
+  check would have counted the Divine Mount's Intelligence link, which the Cavalier bond does not carry, failing a genuine run; the
+  experience record kept only its first grant; native level-ups lost their record on a fault; corrected in `ac422b9b`, recheck ACCEPT).
+  Declared batch `cav01-paladin-ac422b9b` (new case, attempt 1). Predicted: two native halfling Paladin 5 owners (A with the Divine
+  Mount Riding Dog, B with the Horse), each at rank 5 and 5 HD before any Cavalier step; A's first Cavalier level takes Paw and continues
+  the same dog (same master and Divine Mount source, one companion, Paladin 5 + Cavalier 1, rank 6, 6 HD), the stock benefit
+  `ShareFavoredEnemyPet` claimed by both bonds and held once, the Intelligence link still the Divine Mount's, a second pass adding
+  nothing; B's Paw offered and refused before commit while a complete Sword preview continuing the Horse is filled and then cancelled
+  with B, its Horse, rank, benefits and claims unchanged; exactly MountCompanion and MountState on each Paladin; the control unchanged;
+  the campaign saved. A refusal of a pinned choice, an incomplete level or a mismatch fails the run with its partial record.
+
 ## Acceptance status (2026-12-14, corrected after Pro's review of `bdb940f2`)
 
 Engineering review is not native proof. Offline evidence: the chassis and bond handoffs and the focused gates (`Test-CavalierChassis`
