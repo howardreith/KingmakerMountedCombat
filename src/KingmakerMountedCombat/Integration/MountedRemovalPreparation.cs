@@ -105,7 +105,10 @@ namespace KingmakerMountedCombat.Integration
             NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid,
             NativeMountedControlService.RiderPrimaryAbilityGuid, NativeMountedControlService.MountPrimaryAbilityGuid,
             NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
-        }.Concat(HorseCompanionBlueprintService.DivineMountOwnedGuids).ToArray();
+        }.Concat(HorseCompanionBlueprintService.DivineMountOwnedGuids)
+            // Cavalier Sprint 01: every active Cavalier identity, whether or not this process registered them: a save written by an
+            // earlier run can name them, and removal errs toward refusal. Reserved ones are never registered, so no save names them.
+            .Concat(CavalierBlueprintIds.Active.Select(identity => identity.Guid)).ToArray();
 
         // F2: while the cleanup save is being written, KMC writes no control rows: the archive must name no binding.
         internal bool CleanupSaveInFlight => State == RemovalPreparationState.Saving && pendingSave != null &&
@@ -221,8 +224,27 @@ namespace KingmakerMountedCombat.Integration
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Mounted Archery feat");
                 if (horseCompanion.MountedShieldFeature != null && descriptor.GetFact(horseCompanion.MountedShieldFeature) != null)
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Mounted Shield feat");
+                // Cavalier Sprint 01: class levels and every active Cavalier fact, on any unit the scan reaches (the loaded party
+                // and benched companions alike), so the live assessment refuses before any cleanup or save.
+                foreach (var cavalierReference in CavalierReferences(descriptor))
+                    references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] " + cavalierReference);
             }
             return references;
+        }
+
+        internal static IEnumerable<string> CavalierReferences(UnitDescriptor descriptor)
+        {
+            var progression = descriptor?.Progression;
+            if (progression == null) yield break;
+            var active = CavalierBlueprintIds.Active.ToDictionary(identity => identity.Guid, identity => identity.Key, StringComparer.Ordinal);
+            var classGuid = CavalierBlueprintIds.Guid("Class");
+            if (progression.Classes != null && progression.Classes.Any(data => string.Equals(data?.CharacterClass?.AssetGuid, classGuid, StringComparison.Ordinal)))
+                yield return "has Cavalier class levels";
+            foreach (var fact in progression.Features.Enumerable)
+            {
+                var guid = fact?.Blueprint?.AssetGuid;
+                if (guid != null && active.TryGetValue(guid, out var key)) yield return "has the KMC Cavalier fact " + key;
+            }
         }
 
         // The user's button. Refuses with the assessment's reasons; otherwise

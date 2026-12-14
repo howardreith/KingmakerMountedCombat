@@ -16,6 +16,9 @@ namespace KingmakerMountedCombat
         private readonly RuntimeSaveAuthorization saveAuthorization;
         private readonly DiagnosticSettings settings;
         private readonly HorseCompanionBlueprintService horseCompanion;
+        // Cavalier Sprint 01: the unpublished class graph and its private test publication.
+        private readonly CavalierClassService cavalierClass;
+        internal CavalierClassService CavalierClass => cavalierClass;
         // PR-4 round 12 (OWNER AMENDMENT revision 1): the repair-only maintenance surface drawn in the Unity Mod Manager window.
         internal void DrawMaintenanceGui() => horseCompanion?.DrawTripRepairGui();
         private readonly MountedWorldService world;
@@ -57,6 +60,7 @@ namespace KingmakerMountedCombat
             {
                 settings = new DiagnosticSettings();
                 horseCompanion = new HorseCompanionBlueprintService(logger);
+                cavalierClass = new CavalierClassService(logger);
                 var blueprintText = horseCompanion;
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
@@ -165,6 +169,7 @@ namespace KingmakerMountedCombat
                 try { world?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { nativeControls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { lifecycle?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { cavalierClass?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { horseCompanion?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 if (rollbackException != null)
                 {
@@ -280,8 +285,21 @@ namespace KingmakerMountedCombat
             public bool ShieldEnabled => root.mountedShield.Enabled;
             public bool DisableShield(string reason) => root.mountedShield.Disable(reason);
             public void EnableShield() => root.mountedShield.Enable();
-            public bool DisableSelection() => root.horseCompanion.SetSelectionEnabled(false);
-            public void StopRepair() => root.horseCompanion.OnServicesStopped();
+            // Disabling the services always withdraws the Cavalier's private test publication first, whatever the Horse
+            // selection's answer: an unfinished class never stays selectable after a disable or a session stop.
+            public bool DisableSelection()
+            {
+                try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
+                catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
+                return root.horseCompanion.SetSelectionEnabled(false);
+            }
+            // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.
+            public void StopRepair()
+            {
+                try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
+                catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
+                root.horseCompanion.OnServicesStopped();
+            }
             public void DisableServices() => root.DisableRemainingServices();
             public void Error(string message) => root.logger.Error(message);
             public Exception[] VisitPairsForFailureCleanup(out int awaitingStickMovement)
@@ -377,6 +395,7 @@ namespace KingmakerMountedCombat
             // Proper Flanking 2 compatibility: binds the mod when it loaded after this one (never throws).
             patches.PollOptionalIntegrations();
             horseCompanion.Update();
+            cavalierClass.Update();
             persistence.Update();
             // Debt retries precede the ordinary disabled/save/area/restore update gates.
             if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup());
@@ -484,6 +503,9 @@ namespace KingmakerMountedCombat
             nativeControls.Dispose();
             lifecycle.Dispose();
             world.Dispose();
+            cavalierClass.Dispose();
+            // The unload cannot retry a failed withdrawal of the test publication: report it.
+            if (cavalierClass.PrivatelyPublished) logger.Error("The Cavalier test publication could not be withdrawn at unload; restart the game before ordinary play.");
             horseCompanion.Dispose();
             IsEnabled = false;
             disposed = true;
