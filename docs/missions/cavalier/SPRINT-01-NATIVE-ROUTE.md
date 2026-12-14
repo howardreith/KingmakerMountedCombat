@@ -319,6 +319,18 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   observations as attempt 1, all twelve assertions passing (the control may gain exactly the explained feature), settlement restoring
   the pinned display values and the session values with the settled marker.
 
+- **Native Paladin closeout, `cavalier-paladin-closeout-live-2` (batch `cav01-paladin-closeout`, reviewed source `4511bd78`, package
+  `1173b0bc...`): PASS** (46 s in game; 12 assertions, no error; both readers; the launcher's verdict; ledger entry completed). The same
+  case observations as attempt 1, on new owners: A's halfling Paladin 5 with its Divine Mount Riding Dog (rank 5, 5 HD) took Paw at its
+  first Cavalier level and continued the same dog (same master and Divine Mount source, one companion) to Paladin 5 + Cavalier 1,
+  rank 6 and 6 HD; `ShareFavoredEnemyPet` claimed by both bonds and held once, the Intelligence link still the Divine Mount's; a second
+  pass added nothing. B's Paladin 5 with the Horse: Paw offered and refused before commit, a complete Sword preview continuing the
+  Horse, cancelled with the owner, Horse, rank, source, benefits and claims identical and no Cavalier fact. Four owner controls,
+  exactly MountCompanion and MountState on each Paladin. The control gained exactly the explained installed-mod feature again
+  (admitted, recorded as `controlExplainedTransition`). The console was 1920x1080 (checked before launch this time); the game
+  rewrote the two display values and the launcher's own settlement restored them through the pinned admission (settled marker,
+  profile bytes exact); independent readings exact; campaign root `Auto_1.zks` and `Manual_1_KMC_CAV.zks` only. Ledger: 167.55 of 240.
+
 ## Acceptance status (2026-12-14, corrected after Pro's review of `bdb940f2`)
 
 Engineering review is not native proof. Offline evidence: the chassis and bond handoffs and the focused gates (`Test-CavalierChassis`
@@ -329,28 +341,33 @@ its own source and package (a later candidate's records do not make an earlier b
   gate). Native: the class published privately, offered and used by the native builder for real level 1s (human, `ac9ecd65`; halfling,
   `328b0a64`) and real level-ups 2 to 4 (Paw case, `328b0a64`). Not native: levels 5 to 20, the BAB/save values themselves.
 - **C01A-2** (each order grants its own skills once; mutually exclusive orders): offline: all six orders. Native: exactly one order per
-  character: Sword with Lore (Religion) observed as a class skill (`ac9ecd65`); Paw chosen by a halfling (`328b0a64`, its order skills
-  not observed); Paw offered to a human and refused before commit (wrong race). Not native: the other four orders, the Paw skills,
-  switch and cancel of a committed order.
+  character: Sword with Lore (Religion) observed as a class skill (`ac9ecd65`); Paw chosen by a halfling (`328b0a64`) and by a halfling
+  Paladin continuing its dog (`4511bd78`; Paw's order skills not observed); Paw offered to a human and refused before commit (wrong
+  race); Paw refused for a halfling Paladin with a Horse while Sword stayed selectable and filled a complete preview (`4511bd78`).
+  Not native: the other four orders, the Paw skills, switching a committed order.
 - **C01A-3** (registration once, private publication, hidden in ordinary play): offline; native: publication and withdrawal
   (`85a8b6e6`), every builder window withdrawn exactly (attempts 3 and 4, Paw), and the class hidden after the fresh-process cold
   reload (`cavalier-cold-ac9ecd65-live-1`).
 - **C01B-1** (one native rank per contributing level, the bond progression, one companion): offline: Paladin 5 and Cavalier ranks in
   both orders and the 20-level split ledger (bond probe). Native: one KMC Horse from the bond at rank 1 and 2 HD (`ac9ecd65`); one KMC
   Riding Dog from the Paw bond advancing with three native Cavalier levels from rank 1 / 2 HD to rank 4 / 4 HD with no second
-  increment (`328b0a64`). Pending the Paladin case: Paladin 5 + Cavalier 1 = rank 6 natively. Not native: Cavalier 1 then Paladin 5,
-  L20 and the cap.
+  increment (`328b0a64`); Paladin 5 + Cavalier 1 = rank 6 and 6 HD on the Paladin's own continued dog, a second pass adding nothing
+  (`4511bd78`). Not native: Cavalier 1 then Paladin 5, L20 and the cap (offline: the 20-level split ledger).
 - **C01B-2** (Paw ownership): offline: fresh and continuing halflings, refusal for other companions (bond probe). Native: a fresh
-  halfling selected Paw and received a new KMC Riding Dog kept through advancement (`328b0a64`); a human refused Paw (wrong race).
-  Pending the Paladin case: continuing a Divine Mount Riding Dog, and refusing Paw for an existing Horse with Sword still available.
-  Not native: the wrong-owner and pet-class controls.
+  halfling selected Paw and received a new KMC Riding Dog kept through advancement (`328b0a64`); a human refused Paw (wrong race); a
+  halfling Paladin's existing Divine Mount Riding Dog continued by Paw at the first Cavalier level (same dog, master and source, one
+  companion), and an existing incompatible pet (the Paladin's Horse) refused by Paw before commit with Sword still available
+  (`4511bd78`). Not native: the wrong-owner and pet-class controls (offline in the bond probe).
 - **C01B-3** (lifecycle, persistence, removal): offline: the bond probe's lifecycle and ownership cases (Paladin-only activation,
   deferred grants, repeat synchronization and withdrawal; older Divine Mount facts without saved claims; all four grant/withdrawal
   orders of a shared benefit; independent, earned and natively granted benefits surviving withdrawal; replacement pets and foreign
   masters; failure and retry; retraining and a modelled reload of the saved claim). Native: the Manual save and the fresh-process
   cold reload of the pair through production persistence, with one claimed benefit (`ShareFavoredEnemyPet`) equal before and after
-  (`ac9ecd65`). Not native: respec, death and recovery, benched-owner removal, and the historical clean-save control (an older save
-  without KMC references; not to be confused with the unchanged party-control observations made in every create run).
+  (`ac9ecd65`); the shared Divine Mount claim joined by the Cavalier bond with the benefit held once and a Divine-only benefit kept,
+  and a cancelled native Cavalier preview leaving a Paladin, its Horse, benefits and claims unchanged (`4511bd78`). Not native
+  (explicitly pending, supported by the offline lifecycle and ownership cases above): respec, death and recovery, benched-owner
+  removal, withdrawal of an independently held benefit, Cavalier 1 then Paladin 5, the cap, and the historical clean-save control (an
+  older save without KMC references; distinct from the party-control observations made in every create run).
 
 The attempt 3 control count: later runs identify the cross-run feature difference as `KMG_ExpandedSummoning_AlignmentMode_Feature`
 (KingmakerGunslinger), present before any Cavalier step in the Paw run, which makes that mod's delayed initialization the likely
@@ -366,7 +383,9 @@ are accounted and nothing was changed. Ledger at 04:00 UTC: 153.17 of 240 minute
 
 ## Integration recommendation
 
-Hold (2026-12-14, 03:10 UTC). Met natively: the first pair created, saved and reloaded (`ac9ecd65`), the halfling Paw hire with
+Superseded (2026-12-14, 04:50 UTC): the two remaining native cases are observed (`cavalier-paladin-closeout-live-2`); integration
+proceeds once the final independent review of the combined changes, receipts and rehearsal recommends it. The earlier hold, kept for
+the record: Hold (2026-12-14, 03:10 UTC). Met natively: the first pair created, saved and reloaded (`ac9ecd65`), the halfling Paw hire with
 its Riding Dog and real rank 1 to 4 / 2 to 4 HD advancement with no second increment (`328b0a64`), the cold admission repair with
 behavioral regressions, builder evidence, observed benefits. Not met before the deadline: continuing an eligible dog obtained from
 another source, refusing an existing incompatible pet before commit, adequate positive and negative Paladin/shared-claim
