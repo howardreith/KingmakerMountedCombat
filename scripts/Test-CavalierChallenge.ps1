@@ -10,9 +10,13 @@ $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $rulesPath = Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\CavalierChallengeRules.cs'
-$source = [IO.File]::ReadAllText($rulesPath).Replace('internal static class CavalierChallengeRules', 'public static class CavalierChallengeRules').Replace('internal ', 'public ')
-$typeName = 'KingmakerMountedCombat.Domain.CavalierChallengeRules'
-if (-not ($typeName -as [type])) { Add-Type -TypeDefinition $source -Language CSharp }
+$ledgerPath = Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\CavalierChallengeLedger.cs'
+$publicize = { param($text) $text.Replace('internal static class', 'public static class').Replace('internal sealed class', 'public sealed class').Replace('internal ', 'public ') }
+$typeName = 'KingmakerMountedCombat.Domain.CavalierChallengeLedger'
+$ledgerText = & $publicize ([IO.File]::ReadAllText($ledgerPath))
+$usings = @([regex]::Matches($ledgerText, '(?m)^using [^\r\n]+;') | ForEach-Object { $_.Value })
+$ledgerBody = [regex]::Replace($ledgerText, '(?m)^using [^\r\n]+;\r?\n', '')
+if (-not ($typeName -as [type])) { Add-Type -TypeDefinition (($usings -join [Environment]::NewLine) + [Environment]::NewLine + (& $publicize ([IO.File]::ReadAllText($rulesPath))) + [Environment]::NewLine + $ledgerBody) -Language CSharp }
 $rules = [KingmakerMountedCombat.Domain.CavalierChallengeRules]
 $refusal = [KingmakerMountedCombat.Domain.CavalierChallengeRules+ChallengeRefusal]
 
@@ -50,5 +54,43 @@ Check ($rules::CasterArmorPenaltyAgainst($true, $false) -eq 2 -and $rules::Caste
 Check (-not $rules::HasDemandingChallenge(11) -and $rules::HasDemandingChallenge(12) -and $rules::HasDemandingChallenge(20)) 'C02A-3 Demanding Challenge from level 12, never 11'
 Check ($rules::DemandingPenaltyFor(1) -eq 2 -and $rules::DemandingPenaltyFor(0) -eq 0) 'C02A-3 the penalty calculation: one other qualifying source gives -2, none gives 0 (actual threat and source identity not observed here)'
 Check ($rules::DemandingPenaltyFor(2) -eq 2) 'C02A-3 the penalty calculation: two other qualifying sources still give -2 (no stacking; source identity not observed here)'
-Write-Output ('CAVALIER CHALLENGE PASS=' + $script:pass + ' FAIL=' + $script:fail + '; the pure rules only, not a native run')
+
+# The Challenge service core (CavalierChallengeLedger): caster-keyed marks, independent sources, close reasons, and the damage, AC and
+# Demanding derivations over a supplied source set. Identities, levels and threat are inputs here; the game adapters resolve them.
+$closeReason = [KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]
+$ledger = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
+$closed = New-Object System.Collections.Generic.List[string]
+$ledger.add_Closed([Action[string,string,KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]]{ param($c, $t, $r) $closed.Add("${c}>${t}:${r}") })
+Check ([string]$ledger.TryBegin('A', 'T', 2, $true, $true, $true, $true) -ceq 'None' -and $ledger.MarkOf('A') -ceq 'T') 'ledger: caster A marks T'
+Check ([string]$ledger.TryBegin('A', 'U', 1, $true, $true, $true, $true) -ceq 'MarkAlreadyActive' -and $ledger.MarkOf('A') -ceq 'T') 'ledger: a replacement while the mark is active is refused and the original mark stays'
+Check ([string]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true) -ceq 'MarkAlreadyActive' -and $ledger.Count -eq 1) 'ledger: a duplicate is refused and nothing is added'
+Check ([string]$ledger.TryBegin('B', 'T', 1, $true, $true, $true, $true) -ceq 'None' -and (@($ledger.SourcesOn('T')) -join ',') -ceq 'A,B') 'ledger: a second caster marks the same target independently'
+Check ($ledger.DamageBonus('A', 'T', 5, $true, $false, $false) -eq 5 -and $ledger.DamageBonus('A', 'U', 5, $true, $false, $false) -eq 0) 'ledger: the caster''s melee on its own mark gets +5 at L5; on a bystander nothing'
+Check ($ledger.DamageBonus('C', 'T', 5, $true, $false, $false) -eq 0 -and $ledger.DamageBonus('A', 'T', 5, $false, $false, $false) -eq 0 -and $ledger.DamageBonus('A', 'T', 5, $true, $false, $true) -eq 0) 'ledger: no bonus for an unmarked rider, a ranged attack or a pet attack on the mark'
+Check ($ledger.CasterArmorPenalty('A', 'U') -eq 2 -and $ledger.CasterArmorPenalty('A', 'T') -eq 0 -and $ledger.CasterArmorPenalty('C', 'U') -eq 0) 'ledger: the caster has -2 AC against a bystander, none against its mark; an unmarked rider has none'
+Check ($ledger.Close('A', $closeReason::Invalidated) -and $ledger.MarkOf('A') -eq $null -and $ledger.MarkOf('B') -ceq 'T' -and $ledger.CasterArmorPenalty('A', 'U') -eq 0 -and ($closed -join ';') -ceq 'A>T:Invalidated') 'ledger: closing A removes only A''s state and reports it once; B''s mark stays'
+[void]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true); $closed.Clear()
+Check ($ledger.CloseTarget('T', $closeReason::TargetDead) -eq 2 -and $ledger.Count -eq 0 -and ($closed -join ';') -ceq 'A>T:TargetDead;B>T:TargetDead') 'ledger: the target''s death closes each caster''s mark separately'
+[void]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true); [void]$ledger.TryBegin('B', 'U', 1, $true, $true, $true, $true); $closed.Clear()
+Check ($ledger.CloseAll($closeReason::CombatEnded) -eq 2 -and $ledger.Count -eq 0) 'ledger: combat end closes every mark'
+# C02A-3 over a supplied source set: A and B mark T; levels and current threat are inputs.
+$levels = @{ 'A' = 12; 'B' = 12; 'L11' = 11 }
+$threat = @{}
+$levelOf = [Func[string,int]]{ param($id) if ($levels.ContainsKey($id)) { $levels[$id] } else { 1 } }
+$threatens = [Func[string,string,bool]]{ param($source, $target) $threat.ContainsKey($source) -and $threat[$source] }
+[void]$ledger.TryBegin('A', 'T', 1, $true, $true, $true, $true); [void]$ledger.TryBegin('B', 'T', 1, $true, $true, $true, $true)
+$threat['A'] = $true; $threat['B'] = $false
+Check ($ledger.DemandingPenalty('T', 'A', $levelOf, $threatens) -eq 0 -and $ledger.DemandingPenalty('T', 'B', $levelOf, $threatens) -eq 2 -and
+    $ledger.DemandingPenalty('T', 'A-pet', $levelOf, $threatens) -eq 2 -and $ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2) 'ledger C02A-3: A threatens, B not: A is exempt from its own effect; B, A''s pet and a third attacker meet A''s penalty'
+$threat['B'] = $true
+Check ($ledger.DemandingPenalty('T', 'A', $levelOf, $threatens) -eq 2 -and $ledger.DemandingPenalty('T', 'B', $levelOf, $threatens) -eq 2 -and $ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2) 'ledger C02A-3: both threaten: A meets B''s penalty and B meets A''s; a third attacker still -2 (no stacking)'
+$threat['A'] = $false
+Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2 -and $ledger.DemandingPenalty('T', 'B', $levelOf, $threatens) -eq 0) 'ledger C02A-3: A leaves threat: its contribution ends at once while B''s stays'
+$threat['B'] = $false
+Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 0) 'ledger C02A-3: no source threatens: no penalty'
+[void]$ledger.CloseAll($closeReason::CombatEnded); [void]$ledger.TryBegin('L11', 'T', 1, $true, $true, $true, $true); $threat['L11'] = $true
+Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 0) 'ledger C02A-3: a threatening level-11 source contributes no Demanding penalty'
+$levels['L11'] = 12
+Check ($ledger.DemandingPenalty('T', 'X', $levelOf, $threatens) -eq 2) 'ledger C02A-3: the same source at level 12 does'
+Write-Output ('CAVALIER CHALLENGE PASS=' + $script:pass + ' FAIL=' + $script:fail + '; the pure rules and the service core with supplied inputs, not a native run')
 if ($script:fail -ne 0) { exit 1 }

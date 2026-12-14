@@ -157,6 +157,7 @@
       "title": "Cavalier Challenge and Demanding Challenge (Sprint 02A)",
       "paths": [
         "src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierChallengeLedger.cs",
         "scripts/Test-CavalierChallenge.ps1"
       ],
       "focusedTests": [

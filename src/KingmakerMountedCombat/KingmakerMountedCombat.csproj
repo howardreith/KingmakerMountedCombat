@@ -481,6 +481,7 @@
     <Compile Include="Domain\MountedRiderFallPolicy.cs" />
     <Compile Include="Domain\HorseCompanionLifeTransitionPolicy.cs" />
     <Compile Include="Domain\HorseCompanionProgressionPolicy.cs" />
+    <Compile Include="Domain\CavalierChallengeLedger.cs" />
     <Compile Include="Domain\CavalierChallengeRules.cs" />
     <Compile Include="Domain\CavalierProgressionTable.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
