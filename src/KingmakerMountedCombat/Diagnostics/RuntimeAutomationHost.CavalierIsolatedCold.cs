@@ -131,6 +131,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (coldFinished) return;
             coldFinished = true;
+            coldEvidence["controlOwners"] = CaptureControlOwners();
             coldEvidence["assertionPassCount"] = coldPasses;
             coldEvidence["assertionFailCount"] = coldFailures.Count;
             coldEvidence["errors"] = new JArray(coldFailures);

@@ -50,6 +50,13 @@ try {
     $gameId = [Guid]::NewGuid().ToString(); $area = '0123456789abcdef0123456789abcdef'
     function New-BenefitRows { @([ordered]@{ fact = 'CavalierMountHorse'; feature = 'StockCompanionBenefit'; featureGuid = ('12' * 16); claimsPet = $true; claimCount = 1
         petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }) }
+    function New-ControlOwners([string]$Owner, [bool]$Movement = $true) {
+        $facts = if ($Movement) { @([ordered]@{ guid = ('26' * 16); ability = 'MountCompanionAbility'; kind = 'MountCompanion'; desired = $true; count = 1 },
+            [ordered]@{ guid = ('27' * 16); ability = 'MountStateAbility'; kind = 'MountState'; desired = $true; count = 1 }) } else { @() }
+        @([ordered]@{ unit = $Owner; hotbarSlots = $(if ($Movement) { 1 } else { 0 }); facts = @($facts) },
+            [ordered]@{ unit = 'main-1'; hotbarSlots = 0; facts = @() },
+            [ordered]@{ unit = 'pet-1'; hotbarSlots = 0; facts = @() })
+    }
     function New-PawEvidence($Control) {
         $dog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'
         $level = { param($n) [ordered]@{ mode = 'LevelUp'; nextLevel = $n; class = 'CavalierClass'; choices = @() } }
@@ -84,8 +91,8 @@ try {
             pet = [ordered]@{ id = 'pet-1'; blueprint = '4016c7db400ab721ff125aef9e65e202'; master = 'hired-1'; characterLevel = 2 }
             control = [ordered]@{ before = $control; after = $control }
             manual = [ordered]@{ fileName = 'Manual_1_KMC_CAV.zks'; gameId = $gameId; gameName = 'Native Hero'; area = $area; sha256 = ('5a' * 32); length = 1000 }
-            paw = (New-PawEvidence $control)
-            assertionPassCount = 18; assertionFailCount = 0; errors = @(); stage = 8 }
+            controlOwners = @(New-ControlOwners 'hired-1')
+            assertionPassCount = 12; assertionFailCount = 0; errors = @(); stage = 8 }
         [ordered]@{
             schemaVersion = 1; runId = 'cavalier-create-test'; scenario = $scenario; status = 'PASS'; branch = 'codex/mounted-combat-cavalier-bond'
             commit = '0123456789abcdef0123456789abcdef01234567'; productVersion = $productVersion; dllSha256 = ('ab' * 32)
@@ -99,7 +106,7 @@ try {
             shippedPairedCommandSchedulerEnabled = $false; shippedDiagnosticOverlayEnabled = $false; settingsMutatedByScenario = $false
             relationshipTransitionInFlight = $false; registeredRelationshipShellCount = 0; relationshipProcessBindingCount = 0; poisonedExecutionContextCount = 0
             nativeCastRequestCount = 0; dispatchAcceptedCount = 0; dispatchRejectedCount = 0; pairedActivationPresent = $false; pairedPartnerContextPresent = $false
-            managedControlFactCount = 1; duplicateControlFactCount = 0; managedHotbarSlotCount = 1; overlayObjectPresent = $false; controlServiceSerializationSuspended = $false
+            managedControlFactCount = 2; duplicateControlFactCount = 0; managedHotbarSlotCount = 1; overlayObjectPresent = $false; controlServiceSerializationSuspended = $false
             saveRequestCount = 2; loadRequestCount = 0; frameCount = 900; elapsedSeconds = 60.0; errors = @()
             cavalierIsolatedCreate = $ci }
     }
@@ -109,33 +116,26 @@ try {
         Write-KmcJsonAtomic $gameResultPath $Game
         & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
     }
-    Check (-not (Refused { Test-GameResult (New-GameResult) })) 'game-result reader accepts an exact isolated-create PASS (world loaded, two saves, eighteen assertions with the Paw hire)'
+    Check (-not (Refused { Test-GameResult (New-GameResult) })) 'game-result reader accepts an exact isolated-create PASS (world loaded, two saves, twelve assertions, one Cavalier owner with exactly MountCompanion and MountState)'
+    $noMovement = New-GameResult; $noMovement.movementExperimentEnabled = $false; $noMovement.shippedMovementExperimentEnabled = $false; $noMovement.cavalierIsolatedCreate.controlOwners = @(New-ControlOwners 'hired-1' $false)
+    $noMovement.managedControlFactCount = 0; $noMovement.managedHotbarSlotCount = 0
+    Check (-not (Refused { Test-GameResult $noMovement })) 'game-result reader accepts the one-pair state with movement disabled (no owner controls, aggregates zero)'
     $twice = New-GameResult; $twice.cavalierIsolatedCreate.builderLevels[0].choices += 'HumanExtraFeat=Dodge'
     Check (-not (Refused { Test-GameResult $twice })) 'game-result reader accepts an unpinned, unavoided selection the native level held twice'
     $mutations = [ordered]@{
         'without its observation' = { param($g) $g.Remove('cavalierIsolatedCreate') }
-        'with seventeen assertions' = { param($g) $g.cavalierIsolatedCreate.assertionPassCount = 17 }
-        'without its Paw hire' = { param($g) $g.cavalierIsolatedCreate.Remove('paw') }
-        'whose Paw hire is not a halfling' = { param($g) $g.cavalierIsolatedCreate.paw.first.race = 'Human' }
-        'whose Paw hire took another order' = { param($g) $g.cavalierIsolatedCreate.paw.first.orders = @('Sword') }
-        'whose Paw companion is not the KMC Riding Dog' = { param($g) $g.cavalierIsolatedCreate.paw.first.pet.blueprint = '4016c7db400ab721ff125aef9e65e202' }
-        'whose Paw hire is the first owner' = { param($g) $g.cavalierIsolatedCreate.paw.first.owner.id = 'hired-1'; $g.cavalierIsolatedCreate.paw.advanced.owner.id = 'hired-1'; $g.cavalierIsolatedCreate.paw.first.pet.master = 'hired-1'; $g.cavalierIsolatedCreate.paw.advanced.pet.master = 'hired-1' }
-        'whose dog was replaced' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.pet.id = 'dog-2' }
-        'whose advanced dog has 5 HD' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.pet.characterLevel = 5 }
-        'whose advanced rank is 3' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.owner.rank = 3 }
-        'whose advanced owner has two pets' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.owner.ownedPets = 2 }
-        'whose Paw hire reached only Cavalier 3' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.owner.classes = @('CavalierClass:3') }
-        'with experience beyond the threshold' = { param($g) $g.cavalierIsolatedCreate.paw.experienceSetup.after = 7000 }
-        'with two own level-ups' = { param($g) $g.cavalierIsolatedCreate.paw.ownLevels = @($g.cavalierIsolatedCreate.paw.ownLevels[0..1]) }
-        'whose Paw builder record holds its level-ups' = { param($g) $g.cavalierIsolatedCreate.paw.builderLevels = @($g.cavalierIsolatedCreate.paw.builderLevels + $g.cavalierIsolatedCreate.paw.ownLevels) }
-        'whose Paw builder chose the Horse bond' = { param($g) $g.cavalierIsolatedCreate.paw.builderLevels[0].choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierMountSelection=CavalierMountHorse') }
-        'whose Paw builder accepted an illegal alternative' = { param($g) $g.cavalierIsolatedCreate.paw.builderLevels[0].CavalierPawMountSelectionIllegalAttempts[0].accepted = $true }
+        'with eleven assertions' = { param($g) $g.cavalierIsolatedCreate.assertionPassCount = 11 }
+        'with a Paw hire (the human case has none)' = { param($g) $g.cavalierIsolatedCreate['paw'] = (New-PawEvidence $g.cavalierIsolatedCreate.control.before) }
+        'without its mounted-control owner observation' = { param($g) $g.cavalierIsolatedCreate.Remove('controlOwners') }
+        'with an extra mounted-control fact on the owner' = { param($g) $g.cavalierIsolatedCreate.controlOwners[0].facts += [ordered]@{ guid = ('d7' * 16); ability = 'MountedCharge'; kind = 'MountedCharge'; desired = $false; count = 1 }; $g.managedControlFactCount = 3 }
+        'with a missing mounted-control fact' = { param($g) $g.cavalierIsolatedCreate.controlOwners[0].facts[1].count = 0; $g.managedControlFactCount = 1 }
+        'with a duplicate mounted-control fact' = { param($g) $g.cavalierIsolatedCreate.controlOwners[0].facts[0].count = 2; $g.managedControlFactCount = 3; $g.duplicateControlFactCount = 1 }
+        'with a mounted-control fact on the control' = { param($g) $g.cavalierIsolatedCreate.controlOwners[1].facts = @([ordered]@{ guid = ('27' * 16); ability = 'MountStateAbility'; kind = 'MountState'; desired = $true; count = 1 }); $g.managedControlFactCount = 3 }
+        'whose Cavalier owner lacks MountCompanion in policy' = { param($g) $g.cavalierIsolatedCreate.controlOwners[0].facts = @($g.cavalierIsolatedCreate.controlOwners[0].facts[1]); $g.managedControlFactCount = 1 }
+        'whose aggregate fact count differs from the owners' = { param($g) $g.managedControlFactCount = 4 }
+        'whose hotbar count differs from the owners' = { param($g) $g.managedHotbarSlotCount = 2 }
+        'with movement disabled but owner controls leased' = { param($g) $g.movementExperimentEnabled = $false; $g.shippedMovementExperimentEnabled = $false }
         'whose control gained a feature name' = { param($g) $g.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 2; features = @('FeatA', 'FeatC'); cavalierLevel = 0; hasPet = $false } }
-        'whose control changed during the Paw stages' = { param($g) $g.cavalierIsolatedCreate.paw.controlAfter = [ordered]@{ id = 'main-1'; featureCount = 3 } }
-        'with another experience rate' = { param($g) $g.cavalierIsolatedCreate.paw.experienceSetup.experienceRatePercent = 150 }
-        'whose second pass committed a pet level' = { param($g) $g.cavalierIsolatedCreate.paw.secondPass.petCommits = 1 }
-        'whose second pass changed the owner' = { param($g) $g.cavalierIsolatedCreate.paw.secondPass.after = [ordered]@{ owner = [ordered]@{ id = 'paw-1'; rank = 5 } } }
-        'whose Paw benefit claim lacks the benefit' = { param($g) $g.cavalierIsolatedCreate.paw.advanced.benefits[0].petHolds = $false; $g.cavalierIsolatedCreate.paw.advanced.benefits[0].petRank = 0 }
         'with an error recorded' = { param($g) $g.cavalierIsolatedCreate.errors = @('x') }
         'whose campaign was not the frozen one' = { param($g) $g.cavalierIsolatedCreate.world.frozenGameId = [Guid]::NewGuid().ToString() }
         'whose world is another area' = { param($g) $g.cavalierIsolatedCreate.world.area = ('fe' * 16) }
@@ -266,6 +266,7 @@ try {
             owner = [ordered]@{ id = 'hired-1'; characterLevel = 1; rank = 1; ownedPets = 1; classes = @('CavalierClass:1') }
             orders = @('Sword'); pet = [ordered]@{ id = 'pet-1'; blueprint = '4016c7db400ab721ff125aef9e65e202'; master = 'hired-1'; characterLevel = 2 }
             benefits = @(New-BenefitRows)
+            controlOwners = @(New-ControlOwners 'hired-1')
             assertionPassCount = 7; assertionFailCount = 0; errors = @(); stage = 3 }
         return $g
     }
@@ -277,6 +278,8 @@ try {
     }
     Check (-not (Refused { Test-ColdGameResult (New-ColdGameResult) })) 'game-result reader accepts an exact isolated-cold PASS (one load, no save, the same identities)'
     $coldMutations = [ordered]@{
+        'without its mounted-control owner observation' = { param($g) $g.cavalierIsolatedCold.Remove('controlOwners') }
+        'with a mounted-control fact on another unit' = { param($g) $g.cavalierIsolatedCold.controlOwners[2].facts = @([ordered]@{ guid = ('f8' * 16); ability = 'MountPrimary'; kind = 'MountPrimary'; desired = $true; count = 1 }); $g.managedControlFactCount = 3 }
         'without its benefit observation' = { param($g) $g.cavalierIsolatedCold.Remove('benefits') }
         'whose bond claims a benefit the pet lacks' = { param($g) $g.cavalierIsolatedCold.benefits[0].petHolds = $false; $g.cavalierIsolatedCold.benefits[0].petRank = 0 }
         'with six assertions' = { param($g) $g.cavalierIsolatedCold.assertionPassCount = 6 }

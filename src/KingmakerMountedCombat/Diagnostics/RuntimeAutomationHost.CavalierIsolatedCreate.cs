@@ -39,8 +39,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool IsCavalierIsolatedCreateScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedCreateScenario(scenario);
         private const string CreateHumanRaceGuid = "0a5d473ead98b0646b94495af250fdc4";
         private const double CreateStoryWaitSeconds = 180.0;
-        // Twelve for the human pair, campaign and save; six for the Paw hire and its advancement (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs).
-        private const int CreateExpectedAssertions = 18;
+        // The human pair, campaign and save. The Paw stages (RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs) are not part of this
+        // case: the first pair saves without them, and they run only once a separately selected case with its own request and reader
+        // reaches them (none does yet).
+        private const int CreateExpectedAssertions = 12;
         private int createStage;
         private IsolatedCampaignIsolation createIsolation;
         private NativeCampaignBootstrapPreset createPreset;
@@ -149,9 +151,11 @@ namespace KingmakerMountedCombat.Diagnostics
                         CreateAssert(game.CurrentlyLoadedArea.AssetGuidThreadSafe == createPreset.Area && game.Player.GameId == createIsolation.Authority.BootstrapGameId &&
                             createIsolation.Authority.AdmittedNativeWriteRequests == 1, "the native new game loads the preset area and its first autosave freezes the engine-minted campaign");
                         createControlBefore = CreateControlFacts(main.Descriptor);
+                        ObserveCreateControl("worldCapture", game);
                         CreateStage(4);
                         return;
                     case 4:
+                        ObserveCreateControl("beforePublication", game);
                         BeginCavalierBuilder(service);
                         if (createFailures.Count == 0) CreateStage(5);
                         return;
@@ -160,13 +164,14 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (++createSteps > 6) { createFailures.Add("The native builder chain did not end."); return; }
                         if (createBuild.CommitBuilderLevel()) return;
                         EndCavalierBuilder(service);
+                        ObserveCreateControl("afterBuilderCommit", game);
                         if (createFailures.Count == 0) CreateStage(6);
                         return;
                     case 6:
                         if (!SettleCavalierPet(game)) return;
-                        if (createFailures.Count == 0) { VerifyCavalierPair(game, service.Graph); }
-                        // The Paw hire and its advancement follow, then the Manual save (stage 7).
-                        if (createFailures.Count == 0) CreateStage(10);
+                        if (createFailures.Count == 0) { ObserveCreateControl("afterPetSettlement", game); VerifyCavalierPair(game, service.Graph); }
+                        // The human case saves next; no Paw stage runs in it.
+                        if (createFailures.Count == 0) CreateStage(7);
                         return;
                     case 7:
                         if (!game.SaveManager.IsSaveAllowed() || game.CurrentMode != GameModeType.Default)
@@ -323,6 +328,39 @@ namespace KingmakerMountedCombat.Diagnostics
                 "the preset's main character (the control) is unchanged, with no Cavalier level and no pet");
         }
 
+        // The control's features by identity at each bounded observation point (attempt 3 saw one feature added between the world
+        // capture and the pair check): the full list at the world capture, then what was added or removed since the previous point.
+        private JArray createControlFeaturesPrevious;
+        private readonly JObject createControlStages = new JObject();
+
+        private static JArray CreateFeatureRows(UnitDescriptor unit) => new JArray(unit.Progression.Features.Enumerable
+            .Select(fact => new JObject { ["guid"] = fact.Blueprint?.AssetGuid, ["name"] = fact.Blueprint?.name, ["rank"] = fact.GetRank(),
+                ["source"] = fact.Source?.AssetGuid, ["sourceName"] = fact.Source?.name })
+            .OrderBy(row => (string)row["guid"] ?? "", StringComparer.Ordinal).ThenBy(row => (string)row["source"] ?? "", StringComparer.Ordinal));
+
+        private void ObserveCreateControl(string point, Game game)
+        {
+            try
+            {
+                var main = game.Player?.MainCharacter.Value?.Descriptor;
+                if (main == null) return;
+                var rows = CreateFeatureRows(main);
+                var record = new JObject { ["elapsed"] = Math.Round(elapsedSeconds, 1), ["count"] = rows.Count };
+                if (createControlFeaturesPrevious == null) record["features"] = rows;
+                else
+                {
+                    var before = new HashSet<string>(createControlFeaturesPrevious.Select(row => row.ToString(Newtonsoft.Json.Formatting.None)), StringComparer.Ordinal);
+                    var after = new HashSet<string>(rows.Select(row => row.ToString(Newtonsoft.Json.Formatting.None)), StringComparer.Ordinal);
+                    record["added"] = new JArray(rows.Where(row => !before.Contains(row.ToString(Newtonsoft.Json.Formatting.None))));
+                    record["removed"] = new JArray(createControlFeaturesPrevious.Where(row => !after.Contains(row.ToString(Newtonsoft.Json.Formatting.None))));
+                }
+                createControlFeaturesPrevious = rows;
+                createControlStages[point] = record;
+                createEvidence["controlStages"] = createControlStages;
+            }
+            catch (Exception exception) { createControlStages[point] = new JObject { ["fault"] = exception.GetType().Name + ": " + exception.Message }; }
+        }
+
         private JObject CreateControlFacts(UnitDescriptor unit) => new JObject {
             ["id"] = unit.Unit.UniqueId, ["blueprint"] = unit.Blueprint.AssetGuid, ["characterLevel"] = unit.Progression.CharacterLevel,
             ["classes"] = new JArray(unit.Progression.Classes.Select(data => data.CharacterClass.AssetGuid + ":" + data.Level)),
@@ -340,6 +378,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["scheduledDialog"] = game.Player?.Dialog?.Scheduled != null, ["frozen"] = createIsolation?.Authority?.BootstrapGameId != null,
                 ["pendingWrites"] = NativePersistenceIsolation.HasPendingWrites });
             createEvidence["worldObservations"] = createWorldObservations;
+        }
+
+        // The mounted-control facts per candidate owner, from the control service's own population and lease policy, taken at the
+        // finish, the moment the aggregate counters of the game result are taken (the readers compare the two).
+        private JArray CaptureControlOwners()
+        {
+            try
+            {
+                return new JArray(nativeControls.CaptureOwnerObservations().Select(row => new JObject { ["unit"] = row.UnitId, ["hotbarSlots"] = row.HotbarSlots,
+                    ["facts"] = new JArray(row.Facts.Select(fact => new JObject { ["guid"] = fact.AbilityGuid, ["ability"] = fact.Ability, ["kind"] = fact.Kind,
+                        ["desired"] = fact.Desired, ["count"] = fact.Count })) }));
+            }
+            catch (Exception exception) { return new JArray(new JObject { ["fault"] = exception.GetType().Name + ": " + exception.Message }); }
         }
 
         private static bool CreateMenuIdle(Game game) =>
@@ -389,6 +440,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
             if (pawEvidence.Count != 0) createEvidence["paw"] = pawEvidence;
+            createEvidence["controlOwners"] = CaptureControlOwners();
             createEvidence["assertionPassCount"] = createPasses;
             createEvidence["assertionFailCount"] = createFailures.Count;
             createEvidence["errors"] = new JArray(createFailures);
