@@ -21,6 +21,7 @@
     <Compile Include="Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignIsolation.cs" />
     <Compile Include="Diagnostics\BuilderFallbackChoice.cs" />
+    <Compile Include="Diagnostics\CavalierControlContract.cs" />
     <Compile Include="Diagnostics\CavalierBenefitObservation.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs" />

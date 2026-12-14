@@ -176,6 +176,8 @@
     <Compile Include="CavalierProgressionTableTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\BuilderFallbackChoice.cs"><Link>Shared\Diagnostics\BuilderFallbackChoice.cs</Link></Compile>
     <Compile Include="BuilderFallbackChoiceTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\CavalierControlContract.cs"><Link>Shared\Diagnostics\CavalierControlContract.cs</Link></Compile>
+    <Compile Include="CavalierControlContractTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierProgressionTable.cs"><Link>Shared\Domain\CavalierProgressionTable.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBlueprintIds.cs"><Link>Shared\Domain\CavalierBlueprintIds.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBondPolicy.cs"><Link>Shared\Domain\CavalierBondPolicy.cs</Link></Compile>

@@ -75,7 +75,7 @@ try {
             secondPass = [ordered]@{ before = $snapshot; after = $snapshot; petCommits = 0 } }
     }
     function New-GameResult {
-        $control = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 2; features = @('FeatA', 'FeatB'); cavalierLevel = 0; hasPet = $false }
+        $control = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 2; features = @('FeatA', 'FeatB'); featureIdentities = @('aa|1||FeatA', 'bb|1||FeatB'); cavalierLevel = 0; hasPet = $false }
         $ci = [ordered]@{
             preset = [ordered]@{ source = 'main-campaign'; guid = ('11' * 16); area = $area; makeAutosave = $true; charGen = $true; presetPlayer = $false; companions = 0 }
             isolation = [ordered]@{ root = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-create-test\Saved Games')); runtimeBound = $true; nativeBound = $true }
@@ -238,38 +238,49 @@ try {
         Check (Refused { Test-PaladinGameResult $g }) "game-result reader refuses a Paladin-case PASS $name"
     }
     # The one explained control transition (KingmakerGunslinger's feature added once), and nothing broader.
-    $explainedAfter = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+    $kmgId = '3ade320ab096401b9da60c6279701458|1||KMG_ExpandedSummoning_AlignmentMode_Feature'
+    function New-ControlAfter([string[]]$Names, [string[]]$Ids, [int]$Count, [string[]]$Classes = @('aa:1'), [int]$Level = 1, [int]$CavalierLevel = 0, [bool]$HasPet = $false) {
+        [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = $Level; classes = $Classes; featureCount = $Count; features = $Names; featureIdentities = $Ids; cavalierLevel = $CavalierLevel; hasPet = $HasPet }
+    }
+    $explainedAfter = New-ControlAfter @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature') @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3
     $explained = New-GameResult; $explained.cavalierIsolatedCreate.control.after = $explainedAfter
     Check (-not (Refused { Test-GameResult $explained })) 'game-result reader admits exactly the explained KingmakerGunslinger feature added to the control'
     $explainedPaladin = New-PaladinGameResult; $explainedPaladin.cavalierIsolatedCreate.control.after = $explainedAfter
     Check (-not (Refused { Test-PaladinGameResult $explainedPaladin })) 'the Paladin-case reader admits the same explained transition'
+    $kmgName = 'KMG_ExpandedSummoning_AlignmentMode_Feature'
     $controlMutations = [ordered]@{
-        'another added feature' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'SomeOtherFeature'); cavalierLevel = 0; hasPet = $false }
-        'the explained feature twice' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
-        'the explained feature with a removed one' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 2; features = @('FeatA', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
-        'the explained feature with a Cavalier level' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 1; hasPet = $false }
-        'the explained feature with a pet' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $true }
-        'the explained feature with a wrong count' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
-        'the explained feature with another class' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('bb:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
-        'the explained feature with another level' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 2; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
-        'a reordered list with the explained feature' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatB', 'FeatA', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
-        'a joined name collision' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA|FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature', 'X'); cavalierLevel = 0; hasPet = $false }
+        'another added feature' = (New-ControlAfter @('FeatA', 'FeatB', 'SomeOtherFeature') @('aa|1||FeatA', 'bb|1||FeatB', 'cc|1||SomeOtherFeature') 3)
+        'the explained name with another guid' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', ('ff' * 16) + '|1||' + $kmgName) 3)
+        'the explained name with another rank' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', '3ade320ab096401b9da60c6279701458|2||' + $kmgName) 3)
+        'the explained name with a source' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', '3ade320ab096401b9da60c6279701458|1|src|' + $kmgName) 3)
+        'the explained feature twice' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName, $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId, $kmgId) 4)
+        'the explained feature with another feature''s rank changed' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|2||FeatA', 'bb|1||FeatB', $kmgId) 3)
+        'the explained feature with another feature''s source changed' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1|x|FeatB', $kmgId) 3)
+        'the explained feature with a removed one' = (New-ControlAfter @('FeatA', $kmgName) @('aa|1||FeatA', $kmgId) 2)
+        'the explained feature with a Cavalier level' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3 -CavalierLevel 1)
+        'the explained feature with a pet' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3 -HasPet $true)
+        'the explained feature with a wrong count' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 4)
+        'the explained feature with another class' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3 -Classes @('bb:1'))
+        'the explained feature with another level' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3 -Level 2)
+        'the explained feature without identities' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', $kmgName); cavalierLevel = 0; hasPet = $false }
     }
     foreach ($name in $controlMutations.Keys) {
         $g = New-GameResult; $g.cavalierIsolatedCreate.control.after = $controlMutations[$name]
         Check (Refused { Test-GameResult $g }) ("game-result reader refuses a control with " + $name)
     }
-    $already = New-GameResult; $already.cavalierIsolatedCreate.control.before.features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); $already.cavalierIsolatedCreate.control.before.featureCount = 3
-    $already.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+    $already = New-GameResult; $already.cavalierIsolatedCreate.control.before = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3)
+    $already.cavalierIsolatedCreate.control.after = (New-ControlAfter @('FeatA', 'FeatB', $kmgName, $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId, $kmgId) 4)
+    $alreadySame = New-GameResult; $alreadySame.cavalierIsolatedCreate.control.before = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3); $alreadySame.cavalierIsolatedCreate.control.after = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3)
+    Check (-not (Refused { Test-GameResult $alreadySame })) 'game-result reader accepts an explained feature already present and unchanged'
     Check (Refused { Test-GameResult $already }) 'game-result reader refuses a control that already held the explained feature and gains it again'
-    $noFeatures = New-GameResult; $noFeatures.cavalierIsolatedCreate.control.before.Remove('features'); $noFeatures.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; cavalierLevel = 0; hasPet = $false }
+    $noFeatures = New-GameResult; $noFeatures.cavalierIsolatedCreate.control.before.Remove('featureIdentities'); $noFeatures.cavalierIsolatedCreate.control.after = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', $kmgName); cavalierLevel = 0; hasPet = $false }
     Check (Refused { Test-GameResult $noFeatures }) 'game-result reader refuses a changed control without feature names (older evidence admits only an exact match)'
     $pawExplained = New-PawGameResult; $pawExplained.cavalierIsolatedCreate.paw.controlAfter = $explainedAfter
     Check (-not (Refused { Test-PawGameResult $pawExplained })) 'the Paw-case reader admits the explained transition on its control after the Paw stages'
     $pawOther = New-PawGameResult; $pawOther.cavalierIsolatedCreate.paw.controlAfter = $controlMutations['another added feature']
     Check (Refused { Test-PawGameResult $pawOther }) 'the Paw-case reader refuses any other control change'
     $source = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs'))
-    Check ($source.Contains('internal const string ExplainedControlFeature = "KMG_ExpandedSummoning_AlignmentMode_Feature";') -and
+    Check ($source.Contains('CavalierControlContract.Compare(') -and [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\CavalierControlContract.cs')).Contains('internal const string ExplainedIdentity = "3ade320ab096401b9da60c6279701458|1||KMG_ExpandedSummoning_AlignmentMode_Feature";') -and
         [regex]::Matches(([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs')) + [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs')) + $source), 'JToken\.DeepEquals\(createControlBefore').Count -eq 0) 'every control assertion uses the one explained-transition comparison'
     $noMovement = New-GameResult; $noMovement.movementExperimentEnabled = $false; $noMovement.shippedMovementExperimentEnabled = $false; $noMovement.cavalierIsolatedCreate.controlOwners = @(New-ControlOwners 'hired-1' $false)
     $noMovement.managedControlFactCount = 1; $noMovement.managedHotbarSlotCount = 1

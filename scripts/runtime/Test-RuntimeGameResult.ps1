@@ -222,21 +222,33 @@ if ($schemaVersion -eq 1) {
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
     # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
-    # The control unchanged, admitting only the one explained transition (RuntimeAutomationHost.ExplainedControlFeature): exactly
-    # KMG_ExpandedSummoning_AlignmentMode_Feature added once by the separately installed KingmakerGunslinger mod, everything else identical.
+    # The control unchanged, admitting only the one explained transition (the host's CavalierControlContract, same rules): the feature
+    # identities (guid|rank|source|name) as a multiset with exactly one added instance of the explained identity where none was
+    # present, the names and count consistent, every other control property equal. Missing identity data passes only if identical.
     function Test-KmcCavalierControlUnchanged($Before, $After) {
         if ($null -eq $Before -or $null -eq $After) { return $false }
         if (($Before | ConvertTo-Json -Depth 6 -Compress) -ceq ($After | ConvertTo-Json -Depth 6 -Compress)) { return $true }
-        $explained = 'KMG_ExpandedSummoning_AlignmentMode_Feature'
-        if ($null -eq $Before.PSObject.Properties['features'] -or $null -eq $After.PSObject.Properties['features']) { return $false }
+        $explainedName = 'KMG_ExpandedSummoning_AlignmentMode_Feature'
+        $explainedIdentity = '3ade320ab096401b9da60c6279701458|1||KMG_ExpandedSummoning_AlignmentMode_Feature'
+        foreach ($required in @('features', 'featureIdentities', 'featureCount')) {
+            if ($null -eq $Before.PSObject.Properties[$required] -or $null -eq $After.PSObject.Properties[$required]) { return $false }
+        }
+        $beforeIds = @(@($Before.featureIdentities) | ForEach-Object { [string]$_ }); $afterIds = @(@($After.featureIdentities) | ForEach-Object { [string]$_ })
+        if ($beforeIds -ccontains $explainedIdentity -or @($afterIds | Where-Object { $_ -ceq $explainedIdentity }).Count -ne 1) { return $false }
+        $restIds = New-Object 'System.Collections.Generic.List[string]'; $removedOne = $false
+        foreach ($id in $afterIds) { if (-not $removedOne -and $id -ceq $explainedIdentity) { $removedOne = $true; continue }; $restIds.Add($id) }
+        $sortedRest = @($restIds | Sort-Object -CaseSensitive); $sortedBefore = @($beforeIds | Sort-Object -CaseSensitive)
+        if ($sortedRest.Count -ne $sortedBefore.Count) { return $false }
+        for ($index = 0; $index -lt $sortedRest.Count; $index++) { if ([string]::CompareOrdinal($sortedRest[$index], $sortedBefore[$index]) -ne 0) { return $false } }
         $beforeNames = @(@($Before.features) | ForEach-Object { [string]$_ }); $afterNames = @(@($After.features) | ForEach-Object { [string]$_ })
-        if ($beforeNames -ccontains $explained -or @($afterNames | Where-Object { $_ -ceq $explained }).Count -ne 1) { return $false }
-        $rest = @($afterNames | Where-Object { $_ -cne $explained })
-        if ($rest.Count -ne $beforeNames.Count -or [long]$After.featureCount -ne [long]$Before.featureCount + 1) { return $false }
-        for ($index = 0; $index -lt $rest.Count; $index++) { if ($rest[$index] -cne $beforeNames[$index]) { return $false } }
+        if (@($afterNames | Where-Object { $_ -ceq $explainedName }).Count -ne @($beforeNames | Where-Object { $_ -ceq $explainedName }).Count + 1) { return $false }
+        $restNames = New-Object 'System.Collections.Generic.List[string]'; $removedName = $false
+        foreach ($name in $afterNames) { if (-not $removedName -and $name -ceq $explainedName) { $removedName = $true; continue }; $restNames.Add($name) }
+        if ($restNames.Count -ne $beforeNames.Count -or [long]$After.featureCount -ne [long]$Before.featureCount + 1) { return $false }
+        for ($index = 0; $index -lt $restNames.Count; $index++) { if ($restNames[$index] -cne $beforeNames[$index]) { return $false } }
         if (@($After.PSObject.Properties).Count -ne @($Before.PSObject.Properties).Count) { return $false }
         foreach ($property in @($Before.PSObject.Properties)) {
-            if ($property.Name -cin @('features', 'featureCount')) { continue }
+            if ($property.Name -cin @('features', 'featureIdentities', 'featureCount')) { continue }
             $other = $After.PSObject.Properties[$property.Name]
             if ($null -eq $other -or ($property.Value | ConvertTo-Json -Depth 6 -Compress) -cne ($other.Value | ConvertTo-Json -Depth 6 -Compress)) { return $false }
         }

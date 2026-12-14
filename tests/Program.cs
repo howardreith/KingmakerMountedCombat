@@ -15,6 +15,7 @@ namespace KingmakerMountedCombat.Tests
             ObserverIdentityTests.Register(runner);
             CavalierProgressionTableTests.Register(runner);
             BuilderFallbackChoiceTests.Register(runner);
+            CavalierControlContractTests.Register(runner);
             CastingFixtureSlotSnapshotTests.Register(runner);
             CastingSummonResidueTests.Register(runner);
             DeclaredMemberCommandPolicyTests.Register(runner);

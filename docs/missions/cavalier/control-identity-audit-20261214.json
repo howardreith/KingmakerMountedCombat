@@ -1,0 +1,72 @@
+{
+ "contract": "CavalierControlContract (identity multiset; exactly one added explained identity where none present)",
+ "runs": [
+  {
+   "run": "cavalier-create-ac9ecd65-live-1",
+   "gameResultSha256": "9affc89fedace8f97c9e8376d275d57d500be6dbaa27def924679b85faf70e9f",
+   "originalVerdict": "PASS",
+   "stages": [
+    "worldCapture",
+    "beforePublication",
+    "afterBuilderCommit",
+    "afterPetSettlement",
+    "atFinish"
+   ],
+   "controlBeforeNamesMatchWorldCapture": true,
+   "controlAfterNamesConsistent": true,
+   "netAdded": {},
+   "netRemoved": {},
+   "explainedAlreadyPresent": false,
+   "audit": "PASS"
+  },
+  {
+   "run": "cavalier-paw-328b0a64-live-1",
+   "gameResultSha256": "af486371ad79bb0dede709ac1cb809da08151da2eda9b7e14786c4feee466008",
+   "originalVerdict": "PASS",
+   "stages": [
+    "worldCapture",
+    "atFinish"
+   ],
+   "controlBeforeNamesMatchWorldCapture": true,
+   "controlAfterNamesConsistent": true,
+   "netAdded": {},
+   "netRemoved": {},
+   "explainedAlreadyPresent": true,
+   "audit": "PASS"
+  },
+  {
+   "run": "cavalier-paladin-ac422b9b-live-1",
+   "gameResultSha256": "88ffed084cc157591aac2abb0f704fac354ce5ff8d4bd98dff2fc83a7e12c7ec",
+   "originalVerdict": "FAIL",
+   "stages": [
+    "worldCapture",
+    "atFinish"
+   ],
+   "controlBeforeNamesMatchWorldCapture": true,
+   "controlAfterNamesConsistent": true,
+   "netAdded": {
+    "3ade320ab096401b9da60c6279701458|1||KMG_ExpandedSummoning_AlignmentMode_Feature": 1
+   },
+   "netRemoved": {},
+   "explainedAlreadyPresent": false,
+   "audit": "PASS"
+  },
+  {
+   "run": "cavalier-paladin-closeout-live-2",
+   "gameResultSha256": "7c67eddd660fc42155a2625e856ba34b1f7cdde02e0c61c5502c01ed7b20c6a3",
+   "originalVerdict": "PASS",
+   "stages": [
+    "worldCapture",
+    "atFinish"
+   ],
+   "controlBeforeNamesMatchWorldCapture": true,
+   "controlAfterNamesConsistent": true,
+   "netAdded": {
+    "3ade320ab096401b9da60c6279701458|1||KMG_ExpandedSummoning_AlignmentMode_Feature": 1
+   },
+   "netRemoved": {},
+   "explainedAlreadyPresent": false,
+   "audit": "PASS"
+  }
+ ]
+}
