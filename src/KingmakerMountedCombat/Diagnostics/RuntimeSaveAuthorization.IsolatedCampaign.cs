@@ -13,7 +13,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal IDisposable ActivateIsolatedCampaign(PersistenceSaveAuthorization scope)
         {
-            if (scope == null || !(scope.IsIsolatedCampaign || scope.IsIsolatedCampaignCold))
+            if (scope == null || !(scope.IsIsolatedCampaign || scope.IsIsolatedCampaignCold || scope.IsCavalierSpentProducer))
                 throw new ArgumentException("Only an isolated-campaign (create or cold) authority activates without a fixture.", nameof(scope));
             var normalizedRoot = NormalizeRoot(scope.Root);
             if (normalizedRoot != scope.Root)

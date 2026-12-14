@@ -7,6 +7,7 @@ using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
@@ -162,13 +163,13 @@ namespace KingmakerMountedCombat.Diagnostics
             var rider = fixtureAdmission.Rider;
             var target = fixtureTargets?.Target;
             if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
-            if (game.IsPaused) game.IsPaused = false;
+            if (!fixtureSettled && game.IsPaused) game.IsPaused = false;
             switch (fixtureStep)
             {
                 case 1:
                     if (!ChallengePetSettled()) return;
                     if (rider.Descriptor.Progression.CharacterLevel < 5) { CommitChallengeFixtureLevel(game, graph); return; }
-                    if (fixtureAdmission.RulesSelection)
+                    if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
                         var initialDaily = ObserveChallenge(rider.Descriptor, graph);
@@ -278,9 +279,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
                         CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
                         throw new InvalidOperationException("Target removal left a mark or changed unrelated experience, money, inventory or control facts.");
+                    if (fixtureAdmission.SpentSelection) { AdvanceChallengeFixture(9); return; }
                     if (fixtureAdmission.RulesSelection) { AdvanceChallengeFixture(8); return; }
                     VerifyChallengeControl(game);
                     FinishCavalierIsolatedCold();
+                    return;
+                case 9:
+                    StartChallengeCheckpoint(game, graph);
+                    return;
+                case 10:
+                    PollChallengeCheckpoint(game, graph);
                     return;
                 case 8:
                     if (game.Player.IsInCombat || rider.IsInCombat || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) return;
@@ -299,6 +307,86 @@ namespace KingmakerMountedCombat.Diagnostics
                     FinishCavalierIsolatedCold();
                     return;
             }
+        }
+
+        private int checkpointCallbacks;
+        private SaveInfo checkpointDescriptor, checkpointInput;
+
+        private void StartChallengeCheckpoint(Game game, CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var manager = game.SaveManager;
+            if (game.Player.IsInCombat || rider.IsInCombat || game.CutsceneLock || !rider.Commands.Empty ||
+                game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || !manager.IsSaveAllowed() ||
+                LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites) return;
+            fixtureAdmission.AssertLive();
+            var input = request.CavalierCold.Manual;
+            var observed = ObserveChallenge(rider.Descriptor, graph);
+            if ((int)observed["resourceLeft"] != 1 || (int)observed["resourceMax"] != 2 || (int)observed["marks"] != 0 ||
+                (int)fixtureEvidence["afterCommand"]["resourceLeft"] != 1 || !fixtureTargets.TargetEntityRemoved ||
+                !fixtureTargets.RuntimeGroupRemoved || !fixtureTargets.RuntimeFactionRemoved || CavalierChallengeService.Current.Count != 0)
+                throw new InvalidOperationException("The spent checkpoint requires one remaining use, no combat mark and a removed foe.");
+            VerifyChallengeControl(game);
+            SettleChallengeFixture();
+            checkpointInput = manager.Take(2).Count() == 1 ? manager.Single() : null;
+            if (fixturePairAi.LastRestoreVerified != true || !fixtureTargets.NonPairPartyAiLeaseRestored ||
+                !manager.AreSavesUpToDate || checkpointInput == null || checkpointInput.Type != SaveInfo.SaveType.Manual ||
+                checkpointInput.FileName != input.FileName || checkpointInput.GameId != input.GameId || checkpointInput.GameName != input.GameName ||
+                checkpointInput.FolderName != coldIsolation.Source.FolderName || checkpointInput.Name != input.InternalName ||
+                !checkpointInput.IsActuallySaved || checkpointInput.OperationState != SaveInfo.StateType.None ||
+                !ReferenceEquals(game.Player.SavedInArea, game.CurrentlyLoadedArea) || NativePersistenceIsolation.NativeSlotRotationEnabled ||
+                CreateHash(coldIsolation.Source.FolderName) != input.Sha256 || !manager.IsSaveAllowed())
+                throw new InvalidOperationException("The settled Challenge checkpoint lost its source, field, save permission or restored AI.");
+            var number = manager.FindUnusedSaveNumber(SaveInfo.SaveType.Manual);
+            var output = manager.CreateNewSave(CavalierColdSource.SpentName);
+            if (output == null || output.IsActuallySaved || output.HasFileOnDisk || output.IsAutoLevelupSave ||
+                output.Type != SaveInfo.SaveType.Manual ||
+                output.Name != CavalierColdSource.SpentName || !ReferenceEquals(output.Area, game.CurrentlyLoadedArea))
+                throw new InvalidOperationException("The native Challenge Manual descriptor was not a fresh distinct slot.");
+            coldIsolation.Authority.ReserveCavalierSpentManual(input, number);
+            checkpointDescriptor = output;
+            fixtureEvidence["checkpoint"] = new JObject { ["before"] = observed, ["saveAllowed"] = manager.IsSaveAllowed(),
+                ["inCombat"] = game.Player.IsInCombat, ["nativeNumber"] = number, ["inputSha256"] = input.Sha256,
+                ["requestedFrame"] = Time.frameCount, ["owner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor),
+                ["pet"] = Sprint8Facts.Pet(horseCompanion, fixtureAdmission.Horse),
+                ["benefits"] = CavalierBenefitObservation.Observe(rider.Descriptor) };
+            AdvanceChallengeFixture(10);
+            game.SaveGame(output, () => checkpointCallbacks++);
+        }
+
+        private void PollChallengeCheckpoint(Game game, CavalierClassGraph graph)
+        {
+            if (checkpointCallbacks == 0 || NativePersistenceIsolation.HasPendingWrites || LoadingProcess.Instance.IsLoadingInProcess ||
+                !game.SaveManager.AreSavesUpToDate) return;
+            var authority = coldIsolation.Authority;
+            var saves = game.SaveManager.ToArray();
+            var saved = saves.SingleOrDefault(s => s.FileName == CavalierColdSource.SpentLeaf);
+            var input = request.CavalierCold.Manual;
+            var root = authority.Root;
+            var completion = persistence.LastCompletedSave;
+            if (checkpointCallbacks != 1 || saves.Length != 2 || !saves.Contains(checkpointInput) ||
+                completion == null || completion.Sequence != 1 || persistence.CompletedSaveCount != 1 ||
+                !ReferenceEquals(completion.Requested, checkpointDescriptor) || !ReferenceEquals(completion.Written, saved) ||
+                saved == null || completion.Path != saved.FolderName || saved.GameId != input.GameId || saved.GameName != input.GameName ||
+                saved.Name != CavalierColdSource.SpentName || saved.Area?.AssetGuidThreadSafe != input.Area ||
+                saved.Type != SaveInfo.SaveType.Manual || !saved.IsActuallySaved || !saved.HasFileOnDisk ||
+                saved.IsAutoLevelupSave || saved.OperationState != SaveInfo.StateType.None ||
+                saved.FolderName != System.IO.Path.Combine(root, CavalierColdSource.SpentLeaf) ||
+                !saveAuthorization.IsExactPersistenceScope(authority) || !NativePersistenceIsolation.IsExactAuthority(authority) ||
+                game.SaveManager.SavePath != root || authority.AdmittedNativeWriteRequests != 1 || authority.AdmittedNativeLoadRequests != 1 ||
+                CreateHash(coldIsolation.Source.FolderName) != input.Sha256)
+                throw new InvalidOperationException("The spent Manual did not commit once beside the immutable foundation copy.");
+            var cp = (JObject)fixtureEvidence["checkpoint"];
+            cp["after"] = ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph);
+            if (!JToken.DeepEquals(cp["before"], cp["after"])) throw new InvalidOperationException("Saving changed the spent Challenge state.");
+            cp["manual"] = new JObject { ["fileName"] = saved.FileName, ["internalName"] = saved.Name, ["gameId"] = saved.GameId,
+                ["gameName"] = saved.GameName, ["area"] = saved.Area.AssetGuidThreadSafe, ["sha256"] = CreateHash(saved.FolderName),
+                ["length"] = new System.IO.FileInfo(saved.FolderName).Length };
+            cp["callbacks"] = checkpointCallbacks;
+            cp["loads"] = authority.AdmittedNativeLoadRequests;
+            cp["writes"] = authority.AdmittedNativeWriteRequests;
+            cp["completedFrame"] = Time.frameCount;
+            FinishCavalierIsolatedCold();
         }
 
         private void VerifyChallengeControl(Game game)

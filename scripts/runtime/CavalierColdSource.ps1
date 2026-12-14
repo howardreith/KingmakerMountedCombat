@@ -36,7 +36,11 @@ function Assert-KmcCavalierCreateEvidence($Request, $Result, [string]$LabRoot) {
 # reader), whose evidence passes the create contract above, and whose own root still holds exactly those two leaves with the
 # recorded bytes, the Manual pinned by the caller. Called before admission and again under the lock before the ordinary copy.
 # Needs RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint, Assert-KmcNotHardLink).
-function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256) {
+function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint) {
+    if ($SpentCheckpoint -and $ProducerRunId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) {
+        throw 'The spent reload requires one of its two declared checkpoint producers.'
+    }
+    $scenario = if ($SpentCheckpoint) { 'cavalier-challenge-spent' } else { 'cavalier-isolated-create' }
     if ($ProducerRunId -cnotmatch '^[A-Za-z0-9._-]{1,120}$' -or $ProducerRunId -cmatch '^\.+$' -or $ExpectedSha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'The cold producer run id or pinned Manual hash is malformed.' }
     $evidenceParent = Join-Path $LabRoot 'runtime-evidence'
     $evidence = Assert-KmcChildPath (Join-Path $evidenceParent $ProducerRunId) $evidenceParent 'cold producer evidence'
@@ -44,18 +48,21 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     $producerRequest = Read-KmcJson (Join-Path $evidence 'runtime-request.json')
     $producerGamePath = Join-Path $evidence 'runtime-game-result.json'
     $producerGame = Read-KmcJson $producerGamePath
-    if ([string]$producerResult.runId -cne $ProducerRunId -or [string]$producerResult.scenario -cne 'cavalier-isolated-create' -or [string]$producerResult.status -cne 'PASS' -or
-        [string]$producerRequest.runId -cne $ProducerRunId -or [string]$producerRequest.scenario -cne 'cavalier-isolated-create' -or
+    if ([string]$producerResult.runId -cne $ProducerRunId -or [string]$producerResult.scenario -cne $scenario -or [string]$producerResult.status -cne 'PASS' -or
+        [string]$producerRequest.runId -cne $ProducerRunId -or [string]$producerRequest.scenario -cne $scenario -or
         [IO.Path]::GetFullPath([string]$producerRequest.evidenceRoot) -cne [IO.Path]::GetFullPath($evidence) -or
         (Get-KmcSha256 $producerGamePath) -cne [string]$producerResult.gameResultSha256 -or [string]$producerGame.status -cne 'PASS') {
         throw 'The cold producer is not a passed Cavalier isolated-create run with its preserved game result.'
     }
     # The launcher's actual final verdict: exactly one launch entry for this producer, completed (only after its final reader passed).
-    $selection = 'cavalier-isolated-create/-/launch/' + $ProducerRunId
+    $selection = $scenario + '/-/launch/' + $ProducerRunId
     $field = { param($Entry, $Name) $p = $Entry.PSObject.Properties[$Name]; if ($null -eq $p) { '' } else { [string]$p.Value } }
     $entries = @(@($BudgetRecord.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection })
     if ($entries.Count -ne 1 -or (& $field $entries[0] 'status') -cne 'completed') {
         throw ('The cold producer launcher did not complete successfully (ledger entries ' + $entries.Count + ', status ' + $(if ($entries.Count -eq 1) { & $field $entries[0] 'status' } else { '-' }) + ').')
+    }
+    if ($SpentCheckpoint) {
+        return Get-KmcVerifiedSpentManual $LabRoot $evidence $ProducerRunId $ExpectedSha256 $producerRequest $producerResult $producerGame
     }
     $verified = Assert-KmcCavalierCreateEvidence $producerRequest $producerResult $LabRoot
     $created = $producerGame.cavalierIsolatedCreate
@@ -92,4 +99,42 @@ function Assert-KmcCavalierCombatProducer($Source) {
         $Source.request.manual.sha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba') {
         throw 'The combat fixture needs the exact verified Cavalier foundation producer.'
     }
+}
+
+# Called after the ordinary result/ledger/raw-hash checks. Recheck both leaves and the producer's
+# native before/after samples before passing an ordinary copy to a fresh, read-only process.
+function Get-KmcVerifiedSpentManual($LabRoot,$Evidence,$RunId,$Sha256,$Request,$Result,$Game) {
+    if ($Request.scenario -cne 'cavalier-challenge-spent' -or $Request.runId -cne $RunId -or $Result.runId -cne $RunId -or
+        $RunId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02') -or $Result.scenario -cne $Request.scenario -or
+        $Game.status -cne 'PASS' -or $Result.status -cne 'PASS' -or $Game.commit -cne $Request.commit -or $Game.dllSha256 -cne $Request.dllSha256 -or
+        $Result.commit -cne $Request.commit -or $Result.dllSha256 -cne $Request.dllSha256 -or
+        $Game.runId -cne $RunId -or $Game.scenario -cne $Request.scenario -or $Result.saveProtectionPassed -ne $true -or
+        $Game.saveRequestCount -ne 1 -or $Game.loadRequestCount -ne 1 -or @($Result.errors).Count) { throw 'Checkpoint producer identity or native counts differ.' }
+    Assert-KmcCavalierCombatFixtureEvidence $Request $Game.cavalierIsolatedCold
+    $cp=$Game.cavalierIsolatedCold.combatFixture.checkpoint
+    if ($cp.manual.sha256 -cne $Sha256) { throw 'Checkpoint producer did not commit the pinned Manual.' }
+    $staging=Join-Path $LabRoot 'runtime-staging'
+    $root=Assert-KmcChildPath (Join-Path $staging ('persistence-'+$RunId)) $staging 'spent checkpoint producer root'
+    $saves=Join-Path $root 'Saved Games'
+    foreach ($dir in @($staging,$root,$saves)) { Assert-KmcNotReparsePoint $dir 'spent checkpoint directory' }
+    $inventory=Read-KmcJson (Join-Path $Evidence 'isolated-campaign-root.json')
+    $disk=@(Get-ChildItem -LiteralPath $saves -Force)
+    if ($inventory.root -cne $root -or $inventory.runId -cne $RunId -or @($inventory.unexpectedLeaves).Count -ne 0 -or
+        @($inventory.savedGames).Count -ne 2 -or $disk.Count -ne 2) { throw 'Checkpoint producer root or leaf count differs.' }
+    foreach ($descriptor in @($Request.cavalierCold.manual,$cp.manual)) {
+        $rows=@($inventory.savedGames | Where-Object name -ceq $descriptor.fileName)
+        $files=@($disk | Where-Object Name -ceq $descriptor.fileName)
+        if ($rows.Count -ne 1 -or $files.Count -ne 1 -or $rows[0].directory -ne $false -or $files[0].PSIsContainer -or
+            $rows[0].length -ne $descriptor.length -or $files[0].Length -ne $descriptor.length -or $rows[0].sha256 -cne $descriptor.sha256) {
+            throw 'Checkpoint producer leaf inventory differs from the native source or output.'
+        }
+        Assert-KmcNotReparsePoint $files[0].FullName 'spent checkpoint archive'
+        Assert-KmcNotHardLink $files[0].FullName 'spent checkpoint archive'
+        if ((Get-KmcSha256 $files[0].FullName) -cne $descriptor.sha256) { throw 'Checkpoint producer archive bytes changed.' }
+    }
+    $manual = [ordered]@{fileName=$cp.manual.fileName;internalName=$cp.manual.internalName;gameId=$cp.manual.gameId;
+        gameName=$cp.manual.gameName;area=$cp.manual.area;length=$cp.manual.length;sha256=$Sha256;lastWriteTimeUtcTicks=0}
+    return [pscustomobject]@{path=(Join-Path $saves $manual.fileName);sha256=$Sha256;length=$manual.length;
+        dllSha256=$Result.dllSha256;commit=$Result.commit;request=[ordered]@{producerRunId=$RunId;manual=$manual;
+        mainId=$Request.cavalierCold.mainId;ownerId=$Request.cavalierCold.ownerId;petId=$Request.cavalierCold.petId}}
 }

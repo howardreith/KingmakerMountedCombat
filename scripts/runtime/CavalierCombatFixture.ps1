@@ -5,8 +5,9 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
     $src = $Request.cavalierCold
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
-    $allowedIds = if ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
-    if ((!$rules -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
+    $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
+    $allowedIds = if ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    if ((!$rules -and !$spent -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
         $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
@@ -43,7 +44,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureInteger $f.controlBefore.abilities 0 'ordinary control ability'
     Assert-FixtureInteger $f.controlBefore.featureCount 0 'ordinary control feature'
     if (-not (Compare-FixtureReceipt $f.controlBefore $f.controlAfter)) { throw 'Challenge fixture ordinary control changed.' }
-    $legacy = !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
+    $legacy = !$spent -and !$rules -and $Request.commit -cin @('81db0f709055616dcf42fdcf4573db7ef36df009','ed42327e2f8d723dd7fe1d25e7216928eb698d7e')
     if (!$legacy -or $null -ne $f.PSObject.Properties['controlIdentityBefore'] -or $null -ne $f.PSObject.Properties['controlIdentityAfter']) {
         foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) {
             if ($control.id -cne $f.control -or $control.featureIdentities -isnot [array] -or $control.features -isnot [array] -or
@@ -108,6 +109,30 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $null -ne $f.markAfterRemoval) { throw 'Challenge fixture left reward or mark residue.' }
     if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0) { throw 'Challenge fixture cleanup faulted.' }
     Assert-FixtureFlags $f.cleanup @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') $true
+    if ($spent) {
+        $cp = $f.checkpoint
+        foreach ($record in @($f.dailyAfterSetup,$cp.before,$cp.after)) { Assert-FixtureGrant $record 2 }
+        Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft 2 'daily allowance before combat'
+        Assert-FixtureInteger $f.afterCommand.resourceLeft 1 'spent use before combat ended'
+        Assert-FixtureInteger $cp.before.resourceLeft 1 'spent use at save'
+        Assert-FixtureInteger $cp.before.marks 0 'marks at save'
+        Assert-FixtureFlags $cp @('saveAllowed') $true
+        Assert-FixtureFlags $cp @('inCombat') $false
+        foreach ($key in @('callbacks','loads','writes')) { Assert-FixtureInteger $cp.$key 1 "checkpoint $key" }
+        Assert-FixtureInteger $cp.nativeNumber 2 'native Manual slot'
+        if (!(Compare-FixtureReceipt $cp.before $cp.after) -or $cp.inputSha256 -cne $src.manual.sha256 -or
+            $cp.manual.fileName -cne 'Manual_2_KMC_CAV_SPENT.zks' -or $cp.manual.internalName -cne 'KMC_CAV_SPENT' -or
+            $cp.manual.gameId -cne $src.manual.gameId -or $cp.manual.gameName -cne $src.manual.gameName -or $cp.manual.area -cne $src.manual.area -or
+            $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $cp.manual.sha256 -ceq $src.manual.sha256 -or
+            !(Test-KmcManifestJsonInteger $cp.manual.length) -or $cp.manual.length -le 0 -or
+            !(Test-KmcManifestJsonInteger $cp.requestedFrame) -or !(Test-KmcManifestJsonInteger $cp.completedFrame) -or
+            $cp.requestedFrame -lt $f.afterCommand.frame -or $cp.completedFrame -le $cp.requestedFrame -or
+            $cp.owner.id -cne $src.ownerId -or $cp.pet.id -cne $src.petId -or $cp.pet.master -cne $src.ownerId -or
+            $cp.pet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or $cp.owner.ownedPets -ne 1 -or
+            @($cp.owner.classes).Count -ne 1 -or $cp.owner.classes[0] -cne 'CavalierClass:5' -or $cp.benefits -isnot [array]) {
+            throw 'Challenge checkpoint archive, actor identity, or spent resource differs.'
+        }
+    }
     if ($rules) {
         Assert-FixtureGrant $f.dailyBeforeSetup 2
         Assert-FixtureGrant $f.dailyAfterSetup 2
@@ -194,5 +219,32 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 }
             }
         }
+    }
+}
+
+function Assert-KmcCavalierSpentReload($Request,$Cold,$Checkpoint=$null,$ControlBefore=$null) {
+    $s=$Cold.spentReload
+    $state=$s.challenge
+    if ($Request.scenario -cne 'cavalier-challenge-reload' -or $Request.runId -cnotin @('cav02-challenge-reload-01','cav02-challenge-reload-02') -or
+        $Request.cavalierCold.manual.fileName -cne 'Manual_2_KMC_CAV_SPENT.zks' -or $Request.cavalierCold.manual.internalName -cne 'KMC_CAV_SPENT' -or
+        $s.inputSha256 -cnotmatch '^[0-9a-f]{64}$' -or $s.inputSha256 -cne $Request.cavalierCold.manual.sha256 -or
+        $s.producerRunId -cne $Request.cavalierCold.producerRunId -or $s.producerRunId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02') -or
+        $state.feature -isnot [bool] -or !$state.feature -or $s.control.id -cne $Request.cavalierCold.mainId -or
+        $s.control.cavalierLevel -ne 0 -or $s.control.hasPet -isnot [bool] -or $s.control.hasPet) { throw 'Wrong spent-reload source or actor.' }
+    foreach ($field in @('nativeMarks','sessionMarks')) {
+        if (!(Test-KmcManifestJsonInteger $s.$field) -or $s.$field -ne 0) { throw 'Spent reload retained a Challenge mark.' }
+    }
+    $expected=@{abilities=1;featureCount=1;resourceMax=2;resourceLeft=1;marks=0}
+    foreach ($key in $expected.Keys) {
+        if (!(Test-KmcManifestJsonInteger $state.$key) -or $state.$key -ne $expected[$key]) { throw "Wrong spent-reload $key." }
+    }
+    if ($null -ne $Checkpoint) {
+        foreach ($key in @('owner','pet')) {
+            if ((ConvertTo-Json $Checkpoint.$key -Depth 10 -Compress) -cne (ConvertTo-Json $Cold.$key -Depth 10 -Compress)) {
+                throw "Cold reload changed the checkpoint's $key."
+            }
+        }
+        if ((ConvertTo-Json $Checkpoint.after -Depth 6 -Compress) -cne (ConvertTo-Json $state -Depth 6 -Compress) -or
+            $null -eq $ControlBefore -or !(Test-KmcCavalierControlUnchanged $ControlBefore $s.control)) { throw 'Challenge or ordinary character changed over the spent reload.' }
     }
 }

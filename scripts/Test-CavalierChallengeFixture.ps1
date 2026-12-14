@@ -163,4 +163,71 @@ foreach ($name in $ruleMutants.Keys) {
     & $ruleMutants[$name] $copy.combatFixture
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
 }
+$req.runId='cav02-challenge-spent-01'
+$req.scenario='cavalier-challenge-spent'
+$src.manual.gameId='campaign'; $src.manual.gameName='campaign name'; $src.manual.area='area'
+$spentCase=ConvertFrom-Json $sample
+$spentCase.combatFixture.runId=$req.runId
+$spentCase.combatFixture.foe.group="KMC.RuntimeHostile.$($req.runId)"
+$spentCase.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+$cp=@{before=(Grant 2 1 0);after=(Grant 2 1 0);saveAllowed=$true;inCombat=$false;nativeNumber=2;inputSha256=$src.manual.sha256
+    requestedFrame=108;completedFrame=120;loads=1;writes=1;callbacks=1;benefits=@()
+    owner=@{id='rider';ownedPets=1;classes=@('CavalierClass:5')};pet=@{id='horse';master='rider';blueprint='4016c7db400ab721ff125aef9e65e202'}
+    manual=@{fileName='Manual_2_KMC_CAV_SPENT.zks';internalName='KMC_CAV_SPENT';gameId='campaign';gameName='campaign name';area='area';sha256=('c'*64);length=2000}}
+$spentCase.combatFixture | Add-Member NoteProperty checkpoint $cp
+$spentSample=ConvertTo-Json -Depth 12 $spentCase
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $spentSample)
+$checks++
+$spentMutants=[ordered]@{
+    'checkpoint outside selection'={param($x) $x.runId='cav02-challenge-rules-01'}
+    'spent use refreshed by save'={param($x) $x.checkpoint.after.resourceLeft=2}
+    'save retains mark'={param($x) $x.checkpoint.before.marks=1}
+    'combat save'={param($x) $x.checkpoint.inCombat=$true}
+    'duplicate callback'={param($x) $x.checkpoint.callbacks=2}
+    'another Manual slot'={param($x) $x.checkpoint.nativeNumber=3}
+    'producer overwritten'={param($x) $x.checkpoint.manual.fileName='Manual_1_KMC_CAV.zks'}
+    'copied input as output'={param($x) $x.checkpoint.manual.sha256=$x.sourceSha256}
+    'unrelated pet'={param($x) $x.checkpoint.pet.master='other'}
+}
+foreach ($name in $spentMutants.Keys) {
+    $copy=ConvertFrom-Json $spentSample
+    & $spentMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-spent-01','cav02-challenge-spent-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared checkpoint plan missing.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-spent-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared checkpoint attempt'
+$reloadReq=@{runId='cav02-challenge-reload-01';scenario='cavalier-challenge-reload';cavalierCold=@{
+    producerRunId='cav02-challenge-spent-01';mainId=$ordinary.id;ownerId=$cp.owner.id;petId=$cp.pet.id;manual=$cp.manual}}
+$reloaded=[ordered]@{owner=$cp.owner;pet=$cp.pet;spentReload=@{challenge=(Grant 2 1 0);inputSha256=$cp.manual.sha256;
+    producerRunId=$reloadReq.cavalierCold.producerRunId;nativeMarks=0;sessionMarks=0;control=$ordinary}}
+$reloadSample=ConvertTo-Json -Depth 12 $reloaded
+$prior=ConvertFrom-Json (ConvertTo-Json -Depth 12 $cp)
+$priorControl=ConvertFrom-Json (ConvertTo-Json -Depth 6 $ordinary)
+Assert-KmcCavalierSpentReload $reloadReq (ConvertFrom-Json $reloadSample) $prior $priorControl
+$checks++
+$reloadMutants=[ordered]@{
+    'fresh use on load'={param($x) $x.spentReload.challenge.resourceLeft=2}
+    'lost second daily slot'={param($x) $x.spentReload.challenge.resourceMax=1}
+    'reloaded mark buff'={param($x) $x.spentReload.nativeMarks=1}
+    'reloaded session mark'={param($x) $x.spentReload.sessionMarks=1}
+    'wrong input digest'={param($x) $x.spentReload.inputSha256='d'*64}
+    'wrong producer kind'={param($x) $x.spentReload.producerRunId='cav02-foundation-horse-01'}
+    'wrong loaded rider'={param($x) $x.owner.id='other'}
+    'lost restored horse'={param($x) $x.pet.master='other'}
+    'changed control identity'={param($x) $x.spentReload.control.featureIdentities[0]='other'}
+}
+foreach ($name in $reloadMutants.Keys) {
+    $copy=ConvertFrom-Json $reloadSample
+    & $reloadMutants[$name] $copy
+    MustRefuse { Assert-KmcCavalierSpentReload $reloadReq $copy $prior $priorControl } $name
+}
+MustRefuse { Get-KmcCavalierColdSource 'unused' $null 'cav02-foundation-horse-01' $cp.manual.sha256 -SpentCheckpoint } 'wrong checkpoint source kind'
+foreach ($id in @('cav02-challenge-reload-01','cav02-challenge-reload-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $reloadReq.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared reload plan missing.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-reload-03' $reloadReq.scenario $req.commit $req.dllSha256 } 'undeclared fresh reload'
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

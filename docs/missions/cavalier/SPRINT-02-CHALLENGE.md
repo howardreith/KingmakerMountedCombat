@@ -359,3 +359,25 @@ to the first selection is frozen separately at `ed42327e2f8d723dd7fe1d25e7216928
 The live ledger reported 36.90 of 240 minutes across 24 entries, all settled. Both combat selections
 have zero native attempts. Lethal attribution, higher-level overlap, mounted controls and spent cold reload
 still require dedicated observations.
+
+### Spent-use Manual and fresh-process reload
+
+`cavalier-challenge-spent` takes an ordinary copy of the frozen foundation Manual. At L5 it obtains the full daily
+pool through the native rest API if needed and uses the real Challenge command once. Before reserving a new
+Manual, the driver requires a spent pool of 1/2, no mark, native combat exit, the restored party AI and a clean
+target teardown. The verified source stays read-only. Only the checkpoint selection can reserve the native
+second Manual slot, then admit one write. Its raw record binds the native requested and written descriptors,
+callback, save counts, resource, owner, pet and archive digest. The terminal inventory checks both leaves.
+
+`cavalier-challenge-reload` uses a separate read-only process and one ordinary copy of the verified spent Manual.
+Admission checks the producer's completed launch entry, raw result and both original archives. The consumer
+must use the same candidate. The fresh game must observe the same L5 owner and Horse, the same ordinary
+control under the existing full-identity policy, a daily pool of 1/2, zero native marks, zero ledger entries and
+no writes. Both selections declare only the `-01` and `-02` run IDs. The original isolated-cold scenario still
+uses its single read-only foundation-style Manual.
+
+The focused reader command `scripts/Test-CavalierChallengeFixture.ps1` passed 88 synthetic cases and
+14 changed PowerShell files parsed. A component regression uses the actual save authority and exercises early
+write, wrong slot, duplicate load, direct storage, source mutation, output deletion and duplicate write refusals.
+Its Windows compile, native spending, checkpoint serialization, and fresh-process restoration remain unverified.
+No game launch or live save was attempted for these selections.

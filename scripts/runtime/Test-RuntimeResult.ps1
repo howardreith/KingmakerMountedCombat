@@ -177,7 +177,7 @@ if ($schemaVersion -eq 1) {
     }
     # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the
     # Manual's bytes being the ones the game recorded.
-    if ([string]$request.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules') -and [string]$result.status -ceq 'PASS') {
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-spent') -and [string]$result.status -ceq 'PASS') {
         $coldEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
         $coldGameResult = Join-Path $coldEvidence 'runtime-game-result.json'
         if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
@@ -186,16 +186,40 @@ if ($schemaVersion -eq 1) {
         # The bond's pet benefits and claims reload exactly as the producer observed them before its save.
         $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
         $coldGame = Read-KmcJson $coldGameResult
-        if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules')) { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
-        $before = $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits']; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
+        $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
+        if ($spentReload) {
+            $producerDir=Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $request.cavalierCold.producerRunId
+            $producerRequest=Read-KmcJson (Join-Path $producerDir 'runtime-request.json')
+            $producerResult=Read-KmcJson (Join-Path $producerDir 'runtime-result.json')
+            if ($producerRequest.commit -cne $request.commit -or $producerRequest.dllSha256 -cne $request.dllSha256 -or
+                $producerResult.status -cne 'PASS' -or $producerResult.gameResultSha256 -cne (Get-KmcSha256 (Join-Path $producerDir 'runtime-game-result.json'))) {
+                throw 'Checkpoint source candidate or preserved result changed.'
+            }
+            [void](Get-KmcVerifiedSpentManual (Get-KmcLabRoot) $producerDir $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256 $producerRequest $producerResult $producerGame)
+            $cp=$producerGame.cavalierIsolatedCold.combatFixture.checkpoint
+            Assert-KmcCavalierSpentReload $request $coldGame.cavalierIsolatedCold $cp $producerGame.cavalierIsolatedCold.combatFixture.controlIdentityAfter
+        }
+        $before = if ($spentReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
         if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
             throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
         }
         $coldRoot = Read-KmcJson (Join-Path $coldEvidence 'isolated-campaign-root.json')
         $expectedColdRun = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
         $coldLeaves = @($coldRoot.savedGames)
+        $spentProducer = $request.scenario -ceq 'cavalier-challenge-spent'
+        $expectedInput = if ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
+        $inputLeaf = @($coldLeaves | Where-Object name -ceq $expectedInput)
+        if ($spentProducer) {
+            $outputLeaf = @($coldLeaves | Where-Object name -ceq 'Manual_2_KMC_CAV_SPENT.zks')
+            $native = $coldGame.cavalierIsolatedCold.combatFixture.checkpoint.manual
+            if ($outputLeaf.Count -ne 1 -or $outputLeaf[0].directory -ne $false -or
+                $outputLeaf[0].length -ne $native.length -or $outputLeaf[0].sha256 -cne $native.sha256) {
+                throw 'Challenge checkpoint root inventory differs from the committed Manual.'
+            }
+        }
         if ([string]$coldRoot.runId -cne [string]$request.runId -or [IO.Path]::GetFullPath([string]$coldRoot.root) -cne $expectedColdRun -or @($coldRoot.unexpectedLeaves).Count -ne 0 -or
-            $coldLeaves.Count -ne 1 -or [string]$coldLeaves[0].name -cne 'Manual_1_KMC_CAV.zks' -or [string]$coldLeaves[0].sha256 -cne [string]$request.cavalierCold.manual.sha256) {
+            $coldLeaves.Count -ne (1 + [int]$spentProducer) -or $inputLeaf.Count -ne 1 -or $inputLeaf[0].directory -ne $false -or [string]$inputLeaf[0].sha256 -cne [string]$request.cavalierCold.manual.sha256) {
             throw 'Cavalier isolated-cold PASS does not show its own root holding exactly the unchanged copied Manual.'
         }
     }

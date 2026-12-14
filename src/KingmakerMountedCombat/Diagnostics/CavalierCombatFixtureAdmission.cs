@@ -20,6 +20,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly CavalierClassGraph graph;
         internal readonly UnitEntityData Rider, Horse;
         internal string RunId => request.RunId;
+        internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)
         {
@@ -49,7 +50,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 source.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba" ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
                 !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
-                !isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId) ||
+                !(SpentSelection ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
+                    : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
                 isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != 0 ||
                 game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != source.Manual.Area ||
                 game.Player.MainCharacter.Value?.UniqueId != source.MainId || Rider?.UniqueId != source.OwnerId || Horse?.UniqueId != source.PetId ||
@@ -73,7 +75,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((string)owner["runId"] != RunId || (string)owner["transactionToken"] != request.TransactionToken ||
                 (string)owner["scenario"] != request.Scenario || (string)owner["saveRoot"] != isolation.Authority.Root ||
                 (string)owner["producerRunId"] != source.ProducerRunId || (string)owner["sourceSha256"] != source.Manual.Sha256 ||
-                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != 1 || (string)operations[0] != "native-menu-load" ||
+                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
+                SpentSelection && (string)operations[1] != "spent-manual-save" ||
                 (string)state["runId"] != RunId || (string)state["token"] != request.TransactionToken ||
                 (string)state["phase"] != "prepared" || (string)state["mode"] != "no-save-v1" || (string)state["startupSmokeScenario"] != request.Scenario ||
                 (string)launch["runId"] != RunId || (string)launch["scenario"] != request.Scenario || (string)launch["stage"] != "waiting-for-game-result" ||

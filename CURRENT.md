@@ -19,7 +19,9 @@ review) are not current.
   including 29 compiled-adapter checks. The first L5 fixture at `81db0f70` passed Fast 13/13 before a source
   inspection found a contradictory post-load guard. The correction at `ed42327e` awaits qualification and review.
   The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
-  61 checks. Both L5 selections have zero live attempts. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  61 checks. The separate spent-use checkpoint and read-only reload take the same owner through a native save
+  and a fresh process. The expanded reader passed 88 synthetic checks. All four L5 selections await Windows
+  qualification and have zero live attempts. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 
