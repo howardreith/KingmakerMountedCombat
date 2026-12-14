@@ -5,6 +5,7 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.UnitLogic.Buffs.Components;
+using Kingmaker.EntitySystem;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Enums;
 using Kingmaker.Controllers.Combat;
@@ -147,11 +148,13 @@ namespace KingmakerMountedCombat.Integration
 
     // On the mark buff (the target holds one per caster): keeps the ledger in step with the buff and ends the mark on the target's
     // unconsciousness or death and at combat end, as native RemoveBuffIfPartyNotInCombat ends its buff (deferred removal).
-    internal sealed class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler, ITargetRulebookHandler<RuleCalculateAC>, ITargetRulebookHandler<RuleDealDamage>
+    internal sealed class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler, ISceneHandler, IInGameHandler, ITargetRulebookHandler<RuleCalculateAC>, ITargetRulebookHandler<RuleDealDamage>
     {
         public BlueprintFeature DemandingFeature;
         public BlueprintCharacterClass CavalierClass;
 
+        [NonSerialized] private string casterId;
+        [NonSerialized] private bool removalQueued;
         [NonSerialized] private RuleDealDamage fallingDamage;
         [NonSerialized] private int hitPointsAfterDamage;
         private UnitEntityData Caster => Buff?.MaybeContext?.MaybeCaster;
@@ -169,7 +172,7 @@ namespace KingmakerMountedCombat.Integration
         private void CloseDeath(UnitEntityData target)
         {
             var ledger = CavalierChallengeService.Current;
-            if (!ReferenceEquals(ledger.SourceOf(CavalierChallengeService.Id(Caster)), Buff)) return;
+            if (!ReferenceEquals(ledger.SourceOf(casterId), Buff)) return;
             // The native life tick follows damage. A scripted kill, a changed damage record or intervening healing
             // has no attributable attack here. Unconsciousness already ended the mark if it occurred first.
             var damage = fallingDamage;
@@ -207,15 +210,19 @@ namespace KingmakerMountedCombat.Integration
         public override void OnFactActivate()
         {
             base.OnFactActivate();
+            if (removalQueued) return;
+            casterId = CavalierChallengeService.Id(Caster);
             if (!CavalierChallengeService.Enabled || CavalierChallengeService.Current.Commit(
-                CavalierChallengeService.Id(Caster), CavalierChallengeService.Id(Owner.Unit), Buff) != CavalierChallengeRules.ChallengeRefusal.None)
-                CavalierChallengeService.ScheduleRemoval(Buff);
+                casterId, CavalierChallengeService.Id(Owner.Unit), Buff) != CavalierChallengeRules.ChallengeRefusal.None)
+                QueueRemoval();
         }
 
         public override void OnFactDeactivate()
         {
             base.OnFactDeactivate();
-            CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, CavalierChallengeLedger.CloseReason.Invalidated);
+            if (CavalierChallengeService.Enabled && Owner?.State?.IsDead == true) CloseDeath(Owner.Unit);
+            else CavalierChallengeService.Current.CloseOwned(casterId, Buff, CavalierChallengeLedger.CloseReason.Invalidated);
+            fallingDamage = null;
         }
 
         // A save cannot hold a fight in progress: a loaded mark ends, as native RemoveBuffIfPartyNotInCombat ends its buff on load.
@@ -223,6 +230,16 @@ namespace KingmakerMountedCombat.Integration
         {
             base.PostLoad();
             End(CavalierChallengeLedger.CloseReason.Invalidated);
+        }
+
+        public void OnAreaBeginUnloading() => End(CavalierChallengeLedger.CloseReason.Invalidated);
+        public void OnAreaDidLoad() { }
+
+        public void HandleObjectInGameChaged(EntityDataBase entityData)
+        {
+            var unit = entityData as UnitEntityData;
+            if (unit != null && !unit.IsInGame && (ReferenceEquals(unit, Owner.Unit) || string.Equals(unit.UniqueId, casterId, StringComparison.Ordinal)))
+                End(CavalierChallengeLedger.CloseReason.Invalidated);
         }
 
         public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState prevLifeState)
@@ -242,8 +259,15 @@ namespace KingmakerMountedCombat.Integration
         private void End(CavalierChallengeLedger.CloseReason reason)
         {
             if (reason == CavalierChallengeLedger.CloseReason.TargetDead) CloseDeath(Owner.Unit);
-            else CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, reason);
+            else CavalierChallengeService.Current.CloseOwned(casterId, Buff, reason);
             fallingDamage = null;
+            QueueRemoval();
+        }
+
+        private void QueueRemoval()
+        {
+            if (removalQueued) return;
+            removalQueued = true;
             CavalierChallengeService.ScheduleRemoval(Buff);
         }
     }

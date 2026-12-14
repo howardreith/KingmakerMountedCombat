@@ -26,7 +26,11 @@ public static class KmcCavalierDisplay {
     }
     $screen = [Windows.Forms.Screen]::PrimaryScreen
     if ($null -eq $screen) { throw 'No primary display in the launcher session.' }
-    return [pscustomobject]@{ pixels = [KmcCavalierDisplay]::Current($screen.DeviceName); remote = [Windows.Forms.SystemInformation]::TerminalServerSession }
+    return [pscustomobject]@{
+        pixels = [KmcCavalierDisplay]::Current($screen.DeviceName)
+        logicalPixels = '{0}x{1}' -f $screen.Bounds.Width,$screen.Bounds.Height
+        remote = [Windows.Forms.SystemInformation]::TerminalServerSession
+    }
 }
 
 function Test-KmcCavalierFoundationRun([string]$RunId) {
@@ -37,7 +41,7 @@ function Test-KmcCavalierFoundationRun([string]$RunId) {
 function Get-KmcCavalierDisplayPlanHash([string]$RunId, [string]$Scenario, [string]$Commit, [string]$Dll) {
     if (-not (Test-KmcCavalierFoundationRun $RunId) -or $Scenario -cne 'cavalier-isolated-create' -or
         $Commit -cnotmatch '^[0-9a-f]{40}$' -or $Dll -cnotmatch '^[0-9a-f]{64}$') { throw 'Undeclared Cavalier display selection.' }
-    return Get-KmcTextSha256 ("cavalier-foundation-display-v1|$RunId|$Scenario|$Commit|$Dll|1280x720-console|1920x1200|DWord:1200>1080|Binary:MAA=>OAA=")
+    return Get-KmcTextSha256 ("cavalier-foundation-display-v2|$RunId|$Scenario|$Commit|$Dll|1920x1080-mode-1280x720-logical-console|1920x1200|DWord:1200>1080|Binary:MAA=>OAA=")
 }
 
 function Assert-KmcCavalierDisplayPrefs([string]$Json) {
@@ -62,7 +66,7 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
     }
 }
 
-function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs) {
+function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
     if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
@@ -73,10 +77,11 @@ function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs)
         }
     }
     Assert-KmcCavalierDisplayPrefs $Prefs
-    $display = Get-KmcCavalierDisplay
-    if ($display.pixels -ceq '1920x1200') { return 'matched' }
-    if ($declared -and $display.pixels -ceq '1280x720' -and -not $display.remote) { return 'observed-console' }
-    throw 'Unsupported Cavalier display at preflight or launch.'
+    if ($Display.pixels -ceq '1920x1200') { return 'matched' }
+    if ($declared -and $Display.pixels -ceq '1920x1080' -and $Display.logicalPixels -ceq '1280x720' -and -not $Display.remote) {
+        return 'observed-console'
+    }
+    throw ("Unsupported Cavalier display at preflight or launch (mode {0}, logical {1}, remote {2})." -f $Display.pixels,$Display.logicalPixels,$Display.remote)
 }
 
 function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$SnapshotPath, [string]$PlanHash) {
@@ -92,10 +97,12 @@ function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$Sn
         $saved.paramsSha256 -cne $Snapshot.paramsSha256 -or (Get-KmcSha256 $Snapshot.paramsPath) -cne $Snapshot.paramsSha256) {
         throw 'Cavalier display preflight lost transaction or original settings identity.'
     }
+    $display = Get-KmcCavalierDisplay
     return [ordered]@{
         runId = $Lock.RunId; token = $Lock.Token; scenario = $Request.scenario; commit = $Request.commit; dll = $Request.dllSha256
         planHash = $PlanHash; snapshotHash = Get-KmcSha256 $SnapshotPath; prefsHash = Get-KmcTextSha256 $prefs
-        mode = Get-KmcCavalierDisplayMode $Request $PlanHash $prefs
+        mode = Get-KmcCavalierDisplayMode $Request $PlanHash $prefs $display
+        displayPixels = $display.pixels; logicalPixels = $display.logicalPixels; remote = $display.remote
     }
 }
 
@@ -139,7 +146,8 @@ function Read-KmcCavalierConsoleReceipt($Snapshot, [string]$BackupRoot, [string]
     }
     Assert-KmcCavalierDisplayPrefs $Snapshot.playerPrefsJson
     if ($proof.mode -ceq 'matched') { return $null }
-    if ($proof.mode -cne 'observed-console') { throw 'Unknown Cavalier display receipt mode.' }
+    if ($proof.mode -cne 'observed-console' -or $proof.displayPixels -cne '1920x1080' -or $proof.logicalPixels -cne '1280x720' -or
+        $proof.remote -isnot [bool] -or $proof.remote) { throw 'Unknown Cavalier display receipt mode.' }
     $orchestrationPath = Join-Path $root 'orchestration.json'
     Assert-KmcRecoveryLeafNoLinks $orchestrationPath 'Cavalier process attribution'
     $record = Read-KmcJson $orchestrationPath

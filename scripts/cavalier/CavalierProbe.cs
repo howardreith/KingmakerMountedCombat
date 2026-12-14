@@ -508,8 +508,12 @@ public static class CavalierChassisProbe
             InvokeOn(first, "OnFactDeactivate");
             Check(ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), second.Fact),
                 "C02A-2 late native deactivation of the first buff preserves the same caster's successor on the same target");
+            InvokeOn(second, "OnAreaBeginUnloading");
+            InvokeOn(second, "OnAreaBeginUnloading");
+            Check((int)Get(ledger, "Count") == 0 && deferred.Count == 2 && ReferenceEquals(deferred[1], second.Fact),
+                "C02A-2 area invalidation closes the successor and queues its native removal once");
             InvokeOn(second, "OnFactDeactivate");
-            Check((int)Get(ledger, "Count") == 0, "C02A-2 the successor's own deactivation closes its mark");
+            Check((int)Get(ledger, "Count") == 0, "C02A-2 later deactivation leaves the successor closed");
             Invoke(service, "Stop", blueprint);
             Check(!(bool)Get(service, "Enabled") && Get(ledger, "ReportHookFault") == null, "C02A-2 stop clears the reporter and closes admission");
             Invoke(service, "Start", start);

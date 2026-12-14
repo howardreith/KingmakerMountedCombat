@@ -217,3 +217,28 @@ For a direct death, the mark observes native damage and carries its attacker and
 hook while the target's last damage and resulting HP still match. Scripted death has no inferred attacker.
 Unconsciousness closes the mark immediately. A later death after that closure carries no Challenge credit.
 The independent verdict and isolated native checks remain pending.
+
+### Native action boundary and follow-up gates
+
+The installed 2.1.7b `UnitActionController.TickCommand` (0600911E) reads IsActed at 00AE and 00BC
+around Tick at 00B4 and calls UpdateCooldowns at 00C5. The controller's UpdateCooldowns (06009120)
+can dispatch to UnitEntityData.UpdateCooldowns (0600838F) at 001B. The respective swift setters are
+at 00B6 and 0083. Trace these branches, the normal ability resource Spend and the result of delivery in the
+isolated combat fixture to establish the expenditure for a real use.
+
+At `3bec3b66`, the combined Fast gate passed 11/11 in 2.44 minutes, including 67 Challenge core checks,
+16 built graph and callback checks and 1,666 components. The detached callback probe substitutes the
+engine session, entity list and deferred removal queue. The earlier exact candidates' failures remain in
+`fast-28d8cd02-1.log` (two stale component expectations) and `fast-7881ef6d-1.log` (Unity singleton initialization).
+An additional invalidation change closes marks on area unload or either actor leaving the game, preserves
+their caster ID during detachment and queues a given buff once.
+
+The diagnostic ZIP for foundation `37b2e295` is
+`artifacts/KingmakerMountedCombat-0.2.22-cav02-foundation-37b2e295-diagnostic.zip`, SHA-256
+`bc5151a3f0d27015041c82f9977e04592334fdf42b9c4839b150b28f3b2876d1`, DLL
+`0cc6e722645899cb61c1c5a1365977922a07fef395666eb6263cf4fac6d54546`.
+Its first WhatIf refused the display before staging. In Windows PowerShell 5.1 on active local console
+session 2, EnumDisplaySettingsW reported 1920x1080 and Screen.Bounds reported 1280x720. The launcher's
+original physical-mode expectation conflated those measurements. The new candidate binds both values plus
+the non-remote session to the named run, package and transaction. Evidence is in
+`package-37b2e295.log` and `whatif-foundation-37b2e295-1.log`. Ledger at this refusal was 19.15/240 minutes.

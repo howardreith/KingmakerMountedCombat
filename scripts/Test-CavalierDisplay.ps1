@@ -10,7 +10,7 @@ $testRoot=Join-Path ([IO.Path]::GetTempPath()) ('kmc-cavalier-display-'+$guid)
 $prefName='Software\KmcCavalierDisplayTest-'+$guid
 function Get-KmcLabRoot { $testRoot }
 function Open-KmcPersistencePreferenceKey([bool]$Writable) { return [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($prefName,$Writable) }
-$script:display=[pscustomobject]@{pixels='1280x720';remote=$false}
+$script:display=[pscustomobject]@{pixels='1920x1080';logicalPixels='1280x720';remote=$false}
 function Get-KmcCavalierDisplay { $script:display }
 $script:checks=0
 function Check([bool]$Ok,[string]$Name) {
@@ -79,6 +79,11 @@ try {
     Reject {Start-TestGame { $started.count++ }} 'preflight changed'
     $script:display.remote=$false
     $script:display.pixels='1280x720'
+    Reject {Start-TestGame { $started.count++ }} 'Unsupported Cavalier display'
+    $script:display.pixels='1920x1080'
+    $script:display.logicalPixels='1920x1080'
+    Reject {Start-TestGame { $started.count++ }} 'Unsupported Cavalier display'
+    $script:display.logicalPixels='1280x720'
     $bad=$original.Replace($height,'another key')
     Reject {Assert-KmcCavalierDisplayPrefs $bad} 'Missing or ambiguous'
     $key.SetValue($height,'1200',[Microsoft.Win32.RegistryValueKind]::String)
