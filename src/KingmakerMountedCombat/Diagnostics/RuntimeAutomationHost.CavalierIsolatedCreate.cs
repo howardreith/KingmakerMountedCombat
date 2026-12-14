@@ -517,6 +517,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var observation = createProbe.Capture();
                     createEvidence["creationTrace"] = observation;
+                    if (observation.Value<string>("finalSnapshotError") != null)
+                        createFailures.Add("Cavalier final creation snapshot failed: " + observation.Value<string>("finalSnapshotError"));
                     if (observation.Value<string>("observerFault") != null) createFailures.Add(observation.Value<string>("observerFault"));
                     if (createHired != null) createEvidence["challengeAtFinish"] = ObserveChallenge(createHired, service.Graph);
                 }

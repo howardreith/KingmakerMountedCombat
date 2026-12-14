@@ -20,7 +20,11 @@ using Kingmaker.Localization;
 using Kingmaker.RuleSystem;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Controllers.Combat;
 using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs;
@@ -471,6 +475,98 @@ public static class CavalierChassisProbe
         return component;
     }
 
+    // The detached process has no fog renderer, unit groups, turn controller or service caster.
+    // Narrow adapters for those engine reads leave the compiled Challenge target checker, registered
+    // native resource-cost provider and swift cooldown predicate on the accepted path.
+    static UnitEntityData guardCaster, guardFoe;
+    static bool guardVisible;
+    public static bool GuardVisible(Kingmaker.EntitySystem.EntityDataBase __instance, ref bool __result)
+    { __result = ReferenceEquals(__instance, guardFoe) && guardVisible; return false; }
+    public static bool GuardHostile(UnitEntityData __instance, ref bool __result)
+    { __result = ReferenceEquals(__instance, guardCaster); return false; }
+    public static bool GuardPlayer(UnitEntityData __instance, ref bool __result)
+    { __result = ReferenceEquals(__instance, guardCaster); return false; }
+    public static bool GuardRealtime(ref bool __result) { __result = false; return false; }
+    public static bool GuardCastAvailability(AbilityData __instance, ref bool __result)
+    {
+        __result = __instance.Blueprint.AvailabilityProviders.All(provider => provider.IsAvailableFor(__instance));
+        return false;
+    }
+
+    static void GuardEngineRead(Harmony12.HarmonyInstance harmony, MethodInfo method, string adapter)
+    {
+        if (method == null) throw new MissingMethodException(adapter);
+        harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(adapter, F)), null, null);
+    }
+
+    static void GuardChecks(object graph, UnitEntityData caster, UnitEntityData target)
+    {
+        var ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
+        var mark = (BlueprintBuff)Get(graph, "ChallengeMark");
+        var resource = (BlueprintAbilityResource)Get(graph, "ChallengeResource");
+        var cast = (AbilityData)FormatterServices.GetUninitializedObject(typeof(AbilityData));
+        typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, ability);
+        typeof(AbilityData).GetField("Caster", F).SetValue(cast, caster.Descriptor);
+        var cmd = (UnitUseAbility)FormatterServices.GetUninitializedObject(typeof(UnitUseAbility));
+        typeof(UnitUseAbility).GetField("Spell", F).SetValue(cmd, cast);
+        typeof(UnitCommand).GetProperty("Executor", F).GetSetMethod(true).Invoke(cmd, new object[] { caster });
+        typeof(UnitCommand).GetProperty("Type", F).GetSetMethod(true).Invoke(cmd, new object[] { UnitCommand.CommandType.Swift });
+        typeof(UnitCommand).GetProperty("Target", F).GetSetMethod(true).Invoke(cmd, new object[] { new Kingmaker.Utility.TargetWrapper(target) });
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(target, true);
+        var resources = new UnitAbilityResourceCollection(caster.Descriptor);
+        typeof(UnitDescriptor).GetField("Resources", F).SetValue(caster.Descriptor, resources);
+        var entry = new UnitAbilityResource(resource);
+        ((IDictionary)Get(resources, "m_Resources")).Add(resource, entry);
+        SetMember(entry, "Amount", 1);
+        var combat = (UnitCombatState)FormatterServices.GetUninitializedObject(typeof(UnitCombatState));
+        var cooldown = new UnitCombatState.Cooldowns();
+        typeof(UnitCombatState).GetField("Cooldown", F).SetValue(combat, cooldown);
+        typeof(UnitCombatState).GetField("Unit", F).SetValue(combat, caster);
+        typeof(UnitEntityData).GetProperty("CombatState", F).GetSetMethod(true).Invoke(caster, new object[] { combat });
+        var postfix = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F)
+            .GetMethod("CavalierChallengeShouldInterruptPostfix", F);
+        Func<bool, bool> interrupted = native => {
+            var args = new object[] { cmd, native };
+            postfix.Invoke(null, args);
+            return (bool)args[1];
+        };
+        guardCaster = caster; guardFoe = target; guardVisible = true;
+        var patches = Harmony12.HarmonyInstance.Create("probe.cavalier.guard");
+        try
+        {
+            GuardEngineRead(patches, typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("IsVisibleForPlayer", F).GetGetMethod(true), "GuardVisible");
+            GuardEngineRead(patches, typeof(UnitEntityData).GetMethod("IsEnemy", new[] { typeof(UnitEntityData) }), "GuardHostile");
+            GuardEngineRead(patches, typeof(UnitEntityData).GetMethod("CanAttack", new[] { typeof(UnitEntityData) }), "GuardHostile");
+            GuardEngineRead(patches, typeof(UnitEntityData).GetProperty("IsPlayerFaction", F).GetGetMethod(true), "GuardPlayer");
+            GuardEngineRead(patches, typeof(AbilityData).GetProperty("IsAvailableForCast", F).GetGetMethod(true), "GuardCastAvailability");
+            GuardEngineRead(patches, typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "GuardRealtime");
+            Check(!interrupted(false), "C02A-1 postfix admits a legal exact Challenge with a matching executor, visible foe, one use and a ready swift");
+            Check(interrupted(true), "C02A-1 postfix preserves an existing native interruption on the legal Challenge");
+            guardVisible = false;
+            Check(interrupted(false), "C02A-1 losing visibility makes the actual target checker refuse the admitted command");
+            guardVisible = true;
+            var activeMark = ChallengeMarkInstance(mark, caster, target);
+            InvokeOn(activeMark, "OnFactActivate");
+            Check(interrupted(false), "C02A-1 the active native mark prevents a second Challenge at the guard");
+            InvokeOn(activeMark, "OnFactDeactivate");
+            target.Descriptor.Buffs.RawFacts.Remove(activeMark.Fact);
+            SetMember(entry, "Amount", 0);
+            Check(interrupted(false), "C02A-1 zero native uses makes the registered cost provider refuse the same command");
+            SetMember(entry, "Amount", 1);
+            cooldown.SwiftAction = 6f;
+            Check(interrupted(false), "C02A-1 the native swift cooldown refuses the otherwise available command");
+            typeof(UnitCommand).GetProperty("IsActed", F).GetSetMethod(true).Invoke(cmd, new object[] { true });
+            Check(!interrupted(false), "C02A-1 a command already acted keeps its native result despite the spent swift");
+            typeof(UnitCommand).GetProperty("IsActed", F).GetSetMethod(true).Invoke(cmd, new object[] { false });
+            typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, New<BlueprintAbility>("UnrelatedAbility"));
+            Check(!interrupted(false), "C02A-1 an unrelated ability with the same unavailable swift keeps its native result");
+            typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, ability);
+            cooldown.SwiftAction = 0f;
+            Check(!interrupted(false), "C02A-1 removing the invalidations admits the original exact command again");
+        }
+        finally { patches.UnpatchAll("probe.cavalier.guard"); guardCaster = null; guardFoe = null; }
+    }
+
     static Func<T> GraphReader<T>(T graph) { return () => graph; }
 
     public static int RunChallenge(Assembly product)
@@ -484,6 +580,20 @@ public static class CavalierChassisProbe
         var blueprint = (BlueprintBuff)Get(graph, "ChallengeMark");
         var cls = (BlueprintCharacterClass)Get(graph, "Class");
         ChallengeChecks(graph, cls, K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"));
+        var probeType = K("KingmakerMountedCombat.Diagnostics.CavalierCreationProbe");
+        var probe = Activator.CreateInstance(probeType, F, null, new object[] { new Func<UnitDescriptor>(() => { throw new Exception("final read failed"); }), graph }, null);
+        var active = probeType.GetField("active", F);
+        if (active.GetValue(null) != null) throw new InvalidOperationException("Creation observer already active in detached test");
+        try
+        {
+            active.SetValue(null, probe);
+            Invoke(probeType, "Logged", new Exception("earlier observed exception"));
+            var trace = (Newtonsoft.Json.Linq.JObject)InvokeOn(probe, "Capture");
+            Check((int)trace["exceptionCount"] == 1 && (string)trace["uberExceptions"][0]["exception"] == "System.Exception: earlier observed exception" &&
+                ((string)trace["finalSnapshotError"]).Contains("final read failed"),
+                "creation trace retains the observed exception and the separate failure of the final owner read");
+        }
+        finally { active.SetValue(null, null); }
         var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
         var player = new object();
         var deferred = new List<Buff>();
@@ -506,6 +616,7 @@ public static class CavalierChassisProbe
             var target = Entity(Unit(n.Human, false, null, 0), "challenge-target");
             typeof(UnitDescriptor).GetField("Buffs", F).SetValue(target.Descriptor, new BuffCollection(target.Descriptor));
             typeof(UnitDescriptor).GetField("State", F).SetValue(target.Descriptor, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+            GuardChecks(graph, caster, target);
             var first = ChallengeMarkInstance(blueprint, caster, target);
             InvokeOn(first, "OnFactActivate");
             var firstBuff = (Buff)first.Fact;

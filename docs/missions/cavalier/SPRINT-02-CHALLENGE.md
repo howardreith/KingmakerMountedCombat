@@ -272,3 +272,31 @@ kill attribution, invalidation and spent-use cold reload. The disposable combat 
 foundation. Child 02B and the combined milestone remain pending. No game was launched during this continuation.
 At checkpoint, ledger `cavalier-sprint02-20261214` has 15 entries, 25.17/240 minutes spent, 214.83 remaining,
 and no running or unreconciled entry. Deadline remains 19:00 UTC on 15 December.
+
+### Pro review and native foundation, 14 December
+
+Pro accepted `0dd0aeef1c36f1365c45e8652aad9ab119386076` for the bounded Horse diagnostic. On
+`e1f6c6ce891b98001f3115ed784726631f619ec1` Pro found an evidence gap in the command guard (R1, P2).
+The two original cases never reached a legal cast. Final 02A acceptance is open. Checkpoint
+`7eb51e34caca7d052c77efecbab3181bf77e7344` includes records and validation routing. Pro inspected source
+through GitHub. Windows verification and raw game evidence are local engineering observations.
+
+The declared first attempt `cav02-foundation-horse-01` passed at the accepted source and previously pinned package.
+The hire committed as a level-1 human Cavalier with one native Horse, one Challenge feature, one ability,
+one current use out of one, and zero open marks (12/12 assertions). The live AddPet return records owner
+`725383ea-4bcd-414c-919c-c1a816494daa`, pet `3b5b7a7a-3ce0-4c55-86a6-f07260fd760a` and reciprocal master identity.
+UberDebug recorded a KeyNotFoundException in OvertipManager.HandleFactionChanged during SetMaster notification.
+The pet and link were intact after that callback. The failure on `ad04f4f1` remains preserved and unexplained.
+
+The immutable Manual SHA-256 is `eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba`
+(573,828 bytes), in campaign `e736da73-a287-4593-bf7e-1d651bb89bf3`. Two native writes, zero loads. Both
+the producer and tip readers passed; standalone producer verification checked the actual Auto and Manual, their
+individual hashes, sizes, link counts, the completed budget entry, and cold admission. Logs:
+`live-foundation-0dd0aeef-1.log` and `verify-foundation-0dd0aeef-1.log` in the Sprint 02 analysis cache.
+Settlement verified the actual current Mods, profile and save protection. Kingmaker exited, the lock was released
+and the shared lane was returned. Ledger 27.67/240 minutes after the diagnostic.
+
+R2 was nonblocking on the frozen diagnostic. The follow-up constructs the trace from retained buffers first and
+records an error from its optional final snapshot alongside them. R1 adds a legal exact-command control and
+single-input invalidations through the compiled interruption postfix. Guard admission and real native expenditure
+have separate evidence requirements. The combat fixture and native observations remain outstanding.

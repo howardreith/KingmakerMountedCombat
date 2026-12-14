@@ -39,6 +39,6 @@ if ($sync -notmatch 'GetFact\(divineMountRidingDog\)\)\s*\?\?\s*CavalierCompanio
 # A faulted companion registration keeps the guarded bond-benefit step (the probe calls that step directly).
 if ($sync -notmatch 'state == HorseCompanionBlueprintState\.Faulted\)\s*\{[^}]*cavalierBondSelections\.Length > 0\) SynchronizeBondBenefitsWhileFaulted\(\);') { $scanSources += 'MISSING: the faulted Horse update does not run the bond-benefit step' }
 # The probe (shared with Test-CavalierChassis.ps1): scripts/cavalier/CavalierProbe.cs.
-Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
+Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), (Join-Path $managed 'UnityModManager/0Harmony12.dll'), (Join-Path $managed 'UnityModManager/0Harmony.dll'), 'System.Runtime.Serialization', 'System.Core')
 
 exit ([CavalierChassisProbe]::RunBond($kmc, [string[]]$scanSources))

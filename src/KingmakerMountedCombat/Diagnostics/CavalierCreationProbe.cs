@@ -140,10 +140,16 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             lock (sync)
             {
-                var unit = hire();
-                var source = unit?.Progression.Features.SelectFactComponents<HorseCompanionAddPet>().FirstOrDefault();
-                return new JObject { ["boundaries"] = samples.DeepClone(), ["uberExceptions"] = errors.DeepClone(),
-                    ["exceptionCount"] = errorCount, ["observerFault"] = faults.QualificationFailure(), ["atFinish"] = OwnerState(unit, source) };
+                var trace = new JObject { ["boundaries"] = samples.DeepClone(), ["uberExceptions"] = errors.DeepClone(),
+                    ["exceptionCount"] = errorCount, ["observerFault"] = faults.QualificationFailure() };
+                try
+                {
+                    var unit = hire();
+                    var source = unit?.Progression.Features.SelectFactComponents<HorseCompanionAddPet>().FirstOrDefault();
+                    trace["atFinish"] = OwnerState(unit, source);
+                }
+                catch (Exception error) { trace["finalSnapshotError"] = error.ToString(); }
+                return trace;
             }
         }
 
