@@ -216,6 +216,17 @@ if ($schemaVersion -eq 1) {
     $createScenario = [string]$game.scenario -ceq 'cavalier-isolated-create'
     $coldScenario = [string]$game.scenario -ceq 'cavalier-isolated-cold'
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
+    # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
+    function Assert-KmcCavalierBenefitRows($Holder, [string]$What) {
+        $rows = $Holder.PSObject.Properties['benefits']
+        if ($null -eq $rows -or $rows.Value -isnot [System.Array] -or @($rows.Value | Where-Object { $null -eq $_ -or [string]::IsNullOrEmpty([string]$_.feature) -or
+                [string]$_.featureGuid -cnotmatch '^[0-9a-f]{32}$' -or $_.claimsPet -isnot [bool] -or $_.petHolds -isnot [bool] -or $_.petEarns -isnot [bool] -or
+                $_.nativeGrants -isnot [bool] -or -not (Test-KmcManifestJsonInteger $_.claimCount) -or -not (Test-KmcManifestJsonInteger $_.petRank) -or
+                ($_.claimsPet -and (-not $_.petHolds -or [long]$_.claimCount -lt 1)) -or ($_.petHolds -ne ([long]$_.petRank -ge 1)) }).Count -ne 0) {
+            throw ($What + ' PASS does not carry a consistent observation of the bond pet benefits and claims.')
+        }
+    }
     if ($coldScenario) {
         # The cold reload: every identity the create run recorded (the request's cold source), one load, no save, the class hidden.
         $co = if ($null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $game.cavalierIsolatedCold } else { $null }
@@ -233,6 +244,7 @@ if ($schemaVersion -eq 1) {
                 @($coOwner.classes).Count -ne 1 -or [string]@($coOwner.classes)[0] -cne 'CavalierClass:1' -or @($co.orders).Count -ne 1 -or [string]@($co.orders)[0] -cne 'Sword') {
                 throw 'Cavalier isolated-cold PASS does not reload the same Cavalier 1 of the Sword and its same one 2 HD KMC Horse.'
             }
+            Assert-KmcCavalierBenefitRows $co 'Cavalier isolated-cold'
             if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne 0 -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make exactly one native load, no save, into a loaded world.' }
         }
@@ -267,6 +279,7 @@ if ($schemaVersion -eq 1) {
             if ($null -eq $ci.control -or $null -eq $ci.control.before -or ($ci.control.before | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.after | ConvertTo-Json -Depth 6 -Compress)) {
                 throw 'Cavalier isolated-create PASS does not show the control unchanged.'
             }
+            Assert-KmcCavalierBenefitRows $ci 'Cavalier isolated-create'
             # The native builder's own record (Sprint8Build): exactly one CharGen level of the Cavalier, each selection chosen once, the
             # pinned Sword order and Horse bond, every illegal alternative of a pinned selection offered to the native controller and
             # refused (a repeated click on the chosen option is reported as DuplicateAccepted, a native no-op, not a grant: the owner's

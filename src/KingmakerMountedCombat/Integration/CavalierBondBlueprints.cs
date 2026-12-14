@@ -582,6 +582,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool Claims(string petId) => BondPetBenefits.ClaimHas(addedTo, petId);
 
+        // The saved claim set, for diagnostics only.
+        internal string ClaimSet => addedTo;
+
         internal void TakeClaim(string petId) => addedTo = BondPetBenefits.ClaimAdd(addedTo, petId);
 
         internal void ReleaseClaim(string petId) => addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);

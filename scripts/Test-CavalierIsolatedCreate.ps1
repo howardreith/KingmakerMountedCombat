@@ -48,12 +48,15 @@ try {
     # Game results: the smoke's fields with the world loaded and two saves, plus the isolated-create observation.
     $started = [DateTimeOffset]::UtcNow.AddSeconds(-2)
     $gameId = [Guid]::NewGuid().ToString(); $area = '0123456789abcdef0123456789abcdef'
+    function New-BenefitRows { @([ordered]@{ fact = 'CavalierMountHorse'; feature = 'StockCompanionBenefit'; featureGuid = ('12' * 16); claimsPet = $true; claimCount = 1
+        petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }) }
     function New-GameResult {
         $control = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 20; cavalierLevel = 0; hasPet = $false }
         $ci = [ordered]@{
             preset = [ordered]@{ source = 'main-campaign'; guid = ('11' * 16); area = $area; makeAutosave = $true; charGen = $true; presetPlayer = $false; companions = 0 }
             isolation = [ordered]@{ root = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-create-test\Saved Games')); runtimeBound = $true; nativeBound = $true }
             world = [ordered]@{ area = $area; gameId = $gameId; frozenGameId = $gameId; autosaveWrites = 1; mainActor = 'main-1'; mainBlueprint = ('ee' * 16) }
+            benefits = @(New-BenefitRows)
             builderLevels = @([ordered]@{ mode = 'CharGen'; nextLevel = 1; class = 'CavalierClass'
                 choices = @('AlternativeRacialTraitsSelection0HumanRace=SafeTrait', 'HumanExtraFeat=TowerShieldProficiency', 'CavalierOrderSelection=CavalierOrderSwordProgression', 'CavalierMountSelection=CavalierMountHorse')
                 AlternativeRacialTraitsSelection0HumanRaceAvoidedOptions = @('FaultingTrait')
@@ -114,6 +117,10 @@ try {
         'with two classes' = { param($g) $g.cavalierIsolatedCreate.owner.classes = @('CavalierClass:1','FighterClass:1') }
         'whose isolation root is another run' = { param($g) $g.cavalierIsolatedCreate.isolation.root = 'C:\elsewhere\Saved Games' }
         'without its builder record' = { param($g) $g.cavalierIsolatedCreate.builderLevels = @() }
+        'without its benefit observation' = { param($g) $g.cavalierIsolatedCreate.Remove('benefits') }
+        'whose bond claims a benefit the pet lacks' = { param($g) $g.cavalierIsolatedCreate.benefits[0].petHolds = $false; $g.cavalierIsolatedCreate.benefits[0].petRank = 0 }
+        'whose held benefit has no rank' = { param($g) $g.cavalierIsolatedCreate.benefits[0].petRank = 0 }
+        'whose claim names no pet' = { param($g) $g.cavalierIsolatedCreate.benefits[0].claimCount = 0 }
         'with two builder levels' = { param($g) $g.cavalierIsolatedCreate.builderLevels = @($g.cavalierIsolatedCreate.builderLevels[0], $g.cavalierIsolatedCreate.builderLevels[0]) }
         'with a level in progress' = { param($g) $g.cavalierIsolatedCreate['builderInProgress'] = [ordered]@{ mode = 'CharGen' } }
         'whose builder chose another order' = { param($g) $g.cavalierIsolatedCreate.builderLevels[0].choices[2] = 'CavalierOrderSelection=CavalierOrderLionProgression' }
@@ -215,6 +222,7 @@ try {
             world = [ordered]@{ gameId = $coldGameId; area = $area; mainActor = 'main-1' }
             owner = [ordered]@{ id = 'hired-1'; characterLevel = 1; rank = 1; ownedPets = 1; classes = @('CavalierClass:1') }
             orders = @('Sword'); pet = [ordered]@{ id = 'pet-1'; blueprint = '4016c7db400ab721ff125aef9e65e202'; master = 'hired-1'; characterLevel = 2 }
+            benefits = @(New-BenefitRows)
             assertionPassCount = 7; assertionFailCount = 0; errors = @(); stage = 3 }
         return $g
     }
@@ -226,6 +234,8 @@ try {
     }
     Check (-not (Refused { Test-ColdGameResult (New-ColdGameResult) })) 'game-result reader accepts an exact isolated-cold PASS (one load, no save, the same identities)'
     $coldMutations = [ordered]@{
+        'without its benefit observation' = { param($g) $g.cavalierIsolatedCold.Remove('benefits') }
+        'whose bond claims a benefit the pet lacks' = { param($g) $g.cavalierIsolatedCold.benefits[0].petHolds = $false; $g.cavalierIsolatedCold.benefits[0].petRank = 0 }
         'with six assertions' = { param($g) $g.cavalierIsolatedCold.assertionPassCount = 6 }
         'of another campaign' = { param($g) $g.cavalierIsolatedCold.world.gameId = [Guid]::NewGuid().ToString() }
         'with another main actor' = { param($g) $g.cavalierIsolatedCold.world.mainActor = 'main-2' }
@@ -247,8 +257,15 @@ try {
     # The final reader for the cold reload: preserved game result, and its own root holding exactly the unchanged copied Manual.
     $coldEvidenceRoot = Assert-KmcChildPath (Join-Path $evidenceParent ('cavalier-cold-test-' + [Guid]::NewGuid().ToString('N'))) $evidenceParent 'isolated-cold evidence test root'
     [void][IO.Directory]::CreateDirectory($coldEvidenceRoot)
+    $coldProducerRun = 'cavalier-create-test-' + [Guid]::NewGuid().ToString('N')
+    $coldProducerRoot = Assert-KmcChildPath (Join-Path $evidenceParent $coldProducerRun) $evidenceParent 'isolated-cold producer evidence test root'
+    [void][IO.Directory]::CreateDirectory($coldProducerRoot)
     try {
+        $coldProducerGame = Join-Path $coldProducerRoot 'runtime-game-result.json'
+        function Set-ColdProducer($Game) { if (Test-Path -LiteralPath $coldProducerGame) { Remove-Item -LiteralPath $coldProducerGame -Force }; Write-KmcJsonAtomic $coldProducerGame $Game }
+        Set-ColdProducer (New-GameResult)
         $coldFinalRequest = New-ColdRequest $coldEvidenceRoot
+        $coldFinalRequest.cavalierCold.producerRunId = $coldProducerRun
         if (Test-Path -LiteralPath $requestPath) { Remove-Item -LiteralPath $requestPath -Force }
         Write-KmcJsonAtomic $requestPath $coldFinalRequest
         $coldPreserved = Join-Path $coldEvidenceRoot 'runtime-game-result.json'
@@ -280,8 +297,15 @@ try {
         Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose root lost its Manual'
         $script:coldRootPath = 'C:\elsewhere'; Set-ColdRoot @($manualLeaf)
         Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose root inventory is another root'
+        $script:coldRootPath = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime-staging\persistence-cavalier-cold-test')); Set-ColdRoot @($manualLeaf)
+        $changed = New-GameResult; $changed.cavalierIsolatedCreate.benefits[0].petRank = 2; Set-ColdProducer $changed
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose reloaded benefits differ from the producer before its save'
+        $absent = New-GameResult; $absent.cavalierIsolatedCreate.Remove('benefits'); Set-ColdProducer $absent
+        Check (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) }) 'final reader refuses an isolated-cold PASS whose producer did not observe the benefits'
+        Set-ColdProducer (New-GameResult)
+        Check (-not (Refused { Test-ColdFinal (Get-KmcSha256 $coldPreserved) })) 'final reader accepts the same benefits and claims after the reload'
     }
-    finally { if ([IO.Directory]::Exists($coldEvidenceRoot)) { [IO.Directory]::Delete($coldEvidenceRoot, $true) } }
+    finally { foreach ($root in @($coldEvidenceRoot, $coldProducerRoot)) { if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root, $true) } } }
     foreach ($name in $coldMutations.Keys) {
         $g = New-ColdGameResult; & $coldMutations[$name] $g
         Check (Refused { Test-ColdGameResult $g }) "game-result reader refuses an isolated-cold PASS $name"

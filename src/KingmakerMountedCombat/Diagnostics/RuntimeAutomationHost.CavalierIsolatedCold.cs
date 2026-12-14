@@ -116,6 +116,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 "the saved owner keeps exactly the Order of the Sword, its class skill and the Horse bond");
             var pet = owner?.Descriptor.Pet;
             coldEvidence["pet"] = pet == null ? null : Sprint8Facts.Pet(horseCompanion, pet);
+            // Observed only (the final reader compares it with the producer's observation before the save).
+            coldEvidence["benefits"] = owner == null ? new JArray() : CavalierBenefitObservation.Observe(owner.Descriptor);
             ColdAssert(pet != null && pet.UniqueId == source.PetId && pet.Blueprint == horseCompanion.HorseUnit && pet.Descriptor.Master.Value == owner &&
                 facts.Value<int>("ownedPets") == 1 && facts.Value<int>("rank") == 1 && pet.Descriptor.Progression.CharacterLevel == 2,
                 "the same one KMC Horse reloads with its master, rank 1 and 2 HD");

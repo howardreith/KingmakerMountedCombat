@@ -182,6 +182,13 @@ if ($schemaVersion -eq 1) {
         if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
             throw 'Cavalier isolated-cold PASS lacks its preserved game result matching gameResultSha256.'
         }
+        # The bond's pet benefits and claims reload exactly as the producer observed them before its save.
+        $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
+        $coldGame = Read-KmcJson $coldGameResult
+        $before = $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits']; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
+            throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
+        }
         $coldRoot = Read-KmcJson (Join-Path $coldEvidence 'isolated-campaign-root.json')
         $expectedColdRun = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
         $coldLeaves = @($coldRoot.savedGames)

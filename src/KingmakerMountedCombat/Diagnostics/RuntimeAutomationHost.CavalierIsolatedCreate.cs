@@ -302,6 +302,8 @@ namespace KingmakerMountedCombat.Diagnostics
             CreateAssert(pet != null && owner.Value<int>("ownedPets") == 1 && pet.Blueprint == horseCompanion.HorseUnit && pet.Descriptor.Master.Value == hired.Unit &&
                 progression.Features.HasFact(graph.BondHorse), "exactly one KMC Horse whose master is the Cavalier and whose source is the Horse bond");
             CreateAssert(owner.Value<int>("rank") == 1 && pet != null && pet.Descriptor.Progression.CharacterLevel == 2, "companion rank 1 and a 2 HD Horse");
+            // Observed only (compared with the cold reload by the final reader): the bond's copied pet benefits and its saved claims.
+            createEvidence["benefits"] = CavalierBenefitObservation.Observe(hired);
             var mainAfter = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = mainAfter };
             CreateAssert(JToken.DeepEquals(createControlBefore, mainAfter) && mainAfter.Value<int>("cavalierLevel") == 0 && !mainAfter.Value<bool>("hasPet"),

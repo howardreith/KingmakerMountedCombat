@@ -119,6 +119,7 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
         "scripts/runtime/CavalierColdSource.ps1",
         "src/KingmakerMountedCombat/Diagnostics/BuilderFallbackChoice.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierBenefitObservation.cs",
         "tests/BuilderFallbackChoiceTests.cs",
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
