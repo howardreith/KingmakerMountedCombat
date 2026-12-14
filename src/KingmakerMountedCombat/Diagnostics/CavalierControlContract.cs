@@ -14,6 +14,16 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string ExplainedFeatureName = "KMG_ExpandedSummoning_AlignmentMode_Feature";
         internal const string ExplainedIdentity = "3ade320ab096401b9da60c6279701458|1||KMG_ExpandedSummoning_AlignmentMode_Feature";
 
+        internal const string ExplainedGuid = "3ade320ab096401b9da60c6279701458";
+
+        // The name parts of the identities equal the names as a multiset, and both equal the count.
+        private static bool Consistent(IList<string> ids, IList<string> names, int count)
+        {
+            if (ids.Count != names.Count || ids.Count != count || ids.Any(id => id == null || id.Split('|').Length != 4) || names.Any(name => name == null)) return false;
+            var idNames = ids.Select(id => id.Split('|')[3]).OrderBy(name => name, StringComparer.Ordinal);
+            return idNames.SequenceEqual(names.OrderBy(name => name, StringComparer.Ordinal), StringComparer.Ordinal);
+        }
+
         internal static string Identity(string guid, int rank, string source, string name)
         {
             return (guid ?? "<null>") + "|" + rank + "|" + (source ?? "") + "|" + (name ?? "<null>");
@@ -29,13 +39,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 beforeNames.SequenceEqual(afterNames, StringComparer.Ordinal))
                 return Verdict.Identical;
             if (beforeIds == null || afterIds == null || beforeNames == null || afterNames == null) return Verdict.Refused;
-            if (beforeIds.Contains(ExplainedIdentity) || afterIds.Count(id => id == ExplainedIdentity) != 1) return Verdict.Refused;
+            // Each side's identities, names and count must agree (no feature without an identity, no inconsistent record).
+            if (!Consistent(beforeIds, beforeNames, beforeCount) || !Consistent(afterIds, afterNames, afterCount)) return Verdict.Refused;
+            // No prior instance of the explained blueprint at all (by guid or by name, whatever its rank or source): the admission is the
+            // first and only instance; and exactly one after.
+            if (beforeIds.Any(id => id == null || id.StartsWith(ExplainedGuid + "|", StringComparison.Ordinal) || id.EndsWith("|" + ExplainedFeatureName, StringComparison.Ordinal)) ||
+                beforeNames.Any(name => string.Equals(name, ExplainedFeatureName, StringComparison.Ordinal))) return Verdict.Refused;
+            if (afterIds.Count(id => string.Equals(id, ExplainedIdentity, StringComparison.Ordinal)) != 1 ||
+                afterNames.Count(name => string.Equals(name, ExplainedFeatureName, StringComparison.Ordinal)) != 1) return Verdict.Refused;
             var rest = afterIds.ToList();
-            rest.Remove(ExplainedIdentity);
+            rest.RemoveAt(rest.FindIndex(id => string.Equals(id, ExplainedIdentity, StringComparison.Ordinal)));
             if (!rest.OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(beforeIds.OrderBy(id => id, StringComparer.Ordinal), StringComparer.Ordinal)) return Verdict.Refused;
             var names = afterNames.ToList();
-            if (names.Count(name => name == ExplainedFeatureName) != beforeNames.Count(name => name == ExplainedFeatureName) + 1) return Verdict.Refused;
-            names.Remove(ExplainedFeatureName);
+            names.RemoveAt(names.FindIndex(name => string.Equals(name, ExplainedFeatureName, StringComparison.Ordinal)));
             if (!names.SequenceEqual(beforeNames, StringComparer.Ordinal) || afterCount != beforeCount + 1) return Verdict.Refused;
             return Verdict.Explained;
         }

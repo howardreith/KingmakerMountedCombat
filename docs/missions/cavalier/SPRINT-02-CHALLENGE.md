@@ -52,7 +52,13 @@
 - Offline audit of the retained observations against it (`docs/missions/cavalier/control-identity-audit-20261214.json`): create
   `ac9ecd65` and Paw `328b0a64` unchanged; Paladin attempt 1 (`ac422b9b`) and closeout exactly one added explained identity, nothing
   removed or changed; original verdicts kept (attempt 1 FAIL). Limitation: in the Paladin case the last observation is at the finish,
-  just after its control-after capture. No new game run was needed.
+  just after its control-after capture. No new game run was needed. The retained control objects carry no identities, so the current
+  reader would refuse those receipts if re-read (by design: missing identities are never a match); their original verdicts stand
+  with this audit attached.
+- Review of `8a974039` (CHANGES REQUIRED): an extra copy beside a same-blueprint instance of another rank or guid was admitted; the
+  reader compared culture-sensitively; identities, names and count were not required to agree. Corrected: no prior instance of the
+  explained blueprint by guid or name, exactly one after; every reader comparison ordinal; each side's identities, names (as a
+  multiset) and count must agree, and the identity list must be an array of four-part strings. New component and reader cases.
 - CURRENT.md: the two leftover diff3 ancestor markers removed and a current Cavalier status added; the pure-test captions now state
   refusal selection and penalty calculation only (no budget, threat or source identity is observed by those 39 checks).
 

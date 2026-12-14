@@ -262,6 +262,10 @@ try {
         'the explained feature with a wrong count' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 4)
         'the explained feature with another class' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3 -Classes @('bb:1'))
         'the explained feature with another level' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', $kmgId) 3 -Level 2)
+        'an extra copy beside another-rank instance' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName, $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', '3ade320ab096401b9da60c6279701458|2||' + $kmgName, $kmgId) 4)
+        'features without identities (empty list)' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @($kmgId) 3)
+        'a null identity list' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', $kmgName); featureIdentities = $null; cavalierLevel = 0; hasPet = $false }
+        'the explained identity with a soft hyphen' = (New-ControlAfter @('FeatA', 'FeatB', $kmgName) @('aa|1||FeatA', 'bb|1||FeatB', ('3ade320ab' + [char]0xAD + '096401b9da60c6279701458|1||' + $kmgName)) 3)
         'the explained feature without identities' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', $kmgName); cavalierLevel = 0; hasPet = $false }
     }
     foreach ($name in $controlMutations.Keys) {

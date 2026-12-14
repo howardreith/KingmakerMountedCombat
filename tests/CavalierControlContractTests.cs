@@ -36,6 +36,19 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(With(CavalierControlContract.ExplainedIdentity, CavalierControlContract.ExplainedIdentity), Names(name, name), 4), "Two added copies were admitted.");
                 TestRunner.Equal(CavalierControlContract.Verdict.Identical, Run(before, Names(name), 3, before, Names(name), 3), "An already-present, unchanged feature was refused.");
             });
+            runner.Run("control contract: an extra copy beside a same-blueprint instance of another rank or guid is refused", () =>
+            {
+                var otherRank = CavalierControlContract.Identity("3ade320ab096401b9da60c6279701458", 2, null, name);
+                TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(With(otherRank, CavalierControlContract.ExplainedIdentity), Names(name, name), 4, With(otherRank), Names(name), 3), "A copy beside another-rank instance was admitted.");
+                var otherGuid = CavalierControlContract.Identity("ffffffffffffffffffffffffffffffff", 1, null, name);
+                TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(With(otherGuid, CavalierControlContract.ExplainedIdentity), Names(name, name), 4, With(otherGuid), Names(name), 3), "A copy beside a same-name instance was admitted.");
+            });
+            runner.Run("control contract: identities, names and count must agree", () =>
+            {
+                TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(new List<string> { CavalierControlContract.ExplainedIdentity }, Names(name), 3, new List<string>(), BaseNames, 2), "Features without identities were admitted.");
+                TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(With(CavalierControlContract.ExplainedIdentity), Names(name), 3, Base, BaseNames, 3), "A before count disagreeing with its identities was admitted.");
+                TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(With(CavalierControlContract.ExplainedIdentity, null), Names(name), 3), "A null identity was admitted.");
+            });
             runner.Run("control contract: missing identity data is never a verified match", () =>
             {
                 TestRunner.Equal(CavalierControlContract.Verdict.Refused, Run(null, Names(name), 3), "Missing after identities were admitted.");
