@@ -159,6 +159,7 @@
         "src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs",
         "src/KingmakerMountedCombat/Domain/CavalierChallengeLedger.cs",
         "src/KingmakerMountedCombat/Integration/CavalierChallengeBlueprints.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierCreationProbe.cs",
         "src/KingmakerMountedCombat/Integration/CavalierChallengeComponents.cs",
         "scripts/Test-CavalierChallenge.ps1"
       ],

@@ -56,6 +56,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private double createStageStarted = -1.0;
         private FileStream createHeldAuthorization;
         private Sprint8Build createBuild;
+        private CavalierCreationProbe createProbe;
         private BlueprintCharacterClass[] createClassesBefore;
         private AutolevelupState? createAutoLevelOriginal;
         private UnitDescriptor createHired;
@@ -257,6 +258,8 @@ namespace KingmakerMountedCombat.Diagnostics
             createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier", AvoidOption = CreateFaultingForeignOption };
             createBuild.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
             createBuild.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
+            createProbe = new CavalierCreationProbe(() => createBuild.Hired, graph);
+            createProbe.Install();
             createBuild.StartHire();
         }
 
@@ -508,6 +511,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (createStage < 3) createIsolation?.Authority?.CloseUnusedBootstrapWindow();
             }
             catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
+            if (createProbe != null)
+            {
+                try
+                {
+                    var observation = createProbe.Capture();
+                    createEvidence["creationTrace"] = observation;
+                    if (observation.Value<string>("observerFault") != null) createFailures.Add(observation.Value<string>("observerFault"));
+                    if (createHired != null) createEvidence["challengeAtFinish"] = ObserveChallenge(createHired, service.Graph);
+                }
+                catch (Exception error) { createFailures.Add("Cavalier creation observation failed: " + error.Message); }
+                try { createProbe.Dispose(); }
+                catch (Exception error) { createFailures.Add("Cavalier creation observer removal failed: " + error.Message); }
+            }
             if (pawEvidence.Count != 0) createEvidence["paw"] = pawEvidence;
             if (paladinEvidence.Count != 0) createEvidence["paladin"] = paladinEvidence;
             // One last bounded observation of the control, whatever stage the run ended at.
