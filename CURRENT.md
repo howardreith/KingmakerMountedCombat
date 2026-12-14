@@ -12,10 +12,13 @@ review) are not current.
 - Sprint 02A is active on draft PR #96. Sprint 02 resumed at 19:00:55 UTC on 14 December 2026. The fixed deadline
   for both children is 19:00 UTC on 15 December. The adjusted ledger `cavalier-sprint02-20261214` carries 645 seconds
   (10.75 minutes) across the six existing entries, with 229.25 of 240 minutes available at adjustment.
-- The reviewed Challenge source is `ad04f4f1`. The isolated L1 run failed at the Horse observation and was restored
-  through recovery `12ab8bec`. The cause is open. Native proof of the Horse and Challenge, guarded console-display
-  handling, the combat fixture, and both children's combat demonstrations are pending. See the
-  [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md) and [continuation](docs/missions/cavalier/SPRINT-02-CODEX-HANDOFF.md).
+- The last independently reviewed Challenge source is `ad04f4f1`. Its L1 run failed at the Horse observation and
+  restoration completed through `12ab8bec`. The Horse cause remains open. The new foundation package at `0dd0aeef`
+  passed all 11 Fast steps and full launcher WhatIf purity on the local console. Live selection `cav02-foundation-horse-01`
+  awaits independent review. The later product source `e1f6c6ce` passed Fast 11/11, including 19 built-adapter checks.
+  The validation ledger stands at 25.17/240 minutes. Native acceptance for C02A-1 through C02A-3, the disposable
+  combat fixture and child 02B are pending. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md)
+  and the [owner continuation](docs/missions/cavalier/SPRINT-02-CODEX-HANDOFF.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

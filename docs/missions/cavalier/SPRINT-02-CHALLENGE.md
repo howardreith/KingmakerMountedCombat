@@ -250,3 +250,25 @@ uses the earlier native UnitUseAbility.ShouldBeInterrupted getter (0600271C). Th
 0012 of TickCommand and takes its existing Interrupt branch at 0056. Only the current graph's exact Challenge
 ability adds a refusal. The target checker, native cast availability and native command cooldown decide the
 answer. The control getter and all native spending still run through their ordinary game paths.
+
+### Independent review checkpoint, 14 December, 21:02 UTC
+
+| Scope | Source and evidence | Result |
+| --- | --- | --- |
+| Foundation candidate | `0dd0aeef1c36f1365c45e8652aad9ab119386076`, `fast-0dd0aeef-1.log` | Combined Fast 11/11 in 2.39 minutes, display 28/28 and Challenge adapters 17/17 |
+| Guarded package | `artifacts/KingmakerMountedCombat-0.2.22-cav02-foundation-0dd0aeef-diagnostic.zip`, `package-0dd0aeef.log` | Package PASS in 0.99 minutes. ZIP SHA-256 `a97b7d024f65d8c002f3775b5b877cf8bea0db904d0ab95c6c2ffa50bf6a2ddd`. DLL SHA-256 `f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f` |
+| Foundation dry run | `cav02-foundation-horse-01`, `cavalier-isolated-create`, `whatif-foundation-0dd0aeef-1.log` | Full runtime WhatIf purity PASS on the console. Display plan `817ff29cb22903c498ac106a5ee3806c28aecb3d87eff8925a8c1ad955078433`. Zero input saves. Live attempts on this selection 0 |
+| Later pre-action change | `e1f6c6ce891b98001f3115ed784726631f619ec1`, `fast-e1f6c6ce-1.log` | Combined Fast 11/11 in 2.39 minutes. Components 1666/1666, Challenge core 67/67, compiled adapters 19/19, chassis 152/152, bond 120/120, display 28/28, profile 46/46, recovery entry 5/5, isolated create 241/241, paired activation gate PASS |
+
+All log names in this checkpoint are relative to `C:/Dev/KingmakerMountedCombatLab/analysis-cache/cavalier-sprint02-20261214`.
+The foundation freeze precedes the pre-action change and is reserved for diagnosing L1 creation. The later source
+requires its own qualification before combat use. Independent review is outstanding for both.
+Automatic approval review declined sending the private diffs to the external Claude CLI. Owner authorization to send
+those diffs, or an independent Pro verdict on the two source scopes, is pending. No private source was sent to Claude.
+
+The previous live FAIL remains the only Sprint 02 native result. C02A-1 awaits real cost, all refusals, rest and
+respec. C02A-2 awaits mounted and unmounted damage, AC and cleanup. C02A-3 awaits native L11/L12, two-source threat,
+kill attribution, invalidation and spent-use cold reload. The disposable combat fixture follows the proven L1
+foundation. Child 02B and the combined milestone remain pending. No game was launched during this continuation.
+At checkpoint, ledger `cavalier-sprint02-20261214` has 15 entries, 25.17/240 minutes spent, 214.83 remaining,
+and no running or unreconciled entry. Deadline remains 19:00 UTC on 15 December.

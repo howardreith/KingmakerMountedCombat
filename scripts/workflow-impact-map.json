@@ -164,6 +164,11 @@
         "src/KingmakerMountedCombat/CompositionRoot.cs",
         "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
         "src/KingmakerMountedCombat/Domain/CavalierChallengeLedger.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierProgressionTable.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierClassBlueprints.cs",
+        "tests/CavalierProgressionTableTests.cs",
+        "scripts/cavalier/CavalierProbe.cs",
         "src/KingmakerMountedCombat/Integration/CavalierChallengeBlueprints.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierCreationProbe.cs",
         "src/KingmakerMountedCombat/Integration/CavalierChallengeComponents.cs",
@@ -172,10 +177,11 @@
       "focusedTests": [
         "Test-CavalierChallenge.ps1",
         "Test-CavalierChassis.ps1",
-        "Test-CavalierBond.ps1"
+        "Test-CavalierBond.ps1",
+        "Test-PairedActivationContracts.ps1"
       ],
       "nativeRoutes": [
-        "none yet: the native swift ability, resource, mark and attack/AC events arrive in later 02A slices with their own isolated runs"
+        "cavalier-isolated-create observes the L1 Horse and Challenge. The isolated combat fixture and its expenditure, damage and AC demonstrations are pending."
       ],
       "neighbors": [
         "HorseCompanionBlueprintService.DivineMount.cs (the Celestial Smite swift-ability, resource and buff pattern)",
