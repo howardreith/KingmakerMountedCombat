@@ -1,0 +1,188 @@
+# Cavalier Sprint 02: handoff to Codex (written 2026-12-14 19:05 UTC by Claude, at quota)
+
+Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
+(`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
+
+## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
+
+Complete all of Cavalier Sprint 02: 02A Challenge + Demanding Challenge, then 02B Cavalier's Charge, against C02A-1..3 and
+C02B-1..3, with independent reviews, isolated native demonstrations and one combined handoff. A create run or first cast is a
+checkpoint, not the end. Two separate stacked draft PRs; leave the stack in draft. NOT authorized: merging Sprint 02, release, tag,
+version bump, permanent install, public Cavalier exposure, Sprint 03, order mechanics, Mighty/Supreme Charge, Gendarme.
+
+**Window and allowance.**
+- The original window 05:10-17:10 UTC on 14 Dec is preserved, expired. One additional 24 h elapsed window starts at the first
+  actual resumption under the instruction: **resumed 2026-12-14 19:00:55 UTC (14:00 Eastern); fixed deadline 2026-12-15 19:00 UTC
+  (14:00 Eastern).** Record this once; restarts or branch changes do not start a new window. Reviews and waiting count.
+- Raise ledger `cavalier-sprint02-20261214` from 90 to **240 cumulative minutes** (covers 02A and 02B together) through the existing
+  allowance-adjustment mechanism. Preserve every entry; 10.6 min spent so far. **NOT YET DONE.** The mechanism is an explicit edit of
+  `C:\Dev\KingmakerMountedCombatLab\runtime-state\workflow-budgets\cavalier-sprint02-20261214.json`: set `allowanceMinutes` to 240 and
+  append to `allowanceAdjustments` (create the array) an object like Sprint 01's: `adjustedUtc`, `fromMinutes` 90, `toMinutes` 240,
+  `authority` (quote the owner instruction "Cavalier Sprint 02 - complete Challenge and Cavalier's Charge"), `priorEntries` 6,
+  `priorChargedSeconds`. See `cavalier-sprint01-20261212.json` for the exact shape. Preserve a copy of the record before editing
+  (Sprint 01 kept `preserved/budget-before-allowance-adjustment*.json`). Sprint 01 stays closed at 177.68/240.
+- Workflow: manual fallback (no controller enrollment/kit; documented, do not re-investigate). Pro is primary reviewer; use
+  independent read-only reviews for coherent changes; fix findings and get re-review; no self-acceptance.
+- Authorized: scoped development, draft pushes, reversible lab preparation, guarded diagnostic packages, isolated campaign/fixture
+  creation, native batches, matched diagnostic comparisons, restoration. Do not stop for routine permission after a failed run, an
+  unfamiliar API, missing fixture, display mismatch or a completed slice. Pause live work only for genuine access/authentication/
+  protected-state/restoration problems; always finish restoration.
+
+**2. Diagnose the absent Horse first** (`cav02-create-ad04f4f1-1`: `addPet=True; pet=<null>` after native Cavalier L1, before the
+Challenge observation). The same Mods digest does not prove identical runtime state or that Challenge caused it; attribute the Dice
+Roller exception and any swallowed engine/UberDebug exception. Add bounded read-only diagnostics: live vs preview owner identity,
+HoldingState, native builder/default-build context, fact activation state; entry/completion/exceptions around the Challenge grants
+and the companion-source (`HorseCompanionAddPet`) activation/turn-on; `SpawnedPet` separately from `Owner.Pet` (identity, blueprint,
+master link, destroyed); the first failed operation. No frame-by-frame logs. A bounded matched comparison against the known-good
+pre-adapter source (e.g. Sprint 01 `ac9ecd65`/main `32c9b20f`) is authorized if it distinguishes hypotheses, with a stated question
+and predicted outcomes. FORBIDDEN: lengthening the 20 s wait as the fix, manually spawning the Horse, bypassing the companion source,
+removing Challenge from the grant, weakening the one-companion assertion. Fix the demonstrated defect, add a focused regression,
+review, and prove a real L1 Cavalier gets its native Horse and Challenge before using that foundation.
+
+**3. Display preparation inside the guarded launcher** (no RDP required). Reviewed, Cavalier-only route; the launcher performs the
+display/settings checks sequentially under the transaction lock BEFORE Steam/game start (WhatIf is no substitute; a missed check must
+be impossible through the selected entry point). Smallest approach: either a reversible supported display adjustment with exact
+restoration, or a predeclared admission of the known rewrite for the declared batch's explicit run IDs + scenarios, bound to
+candidate, transaction, run, original snapshot, exact keys/kinds/values:
+`Screenmanager Resolution Height_h2627697771` DWord 1200 -> 1080; `ScreenResolution_h2617989511` Binary `MAA=` -> `OAA=`
+(verify against current evidence first). Small explicit list, no policy engine. Revalidate settings/plan under the lock right before
+launch; keep checksum, snapshot, lock ownership, no-running-game, settled-marker and exact-restoration checks; historical pins keep
+their scope; never permanently change the user's preferences. Test the real preflight/admission/restore path with temporary state
+(substitute only the external launch): console conditions, wrong keys/types/values, undeclared run/scenario, stale snapshot, change
+after preflight, WhatIf purity, launch failure, typed restoration; unsupported state refused before launch. Do NOT merge recovery
+branch `codex/kmc-cav-02-recovery-ad04f4f1` (`12ab8bec`) wholesale; it is an incident record.
+
+**4. Build and qualify the disposable combat fixture yourself** (no human save). Reuse native bootstrap, hire/level-up builder
+(Sprint8Build), isolated save authority (`IsolatedCampaignIsolation`), diagnostic target lifecycle (`DiagnosticCombatTargetService`),
+native command helpers. Add a NARROW isolated-Cavalier admission path: do not satisfy `Chunk7NativeFixture.ValidateWorking` (pinned
+historical save/actor IDs) or `DiagnosticCombatTargetService.Spawn(exactWorkingAuthorized)` with fabricated hashes/IDs/`true`; the new
+path must establish the live transaction/run, bound isolated save authority, engine-created campaign, candidate and native-built
+actor/pet identities; keep the old Working admission unchanged. Native creation/hiring/level-up for Cavaliers (L2/L3, L5, L11/L12)
+and an ordinary-rider control; exact XP grants and legal equipment/placement allowed and recorded; never inject class, Challenge,
+resource, charge entitlement or pet ownership. Spawn run-owned foes (no XP/loot leakage, verified destruction); durability leases must
+not prevent real death cases; despawn is not death. Native checkpoint saves outside combat, every save/load/autosave declared and
+verified; immutable producer, fresh copies in fresh owned roots; extend the cold route explicitly (it currently covers Cavalier 1/Horse
+only); create foes after load and destroy before saving. Drive real abilities, attacks, charges, threat changes, rest, respec.
+
+**5. Finish 02A (PR #96).** Required adapter corrections:
+1. Mark lifetime: `CavalierChallengeService.Begin` uses `TimeSpan.FromDays(1)`; use the supported indefinite lifetime, ended by the
+   charter events; test an unrelated daily timer cannot expire a valid mark.
+2. Teardown: `CavalierChallengeService.Report = null` / `Reset()` were added in `MountedPatchController` initialization-FAILURE
+   cleanup only; wire into the successful Dispose/owning lifecycle after existing refusal gates; distinguish removing live native
+   effects from clearing the session mirror; verify unload/re-enable.
+3. Deferred removal ownership: `CavalierChallengeMark.End` closes the ledger and calls `RemoveAfterDelay`; the later
+   `OnFactDeactivate` calls `Removed(caster,target)` again. Prevent an old callback closing a successor mark for the same pair (e.g.
+   instance-bound idempotent close); test old-ends -> new mark same pair -> old deactivation with real callback ordering.
+4. Execution boundaries: trace the actual swift debit and resource spend; prove hidden/invalid/ineligible targets are rejected before
+   cost (`MayChallenge` currently passes visible=true and leans on engine checks); report post-spend delivery failure accurately; never
+   refund.
+Acceptance:
+- **C02A-1:** resource 1+floor((L-1)/3) (7 at L19) by Cavalier class level in multiclass; one use = exactly one native swift + one
+  resource; invalid/hidden/friendly/self/unconscious/canceled/duplicate/replacement/unaffordable preserve budgets; hostile undead and
+  constructs eligible; rest and respec.
+- **C02A-2:** one mark per caster, on foot and mounted; L5 own melee vs mark +5 incl. eligible melee AoO; excludes ranged, area,
+  mount/pet, other attackers/targets; caster -2 AC vs all but mark; two casters independent; cleanup on unconscious/death/combat
+  end/invalidation; no stale modifiers after recovery/revival.
+- **C02A-3:** Demanding Challenge at L12 never L11: activate reserved `DemandingChallenge.Feature`, bind L12 (graph validation, UI
+  text, removal discovery), class stays hidden. At the incoming AC event derive current qualifying sources, levels, reach and actual
+  ability to threaten; -2 only vs other attackers; a source exempt only from its own effect; pet, second source, incapacitation, lost
+  reach, movement; overlap caps -2. Two-source cases: A threatens/B not -> A exempt, B + A's pet + third attacker penalized; both ->
+  each gets the other's, third only -2; removing one keeps the other. Wire native kill attribution + close reasons (capture attacker/
+  target/attack before cleanup; define unconscious-then-dies); narrow hooks for future orders; structural fault reporting. Combat
+  saving only if native allows (it does not: `SaveManager.IsSaveAllowed`); prove invalidation + spent-resource save/cold reload
+  without fresh use; document.
+- Tests: `Test-CavalierChallenge.ps1` with real services/built graphs/adapters, chassis/bond, `Test-PairedActivationContracts.ps1`.
+  Review and finalize 02A (source H, records A) before 02B.
+
+**6. 02B (after 02A accepted):** branch `codex/kmc-cav-02-strike` from 02A's reviewed H, PR targets the frozen 02A branch at A,
+separate draft PR. Read `MountedCombatController.Charge.cs`, `...ChargeCleanup.cs`, `MountedPairAttackCommand.cs`,
+`MountedChargeLease.cs`, `MountedChargeBuffSurface.cs`, `NativeChargeActionBoundary.cs`, charge scenario/readers; extend the existing
+charge-owner identity (rider, mount, target, pair generation, shell/context, command). Activate reserved `Charge.Feature`, bind L3; no
+inert button; no later charge features.
+- **C02B-1:** mounted Cavalier L3+ gets +4 TOTAL charge attack (native +2 plus Cavalier +2); suppress only that rider's native charge AC
+  penalty for the qualifying charge; keep Challenge's -2 vs bystanders; L2/non-Cavalier/on-foot controls stock; independent of an
+  active mark; native charge blueprint and extension graph unchanged; a broad +2 AC is not proof.
+- **C02B-2:** entitlement from the accepted paired charge to the first committed rider melee roll (exact rider, pair/generation,
+  intended target, command, attack instance), consumed on hit or miss; AoO, pet attack, other actor, target switch, Pounce follow-ups,
+  later attacks neither consume nor inherit; no leak to later commands; revoke on cancel, path failure, invalid target, forced
+  dismount, death, command/pair replacement, load, mode interruption; IsActed is not proof. Separate attack vs armor lifetimes: the
+  lease hands the native charge buff back for its normal duration after the attack; consuming the roll entitlement must not end the
+  armor exemption early; the lingering buff must not grant a second bonus.
+- **C02B-3:** one native expenditure, one mount path, no rider movement, no duplicate attack/preparation, no refunded turn; real-time
+  and turn-based, rider-first and mount-first initiative; engine's own response to illegal/late-invalid charge; never clear cooldowns,
+  force preparation, second ledger or rewrite initiative.
+- Tests: new `scripts/Test-CavalierStrike.ps1` with real ownership/rule-event/command seams, plus `Test-ChargeBuffSurface.ps1`,
+  `Test-ChargeOwnershipContracts.ps1`, `Test-Sprint7ChargeAdmission.ps1`; impact map for all new/changed files; follow
+  `Sprint7ChargeScenario.cs` patterns.
+
+**7. Native plan:** declared batches, <=5 selections, <=2 attempts each. Suggested: (a) foundation+fixture (L1 owner/Horse/Challenge,
+display settlement, checkpoint, ordinary control); (b) Challenge (L5 spend + no-cost refusals, marked vs bystander damage/AC,
+independent casters, L11/L12 threat, lifecycle/rest/respec/reload; split if needed); (c) Charge + combined milestone (L2/L3/ordinary,
+hit and miss with interference exclusions, cancellation/illegal, real-time and both TB initiative arrangements). Final milestone: L3
+Cavalier that marks and charges, ordinary rider, marked enemy, bystander, both modes, both TB arrangements; plus the L12 two-source
+threat demonstration; observe budgets, command/attack IDs, rider/mount identities, movement owner, roll breakdown, typed modifiers,
+close reasons. Review before live use; clean combined gate at each freeze; reader-only fixes may re-read preserved raw inputs (keep
+old and new verdicts). Keep every failure.
+
+**8. Machine:** only repository-owned guarded launch/staging/recovery; coordinate the lane (Gun Chemist session messages "released"/
+asks; Waking Rune has priority per owner); fresh snapshots per run; no human save input; publication private and withdrawn exactly;
+keep the full-identity control comparison and the narrow Gunslinger transition; on an unexplained protected-state change stop live
+work; stop on Steam auth/update/entitlement/cloud/unexpected dialogs.
+
+**9. Complete =** 02A and 02B finalized, independently accepted drafts with H/A identities and evidence per ID; clean combined
+verification of the complete source; the native Sprint 02 milestone with source/package/fixture/request/reader identities; final
+independent review; durable handoff in both child documents, CURRENT.md and PR bodies with outcomes per ID, limitations, cumulative
+spending and machine state. Distinguish engineering acceptance, native evidence and future public-play approval.
+
+## 2. State at handoff
+
+- Branch `codex/kmc-cav-02-challenge`, draft PR #96, HEAD `17b8952e` (records) over reviewed product source `ad04f4f1`; main `32c9b20f`
+  (0.2.22). Worktree `C:\Dev\KingmakerMountedCombatLab\worktrees\kmc-cav-02-challenge`; clean.
+- Product pieces (all offline-checked, independent Claude review ACCEPT per slice):
+  - `src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs` (pure rules, resource constants, `NativeResourceAmount`).
+  - `src/KingmakerMountedCombat/Domain/CavalierChallengeLedger.cs` (Evaluate/Commit/Restore/Close/CloseTarget/CloseAll/ReportDeath/
+    Reset, `Closed` and `MarkedTargetKilled` hooks, `HandlerFaults`, DemandingPenalty over supplied level/threat delegates).
+  - `src/KingmakerMountedCombat/Integration/CavalierChallengeBlueprints.cs` (resource via `m_MaxAmount` token 0x04005FA3, swift
+    ability, mark buff Stack, L1 feature with AddFacts + AddAbilityResources + bonus) and `CavalierChallengeComponents.cs`
+    (`CavalierChallengeService` with `Current` session reset on Player change; `CavalierChallengeMark` BuffLogic +
+    IUnitLifeStateChanged + IPartyCombatHandler, PostLoad ends mark; `CavalierChallengeBonus` RuleAttackWithWeapon AdditionalDamage +
+    ITargetRulebookHandler<RuleCalculateAC> AddBonus(-2); `CavalierChallengeLogic` IAbilityTargetChecker + Deliver).
+  - Binding: `CavalierProgressionTable.RealizedThroughResource` (Challenge rows after L1 are resource increases), `Bind` case
+    Challenge, `CavalierClassBlueprints.ChallengeShape` in graph validation, `Present` helper; identities `Challenge.*` active;
+    `CavalierClassService` localization concat; `CompositionRoot` sets `CavalierChallengeService.Report`.
+  - Control contract `src/KingmakerMountedCombat/Diagnostics/CavalierControlContract.cs` (+ reader parity in
+    `scripts/runtime/Test-RuntimeGameResult.ps1`), Pro P2 fixed.
+  - Isolated create host records an observed `challenge` block (`ObserveChallenge`), reader checks it strictly when present.
+- Offline results at `ad04f4f1`: Test-CavalierChallenge 64/0, chassis probe 150/0, bond 120/0, components 1666/0, isolated create
+  241/0, profile protection 46/0; clean combined Fast 8/0 (log `analysis-cache\cavalier-sprint02-20261214\fast-ad04f4f1-2.log`).
+- Native: **nothing of Challenge observed yet.** Run `cav02-create-ad04f4f1-1` FAIL (stage 6, 5 pass/1 fail, Horse never spawned);
+  restored exactly via reviewed recovery `12ab8bec` + `Recover-KingmakerRuntimeTransaction` + `Recover-KmcPersistenceProfile
+  -AfterTransactionRecovery`; independent re-read equal to pre-run (Mods d3ba94b1, saves 6a8a8ad1, Params d5985a92, PlayerPrefs).
+  Full record in `SPRINT-02-CHALLENGE.md`. Both earlier runs that reached stage 6 (`a7dcbad7`, `ac9ecd65`) had a pet.
+- Horse leads gathered: native `AddPet.TryUpdatePet` returns early and subscribes a `UnitSpawnHandler` when
+  `Owner.Unit.HoldingState == null`, and spawns only if `SpawnedPet == null && Owner.PetUniqueId == null`; KMC's
+  `HorseCompanionAddPet` wraps it (deferred progression, `HasDefaultBuildContext` wait). Fact component exceptions are caught in
+  `Fact.Activate/TurnOn` and logged only via UberDebug (not in output_log). Log preserved:
+  `analysis-cache\cavalier-sprint02-20261214\preserved\output_log-cav02-create-ad04f4f1-1.txt`. Unproven.
+- Display: console 1280x720, no RDP; profile holds 1920x1200; every launch triggers the rewrite above.
+- Ledger `cavalier-sprint02-20261214`: 10.6 of 90 (allowance raise to 240 still to do).
+- Lab (outside repo), `C:\Dev\KingmakerMountedCombatLab\analysis-cache\cavalier-sprint02-20261214\`: `Package-Challenge.ps1`
+  (worktree `kmc-cav-02-run-<sha8>` on alias `codex/mounted-combat-cavalier-challenge-<sha8>`), `Run-ChallengeCreate.ps1`,
+  `Verify-ChallengeProducer.ps1`, `Recovery-Preflight-create.ps1`, logs, preserved hashes. Gate wrapper:
+  `analysis-cache\cavalier-sprint01-20261212\Gate-Cavalier.ps1 -Expected <sha> -Worktree <path> -BudgetId cavalier-sprint02-20261214
+  -Focused ...`. Disposable worktrees `kmc-cav-02-run-ad04f4f1`, `kmc-cav-02-recovery-ad04f4f1` exist.
+- Machine prerequisites: new worktrees need `LocalGamePaths.props` and `obj\loader-references\*.dll` copied; Package/launcher under
+  Windows PowerShell 5.1 with `$env:PSModulePath=$null`; packaging/runs need a `codex/mounted-combat-*` alias branch; the gate refuses
+  while another lab holds a runtime/strict build reservation (wait for "released"); `Test-PersistenceProfileProtection.ps1` fails on
+  CRLF checkout of `Recover-KmcPersistenceProfile.ps1` (pre-existing; run with a temporary LF copy). Byte-exact edits (CRLF files),
+  no `sed -i`. Push after each commit; no co-author trailers; no force-push/reset/clean.
+- Lane: Gun Chemist session ("Gun Chemist archetype development") last took the lane ~18:5x UTC for an E6 session; wait for its
+  "released" before any gate or launch.
+
+## 3. Suggested first steps
+
+1. Record resumption/deadline and the 240-minute allowance adjustment (section 1); commit records.
+2. Fix 02A adapter items 1-3 (indefinite mark lifetime, Dispose teardown, instance-bound deferred close) offline with tests and review.
+3. Horse diagnosis: add bounded diagnostics to the create host/AddPet path; matched comparison run(s) only after the launcher display
+   preflight/admission (section 3) is implemented, tested and reviewed.
+4. Then fixture admission path + combat scenario driver, Demanding Challenge native adapter, kill attribution; then 02B.
