@@ -118,7 +118,47 @@ Engine contracts traced read-only in the installed 2.1.7b assembly and confirmed
   ability once, the resource's native maximum and amount, no mark), checked strictly by the game-result reader. The swift-action,
   damage and AC cases need a combat fixture this machine does not have (no KMC combat fixture on DATA).
 
+## Native run 1: `cav02-create-ad04f4f1-1` (FAIL, restored)
+
+- Candidate: reviewed `ad04f4f1` (gate in the run worktree `TIER FAST PASS=8 FAIL=0`), disposable worktree `kmc-cav-02-run-ad04f4f1`
+  on alias `codex/mounted-combat-cavalier-challenge-ad04f4f1`. Package `KingmakerMountedCombat-0.2.22-cavalier-challenge-diagnostic.zip`
+  SHA-256 `a9b88bf11eba6091087fcb0876ceba7779f1a8a35efcce5d36f518e48f45b984`, DLL `f246da97025342640b1958ef9f68cbc1319fe474eaf554331d631b12f4164bf0`,
+  MVID `5830e795-a8c5-4300-bdcf-0a1107da98b5`. WhatIf purity PASS, then one live launch (attempt 1 of at most 2) at 15:37:53 UTC,
+  after Gun Chemist released the lane. Scenario `cavalier-isolated-create` (Cavalier 1, Order of the Sword, Horse), unchanged twelve
+  assertions plus the new Challenge observation.
+- Game result FAIL at stage 6: 5 assertions passed, 1 failed: "The Horse or its native progression did not settle." The builder
+  committed the Cavalier 1 level and the publication was withdrawn exactly, but the Horse was never spawned (`addPet=True;pet=<null>`)
+  within the 20 s settlement window. The Challenge observation stage was not reached, so **no Challenge fact was observed natively**.
+  The installed Mods digest (`d3ba94b1...`) equals the Sprint 01 PASS run `ac9ecd65`'s, so the product (the Challenge L1 grant) is
+  the only declared difference and is the suspect: a fault swallowed by the engine during the L1 fact activation would not reach
+  `output_log` (it goes to UberDebug). No product exception was logged; the installed Dice Roller mod logged a rejected
+  character-creation context and a NullReferenceException in the same builder operation (also unattributed). Game log preserved:
+  `analysis-cache/cavalier-sprint02-20261214/preserved/output_log-cav02-create-ad04f4f1-1.txt` (SHA-256 `2b55c11c...`).
+- Restoration: the launcher's settlement stopped fail-closed ("PlayerPrefs delta is outside the observed native startup changes")
+  with the lock held: the console display was 1280x720 (no remote session attached; the profile holds 1920x1200) and the game wrote
+  `Screenmanager Resolution Height` 1200 -> 1080 (DWord) and `ScreenResolution` `MAA=` -> `OAA=` (plus the two session values),
+  exactly the Sprint 01 display reset. **My error:** I relied on the WhatIf qualification and did not run the explicit display
+  check before launch that Sprint 01 recorded as a lesson. Recovered by the reviewed Sprint 01 route:
+  - 306 files preserved (`preserved/original-cav02-create-ad04f4f1-1.sha256`); read-only preflight: Mods and saves exact, profile
+    tree unchanged, Params differ only in `LastUpdateCheck`, the PlayerPrefs delta exactly those four entries.
+  - Recovery commit `12ab8bec` (branch `codex/kmc-cav-02-recovery-ad04f4f1`, pushed, not for merge): this one run id added to the
+    run-pinned display admission (same keys, kinds and exact values; `cav02-create-ad04f4f1-2` still refused), under the owner's
+    2026-12-14 Cavalier-only run-bound admission. Tests: focused profile protection 48/0, recovery entry 5/0, profile protection
+    130/0 with a temporary LF copy of the recovery tool (its CRLF text-pattern failure reproduces identically on the unpatched
+    `ad04f4f1`, as recorded in Sprint 01). Independent review ACCEPT.
+  - `Recover-KingmakerRuntimeTransaction` WhatIf purity PASS, then PASS (Mods `d3ba94b1...`, saves `6a8a8ad1...`, lock released);
+    `Recover-KmcPersistenceProfile -AfterTransactionRecovery` WhatIf PASS, then PASS. Independent re-reading: no game, no lock,
+    Mods and saves equal to the pre-run digests, Params `d5985a92...`, PlayerPrefs identical to the run's snapshot, empty profile
+    delta, no authorization file. Gun Chemist informed (blocked, then restored).
+- The FAIL stands. No second attempt was made: with the console at 1280x720 every launch writes the same display values, and the
+  recovery pin admits only attempt 1. Ledger `cavalier-sprint02-20261214` after the run: 10.6 of 90 minutes (6 entries; the launch
+  entry is recorded failed).
+
 ## Next
+
+Before any further native run: diagnose the Horse settlement failure with the Challenge L1 grant (offline: activate the built L1
+feature set on a probe descriptor and compare with Sprint 01's graph; natively: one create run with the display at 1920x1200, i.e.
+with the remote session attached, or an owner decision on the display). A regression of the Sprint 01 bond would block 02A.
 
 The first combat slice needs a disposable combat fixture (owner input): a legal L5 mark spending exactly one swift action and one use,
 a replacement that changes nothing, +5 on the mark versus nothing on a bystander, -2 AC against a bystander and none against the mark,

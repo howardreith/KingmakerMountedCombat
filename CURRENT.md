@@ -11,8 +11,12 @@ review) are not current.
   Ledger `cavalier-sprint01-20261212` closed at 177.68 of 240 minutes.
 - Sprint 02A (`challenge`) is active on `codex/kmc-cav-02-challenge`, draft PR #96, unenrolled (no compatible controller enrollment
   or kit exists; the charter's C02A/C02B contracts with manual records, the owner's named fallback). Deadline 17:10 UTC on 14 December
-  2026; separate ledger `cavalier-sprint02-20261214` (90 minutes). Pure rules accepted by Pro at `f31d0123`; the native Challenge is in
-  progress. Handoff: `docs/missions/cavalier/SPRINT-02-CHALLENGE.md`.
+  2026; separate ledger `cavalier-sprint02-20261214` (90 minutes; 10.6 spent). Pure rules accepted by Pro at `f31d0123`. Reviewed
+  (independent Claude ACCEPT) and offline-checked at `ad04f4f1`: the Challenge service core and the native adapters (resource,
+  swift ability, caster-keyed mark, damage and AC effects, lifetime); nothing of Challenge is observed natively yet. Native run
+  `cav02-create-ad04f4f1-1` FAILED before the Challenge stage (the Horse never spawned; the Challenge L1 grant is the suspect) and
+  was restored exactly through the reviewed recovery pin `12ab8bec`; no further launch while the console display is 1280x720.
+  Handoff: `docs/missions/cavalier/SPRINT-02-CHALLENGE.md`.
 
 # Scene remount notice in the battle log (2026-12-13, development)
 
