@@ -23,6 +23,8 @@ using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Mechanics;
 
 public static class CavalierChassisProbe
 {
@@ -391,6 +393,7 @@ public static class CavalierChassisProbe
         BlueprintAbility ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
         BlueprintAbilityResource resource = (BlueprintAbilityResource)Get(graph, "ChallengeResource");
         BlueprintBuff mark = (BlueprintBuff)Get(graph, "ChallengeMark");
+        BlueprintFeature demanding = (BlueprintFeature)Get(graph, "DemandingChallenge");
         Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
         Func<string, string> guid = key => (string)ids.GetMethod("Guid", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Invoke(null, new object[] { key });
         Check(feature.AssetGuid == guid("Challenge.Feature") && ability.AssetGuid == guid("Challenge.Ability") && resource.AssetGuid == guid("Challenge.Resource") && mark.AssetGuid == guid("Challenge.Buff"),
@@ -411,6 +414,20 @@ public static class CavalierChassisProbe
         spend.CostIsCustom = false;
         Check(refusedTwo && refusedIncrease && refusedCustom && (bool)shape.Invoke(null, new[] { graph }),
             "C02A-1 the shape refuses an ability that would spend two uses, a cost-increasing fact or a custom cost (and accepts it restored)");
+        var markHandler = mark.ComponentsArray.Single(x => x.GetType().Name == "CavalierChallengeMark");
+        var demandingField = markHandler.GetType().GetField("DemandingFeature");
+        Check(demanding.AssetGuid == guid("DemandingChallenge.Feature") && ReferenceEquals(demandingField.GetValue(markHandler), demanding) &&
+            ReferenceEquals(Get(markHandler, "CavalierClass"), c) && markHandler.GetType().GetInterfaces().Any(i => i.IsGenericType &&
+            i.Name == "ITargetRulebookHandler`1" && i.GetGenericArguments()[0].Name == "RuleCalculateAC"),
+            "C02A-3 the actual target mark handles incoming AC and carries its exact level-12 feature and class");
+        demandingField.SetValue(markHandler, feature);
+        bool refusedWrongSource = !(bool)shape.Invoke(null, new[] { graph });
+        demandingField.SetValue(markHandler, demanding);
+        c.Progression.LevelEntries[10].Features.Add(demanding);
+        bool refusedEarly = !(bool)shape.Invoke(null, new[] { graph });
+        c.Progression.LevelEntries[10].Features.Remove(demanding);
+        Check(refusedWrongSource && refusedEarly && (bool)shape.Invoke(null, new[] { graph }),
+            "C02A-3 the built graph refuses an unrelated source or an extra grant at level 11");
         Check(mark.Stacking == StackingType.Stack, "C02A-1 the mark stacks per source: a second cavalier's mark never replaces the first");
         FieldInfo amountField = typeof(BlueprintAbilityResource).GetField("m_MaxAmount", F);
         object amount = amountField.GetValue(resource);
@@ -435,6 +452,85 @@ public static class CavalierChassisProbe
         Check(table, "C02A-1 that formula read from the built resource yields the charter's daily uses at every level 1-20 (1, 2 at 4, 3 at 7, 7 at 19)");
         IDictionary<string, string> text = (IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierChallengeBlueprints"), "EnglishText");
         Check(text.ContainsKey("KMC.Cavalier.Challenge.Name") && text.ContainsKey("KMC.Cavalier.Challenge.Description"), "C02A-1 the Challenge has its own text");
+    }
+
+    // The process-local clock and owners substitute for the game world. End(), native RemoveAfterDelay(),
+    // both mark callbacks and the owning service are the methods shipped in the built product.
+    static GameLogicComponent ChallengeMarkInstance(BlueprintBuff blueprint, UnitEntityData caster, UnitEntityData target)
+    {
+        var context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
+        typeof(MechanicsContext).GetField("m_CasterReference", F).SetValue(context, Ref(caster, caster.UniqueId));
+        var buff = (Buff)FormatterServices.GetUninitializedObject(typeof(Buff));
+        typeof(Buff).GetField("m_Context", F).SetValue(buff, context);
+        typeof(Fact).GetField("Blueprint", F).SetValue(buff, blueprint);
+        typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(buff, new object[] { target.Descriptor });
+        var component = (GameLogicComponent)NewNative(blueprint.ComponentsArray.Single().GetType(), null);
+        component.Fact = buff;
+        SetMember(component, "Owner", target.Descriptor);
+        target.Descriptor.Buffs.RawFacts.Add(buff);
+        return component;
+    }
+
+    public static int RunChallenge(Assembly product)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var blueprint = (BlueprintBuff)Get(graph, "ChallengeMark");
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        ChallengeChecks(graph, cls, K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"));
+        var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        var gameType = typeof(Kingmaker.Game);
+        var currentGame = gameType.GetField("s_Instance", F);
+        if (currentGame.GetValue(null) != null) throw new InvalidOperationException("Expected an offline probe process.");
+        var game = (Kingmaker.Game)FormatterServices.GetUninitializedObject(gameType);
+        var state = (Kingmaker.EntitySystem.PersistentState)FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState));
+        var player = (Kingmaker.Player)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Player));
+        typeof(Kingmaker.EntitySystem.PersistentState).GetField("PlayerState", F).SetValue(state, player);
+        gameType.GetField("State", F).SetValue(game, state);
+        FieldInfo clock = gameType.GetField("TimeController", F);
+        clock.SetValue(game, FormatterServices.GetUninitializedObject(clock.FieldType));
+        currentGame.SetValue(null, game);
+        try
+        {
+            Invoke(service, "Start", new Action<string>(Console.WriteLine));
+            var ledger = Get(service, "Current");
+            var caster = Entity(Unit(n.Human, false, cls, 5), "challenge-caster");
+            var target = Entity(Unit(n.Human, false, null, 0), "challenge-target");
+            typeof(UnitDescriptor).GetField("Buffs", F).SetValue(target.Descriptor, new BuffCollection(target.Descriptor));
+            typeof(UnitDescriptor).GetField("State", F).SetValue(target.Descriptor, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+            var first = ChallengeMarkInstance(blueprint, caster, target);
+            InvokeOn(first, "OnFactActivate");
+            var firstBuff = (Buff)first.Fact;
+            player.GameTime += TimeSpan.FromDays(2);
+            Check(firstBuff.IsPermanent && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), firstBuff),
+                "C02A-2 the active native buff with indefinite duration remains permanent across the unrelated daily clock boundary");
+            InvokeOn(first, "HandlePartyCombatStateChanged", false);
+            Check(!firstBuff.IsPermanent && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), null),
+                "C02A-2 combat end releases the source and schedules the actual native buff for removal");
+            var second = ChallengeMarkInstance(blueprint, caster, target);
+            InvokeOn(second, "OnFactActivate");
+            InvokeOn(first, "OnFactDeactivate");
+            Check(ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), second.Fact),
+                "C02A-2 late native deactivation of the first buff preserves the same caster's successor on the same target");
+            InvokeOn(second, "OnFactDeactivate");
+            Check((int)Get(ledger, "Count") == 0, "C02A-2 the successor's own deactivation closes its mark");
+            Invoke(service, "Stop", blueprint);
+            Check(!(bool)Get(service, "Enabled") && Get(ledger, "ReportHookFault") == null, "C02A-2 stop clears the reporter and closes admission");
+            Invoke(service, "Start", new Action<string>(Console.WriteLine));
+            Check((bool)Get(service, "Enabled") && (int)Get(Get(service, "Current"), "Count") == 0,
+                "C02A-2 re-enable starts with an empty session");
+        }
+        finally
+        {
+            Invoke(service, "Stop", blueprint);
+            currentGame.SetValue(null, null);
+        }
+        Console.WriteLine("CAVALIER CHALLENGE ADAPTER PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
     public static int RunChassis(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, int classAssignments, bool updateTouchesClasses)
@@ -466,8 +562,8 @@ public static class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); Demanding Challenge at 12 and base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&

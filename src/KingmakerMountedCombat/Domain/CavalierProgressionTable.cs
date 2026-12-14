@@ -57,7 +57,7 @@ namespace KingmakerMountedCombat.Domain
         // The grants implemented so far. Sprint 01: proficiencies, the order choice, the mount bond (through the order) and
         // the base combat picks; everything else keeps its reservation.
         internal static readonly CavalierGrant[] ImplementedGrants =
-            { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge };
+            { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge, CavalierGrant.DemandingChallenge };
 
         // A grant the class progression does not hold itself: the mount bond is each order's own level 1 choice, so the order is
         // resolved before the companion.

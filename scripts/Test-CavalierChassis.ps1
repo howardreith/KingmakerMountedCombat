@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$ProductDll = '')
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$ProductDll = '', [switch]$ChallengeOnly)
 # Cavalier Sprint 01 chassis gate (charter 01A, C01A-1 to C01A-3). The compiled product's own CavalierClassBlueprints.Register
 # and CavalierClassService run on genuine Kingmaker 2.1.7b objects created without the engine: the native class, stat
 # progression, proficiency, selection, race, prerequisite and fact types of the installed Assembly-CSharp. Only the engine
@@ -30,6 +30,9 @@ $script:resolving = @{}
 $game = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Assembly-CSharp.dll'))
 $kmc = [Reflection.Assembly]::LoadFile($dll)
 
+Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
+if ($ChallengeOnly) { exit ([CavalierChassisProbe]::RunChallenge($kmc)) }
+
 # Source facts the compiled probe cannot see: the class list has one writer, and no ordinary path calls the private publication.
 $sourceRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat'
 $writers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match 'CharacterClasses\s*=(?!=)' } | ForEach-Object { $_.Name })
@@ -41,7 +44,6 @@ $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -ma
 $publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
-Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
 
 # The one diagnostic caller: the lab-only Cavalier publication scenarios, dispatched only from the host's schema-v1 no-save
 # branch for their own scenario names (a guarded runtime request), and bound only when a runtime request exists.

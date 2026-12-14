@@ -29,6 +29,8 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Challenge.Description", "Once per day, as a swift action, a cavalier can challenge a foe. The cavalier deals extra damage equal to his cavalier level on melee attacks against the target of his challenge, but takes a -2 penalty to Armor Class against attacks made by anyone other than that target. The challenge lasts until the target is unconscious or dead or the combat ends. A cavalier has one active challenge at a time. At 4th level and every three levels thereafter, he can use this ability one more time per day." },
             { "KMC.Cavalier.Challenge.Duration", "Until the target falls or the combat ends" },
             { "KMC.Cavalier.Challenge.SavingThrow", "None" },
+            { "KMC.Cavalier.DemandingChallenge.Name", "Demanding Challenge" },
+            { "KMC.Cavalier.DemandingChallenge.Description", "At 12th level, while a cavalier threatens the target of his challenge, that target takes a -2 penalty to Armor Class against attacks by anyone else. If several cavaliers threaten the same target, this penalty applies only once to each attack." },
         };
 
         internal static void Build(CavalierClassGraph graph, CavalierBlueprintHost host)
@@ -66,7 +68,13 @@ namespace KingmakerMountedCombat.Integration
             mark.FxOnStart = new PrefabLink();
             mark.FxOnRemove = new PrefabLink();
             mark.ResourceAssetIds = new string[0];
-            mark.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierChallengeMark>("$KMC_Cavalier_Challenge_Mark") };
+            var demanding = host.Create<BlueprintFeature>("CavalierDemandingChallengeFeature");
+            CavalierClassBlueprints.InitializeFeature(demanding, "DemandingChallenge.Feature", "KMC.Cavalier.DemandingChallenge", icon, host);
+            demanding.ComponentsArray = new BlueprintComponent[0];
+            var markHandler = host.Create<CavalierChallengeMark>("$KMC_Cavalier_Challenge_Mark");
+            markHandler.DemandingFeature = demanding;
+            markHandler.CavalierClass = graph.Class;
+            mark.ComponentsArray = new BlueprintComponent[] { markHandler };
             CavalierClassBlueprints.Present(mark, "KMC.Cavalier.Challenge", icon, host);
 
             var ability = host.Create<BlueprintAbility>("CavalierChallengeAbility");
@@ -111,6 +119,8 @@ namespace KingmakerMountedCombat.Integration
             graph.ChallengeMark = mark;
             graph.ChallengeAbility = ability;
             graph.Challenge = feature;
+            graph.DemandingChallenge = demanding;
+            graph.Registered.Add(demanding);
             graph.Registered.Add(feature);
             graph.Registered.Add(ability);
             graph.Registered.Add(resource);

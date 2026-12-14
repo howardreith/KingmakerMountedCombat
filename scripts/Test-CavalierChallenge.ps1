@@ -98,9 +98,10 @@ $restored = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 Check ($restored.Restore('A', 'T') -and $restored.Restore('A', 'T') -and -not $restored.Restore('A', 'U') -and $restored.MarkOf('A') -ceq 'T' -and -not $restored.Restore('B', 'B')) 'ledger: Restore rebuilds a mark without any spend input and refuses a conflict or the caster itself'
 # Kill attribution is read before the marks close.
 $deaths = New-Object System.Collections.Generic.List[string]
-$restored.add_MarkedTargetKilled([Action[string,string,bool]]{ param($t, $k, $a) $deaths.Add("${t}:${k}:${a}") })
+$killingAttack = New-Object object
+$restored.add_MarkedTargetKilled([Action[string,string,bool,object]]{ param($t, $k, $a, $attack) $deaths.Add(("${t}:${k}:${a}:" + [Object]::ReferenceEquals($attack,$killingAttack))) })
 [void]$restored.Commit('B', 'T')
-Check ($restored.ReportDeath('T', 'A') -eq 2 -and ($deaths -join ';') -ceq 'T:A:True' -and $restored.Count -eq 0) 'ledger: ReportDeath attributes the kill to a marking killer before closing every mark on the target'
+Check ($restored.ReportDeath('T', 'A', $killingAttack) -eq 2 -and ($deaths -join ';') -ceq 'T:A:True:True' -and $restored.Count -eq 0) 'ledger: ReportDeath attributes the kill to a marking killer before closing every mark on the target'
 $silent = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 $silentEvents = New-Object System.Collections.Generic.List[string]
 $silent.add_Closed([Action[string,string,KingmakerMountedCombat.Domain.CavalierChallengeLedger+CloseReason]]{ param($c, $t, $r) $silentEvents.Add($c) })
@@ -133,3 +134,5 @@ Check ($formulaRows.Count -eq 0) ('resource: the native step formula equals the 
 Check ([KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount(3) -eq 1 -and [KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount(4) -eq 2 -and [KingmakerMountedCombat.Domain.CavalierChallengeRules]::NativeResourceAmount(19) -eq 7) 'resource: 1 at L3, 2 at L4, 7 at L19'
 Write-Output ('CAVALIER CHALLENGE PASS=' + $script:pass + ' FAIL=' + $script:fail + '; the pure rules and the service core with supplied inputs, not a native run')
 if ($script:fail -ne 0) { exit 1 }
+& (Join-Path $PSScriptRoot 'Test-CavalierChassis.ps1') -ChallengeOnly
+exit $LASTEXITCODE

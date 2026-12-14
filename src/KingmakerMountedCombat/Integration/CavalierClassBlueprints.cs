@@ -72,6 +72,7 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
         internal BlueprintFeature Challenge;
+        internal BlueprintFeature DemandingChallenge;
         internal BlueprintAbility ChallengeAbility;
         internal BlueprintAbilityResource ChallengeResource;
         internal BlueprintBuff ChallengeMark;
@@ -419,6 +420,7 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
                 case CavalierGrant.BaseCombatPick: return graph.CombatPick;
                 case CavalierGrant.Challenge: return graph.Challenge;
+                case CavalierGrant.DemandingChallenge: return graph.DemandingChallenge;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
@@ -525,7 +527,9 @@ namespace KingmakerMountedCombat.Integration
             var ability = graph.ChallengeAbility;
             var resource = graph.ChallengeResource;
             var mark = graph.ChallengeMark;
-            if (feature == null || ability == null || resource == null || mark == null) return false;
+            var demanding = graph.DemandingChallenge;
+            if (feature == null || ability == null || resource == null || mark == null || demanding == null) return false;
+            var markHandlers = (mark.ComponentsArray ?? new BlueprintComponent[0]).OfType<CavalierChallengeMark>().ToArray();
             var components = feature.ComponentsArray ?? new BlueprintComponent[0];
             var facts = components.OfType<AddFacts>().ToArray();
             var restores = components.OfType<AddAbilityResources>().ToArray();
@@ -540,7 +544,9 @@ namespace KingmakerMountedCombat.Integration
                 !spends[0].CostIsCustom && (spends[0].ResourceCostIncreasingFacts == null || spends[0].ResourceCostIncreasingFacts.Count == 0) &&
                 ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends &&
                 !ability.CanTargetSelf && !ability.CanTargetPoint && mark.Stacking == StackingType.Stack &&
-                (mark.ComponentsArray ?? new BlueprintComponent[0]).OfType<CavalierChallengeMark>().Count() == 1 &&
+                markHandlers.Length == 1 && ReferenceEquals(markHandlers[0].DemandingFeature, demanding) &&
+                ReferenceEquals(markHandlers[0].CavalierClass, graph.Class) && demanding.AssetGuid == CavalierBlueprintIds.Guid("DemandingChallenge.Feature") &&
+                graph.Progression.LevelEntries.All(entry => entry.Features.Count(item => ReferenceEquals(item, demanding)) == (entry.Level == 12 ? 1 : 0)) &&
                 Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).Count(level =>
                     graph.Progression.LevelEntries[level - 1].Features.Any(item => ReferenceEquals(item, feature))) == 1 &&
                 graph.Progression.LevelEntries[0].Features.Any(item => ReferenceEquals(item, feature));

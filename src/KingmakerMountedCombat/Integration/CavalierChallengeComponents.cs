@@ -7,8 +7,10 @@ using Kingmaker.Blueprints.Classes;
 using Kingmaker.UnitLogic.Buffs.Components;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Enums;
+using Kingmaker.Controllers.Combat;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
@@ -36,6 +38,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void Start(Action<string> reporter)
         {
             report = reporter;
+            Ledger.ReportHookFault = (hook, error) => reporter?.Invoke("Cavalier Challenge " + hook + " subscriber failed: " + error);
             Enabled = true;
         }
 
@@ -70,6 +73,7 @@ namespace KingmakerMountedCombat.Integration
             }
             Ledger.Reset();
             session = null;
+            Ledger.ReportHookFault = null;
             report = null;
         }
 
@@ -129,9 +133,62 @@ namespace KingmakerMountedCombat.Integration
 
     // On the mark buff (the target holds one per caster): keeps the ledger in step with the buff and ends the mark on the target's
     // unconsciousness or death and at combat end, as native RemoveBuffIfPartyNotInCombat ends its buff (deferred removal).
-    internal sealed class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler
+    internal sealed class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler, ITargetRulebookHandler<RuleCalculateAC>, ITargetRulebookHandler<RuleDealDamage>
     {
+        public BlueprintFeature DemandingFeature;
+        public BlueprintCharacterClass CavalierClass;
+
+        [NonSerialized] private RuleDealDamage fallingDamage;
+        [NonSerialized] private int hitPointsAfterDamage;
         private UnitEntityData Caster => Buff?.MaybeContext?.MaybeCaster;
+
+        public void OnEventAboutToTrigger(RuleDealDamage evt) { }
+
+        public void OnEventDidTrigger(RuleDealDamage evt)
+        {
+            var target = Owner.Unit;
+            if (!ReferenceEquals(evt?.Target, target) || !ReferenceEquals(evt, target.LastHandledDamage)) return;
+            hitPointsAfterDamage = target.HPLeft;
+            fallingDamage = !evt.IsFake && evt.Damage > 0 && hitPointsAfterDamage <= 0 ? evt : null;
+        }
+
+        private void CloseDeath(UnitEntityData target)
+        {
+            var ledger = CavalierChallengeService.Current;
+            if (!ReferenceEquals(ledger.SourceOf(CavalierChallengeService.Id(Caster)), Buff)) return;
+            // The native life tick follows damage. A scripted kill, a changed damage record or intervening healing
+            // has no attributable attack here. Unconsciousness already ended the mark if it occurred first.
+            var damage = fallingDamage;
+            if (damage != null && (target.Descriptor.State.ForceKill || target.Descriptor.State.MarkedForDeath ||
+                !ReferenceEquals(target.LastHandledDamage, damage) || target.HPLeft != hitPointsAfterDamage)) damage = null;
+            ledger.ReportDeath(target.UniqueId, CavalierChallengeService.Id(damage?.Initiator), damage?.AttackRoll);
+        }
+
+        // Every source's mark receives the same AC event. Visit the target's native buffs in collection order
+        // and let only the first eligible instance modify this attack. A deferred removal loses ownership immediately.
+        public void OnEventAboutToTrigger(RuleCalculateAC evt)
+        {
+            var target = Owner?.Unit;
+            var attacker = evt?.Initiator;
+            if (!CavalierChallengeService.Enabled || target == null || attacker == null || ReferenceEquals(attacker, target) ||
+                !ReferenceEquals(evt.Target, target) || !target.IsInGame || target.Destroyed || target.ShouldBeDestroyed ||
+                target.View == null || !Owner.State.IsConscious) return;
+            foreach (var candidate in Owner.Buffs.Enumerable)
+            {
+                if (!ReferenceEquals(candidate.Blueprint, Buff.Blueprint) || !candidate.Active || !candidate.IsTurnedOn) continue;
+                var source = candidate.MaybeContext?.MaybeCaster;
+                if (source == null || ReferenceEquals(source, attacker) || !source.IsInGame || source.Destroyed ||
+                    source.ShouldBeDestroyed || source.View == null || !ReferenceEquals(CavalierChallengeService.Current.SourceOf(source.UniqueId), candidate)) continue;
+                var descriptor = source.Descriptor;
+                if (!descriptor.State.IsConscious || !descriptor.Progression.Features.HasFact(DemandingFeature) ||
+                    !CavalierChallengeRules.HasDemandingChallenge(descriptor.Progression.GetClassLevel(CavalierClass)) ||
+                    !source.IsEnemy(target) || NativeActorCapability.Read(source).CanNotAttack || !source.IsEngage(target)) continue;
+                if (ReferenceEquals(candidate, Buff)) evt.AddBonus(-CavalierChallengeRules.DemandingPenaltyFor(1), Fact);
+                return;
+            }
+        }
+
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
 
         public override void OnFactActivate()
         {
@@ -163,14 +220,16 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandlePartyCombatStateChanged(bool inCombat)
         {
-            if (!inCombat) End(CavalierChallengeLedger.CloseReason.CombatEnded);
+            if (!inCombat) End(Owner.Unit.Descriptor.State.IsDead ? CavalierChallengeLedger.CloseReason.TargetDead : CavalierChallengeLedger.CloseReason.CombatEnded);
         }
 
         // The mark's state ends now (no bonus, no AC penalty, a new Challenge allowed); the buff itself leaves by the native deferred
         // removal, whose later deactivation finds nothing left to close.
         private void End(CavalierChallengeLedger.CloseReason reason)
         {
-            CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, reason);
+            if (reason == CavalierChallengeLedger.CloseReason.TargetDead) CloseDeath(Owner.Unit);
+            else CavalierChallengeService.Current.CloseOwned(CavalierChallengeService.Id(Caster), Buff, reason);
+            fallingDamage = null;
             Buff.RemoveAfterDelay();
         }
     }

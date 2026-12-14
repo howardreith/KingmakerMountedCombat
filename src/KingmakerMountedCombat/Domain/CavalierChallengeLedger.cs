@@ -27,11 +27,12 @@ namespace KingmakerMountedCombat.Domain
 
         // Narrow kill-attribution hook: raised by ReportDeath before the target's marks close, with the killer and whether the killer
         // was a caster marking that target. Order modifiers are deferred to their own sprints; only these seams exist now.
-        internal event Action<string, string, bool> MarkedTargetKilled;
+        internal event Action<string, string, bool, object> MarkedTargetKilled;
+        internal Action<string, Exception> ReportHookFault;
 
         internal int Count { get { return marks.Count; } }
 
-        // A handler fault never aborts a closure; each is counted here (no diagnostic reads the count yet).
+        // Keep processing independent closures even if a future order subscriber faults.
         internal int HandlerFaults { get; private set; }
 
         // A new game session (a load, or the mod's teardown): the mirror empties silently. No hook is raised, because nothing ended
@@ -129,19 +130,36 @@ namespace KingmakerMountedCombat.Domain
             return closing.Count;
         }
 
-        // The target died: the killer's attribution is read before any mark closes, then the target's marks close as TargetDead.
-        internal int ReportDeath(string target, string killer)
+        // Capture attribution before removing the original marks. Detach that set before invoking subscribers
+        // so repeated death callbacks see no marks and a subscriber cannot lose a successor to an old closure.
+        internal int ReportDeath(string target, string killer, object attack = null)
         {
+            var closing = marks.Where(pair => string.Equals(pair.Value.Target, target, StringComparison.Ordinal))
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal).ToList();
+            if (closing.Count == 0) return 0;
             var attributed = killer != null && IsMarkOf(killer, target);
+            foreach (var pair in closing) marks.Remove(pair.Key);
             var hook = MarkedTargetKilled;
-            if (hook != null && SourcesOn(target).Count != 0)
+            if (hook != null)
             {
-                foreach (Action<string, string, bool> handler in hook.GetInvocationList())
+                foreach (Action<string, string, bool, object> handler in hook.GetInvocationList())
                 {
-                    try { handler(target, killer, attributed); } catch (Exception) { HandlerFaults++; }
+                    try { handler(target, killer, attributed, attack); }
+                    catch (Exception error) { Fault("MarkedTargetKilled", error); }
                 }
             }
-            return CloseTarget(target, CloseReason.TargetDead);
+            Raise(closing, CloseReason.TargetDead);
+            return closing.Count;
+        }
+
+        private void Fault(string hook, Exception error)
+        {
+            HandlerFaults++;
+            var report = ReportHookFault;
+            if (report != null)
+            {
+                try { report(hook, error); } catch (Exception) { HandlerFaults++; }
+            }
         }
 
         private void Raise(IList<KeyValuePair<string, Mark>> closed, CloseReason reason)
@@ -152,7 +170,7 @@ namespace KingmakerMountedCombat.Domain
             {
                 foreach (Action<string, string, CloseReason> handler in hook.GetInvocationList())
                 {
-                    try { handler(pair.Key, pair.Value.Target, reason); } catch (Exception) { HandlerFaults++; }
+                    try { handler(pair.Key, pair.Value.Target, reason); } catch (Exception error) { Fault("Closed", error); }
                 }
             }
         }

@@ -189,3 +189,31 @@ For `UnitUseAbility.OnAction` (`06002737`), the normal path checks `CanTarget` a
 at 01CB and calls `AbilityData.Spend` at 01F7 after the UMD-failure check. The separate 0101 spend belongs to a
 different branch. The ordering of an actual Challenge delivery, resource decrement and swift debit needs the combat
 fixture. Neither the installed method trace nor the pure refusal tests establishes the resulting budgets.
+
+### Foundation candidate and display gate
+
+Foundation candidate `37b2e2958f4bfa3ddc4e2a2bdf96e66fa5d2fe29` passed the combined offline Fast gate,
+11 steps in 3.38 minutes. Selections covered Challenge, chassis, bond, display, publication profile protection,
+profile recovery entry, isolated creation and paired activation contracts. The display test passed 26 checks on a
+temporary registry key and profile. This candidate is suitable for independent inspection ahead of the L1 investigation.
+The receipt for the console preference change requires the launcher's separately verified Kingmaker process ID and
+matching start-receipt digest. The excluded run IDs and historical recovery rules retain their own admission requirements.
+
+The prior attempt on `5dad66f1` stopped at the original-width check. Windows PowerShell 5.1 wrapped the parsed
+registry rows in a second array. Reading the parsed array directly fixed the lookup while preserving exact DWord
+and Binary comparisons. Both logs are retained in `analysis-cache/cavalier-sprint02-20261214`, named
+`fast-5dad66f1-1.log` and `fast-37b2e295-1.log`. Ledger after the successful gate was 15.40/240 minutes.
+The Gun Chemist E6 release was recorded at 19:05:13 UTC. Waking Rune retains lane priority.
+
+### Demanding Challenge source
+
+The L12 grant uses the reserved `DemandingChallenge.Feature` identity. Each incoming AC event elects one qualifying
+mark instance from the target's buff collection. The source must still own the mark, hold the level-12 feature, be
+able to attack, and satisfy the current native `UnitEngagementExtension.IsEngage` check for that target. The installed
+method reads CanAct, the current threat hand, reach and concealment. The attacking source is excluded from its own
+effect. The modifier lives on the individual AC rule.
+
+For a direct death, the mark observes native damage and carries its attacker and attack-roll reference to the death
+hook while the target's last damage and resulting HP still match. Scripted death has no inferred attacker.
+Unconsciousness closes the mark immediately. A later death after that closure carries no Challenge credit.
+The independent verdict and isolated native checks remain pending.
