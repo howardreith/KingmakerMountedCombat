@@ -224,7 +224,14 @@ namespace KingmakerMountedCombat.Diagnostics
         internal UnitEntityData SpawnForCavalier(CavalierCombatFixtureAdmission admission, Vector3 position, bool bystander = false)
         {
             if (admission == null) throw new ArgumentNullException(nameof(admission));
-            return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false, admission.RulesSelection || admission.ThresholdSelection, false, null, admission);
+            UnitEntityData[] otherPair = null;
+            if (admission.OverlapSelection)
+            {
+                admission.AssertSecondPair();
+                otherPair = new[] { admission.SecondRider, admission.SecondHorse };
+            }
+            return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false,
+                admission.RulesSelection || admission.ThresholdSelection, false, otherPair, admission);
         }
 
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,

@@ -145,7 +145,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 while (!other.Descriptor.State.IsConscious) yield return null;
                 life["recovered"] = ChallengeLifeState(other);
                 life["healRule"] = RuntimeHelpers.GetHashCode(heal);
-                var cast = ChallengeSecondLifeCast(rider, other, graph, life);
+                var cast = ChallengeSecondCast(rider, other, graph, life, 1, 0);
                 try { while (cast.MoveNext()) yield return null; }
                 finally { (cast as IDisposable)?.Dispose(); }
                 life["markedToUnconscious"] = ChallengeLifeDamage(other, other.HPLeft);
@@ -178,14 +178,15 @@ namespace KingmakerMountedCombat.Diagnostics
             life["secondaryRemoved"] = true;
         }
 
-        private IEnumerator ChallengeSecondLifeCast(UnitEntityData rider, UnitEntityData target, CavalierClassGraph graph, JObject life)
+        private IEnumerator ChallengeSecondCast(UnitEntityData rider, UnitEntityData target, CavalierClassGraph graph, JObject evidence, int uses, int marks)
         {
             while (!rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0 || !rider.IsInCombat) yield return null;
             fixtureAdmission.AssertLive();
             var ability = rider.Descriptor.Abilities.GetAbility(graph.ChallengeAbility).Data;
             var wrapper = new TargetWrapper(target);
+            if (ReferenceEquals(rider, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
             var pre = ObserveChallenge(rider.Descriptor, graph);
-            if (!ability.IsAvailable || !ability.CanTarget(wrapper) || (int)pre["resourceLeft"] != 1 || (int)pre["marks"] != 0)
+            if (!ability.IsAvailable || !ability.CanTarget(wrapper) || (int)pre["resourceLeft"] != uses || (int)pre["marks"] != marks)
                 throw new InvalidOperationException("The recovered target is not legal for the rider's one remaining use.");
             var command = new UnitUseAbility(ability, wrapper);
             using (var act = new ChallengeActObservation(command))
@@ -193,7 +194,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var row = new JObject { ["command"] = RuntimeHelpers.GetHashCode(command), ["events"] = act.Acts,
                     ["debits"] = debit.Boundaries, ["errors"] = debit.Errors, ["before"] = pre, ["dispatchFrame"] = Time.frameCount };
-                life["secondCast"] = row;
+                evidence["secondCast"] = row;
                 rider.Commands.Run(command);
                 while (!command.IsFinished) yield return null;
                 row["after"] = ObserveChallenge(rider.Descriptor, graph);
@@ -201,8 +202,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var spend = debit.Boundaries.SingleOrDefault(b => (string)b["kind"] == "resource");
                 var swift = debit.Boundaries.SingleOrDefault(b => (string)b["kind"] == "swift");
                 if (act.Acts.Count != 1 || !command.IsActed || debit.Errors.Count != 0 || debit.Boundaries.Count != 2 ||
-                    spend == null || (int)spend["amount"] != 1 || (int)spend["before"] != 1 || swift == null ||
-                    (float)swift["before"] != 0 || (float)swift["value"] <= 0 || (int)row["after"]["resourceLeft"] != 0 ||
+                    spend == null || (int)spend["amount"] != 1 || (int)spend["before"] != uses || swift == null ||
+                    (float)swift["before"] != 0 || (float)swift["value"] <= 0 || (int)row["after"]["resourceLeft"] != uses - 1 || (int)row["after"]["marks"] != marks + 1 ||
                     !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target))
                     throw new InvalidOperationException("The second native legal Challenge did not spend exactly once on the recovered foe.");
             }

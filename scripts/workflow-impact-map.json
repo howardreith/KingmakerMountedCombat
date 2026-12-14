@@ -184,6 +184,7 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeRules.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeLife.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierDemandingChallenge.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierDemandingOverlap.cs",
         "src/KingmakerMountedCombat/Diagnostics/DiagnosticCombatTargetService.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.cs",

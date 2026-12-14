@@ -167,7 +167,7 @@ if ($schemaVersion -eq 1) {
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
     if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
-    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -219,7 +219,7 @@ if ($schemaVersion -eq 1) {
     $pawCase = [string]$game.scenario -ceq 'cavalier-isolated-paw'
     # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners, a dog continued by Paw and a Horse refused by Paw.
     $paladinCase = [string]$game.scenario -ceq 'cavalier-isolated-paladin'
-    $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-challenge-spent')
+    $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-spent')
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
     # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
@@ -253,7 +253,7 @@ if ($schemaVersion -eq 1) {
             }
             Assert-KmcCavalierBenefitRows $co 'Cavalier isolated-cold'
             if ($spentReload) { Assert-KmcCavalierSpentReload $request $co }
-            if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $co }
+            if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $co }
             if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne [int]($request.scenario -ceq 'cavalier-challenge-spent') -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make the declared native load and write count in its loaded world.' }
         }

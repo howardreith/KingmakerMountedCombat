@@ -260,6 +260,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeRules.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeLife.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
     <Compile Include="Diagnostics\ExpectedAttackDispatchLedger.cs" />
     <Compile Include="Diagnostics\DiagnosticNonPairPartyAiLease.cs" />
     <Compile Include="Diagnostics\DeclaredMemberCommandPolicy.cs" />

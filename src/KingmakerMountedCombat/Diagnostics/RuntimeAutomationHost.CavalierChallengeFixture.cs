@@ -109,23 +109,25 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No walkable target point within one metre of the requested eight metres.");
         }
 
-        private void CommitChallengeFixtureLevel(Game game, CavalierClassGraph graph)
+        private void CommitChallengeFixtureLevel(Game game, CavalierClassGraph graph, UnitEntityData actor, Sprint8Build builder, JArray levels)
         {
             fixtureAdmission.AssertLive();
-            var unit = fixtureAdmission.Rider.Descriptor;
+            if (ReferenceEquals(actor, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
+            else if (!ReferenceEquals(actor, fixtureAdmission.Rider)) throw new InvalidOperationException("The level-up subject is outside the declared pair.");
+            var unit = actor.Descriptor;
             var progression = unit.Progression;
             var next = progression.CharacterLevel + 1;
             var before = progression.Experience;
             var threshold = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
             var row = new JObject { ["level"] = next, ["xpBefore"] = before, ["threshold"] = threshold,
                 ["rate"] = game.Player.ExperienceRatePercent };
-            fixtureLevels.Add(row);
+            levels.Add(row);
             if (next < 2 || next > fixtureAdmission.LevelGoal || game.Player.ExperienceRatePercent != 100 || before > threshold)
                 throw new InvalidOperationException("The disposable Cavalier does not meet the native level/XP grant preconditions.");
             if (threshold > before) progression.GainExperience(threshold - before, false);
             row["xpAfter"] = progression.Experience;
             if (progression.Experience != threshold) throw new InvalidOperationException("The native XP grant missed its exact threshold.");
-            row["builder"] = fixtureBuilder.CommitOwnLevel(unit);
+            row["builder"] = builder.CommitOwnLevel(unit);
             row["classLevel"] = progression.GetClassLevel(graph.Class);
             if (fixtureAdmission.ThresholdSelection) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
             row["challenge"] = ObserveChallenge(unit, graph);
@@ -134,19 +136,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The committed native Cavalier level or Challenge maximum differs.");
         }
 
-        private bool ChallengePetSettled()
+        private bool ChallengePetSettled(UnitEntityData owner, UnitEntityData pet, JArray levels)
         {
-            var pet = fixtureAdmission.Horse;
-            var source = fixtureAdmission.Rider.Descriptor.Progression.Features.Enumerable
+            if (ReferenceEquals(owner, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
+            else if (!ReferenceEquals(owner, fixtureAdmission.Rider) || !ReferenceEquals(pet, fixtureAdmission.Horse))
+                throw new InvalidOperationException("The Horse progression subject is outside the declared pair.");
+            if (!ReferenceEquals(owner.Descriptor.Pet, pet) || !ReferenceEquals(pet.Descriptor.Master.Value, owner))
+                throw new InvalidOperationException("The native Horse progression link changed.");
+            var source = owner.Descriptor.Progression.Features.Enumerable
                 .Select(fact => fact.Get<HorseCompanionAddPet>()).Single(value => value != null);
             if (source.DeferredProgressionFailed) throw new InvalidOperationException("The Horse's deferred native progression failed.");
             if (source.DeferredProgressionPending || !source.NativeProgressionReady) return false;
             if (!Kingmaker.UnitLogic.Class.LevelUp.LevelUpController.CanLevelUp(pet.Descriptor)) return true;
-            if (fixturePetLevels.Count >= Math.Max(10, fixtureAdmission.LevelGoal)) throw new InvalidOperationException("The bounded Horse level-up chain did not end.");
+            if (levels.Count >= Math.Max(10, fixtureAdmission.LevelGoal)) throw new InvalidOperationException("The bounded Horse level-up chain did not end.");
             fixtureAdmission.AssertLive();
             var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
             var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
-            fixturePetLevels.Add(record);
+            levels.Add(record);
             if (record.Value<bool>("committed") != true) throw new InvalidOperationException("A native Horse level did not commit.");
             return false;
         }
@@ -168,8 +174,14 @@ namespace KingmakerMountedCombat.Diagnostics
             switch (fixtureStep)
             {
                 case 1:
-                    if (!ChallengePetSettled()) return;
-                    if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph); return; }
+                    if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
+                    if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
+                    if (fixtureAdmission.OverlapSelection && !overlapPrepared)
+                    {
+                        challengeRulesSequence = PrepareDemandingSecondPair(game, graph);
+                        AdvanceChallengeFixture(12);
+                        return;
+                    }
                     if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
@@ -184,7 +196,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureBefore = FixtureRewards(game, rider);
                     fixtureEvidence["beforeCombat"] = fixtureBefore;
                     fixtureAdmission.AssertLive();
-                    fixturePair = new[] { rider, fixtureAdmission.Horse };
+                    fixturePair = fixtureAdmission.OverlapSelection
+                        ? new[] { rider, fixtureAdmission.Horse, fixtureAdmission.SecondRider, fixtureAdmission.SecondHorse }
+                        : new[] { rider, fixtureAdmission.Horse };
                     var rawAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
                     if (rawAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
                     fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId,
@@ -265,18 +279,22 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureDebits = null;
                         if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection)
                         {
-                            challengeRulesSequence = fixtureAdmission.ThresholdSelection ? ChallengeThreshold(graph) : ChallengeLife(graph);
+                            challengeRulesSequence = fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :
+                                fixtureAdmission.ThresholdSelection ? ChallengeThreshold(graph) : ChallengeLife(graph);
                             AdvanceChallengeFixture(11);
                         }
                         else StartChallengeRuleSequence(false, graph);
                     }
                     else AdvanceChallengeFixture(5);
                     return;
+                case 12:
+                case 13:
                 case 11:
                     if (challengeRulesSequence.MoveNext()) return;
                     (challengeRulesSequence as IDisposable)?.Dispose();
                     challengeRulesSequence = null;
-                    AdvanceChallengeFixture(5);
+                    if (fixtureStep == 13) { FinishCavalierIsolatedCold(); return; }
+                    AdvanceChallengeFixture(fixtureStep == 12 ? 1 : 5);
                     return;
                 case 6:
                 case 7:
@@ -292,6 +310,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
                         CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
                         throw new InvalidOperationException("Target removal left a mark or changed unrelated experience, money, inventory or control facts.");
+                    if (fixtureAdmission.OverlapSelection)
+                    {
+                        if (game.Player.IsInCombat || rider.IsInCombat || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) return;
+                        SettleChallengeFixture();
+                        challengeRulesSequence = RespecDemandingSecond(game, graph);
+                        AdvanceChallengeFixture(13);
+                        return;
+                    }
                     if (fixtureAdmission.SpentSelection) { AdvanceChallengeFixture(9); return; }
                     if (fixtureAdmission.RulesSelection) { AdvanceChallengeFixture(8); return; }
                     VerifyChallengeControl(game);
@@ -415,7 +441,6 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool WaitForChallengeTargetCleanup()
         {
-            if (fixtureTargets == null || fixtureSettled) return false;
             if (!fixtureCleanupStarted.HasValue)
             {
                 fixtureCleanupStarted = elapsedSeconds;
@@ -425,6 +450,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { sequence?.Dispose(); }
                 catch (Exception error) { coldFailures.Add("Challenge command cleanup: " + error); }
             }
+            if (overlapRetrain != null && !ReleaseOverlapRetrain())
+            {
+                if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
+                coldFailures.Add("The exact native respec selector or builder remained open at termination.");
+            }
+            if (fixtureTargets == null || fixtureSettled) return false;
             if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify()) return false;
             if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
             coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");

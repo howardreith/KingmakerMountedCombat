@@ -23,8 +23,9 @@ review) are not current.
   and a fresh process. The fifth L5 selection drives native life transitions and kill attribution on two disposable
   foes. The expanded reader passed 107 synthetic checks. All five selections await Windows qualification and
   have zero live attempts. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
-  of eight actual attack cases each. Their reader brings the synthetic total to 131. Their native observations
-  are pending. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  of eight attack cases each. The third selection covers two native L12 hires, overlapping marks, paid
+  respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections
+  await Windows qualification and native observations. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

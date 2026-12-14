@@ -421,3 +421,29 @@ attack temporary HP lease on its one disposable foe. The separate death selectio
 The two positive synthetic traces and their mutations brought the reader to 131 passing checks. Thirteen
 changed PowerShell files parsed. No native threshold observation or Windows gate is recorded for this source.
 The two-caster overlap remains a separate acceptance case.
+
+### Two sources, separate marks and native retraining
+
+The third selection in the Demanding batch is `cavalier-demanding-overlap`, with two declared run IDs,
+`cav02-demanding-overlap-01` and `cav02-demanding-overlap-02`. It uses the foundation Manual and performs
+one native load. The guarded launcher issues the existing private-publication authorization for the second
+L1 hire. Its receipt requires the original class-array contents and native auto-level setting after the builder.
+Each Cavalier has a distinct, reciprocal Horse and eleven observed native level gains.
+
+Both L12 riders pay independently to mark the first foe. The ten weapon controls sample both casters during
+the attack's incoming AC event. They cover B at range, both casters engaged and removal of A's exact buff.
+A then spends another use on a different target while B's original buff remains. B restores its original
+weapon. The fixture requires the two spent pools and zero active marks before leaving combat custody.
+
+The terminal respec uses the existing guarded native trainer selector and observer. Its callback applies the
+stock party rest, native starting gold, scroll refund and quoted respec cost. The reader requires a single
+entry, preview, payment/finish and rebind, the observed rest and funds, a pure Fighter 12 and removal of B's
+Horse and Cavalier grants. A then takes Fighter 1. Its character level is 13, its Cavalier level stays 12
+and its Challenge maximum stays four. The ordinary main character is compared through the existing full
+feature-identity reader.
+
+The combined fixture reader passed 157 synthetic checks under Windows PowerShell. Fourteen modified
+PowerShell files parsed and the diff check passed. No build or launch is claimed for the two-caster source.
+The Gunslinger loader-compat reservation was active at 23:24 UTC on 14 December. The Horse foundation
+remains the only new native pass. Mounted Challenge, area damage and hostile undead/construct admission
+remain open in addition to the native qualification and independent review of the above selections.

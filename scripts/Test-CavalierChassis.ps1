@@ -44,7 +44,7 @@ $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
 $classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*(\[[^\]]*\]\s*)?=(?!=)|CharacterClasses\s*\.\s*SetValue') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierDemandingOverlap.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
 
@@ -87,6 +87,16 @@ if (Test-Path -LiteralPath $paladinFile) {
         [regex]::Matches($hostText + $createText, 'UpdateCavalierPaladin\(').Count -ne 1) {
         $publicationCallers += 'MISSING: the Paladin stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
+}
+# A second native hire is available only in the declared two-caster combat selection.
+$overlapText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs'))
+$fixtureText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierChallengeFixture.cs'))
+if ([regex]::Matches($overlapText, 'PublishPrivately\(').Count -ne 1 -or
+    $overlapText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var error, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
+    $overlapText -notmatch 'WithdrawCreatePublication\(service\);\s*if \(withdrawn\) authorization\.Dispose\(\); else cavalierHeldAuthorization = authorization;' -or
+    [regex]::Matches($fixtureText, 'PrepareDemandingSecondPair\(').Count -ne 1 -or
+    $fixtureText -notmatch 'if \(fixtureAdmission\.OverlapSelection && !overlapPrepared\)\s*\{\s*challengeRulesSequence = PrepareDemandingSecondPair\(game, graph\);') {
+    $publicationCallers += 'MISSING: the second Cavalier hire is not bounded by its overlap selection and held publication authorization'
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
 # (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.

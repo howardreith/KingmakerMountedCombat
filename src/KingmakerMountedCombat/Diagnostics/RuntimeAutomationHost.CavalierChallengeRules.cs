@@ -227,7 +227,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 equipment.AcquireCompatibleRanged();
                 while (!equipment.IsReady || Game.Instance.HandsEquipmentController.IsUpdateScheduledFor(rider)) yield return null;
-                var seq = ChallengeWeaponCase("own-ranged-mark", rider, target, graph, 0, 0);
+                var seq = ChallengeWeaponCase("own-ranged-mark", rider, target, graph, 0, 0, ranged: true);
                 try { while (seq.MoveNext()) yield return null; }
                 finally { (seq as IDisposable)?.Dispose(); }
             }
@@ -237,7 +237,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private IEnumerator ChallengeWeaponCase(string name, UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph,
-            int damage, int armor, bool opportunity = false, UnitEntityData[] sources = null)
+            int damage, int armor, bool opportunity = false, UnitEntityData[] sources = null, bool ranged = false)
         {
             while (!actor.Commands.Empty || actor.AreHandsBusyWithAnimation || !actor.CombatState.CanActInCombat ||
                 !opportunity && actor.CombatState.Cooldown.StandardAction > 0f) yield return null;
@@ -248,8 +248,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["onFoot"] = relationship.State == Domain.RelationshipState.Unmounted };
             challengeAttacks.Add(row);
             var isMain = ReferenceEquals(actor, Game.Instance.Player.MainCharacter.Value);
-            if (isMain && (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor) ||
-                challengeBystander != null && !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor))) throw new InvalidOperationException("The control attack lease could not open.");
+            var ordinaryLimit = fixtureAdmission.OverlapSelection ? 2 : 1;
+            if (isMain && (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor, ordinaryLimit) ||
+                challengeBystander != null && !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor, ordinaryLimit))) throw new InvalidOperationException("The control attack lease could not open.");
             using (var observer = new ChallengeRollObservation(actor, victim, graph, sources))
             {
                 row["rolls"] = observer.Rolls;
@@ -273,8 +274,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var roll = observer.Rolls.Count == 1 ? observer.Rolls[0] : null;
                 var ordinary = observer.Command as UnitAttack;
                 if (roll == null || !observer.Command.IsActed || ordinary != null && !ReferenceEquals(ordinary.LastAttackRule, observer.WeaponRule) ||
-                    (bool)roll["opportunity"] != opportunity || (name == "own-ranged-mark" && (bool)roll["melee"]) ||
-                    (name != "own-ranged-mark" && !isMain && !(bool)roll["melee"]) ||
+                    (bool)roll["opportunity"] != opportunity || (ranged && (bool)roll["melee"]) ||
+                    (!ranged && !isMain && !(bool)roll["melee"]) ||
                     !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], armor) ||
                     (opportunity && (int)row["reactionsBefore"] - (int)row["reactionsAfter"] != 1))
                     throw new InvalidOperationException("Native attack identity, typed modifier or reaction differs: " + name);

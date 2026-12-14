@@ -20,8 +20,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly CavalierClassGraph graph;
         internal readonly UnitEntityData Rider, Horse;
         internal string RunId => request.RunId;
+        internal UnitEntityData SecondRider { get; private set; }
+        internal UnitEntityData SecondHorse { get; private set; }
+        internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
         internal int LevelGoal => request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
-            request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario ? 12 : 5;
+            request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
         internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
@@ -29,7 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string TargetGroupKey(bool bystander)
         {
             if (!bystander) return RunId;
-            if (!RulesSelection && !LifeSelection) throw new InvalidOperationException("This combat selection has no bystander.");
+            if (!RulesSelection && !LifeSelection && !OverlapSelection) throw new InvalidOperationException("This combat selection has no bystander.");
             return RunId + "-bystander";
         }
 
@@ -91,10 +94,38 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The isolated Cavalier process, request, candidate or live transaction changed.");
         }
 
+        internal void BindSecondPair(Sprint8Build builder, UnitEntityData[] priorParty)
+        {
+            AssertLive();
+            var hired = builder?.Hired;
+            if (!OverlapSelection || SecondRider != null || hired?.Pet == null || priorParty == null ||
+                !priorParty.Contains(Rider) || priorParty.Contains(hired.Unit) || priorParty.Contains(hired.Pet) ||
+                hired.Unit == Rider || hired.Pet == Horse || hired.Progression.CharacterLevel != 1 ||
+                hired.Progression.GetClassLevel(graph.Class) != 1 || !hired.Progression.Features.HasFact(graph.BondHorse))
+                throw new InvalidOperationException("The second pair is not a newly native-built Cavalier and Horse.");
+            SecondRider = hired.Unit;
+            SecondHorse = hired.Pet;
+            AssertSecondPair();
+        }
+
+        internal void AssertSecondPair()
+        {
+            AssertLive();
+            if (!OverlapSelection || SecondRider == null || SecondHorse == null ||
+                !SecondRider.IsInState || !SecondHorse.IsInState || !SecondRider.IsInGame || !SecondHorse.IsInGame ||
+                SecondRider.Destroyed || SecondHorse.Destroyed || SecondRider.ShouldBeDestroyed || SecondHorse.ShouldBeDestroyed ||
+                !ReferenceEquals(SecondRider.Descriptor.Pet, SecondHorse) || !ReferenceEquals(SecondHorse.Descriptor.Master.Value, SecondRider) ||
+                SecondHorse.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid ||
+                !SecondRider.Descriptor.Progression.Features.HasFact(graph.BondHorse) ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, SecondRider)) ||
+                new[] { Rider.UniqueId, Horse.UniqueId, SecondRider.UniqueId, SecondHorse.UniqueId, request.CavalierCold.MainId }.Distinct().Count() != 5)
+                throw new InvalidOperationException("The distinct second native pair is not present and reciprocal.");
+        }
+
         internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
         {
             AssertLive();
-            return (groupKey == RunId || (RulesSelection || LifeSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
+            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
         }
     }
 }

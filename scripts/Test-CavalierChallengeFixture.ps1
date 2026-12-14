@@ -349,4 +349,90 @@ foreach ($goal in @(11,12)) {
     $checks++
     MustRefuse { Get-KmcCavalierDisplayPlanHash "cav02-demanding-l$goal-03" $req.scenario $req.commit $req.dllSha256 } 'undeclared threshold attempt'
 }
+$req.runId='cav02-demanding-overlap-01'
+$req.scenario='cavalier-demanding-overlap'
+$overlapSample=ConvertFrom-Json $highSample
+$hf=$overlapSample.combatFixture
+$hf.PSObject.Properties.Remove('threshold')
+$hf.runId=$req.runId
+$hf.foe.group="KMC.RuntimeHostile.$($req.runId)"
+function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id) {
+    $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
+    return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()
+        before=(Grant 4 $Uses 1);after=(Grant 4 ($Uses-1) 2);debits=@(
+            ($edge+@{kind='swift';token='0600c3bb';before=0;value=6}),
+            ($edge+@{kind='resource';token='06001eb1';resource='41793a4d36279bbceeca0b2d0a3eaa6f';before=$Uses;amount=1}))}
+}
+$cases=@(foreach ($inputRow in @(
+    @('a-alone-own','rider',12,$null),@('a-alone-b-ranged','other-rider',0,'rider'),@('a-alone-pet','horse',0,'rider'),@('a-alone-ordinary','main',0,'rider'),
+    @('both-b','other-rider',12,'rider'),@('both-a','rider',12,'other-rider'),@('both-ordinary','main',0,'other-rider'),
+    @('b-remains-own','other-rider',12,$null),@('b-remains-a','rider',0,'other-rider'),@('b-remains-pet','horse',0,'other-rider'))) {
+    $name,$actor,$ownDamage,$penaltyCaster=$inputRow
+    $condition=@{level=12;demanding=$true;conscious=$true;capabilityKnown=$true;canAttack=$true;enemy=$true;distance=2.0}
+    $aMark=if ($name.StartsWith('b-remains-')) { 'other-foe' } else { 'target' }
+    $sourceThreat=@(($condition+@{id='rider';engaged=$true;markedTarget=$aMark}),
+        ($condition+@{id='other-rider';engaged=!$name.StartsWith('a-alone-');markedTarget='target'}))
+    $damage=@(); $ac=@()
+    if ($ownDamage) { $damage=@(@{value=$ownDamage;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+    if ($penaltyCaster) { $ac=@(@{value=-2;source=$mark;caster=$penaltyCaster}) }
+    @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=994
+        rolls=@(@{actor=$actor;target='target';command=994;roll=995;weaponRule=996;armorRule=997;opportunity=$false;melee=($name -cne 'a-alone-b-ranged');
+            sourceThreat=$sourceThreat;damageModifiers=$damage;acBonuses=$ac})}
+})
+$native=@{installed=$true;complete=$true;originalPetRemoved=$true;petUpdatePending=$false;moneyCreditPending=$false;errors=@();originalPetId='other-horse';reboundPetId=$null
+    nativeRespecEntries=1;nativeRespecExits=1;nativePreviewEntries=1;nativeFinishEntries=1;nativeFinishExits=1;nativeAdvanceCalls=1;nativeRebinds=1
+    nativeStartingGoldCredits=1;nativeMoneyCredits=1;diagnosticMoneyWrites=0;diagnosticXpWrites=0;diagnosticRestCalls=0;diagnosticTimeAdvances=0
+    initialMoney=2300;nativeCost=1000;nativeStartingGold=400;nativeScrollRefund=0;expectedRestCount=4;observedRestEntries=4;observedRestExits=4}
+$events=@('native-respec-selector-opened','native-respec-target-selected','native-respec-preview-opened') | ForEach-Object { @{kind=$_;actorId='other-rider'} }
+$hf | Add-Member NoteProperty overlap @{
+    b='other-rider';bHorse='other-horse';publishedExact=$true;withdrawnExact=$true;autoLevelRestored=$true;otherRemoved=$true;bEquipmentRestored=$true
+    other=@{id='other-foe';group="KMC.RuntimeHostile.$($req.runId)-bystander";noXp=$true;noLoot=$true;durability=4096}
+    bAtHire=@{id='other-rider';classes=@('CavalierClass:1');characterLevel=1;rank=1;ownedPets=1;pet=@{id='other-horse';master='other-rider';blueprint='4016c7db400ab721ff125aef9e65e202'}}
+    hireLevels=@(@{class='CavalierClass';nextLevel=1;mode='CharGen'});bLevels=$hf.levels;bBeforeCombat=(Grant 4 4 0)
+    secondCast=(New-IndependentCast 'other-rider' 'target' 4 910)
+    marks=@{a='rider';b='other-rider';target='target';count=2;aBuff=62;bBuff=64};remainingBuff=64
+    separate=@{secondCast=(New-IndependentCast 'rider' 'other-foe' 3 1010);aTarget='other-foe';bTarget='target'};attacks=$cases
+    respec=@{b='other-rider';previousPet='other-horse';beforeA=(Grant 4 2 0);beforeB=(Grant 4 3 0);afterA=(Grant 4 4 0);afterB=$control
+        levels=@(foreach ($n in 1..12) { @{nextLevel=$n;class='FighterClass';mode=$(if ($n -eq 1){'Respec'}else{'LevelUp'})} })
+        cost=1000;moneyBefore=2300;moneyAfter=1700;respecsBefore=2;respecsAfter=3;native=@{nativeRespec=$native;events=@($events)}
+        fighterLevel=12;cavalierLevel=0;hasPet=$false;demanding=$false;resourceOwned=$false
+        multiclass=@{rider='rider';xpBefore=$hpXp;threshold=$hpXp+1300;xpAfter=$hpXp+1300;builder=@{class='FighterClass';mode='LevelUp';nextLevel=13}
+            level=13;cavalierLevel=12;fighterLevel=1;challenge=(Grant 4 4 0)}}}
+$serializedOverlap=ConvertTo-Json -Depth 18 $overlapSample
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedOverlap)
+$checks++
+$overlapMutants=[ordered]@{
+    'selection changed'={param($x) $x.runId='cav02-demanding-l12-01'}
+    'second publication not withdrawn'={param($x) $x.overlap.withdrawnExact=$false}
+    'first Horse masquerades as second Horse'={param($x) $x.overlap.bHorse='horse'}
+    'second native hire skipped level'={param($x) $x.overlap.bLevels[4].builder.nextLevel=8}
+    'second owner linked to first Horse'={param($x) $x.overlap.bAtHire.pet.master='rider'}
+    'same mark instance twice'={param($x) $x.overlap.marks.bBuff=62}
+    'survivor removed instead'={param($x) $x.overlap.remainingBuff=62}
+    'borrowed daily debit'={param($x) $x.overlap.secondCast.debits[1].actor='rider'}
+    'two casts with same target after separation'={param($x) $x.overlap.separate.aTarget='target'}
+    'wrong distinct target at the AC event'={param($x) $x.overlap.attacks[9].rolls[0].sourceThreat[0].markedTarget='arbitrary'}
+    'B already threatened during ranged control'={param($x) $x.overlap.attacks[1].rolls[0].sourceThreat[1].engaged=$true}
+    'native ranged control claimed as melee'={param($x) $x.overlap.attacks[1].rolls[0].melee=$true}
+    'own buff penalizes B'={param($x) $x.overlap.attacks[4].rolls[0].acBonuses[0].caster='other-rider'}
+    'both modifiers stack'={param($x) $x.overlap.attacks[6].rolls[0].acBonuses+=@($x.overlap.attacks[6].rolls[0].acBonuses[0])}
+    'stale Challenge damage on old mark'={param($x) $x.overlap.attacks[8].rolls[0].damageModifiers=@($x.overlap.attacks[7].rolls[0].damageModifiers[0])}
+    'typed remaining penalty lost'={param($x) $x.overlap.attacks[9].rolls[0].acBonuses=@()}
+    'respec charged twice'={param($x) $x.overlap.respec.moneyAfter=700}
+    'respec did not observe rest'={param($x) $x.overlap.respec.native.nativeRespec.observedRestEntries=3}
+    'respec selected the wrong actor'={param($x) $x.overlap.respec.native.events[1].actorId='rider'}
+    'respec leaves granted resource'={param($x) $x.overlap.respec.resourceOwned=$true}
+    'grants Cavalier thirteen at character thirteen'={param($x) $x.overlap.respec.multiclass.challenge.resourceMax=5}
+}
+foreach ($name in $overlapMutants.Keys) {
+    $copy=ConvertFrom-Json $serializedOverlap
+    & $overlapMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-demanding-overlap-01','cav02-demanding-overlap-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing overlap display plan.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-overlap-03' $req.scenario $req.commit $req.dllSha256 } 'third overlap attempt'
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-l12-01' $req.scenario $req.commit $req.dllSha256 } 'single-caster selection used for overlap'
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"
