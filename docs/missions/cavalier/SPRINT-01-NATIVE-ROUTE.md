@@ -270,7 +270,7 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   - The benefit row: `ShareFavoredEnemyPet` claimed and held at rank 1, and still at rank 4.
   - The campaign saved `Auto_1.zks` (548582) and `Manual_1_KMC_CAV.zks` (572658) in its own root, nothing else. Restoration exact
     (independent readings, profile bytes, settled marker, no lock). Ledger: 149.33 of 240 minutes; one entry is `interrupted` (a
-    queued gate stopped by hand before it ran, after the compatibility lock refused it).
+    queued gate stopped by hand 45 s into its run; charged its 166-second estimate, see Accounting).
   - Not covered by this case: continuing an eligible dog obtained from another source (a halfling Paladin's Divine Mount Riding
     Dog), and refusing an existing incompatible pet before commit while other orders stay open.
 - The control's feature (attempt 3), identified by identity: in the Paw run the control already held 36 features at its world
@@ -366,8 +366,10 @@ its own source and package (a later candidate's records do not make an earlier b
   (`ac9ecd65`); the shared Divine Mount claim joined by the Cavalier bond with the benefit held once and a Divine-only benefit kept,
   and a cancelled native Cavalier preview leaving a Paladin, its Horse, benefits and claims unchanged (`4511bd78`). Not native
   (explicitly pending, supported by the offline lifecycle and ownership cases above): respec, death and recovery, benched-owner
-  removal, withdrawal of an independently held benefit, Cavalier 1 then Paladin 5, the cap, and the historical clean-save control (an
-  older save without KMC references; distinct from the party-control observations made in every create run).
+  removal, withdrawal of an independently held benefit, Cavalier 1 then Paladin 5, the cap, a Paladin save made before the saved-claim
+  change loading on this code (the legacy-claim path, modelled offline only: it relies on the native PostLoad running before the
+  fact's activation; if reversed, a legacy benefit would be kept, not removed, at a later withdrawal), and the historical clean-save
+  control (an older save without KMC references; distinct from the party-control observations made in every create run).
 
 The attempt 3 control count: later runs identify the cross-run feature difference as `KMG_ExpandedSummoning_AlignmentMode_Feature`
 (KingmakerGunslinger), present before any Cavalier step in the Paw run, which makes that mod's delayed initialization the likely
