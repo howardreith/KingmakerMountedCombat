@@ -249,6 +249,15 @@ Cavalier shapes); the isolated root is run-owned output and is never written by 
   received exactly one KMC Horse, saved, and reloaded with the same mount in a fresh process. The benefit row shows one observed
   claimed benefit surviving the reload; withdrawal of an independently held benefit has not run.
 
+- The Paw case as its own selected scenario `cavalier-isolated-paw` (`55330bef`; review CHANGES REQUIRED: the stage-7 human benefit
+  write would have made a genuine Paw PASS fail its reader; corrected in `328b0a64`, recheck ACCEPT). Clean Fast 13/0 (5.06 min);
+  package `b0387ef3...` (DLL `c2bf0b15...`, MVID `ccf44f86-b35f-4340-8ad2-0710e7bba844`). Declared batch `cav01-paw-328b0a64`
+  (new case, Paw attempt 1). Predicted: a native halfling hired through the builder takes Cavalier 1 of the Paw with one new KMC
+  Riding Dog at rank 1 and 2 HD; after the disclosed experience to exactly the level-4 threshold (refused unless the rate is 100)
+  three native level-ups take the same dog to rank 4 and 4 HD; a second settlement pass adds nothing; the control is unchanged;
+  exactly MountCompanion and MountState on the Paw owner; the campaign saves Auto and Manual. This case does not cover continuing an
+  eligible dog obtained from another source, nor refusing an incompatible existing pet.
+
 ## Acceptance status (2026-12-14)
 
 Engineering review is not native proof; each ID keeps its offline evidence (the chassis and bond handoffs) and adds only what was
