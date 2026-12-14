@@ -334,3 +334,28 @@ Gunslinger compatibility game. Zero live attempts.
 plan predicate, which requires zero admitted loads. Its next condition required one. The replacement retains the
 pristine predicate at binding and uses a distinct post-load predicate for combat. The component regression drives
 the real authority through its one admitted native request and tests both states and wrong identities.
+
+### On-foot Challenge rules driver
+
+The separate `cavalier-challenge-rules` selection declares `cav02-challenge-rules-01` and
+`cav02-challenge-rules-02` from the same immutable L1 source. The first fixture still admits one opponent
+without temporary durability. The rules selection admits its marked foe and a separate bystander with
+bounded temporary HP for repeat attacks. Both must settle.
+
+At L5 the rules driver uses native rest if the advance left a partially spent daily pool. It records self,
+friendly, late-hidden, canceled, duplicate and replacement commands, including the state of the target
+checker and each exact command's native act, swift and resource boundaries. The duplicate and replacement
+have one remaining use and a ready swift. The weapon controls cover the marked target, bystander, Horse,
+ordinary attacker and a legally equipped ranged weapon. The eligible opportunity uses the native simulation
+check and the committing overload, and requires the actor's real reaction count to drop by one.
+Incoming rolls measure the Challenge feature's own AC contributions against the mark and bystander.
+The real rest API runs only after combat exits and the spent pool and mark cleanup have been observed.
+The full main-character comparison reuses the established feature-identity contract.
+
+The synthetic rules and fixture reader passed 61 checks with `scripts/Test-CavalierChallengeFixture.ps1`.
+Fourteen PowerShell files parsed. At 22:29 UTC the shared Gunslinger loader-compat game was running with
+its reservation present. The strict Windows compile and Fast gate for this driver are pending. The correction
+to the first selection is frozen separately at `ed42327e2f8d723dd7fe1d25e7216928eb698d7e`.
+The live ledger reported 36.90 of 240 minutes across 24 entries, all settled. Both combat selections
+have zero native attempts. Lethal attribution, higher-level overlap, mounted controls and spent cold reload
+still require dedicated observations.

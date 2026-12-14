@@ -37,8 +37,15 @@ namespace KingmakerMountedCombat.Diagnostics
         // Its cold reload: a fresh process loads an ordinary copy of that run's verified Manual from its own isolated root.
         public const string CavalierIsolatedColdScenario = "cavalier-isolated-cold";
         public const string CavalierChallengeFixtureScenario = "cavalier-challenge-fixture";
+        public const string CavalierChallengeRulesScenario = "cavalier-challenge-rules";
+        public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario || scenario == CavalierChallengeRulesScenario;
+        internal static bool IsDeclaredCavalierCombat(string scenario, string run)
+        {
+            if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
+            return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
+        }
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeFixtureScenario;
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || IsCavalierCombatScenario(scenario);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -618,8 +625,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 errors.Add("Only mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios are implemented as schema-v1 no-save scenarios.");
             }
-            if (Scenario == CavalierChallengeFixtureScenario &&
-                ((RunId != "cav02-challenge-fixture-01" && RunId != "cav02-challenge-fixture-02") ||
+            if (IsCavalierCombatScenario(Scenario) &&
+                (!IsDeclaredCavalierCombat(Scenario, RunId) ||
                 CavalierCold?.ProducerRunId != "cav02-foundation-horse-01" ||
                 CavalierCold?.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"))
                 errors.Add("The combat fixture requires the declared run and verified foundation Manual.");

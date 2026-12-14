@@ -221,10 +221,10 @@ namespace KingmakerMountedCombat.Diagnostics
             return SpawnCore(rider, mount, position, runId, exactWorkingAuthorized, requireDurabilityLease, persistenceFixture, otherPairActors, null);
         }
 
-        internal UnitEntityData SpawnForCavalier(CavalierCombatFixtureAdmission admission, Vector3 position)
+        internal UnitEntityData SpawnForCavalier(CavalierCombatFixtureAdmission admission, Vector3 position, bool bystander = false)
         {
             if (admission == null) throw new ArgumentNullException(nameof(admission));
-            return SpawnCore(admission.Rider, admission.Horse, position, admission.RunId, false, false, false, null, admission);
+            return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false, admission.RulesSelection, false, null, admission);
         }
 
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,
@@ -243,7 +243,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             var began = cavalier == null
                 ? lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized)
-                : cavalier.BeginTarget(lifecycle);
+                : cavalier.BeginTarget(lifecycle, runId);
             if (!began)
             {
                 throw new InvalidOperationException("Diagnostic target lifecycle rejected creation or Working authorization.");

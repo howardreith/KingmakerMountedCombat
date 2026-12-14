@@ -16,9 +16,10 @@ review) are not current.
   assertions with one Cavalier 1, one Horse and one Challenge use. Both readers verified the producer Manual. Mods,
   profile and protected saves settled, and the lane was returned. The earlier missing Horse remains unexplained.
 - Pro requested a legal-command control at `e1f6c6ce`. The R1 and R2 follow-up at `8069da37` passed Fast 7/7,
-  including 29 compiled-adapter checks. The first disposable L5 combat driver is in development. Its native
-  expenditure, remaining 02A cases and child 02B await qualification. The ledger after the two fixture development
-  builds was 31.47/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  including 29 compiled-adapter checks. The first L5 fixture at `81db0f70` passed Fast 13/13 before a source
+  inspection found a contradictory post-load guard. The correction at `ed42327e` awaits qualification and review.
+  The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
+  61 checks. Both L5 selections have zero live attempts. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

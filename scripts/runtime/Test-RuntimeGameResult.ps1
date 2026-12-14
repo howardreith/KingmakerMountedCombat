@@ -167,7 +167,7 @@ if ($schemaVersion -eq 1) {
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
     if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
-    if ([string]$request.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
+    if ([string]$request.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -219,51 +219,10 @@ if ($schemaVersion -eq 1) {
     $pawCase = [string]$game.scenario -ceq 'cavalier-isolated-paw'
     # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners, a dog continued by Paw and a Horse refused by Paw.
     $paladinCase = [string]$game.scenario -ceq 'cavalier-isolated-paladin'
-    $coldScenario = [string]$game.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture')
+    $coldScenario = [string]$game.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules')
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
     # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
-    # The control unchanged, admitting only the one explained transition (the host's CavalierControlContract, same rules): the feature
-    # identities (guid|rank|source|name) as a multiset with exactly one added instance of the explained identity where none was
-    # present, the names and count consistent, every other control property equal. Missing identity data passes only if identical.
-    function Test-KmcCavalierControlUnchanged($Before, $After) {
-        if ($null -eq $Before -or $null -eq $After) { return $false }
-        $ordinal = [StringComparison]::Ordinal
-        if ([string]::Equals(($Before | ConvertTo-Json -Depth 6 -Compress), ($After | ConvertTo-Json -Depth 6 -Compress), $ordinal)) { return $true }
-        $explainedName = 'KMG_ExpandedSummoning_AlignmentMode_Feature'; $explainedGuid = '3ade320ab096401b9da60c6279701458'
-        $explainedIdentity = $explainedGuid + '|1||' + $explainedName
-        foreach ($side in @($Before, $After)) {
-            foreach ($required in @('features', 'featureIdentities', 'featureCount')) { if ($null -eq $side.PSObject.Properties[$required]) { return $false } }
-            if ($side.featureIdentities -isnot [System.Array] -or $side.features -isnot [System.Array]) { return $false }
-            if (@($side.featureIdentities | Where-Object { $_ -isnot [string] -or ([string]$_).Split('|').Count -ne 4 }).Count -ne 0 -or @($side.features | Where-Object { $_ -isnot [string] }).Count -ne 0) { return $false }
-            # Identities, names and count agree: the identities' name parts equal the names as a multiset.
-            if (@($side.featureIdentities).Count -ne @($side.features).Count -or @($side.features).Count -ne [long]$side.featureCount) { return $false }
-            $idNames = [string[]]@(@($side.featureIdentities) | ForEach-Object { ([string]$_).Split('|')[3] }); [Array]::Sort($idNames, [StringComparer]::Ordinal)
-            $names = [string[]]@($side.features); [Array]::Sort($names, [StringComparer]::Ordinal)
-            for ($index = 0; $index -lt $names.Count; $index++) { if (-not [string]::Equals($idNames[$index], $names[$index], $ordinal)) { return $false } }
-        }
-        $beforeIds = [string[]]@($Before.featureIdentities); $afterIds = [string[]]@($After.featureIdentities)
-        $beforeNames = [string[]]@($Before.features); $afterNames = [string[]]@($After.features)
-        # No prior instance of the explained blueprint (by guid or name, any rank or source); exactly one after, by identity and by name.
-        if (@($beforeIds | Where-Object { $_.StartsWith($explainedGuid + '|', $ordinal) -or $_.EndsWith('|' + $explainedName, $ordinal) }).Count -ne 0 -or
-            @($beforeNames | Where-Object { [string]::Equals($_, $explainedName, $ordinal) }).Count -ne 0) { return $false }
-        if (@($afterIds | Where-Object { [string]::Equals($_, $explainedIdentity, $ordinal) }).Count -ne 1 -or
-            @($afterNames | Where-Object { [string]::Equals($_, $explainedName, $ordinal) }).Count -ne 1) { return $false }
-        $restIds = [string[]]@($afterIds | Where-Object { -not [string]::Equals($_, $explainedIdentity, $ordinal) }); [Array]::Sort($restIds, [StringComparer]::Ordinal)
-        $sortedBefore = [string[]]$beforeIds.Clone(); [Array]::Sort($sortedBefore, [StringComparer]::Ordinal)
-        if ($restIds.Count -ne $sortedBefore.Count) { return $false }
-        for ($index = 0; $index -lt $restIds.Count; $index++) { if (-not [string]::Equals($restIds[$index], $sortedBefore[$index], $ordinal)) { return $false } }
-        $restNames = [string[]]@($afterNames | Where-Object { -not [string]::Equals($_, $explainedName, $ordinal) })
-        if ($restNames.Count -ne $beforeNames.Count -or [long]$After.featureCount -ne [long]$Before.featureCount + 1) { return $false }
-        for ($index = 0; $index -lt $restNames.Count; $index++) { if (-not [string]::Equals($restNames[$index], $beforeNames[$index], $ordinal)) { return $false } }
-        if (@($After.PSObject.Properties).Count -ne @($Before.PSObject.Properties).Count) { return $false }
-        foreach ($property in @($Before.PSObject.Properties)) {
-            if ($property.Name -cin @('features', 'featureIdentities', 'featureCount')) { continue }
-            $other = $After.PSObject.Properties[$property.Name]
-            if ($null -eq $other -or -not [string]::Equals(($property.Value | ConvertTo-Json -Depth 6 -Compress), ($other.Value | ConvertTo-Json -Depth 6 -Compress), $ordinal)) { return $false }
-        }
-        return $true
-    }
     function Assert-KmcCavalierBenefitRows($Holder, [string]$What) {
         $rows = $Holder.PSObject.Properties['benefits']
         if ($null -eq $rows -or $rows.Value -isnot [System.Array] -or @($rows.Value | Where-Object { $null -eq $_ -or [string]::IsNullOrEmpty([string]$_.feature) -or
@@ -291,7 +250,7 @@ if ($schemaVersion -eq 1) {
                 throw 'Cavalier isolated-cold PASS does not reload the same Cavalier 1 of the Sword and its same one 2 HD KMC Horse.'
             }
             Assert-KmcCavalierBenefitRows $co 'Cavalier isolated-cold'
-            if ($request.scenario -ceq 'cavalier-challenge-fixture') { Assert-KmcCavalierCombatFixtureEvidence $request $co }
+            if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules')) { Assert-KmcCavalierCombatFixtureEvidence $request $co }
             if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne 0 -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make exactly one native load, no save, into a loaded world.' }
         }

@@ -20,6 +20,13 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly CavalierClassGraph graph;
         internal readonly UnitEntityData Rider, Horse;
         internal string RunId => request.RunId;
+        internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
+        internal string TargetGroupKey(bool bystander)
+        {
+            if (!bystander) return RunId;
+            if (!RulesSelection) throw new InvalidOperationException("Only the combat rules selection has a bystander.");
+            return RunId + "-bystander";
+        }
 
         internal CavalierCombatFixtureAdmission(RuntimeRequest request, IsolatedCampaignColdIsolation isolation,
             RuntimeSaveAuthorization saves, CavalierClassGraph graph, UnitEntityData rider, UnitEntityData horse)
@@ -37,8 +44,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var source = request.CavalierCold;
             var game = Game.Instance;
-            if (request.Scenario != RuntimeRequest.CavalierChallengeFixtureScenario ||
-                (RunId != "cav02-challenge-fixture-01" && RunId != "cav02-challenge-fixture-02") ||
+            if (!RuntimeRequest.IsDeclaredCavalierCombat(request.Scenario, RunId) ||
                 source?.ProducerRunId != "cav02-foundation-horse-01" ||
                 source.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba" ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
@@ -78,10 +84,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The isolated Cavalier process, request, candidate or live transaction changed.");
         }
 
-        internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle)
+        internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
         {
             AssertLive();
-            return lifecycle.BeginAdmittedCreate("pending:" + RunId);
+            return (groupKey == RunId || RulesSelection && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
         }
     }
 }

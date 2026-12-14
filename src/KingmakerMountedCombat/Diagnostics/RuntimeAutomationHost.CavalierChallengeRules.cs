@@ -1,0 +1,256 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Controllers.Combat;
+using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private IEnumerator challengeRulesSequence;
+        private DiagnosticCombatTargetService challengeBystander;
+        private readonly JArray challengeRefusals = new JArray();
+        private readonly JArray challengeAttacks = new JArray();
+
+        // Read each roll while the enclosing weapon attack still owns its temporary modifiers. A second
+        // target or incidental reaction must never satisfy the exact command being demonstrated.
+        private sealed class ChallengeRollObservation : IGlobalRulebookHandler<RuleAttackRoll>, IDisposable
+        {
+            private readonly UnitEntityData actor, victim;
+            private readonly CavalierClassGraph graph;
+            private readonly IDisposable subscription;
+            internal UnitCommand Command;
+            internal RuleAttackWithWeapon WeaponRule;
+            internal readonly JArray Rolls = new JArray();
+
+            internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph)
+            {
+                this.actor = actor;
+                this.victim = victim;
+                this.graph = graph;
+                subscription = EventBus.Subscribe(this);
+            }
+
+            public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
+            public void OnEventDidTrigger(RuleAttackRoll evt)
+            {
+                var weapon = evt.RuleAttackWithWeapon;
+                if (Command == null || evt.Initiator != actor || evt.Target != victim || weapon == null ||
+                    !actor.Commands.Raw.Contains(Command) || Command.Target?.Unit != victim ||
+                    weapon.IsAttackOfOpportunity != (Command is UnitAttackOfOpportunity)) return;
+                WeaponRule = weapon;
+                var ac = evt.ACRule;
+                var damage = actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
+                var armor = ac.BonusSources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Challenge) || ReferenceEquals(b.Source?.Blueprint, graph.ChallengeMark));
+                Rolls.Add(new JObject { ["frame"] = Time.frameCount, ["roll"] = RuntimeHelpers.GetHashCode(evt),
+                    ["weaponRule"] = RuntimeHelpers.GetHashCode(weapon), ["command"] = RuntimeHelpers.GetHashCode(Command),
+                    ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
+                    ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,
+                    ["d20"] = (int)evt.Roll, ["hit"] = evt.IsHit, ["attackBonus"] = evt.AttackBonus, ["ac"] = ac.TargetAC,
+                    ["damageModifiers"] = new JArray(damage.Select(m => new JObject { ["value"] = m.ModValue,
+                        ["descriptor"] = m.ModDescriptor.ToString(), ["source"] = m.Source.Blueprint.AssetGuid })),
+                    ["acBonuses"] = new JArray(armor.Select(b => new JObject { ["value"] = b.Bonus, ["source"] = b.Source.Blueprint.AssetGuid })) });
+            }
+
+            public void Dispose() => subscription.Dispose();
+        }
+
+        private void StartChallengeRuleSequence(bool beforeMark, CavalierClassGraph graph)
+        {
+            fixtureAdmission.AssertLive();
+            challengeRulesSequence = beforeMark ? ChallengeBeforeMark(graph) : ChallengeAfterMark(graph);
+            AdvanceChallengeFixture(beforeMark ? 6 : 7);
+        }
+
+        private void TickChallengeRules(bool beforeMark)
+        {
+            foreach (var service in new[] { fixtureTargets, challengeBystander })
+                if (service?.Target != null && service.CombatMemoryQueued && !service.RefreshBidirectionalCombatMemoryLease())
+                    throw new InvalidOperationException("Challenge rule combat memory changed: " + service.LastCombatMemoryLeaseFailure);
+            if (challengeRulesSequence.MoveNext()) return;
+            (challengeRulesSequence as IDisposable)?.Dispose();
+            challengeRulesSequence = null;
+            AdvanceChallengeFixture(beforeMark ? 3 : 5);
+        }
+
+        private IEnumerator ChallengeBeforeMark(CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var target = fixtureTargets.Target;
+            fixtureEvidence["refusals"] = challengeRefusals;
+            fixtureEvidence["attacks"] = challengeAttacks;
+            challengeBystander = new DiagnosticCombatTargetService(logger);
+            var other = challengeBystander.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider, target), true);
+            fixtureEvidence["bystander"] = new JObject { ["id"] = other.UniqueId, ["group"] = challengeBystander.CreatedRuntimeGroupId,
+                ["noLoot"] = challengeBystander.TargetHasNoLoot, ["noXp"] = challengeBystander.NoExperienceReward,
+                ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
+            while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
+            if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other))
+                throw new InvalidOperationException("The rule bystander did not enter combat memory.");
+            foreach (var name in new[] { "self", "friendly", "hidden", "canceled" })
+            {
+                var subject = name == "self" ? rider : name == "friendly" ? fixtureAdmission.Horse : target;
+                var seq = ChallengeRefusal(name, subject, graph);
+                try { while (seq.MoveNext()) yield return null; }
+                finally { (seq as IDisposable)?.Dispose(); }
+            }
+        }
+
+        private IEnumerator ChallengeRefusal(string name, UnitEntityData subject, CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var ability = rider.Descriptor.Abilities.GetAbility(graph.ChallengeAbility).Data;
+            var wrapper = new TargetWrapper(subject);
+            while (!rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0 || !rider.IsInCombat) yield return null;
+            fixtureAdmission.AssertLive();
+            var row = new JObject { ["case"] = name, ["actor"] = rider.UniqueId, ["target"] = subject.UniqueId,
+                ["before"] = ObserveChallenge(rider.Descriptor, graph), ["swiftBefore"] = rider.CombatState.Cooldown.SwiftAction };
+            challengeRefusals.Add(row);
+            var command = new UnitUseAbility(ability, wrapper);
+            row["command"] = RuntimeHelpers.GetHashCode(command);
+            using (var acted = new ChallengeActObservation(command))
+            using (var debits = new CavalierChallengeDebitObservation(command, graph.ChallengeResource))
+            {
+                row["events"] = acted.Acts;
+                row["debits"] = debits.Boundaries;
+                row["observerErrors"] = debits.Errors;
+                row["canTargetAtIssue"] = ability.CanTarget(wrapper);
+                try
+                {
+                    rider.Commands.Run(command);
+                    if (name == "hidden")
+                    {
+                        subject.IsInFogOfWar = true;
+                        subject.View.SetVisible(false, true);
+                    }
+                    row["visibleAtCheck"] = subject.IsVisibleForPlayer;
+                    row["canTargetAtCheck"] = ability.CanTarget(wrapper);
+                    row["frameIssued"] = Time.frameCount;
+                    if (name == "canceled") command.Interrupt();
+                    while (!command.IsFinished || rider.Commands.Raw.Contains(command)) yield return null;
+                }
+                finally
+                {
+                    if (name == "hidden" && !fixtureTargets.PrepareForPlayerClick(subject))
+                        throw new InvalidOperationException("The disposable foe's visibility was not restored.");
+                }
+                row["acted"] = command.IsActed;
+                row["finished"] = command.IsFinished;
+                row["frameEnded"] = Time.frameCount;
+                row["after"] = ObserveChallenge(rider.Descriptor, graph);
+                row["swiftAfter"] = rider.CombatState.Cooldown.SwiftAction;
+                if ((bool)row["canTargetAtIssue"] != (name == "hidden" || name == "canceled") ||
+                    (bool)row["canTargetAtCheck"] != (name == "canceled") || name == "hidden" && (bool)row["visibleAtCheck"] ||
+                    command.IsActed || acted.Acts.Count != 0 || debits.Boundaries.Count != 0 || debits.Errors.Count != 0 ||
+                    !JToken.DeepEquals(row["before"], row["after"]) || (float)row["swiftAfter"] != 0f)
+                    throw new InvalidOperationException("Challenge refusal changed its target predicate, mark or native budget: " + name);
+            }
+            fixtureStepStarted = elapsedSeconds;
+        }
+
+        private IEnumerator ChallengeAfterMark(CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var pet = fixtureAdmission.Horse;
+            var target = fixtureTargets.Target;
+            var other = challengeBystander.Target;
+            var main = Game.Instance.Player.MainCharacter.Value;
+            foreach (var seq in new[] {
+                ChallengeRefusal("duplicate", target, graph), ChallengeRefusal("replacement", other, graph),
+                ChallengeWeaponCase("own-melee-mark", rider, target, graph, 5, 0),
+                ChallengeWeaponCase("own-opportunity-mark", rider, target, graph, 5, 0, true),
+                ChallengeWeaponCase("own-melee-bystander", rider, other, graph, 0, 0),
+                ChallengeRangedCase(rider, target, graph),
+                ChallengeWeaponCase("pet-melee-mark", pet, target, graph, 0, 0),
+                ChallengeWeaponCase("other-attacker-mark", main, target, graph, 0, 0),
+                ChallengeWeaponCase("mark-attacks-caster", target, rider, graph, 0, 0),
+                ChallengeWeaponCase("bystander-attacks-caster", other, rider, graph, 0, -2) })
+            {
+                try { while (seq.MoveNext()) yield return null; }
+                finally { (seq as IDisposable)?.Dispose(); }
+            }
+            while (!challengeBystander.DestroyAndVerify()) yield return null;
+            fixtureEvidence["bystanderRemoved"] = true;
+        }
+
+        private IEnumerator ChallengeRangedCase(UnitEntityData rider, UnitEntityData target, CavalierClassGraph graph)
+        {
+            fixtureAdmission.AssertLive();
+            var original = rider.Body.CurrentHandEquipmentSetIndex;
+            var before = rider.GetFirstWeapon();
+            using (var equipment = new Phase3dRangedWeaponLease(rider))
+            {
+                equipment.AcquireCompatibleRanged();
+                while (!equipment.IsReady || Game.Instance.HandsEquipmentController.IsUpdateScheduledFor(rider)) yield return null;
+                var seq = ChallengeWeaponCase("own-ranged-mark", rider, target, graph, 0, 0);
+                try { while (seq.MoveNext()) yield return null; }
+                finally { (seq as IDisposable)?.Dispose(); }
+            }
+            while (Game.Instance.HandsEquipmentController.IsUpdateScheduledFor(rider)) yield return null;
+            fixtureEvidence["rangedEquipmentRestored"] = rider.Body.CurrentHandEquipmentSetIndex == original && ReferenceEquals(before, rider.GetFirstWeapon());
+            if (!(bool)fixtureEvidence["rangedEquipmentRestored"]) throw new InvalidOperationException("The ranged control did not restore the original weapon.");
+        }
+
+        private IEnumerator ChallengeWeaponCase(string name, UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph,
+            int damage, int armor, bool opportunity = false)
+        {
+            while (!actor.Commands.Empty || actor.AreHandsBusyWithAnimation || !actor.CombatState.CanActInCombat ||
+                !opportunity && actor.CombatState.Cooldown.StandardAction > 0f) yield return null;
+            fixtureAdmission.AssertLive();
+            if (!actor.Descriptor.State.IsConscious || !victim.Descriptor.State.IsConscious || !actor.IsEnemy(victim))
+                throw new InvalidOperationException("The native attack subjects are ineligible: " + name);
+            var row = new JObject { ["case"] = name, ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId,
+                ["onFoot"] = relationship.State == Domain.RelationshipState.Unmounted };
+            challengeAttacks.Add(row);
+            var isMain = ReferenceEquals(actor, Game.Instance.Player.MainCharacter.Value);
+            if (isMain && (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor) ||
+                !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor))) throw new InvalidOperationException("The control attack lease could not open.");
+            using (var observer = new ChallengeRollObservation(actor, victim, graph))
+            {
+                row["rolls"] = observer.Rolls;
+                if (opportunity)
+                {
+                    while (!actor.CombatState.IsEngage(victim) || !actor.CombatState.CanAttackOfOpportunity ||
+                        actor.CombatState.AttackOfOpportunityCount < 1 || !actor.CombatState.AttackOfOpportunity(victim, true)) yield return null;
+                    row["reactionsBefore"] = actor.CombatState.AttackOfOpportunityCount;
+                    if (!actor.CombatState.AttackOfOpportunity(victim, false)) throw new InvalidOperationException("Native eligible opportunity refused.");
+                    observer.Command = actor.Commands.Raw.OfType<UnitAttackOfOpportunity>().Single(c => c.Target?.Unit == victim);
+                    row["reactionsAfter"] = actor.CombatState.AttackOfOpportunityCount;
+                }
+                else
+                {
+                    observer.Command = new UnitAttack(victim) { CreatedByPlayer = true, IsSingleAttack = true };
+                    actor.Commands.Run(observer.Command);
+                }
+                row["command"] = RuntimeHelpers.GetHashCode(observer.Command);
+                while (!observer.Command.IsFinished || !actor.Commands.Empty) yield return null;
+                row["acted"] = observer.Command.IsActed;
+                var roll = observer.Rolls.Count == 1 ? observer.Rolls[0] : null;
+                var ordinary = observer.Command as UnitAttack;
+                if (roll == null || !observer.Command.IsActed || ordinary != null && !ReferenceEquals(ordinary.LastAttackRule, observer.WeaponRule) ||
+                    (bool)roll["opportunity"] != opportunity || (name == "own-ranged-mark" && (bool)roll["melee"]) ||
+                    (name != "own-ranged-mark" && name != "other-attacker-mark" && !(bool)roll["melee"]) ||
+                    !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], armor) ||
+                    (opportunity && (int)row["reactionsBefore"] - (int)row["reactionsAfter"] != 1))
+                    throw new InvalidOperationException("Native attack identity, typed modifier or reaction differs: " + name);
+            }
+            if (isMain && (!challengeBystander.NonPairPartyAiLease.EndDeclaredMemberCommand(actor) ||
+                !fixtureTargets.NonPairPartyAiLease.EndDeclaredMemberCommand(actor))) throw new InvalidOperationException("The ordinary control's AI lease did not close.");
+            fixtureStepStarted = elapsedSeconds;
+        }
+
+        private static bool ChallengeModifiersMatch(JArray rows, int expected) =>
+            expected == 0 ? rows.Count == 0 : rows.Count == 1 && (int)rows[0]["value"] == expected;
+    }
+}

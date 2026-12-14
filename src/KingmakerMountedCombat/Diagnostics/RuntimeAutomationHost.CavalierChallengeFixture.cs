@@ -76,6 +76,7 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["horse"] = fixtureAdmission.Horse.UniqueId;
             fixtureEvidence["control"] = game.Player.MainCharacter.Value.UniqueId;
             fixtureEvidence["initialChallenge"] = ObserveChallenge(owner.Descriptor, graph);
+            fixtureEvidence["controlIdentityBefore"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             fixtureEvidence["controlBefore"] = ObserveChallenge(game.Player.MainCharacter.Value.Descriptor, graph);
             fixtureEvidence["levels"] = fixtureLevels;
             fixtureEvidence["petLevels"] = fixturePetLevels;
@@ -92,7 +93,7 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["stage"] = step;
         }
 
-        private static Vector3 ChallengeTargetPoint(UnitEntityData rider)
+        private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null)
         {
             var path = global::AstarPath.active;
             if (path == null) throw new InvalidOperationException("The native navigation graph is unavailable.");
@@ -101,7 +102,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var nearest = path.GetNearest(rider.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * 8f);
                 var delta = nearest.clampedPosition - rider.Position;
                 delta.y = 0f;
-                if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - 8f) <= 1f) return nearest.clampedPosition;
+                if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - 8f) <= 1f &&
+                    (apartFrom == null || Vector3.Distance(nearest.clampedPosition, apartFrom.Position) >= 6f)) return nearest.clampedPosition;
             }
             throw new InvalidOperationException("No walkable target point within one metre of the requested eight metres.");
         }
@@ -166,6 +168,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled()) return;
                     if (rider.Descriptor.Progression.CharacterLevel < 5) { CommitChallengeFixtureLevel(game, graph); return; }
+                    if (fixtureAdmission.RulesSelection)
+                    {
+                        if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
+                        var initialDaily = ObserveChallenge(rider.Descriptor, graph);
+                        fixtureEvidence["dailyBeforeSetup"] = initialDaily;
+                        if ((int)initialDaily["resourceLeft"] < 2) Kingmaker.Controllers.Rest.RestController.ApplyRest(rider.Descriptor);
+                        fixtureEvidence["dailyAfterSetup"] = ObserveChallenge(rider.Descriptor, graph);
+                        if ((int)fixtureEvidence["dailyAfterSetup"]["resourceLeft"] != 2)
+                            throw new InvalidOperationException("The native L5 daily budget did not settle before the refusal controls.");
+                    }
                     fixtureBefore = FixtureRewards(game, rider);
                     fixtureEvidence["beforeCombat"] = fixtureBefore;
                     fixtureAdmission.AssertLive();
@@ -189,7 +201,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!fixtureTargets.PrepareForPlayerClick(target)) return;
                     if (!fixtureTargets.QueueBidirectionalCombatMemory(rider, target))
                         throw new InvalidOperationException("The hostile and rider could not join the native combat memory.");
-                    AdvanceChallengeFixture(3);
+                    if (fixtureAdmission.RulesSelection) StartChallengeRuleSequence(true, graph);
+                    else AdvanceChallengeFixture(3);
                     return;
                 case 3:
                     if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
@@ -241,7 +254,19 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
                         (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
-                    AdvanceChallengeFixture(5);
+                    if (fixtureAdmission.RulesSelection)
+                    {
+                        fixtureAct.Dispose();
+                        fixtureAct = null;
+                        fixtureDebits.Dispose();
+                        fixtureDebits = null;
+                        StartChallengeRuleSequence(false, graph);
+                    }
+                    else AdvanceChallengeFixture(5);
+                    return;
+                case 6:
+                case 7:
+                    TickChallengeRules(fixtureStep == 6);
                     return;
                 case 5:
                     if (!fixtureTargets.DestroyAndVerify()) return;
@@ -253,16 +278,53 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
                         CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
                         throw new InvalidOperationException("Target removal left a mark or changed unrelated experience, money, inventory or control facts.");
+                    if (fixtureAdmission.RulesSelection) { AdvanceChallengeFixture(8); return; }
+                    VerifyChallengeControl(game);
+                    FinishCavalierIsolatedCold();
+                    return;
+                case 8:
+                    if (game.Player.IsInCombat || rider.IsInCombat || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) return;
+                    fixtureAdmission.AssertLive();
+                    var spent = ObserveChallenge(rider.Descriptor, graph);
+                    fixtureEvidence["restBefore"] = spent;
+                    if ((int)spent["resourceLeft"] != (int)fixtureEvidence["afterCommand"]["resourceLeft"] ||
+                        (int)spent["resourceLeft"] >= (int)spent["resourceMax"] || (int)spent["marks"] != 0)
+                        throw new InvalidOperationException("Removal or combat end changed the spent daily use before rest.");
+                    Kingmaker.Controllers.Rest.RestController.ApplyRest(rider.Descriptor);
+                    var restored = ObserveChallenge(rider.Descriptor, graph);
+                    fixtureEvidence["restAfter"] = restored;
+                    if ((int)restored["resourceLeft"] != 2 || (int)restored["resourceMax"] != 2 || (int)restored["marks"] != 0)
+                        throw new InvalidOperationException("Native rest did not restore the expected daily uses.");
+                    VerifyChallengeControl(game);
                     FinishCavalierIsolatedCold();
                     return;
             }
         }
 
+        private void VerifyChallengeControl(Game game)
+        {
+            var after = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
+            fixtureEvidence["controlIdentityAfter"] = after;
+            bool explained;
+            if (!ControlUnchangedOrExplained((JObject)fixtureEvidence["controlIdentityBefore"], after, out explained) ||
+                (int)after["cavalierLevel"] != 0 || (bool)after["hasPet"])
+                throw new InvalidOperationException("The ordinary main character changed outside the full-identity control contract.");
+            if (explained) fixtureEvidence["controlExplainedTransition"] = ExplainedControlIdentity;
+        }
+
         private bool WaitForChallengeTargetCleanup()
         {
             if (fixtureTargets == null || fixtureSettled) return false;
-            if (!fixtureCleanupStarted.HasValue) fixtureCleanupStarted = elapsedSeconds;
-            if (fixtureTargets.DestroyAndVerify()) return false;
+            if (!fixtureCleanupStarted.HasValue)
+            {
+                fixtureCleanupStarted = elapsedSeconds;
+                // Unwind command observers, fog and equipment while their actors still exist.
+                var sequence = challengeRulesSequence as IDisposable;
+                challengeRulesSequence = null;
+                try { sequence?.Dispose(); }
+                catch (Exception error) { coldFailures.Add("Challenge command cleanup: " + error); }
+            }
+            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify()) return false;
             if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
             coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");
             return false;
@@ -277,6 +339,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { release(); }
                 catch (Exception error) { faults.Add(name + ": " + error); }
             }
+            Release("active rule sequence", () => (challengeRulesSequence as IDisposable)?.Dispose());
+            Release("bystander", () => challengeBystander?.Dispose());
             Release("act observer", () => fixtureAct?.Dispose());
             Release("debit observer", () => fixtureDebits?.Dispose());
             Release("unfinished builder record", () =>

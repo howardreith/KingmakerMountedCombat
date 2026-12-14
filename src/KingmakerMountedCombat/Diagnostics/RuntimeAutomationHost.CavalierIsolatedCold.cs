@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
                         VerifyColdPair(service, game);
-                        if (request.Scenario == RuntimeRequest.CavalierChallengeFixtureScenario && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
+                        if (RuntimeRequest.IsCavalierCombatScenario(request.Scenario) && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             StartChallengeFixture(game, service.Graph);
                             return;

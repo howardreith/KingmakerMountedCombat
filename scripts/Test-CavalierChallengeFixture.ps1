@@ -25,11 +25,12 @@ $levels = foreach ($level in 2..5) {
     @{ level=$level;classLevel=$level;xpBefore=$prior;threshold=$xp;xpAfter=$xp;rate=100;challenge=(Grant $max $max 0)
         builder=@{nextLevel=$level;mode='LevelUp';class='CavalierClass'} }
 }
+$ordinary = [ordered]@{id='main';blueprint=('a'*32);characterLevel=1;classes=@('fighter:1');featureCount=1;features=@('armour');featureIdentities=@('aa|1||armour');cavalierLevel=0;hasPet=$false}
 $reward = [ordered]@{riderXp=$xp;mainXp=0;money=100;inventory=@('item/2')}
 $boundary = @{ command=500;actor='rider';target='target';frame=103 }
 $f = [ordered]@{runId=$run;candidate=$req.commit;dll=$req.dllSha256;sourceRun=$src.producerRunId;sourceSha256=$src.manual.sha256
     rider='rider';horse='horse';control='main';initialChallenge=(Grant 1 1 0);controlBefore=$control;controlAfter=$control
-    levels=@($levels);foe=@{id='target';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';group="KMC.RuntimeHostile.$run";distance=8;durability=0;hostile=$true;noLoot=$true;noXp=$true}
+    levels=@($levels);controlIdentityBefore=$ordinary;controlIdentityAfter=$ordinary;foe=@{id='target';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';group="KMC.RuntimeHostile.$run";distance=8;durability=0;hostile=$true;noLoot=$true;noXp=$true}
     beforeCombat=$reward;afterCombat=$reward;beforeCommand=$before;afterCommand=$after;command=500;dispatchFrame=99;peakSwift=5.8
     events=@($boundary + @{ actionType='Swift' });debits=@(($boundary + @{kind='swift';token='0600c3bb';before=0;value=6}),
         ($boundary + @{kind='resource';token='06001eb1';before=2;amount=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))
@@ -49,6 +50,7 @@ $mutants = [ordered]@{
     'reused actor as foe' = {param($x) $x.foe.id=$x.horse}
     'level skipped' = {param($x) $x.levels[1].builder.nextLevel=4}
     'other class' = {param($x) $x.levels[2].builder.class='FighterClass'}
+    'foreign control feature identity' = {param($x) $x.controlIdentityAfter.featureIdentities[0]='bb|1||armour'}
     'wrong daily maximum' = {param($x) $x.levels[2].challenge.resourceMax=1}
     'unlogged XP' = {param($x) $x.levels[2].xpBefore++}
     'ordinary control gained ability' = {param($x) $x.controlAfter.abilities++}
@@ -96,4 +98,69 @@ foreach ($id in @($run,'cav02-challenge-fixture-02')) {
 }
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-foundation-horse-01' $req.scenario $req.commit $req.dllSha256 } 'foundation mislabelled as fixture'
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-fixture-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared fixture run'
+$rulesRun = 'cav02-challenge-rules-01'
+$req.runId = $rulesRun
+$req.scenario = 'cavalier-challenge-rules'
+$rules = ConvertFrom-Json $sample
+$rules.combatFixture.runId = $rulesRun
+$rules.combatFixture.foe.group = "KMC.RuntimeHostile.$rulesRun"
+$rules.combatFixture.foe.durability = 128
+$rules.combatFixture | Add-Member NoteProperty bystander @{id='other';group="KMC.RuntimeHostile.$rulesRun-bystander";durability=128;noLoot=$true;noXp=$true}
+$rules.combatFixture | Add-Member NoteProperty dailyBeforeSetup (Grant 2 1 0)
+$rules.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+$rules.combatFixture | Add-Member NoteProperty restBefore (Grant 2 1 0)
+$rules.combatFixture | Add-Member NoteProperty restAfter (Grant 2 2 0)
+$rules.combatFixture | Add-Member NoteProperty bystanderRemoved $true
+$rules.combatFixture | Add-Member NoteProperty rangedEquipmentRestored $true
+$refusals = foreach ($name in @('self','friendly','hidden','canceled','duplicate','replacement')) {
+    $marked = $name -cin @('duplicate','replacement')
+    $subject = switch ($name) { self {'rider'} friendly {'horse'} replacement {'other'} default {'target'} }
+    $grant = Grant 2 $(if($marked){1}else{2}) ([int]$marked)
+    @{case=$name;actor='rider';target=$subject;command=403;frameIssued=103;frameEnded=104;before=$grant;after=$grant
+        canTargetAtIssue=($name -cin @('hidden','canceled'));canTargetAtCheck=($name -ceq 'canceled');visibleAtCheck=($name -cne 'hidden')
+        acted=$false;finished=$true;events=@();debits=@();observerErrors=@();swiftBefore=0;swiftAfter=0}
+}
+$rules.combatFixture | Add-Member NoteProperty refusals @($refusals)
+$attackCases = @(
+    @('own-melee-mark','rider','target',5,0),@('own-opportunity-mark','rider','target',5,0),
+    @('own-melee-bystander','rider','other',0,0),@('pet-melee-mark','horse','target',0,0),
+    @('other-attacker-mark','main','target',0,0),@('mark-attacks-caster','target','rider',0,0),@('bystander-attacks-caster','other','rider',0,-2),
+    @('own-ranged-mark','rider','target',0,0))
+$attacks = foreach ($case in $attackCases) {
+    $damage = @(); $armor = @()
+    if ($case[3]) { $damage = @(@{value=5;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+    if ($case[4]) { $armor = @(@{value=-2;source='9fbfdc4497a6bfc289c20381bf90dd31'}) }
+    $roll = @{actor=$case[1];target=$case[2];roll=333;weaponRule=334;command=444;frame=100;opportunity=($case[0] -eq 'own-opportunity-mark')
+        weapon=('a'*32);hit=$false;melee=($case[0] -cne 'own-ranged-mark');ac=19;attackBonus=3;d20=8;damageModifiers=$damage;acBonuses=$armor}
+    @{case=$case[0];actor=$case[1];target=$case[2];command=444;acted=$true;onFoot=$true;reactionsBefore=1;reactionsAfter=0;rolls=@($roll)}
+}
+$rules.combatFixture | Add-Member NoteProperty attacks @($attacks)
+$rulesSample = ConvertTo-Json -InputObject $rules -Depth 12
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $rulesSample)
+$checks++
+$ruleMutants = [ordered]@{
+    'wrong rules attempt' = {param($x) $x.runId='cav02-challenge-fixture-01'}
+    'no bystander cleanup' = {param($x) $x.bystanderRemoved=$false}
+    'refusal after debit' = {param($x) $x.refusals[1].debits=@('spent')}
+    'refusal refunded' = {param($x) $x.refusals[1].after.resourceLeft=1}
+    'self legally targetable' = {param($x) $x.refusals[0].canTargetAtIssue=$true}
+    'always hidden' = {param($x) $x.refusals[2].canTargetAtIssue=$false}
+    'duplicate mislabeled' = {param($x) $x.refusals[4].case='replacement'}
+    'combat exit refreshes use' = {param($x) $x.restBefore.resourceLeft=2}
+    'native rest fails to replenish' = {param($x) $x.restAfter.resourceLeft=1}
+    'no native opportunity' = {param($x) $x.attacks[1].rolls[0].opportunity=$false}
+    'reaction refunded' = {param($x) $x.attacks[1].reactionsAfter=1}
+    'unrelated roll' = {param($x) $x.attacks[0].rolls[0].command=441}
+    'wrong damage' = {param($x) $x.attacks[0].rolls[0].damageModifiers[0].value=4}
+    'pet inherits rider damage' = {param($x) $x.attacks[3].rolls[0].damageModifiers=$x.attacks[0].rolls[0].damageModifiers}
+    'mark gets attack penalty' = {param($x) $x.attacks[5].rolls[0].acBonuses=$x.attacks[6].rolls[0].acBonuses}
+    'ranged weapon replaced by melee' = {param($x) $x.attacks[7].rolls[0].melee=$true}
+    'ranged lease not restored' = {param($x) $x.rangedEquipmentRestored=$false}
+    'wrong AC source' = {param($x) $x.attacks[6].rolls[0].acBonuses[0].source='other'}
+}
+foreach ($name in $ruleMutants.Keys) {
+    $copy = ConvertFrom-Json $rulesSample
+    & $ruleMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"
