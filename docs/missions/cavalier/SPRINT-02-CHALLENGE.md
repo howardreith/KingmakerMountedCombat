@@ -76,6 +76,17 @@
 - Focused gate 55/0 (the rules and this core compiled from the exact files; identities, levels and threat are supplied inputs, not
   game observations).
 
+- Review of `b972d7d0`: CHANGES REQUIRED (close loops unsafe with re-entrant or throwing handlers; pre-cast check mixed with recording;
+  no rehydration; no kill-attribution seam; a misleading refusal for missing identities; tests too weak). Corrected in `82f69909`:
+  `Evaluate` (pre-cast, records nothing), `Commit` (after the engine's spend), `Restore` (from the persistent native mark, no spend),
+  remove-then-raise with exception-safe handlers, `ReportDeath(target, killer)` read before closing, `InvalidIdentity`, documented
+  attacker and threat conventions; gate 61/0; recheck ACCEPT. Carried to the adapters: report swallowed handler faults
+  structurally; decide whether a kill on an unconscious former mark is attributed (a hit that drops the target closes its marks
+  first); a `Commit` refusal after the engine's spend is logged as an anomaly and never refunded.
+
+- Freeze `82f69909`: clean combined Fast with the affected Cavalier gates (challenge, chassis, bond, isolated create, profile
+  protection) `TIER FAST PASS=8 FAIL=0` (1.8 min). Ledger `cavalier-sprint02-20261214`: 3.02 of 90 minutes (two entries).
+
 ## Native plan (traced, not implemented yet)
 
 - Resource: a `BlueprintAbilityResource` whose `m_MaxAmount` uses the native `IncreasedByLevelStartPlusDivStep` with `ClassDiv` =
