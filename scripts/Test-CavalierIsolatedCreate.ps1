@@ -237,6 +237,27 @@ try {
         $g = New-PaladinGameResult; & $paladinMutations[$name] $g
         Check (Refused { Test-PaladinGameResult $g }) "game-result reader refuses a Paladin-case PASS $name"
     }
+    # The one explained control transition (KingmakerGunslinger's feature added once), and nothing broader.
+    $explainedAfter = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+    $explained = New-GameResult; $explained.cavalierIsolatedCreate.control.after = $explainedAfter
+    Check (-not (Refused { Test-GameResult $explained })) 'game-result reader admits exactly the explained KingmakerGunslinger feature added to the control'
+    $explainedPaladin = New-PaladinGameResult; $explainedPaladin.cavalierIsolatedCreate.control.after = $explainedAfter
+    Check (-not (Refused { Test-PaladinGameResult $explainedPaladin })) 'the Paladin-case reader admits the same explained transition'
+    $controlMutations = [ordered]@{
+        'another added feature' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'SomeOtherFeature'); cavalierLevel = 0; hasPet = $false }
+        'the explained feature twice' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+        'the explained feature with a removed one' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 2; features = @('FeatA', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+        'the explained feature with a Cavalier level' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 1; hasPet = $false }
+        'the explained feature with a pet' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 3; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $true }
+        'the explained feature with a wrong count' = [ordered]@{ id = 'main-1'; blueprint = ('ee' * 16); characterLevel = 1; classes = @('aa:1'); featureCount = 4; features = @('FeatA', 'FeatB', 'KMG_ExpandedSummoning_AlignmentMode_Feature'); cavalierLevel = 0; hasPet = $false }
+    }
+    foreach ($name in $controlMutations.Keys) {
+        $g = New-GameResult; $g.cavalierIsolatedCreate.control.after = $controlMutations[$name]
+        Check (Refused { Test-GameResult $g }) ("game-result reader refuses a control with " + $name)
+    }
+    $source = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs'))
+    Check ($source.Contains('internal const string ExplainedControlFeature = "KMG_ExpandedSummoning_AlignmentMode_Feature";') -and
+        [regex]::Matches(([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs')) + [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs')) + $source), 'JToken\.DeepEquals\(createControlBefore').Count -eq 0) 'every control assertion uses the one explained-transition comparison'
     $noMovement = New-GameResult; $noMovement.movementExperimentEnabled = $false; $noMovement.shippedMovementExperimentEnabled = $false; $noMovement.cavalierIsolatedCreate.controlOwners = @(New-ControlOwners 'hired-1' $false)
     $noMovement.managedControlFactCount = 1; $noMovement.managedHotbarSlotCount = 1
     Check (-not (Refused { Test-GameResult $noMovement })) 'game-result reader accepts the one-pair state with movement disabled (MountState only on the owner)'

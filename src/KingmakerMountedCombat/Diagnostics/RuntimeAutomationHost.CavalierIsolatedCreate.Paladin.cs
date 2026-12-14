@@ -246,7 +246,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var control = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = control };
             paladinEvidence["owners"] = new JArray(paladinA?.Unit?.Unit?.UniqueId, paladinB?.Unit?.Unit?.UniqueId);
-            CreateAssert(withdrawn && BlueprintRoot.Instance.Progression.CharacterClasses.SequenceEqual(createClassesBefore) && JToken.DeepEquals(createControlBefore, control),
+            CreateAssert(withdrawn && BlueprintRoot.Instance.Progression.CharacterClasses.SequenceEqual(createClassesBefore) && CreateControlUnchanged(createControlBefore, control),
                 "the publication is withdrawn after the Paladin cases, the class list is exactly restored and the control is unchanged");
         }
 

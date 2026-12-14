@@ -330,7 +330,7 @@ namespace KingmakerMountedCombat.Diagnostics
             createEvidence["benefits"] = CavalierBenefitObservation.Observe(hired);
             var mainAfter = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = mainAfter };
-            CreateAssert(JToken.DeepEquals(createControlBefore, mainAfter) && mainAfter.Value<int>("cavalierLevel") == 0 && !mainAfter.Value<bool>("hasPet"),
+            CreateAssert(CreateControlUnchanged(createControlBefore, mainAfter) && mainAfter.Value<int>("cavalierLevel") == 0 && !mainAfter.Value<bool>("hasPet"),
                 "the preset's main character (the control) is unchanged, with no Cavalier level and no pet");
         }
 
@@ -372,6 +372,29 @@ namespace KingmakerMountedCombat.Diagnostics
                 createControlStages[point] = new JObject { ["fault"] = exception.GetType().Name + ": " + exception.Message };
                 createEvidence["controlStages"] = createControlStages;
             }
+        }
+
+        // The one explained control transition, observed directly in cavalier-paladin-ac422b9b-live-1 (the feature appeared on the main
+        // character between the world capture and the finish, before and without any Cavalier effect on it): the separately installed
+        // KingmakerGunslinger mod adds its KMG_ExpandedSummoning_AlignmentMode_Feature tens of seconds after load. Admitted only as exactly
+        // that one feature added once, with everything else identical; any other difference still fails the control.
+        internal const string ExplainedControlFeature = "KMG_ExpandedSummoning_AlignmentMode_Feature";
+
+        private bool CreateControlUnchanged(JObject before, JObject after)
+        {
+            if (before == null || after == null) return false;
+            if (JToken.DeepEquals(before, after)) return true;
+            var beforeNames = (before["features"] as JArray)?.Select(value => (string)value).ToList();
+            var afterNames = (after["features"] as JArray)?.Select(value => (string)value).ToList();
+            if (beforeNames == null || afterNames == null || beforeNames.Contains(ExplainedControlFeature) || afterNames.Count(name => name == ExplainedControlFeature) != 1) return false;
+            afterNames.Remove(ExplainedControlFeature);
+            if (!beforeNames.SequenceEqual(afterNames) || after.Value<int>("featureCount") != before.Value<int>("featureCount") + 1) return false;
+            var adjusted = (JObject)after.DeepClone();
+            adjusted["features"] = new JArray(afterNames);
+            adjusted["featureCount"] = before["featureCount"];
+            if (!JToken.DeepEquals(before, adjusted)) return false;
+            createEvidence["controlExplainedTransition"] = ExplainedControlFeature;
+            return true;
         }
 
         private JObject CreateControlFacts(UnitDescriptor unit) => new JObject {

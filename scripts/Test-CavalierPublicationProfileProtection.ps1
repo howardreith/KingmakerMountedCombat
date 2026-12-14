@@ -212,6 +212,51 @@ try {
 finally {
     if ([IO.Directory]::Exists($script:root)) { [IO.Directory]::Delete($script:root, $true) }
 }
+
+# ---- The exact observed display reset of cavalier-create-a7dcbad7-live-1 (run-pinned; restored to the snapshot), through the real rule.
+$displayRun = 'cavalier-create-a7dcbad7-live-1'
+function New-DisplayPrefs([long]$Height, [string]$Resolution, [string]$Session = 'MjMzOAA=') {
+    ConvertTo-Json -Compress -Depth 4 -InputObject @(
+        [ordered]@{ name = 'Screenmanager Resolution Height_h2627697771'; kind = 'DWord'; value = $Height },
+        [ordered]@{ name = 'Screenmanager Resolution Width_h182942802'; kind = 'DWord'; value = 1920 },
+        [ordered]@{ name = 'ScreenResolution_h2617989511'; kind = 'Binary'; value = $Resolution },
+        [ordered]@{ name = 'unity.player_session_count_h922449978'; kind = 'Binary'; value = $Session })
+}
+function Refuses([scriptblock]$Block) { try { & $Block | Out-Null; $false } catch { $true } }
+$observed = @(Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=' 'MjMzOQA=') -ObservedResetRunId $displayRun)
+$height = @($observed | Where-Object { $_.name -ceq 'Screenmanager Resolution Height_h2627697771' })
+$resolution = @($observed | Where-Object { $_.name -ceq 'ScreenResolution_h2617989511' })
+Check ($observed.Count -eq 3 -and $height.Count -eq 1 -and [string]$height[0].kind -ceq 'DWord' -and [long]$height[0].before -eq 1200 -and [long]$height[0].after -eq 1080 -and
+    $resolution.Count -eq 1 -and $null -eq $resolution[0].PSObject.Properties['kind'] -and [string]$resolution[0].before -ceq 'MAA=') 'the run-pinned display reset is admitted with its exact before values (DWord kept as DWord) beside the session count'
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=') -ObservedResetRunId 'cavalier-create-other-live-1' }) 'the same display delta in any other run is refused'
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 720 'MAA=') -ObservedResetRunId $displayRun }) 'another height in the pinned run is refused'
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1200 'MQA=') -ObservedResetRunId $displayRun }) 'another resolution index in the pinned run is refused'
+$widthChanged = (New-DisplayPrefs 1200 'MAA=').Replace('"value":1920', '"value":1280')
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson $widthChanged -ObservedResetRunId $displayRun }) 'an unpinned display key (width) in the pinned run is refused'
+$kindChanged = (New-DisplayPrefs 1080 'OAA=').Replace('"kind":"DWord","value":1080', '"kind":"Binary","value":"MTA4MAA="')
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson $kindChanged -ObservedResetRunId $displayRun }) 'a changed value kind in the pinned run is refused'
+foreach ($pinned in @('cavalier-paladin-ac422b9b-live-1', 'cavalier-paladin-closeout-live-2')) {
+    $pinnedChanges = @(Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=' 'MjMzOQA=') -ObservedResetRunId $pinned)
+    Check ($pinnedChanges.Count -eq 3) ('the same exact display reset is admitted for the pinned run ' + $pinned)
+}
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=') -ObservedResetRunId 'cavalier-paladin-closeout-live-3' }) 'an unpinned later run is refused'
+Check (Refuses { Get-KmcPersistencePreferenceChanges -BeforeJson (New-DisplayPrefs 1200 'MAA=') -AfterJson (New-DisplayPrefs 1080 'OAA=') -ObservedResetRunId 'cavalier-isolated-paladin' }) 'a scenario name is not a run pin'
+# The typed writer itself, against a temporary key this test creates and deletes (never the game's key).
+$tempName = 'Software\KmcProfileProtectionTest-' + [Guid]::NewGuid().ToString('N')
+$tempKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($tempName)
+try {
+    $tempKey.SetValue('Screenmanager Resolution Height_h2627697771', 1080, [Microsoft.Win32.RegistryValueKind]::DWord)
+    $tempKey.SetValue('ScreenResolution_h2617989511', [Convert]::FromBase64String('OAA='), [Microsoft.Win32.RegistryValueKind]::Binary)
+    Set-KmcPersistencePreferenceChanges $tempKey $observed
+    $heightKind = $tempKey.GetValueKind('Screenmanager Resolution Height_h2627697771'); $height = $tempKey.GetValue('Screenmanager Resolution Height_h2627697771')
+    $resKind = $tempKey.GetValueKind('ScreenResolution_h2617989511'); $res = [Convert]::ToBase64String([byte[]]$tempKey.GetValue('ScreenResolution_h2617989511'))
+    $sessionKind = $tempKey.GetValueKind('unity.player_session_count_h922449978'); $session = [Convert]::ToBase64String([byte[]]$tempKey.GetValue('unity.player_session_count_h922449978'))
+    Check ($heightKind -eq [Microsoft.Win32.RegistryValueKind]::DWord -and [int]$height -eq 1200 -and $resKind -eq [Microsoft.Win32.RegistryValueKind]::Binary -and $res -ceq 'MAA=' -and
+        $sessionKind -eq [Microsoft.Win32.RegistryValueKind]::Binary -and $session -ceq 'MjMzOAA=') 'the typed writer restores the DWord as a DWord with its original value and every Binary change as Binary'
+}
+finally { $tempKey.Dispose(); [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($tempName, $false) }
+Check ($null -eq [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($tempName)) 'the temporary test key is removed'
+
 Write-Output ('CAVALIER PUBLICATION PROFILE PROTECTION PASS=' + $script:pass + ' FAIL=' + $script:fail + '; launcher wiring and the real profile functions in a sandbox, not a native run')
 if ($script:fail -ne 0) { exit 1 }
 exit 0

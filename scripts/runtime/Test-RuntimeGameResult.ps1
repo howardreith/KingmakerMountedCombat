@@ -222,6 +222,24 @@ if ($schemaVersion -eq 1) {
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
     # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
+    # The control unchanged, admitting only the one explained transition (RuntimeAutomationHost.ExplainedControlFeature): exactly
+    # KMG_ExpandedSummoning_AlignmentMode_Feature added once by the separately installed KingmakerGunslinger mod, everything else identical.
+    function Test-KmcCavalierControlUnchanged($Before, $After) {
+        if ($null -eq $Before -or $null -eq $After) { return $false }
+        if (($Before | ConvertTo-Json -Depth 6 -Compress) -ceq ($After | ConvertTo-Json -Depth 6 -Compress)) { return $true }
+        $explained = 'KMG_ExpandedSummoning_AlignmentMode_Feature'
+        if ($null -eq $Before.PSObject.Properties['features'] -or $null -eq $After.PSObject.Properties['features']) { return $false }
+        $beforeNames = @(@($Before.features) | ForEach-Object { [string]$_ }); $afterNames = @(@($After.features) | ForEach-Object { [string]$_ })
+        if ($beforeNames -ccontains $explained -or @($afterNames | Where-Object { $_ -ceq $explained }).Count -ne 1) { return $false }
+        if ((@($afterNames | Where-Object { $_ -cne $explained }) -join '|') -cne ($beforeNames -join '|') -or [long]$After.featureCount -ne [long]$Before.featureCount + 1) { return $false }
+        if (@($After.PSObject.Properties).Count -ne @($Before.PSObject.Properties).Count) { return $false }
+        foreach ($property in @($Before.PSObject.Properties)) {
+            if ($property.Name -cin @('features', 'featureCount')) { continue }
+            $other = $After.PSObject.Properties[$property.Name]
+            if ($null -eq $other -or ($property.Value | ConvertTo-Json -Depth 6 -Compress) -cne ($other.Value | ConvertTo-Json -Depth 6 -Compress)) { return $false }
+        }
+        return $true
+    }
     function Assert-KmcCavalierBenefitRows($Holder, [string]$What) {
         $rows = $Holder.PSObject.Properties['benefits']
         if ($null -eq $rows -or $rows.Value -isnot [System.Array] -or @($rows.Value | Where-Object { $null -eq $_ -or [string]::IsNullOrEmpty([string]$_.feature) -or
@@ -342,7 +360,7 @@ if ($schemaVersion -eq 1) {
                     throw 'Cavalier isolated-paladin PASS does not show the cancelled preview leaving the Paladin and its Horse unchanged.'
                 }
                 if (@($pd.owners).Count -ne 2 -or [string]@($pd.owners)[0] -cne [string]$baseA.owner.id -or [string]@($pd.owners)[1] -cne [string]$B.baseline.owner.id) { throw 'Cavalier isolated-paladin PASS does not name its two owners.' }
-                if ($null -eq $ci.control -or $null -eq $ci.control.before -or ($ci.control.before | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.after | ConvertTo-Json -Depth 6 -Compress)) {
+                if ($null -eq $ci.control -or -not (Test-KmcCavalierControlUnchanged $ci.control.before $ci.control.after)) {
                     throw 'Cavalier isolated-paladin PASS does not show the control unchanged.'
                 }
             }
@@ -378,7 +396,7 @@ if ($schemaVersion -eq 1) {
                     Where-Object { $null -eq $_ -or $_.accepted -ne $false }).Count -ne 0 -or $null -ne $paw.PSObject.Properties['builderInProgress']) {
                 throw 'Cavalier isolated-paw PASS does not show the Paw order and Riding Dog bond chosen once in the native builder with every illegal alternative refused.'
             }
-            if ($null -eq $paw.controlAfter -or ($paw.controlAfter | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.before | ConvertTo-Json -Depth 6 -Compress)) {
+            if ($null -eq $paw.controlAfter -or -not (Test-KmcCavalierControlUnchanged $ci.control.before $paw.controlAfter)) {
                 throw 'Cavalier isolated-paw PASS does not show the control unchanged after the Paw hire.'
             }
             $second = $paw.secondPass
@@ -397,7 +415,7 @@ if ($schemaVersion -eq 1) {
                 [string]$ci.orderSkill.skill -cne 'SkillLoreReligion') {
                 throw 'Cavalier isolated-create PASS does not show one Cavalier 1 of the Sword with its skill, rank 1 and one 2 HD Horse whose master it is.'
             }
-            if ($null -eq $ci.control -or $null -eq $ci.control.before -or ($ci.control.before | ConvertTo-Json -Depth 6 -Compress) -cne ($ci.control.after | ConvertTo-Json -Depth 6 -Compress)) {
+            if ($null -eq $ci.control -or -not (Test-KmcCavalierControlUnchanged $ci.control.before $ci.control.after)) {
                 throw 'Cavalier isolated-create PASS does not show the control unchanged.'
             }
             Assert-KmcCavalierBenefitRows $ci 'Cavalier isolated-create'

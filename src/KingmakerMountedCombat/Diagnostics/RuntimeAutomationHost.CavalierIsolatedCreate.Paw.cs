@@ -200,7 +200,7 @@ namespace KingmakerMountedCombat.Diagnostics
             CreateAssert(pawHired.Progression.CharacterLevel == PawTargetLevel && pawHired.Progression.GetClassLevel(graph.Class) == PawTargetLevel && pawHired.Progression.Classes.Count == 1 &&
                 orders.Length == 1 && orders[0] == CavalierOrder.Paw.ToString() && pet != null && pet.UniqueId == pawDogId && pet.Blueprint == horseCompanion.RidingDogUnit &&
                 pet.Descriptor.Master.Value == pawHired.Unit && owner.Value<int>("ownedPets") == 1 && owner.Value<int>("rank") == PawTargetLevel && pet.Descriptor.Progression.CharacterLevel == 4 &&
-                JToken.DeepEquals(createControlBefore, control),
+                CreateControlUnchanged(createControlBefore, control),
                 "native level-ups take the same Riding Dog, not replaced, from rank 1 and 2 HD to rank 4 and 4 HD with Cavalier 4 and the one Paw order, and the control stays unchanged");
         }
     }
