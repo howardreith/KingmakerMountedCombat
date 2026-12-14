@@ -291,6 +291,28 @@ try {
     Check (-not (Refused { Test-GameResult $noMovement })) 'game-result reader accepts the one-pair state with movement disabled (MountState only on the owner)'
     $twice = New-GameResult; $twice.cavalierIsolatedCreate.builderLevels[0].choices += 'HumanExtraFeat=Dodge'
     Check (-not (Refused { Test-GameResult $twice })) 'game-result reader accepts an unpinned, unavoided selection the native level held twice'
+    # Sprint 02A: the Challenge observation on the created Cavalier 1 (absent from receipts produced before 02A).
+    $withChallenge = New-GameResult; $withChallenge.cavalierIsolatedCreate['challenge'] = [ordered]@{ feature = $true; featureCount = 1; abilities = 1; resourceMax = 1; resourceLeft = 1; marks = 0 }
+    Check (-not (Refused { Test-GameResult $withChallenge })) 'game-result reader accepts the Challenge observation: one feature, one ability, one native use, no mark'
+    Check (-not (Refused { Test-GameResult (New-GameResult) })) 'game-result reader accepts a receipt without a Challenge observation (produced before Sprint 02A)'
+    $challengeMutations = [ordered]@{
+        'two native uses at level 1' = { param($c) $c.resourceMax = 2 }
+        'no use left' = { param($c) $c.resourceLeft = 0 }
+        'no ability' = { param($c) $c.abilities = 0 }
+        'the ability twice' = { param($c) $c.abilities = 2 }
+        'the feature twice' = { param($c) $c.featureCount = 2 }
+        'no feature' = { param($c) $c.feature = $false }
+        'a mark open' = { param($c) $c.marks = 1 }
+        'a text count' = { param($c) $c.resourceMax = '1' }
+        'a missing count' = { param($c) $c.Remove('resourceLeft') }
+    }
+    foreach ($name in $challengeMutations.Keys) {
+        $g = New-GameResult; $g.cavalierIsolatedCreate['challenge'] = [ordered]@{ feature = $true; featureCount = 1; abilities = 1; resourceMax = 1; resourceLeft = 1; marks = 0 }
+        & $challengeMutations[$name] $g.cavalierIsolatedCreate['challenge']
+        Check (Refused { Test-GameResult $g }) "game-result reader refuses a Challenge observation with $name"
+    }
+    $nullChallenge = New-GameResult; $nullChallenge.cavalierIsolatedCreate['challenge'] = $null
+    Check (Refused { Test-GameResult $nullChallenge }) 'game-result reader refuses a null Challenge observation'
     $mutations = [ordered]@{
         'without its observation' = { param($g) $g.Remove('cavalierIsolatedCreate') }
         'with eleven assertions' = { param($g) $g.cavalierIsolatedCreate.assertionPassCount = 11 }

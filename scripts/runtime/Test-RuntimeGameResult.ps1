@@ -442,6 +442,17 @@ if ($schemaVersion -eq 1) {
                 throw 'Cavalier isolated-create PASS does not show the control unchanged.'
             }
             Assert-KmcCavalierBenefitRows $ci 'Cavalier isolated-create'
+            # Sprint 02A: the Challenge grant the native game reports on the created Cavalier 1, when observed (receipts produced before
+            # Sprint 02A carry none): the feature once, its ability once, one use as the resource's native maximum and amount, no mark.
+            $challengeProperty = $ci.PSObject.Properties['challenge']
+            if ($null -ne $challengeProperty) {
+                $ch = $challengeProperty.Value
+                $challengeNonInteger = @(@('featureCount', 'abilities', 'resourceMax', 'resourceLeft', 'marks') | Where-Object { $null -eq $ch -or -not (Test-KmcManifestJsonInteger $ch.$_) }).Count
+                if ($null -eq $ch -or $ch.feature -ne $true -or $challengeNonInteger -ne 0 -or
+                    [long]$ch.featureCount -ne 1 -or [long]$ch.abilities -ne 1 -or [long]$ch.resourceMax -ne 1 -or [long]$ch.resourceLeft -ne 1 -or [long]$ch.marks -ne 0) {
+                    throw 'Cavalier isolated-create PASS carries a Challenge observation that is not one feature, one ability, one native use and no mark.'
+                }
+            }
             # The native builder's own record (Sprint8Build): exactly one CharGen level of the Cavalier, each selection chosen once, the
             # pinned Sword order and Horse bond, every illegal alternative of a pinned selection offered to the native controller and
             # refused (a repeated click on the chosen option is reported as DuplicateAccepted, a native no-op, not a grant: the owner's

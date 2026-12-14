@@ -307,6 +307,20 @@ namespace KingmakerMountedCombat.Diagnostics
             return true;
         }
 
+        private static JObject ObserveChallenge(UnitDescriptor hired, CavalierClassGraph graph)
+        {
+            var resource = graph.ChallengeResource;
+            return new JObject
+            {
+                ["feature"] = graph.Challenge != null && hired.Progression.Features.HasFact(graph.Challenge),
+                ["featureCount"] = hired.Progression.Features.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, graph.Challenge)),
+                ["abilities"] = hired.Abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, graph.ChallengeAbility)),
+                ["resourceMax"] = resource == null ? -1 : resource.GetMaxAmount(hired),
+                ["resourceLeft"] = resource == null ? -1 : hired.Resources.GetResourceAmount(resource),
+                ["marks"] = CavalierChallengeService.Ledger.Count,
+            };
+        }
+
         private void VerifyCavalierPair(Game game, CavalierClassGraph graph)
         {
             var hired = createHired;
@@ -328,6 +342,10 @@ namespace KingmakerMountedCombat.Diagnostics
             CreateAssert(owner.Value<int>("rank") == 1 && pet != null && pet.Descriptor.Progression.CharacterLevel == 2, "companion rank 1 and a 2 HD Horse");
             // Observed only (compared with the cold reload by the final reader): the bond's copied pet benefits and its saved claims.
             createEvidence["benefits"] = CavalierBenefitObservation.Observe(hired);
+            // Sprint 02A, observed only (the reader checks it; the twelve counted assertions are unchanged): the Challenge grant as the
+            // native game reports it on the created Cavalier 1: the feature once, its ability once, and the resource's native maximum
+            // and current amount (one use at level 1), with no mark open.
+            createEvidence["challenge"] = ObserveChallenge(hired, graph);
             var mainAfter = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = mainAfter };
             CreateAssert(CreateControlUnchanged(createControlBefore, mainAfter) && mainAfter.Value<int>("cavalierLevel") == 0 && !mainAfter.Value<bool>("hasPet"),
