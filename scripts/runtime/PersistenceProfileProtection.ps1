@@ -330,7 +330,7 @@ function Get-KmcPersistencePreferenceChanges {
     $after=ConvertFrom-Json -InputObject $AfterJson
     if(@($before).Count-ne@($after).Count){throw 'PlayerPrefs key set changed; automatic restoration refused.'}
     $declaredConsole = $null -ne $ConsoleReceipt -and $ConsoleReceipt.runId -ceq $ObservedResetRunId -and
-        $ConsoleReceipt.mode -ceq 'observed-console' -and (Test-KmcCavalierFoundationRun $ObservedResetRunId)
+        $ConsoleReceipt.mode -ceq 'observed-console' -and (Get-KmcCavalierPlannedScenario $ObservedResetRunId)
     $displayChanges = 0
     foreach($old in $before){
         $matches=@($after|Where-Object {$_.name-ceq$old.name})
@@ -490,7 +490,7 @@ function Assert-KmcCompletedTransactionRecovery {
     # is admitted without a save receipt; a save receipt present for it is ambiguous and refused. Every other run keeps both receipts.
     $parts=@(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))
     $cavalierNoSave=[string]$combined.mode-ceq'no-save-v1'-and$null-ne$combined.PSObject.Properties['startupSmokeScenario']-and
-        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')
+        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-isolated-cold')
     if($cavalierNoSave){
         if(Test-Path -LiteralPath $parts[1][1]){throw 'Post-transaction profile recovery found a save transaction for a no-save Cavalier publication run.'}
         if($null-eq$combined.PSObject.Properties['saveInventoryDigestBefore']-or[string]$combined.saveInventoryDigestBefore-cnotmatch'^[0-9a-f]{64}$'-or

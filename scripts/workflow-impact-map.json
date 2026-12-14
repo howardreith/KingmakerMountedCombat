@@ -172,16 +172,37 @@
         "src/KingmakerMountedCombat/Integration/CavalierChallengeBlueprints.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierCreationProbe.cs",
         "src/KingmakerMountedCombat/Integration/CavalierChallengeComponents.cs",
+        "src/KingmakerMountedCombat/Domain/DiagnosticCombatTargetLifecycle.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierChallengeDebitObservation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeFixture.cs",
+        "src/KingmakerMountedCombat/Diagnostics/DiagnosticCombatTargetService.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs",
+        "src/KingmakerMountedCombat/KingmakerMountedCombat.csproj",
+        "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/runtime/CavalierCombatFixture.ps1",
+        "scripts/runtime/CavalierDisplay.ps1",
+        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1",
+        "scripts/runtime/PersistenceProfileProtection.ps1",
+        "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
+        "scripts/runtime/RuntimeHarness.Common.ps1",
+        "scripts/runtime/Test-RuntimeGameResult.ps1",
+        "scripts/runtime/Test-RuntimeRequest.ps1",
+        "scripts/runtime/Test-RuntimeResult.ps1",
+        "scripts/Test-CavalierChallengeFixture.ps1",
         "scripts/Test-CavalierChallenge.ps1"
       ],
       "focusedTests": [
+        "Test-CavalierChallengeFixture.ps1",
         "Test-CavalierChallenge.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-PairedActivationContracts.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-isolated-create observes the L1 Horse and Challenge. The isolated combat fixture and its expenditure, damage and AC demonstrations are pending."
+        "cavalier-isolated-create produced the verified L1 Horse and Challenge Manual. cavalier-challenge-fixture reads its isolated copy for native L5 expenditure and target cleanup. Combat qualification is pending."
       ],
       "neighbors": [
         "HorseCompanionBlueprintService.DivineMount.cs (the Celestial Smite swift-ability, resource and buff pattern)",

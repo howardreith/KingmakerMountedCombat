@@ -160,7 +160,7 @@ Assert-KmcChunk7ProgressionSelection $request
 $schemaVersion = [int]$request.schemaVersion
 $commonRequired = @('schemaVersion','runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken','evidenceRoot')
 if ($schemaVersion -eq 1) {
-    Assert-KmcExactProperties $request @($commonRequired + @('saveAccessAllowed','saveName') + $(if ([string]$request.scenario -ceq 'cavalier-isolated-cold') { @('cavalierCold') } else { @() })) 'runtime request v1'
+    Assert-KmcExactProperties $request @($commonRequired + @('saveAccessAllowed','saveName') + $(if ([string]$request.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture')) { @('cavalierCold') } else { @() })) 'runtime request v1'
 }
 elseif ($schemaVersion -eq 2) {
     $validation=$request.scenario-ceq'persistence-p06-load'
@@ -400,9 +400,15 @@ $permittedEvidence = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime
 if (-not $evidenceRoot.StartsWith($permittedEvidence + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Runtime request evidenceRoot escaped the KMC runtime-evidence root.' }
 
 if ($schemaVersion -eq 1) {
-    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     if ($request.saveAccessAllowed -ne $false -or $null -ne $request.saveName) { throw 'Schema-v1 runtime request is not an exact no-save request.' }
-    if ([string]$request.scenario -ceq 'cavalier-isolated-cold') {
+    if ([string]$request.scenario -ceq 'cavalier-challenge-fixture' -and
+        ($request.runId -cnotin @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') -or
+        $request.cavalierCold.producerRunId -cne 'cav02-foundation-horse-01' -or
+        $request.cavalierCold.manual.sha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba')) {
+        throw 'The combat fixture request does not match the declared run and foundation Manual.'
+    }
+    if ([string]$request.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture')) {
         # The cold source, as the product validates it: the declared Manual of a real created campaign and three distinct identities.
         $cold = $request.cavalierCold; $coldGuid = [Guid]::Empty
         Assert-KmcExactProperties $cold @('producerRunId','manual','mainId','ownerId','petId') 'Cavalier cold source'

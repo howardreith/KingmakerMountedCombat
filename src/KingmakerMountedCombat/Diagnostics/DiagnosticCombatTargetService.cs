@@ -218,6 +218,19 @@ namespace KingmakerMountedCombat.Diagnostics
             bool exactWorkingAuthorized,
             bool requireDurabilityLease, bool persistenceFixture = false, UnitEntityData[] otherPairActors = null)
         {
+            return SpawnCore(rider, mount, position, runId, exactWorkingAuthorized, requireDurabilityLease, persistenceFixture, otherPairActors, null);
+        }
+
+        internal UnitEntityData SpawnForCavalier(CavalierCombatFixtureAdmission admission, Vector3 position)
+        {
+            if (admission == null) throw new ArgumentNullException(nameof(admission));
+            return SpawnCore(admission.Rider, admission.Horse, position, admission.RunId, false, false, false, null, admission);
+        }
+
+        private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,
+            bool exactWorkingAuthorized, bool requireDurabilityLease, bool persistenceFixture, UnitEntityData[] otherPairActors,
+            CavalierCombatFixtureAdmission cavalier)
+        {
             ThrowIfDisposed();
             var mountGuid = mount?.Blueprint?.AssetGuid;
             if (rider == null || !rider.IsInState || mount == null || !mount.IsInState ||
@@ -228,7 +241,10 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 throw new InvalidOperationException("Diagnostic target requires an exact live KMC rider/animal pair and run ID.");
             }
-            if (!lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized))
+            var began = cavalier == null
+                ? lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized)
+                : cavalier.BeginTarget(lifecycle);
+            if (!began)
             {
                 throw new InvalidOperationException("Diagnostic target lifecycle rejected creation or Working authorization.");
             }

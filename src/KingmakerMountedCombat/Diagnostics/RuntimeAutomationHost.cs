@@ -1525,6 +1525,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (disposed) return;
             RequireWorkingObserverReleasedForDispose();
             createProbe?.Dispose();
+            SettleChallengeFixture();
             if (IsChunk7NativeFamily && !chunk7Completion.Settled)
             {
                 BeginChunk7Completion("FAIL", new[] { "Chunk 7 host disposal requested before proven native cleanup." });

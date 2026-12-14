@@ -87,7 +87,15 @@ namespace KingmakerMountedCombat.Diagnostics
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
                         VerifyColdPair(service, game);
+                        if (request.Scenario == RuntimeRequest.CavalierChallengeFixtureScenario && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
+                        {
+                            StartChallengeFixture(game, service.Graph);
+                            return;
+                        }
                         FinishCavalierIsolatedCold();
+                        return;
+                    case 4:
+                        UpdateChallengeFixture(game, service.Graph);
                         return;
                 }
             }
@@ -130,6 +138,10 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierIsolatedCold()
         {
             if (coldFinished) return;
+            try { if (WaitForChallengeTargetCleanup()) return; }
+            catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
+            try { SettleChallengeFixture(); }
+            catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();
             coldEvidence["assertionPassCount"] = coldPasses;

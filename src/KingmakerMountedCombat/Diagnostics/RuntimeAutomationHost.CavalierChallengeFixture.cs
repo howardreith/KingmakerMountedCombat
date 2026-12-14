@@ -1,0 +1,299 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.PubSubSystem;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using TurnBased.Controllers;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private CavalierCombatFixtureAdmission fixtureAdmission;
+        private DiagnosticCombatTargetService fixtureTargets;
+        private ChallengeActObservation fixtureAct;
+        private Sprint8Build fixtureBuilder;
+        private CavalierChallengeDebitObservation fixtureDebits;
+        private ScopedDiagnosticAiLease<UnitEntityData> fixturePairAi;
+        private UnitEntityData[] fixturePair;
+        private readonly JObject fixtureEvidence = new JObject();
+        private readonly JArray fixtureLevels = new JArray();
+        private readonly JArray fixturePetLevels = new JArray();
+        private bool fixtureOriginalPause, fixtureSettled;
+        private double fixtureStepStarted;
+        private double? fixtureCleanupStarted;
+        private int fixtureStep;
+        private JObject fixtureBefore;
+
+        private sealed class ChallengeActObservation : IUnitCommandActHandler, IDisposable
+        {
+            internal readonly UnitUseAbility Command;
+            internal readonly JArray Acts = new JArray();
+            private readonly IDisposable subscription;
+
+            internal ChallengeActObservation(UnitUseAbility command)
+            {
+                Command = command;
+                subscription = EventBus.Subscribe(this);
+            }
+
+            public void HandleUnitCommandDidAct(UnitCommand command)
+            {
+                if (!ReferenceEquals(command, Command)) return;
+                Acts.Add(new JObject { ["actor"] = command.Executor?.UniqueId, ["target"] = command.Target?.Unit?.UniqueId,
+                    ["command"] = RuntimeHelpers.GetHashCode(command), ["frame"] = Time.frameCount,
+                    ["tick"] = Game.Instance.TimeController.GameTime.Ticks, ["actionType"] = command.Type.ToString() });
+            }
+
+            public void Dispose() => subscription.Dispose();
+        }
+
+        private void StartChallengeFixture(Game game, CavalierClassGraph graph)
+        {
+            var owner = game.Player.PartyCharacters.Select(unit => unit.Value).Single(unit => unit.UniqueId == request.CavalierCold.OwnerId);
+            fixtureOriginalPause = game.IsPaused;
+            fixtureAdmission = new CavalierCombatFixtureAdmission(request, coldIsolation, saveAuthorization, graph, owner, owner.Descriptor.Pet);
+            coldEvidence["combatFixture"] = fixtureEvidence;
+            fixtureEvidence["runId"] = request.RunId;
+            fixtureEvidence["sourceRun"] = request.CavalierCold.ProducerRunId;
+            fixtureEvidence["sourceSha256"] = request.CavalierCold.Manual.Sha256;
+            fixtureEvidence["candidate"] = request.Commit;
+            fixtureEvidence["dll"] = request.DllSha256;
+            fixtureEvidence["rider"] = owner.UniqueId;
+            fixtureEvidence["horse"] = fixtureAdmission.Horse.UniqueId;
+            fixtureEvidence["control"] = game.Player.MainCharacter.Value.UniqueId;
+            fixtureEvidence["initialChallenge"] = ObserveChallenge(owner.Descriptor, graph);
+            fixtureEvidence["controlBefore"] = ObserveChallenge(game.Player.MainCharacter.Value.Descriptor, graph);
+            fixtureEvidence["levels"] = fixtureLevels;
+            fixtureEvidence["petLevels"] = fixturePetLevels;
+            fixtureBuilder = new Sprint8Build(logger) { ClassFor = level => graph.Class, Race = owner.Descriptor.Progression.Race,
+                Name = owner.CharacterName, AvoidOption = CreateFaultingForeignOption };
+            coldStage = 4;
+            AdvanceChallengeFixture(1);
+        }
+
+        private void AdvanceChallengeFixture(int step)
+        {
+            fixtureStep = step;
+            fixtureStepStarted = elapsedSeconds;
+            fixtureEvidence["stage"] = step;
+        }
+
+        private static Vector3 ChallengeTargetPoint(UnitEntityData rider)
+        {
+            var path = global::AstarPath.active;
+            if (path == null) throw new InvalidOperationException("The native navigation graph is unavailable.");
+            for (var i = 0; i < 16; i++)
+            {
+                var nearest = path.GetNearest(rider.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * 8f);
+                var delta = nearest.clampedPosition - rider.Position;
+                delta.y = 0f;
+                if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - 8f) <= 1f) return nearest.clampedPosition;
+            }
+            throw new InvalidOperationException("No walkable target point within one metre of the requested eight metres.");
+        }
+
+        private void CommitChallengeFixtureLevel(Game game, CavalierClassGraph graph)
+        {
+            fixtureAdmission.AssertLive();
+            var unit = fixtureAdmission.Rider.Descriptor;
+            var progression = unit.Progression;
+            var next = progression.CharacterLevel + 1;
+            var before = progression.Experience;
+            var threshold = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
+            var row = new JObject { ["level"] = next, ["xpBefore"] = before, ["threshold"] = threshold,
+                ["rate"] = game.Player.ExperienceRatePercent };
+            fixtureLevels.Add(row);
+            if (next < 2 || next > 5 || game.Player.ExperienceRatePercent != 100 || before > threshold)
+                throw new InvalidOperationException("The disposable Cavalier does not meet the native level/XP grant preconditions.");
+            if (threshold > before) progression.GainExperience(threshold - before, false);
+            row["xpAfter"] = progression.Experience;
+            if (progression.Experience != threshold) throw new InvalidOperationException("The native XP grant missed its exact threshold.");
+            row["builder"] = fixtureBuilder.CommitOwnLevel(unit);
+            row["classLevel"] = progression.GetClassLevel(graph.Class);
+            row["challenge"] = ObserveChallenge(unit, graph);
+            if (progression.CharacterLevel != next || progression.GetClassLevel(graph.Class) != next ||
+                graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next))
+                throw new InvalidOperationException("The committed native Cavalier level or Challenge maximum differs.");
+        }
+
+        private bool ChallengePetSettled()
+        {
+            var pet = fixtureAdmission.Horse;
+            var source = fixtureAdmission.Rider.Descriptor.Progression.Features.Enumerable
+                .Select(fact => fact.Get<HorseCompanionAddPet>()).Single(value => value != null);
+            if (source.DeferredProgressionFailed) throw new InvalidOperationException("The Horse's deferred native progression failed.");
+            if (source.DeferredProgressionPending || !source.NativeProgressionReady) return false;
+            if (!Kingmaker.UnitLogic.Class.LevelUp.LevelUpController.CanLevelUp(pet.Descriptor)) return true;
+            if (fixturePetLevels.Count >= 10) throw new InvalidOperationException("The bounded Horse level-up chain did not end.");
+            fixtureAdmission.AssertLive();
+            var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
+            var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
+            fixturePetLevels.Add(record);
+            if (record.Value<bool>("committed") != true) throw new InvalidOperationException("A native Horse level did not commit.");
+            return false;
+        }
+
+        private static JObject FixtureRewards(Game game, UnitEntityData owner)
+        {
+            return new JObject { ["riderXp"] = owner.Descriptor.Progression.Experience,
+                ["mainXp"] = game.Player.MainCharacter.Value.Descriptor.Progression.Experience, ["money"] = game.Player.Money,
+                ["inventory"] = new JArray(game.Player.Inventory.Items.Select(item => item.Blueprint.AssetGuid + "/" + item.Count)
+                    .OrderBy(value => value, StringComparer.Ordinal)) };
+        }
+
+        private void UpdateChallengeFixture(Game game, CavalierClassGraph graph)
+        {
+            var rider = fixtureAdmission.Rider;
+            var target = fixtureTargets?.Target;
+            if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
+            if (game.IsPaused) game.IsPaused = false;
+            switch (fixtureStep)
+            {
+                case 1:
+                    if (!ChallengePetSettled()) return;
+                    if (rider.Descriptor.Progression.CharacterLevel < 5) { CommitChallengeFixtureLevel(game, graph); return; }
+                    fixtureBefore = FixtureRewards(game, rider);
+                    fixtureEvidence["beforeCombat"] = fixtureBefore;
+                    fixtureAdmission.AssertLive();
+                    fixturePair = new[] { rider, fixtureAdmission.Horse };
+                    var rawAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
+                    if (rawAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
+                    fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId,
+                        unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == rider.Group && unit.Group.IsPlayerParty,
+                        unit => unit.Commands.Empty, unit => (bool)rawAi.GetValue(unit), unit => unit.IsAIEnabled,
+                        (unit, value) => unit.IsAIEnabled = value);
+                    fixturePairAi.Acquire(fixturePair);
+                    fixtureTargets = new DiagnosticCombatTargetService(logger);
+                    target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider));
+                    fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid,
+                        ["group"] = fixtureTargets.CreatedRuntimeGroupId, ["noLoot"] = fixtureTargets.TargetHasNoLoot,
+                        ["noXp"] = fixtureTargets.NoExperienceReward, ["durability"] = fixtureTargets.TargetDurabilityLeaseAmount,
+                        ["distance"] = Vector3.Distance(rider.Position, target.Position), ["hostile"] = fixtureTargets.BidirectionalHostilityVerified };
+                    AdvanceChallengeFixture(2);
+                    return;
+                case 2:
+                    if (!fixtureTargets.PrepareForPlayerClick(target)) return;
+                    if (!fixtureTargets.QueueBidirectionalCombatMemory(rider, target))
+                        throw new InvalidOperationException("The hostile and rider could not join the native combat memory.");
+                    AdvanceChallengeFixture(3);
+                    return;
+                case 3:
+                    if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
+                        throw new InvalidOperationException("The combat memory lease changed: " + fixtureTargets.LastCombatMemoryLeaseFailure);
+                    if (!rider.IsInCombat || !target.IsInCombat || !rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0f) return;
+                    fixtureAdmission.AssertLive();
+                    var ability = rider.Descriptor.Abilities.Enumerable.Single(value => ReferenceEquals(value.Blueprint, graph.ChallengeAbility)).Data;
+                    var wrapper = new TargetWrapper(target);
+                    var before = ObserveChallenge(rider.Descriptor, graph);
+                    before["swift"] = rider.CombatState.Cooldown.SwiftAction;
+                    before["onFoot"] = relationship.State == RelationshipState.Unmounted;
+                    before["turnBased"] = CombatController.IsInTurnBasedCombat();
+                    before["saveAllowedInCombat"] = game.SaveManager.IsSaveAllowed();
+                    before["visible"] = target.IsVisibleForPlayer;
+                    before["canTarget"] = ability.CanTarget(wrapper);
+                    before["available"] = ability.IsAvailable;
+                    fixtureEvidence["beforeCommand"] = before;
+                    if (!(bool)before["onFoot"] || (bool)before["turnBased"] || (bool)before["saveAllowedInCombat"] || !(bool)before["canTarget"] ||
+                        !(bool)before["available"] || !(bool)before["visible"] || (int)before["marks"] != 0 ||
+                        (int)before["resourceMax"] != 2 || (int)before["resourceLeft"] < 1)
+                        throw new InvalidOperationException("The native on-foot real-time Challenge preconditions were not met.");
+                    var command = new UnitUseAbility(ability, wrapper);
+                    fixtureDebits = new CavalierChallengeDebitObservation(command, graph.ChallengeResource);
+                    fixtureEvidence["debits"] = fixtureDebits.Boundaries;
+                    fixtureEvidence["observerErrors"] = fixtureDebits.Errors;
+                    fixtureAct = new ChallengeActObservation(command);
+                    fixtureEvidence["command"] = RuntimeHelpers.GetHashCode(command);
+                    fixtureEvidence["events"] = fixtureAct.Acts;
+                    fixtureEvidence["dispatchFrame"] = Time.frameCount;
+                    rider.Commands.Run(command);
+                    AdvanceChallengeFixture(4);
+                    return;
+                case 4:
+                    fixtureEvidence["peakSwift"] = Math.Max((float?)fixtureEvidence["peakSwift"] ?? 0f, rider.CombatState.Cooldown.SwiftAction);
+                    if (!fixtureAct.Command.IsFinished) return;
+                    var after = ObserveChallenge(rider.Descriptor, graph);
+                    var buff = CavalierChallengeService.Current.SourceOf(rider.UniqueId) as Buff;
+                    after["caster"] = buff?.MaybeContext?.MaybeCaster?.UniqueId;
+                    after["markedTarget"] = CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark)?.UniqueId;
+                    after["acted"] = fixtureAct.Command.IsActed;
+                    after["finished"] = fixtureAct.Command.IsFinished;
+                    after["frame"] = Time.frameCount;
+                    fixtureEvidence["afterCommand"] = after;
+                    var swift = fixtureDebits.Boundaries.SingleOrDefault(row => (string)row["kind"] == "swift");
+                    var spend = fixtureDebits.Boundaries.SingleOrDefault(row => (string)row["kind"] == "resource");
+                    if (fixtureDebits.Errors.Count != 0 || fixtureDebits.Boundaries.Count != 2 || swift == null || spend == null ||
+                        (float)swift["before"] != 0 || (float)swift["value"] <= 0 || (int)spend["amount"] != 1 ||
+                        (int)spend["before"] != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
+                        fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
+                        (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
+                        (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
+                    AdvanceChallengeFixture(5);
+                    return;
+                case 5:
+                    if (!fixtureTargets.DestroyAndVerify()) return;
+                    fixtureAdmission.AssertLive();
+                    var rewards = FixtureRewards(game, rider);
+                    fixtureEvidence["afterCombat"] = rewards;
+                    fixtureEvidence["controlAfter"] = ObserveChallenge(game.Player.MainCharacter.Value.Descriptor, graph);
+                    fixtureEvidence["markAfterRemoval"] = CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark)?.UniqueId;
+                    if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
+                        CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
+                        throw new InvalidOperationException("Target removal left a mark or changed unrelated experience, money, inventory or control facts.");
+                    FinishCavalierIsolatedCold();
+                    return;
+            }
+        }
+
+        private bool WaitForChallengeTargetCleanup()
+        {
+            if (fixtureTargets == null || fixtureSettled) return false;
+            if (!fixtureCleanupStarted.HasValue) fixtureCleanupStarted = elapsedSeconds;
+            if (fixtureTargets.DestroyAndVerify()) return false;
+            if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
+            coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");
+            return false;
+        }
+
+        private void SettleChallengeFixture()
+        {
+            if (fixtureAdmission == null || fixtureSettled) return;
+            var faults = new JArray();
+            void Release(string name, Action release)
+            {
+                try { release(); }
+                catch (Exception error) { faults.Add(name + ": " + error); }
+            }
+            Release("act observer", () => fixtureAct?.Dispose());
+            Release("debit observer", () => fixtureDebits?.Dispose());
+            Release("unfinished builder record", () =>
+            {
+                if (fixtureBuilder?.InProgressLevel != null) fixtureEvidence["incompleteLevel"] = fixtureBuilder.InProgressLevel.DeepClone();
+            });
+            Release("target", () => fixtureTargets?.Dispose());
+            Release("pair AI", () => fixturePairAi?.Restore(fixturePair));
+            Release("pause", () => Game.Instance.IsPaused = fixtureOriginalPause);
+            fixtureEvidence["cleanup"] = new JObject { ["targetRemoved"] = fixtureTargets?.TargetEntityRemoved,
+                ["groupRemoved"] = fixtureTargets?.RuntimeGroupRemoved, ["factionRemoved"] = fixtureTargets?.RuntimeFactionRemoved,
+                ["memoryRemoved"] = fixtureTargets?.CombatMemoryRemoved, ["brainReleased"] = fixtureTargets?.TargetBrainLeaseReleased,
+                ["sleeplessReleased"] = fixtureTargets?.TargetSleeplessLeaseReleased, ["aiRestored"] = fixtureTargets?.NonPairPartyAiLeaseRestored,
+                ["pairAiRestored"] = fixturePairAi?.LastRestoreVerified,
+                ["pauseRestored"] = Game.Instance != null && Game.Instance.IsPaused == fixtureOriginalPause, ["errors"] = faults };
+            fixtureSettled = true;
+            if (faults.Count != 0) throw new InvalidOperationException("Challenge fixture cleanup failed: " + faults);
+        }
+    }
+}

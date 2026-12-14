@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'Chunk7SmallFixtureColdSource.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceValidationFixtures.ps1')
@@ -176,7 +177,7 @@ if ($schemaVersion -eq 1) {
     }
     # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the
     # Manual's bytes being the ones the game recorded.
-    if ([string]$request.scenario -ceq 'cavalier-isolated-cold' -and [string]$result.status -ceq 'PASS') {
+    if ([string]$request.scenario -cin @('cavalier-isolated-cold','cavalier-challenge-fixture') -and [string]$result.status -ceq 'PASS') {
         $coldEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
         $coldGameResult = Join-Path $coldEvidence 'runtime-game-result.json'
         if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
@@ -185,6 +186,7 @@ if ($schemaVersion -eq 1) {
         # The bond's pet benefits and claims reload exactly as the producer observed them before its save.
         $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
         $coldGame = Read-KmcJson $coldGameResult
+        if ($request.scenario -ceq 'cavalier-challenge-fixture') { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
         $before = $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits']; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
         if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
             throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'

@@ -12,13 +12,13 @@ review) are not current.
 - Sprint 02A is active on draft PR #96. Sprint 02 resumed at 19:00:55 UTC on 14 December 2026. The fixed deadline
   for both children is 19:00 UTC on 15 December. The adjusted ledger `cavalier-sprint02-20261214` carries 645 seconds
   (10.75 minutes) across the six existing entries, with 229.25 of 240 minutes available at adjustment.
-- The last independently reviewed Challenge source is `ad04f4f1`. Its L1 run failed at the Horse observation and
-  restoration completed through `12ab8bec`. The Horse cause remains open. The new foundation package at `0dd0aeef`
-  passed all 11 Fast steps and full launcher WhatIf purity on the local console. Live selection `cav02-foundation-horse-01`
-  awaits independent review. The later product source `e1f6c6ce` passed Fast 11/11, including 19 built-adapter checks.
-  The validation ledger stands at 25.17/240 minutes. Native acceptance for C02A-1 through C02A-3, the disposable
-  combat fixture and child 02B are pending. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md)
-  and the [owner continuation](docs/missions/cavalier/SPRINT-02-CODEX-HANDOFF.md).
+- Pro accepted the frozen Horse diagnostic at `0dd0aeef`. Its first run, `cav02-foundation-horse-01`, passed all 12
+  assertions with one Cavalier 1, one Horse and one Challenge use. Both readers verified the producer Manual. Mods,
+  profile and protected saves settled, and the lane was returned. The earlier missing Horse remains unexplained.
+- Pro requested a legal-command control at `e1f6c6ce`. The R1 and R2 follow-up at `8069da37` passed Fast 7/7,
+  including 29 compiled-adapter checks. The first disposable L5 combat driver is in development. Its native
+  expenditure, remaining 02A cases and child 02B await qualification. The ledger after the two fixture development
+  builds was 31.47/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

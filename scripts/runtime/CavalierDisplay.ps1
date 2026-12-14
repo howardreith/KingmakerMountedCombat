@@ -37,9 +37,15 @@ function Test-KmcCavalierFoundationRun([string]$RunId) {
     return $RunId -cin @('cav02-foundation-horse-01','cav02-foundation-horse-02')
 }
 
+function Get-KmcCavalierPlannedScenario([string]$RunId) {
+    if (Test-KmcCavalierFoundationRun $RunId) { return 'cavalier-isolated-create' }
+    if ($RunId -cin @('cav02-challenge-fixture-01','cav02-challenge-fixture-02')) { return 'cavalier-challenge-fixture' }
+    return ''
+}
+
 # Compute this pin at batch declaration from the frozen package. The launcher compares it using its verified manifest.
 function Get-KmcCavalierDisplayPlanHash([string]$RunId, [string]$Scenario, [string]$Commit, [string]$Dll) {
-    if (-not (Test-KmcCavalierFoundationRun $RunId) -or $Scenario -cne 'cavalier-isolated-create' -or
+    if (-not $Scenario -or $Scenario -cne (Get-KmcCavalierPlannedScenario $RunId) -or
         $Commit -cnotmatch '^[0-9a-f]{40}$' -or $Dll -cnotmatch '^[0-9a-f]{64}$') { throw 'Undeclared Cavalier display selection.' }
     return Get-KmcTextSha256 ("cavalier-foundation-display-v2|$RunId|$Scenario|$Commit|$Dll|1920x1080-mode-1280x720-logical-console|1920x1200|DWord:1200>1080|Binary:MAA=>OAA=")
 }
@@ -67,10 +73,10 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
-    $declared = Test-KmcCavalierFoundationRun $Request.runId
+    $declared = Get-KmcCavalierPlannedScenario $Request.runId
     if ($declared -or $PlanHash) {
         if ((Get-KmcCavalierDisplayPlanHash $Request.runId $Request.scenario $Request.commit $Request.dllSha256) -cne $PlanHash) {
             throw 'Cavalier display candidate or plan pin differs.'
@@ -114,7 +120,7 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
     $fresh = New-KmcCavalierDisplayPreflight $Lock $request $Snapshot $SnapshotPath $Preflight.planHash
     if (($fresh | ConvertTo-Json -Compress) -cne ($Preflight | ConvertTo-Json -Compress)) { throw 'Cavalier display preflight changed before launch.' }
     if (Test-Path -LiteralPath (Join-Path (Split-Path $RequestPath) 'cavalier-profile-settled.json')) { throw 'Cavalier run already settled.' }
-    if (-not (Test-KmcCavalierFoundationRun $request.runId)) { & $StartGame; return }
+    if (-not (Get-KmcCavalierPlannedScenario $request.runId)) { & $StartGame; return }
     $fresh['requestHash'] = $RequestHash
     $receipt = Join-Path (Split-Path $RequestPath) 'cavalier-display-start.json'
     Write-KmcJsonCreateNewDurable -Path $receipt -Value $fresh
@@ -127,7 +133,7 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
 function Read-KmcCavalierConsoleReceipt($Snapshot, [string]$BackupRoot, [string]$ReceiptHash) {
     if (-not $ReceiptHash) { return $null }
     $id = [string]$Snapshot.runId
-    if (-not (Test-KmcCavalierFoundationRun $id)) { throw 'Undeclared Cavalier display restore.' }
+    if (-not (Get-KmcCavalierPlannedScenario $id)) { throw 'Undeclared Cavalier display restore.' }
     $root = Join-Path (Get-KmcLabRoot) ('runtime-evidence/' + $id)
     $receiptPath = Join-Path $root 'cavalier-display-start.json'
     $requestPath = Join-Path $root 'runtime-request.json'

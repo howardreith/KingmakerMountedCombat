@@ -300,3 +300,25 @@ R2 was nonblocking on the frozen diagnostic. The follow-up constructs the trace 
 records an error from its optional final snapshot alongside them. R1 adds a legal exact-command control and
 single-input invalidations through the compiled interruption postfix. Guard admission and real native expenditure
 have separate evidence requirements. The combat fixture and native observations remain outstanding.
+
+### First disposable combat selection
+
+The follow-up at `8069da37fd77ee11eb65cec39d2f9d4b232f8f02` passed Fast 7/7 in 1.46 minutes with 29 compiled
+adapter checks. The superseded development gate at `067e773b` failed on the detached command type setter.
+Both logs remain in the Sprint 02 cache. Independent follow-up review is pending.
+
+The first combat selection is `cavalier-challenge-fixture`. The two declared attempt IDs are
+`cav02-challenge-fixture-01` and `cav02-challenge-fixture-02`. It accepts the verified foundation Manual only
+and takes its own ordinary copy. It has one native main-menu load and zero writes. Its admission rechecks the
+live lock, process, request, candidate, save authority, root owner, campaign and reciprocal party actors.
+The ordinary isolated cold scenario retains its identical producer/candidate requirement.
+
+The driver takes the owner through the native L2–L5 builder at disclosed XP thresholds and settles native Horse
+levels. It admits one run-owned stock foe with no XP, loot or temporary durability. For the on-foot real-time use,
+it records the exact command act, the rider's SwiftAction setter within that command's native cooldown update,
+and its ability's exact resource collection Spend. Both readers require the actual use and mark, intact control,
+zero residual target/group/faction/leases and unchanged reward inventory. A compiled gate or reader test does
+not demonstrate the live command. Freeze, review and full launcher WhatIf precede any live selection.
+
+The native L5/AC/attack matrix, L11/L12 overlap, lifecycle, rest/respec and spent-use checkpoint/cold reload
+remain open. Advance to 02B only after completed and independently accepted 02A.

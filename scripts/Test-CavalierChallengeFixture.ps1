@@ -1,0 +1,99 @@
+[CmdletBinding()] param()
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierColdSource.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
+
+# Synthetic reader cases. Only the live game can produce qualification evidence.
+$run = 'cav02-challenge-fixture-01'
+$src = [ordered]@{ producerRunId='cav02-foundation-horse-01';ownerId='rider';petId='horse';mainId='main'
+    manual=@{sha256='eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'} }
+$req = [ordered]@{runId=$run;scenario='cavalier-challenge-fixture';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$src}
+function Grant([int]$Max,[int]$Left,[int]$Marks) { [ordered]@{ feature=$true;featureCount=1;abilities=1;resourceMax=$Max;resourceLeft=$Left;marks=$Marks } }
+$before = Grant 2 2 0
+$before += @{ onFoot=$true;turnBased=$false;canTarget=$true;available=$true;visible=$true;swift=0;saveAllowedInCombat=$false }
+$after = Grant 2 1 1
+$after += @{ acted=$true;finished=$true;frame=105;caster='rider';markedTarget='target' }
+$control = @{ feature=$false;featureCount=0;abilities=0;resourceMax=0;resourceLeft=0;marks=0 }
+$xp = 0
+$levels = foreach ($level in 2..5) {
+    $prior=$xp
+    $xp += 100 * $level
+    $max = if ($level -le 3) { 1 } else { 2 }
+    @{ level=$level;classLevel=$level;xpBefore=$prior;threshold=$xp;xpAfter=$xp;rate=100;challenge=(Grant $max $max 0)
+        builder=@{nextLevel=$level;mode='LevelUp';class='CavalierClass'} }
+}
+$reward = [ordered]@{riderXp=$xp;mainXp=0;money=100;inventory=@('item/2')}
+$boundary = @{ command=500;actor='rider';target='target';frame=103 }
+$f = [ordered]@{runId=$run;candidate=$req.commit;dll=$req.dllSha256;sourceRun=$src.producerRunId;sourceSha256=$src.manual.sha256
+    rider='rider';horse='horse';control='main';initialChallenge=(Grant 1 1 0);controlBefore=$control;controlAfter=$control
+    levels=@($levels);foe=@{id='target';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';group="KMC.RuntimeHostile.$run";distance=8;durability=0;hostile=$true;noLoot=$true;noXp=$true}
+    beforeCombat=$reward;afterCombat=$reward;beforeCommand=$before;afterCommand=$after;command=500;dispatchFrame=99;peakSwift=5.8
+    events=@($boundary + @{ actionType='Swift' });debits=@(($boundary + @{kind='swift';token='0600c3bb';before=0;value=6}),
+        ($boundary + @{kind='resource';token='06001eb1';before=2;amount=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))
+    observerErrors=@();markAfterRemoval=$null;cleanup=@{errors=@();targetRemoved=$true;groupRemoved=$true;factionRemoved=$true;memoryRemoved=$true;brainReleased=$true
+        sleeplessReleased=$true;aiRestored=$true;pairAiRestored=$true;pauseRestored=$true} }
+$sample = ConvertTo-Json -Depth 12 -InputObject @{combatFixture=$f}
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $sample)
+$checks = 1
+function MustRefuse([scriptblock]$Case,[string]$Name) {
+    try { & $Case | Out-Null } catch { $script:checks++; return }
+    throw "Expected refusal for $Name."
+}
+$mutants = [ordered]@{
+    'another source' = {param($x) $x.sourceRun='another'}
+    'unbound candidate' = {param($x) $x.dll='other'}
+    'same control and owner' = {param($x) $x.control=$x.rider}
+    'reused actor as foe' = {param($x) $x.foe.id=$x.horse}
+    'level skipped' = {param($x) $x.levels[1].builder.nextLevel=4}
+    'other class' = {param($x) $x.levels[2].builder.class='FighterClass'}
+    'wrong daily maximum' = {param($x) $x.levels[2].challenge.resourceMax=1}
+    'unlogged XP' = {param($x) $x.levels[2].xpBefore++}
+    'ordinary control gained ability' = {param($x) $x.controlAfter.abilities++}
+    'unowned group' = {param($x) $x.foe.group='historical'}
+    'XP reward enabled' = {param($x) $x.foe.noXp=$false}
+    'temporary target HP' = {param($x) $x.foe.durability=128}
+    'illegal native target' = {param($x) $x.beforeCommand.canTarget=$false}
+    'in-combat saving allowed' = {param($x) $x.beforeCommand.saveAllowedInCombat=$true}
+    'wrong mount state' = {param($x) $x.beforeCommand.onFoot=$false}
+    'debit missing' = {param($x) $x.debits=@($x.debits[0])}
+    'duplicate swift debit' = {param($x) $x.debits+=@($x.debits[0])}
+    'wrong resource type' = {param($x) $x.debits[1].resource='other'}
+    'double native spend' = {param($x) $x.debits[1].amount=2}
+    'unrelated command' = {param($x) $x.events[0].command=501}
+    'unrelated actor' = {param($x) $x.debits[0].actor=$x.horse}
+    'stale event' = {param($x) $x.debits[1].frame=2}
+    'wrong setter' = {param($x) $x.debits[0].token='other'}
+    'double acted event' = {param($x) $x.events+=@($x.events[0])}
+    'debit without delivery' = {param($x) $x.afterCommand.markedTarget=$null}
+    'refunded resource' = {param($x) $x.afterCommand.resourceLeft=2}
+    'observation fault' = {param($x) $x.observerErrors=@('failed')}
+    'loot leakage' = {param($x) $x.afterCombat.inventory=@('other')}
+    'residual mark' = {param($x) $x.markAfterRemoval='target'}
+    'false string accepted as flag' = {param($x) $x.cleanup.factionRemoved='false'}
+    'unrestored party AI' = {param($x) $x.cleanup.pairAiRestored=$false}
+}
+foreach ($name in $mutants.Keys) {
+    $copy = ConvertFrom-Json $sample
+    & $mutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+$producer = [pscustomobject]@{commit='0dd0aeef1c36f1365c45e8652aad9ab119386076';dllSha256='f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f';request=$src}
+Assert-KmcCavalierCombatProducer $producer
+$checks++
+foreach ($key in @('commit','dllSha256')) {
+    $original=$producer.$key
+    $producer.$key='other'
+    MustRefuse { Assert-KmcCavalierCombatProducer $producer } "producer $key"
+    $producer.$key=$original
+}
+foreach ($id in @($run,'cav02-challenge-fixture-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared fixture plan missing.' }
+    $checks++
+    MustRefuse { Get-KmcCavalierDisplayPlanHash $id 'cavalier-isolated-create' $req.commit $req.dllSha256 } 'fixture mislabelled as foundation'
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-foundation-horse-01' $req.scenario $req.commit $req.dllSha256 } 'foundation mislabelled as fixture'
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-fixture-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared fixture run'
+Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

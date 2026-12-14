@@ -254,6 +254,9 @@
     <Compile Include="Diagnostics\DiagnosticSettings.cs" />
     <Compile Include="Diagnostics\ModLoadSmokeObservation.cs" />
     <Compile Include="Diagnostics\DiagnosticCombatTargetService.cs" />
+    <Compile Include="Diagnostics\CavalierChallengeDebitObservation.cs" />
+    <Compile Include="Diagnostics\CavalierCombatFixtureAdmission.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeFixture.cs" />
     <Compile Include="Diagnostics\ExpectedAttackDispatchLedger.cs" />
     <Compile Include="Diagnostics\DiagnosticNonPairPartyAiLease.cs" />
     <Compile Include="Diagnostics\DeclaredMemberCommandPolicy.cs" />

@@ -82,3 +82,14 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
             length=$manualLength;lastWriteTimeUtcTicks=0;gameId=[string]$created.manual.gameId;gameName=[string]$created.manual.gameName;area=[string]$created.manual.area}
             mainId=[string]$created.world.mainActor;ownerId=[string]$created.owner.id;petId=[string]$created.pet.id}}
 }
+
+# The combat fixture consumes the independently verified L1 Manual. Ordinary cold still requires
+# producer and consumer to have identical candidates. All underlying producer checks run in both cases.
+function Assert-KmcCavalierCombatProducer($Source) {
+    if ($Source.request.producerRunId -cne 'cav02-foundation-horse-01' -or
+        $Source.commit -cne '0dd0aeef1c36f1365c45e8652aad9ab119386076' -or
+        $Source.dllSha256 -cne 'f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f' -or
+        $Source.request.manual.sha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba') {
+        throw 'The combat fixture needs the exact verified Cavalier foundation producer.'
+    }
+}
