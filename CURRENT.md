@@ -53,9 +53,13 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   Lore (Religion), received exactly one KMC Horse (rank 1, 2 HD), saved a native Manual (`e7f44ab7...`, 542025 bytes) and reloaded
   the same pair in a fresh process with the class hidden; the control unchanged at every point; exactly MountCompanion and
   MountState on the Cavalier owner; one claimed benefit equal before and after. Restoration exact for both. Attempt 3's single added
-  control feature did not recur and stays unexplained (FAIL kept). The Paw case is its own selected scenario
-  (`cavalier-isolated-paw`), not yet run. Ledger: 139.12 of 240 minutes. Nothing installed, merged, released or version-bumped
-  (diagnostic packages were built for the guarded lab runs only).
+  control feature is identified as the separately installed KingmakerGunslinger mod's `KMG_ExpandedSummoning_AlignmentMode_Feature`
+  arriving tens of seconds after load (present before any Cavalier step in a later run); attempt 3 stays FAIL. **Paw case
+  `cavalier-paw-328b0a64-live-1` (its own scenario `cavalier-isolated-paw`): PASS**: a native halfling took Cavalier 1 of the Paw with
+  one new KMC Riding Dog (rank 1, 2 HD), then three native level-ups took the same dog to rank 4 and 4 HD with no second increment.
+  Integration held: continuing an eligible dog from another source, refusing an existing incompatible pet, Paladin/shared-claim
+  regression evidence and the final combined review remain. Ledger: 149.33 of 240 minutes. Nothing installed, merged, released or
+  version-bumped (diagnostic packages were built for the guarded lab runs only).
 
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
