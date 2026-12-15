@@ -6,7 +6,9 @@ using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
+using Kingmaker.Utility;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -15,6 +17,53 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     internal sealed partial class RuntimeAutomationHost
     {
+        private IEnumerator ChallengeWithoutReadySwift(UnitEntityData rider, UnitEntityData target, CavalierClassGraph graph, JObject threshold)
+        {
+            fixtureAdmission.AssertLive();
+            var mark = CavalierChallengeService.Current.SourceOf(rider.UniqueId) as Buff;
+            if (mark == null || !ReferenceEquals(mark.Owner.Unit, target) || !ReferenceEquals(mark.MaybeContext?.MaybeCaster, rider))
+                throw new InvalidOperationException("The L11 swift control could not identify the first paid mark.");
+            mark.Remove();
+            while (target.Descriptor.Buffs.Enumerable.Contains(mark) || !rider.Commands.Empty) yield return null;
+
+            var ability = rider.Descriptor.Abilities.GetAbility(graph.ChallengeAbility).Data;
+            var wrapper = new TargetWrapper(target);
+            var command = new UnitUseAbility(ability, wrapper);
+            var before = ObserveChallenge(rider.Descriptor, graph);
+            var row = new JObject { ["actor"] = rider.UniqueId, ["target"] = target.UniqueId, ["command"] = RuntimeHelpers.GetHashCode(command),
+                ["before"] = before, ["swiftBefore"] = rider.CombatState.Cooldown.SwiftAction, ["available"] = ability.IsAvailable,
+                ["canTarget"] = ability.CanTarget(wrapper), ["visible"] = target.IsVisibleForPlayer, ["issuedFrame"] = Time.frameCount };
+            threshold["spentSwift"] = row;
+            if (!rider.IsInCombat || (float)row["swiftBefore"] <= 0 || !(bool)row["available"] || !(bool)row["canTarget"] ||
+                !(bool)row["visible"] || (int)before["marks"] != 0 || (int)before["resourceLeft"] != 3)
+                throw new InvalidOperationException("The paid cooldown must still be active with a legal unmarked foe and three daily uses.");
+            using (var act = new ChallengeActObservation(command))
+            using (var debit = new CavalierChallengeDebitObservation(command, graph.ChallengeResource))
+            {
+                row["events"] = act.Acts; row["debits"] = debit.Boundaries; row["observerErrors"] = debit.Errors;
+                rider.Commands.Run(command);
+                row["bound"] = ReferenceEquals(command.Executor, rider) && ReferenceEquals(command.Target?.Unit, target) &&
+                    ReferenceEquals(command.Spell, ability);
+                row["nativeCooldown"] = rider.CombatState.HasCooldownForCommand(command);
+                row["interruptAtIssue"] = command.ShouldBeInterrupted;
+                if (!(bool)row["bound"] || !(bool)row["nativeCooldown"] || !(bool)row["interruptAtIssue"])
+                    throw new InvalidOperationException("The queued L11 Challenge did not bind the rider, target and native cooldown.");
+                while (!command.IsFinished || rider.Commands.Raw.Contains(command)) yield return null;
+                row["acted"] = command.IsActed;
+                row["finished"] = command.IsFinished;
+                row["finishedFrame"] = Time.frameCount;
+                row["swiftAfter"] = rider.CombatState.Cooldown.SwiftAction;
+                row["after"] = ObserveChallenge(rider.Descriptor, graph);
+                if (command.IsActed || act.Acts.Count != 0 || debit.Boundaries.Count != 0 || debit.Errors.Count != 0 ||
+                    !JToken.DeepEquals(before, row["after"]) || (float)row["swiftAfter"] <= 0 || (float)row["swiftAfter"] > (float)row["swiftBefore"])
+                    throw new InvalidOperationException("The real command did not finish without cost during its original swift cooldown.");
+            }
+            // The normal cast waits for native readiness and restores a paid mark for all eight threshold rolls.
+            var ready = ChallengeSecondCast(rider, target, graph, row, 3, 0);
+            try { while (ready.MoveNext()) yield return null; }
+            finally { (ready as IDisposable)?.Dispose(); }
+        }
+
         private IEnumerator ChallengeThreshold(CavalierClassGraph graph)
         {
             var source = fixtureAdmission.Rider;
@@ -27,6 +76,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var evidence = new JObject { ["level"] = level, ["demanding"] = demanding, ["markBlueprint"] = graph.ChallengeMark.AssetGuid,
                 ["source"] = source.UniqueId, ["target"] = target.UniqueId, ["attacks"] = challengeAttacks };
             fixtureEvidence["threshold"] = evidence;
+            if (level == 11)
+            {
+                var control = ChallengeWithoutReadySwift(source, target, graph, evidence);
+                try { while (control.MoveNext()) yield return null; }
+                finally { (control as IDisposable)?.Dispose(); }
+            }
             var sources = new[] { source };
             var penalty = demanding ? -2 : 0;
             IEnumerator Run(string label, UnitEntityData actor, int damage, int armor)

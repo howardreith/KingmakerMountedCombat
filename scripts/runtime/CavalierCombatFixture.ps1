@@ -392,6 +392,34 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $d.level $level 'threshold rider level'
         Assert-FixtureFlags $d @('demanding') ($level -eq 12)
         if ($d.markBlueprint -cne $mark -or $d.source -cne $f.rider -or $d.target -cne $f.foe.id) { throw 'Threshold mark, source or target differs.' }
+        if ($level -eq 11) {
+            $refused=$d.spentSwift
+            Assert-FixtureFlags $refused @('available','canTarget','visible','bound','nativeCooldown','interruptAtIssue','finished') $true
+            Assert-FixtureFlags $refused @('acted') $false
+            if ($refused.actor -cne $f.rider -or $refused.target -cne $f.foe.id -or
+                !(Test-KmcManifestJsonInteger $refused.command) -or $refused.command -eq 0 -or
+                !(Test-KmcManifestJsonInteger $refused.issuedFrame) -or !(Test-KmcManifestJsonInteger $refused.finishedFrame) -or
+                $refused.issuedFrame -lt $f.afterCommand.frame -or $refused.finishedFrame -lt $refused.issuedFrame -or
+                !(Test-FixtureNumber $refused.swiftBefore) -or !(Test-FixtureNumber $refused.swiftAfter) -or
+                $refused.swiftBefore -gt $swift[0].value -or $refused.swiftAfter -le 0 -or $refused.swiftAfter -gt $refused.swiftBefore) {
+                throw 'The refused L11 command did not finish in the cooldown of the first paid cast.'
+            }
+            foreach ($field in @('events','debits','observerErrors')) {
+                if ($refused.$field -isnot [array] -or $refused.$field.Count -ne 0) { throw "Unexpected spent-swift $field." }
+            }
+            foreach ($state in @($refused.before,$refused.after)) {
+                Assert-FixtureGrant $state 4
+                Assert-FixtureInteger $state.resourceLeft 3 'daily uses during swift refusal'
+                Assert-FixtureInteger $state.marks 0 'mark count during swift refusal'
+            }
+            Assert-FixtureInteger $f.afterCommand.resourceLeft 3 'remaining uses from first L11 cast'
+            Assert-ExtraCavalierCast $refused.secondCast $f.rider $f.foe.id 3 4 0
+            $idsOfCasts=@($f.command,$refused.command,$refused.secondCast.command)
+            if ($refused.secondCast.dispatchFrame -le $refused.finishedFrame -or
+                @($idsOfCasts | Select-Object -Unique).Count -ne 3) {
+                throw 'The original, refused and later paid L11 casts must be distinct and ordered.'
+            }
+        }
         $names=@('own-mark','near-ordinary','near-pet','distant-pet','reengage-own','reengaged-pet','incapacitated-pet','recovered-pet')
         if ($d.attacks -isnot [array] -or $d.attacks.Count -ne $names.Count) { throw 'Missing threshold attack.' }
         for ($index=0; $index -lt $names.Count; $index++) {

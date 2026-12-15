@@ -294,6 +294,13 @@ foreach ($id in @('cav02-challenge-life-01','cav02-challenge-life-02')) {
     $checks++
 }
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-life-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared life attempt'
+function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id,[int]$Marks=1) {
+    $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
+    return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()
+        before=(Grant 4 $Uses $Marks);after=(Grant 4 ($Uses-1) ($Marks+1));debits=@(
+            ($edge+@{kind='swift';token='0600c3bb';before=0;value=6}),
+            ($edge+@{kind='resource';token='06001eb1';resource='41793a4d36279bbceeca0b2d0a3eaa6f';before=$Uses;amount=1}))}
+}
 foreach ($goal in @(11,12)) {
     $req.runId="cav02-demanding-l$goal-01"
     $req.scenario=if ($goal -eq 11) { 'cavalier-demanding-eleven' } else { 'cavalier-demanding-twelve' }
@@ -326,6 +333,12 @@ foreach ($goal in @(11,12)) {
     $hf | Add-Member NoteProperty threshold @{level=$goal;demanding=$inRange;markBlueprint=$mark;source='rider';target='target';attacks=$cases;
         move=@{finished=$true;engaged=$false;actor='rider';command=817;displacement=7.7};difficulty=1;damage=15;deathThreshold=36;
         beforeDamage=@{id='rider';conscious=$true};incapacitated=@{id='rider';conscious=$false;dead=$false;damage=16};recovered=@{id='rider';conscious=$true;dead=$false}}
+    if ($goal -eq 11) {
+        $hf.threshold.spentSwift=@{actor='rider';target='target';command=576;bound=$true;finished=$true;acted=$false
+            nativeCooldown=$true;interruptAtIssue=$true;available=$true;canTarget=$true;visible=$true;issuedFrame=106;finishedFrame=108
+            before=(Grant 4 3 0);after=(Grant 4 3 0);swiftBefore=5.3;swiftAfter=5.1;events=@();debits=@();observerErrors=@()
+            secondCast=(New-IndependentCast 'rider' 'target' 3 579 0)}
+    }
     $highSample=ConvertTo-Json -Depth 14 $highCase
     Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $highSample)
     $checks++
@@ -341,6 +354,26 @@ foreach ($goal in @(11,12)) {
     }
     if ($goal -eq 11) { $thresholdMutants['early pet penalty']={param($x) $x.threshold.attacks[2].rolls[0].acBonuses=@(@{value=-2;source=$mark;caster='rider'})} }
     else { $thresholdMutants['penalty from wrong caster']={param($x) $x.threshold.attacks[2].rolls[0].acBonuses[0].caster='main'} }
+    if ($goal -eq 11) {
+        $thresholdMutants += [ordered]@{
+            'no unavailable-swift observation'={param($x) $x.threshold.spentSwift=$null}
+            'illegal target at refusal'={param($x) $x.threshold.spentSwift.canTarget=$false}
+            'unavailable daily use'={param($x) $x.threshold.spentSwift.available=$false}
+            'interruption predicate admitted'={param($x) $x.threshold.spentSwift.interruptAtIssue=$false}
+            'native command ready'={param($x) $x.threshold.spentSwift.nativeCooldown=$false}
+            'swift had already recovered'={param($x) $x.threshold.spentSwift.swiftAfter=0}
+            'cooldown was increased'={param($x) $x.threshold.spentSwift.swiftAfter=5.6}
+            'cooldown from another spend'={param($x) $x.threshold.spentSwift.swiftBefore=8}
+            'refused command acted'={param($x) $x.threshold.spentSwift.events=@($x.events[0])}
+            'refused command incurred debit'={param($x) $x.threshold.spentSwift.debits=@($x.debits[0])}
+            'refused command consumed use'={param($x) $x.threshold.spentSwift.after.resourceLeft=2}
+            'old mark still present'={param($x) $x.threshold.spentSwift.before.marks=1}
+            'refusal predates paid cast'={param($x) $x.threshold.spentSwift.issuedFrame=101}
+            'retry used refused command'={param($x) $x.threshold.spentSwift.secondCast.command=$x.threshold.spentSwift.command}
+            'retry did not pay'={param($x) $x.threshold.spentSwift.secondCast.debits=@()}
+            'retry on different target'={param($x) $x.threshold.spentSwift.secondCast.events[0].target='bystander'}
+        }
+    }
     foreach ($name in $thresholdMutants.Keys) {
         $copy=ConvertFrom-Json $highSample
         & $thresholdMutants[$name] $copy.combatFixture
@@ -357,13 +390,6 @@ $hf=$overlapSample.combatFixture
 $hf.PSObject.Properties.Remove('threshold')
 $hf.runId=$req.runId
 $hf.foe.group="KMC.RuntimeHostile.$($req.runId)"
-function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id) {
-    $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
-    return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()
-        before=(Grant 4 $Uses 1);after=(Grant 4 ($Uses-1) 2);debits=@(
-            ($edge+@{kind='swift';token='0600c3bb';before=0;value=6}),
-            ($edge+@{kind='resource';token='06001eb1';resource='41793a4d36279bbceeca0b2d0a3eaa6f';before=$Uses;amount=1}))}
-}
 $cases=@(foreach ($inputRow in @(
     @('a-alone-own','rider',12,$null),@('a-alone-b-ranged','other-rider',0,'rider'),@('a-alone-pet','horse',0,'rider'),@('a-alone-ordinary','main',0,'rider'),
     @('both-b','other-rider',12,'rider'),@('both-a','rider',12,'other-rider'),@('both-ordinary','main',0,'other-rider'),
