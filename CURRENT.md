@@ -2,7 +2,11 @@
 
 Use the Sprint 02A status first. The development history below preserves earlier decisions.
 
-## Sprint 02A status at handback
+## Sprint 02A correction
+
+The owner extended the deadline to **16 December 2026 at 19:00 UTC**. [One correction batch](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#owner-correction-batch-declared-15-december-after-entry-112) has bounded attempts for four open routes. Pro closed PRO-02A-01 through -03. The ledger ceiling remains 240 minutes. Keep #96 draft and Cavalier hidden.
+
+## Earlier Sprint 02A handback
 
 Pro accepted recovery at `52fa93de`. Exact state was independently verified at 17:47 UTC. L11-01 stays gameplay PASS and final FAIL. L11-02 and L12-01 passed. Both overlap attempts, life-03, mounted-02 and types-02 failed. All authorized selections have settled. Both DATA windows went back to Gun Chemist after verified restoration. Combined source H `4006c114` passed Windows Candidate 13/13. [Independent review packet and contract map](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md) and [evidence index](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) cover all 20 launches. At row 112, 73.78 of 240 validation minutes remain. No further attempts are authorized. Hold final 02A acceptance and 02B production. Deadline remains 19:00 UTC on 15 December.
 

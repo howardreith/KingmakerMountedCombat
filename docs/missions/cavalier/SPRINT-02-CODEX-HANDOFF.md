@@ -3,7 +3,11 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
-## Current decision, 15 December 2026, 18:48 UTC
+## Correction batch, 15 December 2026
+
+The owner extended the deadline to **16 December at 19:00 UTC** on the same 240-minute ledger. [Batch limits and candidate](SPRINT-02-CHALLENGE.md#owner-correction-batch-declared-15-december-after-entry-112) supersede the earlier handback. Start from the actual settled ledger and receipts. Preserve every attempt, including L11-01, and do not replay live successes. No production work on 02B until Pro accepts 02A.
+
+## Prior handback, 15 December 2026, 18:48 UTC
 
 **Hold final 02A acceptance.** The [Pro packet](SPRINT-02A-ACCEPTANCE.md) is the current decision document. The [receipt index](SPRINT-02A-EVIDENCE.json) contains all 20 launch identities and 33 WhatIf log hashes. Ignore historical queued-run instructions below. No further native selection is authorized.
 
