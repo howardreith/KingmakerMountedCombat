@@ -684,3 +684,20 @@ leaving 172.52. There were zero live combat attempts, Kingmaker processes, KMC b
 transaction locks, combat transaction records, combat evidence directories or isolated combat save
 roots. Pro's independent verdicts on the corrected checker, opportunity target and L11 control remain
 pending. The only native PASS is the L1 Horse foundation. Final 02A acceptance still precedes 02B.
+
+### Pro acceptance of the three qualification changes
+
+Pro accepted all three changes on 15 December. The earlier source approvals and R1/R2 closure stand.
+
+| Change | Reviewed identity | Verdict |
+| --- | --- | --- |
+| Smoke-only bootstrap qualification checker | `71e3e09fc838a3340285b6bf9df30be45ec9d831` | Accepted. The frozen first fixture can use its corrected Windows gate. The original failed gate is preserved. |
+| Opportunity command target comparison | `3f6cafd37306688fd0f22530d70750049e0670ed` | Accepted. The diagnostic selects the single command whose target is the same victim instance. |
+| L11 spent-swift control, reader and tests | `7c0bc37cfe0d831cbc4b8138e7f5332bc6d29622` | Accepted for the declared L11 selection, including the paid retry after native readiness. |
+
+Pro reviewed the source, tests and committed qualification record. The Windows checks, local binary
+hashes and raw logs were verified on DATA. At the review checkpoint the 40 ledger entries were
+settled, with 172.52 minutes available and zero native combat attempts. Gun Chemist confirmed that
+Cavalier has the next turn after the eight c8 sessions settle, before its separate controller retest.
+Its explicit release and the current launcher preflight precede the frozen first selection. The
+cold-reload consumer still requires the verified Manual from the spent-use producer.

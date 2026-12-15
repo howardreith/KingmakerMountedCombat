@@ -34,14 +34,13 @@ review) are not current.
   The first fixture covers spending and marking. The later driver adds the ordinary character's full feature
   identity check. After the confirmed lane handoff, `ed42327e` compiled. Its Candidate gate stopped on
   one stale Steam bootstrap test in the shared harness (286 passed, one failed). The three later stages
-  passed separately, including 844 Kingmaker assembly checks. The test-only correction at `71e3e09f`
-  awaits review. On the original frozen DLL the corrected Candidate passed 16/16, including the
+  passed separately, including 844 Kingmaker assembly checks. Pro accepted the test-only correction at `71e3e09f`. On the original frozen DLL the corrected Candidate passed 16/16, including the
   shared harness at 287/287. The validated diagnostic ZIP reproduced the tested DLL and its full WhatIf passed.
   The separate complete driver at `d9c38f86` failed Windows compilation on the native opportunity target type.
   The observer fix at `3f6cafd3` and L11 unavailable-swift control at `7c0bc37c` passed their combined
   Windows Candidate gate 17/17. The 229 fixture-reader checks passed. The validated package matched the
   tested DLL, and eight full WhatIfs passed. With the separate frozen fixture, nine of ten plans have passed.
-  The spent-use Manual must exist before the cold-reload WhatIf. Pro review of the three changes is pending.
+  The spent-use Manual must exist before the cold-reload WhatIf. Pro accepted the checker, opportunity-target fix and L11 control.
   Gun Chemist c8 holds both DATA windows. No combat selection has launched. The settled ledger is 67.48/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
