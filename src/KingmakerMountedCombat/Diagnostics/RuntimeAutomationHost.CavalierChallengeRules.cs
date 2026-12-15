@@ -286,7 +286,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         actor.CombatState.AttackOfOpportunityCount < 1 || !actor.CombatState.AttackOfOpportunity(victim, true)) yield return null;
                     row["reactionsBefore"] = actor.CombatState.AttackOfOpportunityCount;
                     if (!actor.CombatState.AttackOfOpportunity(victim, false)) throw new InvalidOperationException("Native eligible opportunity refused.");
-                    observer.Command = actor.Commands.Raw.OfType<UnitAttackOfOpportunity>().Single(c => c.Target?.Unit == victim);
+                    observer.Command = actor.Commands.Raw.OfType<UnitAttackOfOpportunity>().Single(c => ReferenceEquals(c.Target, victim));
                     row["reactionsAfter"] = actor.CombatState.AttackOfOpportunityCount;
                 }
                 else
