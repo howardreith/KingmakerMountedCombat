@@ -122,6 +122,14 @@ try {
     $key.SetValue($width,1920,[Microsoft.Win32.RegistryValueKind]::DWord)
     $key.SetValue($res,[Convert]::FromBase64String('MAA='),[Microsoft.Win32.RegistryValueKind]::Binary)
     Reject {Restore-TestSettings $receiptHash} 'Incomplete Cavalier'
+    # A single typed height change is still refused in live settlement, for another
+    # L11 attempt and for the historical run without its exact recovery inputs.
+    $heightOnly=Get-KmcPersistencePlayerPrefs
+    $historical=[pscustomobject]@{runId='cav02-demanding-l11-01';playerPrefsJson=$original}
+    Reject {Get-KmcStartupPreferenceChanges $historical $backups $heightOnly '' $false} 'outside the observed'
+    Reject {Get-KmcStartupPreferenceChanges $historical $backups $heightOnly '' $true} 'exact recorded settings'
+    $historical.runId='cav02-demanding-l11-02'
+    Reject {Get-KmcStartupPreferenceChanges $historical $backups $heightOnly '' $true} 'outside the observed'
     $key.SetValue($res,'OAA=',[Microsoft.Win32.RegistryValueKind]::String)
     Reject {Restore-TestSettings $receiptHash} 'outside the observed'
     $key.SetValue($res,[Convert]::FromBase64String('MgA='),[Microsoft.Win32.RegistryValueKind]::Binary)

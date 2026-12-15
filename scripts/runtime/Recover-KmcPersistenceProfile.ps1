@@ -62,8 +62,7 @@ else{[void]@(Get-KmcPersistenceProfileRecoveryDelta $snapshot $currentProfile -E
 $admittedBefore=@(Get-KmcPersistenceProfileCacheDelta $snapshot.inventory $currentProfile -EmptyNewLeaf Admit|Where-Object change -CEQ 'created-empty')
 Assert-KmcObservedPreparationTimeoutRecord $RunId
 if ($CavalierDisplayReceiptSha256 -and -not $AfterTransactionRecovery) { throw 'Console display recovery requires the completed transaction.' }
-$displayReceipt=Read-KmcCavalierConsoleReceipt $snapshot $backups $CavalierDisplayReceiptSha256
-[void]@(Get-KmcPersistencePreferenceChanges -BeforeJson $snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $RunId -ConsoleReceipt $displayReceipt)
+[void]@(Get-KmcStartupPreferenceChanges $snapshot $backups $prefs $CavalierDisplayReceiptSha256 ([bool]$AfterTransactionRecovery))
 $original=Join-Path $backups ('profile-'+$RunId+'/Params.xml')
 # A removal-observer run (the genuine no-DLL load) is named by its own request.
 $requestPath=Join-Path $lab ('runtime-evidence/'+$RunId+'/runtime-request.json')

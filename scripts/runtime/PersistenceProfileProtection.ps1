@@ -515,6 +515,67 @@ function Assert-KmcCompletedTransactionRecovery {
     return $combined
 }
 
+# Only the failed L11 attempt changed from the matched remote display to the console
+# during play. Never authorize the single height delta in ordinary settlement. Both
+# post-transaction preflight and the held recovery must see the same immutable evidence.
+function Assert-KmcCavalierL11Recovery($Snapshot, [string]$CurrentPrefs, [string]$ReceiptHash) {
+    $id='cav02-demanding-l11-01'
+    $lab=Get-KmcLabRoot
+    $root=Join-Path $lab ('runtime-evidence/'+$id)
+    if ($Snapshot.runId -cne $id -or $ReceiptHash -cne 'f58255825e68b306d0ca989bc4d13adc6025c17c10c6fc32d008248befe73f53' -or
+        (Get-KmcTextSha256 $Snapshot.playerPrefsJson) -cne '819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05' -or
+        (Get-KmcTextSha256 $CurrentPrefs) -cne 'f451283536f85250150817472ae1fc8aa43cf9630c41782f068dfc59ce70cb07' -or
+        $Snapshot.paramsSha256 -cne 'd5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a' -or
+        (Get-KmcSha256 $Snapshot.paramsPath) -cne 'c92d8a52f615560f2a6b4714b1473c752c032267489a8101edf09a55c9e985aa') {
+        throw 'L11 recovery requires the exact recorded settings and launch receipt.'
+    }
+    # The ordinary receipt reader has already checked plan, request, token and snapshot.
+    $pins=[ordered]@{
+        'orchestration.json'='eff27767c5942dee1f0d88f226f880e86fd935ab40ad36ad46346525ff35402a'
+        'runtime-game-result.json'='7b7889d0d364e52e7d020e07e01026d88a25076738565e2970873364fe468c86'
+        'runtime-result.json'='cb05384bacd42e0728fc23337b6fff63c44c14689db260157d774ad51a5876c4'
+        'isolated-campaign-root.json'='54b5368e3468861c4dacc0b933e7046e103d3cc72753332f9e6e22d87f8456d3'
+        'profile-cache-changes.json'='663df6ccab05897dbdb1341e797a4c19c106a3e82477434a0b98ed3abac62c26'
+    }
+    foreach ($name in $pins.Keys) {
+        $path=Join-Path $root $name
+        Assert-KmcRecoveryLeafNoLinks $path 'L11 recovery proof'
+        if ((Get-KmcSha256 $path) -cne $pins[$name]) { throw "L11 recovery evidence changed: $name." }
+    }
+    $record=Read-KmcJson (Join-Path $root 'orchestration.json')
+    if ($record.runId -cne $id -or $record.stage -cne 'restoration-blocked' -or $record.kingmakerProcessId -ne 19820 -or
+        $record.cavalierDisplayReceiptSha256 -cne $ReceiptHash) { throw 'L11 process attribution differs.' }
+}
+
+function Get-KmcStartupPreferenceChanges($Snapshot,$BackupRoot,$Prefs,$ReceiptHash,[bool]$PostTransaction) {
+    $console=Read-KmcCavalierConsoleReceipt $Snapshot $BackupRoot $ReceiptHash
+    if ($PostTransaction -and $Snapshot.runId -ceq 'cav02-demanding-l11-01') {
+        if ($null -ne $console) { throw 'L11 did not start in console mode.' }
+        Assert-KmcCavalierL11Recovery $Snapshot $Prefs $ReceiptHash
+        # Both complete preference images are pinned. Verify the three deltas, including
+        # the original DWord kind, without changing the ordinary paired-display policy.
+        $before=ConvertFrom-Json $Snapshot.playerPrefsJson
+        $after=ConvertFrom-Json $Prefs
+        $changes=@(foreach ($old in $before) {
+            $matches=@($after | Where-Object name -ceq $old.name)
+            if ($matches.Count -ne 1) { throw 'L11 preference identity differs.' }
+            $new=$matches[0]
+            if (($old | ConvertTo-Json -Depth 8 -Compress) -ceq ($new | ConvertTo-Json -Depth 8 -Compress)) { continue }
+            if ($old.name -ceq 'Screenmanager Resolution Height_h2627697771' -and (Test-KmcExactDisplayPreferenceChange $old $new)) {
+                [pscustomobject]@{name=$old.name;kind='DWord';before=$old.value;after=$new.value}
+            } elseif ($old.name -cin @('unity.player_session_count_h922449978','unity.player_sessionid_h1351336811') -and
+                      $old.kind -ceq 'Binary' -and $new.kind -ceq 'Binary') {
+                [void][Convert]::FromBase64String($old.value)
+                [void][Convert]::FromBase64String($new.value)
+                [pscustomobject]@{name=$old.name;before=$old.value;after=$new.value}
+            } else { throw 'Unexpected L11 preference delta.' }
+        })
+        if ($changes.Count -ne 3 -or $before.Count -ne 66 -or $after.Count -ne 66) { throw 'Incomplete L11 recovery delta.' }
+        return $changes
+    }
+    Get-KmcPersistencePreferenceChanges -BeforeJson $Snapshot.playerPrefsJson -AfterJson $Prefs -ObservedResetRunId $Snapshot.runId -ConsoleReceipt $console
+}
+
 function Restore-KmcPersistenceStartupSettings {
     [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
     param($Lock,$Snapshot,[string]$BackupRoot,[string]$ExpectedCurrentParamsSha256,[string]$ExpectedCurrentPrefsSha256,[switch]$RemovalObserver,[switch]$BaseGameOnly,
@@ -559,8 +620,7 @@ function Restore-KmcPersistenceStartupSettings {
     # or the recovery tool's own pre-check (settled-empty admission) decides it.
     $createdAnalytics=@(Get-KmcPersistenceProfileRecoveryDelta $Snapshot $profile -EmptyNewLeaf Defer)
     Assert-KmcObservedPreparationTimeoutRecord $Snapshot.runId
-    $consoleReceipt=Read-KmcCavalierConsoleReceipt $Snapshot $BackupRoot $CavalierDisplayReceiptSha256
-    $changes=@(Get-KmcPersistencePreferenceChanges -BeforeJson $Snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $Snapshot.runId -ConsoleReceipt $consoleReceipt)
+    $changes=@(Get-KmcStartupPreferenceChanges $Snapshot $BackupRoot $prefs $CavalierDisplayReceiptSha256 $postTransaction)
     $restoreParams=$paramsHash-cne$Snapshot.paramsSha256
     if($restoreParams){
         if($RemovalObserver){Assert-KmcNativeUmmStartupDelta -Before ([IO.File]::ReadAllText($saved)) -After ([IO.File]::ReadAllText($expectedParams)) -RemovalObserver -StagedModIds (Get-KmcRunStagedModIds ([string]$Lock.RunId))}
