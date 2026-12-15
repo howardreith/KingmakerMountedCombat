@@ -519,3 +519,26 @@ checks the mounted control totals when reopening its hash-bound raw game result.
 producer and current readers in 10 seconds. Each accepted the game and final result. The inventory
 contained one Auto and one Manual, both single-link files with the original lengths and hashes, two
 admitted saves and zero loads. This replay used the original game evidence and consumed no game attempt.
+
+### Pro source acceptance, 15 December 2026
+
+| Scope | Reviewed commit | Verdict |
+| --- | --- | --- |
+| R1 legal-command test and R2 trace retention | `8069da37fd77ee11eb65cec39d2f9d4b232f8f02` | Accepted. Both findings closed. |
+| Frozen first L5 combat fixture | `ed42327e2f8d723dd7fe1d25e7216928eb698d7e` | Accepted for bounded native qualification after its Windows gate, package validation and full launcher WhatIf pass. |
+| Complete ten-selection driver | `6791c546901e327cf648805edb52aeaaf0d6627e` | Accepted for Windows qualification and both declared native batches. |
+| Final transaction reader | `d9c38f86d600f000baacdcf6d5db53a8f4a0892e` | Accepted with the complete driver. The diff from the driver contains the reader and development record only. |
+
+Pro inspected source and test code through GitHub. The 213 synthetic checks and the archived Horse
+receipts are local engineering evidence. Pro reported no further blocking or should-fix issue in these
+source scopes. The first fixture checks an actual command's swift debit, resource debit, remaining
+balance and caster-owned mark. Its ordinary-character comparison covers Challenge state and rewards.
+The later full driver supplies the ordinary character's full feature-identity comparison.
+
+The first qualification checkout is `kmc-cav-02-run-ed42327e`. The later checkout is
+`kmc-cav-02-run-d9c38f86`, which pairs the accepted driver with the accepted final reader.
+Both were clean at preparation. At 00:29 UTC, DATA had an active Gun Chemist loader-compat
+acceptance-lifecycle reservation and game process. The holder confirmed a five-session batch and will
+signal after final cleanup, holding subsequent Gun Chemist launches for the coordinated Cavalier turn. All
+ten combat selections have zero live attempts. Native acceptance of C02A-1 through C02A-3 and the
+independent final 02A verdict precede 02B. The settled ledger is 36.90/240 minutes across 24 entries.

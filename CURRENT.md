@@ -1,4 +1,4 @@
-# CAVALIER: CURRENT STATUS (2026-12-14)
+# CAVALIER: CURRENT STATUS (2026-12-15)
 
 Start here for the Cavalier program. The sections below are history; their pre-merge instructions (to integrate, to wait for a
 review) are not current.
@@ -17,7 +17,8 @@ review) are not current.
   profile and protected saves settled, and the lane was returned. The earlier missing Horse remains unexplained.
 - Pro requested a legal-command control at `e1f6c6ce`. The R1 and R2 follow-up at `8069da37` passed Fast 7/7,
   including 29 compiled-adapter checks. The first L5 fixture at `81db0f70` passed Fast 13/13 before a source
-  inspection found a contradictory post-load guard. The correction at `ed42327e` awaits qualification and review.
+  inspection found a contradictory post-load guard. Pro closed R1/R2 and accepted the corrected fixture at
+  `ed42327e` for bounded qualification. Its exact Windows gate, package and full WhatIf are pending.
   The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
   61 checks. The separate spent-use checkpoint and read-only reload take the same owner through a native save
   and a fresh process. The fifth L5 selection drives native life transitions and kill attribution on two disposable
@@ -31,7 +32,10 @@ review) are not current.
   living-target combat-end cleanup and progression through Cavalier 19. Its combined reader passed 195
   synthetic checks. The latest reader reconciles the two mounted control clicks with the native ledger,
   rejects weapon observation faults and verifies the 15-HD Horse at Cavalier 19. It passed 213 synthetic
-  checks. The ledger at 22:29 UTC was 36.90/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  checks. Pro accepted driver `6791c546` and final reader `d9c38f86` for qualification and the declared batches.
+  The first fixture covers spending and marking. The later driver adds the ordinary character's full feature
+  identity check. At 00:29 UTC on 15 December, the Gun Chemist acceptance run held DATA's reservation.
+  The ledger has 36.90/240 minutes used and all 24 entries settled. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 
