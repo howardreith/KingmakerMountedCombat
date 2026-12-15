@@ -284,8 +284,10 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                         Assert-FixtureFlags $row @('hostile') $false
                         if ($f.runId -cne 'cav02-challenge-types-05') {
                             Assert-FixtureFlags $row @('unitAttacksPlayer') $false
-                            if ($row.cachedPlayer -isnot [bool] -or $row.immediateHostile -isnot [bool] -or
-                                $row.cachedPlayer -ne $row.immediateHostile) { throw 'Inconsistent native withdrawal cache.' }
+                            # One cached membership cannot predict both directions of IsEnemy.
+                            if ($row.cachedPlayer -isnot [bool] -or $row.immediateHostile -isnot [bool]) {
+                                throw 'Missing native withdrawal cache observation.'
+                            }
                             Assert-FixtureInteger $row.cachedCount 0 'settled attack factions'
                             Assert-FixtureInteger $row.observedFrame $t.endFrame 'withdrawal recheck'
                             if ($row.observedFrame -le $row.frame) { throw 'Withdrawal lacks a later native update.' }

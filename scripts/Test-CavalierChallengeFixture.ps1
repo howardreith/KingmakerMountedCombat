@@ -1105,8 +1105,13 @@ foreach ($row in $refreshed.combatFixture.types.withdrawals) {
     $row | Add-Member -NotePropertyMembers @{unitAttacksPlayer=$false;cachedPlayer=$true;immediateHostile=$true;observedFrame=142;cachedCount=0}
 }
 Test-CorrectionAdmission $req $refreshed $refreshId 'cav02-challenge-types-07'
+$mixed=ConvertFrom-Json (ConvertTo-Json $refreshed -Depth 20)
+$mixed.combatFixture.types.withdrawals[1].cachedPlayer=$false
+$typeReq.runId=$refreshId
+Assert-KmcCavalierCombatFixtureEvidence $typeReq $mixed
+$checks++
 $refreshFaults=@(
-    {param($x) $x.withdrawals[0].unitAttacksPlayer=$true},{param($x) $x.withdrawals[1].cachedPlayer=$false},
+    {param($x) $x.withdrawals[0].unitAttacksPlayer=$true},{param($x) $x.withdrawals[1].cachedPlayer='false'},
     {param($x) $x.withdrawals[0].immediateHostile='true'},{param($x) $x.withdrawals[0].cachedCount=1},
     {param($x) $x.withdrawals[1].observedFrame=141},{param($x) $x.withdrawals[0].PSObject.Properties.Remove('cachedCount')},
     {param($x) $x.endFrame=136; $x.closures[1].frame=136; foreach ($w in $x.withdrawals) { $w.observedFrame=136 }})
