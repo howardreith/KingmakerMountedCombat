@@ -546,6 +546,22 @@ $subject.revival.reactivated=$true
 Test-CorrectionAdmission $req $groupCase $lifeId 'cav02-challenge-life-05'
 $groupRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $groupRequest.runId=$lifeId
+$attached=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
+$rev=$attached.combatFixture.life.revival
+foreach ($point in @($rev.before,$rev.returned)) {
+    $point | Add-Member -Force -NotePropertyMembers @{inGame=$true;awake=$true;hasView=$true;originalGroupSize=2;frame=120;groupFrame=120}
+}
+$rev.before | Add-Member -Force NoteProperty finallyDead $true
+$rev.resurrections[0].frame=120
+$rev.reactivated=$false
+Assert-KmcCavalierCombatFixtureEvidence $groupRequest $attached
+foreach ($change in @({param($v) $v.before.originalGroupSize=1},{param($v) $v.before.finallyDead=$false},
+    {param($v) $v.returned.groupFrame=121;$v.returned.frame=121},{param($v) $v.before.nativePlaceholder=$true},
+    {param($v) $v.returned.inGame=$false;$v.returned.originalGroupSize=1;$v.reactivated=$true})) {
+    $changed=ConvertFrom-Json (ConvertTo-Json $attached -Depth 16)
+    & $change $changed.combatFixture.life.revival
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $changed } 'inconsistent attached revival'
+}
 $failedPeer=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
 $failedPeer.combatFixture.cleanup.peerMemoryRemoved=$false
 MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $failedPeer } 'peer memory not released'

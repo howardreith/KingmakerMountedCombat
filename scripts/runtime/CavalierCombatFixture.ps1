@@ -902,7 +902,14 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 Assert-FixtureInteger $snapshot.originalGroupSize (1+[int]$snapshot.inGame) 'exact life membership'
             }
             foreach ($point in @($l.joined,$l.primaryReady,$revival.last)) { Assert-FixtureFlags $point @('inGame') $true }
-            Assert-FixtureFlags $revival.before @('inGame') $false
+            # A synchronous death can retain both members until the next group tick.
+            # Detached subjects require singleton membership above. An attached corpse must
+            # remain in the same group through the synchronous native return.
+            if ($revival.before.inGame) {
+                Assert-FixtureFlags $revival.before @('awake','hasView','finallyDead') $true
+                Assert-FixtureFlags $revival.returned @('inGame','awake','hasView') $true
+                Assert-FixtureInteger $revival.returned.frame $revival.before.frame 'attached synchronous return'
+            }
             Assert-FixtureChronology 'living peer retained across death' @($f.afterCommand.frame,$l.joined.groupFrame,
                 $l.primaryReady.groupFrame,$l.prepareFirst.before.frame,$l.directDeath.frame,$revival.before.groupFrame,
                 $revival.resurrections[0].frame,$revival.returned.groupFrame,$revival.last.groupFrame,$l.revived.frame)
