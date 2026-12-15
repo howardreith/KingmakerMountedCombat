@@ -1268,3 +1268,76 @@ Candidate entry 141 on H passed 14/14 in 332 s, including the seven focused suit
 | DLL length | 10,480,640 bytes |
 
 Ledger cavalier-sprint02-20261214 through entry 142 has 13,279 s charged out of 14,400 s and 1,121 s (18.68 min) left. All entries are terminal. The original 112 rows, the failed package-size gate and the historical failed replay remain recorded. No allowance reset. The deadline is 16 December at 19:00 UTC. The unused life-05 and consciousness-01 selections cannot be transferred. Hold #96 in draft. No 02B implementation before Pro's final 02A acceptance.
+
+## Final Types batch
+
+### Authority and scope
+
+On 15 December 2026 Pro accepted the overlap-04 result and the corrected gameplay readings for life-04 and mounted-04. PRO-02A-01 through -04 are closed. Original terminal failures stay in the [index](SPRINT-02A-EVIDENCE.json). The continuation authorized one Types-05 experiment and one separately reviewed, changed Types-06 contingency. Both are now consumed. Source H is `9a0c46d6ff2be1a199444ea4a9339677fddd2880`. The [packet](SPRINT-02A-ACCEPTANCE.md) at its records-only child A recommends HOLD. No production combat, save, launcher protection, class visibility, version or size-limit change.
+
+### PRO-02A-05 and independent review
+
+- `ed35ca1b` removed the producer’s 04-only branch. Every execution requires the native selector pair, body clearance, exact item command, queue and slot settlement and a settlement frame. Missing secondary damage remains fatal. After explicit ID admission, only 01/02 skip readiness and command evidence. Only 01–03 skip selector evidence. Both new attempts require withdrawal evidence. Compiled protocol, request, display plan, fixture reader and probes were advanced by one exact ID per candidate. Negative cases include the next undeclared ID, a borrowed scenario, foreign input, mismatched package or plan, incomplete selectors, wrong target, command, payment, chronology, missing splash and incomplete cleanup. Overlap now checks 4/4 after the trainer and after Fighter with a separate 4-to-3 refusal for each.
+- The independent local reviewer identified same-frame ambiguity. `28d1ba43` requires combat still active and the exact live rider-owned construct mark between the two withdrawals. Tests reject early exit, wrong target and absent mark. The reviewer accepted the exact source for qualification and Types-05.
+- The skeleton withdrawal in 05 hit a combined assertion. Installed SwitchFactions (`06001EFE`) changes the descriptor. Handlers `06009147` and `0600914B` queue group updates. The IsEnemy path (`0600834C`, `0600241C`, `0600241B`, `0600241A`) can still consult the previous group cache until UnitGroupsController.Tick (`06009141`) runs `06002423`. A stale cache was plausible. The row cannot identify which operand failed.
+- `81093c82` retained the immediate unit/faction check and recorded the cache and hostility. It checks both exact living registered groups again after yielding to native updates. Nothing clears the cache or ends combat artificially. A reviewer found that one cache membership and a bidirectional enemy test need not match. `9a0c46d6` keeps independent Boolean readings with a mixed positive case and two malformed-field refusals. The settled zero-cache and nonhostile requirements stand. The reviewer accepted this exact H for qualification and one Types-06 attempt. 07 remains refused.
+
+### Qualification and accounting
+
+Fresh worktrees used verified local references. Both Windows `Test-Tiers.ps1 -Tier Candidate` gates included Fast, the seven focused scripts and the installed withdrawal contract check, now discoverable in the impact map. Both passed the component (1,667), source (159), Challenge rules (67), harness (287), paired (40), shared manifest (13) and assembly (844) checks. Package validation and extracted DLL byte comparison preceded each full launcher WhatIf. The [index](SPRINT-02A-EVIDENCE.json) binds the original logs, plans, requests, readers and artifacts to the ledger.
+
+| Ledger entry | Seconds | Observation |
+| ---: | ---: | --- |
+| 143 | 95 | Preliminary Release DLL 10,481,152 bytes. Rules 67, compiled adapter path, fixture 793 and installed contracts before the between-withdrawal correction. |
+| 144 | 13 | Overlap-04 and Types-01 through 04 against original pinned inputs. Verdicts unchanged. |
+| 145 | 515 | 28d1ba43 Candidate 14/14 with 49 compiled adapter and 796 fixture checks. |
+| 146 | 64 | Package 12/12, exact bytes. |
+| 147 | 109 | Full matching WhatIf, console 1920×1080, logical 1280×720. |
+| 148 | 162 | Types-05 PID 59008, gameplay FAIL and final FAIL. Restored. |
+| 149 | 401 | 9a0c46d6 Candidate 14/14 with 50 compiled adapter checks, 885 fixture checks and the installed withdrawal gate covering ten deferred hostility contracts. |
+| 150 | 81 | Package 12/12, exact bytes. H has 3,072 bytes spare under 10 MiB. |
+| 151 | 91 | Full matching WhatIf, stable remote session 1920×1200, logical 1536×960. |
+| 152 | 153 | Types-06 PID 40308, gameplay FAIL and final FAIL. Restored. |
+| 153 | 14 | Both result validators on original triples and packages for 135, 62, 103, 125, 137, 148 and 152. Full fixture accepted 135 and refused 148 and 152. |
+
+After 147, the 600 s launch estimate exceeded the 325 s remaining under 240 minutes. Admission refused before any game or ledger row. At 21:51:47 UTC the authorized increase to 270 total minutes was recorded under lock with all 147 entries and 14,075 s preserved. Through entry 153 the same ledger `cavalier-sprint02-20261214` has 14,977 s used, including 3,675 s for launches, and 1,223 s left. No reset or 360-minute adjustment. Deadline 16 December 2026 at 19:00 UTC.
+
+| Artifact | Types-05 | Types-06 |
+| --- | --- | --- |
+| commit | `28d1ba43806cd0e8760968fda336383483e46af2` | `9a0c46d6ff2be1a199444ea4a9339677fddd2880` |
+| archive | `KingmakerMountedCombat-0.2.22-cav02-combat-28d1ba43-diagnostic.zip` | `KingmakerMountedCombat-0.2.22-cav02-combat-9a0c46d6-diagnostic.zip` |
+| zipSha256 | `716e84778f45e7e0caf665fff6a151a827b65b43021e84f4a6e0a5c2aead8c59` | `aff487c611f9c96e63cce4759af688769603006b76ff349e126612664dfef3d3` |
+| manifestSha256 | `6d9b6790ba05fa91db3dd8c170b10d03f642aefbb2731cf432acf4731ee2a0a6` | `463025b45e54aedc5c098d5289f2e25e0c7fe4eef9d945537a1c7f4c8a65c7e4` |
+| dllSha256 | `6ec97e1d7e68b80acba72e439b37ac1cad63cd7b2107bb6b514a9c0bd4f93736` | `b5a86d3cc2cf934af7a0a09dae622692998f88e82670176ce3db32a83ba254cd` |
+| dllBytes | `10481664` | `10482688` |
+| mvid | `6f542232-8334-404d-a072-8e8df1945272` | `47dab51b-c539-4bee-90b5-0446c2ec8033` |
+
+### Types-05, row 148
+
+Both snapshots found exactly the two stock opponents. Flask command 1316699392 ran at frames 994–1063. Count fell 2 → 1. At 1061 the marked skeleton took one ordinary point (11 → 10) with no Challenge modifier. The construct took six. Slot and selection were restored. The skeleton mark closed as Invalidated at 1063. Command −992148224 paid 1 → 0 plus one swift debit and established the construct mark by 1064. The first withdrawal threw before returning a receipt. There is no observed second withdrawal, natural living expiry or L19 in this run. The later full reader first refuses absent controlAfter.
+
+### Types-06, row 152
+
+The paid flask command −337037312 had both expected targets at 1131 and 1202. Horizontal clearance was 1.26537693 against combined radii 1.0, with distance 1.33657312 inside 1.524. Count fell 2 → 1. The only damage at 1200 in context 1779248000 was one real point to the construct. Skeleton HP stayed 11. `missingSplash=true` is a genuine failure. Item, slot and selection were restored. The driver retained the failure while collecting the following independent observations after settlement.
+
+1. The skeleton mark closed as Invalidated at 1202. Command −1306895360 paid 1 → 0 and swift 0 → 5.967413 through writer `06009120`. It finished at 1203 with one construct mark.
+2. Both withdrawals at 1203 recorded the checked TrueNeutrals faction `6e3318c9f3f1b044c8e72823ba2f9000` and released memory. Each unit stopped attacking the player while its cache and immediate hostility still read true. Between switches combat remained active with that rider’s mark on the construct.
+3. The exact rider/construct closure was CombatEnded at 1301. At 1302 each original opponent was registered and conscious with zero cached factions and no hostility. The live construct remained. The driver verified native mark and ledger clearance. Challenge showed 0 left of 2 and zero marks.
+4. The secondary opponent was removed and primary cleanup succeeded. Group, faction, memory, brain, AI and pause cleanup reported no errors. Inventory, money, rider and main XP matched their precombat values. The ordinary control’s Challenge state matched. Real level-ups 6–19 retained zero uses and zero marks. Maximum uses were 2 at 6, then 3/4/5/6/7 from levels 7/10/13/16/19. Demanding appeared at 12. The same owner had Cavalier 19 and rank 19, with the original Horse, matching master, 15 HD, class level 15 and no pending level.
+5. The driver reported the deferred failure before VerifyChallengeControl. The final feature identity snapshot `controlIdentityAfter` is absent. Entry 153 independently refused this incomplete fixture. The six Types verdict pairs remain FAIL/FAIL. The original overlap PASS/PASS still proves 4/4 at both retraining boundaries.
+
+### Diagnosis and decision
+
+The installed Alchemist’s Fire ability `ccecb2d7053d7d149bb1f295f54d1f30` has projectile delivery, an area selector and a miss effect. Projectile.Tick (`0600926A`) can change the target on a miss via CalculateMissTarget (`06009267`). Delivery (`0600AB93`) carries the projectile target and roll. ApplyEffect (`06008FDC`) has a hit-dependent branch and the selector (`06002C4B`) uses the delivery center. These local stock contracts make a displaced miss plausible. Neither bracketing query observes the actual point of impact. The receipts lack the bound roll, destination and impact-time victims. No root cause or production defect is established.
+
+If a new experiment is authorized, capture those observations on the same native process, keep all ordinary spending and hit chances and record full control identity before the delayed failure. Require a single complete raw and final PASS. Do not join the secondary point from 05 to the later evidence from 06.
+
+### Protected state
+
+Both launches used fresh isolated copies of the foundation Manual `eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba`, one admitted load and zero writes each. Checks included matching display, lock and process state before use. Postflight independently reconciled the restored transaction, Mods, protected saves, original Params.xml and PlayerPrefs, profile, caches, source archive, process exit, authorization and locks. The two quarantined ZFavoredClass rewrites were in staged copies. The protected installation matched on both returns. Neither attempt required recovery or a drift exception. Gun Chemist received the windows between attempts and released both before 06. Both were returned after verified settlement. Waking Rune retained priority. No owner display or save changes.
+
+The incomplete route keeps #96 in draft and Charge at preparation only. No further Types authority remains. The map preserves separate proof limits for the post-combat reload, attached revival and absence of a direct post-death incoming AC observation.
+
+### Combined review of the handback
+
+The original independent reviewer accepted the exact two candidate sources before their respective gates. Its session was unavailable after the restart. A separate local reviewer independently compared H to 37ee8508, reviewed the five working records and private evidence, and supported HOLD without a material finding. The reviewer checked both frozen Release DLLs, the package and display pins, the two transaction, profile and cache records, 29 original result pairs and the ledger. The review was read-only and did not rerun the game or inspect live host state. Row 143 lists the adapter path only because its retained log omits the count. The clean gate at 145 records 49. This records review grants no Types success or 02B acceptance.

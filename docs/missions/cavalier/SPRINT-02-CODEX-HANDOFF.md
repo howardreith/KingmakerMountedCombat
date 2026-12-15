@@ -3,7 +3,21 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
-## Sprint 02A correction closeout, 15 December 2026
+## Final Types handback, 15 December 2026
+
+**HOLD for Pro. Both authorized Types attempts failed.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) remains open at source H `9a0c46d6ff2be1a199444ea4a9339677fddd2880` plus the records-only packet A. Types-05 delivered the required secondary point and stopped during withdrawal. Types-06 spent the flask without secondary damage. It independently recorded both withdrawals, living construct mark expiry on `CombatEnded`, and the original Cavalier at L19 with **0 remaining of 7 maximum** and the same 15 HD Horse. The final control identity comparison is missing. No run completed the full route. Neither the earlier splash nor a reader replay fills that gap.
+
+Both transactions restored the original installation, settings, profile, caches and protected saves. Each isolated copy admitted one foundation load and zero writes. Independent checks confirmed process exit, no authorization or lock, and both DATA windows were returned. All 29 original verdict pairs stand, with seven final passes and 22 final failures.
+
+**Ledger `cavalier-sprint02-20261214` through entry 153** has 14,977 s charged against the authorized 16,200 s and 1,223 s (20 min 23 s) left. All entries are terminal. The deadline remains 16 December 2026 at 19:00 UTC. No Types slot remains. The conditional 360-minute ceiling and 02B production have not started.
+
+See the [contract map and decision](SPRINT-02A-ACCEPTANCE.md), [hashes and reader identities](SPRINT-02A-EVIDENCE.json) and [qualification, receipts and diagnosis](SPRINT-02-CHALLENGE.md#final-types-batch). Resolve A with `git log -1 --format=%H -- docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md` on the draft at handback. H is its direct parent. The PR body gives both full identities.
+
+Pro closed PRO-02A-01 through -04 and accepted the bounded Life and Mounted replays. PRO-02A-05 is implemented on both tested sources. Entry 153 preserved the six Types failures and the overlap pass. The full reader rejected 05 without controlAfter and 06 without controlIdentityAfter. Neither failure needs recovery. Do not repeat either run, borrow a slot, relax the reader or start a stacked branch on this evidence.
+
+The next decision concerns a new experiment. The two selector snapshots bracket delivery and do not establish the actual impact point. Record the exact stock roll, flight destination, delivery branch and affected units before attributing a cause. Preserve the full final control comparison on a missing splash while retaining the failure. This would require new authority, a reviewed change and matching qualification. Keep Charge preparation in the lab, including the 14 installed contracts, 172 cases, adapter and event map. Only after final acceptance should the accepted H seed the stacked branch targeting #96 at A. H has 3,072 bytes left under the DLL ceiling.
+
+## Earlier Sprint 02A correction closeout, 15 December 2026
 
 **Hold final acceptance.** Draft [#96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) has combined source H `b82648b80c3f8519db8d679524fda7224f666101`. The following records-only commit is A. The active deadline is 16 December 2026 at 19:00 UTC. Ledger cavalier-sprint02-20261214 through entry 142 has 13,279 s charged out of 14,400 s and 1,121 s (18.68 min) left. All 27 launches have settled with seven original final passes and 20 failures. No game or protected build window remains reserved for Cavalier.
 
