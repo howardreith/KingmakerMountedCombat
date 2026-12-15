@@ -641,15 +641,19 @@ namespace KingmakerMountedCombat.Integration
             SaveSnapshotStarting?.Invoke();
             RequireChargeSaveBarrier(scope);
             PinWorldSaveScope(scope);
+            // A preserved unknown archive never gets history from the current world.
+            MountedArchiveData captured = null;
             scope.Json = ArchiveNativeEnabled
-                ? NativeMountedSaveFormat.CaptureOrPreserve(loadedArchive, CaptureArchive)
+                ? NativeMountedSaveFormat.CaptureOrPreserve(loadedArchive, () => captured = CaptureArchive())
                 : NativeMountedSaveFormat.CaptureOrPreserve(loaded, Capture);
+            var travel = CaptureRangedTravel(captured, scope.Json);
             scope.ControlsSuspended = true;
             // Every owner pinned at the header remains suspended until this exact worker settles.
             if (!controls.BeginSaveSerializationScope())
                 throw new InvalidOperationException("Mounted controls could not enter native serialization scope.");
             SuspendWorldSaveAi(scope);
             NativeMountedSaveStorage.Stage(saver, scope.Json);
+            if (travel != null) NativeMountedSaveStorage.StageRangedTravel(saver, travel);
             // Review finding 2: suspended mounted intent is captured at the same barrier, in its own member.
             var retainedRecord = CaptureRetainedIntentRecord();
             if (retainedRecord != null) NativeMountedSaveStorage.StageRetainedIntent(saver, retainedRecord);
@@ -794,6 +798,19 @@ namespace KingmakerMountedCombat.Integration
                 loaded = new MountedSaveReadResult(loadedArchive.Kind, loadedArchive.HistoricalData,
                     loadedArchive.OriginalJson, loadedArchive.Feedback, loadedArchive.SourceSchema);
                 presentationPending = NativeMountedSaveFormat.CanRestore(loadedArchive);
+                if (presentationPending && loadedArchive.SourceSchema == MountedArchiveData.Schema &&
+                    loadedArchive.Data.Combat?.TurnBased == false)
+                {
+                    try
+                    {
+                        restoreLoad.RangedTravel = MountedRangedTravelRecord.Decode(loadedArchive.Data,
+                            loadedArchive.OriginalJson, NativeMountedSaveStorage.ReadRangedTravel(save.Saver));
+                    }
+                    catch (Exception error)
+                    {
+                        new MountedBoundedFaultReport().Report(logger.Exception, "Ignoring unreadable optional mounted movement history", error);
+                    }
+                }
                 FeedbackIsRoutine = false;
                 Feedback = loadedArchive.Feedback ?? "Mounted world selected; awaiting all native entities.";
                 logger.Info(Feedback);
@@ -919,6 +936,7 @@ namespace KingmakerMountedCombat.Integration
         private sealed class LoadScope
         {
             internal long Sequence;
+            internal Dictionary<string, double[]> RangedTravel;
             internal readonly NativeLoadWorld<Player> World = new NativeLoadWorld<Player>();
         }
 

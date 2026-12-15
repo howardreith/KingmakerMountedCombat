@@ -26,6 +26,9 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("real-time archery: stationary ticks, pauses, duplicate and stale observations do not add time", RealTimeTicks);
             runner.Run("real-time archery: long rides count at different frame rates and the window never exceeds one round", RealTimeContinuous);
             runner.Run("real-time archery: other pairs, remounts and new encounters have independent travel", RealTimeLifetime);
+            runner.Run("real-time archery: saving and reloading split movement preserves the exact expiry tick", RealTimeReload);
+            runner.Run("real-time archery: reloading preserves partial moves and clips long rides to the last round", RealTimeReloadBounds);
+            runner.Run("real-time archery: malformed or overlapping saved intervals are refused", RealTimeInvalidIntervals);
             runner.Run("mounted ranged movement: only a wielded ranged weapon qualifies; firearms' touch AC is not an exclusion", WeaponAttacks);
             runner.Run("mounted ranged movement: Dead Shot probes and its prefix confirmation are committed weapon rolls", DeadShotShapes);
             runner.Run("mounted ranged movement: the allocation must be current for the pair's activation", AllocationCurrency);
@@ -347,6 +350,63 @@ namespace KingmakerMountedCombat.Tests
             first.RealTimeTravel.Reset();
             first.RealTimeTravel.RecordMovement(frame, 1f, 1f);
             TestRunner.Equal(0f, first.RealTimeTravel.NormalTravelSeconds, "An old tick cannot cross a combat or mode change.");
+        }
+
+        private static void RealTimeReload()
+        {
+            var live = new MountedRealTimeTravel();
+            var frame = 0;
+            Ride(live, ref frame, 16);
+            Ride(live, ref frame, 8, moving: false);
+            Ride(live, ref frame, 16);
+            Ride(live, ref frame, 8, moving: false);
+            var saved = live.Capture();
+            var loaded = new MountedRealTimeTravel();
+            loaded.Restore(saved);
+            var next = 0;
+            for (var i = 0; i <= 48; i++)
+            {
+                TestRunner.Equal(live.NormalTravelSeconds, loaded.NormalTravelSeconds, "Different travel after " + i + " idle ticks.");
+                TestRunner.Equal(i < 6 ? -2 : 0, Contribution(Rider(loaded.NormalTravelSeconds, true)), "Exact expiry after loading.");
+                Ride(live, ref frame, 1, moving: false);
+                Ride(loaded, ref next, 1, moving: false);
+            }
+            loaded.Restore(saved);
+            loaded.RecordMovement(next, 1f, 1f);
+            TestRunner.Equal(4f, loaded.NormalTravelSeconds, "A snapshot is independent of the live clock and old frames.");
+        }
+
+        private static void RealTimeReloadBounds()
+        {
+            var travel = new MountedRealTimeTravel();
+            var frame = 0;
+            Ride(travel, ref frame, 120, 1f / 60);
+            travel.Restore(travel.Capture());
+            Ride(travel, ref frame, 75, 1f / 60);
+            TestRunner.Equal(0, Contribution(Rider(travel.NormalTravelSeconds)), "The exact threshold is free across a reload.");
+            Ride(travel, ref frame, 1, 1f / 60);
+            TestRunner.Equal(-4, Contribution(Rider(travel.NormalTravelSeconds)), "A partly used move continues after a reload.");
+            Ride(travel, ref frame, 80);
+            travel.Restore(travel.Capture());
+            TestRunner.Equal(6f, travel.NormalTravelSeconds, "Only the last round survives.");
+            Ride(travel, ref frame, 22, moving: false);
+            TestRunner.Equal(3.25f, travel.NormalTravelSeconds, "Clipping a long ride must not extend it.");
+        }
+
+        private static void RealTimeInvalidIntervals()
+        {
+            foreach (var invalid in new[]
+            {
+                new[] { -1d }, new[] { -7d, -3d }, new[] { -2d, 0.1d }, new[] { -1d, -1d }, new[] { -1d, -2d },
+                new[] { -5d, -1d, -3d, 0d }, new[] { -2d, -1d, -4d, -3d }, new[] { double.NaN, 0d },
+                new[] { -3d, double.PositiveInfinity }
+            })
+            {
+                var travel = new MountedRealTimeTravel();
+                var rejected = false;
+                try { travel.Restore(invalid); } catch (ArgumentException) { rejected = true; }
+                TestRunner.True(rejected && travel.NormalTravelSeconds == 0f, "Invalid movement history was admitted.");
+            }
         }
 
         private static void WeaponAttacks()

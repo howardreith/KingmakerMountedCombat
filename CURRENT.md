@@ -10,10 +10,32 @@ depends on Standard cooldowns, so a mount that keeps moving need not receive it.
 the preceding six seconds of unpaused combat. `UnitMoveController.Tick` advances that window with GameDeltaTime even
 while stationary. Observers around `UnitMovementAgent.TickMovement(float)` (060018AA) count a frame only when the
 current mount's agent changes horizontal position. Forced movement and charges are excluded before the tick ends.
-No action or movement budget changes. Each attachment owns its own window. Combat exit, mode changes, disable,
-remount and reload start fresh. This brief history is transient and the archive format is unchanged.
+No action or movement budget changes. Party combat exit, mode changes, disable and remount start fresh.
 
-## Offline checks
+## PR 97 review corrections
+
+- Leaving and rejoining combat individually preserves recent travel for the same mounted pair. A repeated party
+  entry notification also keeps it. Party exit clears it. Unpaused cutscenes age the window while scripted
+  movement and rolls remain exempt. Pausing still freezes the window.
+- A real-time combat save with recent movement writes one optional `kmc-ranged-travel` member at the native
+  header. It holds ordered intervals relative to the snapshot, including trips below the threshold. The SHA-256
+  digest covers the exact main archive and all rows. The selected load restores each matching owner only after
+  its attachment succeeds. No native actions, commands or clocks are replayed. The main schema stays at 4.
+  Missing, corrupt, foreign or unsupported history leaves the regular load intact. Encoding over 128 KiB omits
+  history with a diagnostic. Native archive write failures keep the ordinary save failure path.
+- Linux offline review checks, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1`
+  reproduced six failures on `df5b245` (1.3 s) and passed **61/61** here (1.1 s). The new permanent simulation
+  exercises the production callbacks and attack service against stand-ins. It caught **11/11** deliberate faults
+  (12.3 s). The same three focused component groups below passed **92/92** (7.6 s, SDK 10).
+- The extended `chunk7/Test-Chunk7SixPairArchiveAdapter.ps1` source selection and actual methods passed **32/32**
+  (4.7 s). A temporary header, storage and load-selection simulation passed **66/66** (4.9 s), including
+  repeated saves, missing and damaged history, legacy archives, interrupted writes and a throwing diagnostic
+  sink. Both used `dotnet build -c Release -m:1`, the SDK's Newtonsoft.Json and game stand-ins. The storage
+  simulation substituted an in-memory ZIP and omitted the installed-game identity check. No human save touched.
+- The portable path-filter copy of the source validator described below passed **159/159** (24.6 s).
+  `git diff --check` passed.
+
+## Initial offline checks on df5b245
 
 - Linux, .NET 10 SDK, C# 7.3. Temporary runners used `dotnet build -c Release -m:1` and `dotnet` with the component
   project's source list. Ranged movement, feat contracts and relationships passed **89/89** in 8.3 s. An initial case
@@ -32,11 +54,13 @@ remount and reload start fresh. This brief history is transient and the archive 
 
 ## Pending verification
 
-Windows Fast with `Test-MountedRangedMovementContracts.ps1` and `Test-MountedArcheryFeatContract.ps1` needs the
-installed game assemblies. No native build, live run, deployment, package or release here. In game, check the
+Windows Fast with `Test-MountedRangedMovementBehavior.ps1`, `Test-MountedRangedMovementContracts.ps1`,
+`Test-MountedArcheryFeatContract.ps1`, `Test-PersistenceContracts.ps1` and `chunk7/Test-Chunk7SixPairArchiveAdapter.ps1`
+needs the installed game assemblies. No native build, live run, deployment, package or release here. In game, check the
 tooltip and combat breakdown with and without the feat in both modes. In real time, move for four seconds, stop
 and fire immediately, then fire after three idle seconds. Expect one -4 or -2 entry on the first shot and none
-on the second. Check pause, Charge, an unmounted shooter and a second stationary pair as controls.
+on the second. Repeat with a disposable mid-combat save made just after moving and a cold load before firing.
+Check pause, Charge, an unmounted shooter and a second stationary pair as controls.
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

@@ -248,6 +248,7 @@
     <Compile Include="Integration\GameMountedRelationshipService.Ownership.cs" />
     <Compile Include="Integration\MountedArchiveData.cs" />
     <Compile Include="Integration\MountedArchiveCodec.cs" />
+    <Compile Include="Integration\MountedRangedTravelRecord.cs" />
     <Compile Include="Integration\NativeMountedSaveFormat.cs" />
     <Compile Include="Diagnostics\DiagnosticSettings.cs" />
     <Compile Include="Diagnostics\ModLoadSmokeObservation.cs" />

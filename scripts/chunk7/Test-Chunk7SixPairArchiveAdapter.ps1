@@ -18,7 +18,7 @@ $worldPath=Join-Path $integration 'MountedPersistenceService.World.cs';$serviceP
 $combatPath=Join-Path $integration 'MountedCombatPersistenceService.cs';$nativeWorldPath=Join-Path $integration 'MountedWorldService.cs'
 $world=[IO.File]::ReadAllText($worldPath);$service=[IO.File]::ReadAllText($servicePath);$combat=[IO.File]::ReadAllText($combatPath);$nativeWorld=[IO.File]::ReadAllText($nativeWorldPath)
 $template=Join-Path $chunk7TestSource 'SixPairArchiveAdapterTemplate.cs';$actual=[IO.File]::ReadAllText($template)
-foreach($pair in @(@('CAPTURE','private MountedArchiveData CaptureArchive()'),@('RESOLVE','private bool ResolveArchiveGraph()'),
+foreach($pair in @(@('CAPTURE','private MountedArchiveData CaptureArchive()'),@('TRAVEL','private string CaptureRangedTravel('),@('RESOLVE','private bool ResolveArchiveGraph()'),
  @('IDENTITY','private void ValidateArchiveActorIdentity()'),@('PREPARE','private bool PrepareArchiveOwners()'),@('PRESENTATION','private bool RestoreArchivePresentation()'))){
  $actual=$actual.Replace(('/*ACTUAL_'+$pair[0]+'*/'),(Method $world $pair[1]))
 }
@@ -29,6 +29,8 @@ $actual=$actual.Replace('/*ACTUAL_PENDING*/',$combat.Substring($start,$end-$star
 $actual=$actual.Replace('/*ACTUAL_WORLD_VISIT*/',(Method $nativeWorld 'internal Exception[] Visit(Action<MountedPairServices> action)')).Replace('/*ACTUAL_WORLD_DISPOSE*/',(Method $nativeWorld 'public void Dispose()'))
 $actualPath=Join-Path $OutputDirectory 'actual.cs';[IO.File]::WriteAllText($actualPath,$actual,[Text.UTF8Encoding]::new($false))
 $sources=@($actualPath)
+$sources+=Join-Path $integration 'MountedRangedTravelRecord.cs'
+$sources+=@('MountedPair.cs','MountedRealTimeTravel.cs','MountedBoundedFaultReport.cs')|ForEach-Object{Join-Path $domain $_}
 $sources+=@('MountedSaveData.cs','SavedCombatData.cs','MountedArchiveData.cs','MountedArchiveCodec.cs')|ForEach-Object{Join-Path $integration $_}
 $sources+=@('MountedPairRegistry.cs','RelationshipState.cs','PairedActivationSnapshot.cs','DeclaredSmallRiderBody.cs','MountedRiderProfileCatalog.cs','MountedRiderPoseProfile.cs','PoseVector3.cs','MountedControlSlotPolicy.cs','NativeMountedControl.cs')|ForEach-Object{Join-Path $domain $_}
 $json='C:/Program Files (x86)/Steam/steamapps/common/Pathfinder Kingmaker/Kingmaker_Data/Managed/Newtonsoft.Json.dll'

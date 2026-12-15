@@ -202,6 +202,27 @@ namespace KingmakerMountedCombat.Integration
             return result;
         }
 
+        private string CaptureRangedTravel(MountedArchiveData archive, string json)
+        {
+            if (archive?.Combat?.TurnBased != false || archive.Pairs.Length == 0) return null;
+            try
+            {
+                var pairs = mountedWorld.Pairs;
+                return MountedRangedTravelRecord.Encode(archive, json, saved =>
+                {
+                    var id = Guid.Parse(saved.PairId);
+                    return pairs.Single(p => p.Relationship.PairOwner?.Id == id &&
+                        p.Relationship.PairOwner.Generation == saved.Generation).Relationship.MountingInstance.RealTimeTravel;
+                });
+            }
+            catch (Exception error)
+            {
+                // The optional movement history cannot prevent a normal save (for example at the size limit).
+                new MountedBoundedFaultReport().Report(logger.Exception, "Omitting optional mounted movement history", error);
+                return null;
+            }
+        }
+
         private void ClearArchiveRestoration()
         {
             ClearArchivePresentationReadiness();
@@ -421,10 +442,16 @@ namespace KingmakerMountedCombat.Integration
                 if (!restoredActors.TryGetValue(pair.Rider.Id, out var rider) || !restoredActors.TryGetValue(pair.Mount.Id, out var mount) ||
                     !ReferenceEquals(rider, archiveActors[pair.Rider.Id]) || !ReferenceEquals(mount, archiveActors[pair.Mount.Id]))
                     throw new InvalidDataException("Saved attached actors did not complete exact native PostLoad restoration.");
-                var result = archiveOwners[OwnerKey(pair.PairId)].Relationship.RestoreSavedPair(rider, mount, pair.ProfileId);
+                var owner = archiveOwners[OwnerKey(pair.PairId)].Relationship;
+                var result = owner.RestoreSavedPair(rider, mount, pair.ProfileId);
                 if (!result.Succeeded) throw new InvalidDataException("Saved relationship was not eligible: " + string.Join("; ", result.Errors));
+                if (restoreLoad.RangedTravel != null && data.Combat?.TurnBased == false && Game.Instance.Player.IsInCombat &&
+                    !TurnBased.Controllers.CombatController.IsInTurnBasedCombat() &&
+                    restoreLoad.RangedTravel.TryGetValue(pair.PairId, out var offsets))
+                    owner.MountingInstance.RealTimeTravel.Restore(offsets);
                 PresentationRestoreCount++;
             }
+            restoreLoad.RangedTravel = null;
             foreach (var owner in archiveOwners.Values) owner.Relationship.CompleteSavedParticipationImport();
             controls.RestorePersistentSlots(data.Slots, true);
             ClearArchivePresentationReadiness();

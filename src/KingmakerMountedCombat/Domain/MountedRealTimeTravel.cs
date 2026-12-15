@@ -25,6 +25,38 @@ namespace KingmakerMountedCombat.Domain
             now = start = 0d;
         }
 
+        // Offsets from the snapshot, independent of Unity frames and time spent loading. Keep the gaps:
+        // two rides with the same total can fall below the penalty threshold at different times.
+        internal double[] Capture()
+        {
+            var offsets = new double[legs.Count * 2];
+            for (var i = 0; i < legs.Count; i++)
+            {
+                offsets[2 * i] = Math.Max(-RoundSeconds, legs[i].Start - now);
+                offsets[2 * i + 1] = legs[i].End - now;
+            }
+            return offsets;
+        }
+
+        internal static bool ValidOffsets(double[] offsets)
+        {
+            if (offsets == null || offsets.Length % 2 != 0) return false;
+            for (var i = 0; i < offsets.Length; i += 2)
+            {
+                if (!(offsets[i] >= -RoundSeconds && offsets[i] < offsets[i + 1] && offsets[i + 1] <= 0d) ||
+                    (i != 0 && offsets[i] <= offsets[i - 1])) return false;
+            }
+            return true;
+        }
+
+        internal void Restore(double[] offsets)
+        {
+            if (!ValidOffsets(offsets)) throw new ArgumentException("Invalid real-time movement intervals.", nameof(offsets));
+            Reset();
+            for (var i = 0; i < offsets.Length; i += 2)
+                legs.Add(new Leg { Start = offsets[i], End = offsets[i + 1] });
+        }
+
         // Advance even while standing still. The same gameplay delta drives the physical agent. Campaign GameTime
         // rounds every frame to milliseconds, which would make the movement allowance depend on frame rate.
         internal void BeginFrame(int currentFrame, float seconds)

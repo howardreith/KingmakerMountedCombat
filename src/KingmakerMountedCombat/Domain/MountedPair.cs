@@ -24,7 +24,7 @@ namespace KingmakerMountedCombat.Domain
 
         public string MountId { get; }
 
-        // The coordinator creates a fresh instance for each mount or load, even with the same actor IDs.
+        // A new attachment starts empty. Only the matching saved attachment can recover recent travel.
         internal MountedRealTimeTravel RealTimeTravel { get; } = new MountedRealTimeTravel();
     }
 }

@@ -12,6 +12,10 @@ namespace Kingmaker.EntitySystem.Entities
     internal sealed class UnitEntityData { internal string UniqueId; internal SavedNativeActor Native; }
 }
 namespace Kingmaker.GameModes { internal enum GameModeType { Default } }
+namespace TurnBased.Controllers
+{
+    internal static class CombatController { internal static bool IsInTurnBasedCombat() => false; }
+}
 namespace Kingmaker
 {
     internal sealed class Player { internal string GameId = Guid.NewGuid().ToString("N"); internal bool IsInCombat; internal UnitEntityData[] AllCharacters; }
@@ -41,6 +45,7 @@ namespace KingmakerMountedCombat.Integration
         internal static int Imports, Restores, Completes, FailImportAt, FailRestoreAt;
         internal int Disposals; internal bool FailDispose; internal Owner PairOwner;
         internal RelationshipState State; internal Runtime Runtime = new Runtime();
+        internal MountedPair MountingInstance;
         internal void ImportSavedOwnership(UnitEntityData rider, UnitEntityData mount, string id, long generation, bool mounted)
         {
             if (++Imports == FailImportAt) throw new InvalidDataException("injected exact native import failure");
@@ -50,6 +55,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (++Restores == FailRestoreAt) throw new InvalidDataException("injected exact native attachment failure");
             if (!ReferenceEquals(PairOwner.Rider, rider) || !ReferenceEquals(PairOwner.Mount, mount)) throw new Exception("actor substitution");
+            MountingInstance = new MountedPair(rider.UniqueId, mount.UniqueId);
             PairOwner.State = MountedPairOwnershipState.Active; State = RelationshipState.Mounted; return new Result();
         }
         internal void CompleteSavedParticipationImport() { Completes++; }
@@ -99,7 +105,7 @@ namespace KingmakerMountedCombat.Integration
         internal void RestorePersistentSlots(SavedMountedSlot[] slots, bool loadedWorld) { Restores++; if (loadedWorld) LoadedWorldRestores++; Slots = slots; }
     }
     internal sealed class WorldScope { internal int Closes; internal bool CanPresent(Player world) => true; internal void Close() { Closes++; } }
-    internal sealed class LoadScope { internal WorldScope World = new WorldScope(); }
+    internal sealed class LoadScope { internal WorldScope World = new WorldScope(); internal Dictionary<string, double[]> RangedTravel; }
     internal sealed class FailureFence { internal bool Blocks(Player world) => false; }
     internal sealed class Logger { internal void Exception(string message, Exception error) { } }
     internal static class RetainedNativeReentryPolicy { internal static string[] SpentPendingRiders(MountedArchiveData data) => new string[0]; }
@@ -128,10 +134,15 @@ namespace KingmakerMountedCombat.Integration
         // Later Update steps (scene placement attribution, retained remount) are outside this fixture's archive loop.
         private void ObserveScenePlacements() { } private void TryRestoreRetainedIntent() { }
         private SavedNativeActor CaptureActor(UnitEntityData actor) => actor.Native;
-        private SavedCombatData CaptureCombat(bool archive) => throw new Exception("combat not selected by this fixture");
+        private SavedCombatData CaptureCombat(bool archive) => new SavedCombatData {
+            Actors = Game.Instance.State.Units.Select(a => new SavedCombatActor { Native = a.Native, InCombat = true,
+                DisengageTargets = Array.Empty<string>(), AiActions = Array.Empty<SavedAiAction>() }).ToArray(),
+            Roster = Array.Empty<SavedRosterActor>(), Engagements = Array.Empty<SavedEngagement>(), Allocations = Array.Empty<SavedMovementAllocation>() };
+        internal void NativeCombatRestored() { combatRestored = true; }
         private static string OwnerKey(string id) => Guid.Parse(id).ToString("N");
         /*ACTUAL_PENDING*/
         /*ACTUAL_CAPTURE*/
+        /*ACTUAL_TRAVEL*/
         /*ACTUAL_RESOLVE*/
         /*ACTUAL_IDENTITY*/
         /*ACTUAL_PREPARE*/
@@ -139,20 +150,29 @@ namespace KingmakerMountedCombat.Integration
         /*ACTUAL_BLOCK*/
         /*ACTUAL_UPDATE*/
         internal MountedArchiveData Capture() => CaptureArchive();
+        internal string CaptureTravel(MountedArchiveData archive, string json) => CaptureRangedTravel(archive, json);
     }
 }
 internal static class Program
 {
     private static int count;
     private static void Check(bool ok, string text) { if (!ok) throw new Exception(text); count++; Console.WriteLine("PASS " + text); }
-    private static MountedPersistenceService Setup()
+    private static MountedPersistenceService Setup(MountedArchiveData loaded = null)
     {
         Relationship.Imports = Relationship.Restores = Relationship.Completes = Relationship.FailImportAt = Relationship.FailRestoreAt = 0;
         var game = Game.Instance = new Game(); var service = new MountedPersistenceService();
-        var actors = Enumerable.Range(0, 12).Select(_ => new UnitEntityData { UniqueId = Guid.NewGuid().ToString("N") }).ToArray();
-        foreach (var a in actors) a.Native = new SavedNativeActor { Id = a.UniqueId, Standard = 6, Move = 3, Swift = 6 };
+        var natives = loaded?.Pairs.SelectMany(p => new[] { p.Rider, p.Mount }) ??
+            Enumerable.Range(0, 12).Select(_ => new SavedNativeActor { Id = Guid.NewGuid().ToString("N"), Standard = 6, Move = 3, Swift = 6 });
+        var actors = natives.Select(a => new UnitEntityData { UniqueId = a.Id, Native = a }).ToArray();
+        if (loaded != null)
+        {
+            game.Player.GameId = loaded.CampaignId;
+            game.CurrentlyLoadedArea.AssetGuidThreadSafe = loaded.AreaId;
+            game.Player.IsInCombat = loaded.Combat != null;
+            service.NativeCombatRestored();
+        }
         game.Player.AllCharacters = actors; game.State.Units = actors; service.selectedCampaign = game.Player.GameId;
-        service.RestorableArchive = new MountedArchiveData { SchemaVersion = MountedArchiveData.Schema, CampaignId = game.Player.GameId, AreaId = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
+        service.RestorableArchive = loaded ?? new MountedArchiveData { SchemaVersion = MountedArchiveData.Schema, CampaignId = game.Player.GameId, AreaId = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
             Policy = MountedSaveData.PairedPolicy, RulesId = MountedSaveData.Rules, Participations = new SavedPairParticipation[0], StepTravel = Array.Empty<SavedStepTravel>(),
             Pairs = Enumerable.Range(0, 6).Select(i => new SavedMountedPair { PairId = Guid.NewGuid().ToString("N"), Generation = i + 7,
                 ProfileId = "medium-humanoid-horse-v1", Rider = actors[i * 2].Native, Mount = actors[i * 2 + 1].Native }).ToArray(),
@@ -161,6 +181,65 @@ internal static class Program
         return service;
     }
     private static bool DebtPreserved() => Game.Instance.State.Units.All(a => a.Native.Standard == 6 && a.Native.Move == 3 && a.Native.Swift == 6);
+    private static void RangedTravelRoundTrip()
+    {
+        var service = Setup();
+        service.Update();
+        Game.Instance.Player.IsInCombat = true;
+        var archive = service.Capture();
+        var json = MountedArchiveCodec.Encode(archive);
+        Check(service.CaptureTravel(archive, json) == null, "stationary mounts need no extra archive member");
+        var first = service.mountedWorld.Pairs[0].Relationship.MountingInstance.RealTimeTravel;
+        var last = service.mountedWorld.Pairs[5].Relationship.MountingInstance.RealTimeTravel;
+        for (var i = 0; i < 48; i++)
+        {
+            first.BeginFrame(i, 0.125f);
+            last.BeginFrame(i, 0.125f);
+            if (i < 16 || i >= 24 && i < 40) first.RecordMovement(i, 1, 0);
+            if (i >= 32) last.RecordMovement(i, 1, 0);
+        }
+        // Change the order of the live boundaries independently of the order in the snapshot.
+        service.mountedWorld.Published.Reverse();
+        var text = service.CaptureTravel(archive, json);
+        Check(text != null && first.NormalTravelSeconds == 4 && last.NormalTravelSeconds == 2 &&
+            MountedArchiveCodec.Encode(archive) == json, "capturing recent movement changes neither live travel nor the main archive");
+        service.mountedWorld.Dispose();
+
+        var loaded = MountedArchiveCodec.Decode(json).Data;
+        service = Setup(loaded);
+        service.restoreLoad.RangedTravel = MountedRangedTravelRecord.Decode(loaded, json, text);
+        service.Update();
+        var windows = service.mountedWorld.Pairs.Select(p => p.Relationship.MountingInstance.RealTimeTravel).ToArray();
+        Check(windows.Select(t => t.NormalTravelSeconds).SequenceEqual(new[] { 4f, 0f, 0f, 0f, 0f, 2f }) &&
+            service.restoreLoad.RangedTravel == null && DebtPreserved(), "a fresh load restores only the matching attachments and leaves action debt intact");
+        for (var i = 0; i < 11; i++)
+        {
+            windows[0].BeginFrame(i, 0.125f);
+            windows[5].BeginFrame(i, 0.125f);
+            windows[5].RecordMovement(i, 1, 0);
+        }
+        service.Update();
+        Check(windows[0].NormalTravelSeconds == 2.625f && windows[5].NormalTravelSeconds == 3.375f &&
+            service.PresentationRestoreCount == 6, "loaded intervals expire and partial movement continues without replay");
+        service.mountedWorld.Dispose();
+
+        Check(MountedRangedTravelRecord.Decode(loaded, json, null) == null, "legacy saves require no movement history");
+        foreach (var invalid in new[] { text.Substring(0, text.Length - 1), "v2" + text.Substring(2), new string('a', MountedRangedTravelRecord.MaximumBytes + 1) })
+        {
+            var refused = false;
+            try { MountedRangedTravelRecord.Decode(loaded, json, invalid); } catch (InvalidDataException) { refused = true; }
+            Check(refused, "incomplete, unknown or oversized movement history is refused");
+        }
+        loaded.Pairs[5].Generation++;
+        var different = MountedArchiveCodec.Encode(loaded);
+        var rejected = false;
+        try { MountedRangedTravelRecord.Decode(loaded, different, text); } catch (InvalidDataException) { rejected = true; }
+        Check(rejected, "history for a previous attachment cannot be rebound to another snapshot");
+        loaded.Combat.TurnBased = true;
+        Check(MountedRangedTravelRecord.Decode(loaded, json, text) == null && service.CaptureTravel(loaded, json) == null,
+            "turn-based saves and loads ignore real-time history");
+    }
+
     public static void Main(string[] args)
     {
         var managed = Path.GetFullPath(Path.GetDirectoryName(args[0]));
@@ -210,6 +289,7 @@ internal static class Program
             "attachment failure after six imports is latched without reimport or later grants");
         s.mountedWorld.Dispose();
         Check(s.mountedWorld.Pairs.All(p => p.Relationship.Disposals == 1) && s.mountedWorld.Disposed, "partial presentation teardown includes all six constructed owners");
+        RangedTravelRoundTrip();
         Console.WriteLine("SIX-PAIR ARCHIVE ADAPTER PASS=" + count + " FAIL=0; actual source methods with native/service boundaries substituted");
     }
 }
