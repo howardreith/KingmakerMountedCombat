@@ -30,6 +30,8 @@ The original gate remains failed. After c5 released DATA the corrected Candidate
 bytes. The validated ZIP reproduced the DLL and passed the full guarded WhatIf. The checker awaits Pro
 review for the first live fixture. Separately, the complete driver failed compilation at its opportunity
 command target. The one-line diagnostic fix at `3f6cafd3` awaits review and its own Windows gate.
+The L11 addition at `7c0bc37c` exercises a naturally spent swift and otherwise legal target before the
+threshold attacks. Its reader passed 229 synthetic checks. Its review and Windows qualification are pending.
 Gun Chemist c6 holds both windows and will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
 
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)

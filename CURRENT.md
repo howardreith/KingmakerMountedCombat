@@ -38,7 +38,8 @@ review) are not current.
   awaits review. On the original frozen DLL the corrected Candidate passed 16/16, including the
   shared harness at 287/287. The validated diagnostic ZIP reproduced the tested DLL and its full WhatIf passed.
   The separate complete driver at `d9c38f86` failed Windows compilation on the native opportunity target type.
-  The one-line observer correction at `3f6cafd3` awaits review and Windows qualification. Gun Chemist has both
+  The observer fix at `3f6cafd3` and an L11 unavailable-swift control at `7c0bc37c` await review and
+  Windows qualification. Its reader passed 229 synthetic checks. Gun Chemist has both
   DATA windows for c6. No combat selection has launched. The settled ledger is 53.60/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)

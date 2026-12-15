@@ -612,3 +612,27 @@ Cavalier explicitly returned the no-game window and runtime lane to Gun Chemist 
 the machine had zero Kingmaker processes, KMC builds, active ledger entries or KMC transaction locks.
 The first selection had no evidence directory or transaction. All 30 ledger entries settled at
 53.60 of 240 minutes, leaving 186.40. Native C02A acceptance and 02B remain pending.
+
+### C02A acceptance map and the L11 swift control
+
+The L1 foundation observed one Cavalier, one bonded Horse and one daily Challenge use. The frozen first L5 fixture has passed offline qualification. All ten combat
+selections await game receipts. The table names the observations to verify in those receipts.
+
+| Contract | Selection | Observation |
+| --- | --- | --- |
+| C02A-1 | L5 fixture | One legal cast, one native act, one swift setter and one daily debit on the same command, actor and resource. |
+| C02A-1 | L5 rules and life | Self, friendly, hidden, canceled, duplicate, replacement, unconscious and exhausted-pool commands finish without payment. Rest restores the pool. |
+| C02A-1 | L11 threshold | The first paid cast establishes a real swift cooldown. With its exact buff removed and three uses left, the otherwise legal retry finishes during that cooldown without act, debit or mark. A fresh command pays after the cooldown expires. |
+| C02A-1 | Types and overlap | Undead and construct eligibility, progression through seven uses at L19, Cavalier 12/Fighter 1 retaining four uses and paid retraining out of Cavalier. |
+| C02A-2 | L5 rules, mounted and types | +5 on rider melee and eligible melee opportunity against the mark. Ranged, bystander, Horse, ordinary attacker and secondary area damage controls. Caster AC against the mark and bystander, on foot and mounted. |
+| C02A-2 | Life, types and overlap | Real lethal damage and attribution, unconsciousness before later death, revival, invalidation and combat end. Independent paid marks and survival of the other caster’s buff. |
+| C02A-3 | L11 and L12 thresholds, overlap | Eight attack controls at each threshold plus both-source controls. Actual mark ownership, feature, consciousness, ability, hostility and engagement at the AC event. One capped penalty and the correct attacker exemptions. |
+| C02A-3 | Spent and reload | Combat ends with one of two uses left and zero marks. Native Manual save, hash-verified fresh-process load, the same owner/Horse, zero native marks and zero ledger entries. |
+
+The previously accepted R1 check exercises unavailable swift at the compiled guard. All earlier live
+refusal drivers waited for a ready swift at issue. Source `7c0bc37cfe0d831cbc4b8138e7f5332bc6d29622`
+adds the L11 observation in the third row. It uses the original native cooldown, verifies the queued
+command’s interrupt predicate, and waits for that command to finish before expiry. The eight threshold
+rolls follow the successful fresh command. The selection, run IDs and batch allowance are unchanged.
+The synthetic fixture reader passed 229 checks including 16 new negative cases. The source parsed as
+C# 7.3. This diagnostic addition needs its own Windows qualification and Pro verdict before native use.
