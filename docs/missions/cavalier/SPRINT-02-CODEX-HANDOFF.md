@@ -3,11 +3,11 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
-## Current decision, 15 December 2026, 13:59 UTC
+## Current decision, 15 December 2026, 17:58 UTC
 
-Keep Kingmaker closed. The runtime lock for `cav02-demanding-l11-01` remains in place. Exact restoration needs independent approval of [52fa93de](https://github.com/howardreith/KingmakerMountedCombat/compare/482fa9a6...52fa93de). Use the [pinned sequence](SPRINT-02-CHALLENGE.md#l11-recovery-review-15-december-2026) after rechecking all pins. Do not edit the registry or lock manually. A combined phase of restored alone cannot release the hold. Gun Chemist has returned the offline-only window and is waiting for the first coordinated native turn after full verification. Waking Rune retains priority.
+Pro accepted recovery at `52fa93de`. All protected state was independently verified at 17:47 UTC. L11-02 passed and restored. PRO-02A-01 closed with all eleven original outcomes preserved. The one expressly authorized life-03 uses separate source `228bf2c1`, accepted for qualification. No budget extension or merge. See the [recovery and attempt record](SPRINT-02-CHALLENGE.md#recovery-and-additional-attempts-authorized-on-15-december).
 
-The [partial acceptance map](SPRINT-02-CHALLENGE.md#contract-evidence-at-the-l11-hold) identifies every missing observation. PRO-02A-01 at `482fa9a6` passed 328 checks and replay of all 11 original pairs preserved every outcome. [Life correction](SPRINT-02-CHALLENGE.md#life-correction-for-review-no-further-attempt-authorized) `3c2a5e0a` passed an offline build and the expanded 348 checks. It needs independent review, a separate decision on the exhausted life allowance and its own qualification to run. No third life or narrow fixture attempt is authorized. After profile recovery and handback, use the unchanged frozen 97c5440c for pending L12, overlap, mounted and types. Account for L11-01 as failed. A second L11 would need its own WhatIf. The [Charge plan and offline test inputs](SPRINT-02-CHALLENGE.md#02b-preparation-before-production-work) are ready for the stacked child after final 02A acceptance.
+The earlier hold is resolved. Complete and independently verify L12, overlap, mounted-02 and types-02 using their own 97c5440c plans, coordinate the DATA windows with Gun Chemist and respect Waking Rune priority. Only life-03 uses the separately qualified new candidate. The 02B production branch awaits Pro's final 02A acceptance. Deadline 19:00 UTC today.
 
 ## Codex checkpoint, 15 December 2026
 
