@@ -87,20 +87,105 @@ namespace KingmakerMountedCombat.Diagnostics
             return command;
         }
 
+        // Use native attack plans for geometry only. Neither plan is queued.
+        private static float ChallengePairReach(UnitEntityData rider, UnitEntityData horse, UnitEntityData enemy)
+        {
+            float Reach(UnitEntityData unit)
+            {
+                var plan = new UnitAttack(enemy);
+                plan.Init(unit);
+                return plan.CreateFullAttack().Min(attack => attack.WeaponRange);
+            }
+            return horse.View.Corpulence + enemy.View.Corpulence + Math.Min(Reach(rider), Reach(horse));
+        }
+
+        // Verify a walkable, clear approach endpoint. The controller still owns the actual path.
+        private static bool ChallengeEndpoint(UnitEntityData rider, UnitEntityData horse, UnitEntityData enemy,
+            Vector3 goal, float reach, JObject route)
+        {
+            var graph = global::AstarPath.active;
+            var origin = graph.GetNearest(horse.Position);
+            var direction = goal - horse.Position;
+            direction.y = 0;
+            if (origin.node == null || !origin.node.Walkable || Vector3.Distance(origin.clampedPosition, horse.Position) > 1f ||
+                direction.magnitude < reach || reach <= horse.View.Corpulence + enemy.View.Corpulence) return false;
+            var desired = goal - direction.normalized * (reach - .35f);
+            var end = graph.GetNearest(desired);
+            float distance = Vector3.Distance(end.clampedPosition, goal);
+            float clearance = horse.View.Corpulence + enemy.View.Corpulence;
+            if (end.node == null || !end.node.Walkable || distance > reach || distance <= clearance ||
+                Vector3.Distance(end.clampedPosition, desired) > .4f ||
+                !Pathfinding.PathUtilities.IsPathPossible(origin.node, end.node)) return false;
+            var steps = Mathf.CeilToInt(Vector3.Distance(horse.Position, end.clampedPosition) / .45f);
+            if (steps < 1 || steps > 40) return false;
+            for (int i = 1; i <= steps; i++)
+            {
+                var point = Vector3.Lerp(horse.Position, end.clampedPosition, (float)i / steps);
+                var node = graph.GetNearest(point);
+                if (node.node == null || !node.node.Walkable || Vector3.Distance(node.clampedPosition, point) > .4f ||
+                    !Pathfinding.PathUtilities.IsPathPossible(origin.node, node.node) ||
+                    Game.Instance.State.Units.Any(u => u != horse && u != rider && u.IsInGame && u.View != null &&
+                        Vector3.Distance(u.Position, node.clampedPosition) <= horse.View.Corpulence + u.View.Corpulence))
+                    return false;
+            }
+            route["reach"] = reach; route["bodyRadius"] = clearance;
+            route["endpointDistance"] = distance; route["clearSteps"] = steps;
+            route["connected"] = true; route["checkedFrame"] = Time.frameCount;
+            return true;
+        }
+
+        private static Vector3 MountedReturnPoint(UnitEntityData rider, UnitEntityData horse, UnitEntityData mark,
+            Vector3 start, JObject route)
+        {
+            var direction = start - horse.Position;
+            direction.y = 0f;
+            if (direction.magnitude < 1f || global::AstarPath.active == null)
+                throw new InvalidOperationException("The original mounted approach did not establish a return direction.");
+            var reach = ChallengePairReach(rider, horse, mark);
+            foreach (var radius in new[] { 5.5f, 6.5f, 8f, 4.5f })
+            foreach (var angle in new[] { 0f, 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f, 75f, -75f })
+            {
+                var goal = horse.Position + Quaternion.Euler(0f, angle, 0f) * direction.normalized * radius;
+                var nearest = global::AstarPath.active.GetNearest(goal);
+                var p = nearest.clampedPosition;
+                var delta = p - rider.Position;
+                delta.y = 0f;
+                if (nearest.node != null && nearest.node.Walkable && MountedCombatSpatialPolicy.IsWithinDiagnosticSpawnBounds(delta.magnitude) &&
+                    Vector3.Distance(mark.Position, p) >= 6f && Vector3.Distance(p, goal) <= .5f &&
+                    !Game.Instance.State.Units.Any(u => u.IsInGame && u.View != null &&
+                        Vector3.Distance(p, u.Position) <= u.View.Corpulence + Math.Max(2f, mark.View.Corpulence)) &&
+                    ChallengeEndpoint(rider, horse, mark, p, reach, route)) return p;
+            }
+            throw new InvalidOperationException("No clear mounted return point is available.");
+        }
+
         private IEnumerator MountedChallengeAttacks(CavalierClassGraph graph)
         {
             var rider = fixtureAdmission.Rider;
             var mark = fixtureTargets.Target;
             mountedChallenge["atDelivery"] = CaptureChallengePair();
+            var start = fixtureAdmission.Horse.Position;
+            mountedChallenge["attacks"] = challengeAttacks;
+            var first = MountedChallengeOrder(mark, graph, true);
+            try { while (first.MoveNext()) yield return null; }
+            finally { (first as IDisposable)?.Dispose(); }
+            fixtureAdmission.AssertLive();
+            if (!ExactChallengePairActive() || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), mark))
+                throw new InvalidOperationException("The mounted pair or paid mark changed after its first attack.");
+            var route = new JObject { ["frame"] = Time.frameCount,
+                ["firstDisplacement"] = Vector3.Distance(start, fixtureAdmission.Horse.Position) };
+            mountedChallenge["returnRoute"] = route;
+            var point = MountedReturnPoint(rider, fixtureAdmission.Horse, mark, start, route);
+            route["nextDistance"] = Vector3.Distance(point, rider.Position);
+            route["separation"] = Vector3.Distance(point, mark.Position);
             challengeBystander = new DiagnosticCombatTargetService(logger);
-            var other = challengeBystander.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider, mark), true);
+            var other = challengeBystander.SpawnForCavalier(fixtureAdmission, point, true);
             mountedChallenge["other"] = new JObject { ["id"] = other.UniqueId, ["group"] = challengeBystander.CreatedRuntimeGroupId,
                 ["noLoot"] = challengeBystander.TargetHasNoLoot, ["noXp"] = challengeBystander.NoExperienceReward,
                 ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
             if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other)) throw new InvalidOperationException("The mounted control foe did not enter combat memory.");
-            mountedChallenge["attacks"] = challengeAttacks;
-            foreach (var action in new[] { MountedChallengeOrder(mark, graph, true), MountedChallengeOrder(other, graph, false),
+            foreach (var action in new[] { MountedChallengeOrder(other, graph, false),
                 ChallengeWeaponCase("mark-rider", mark, rider, graph, 0, 0), ChallengeWeaponCase("other-rider", other, rider, graph, 0, -2) })
             {
                 try { while (action.MoveNext()) yield return null; }
@@ -141,6 +226,13 @@ namespace KingmakerMountedCombat.Diagnostics
             selection.SelectUnit(rider.View, true, true, false);
             if (!selection.SelectedUnits.SequenceEqual(new[] { rider }))
                 throw new InvalidOperationException("Only the exact rider may issue the real-time order.");
+            if (!marked)
+            {
+                var route = (JObject)mountedChallenge["returnRoute"];
+                route["target"] = victim.UniqueId;
+                if (!ChallengeEndpoint(rider, horse, victim, victim.Position, ChallengePairReach(rider, horse, victim), route))
+                    throw new InvalidOperationException("The bystander no longer has a clear in-range endpoint at click.");
+            }
             var order = new JObject { ["target"] = victim.UniqueId, ["principal"] = rider.UniqueId,
                 ["clickFrame"] = Time.frameCount, ["before"] = Dispatches() };
             mountedChallenge[marked ? "markedOrder" : "otherOrder"] = order;
@@ -161,6 +253,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     order["observed"] = Dispatches();
                     order["status"] = combat.LastStockAttackObservation;
+                    order["lastFrame"] = Time.frameCount;
+                    order["lastRiderDistance"] = Vector3.Distance(rider.Position, victim.Position);
+                    order["lastHorseDistance"] = Vector3.Distance(horse.Position, victim.Position);
                     if (!ExactChallengePairActive() || combat.StockIntentIsAutomatic || !ReferenceEquals(combat.CurrentStockIntentTarget, victim))
                         throw new InvalidOperationException("The rider's maintained order changed before both attacks completed.");
                     yield return null;

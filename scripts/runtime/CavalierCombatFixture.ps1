@@ -38,7 +38,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -261,6 +261,37 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if (!(Test-KmcManifestJsonInteger $area.$field) -or $area.$field -eq 0) { throw "The area control lacks $field." }
         }
         Assert-FixtureFlags $area @('acted') $true
+        if ($f.runId -ceq 'cav02-challenge-types-03') {
+            $ready=$f.types.readiness
+            $boundaries=$area.boundaries
+            if ($ready -isnot [array] -or $ready.Count -ne 2 -or $ready[1] -le $ready[0] -or
+                $boundaries -isnot [array] -or $boundaries.Count -lt 2 -or $boundaries.Count -gt 32 -or
+                $area.endEvents -isnot [array] -or $area.endEvents.Count -ne 1) { throw 'Missing item command boundaries.' }
+            $end=$area.endEvents[0]
+            Assert-FixtureChronology 'ready and ended flask' @($ready[0],$ready[1],$area.startFrame,$end.frame,$area.endFrame)
+            $previous=$area.startFrame
+            foreach ($point in $boundaries) {
+                Assert-FixtureChronology 'flask command samples' @($previous,$point.frame,$area.endFrame)
+                $previous=$point.frame
+                Assert-FixtureFlags $point @('exact') $true
+                if ($point.actor -cne $f.rider -or $point.command -ne $area.command -or $point.target -cne $second -or
+                    $point.item -ne $area.item -or !(Test-FixtureNumber $point.distance) -or $point.distance -le 0 -or
+                    !(Test-KmcManifestJsonInteger $point.animation) -or $point.handsBusy -isnot [bool] -or
+                    $point.canAct -isnot [bool]) { throw 'Wrong observed item command.' }
+            }
+            Assert-FixtureFlags $boundaries[0] @('acted','finished') $false
+            Assert-FixtureFlags $boundaries[-1] @('acted','finished','processEnded') $true
+            Assert-FixtureInteger $boundaries[0].frame $area.startFrame 'item command click'
+            Assert-FixtureInteger $boundaries[-1].frame $area.endFrame 'item terminal frame'
+            Assert-FixtureInteger $boundaries[0].itemCount $area.before 'initial flask stack'
+            Assert-FixtureInteger $boundaries[-1].itemCount $area.after 'terminal flask stack'
+            Assert-FixtureInteger $boundaries[-1].process $area.process 'observed cast process'
+            Assert-FixtureFlags $end @('acted') $true
+            if ($end.command -ne $area.command -or $end.actor -cne $f.rider -or $end.target -cne $second -or
+                $end.process -ne $area.process -or $end.result -ceq 'Interrupt' -or $end.result -cne $boundaries[-1].result) {
+                throw 'Flask command ended without exact delivery.'
+            }
+        }
         if ($area.resolved -cne $second -or $area.selectionBefore -isnot [array] -or $area.selectionAfter -isnot [array] -or
             !(Compare-FixtureReceipt $area.selectionBefore $area.selectionAfter) -or $area.shell.executor -cne $f.rider -or
             $area.shell.spell.blueprint -cne $spell -or $area.shell.spell.sourceItem -ne $area.item) {
@@ -353,6 +384,18 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     }
     if ($mountedCase) {
         $m=$f.mounted
+        if ($f.runId -ceq 'cav02-challenge-mounted-03') {
+            $route=$m.returnRoute
+            Assert-FixtureChronology 'second approach' @($m.markedOrder.settledFrame,$route.frame,$route.checkedFrame,$m.otherOrder.clickFrame)
+            Assert-FixtureInteger $route.checkedFrame $m.otherOrder.clickFrame 'endpoint recheck'
+            Assert-FixtureFlags $route @('connected') $true
+            foreach ($key in @('reach','bodyRadius','endpointDistance','separation','firstDisplacement')) {
+                if (!(Test-FixtureNumber $route.$key) -or !($route.$key -gt 0)) { throw "Missing mounted measurement $key." }
+            }
+            if ($route.target -cne $m.other.id -or $route.firstDisplacement -lt 1 -or $route.separation -lt 6 -or
+                !(Test-KmcManifestJsonInteger $route.clearSteps) -or $route.clearSteps -lt 1 -or $route.clearSteps -gt 40 -or
+                $route.endpointDistance -le $route.bodyRadius -or $route.endpointDistance -gt $route.reach) { throw 'Invalid mounted approach.' }
+        }
         $pair=$m.atMount
         function Assert-MountedChallengePair($At) {
             if ($At.riderKey -cne $f.rider.Replace('-','') -or $At.horseKey -cne $f.horse.Replace('-','') -or
@@ -601,6 +644,9 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $i=0
         foreach ($name in $expected.Keys) {
             $attack=$o.attacks[$i++]
+            if ($f.runId -ceq 'cav02-demanding-overlap-03' -and $attack.rolls[0].sourceThreatStatus -cne 'observed') {
+                throw 'The incoming AC observation was absent or filtered.'
+            }
             Assert-CompletedOrder $attack
             if ($name -ceq 'b-remains-own') {
                 Assert-FixtureChronology 'separate targets' @($phaseEnd,$o.separate.secondCast.dispatchFrame)
@@ -673,7 +719,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $native.observedRestExits $native.expectedRestCount 'native respec rest exits'
         Assert-FixtureInteger $rs.moneyAfter ($rs.moneyBefore+$native.nativeStartingGold+$native.nativeScrollRefund-$rs.cost) 'settled native funds'
         Assert-FixtureInteger $rs.respecsAfter ($rs.respecsBefore+1) 'native respec use'
-        if ($f.runId -ceq 'cav02-demanding-overlap-02') {
+        if ($f.runId -cne 'cav02-demanding-overlap-01') {
             $first=$rs.firstCommit
             Assert-FixtureChronology 'retrain after separation' @($phaseEnd,$rs.previewFrame,$rs.commitFrame,$first.frame)
             if ($rs.previewFrame -eq $rs.commitFrame -or $rs.commitFrame -ne $first.frame -or
@@ -840,6 +886,30 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $revival.last.frame,$l.revived.frame,$revival.protected.frame,$again[0].rolls[0].frame)
         Assert-FixtureChronology 'unmarked control cleanup' @($again[0].order.frame,$revival.afterAttack.frame,
             $l.prepareUnconscious.before.frame)
+        if ($f.runId -ceq 'cav02-challenge-life-04') {
+            Assert-FixtureFlags $l.joined @('oldGroupReleased') $true
+            Assert-FixtureFlags $l @('sharedGroupCleared','primaryMemoryRetained') $true
+            Assert-FixtureFlags $f.cleanup @('peerMemoryRemoved') $true
+            foreach ($snapshot in @($l.joined,$l.primaryReady,$revival.before,$revival.returned,$revival.last)) {
+                Assert-FixtureFlags $snapshot @('originalRegistered','exactMembership') $true
+                Assert-FixtureFlags $snapshot @('originalGroupDisposed') $false
+                Assert-FixtureInteger $snapshot.registeredGroups 1 'unique registered life group'
+                if ($snapshot.livingPeer -cne $other -or $snapshot.groupId -cne $f.foe.group -or
+                    $snapshot.inGame -isnot [bool] -or $snapshot.nativePlaceholder -isnot [bool] -or
+                    ($snapshot.inGame -and $snapshot.nativePlaceholder) -or $snapshot.PSObject.Properties['failedPredicate']) {
+                    throw 'The group identity or native binding changed during the life route.'
+                }
+                Assert-FixtureInteger $snapshot.originalGroupSize (1+[int]$snapshot.inGame) 'exact life membership'
+            }
+            foreach ($point in @($l.joined,$l.primaryReady,$revival.last)) { Assert-FixtureFlags $point @('inGame') $true }
+            Assert-FixtureFlags $revival.before @('inGame') $false
+            Assert-FixtureChronology 'living peer retained across death' @($f.afterCommand.frame,$l.joined.groupFrame,
+                $l.primaryReady.groupFrame,$l.prepareFirst.before.frame,$l.directDeath.frame,$revival.before.groupFrame,
+                $revival.resurrections[0].frame,$revival.returned.groupFrame,$revival.last.groupFrame,$l.revived.frame)
+            foreach ($point in @($revival.before,$revival.returned,$revival.last)) {
+                Assert-FixtureInteger $point.groupFrame $point.frame 'life group sample frame'
+            }
+        }
         $second=$l.secondCast
         Assert-FixtureInteger $second.before.resourceLeft 1 'second cast starting pool'
         Assert-FixtureInteger $second.after.resourceLeft 0 'second cast ending pool'

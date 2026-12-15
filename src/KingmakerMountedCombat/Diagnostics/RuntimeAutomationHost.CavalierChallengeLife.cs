@@ -125,6 +125,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
             fixtureAdmission.AssertLive();
+            life["joined"] = new JObject();
+            fixtureTargets.JoinLifeGroup(fixtureAdmission, challengeBystander, (JObject)life["joined"]);
             var memory = challengeBystander.QueueBidirectionalCombatMemory(rider, other);
             life["secondaryMemory"] = memory;
             life["primaryReady"] = ChallengeLifeAdmission(first);
@@ -146,6 +148,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ledger.MarkedTargetKilled += Killed;
             try
             {
+                fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)life["primaryReady"]);
                 life["prepareFirst"] = ChallengeLifeDamage(first, first.HPLeft - 1);
                 if (first.HPLeft != 1 || !first.Descriptor.State.IsConscious) throw new InvalidOperationException("The primary foe did not settle at one positive HP.");
                 for (var n = 0; n < 5 && !first.Descriptor.State.IsDead; n++)
@@ -187,12 +190,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var trace = new JObject { ["before"] = ChallengeRevivalState(first),
                     ["resurrections"] = revival.Resurrections, ["transitions"] = revival.Transitions };
                 life["revival"] = trace;
-                fixtureTargets.AssertLifeSubject(fixtureAdmission, first);
+                fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)trace["before"]);
                 using (EventBus.Subscribe(revival))
                 {
                     first.Descriptor.Resurrect(1f, true);
                     trace["returned"] = ChallengeRevivalState(first);
-                    fixtureTargets.AssertLifeSubject(fixtureAdmission, first);
+                    fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)trace["returned"]);
                     if (revival.Resurrections.Count != 1 || first.HPLeft <= 0 || first.Descriptor.State.IsFinallyDead)
                         throw new InvalidOperationException("The native resurrection did not restore the original target's health.");
 
@@ -200,17 +203,19 @@ namespace KingmakerMountedCombat.Diagnostics
                     // or forced conscious. Resume only this registered, resurrected encounter participant.
                     trace["reactivated"] = !first.IsInGame;
                     if (!first.IsInGame) first.IsInGame = true;
+                    // The native groups controller owns the first post-return UpdateGroup.
+                    // Inspect its binding on the next tick, before accepting any recovery observation.
                     first.Wake(2f);
                     do
                     {
                         yield return null;
                         trace["last"] = ChallengeRevivalState(first);
-                        fixtureTargets.AssertLifeSubject(fixtureAdmission, first);
+                        fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)trace["last"]);
                         if (first.Descriptor.State.IsFinallyDead || first.HPLeft <= 0)
                             throw new InvalidOperationException("The resurrected target died again before the unmarked control.");
                     } while (!first.IsAwake || !first.Descriptor.State.IsConscious || first.View == null);
                 }
-                if (revival.Resurrections.Count != 1 || revival.Transitions.Count != 1 ||
+                if (!first.IsInGame || revival.Resurrections.Count != 1 || revival.Transitions.Count != 1 ||
                     (string)revival.Transitions[0]["previous"] != "Dead" || !(bool)revival.Transitions[0]["conscious"] || ledger.Count != 0)
                     throw new InvalidOperationException("Missing the original foe's native return from death without its mark.");
                 life["revived"] = ChallengeLifeState(first);
@@ -274,6 +279,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             while (!challengeBystander.DestroyAndVerify()) yield return null;
             life["secondaryRemoved"] = true;
+            life["sharedGroupCleared"] = fixtureTargets.ConfirmLifePeerRemoved(fixtureAdmission, challengeBystander);
+            life["primaryMemoryRetained"] = fixtureTargets.PlayerGroupMemoryContainsTarget && fixtureTargets.TargetGroupMemoryContainsRider;
         }
 
         private IEnumerator ChallengeSecondCast(UnitEntityData rider, UnitEntityData target, CavalierClassGraph graph, JObject evidence, int uses, int marks)

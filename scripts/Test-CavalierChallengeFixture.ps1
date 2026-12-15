@@ -471,10 +471,10 @@ $prefs=ConvertTo-Json -Compress -InputObject @(
 $screen=[pscustomobject]@{pixels='1920x1200';logicalPixels='1536x960';remote=$true}
 if ((Get-KmcCavalierDisplayMode $thirdReq $plan $prefs $screen) -cne 'matched') {throw 'Exact third life plan refused.'}
 $checks++
-foreach ($name in @('fourth','rules','fixture','source','archive')) {
+foreach ($name in @('fifth','rules','fixture','source','archive')) {
     $bad=ConvertFrom-Json (ConvertTo-Json $thirdReq -Depth 10)
     switch ($name) {
-        'fourth' { $bad.runId='cav02-challenge-life-04' }
+        'fifth' { $bad.runId='cav02-challenge-life-05' }
         'rules' { $bad.scenario='cavalier-challenge-rules' }
         'fixture' { $bad.scenario='cavalier-challenge-fixture' }
         'source' { $bad.cavalierCold.producerRunId='cav02-foundation-horse-02' }
@@ -482,7 +482,7 @@ foreach ($name in @('fourth','rules','fixture','source','archive')) {
     }
     MustRefuse { & $guard $bad } "life request $name"
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $thirdCase } "life evidence $name"
-    if ($name -cin @('fourth','rules','fixture')) {
+    if ($name -cin @('fifth','rules','fixture')) {
         MustRefuse { Get-KmcCavalierDisplayPlanHash $bad.runId $bad.scenario $bad.commit $bad.dllSha256 } "life plan $name"
     }
 }
@@ -493,6 +493,81 @@ foreach ($field in @('commit','dllSha256')) {
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $thirdCase } "third life evidence foreign $field"
 }
 MustRefuse { Get-KmcCavalierDisplayMode $thirdReq ('0'*64) $prefs $screen } 'mismatched life display plan'
+# Run the actual no-save guard, plan matcher and evidence reader against one identity.
+function Test-CorrectionAdmission($Request,$Receipt,[string]$Id,[string]$Next) {
+    $admitted=ConvertFrom-Json (ConvertTo-Json $Request -Depth 12)
+    $admitted.runId=$Id
+    & $guard $admitted
+    $hash=Get-KmcCavalierDisplayPlanHash $Id $admitted.scenario $admitted.commit $admitted.dllSha256
+    if ((Get-KmcCavalierDisplayMode $admitted $hash $prefs $screen) -cne 'matched') {throw "Incorrect plan for $Id"}
+    Assert-KmcCavalierCombatFixtureEvidence $admitted $Receipt
+    $script:checks+=3
+    MustRefuse { Get-KmcCavalierDisplayMode $admitted ('0'*64) $prefs $screen } "$Id altered display plan"
+    foreach ($fault in @('next','scenario','commit','dllSha256','source','archive')) {
+        $bad=ConvertFrom-Json (ConvertTo-Json $admitted -Depth 12)
+        switch ($fault) {
+            'next' { $bad.runId=$Next }
+            'scenario' { $bad.scenario='cavalier-challenge-rules' }
+            'source' { $bad.cavalierCold.producerRunId='cav02-foundation-horse-02' }
+            'archive' { $bad.cavalierCold.manual.sha256='e'*64 }
+            default { $bad.$fault='d'*$bad.$fault.Length }
+        }
+        if ($fault -cnotin @('commit','dllSha256')) { MustRefuse { & $guard $bad } "$Id request $fault" }
+        if ($fault -cnotin @('source','archive')) {
+            MustRefuse { Get-KmcCavalierDisplayMode $bad $hash $prefs $screen } "$Id display $fault"
+        }
+        # Matching foreign claims on both sides must not bypass the fixed run and source allowlists.
+        $copy=ConvertFrom-Json (ConvertTo-Json $Receipt -Depth 24)
+        if ($fault -ceq 'next') {
+            $copy=ConvertFrom-Json ((ConvertTo-Json $Receipt -Depth 24).Replace($Id,$Next))
+            MustRefuse { Get-KmcCavalierDisplayPlanHash $Next $bad.scenario $bad.commit $bad.dllSha256 } "$Id next plan"
+        }
+        if ($fault -ceq 'source') { $copy.combatFixture.sourceRun=$bad.cavalierCold.producerRunId }
+        if ($fault -ceq 'archive') { $copy.combatFixture.sourceSha256=$bad.cavalierCold.manual.sha256 }
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $copy } "$Id evidence $fault"
+    }
+}
+
+$lifeId='cav02-challenge-life-04'
+$groupCase=ConvertFrom-Json $lifeSample.Replace($req.runId,$lifeId)
+$subject=$groupCase.combatFixture.life
+$subject | Add-Member NoteProperty joined ([pscustomobject]@{oldGroupReleased=$true})
+$subject | Add-Member NoteProperty sharedGroupCleared $true
+$subject | Add-Member NoteProperty primaryMemoryRetained $true
+$groupCase.combatFixture.cleanup | Add-Member NoteProperty peerMemoryRemoved $true
+foreach ($row in @(@($subject.joined,108,$true),@($subject.primaryReady,109,$true),
+    @($subject.revival.before,120,$false),@($subject.revival.returned,121,$false),@($subject.revival.last,126,$true))) {
+    $point,$frame,$active=$row
+    $point | Add-Member -Force -NotePropertyMembers @{originalRegistered=$true;originalGroupDisposed=$false
+        groupFrame=$frame;registeredGroups=1;livingPeer='other';inGame=$active;nativePlaceholder=$false
+        groupId=$groupCase.combatFixture.foe.group;originalGroupSize=(1+[int]$active);exactMembership=$true}
+}
+$subject.revival.reactivated=$true
+Test-CorrectionAdmission $req $groupCase $lifeId 'cav02-challenge-life-05'
+$groupRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$groupRequest.runId=$lifeId
+$failedPeer=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
+$failedPeer.combatFixture.cleanup.peerMemoryRemoved=$false
+MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $failedPeer } 'peer memory not released'
+$groupMutants=[ordered]@{
+    'old group retained'={param($x) $x.joined.oldGroupReleased=$false}
+    'stale registration'={param($x) $x.primaryReady.groupFrame=122}
+    'living peer changed'={param($x) $x.revival.before.livingPeer='foreign'}
+    'original group disposed'={param($x) $x.revival.before.originalGroupDisposed=$true}
+    'duplicate registration'={param($x) $x.revival.before.registeredGroups=2}
+    'replacement group'={param($x) $x.revival.returned.originalRegistered=$false}
+    'detached subject still in group'={param($x) $x.revival.before.originalGroupSize=2}
+    'foreign member'={param($x) $x.revival.last.exactMembership=$false}
+    'fake return'={param($x) $x.revival.last.nativePlaceholder=$true}
+    'primary memory lost'={param($x) $x.primaryMemoryRetained=$false}
+    'peer not removed'={param($x) $x.sharedGroupCleared=$false}
+}
+foreach ($name in $groupMutants.Keys) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
+    & $groupMutants[$name] $copy.combatFixture.life
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $copy } $name
+}
+
 function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id,[int]$Marks=1) {
     $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
     return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()
@@ -616,7 +691,7 @@ $cases=@(foreach ($inputRow in @(
     if ($penaltyCaster) { $ac=@(@{value=-2;source=$mark;caster=$penaltyCaster}) }
     @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=994;order=(CompletedOrder $actor 'target' 994 ($rollFrame+4))
         rolls=@(@{frame=$rollFrame;actor=$actor;target='target';command=994;roll=995;weaponRule=996;armorRule=997;opportunity=$false;melee=($name -cne 'a-alone-b-ranged');
-            sourceThreat=$sourceThreat;damageModifiers=$damage;acBonuses=$ac})}
+            sourceThreat=$sourceThreat;sourceThreatStatus='observed';damageModifiers=$damage;acBonuses=$ac})}
 })
 $native=@{installed=$true;complete=$true;originalPetRemoved=$true;petUpdatePending=$false;moneyCreditPending=$false;errors=@();originalPetId='other-horse';reboundPetId=$null
     nativeRespecEntries=1;nativeRespecExits=1;nativePreviewEntries=1;nativeFinishEntries=1;nativeFinishExits=1;nativeAdvanceCalls=1;nativeRebinds=1
@@ -645,6 +720,9 @@ $checks++
 $overlapMutants=[ordered]@{
     'retrain before final attack'={param($x) $x.overlap.respec.previewFrame=1005}
     'same callback commit'={param($x) $x.overlap.respec.previewFrame=1124}
+    'missing first commit'={param($x) $x.overlap.respec.PSObject.Properties.Remove('firstCommit')}
+    'wrong original'={param($x) $x.overlap.respec.firstCommit.original=$false}
+    'wrong initial use'={param($x) $x.overlap.respec.firstCommit.uses=2}
     'first level skipped'={param($x) $x.overlap.respec.firstCommit.level=2}
     'preview still bound'={param($x) $x.overlap.respec.firstCommit.preview=$true}
     'unsubscribed builder'={param($x) $x.overlap.respec.firstCommit.subscribed=$false}
@@ -691,7 +769,24 @@ foreach ($id in @('cav02-demanding-overlap-01','cav02-demanding-overlap-02')) {
     if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing overlap display plan.' }
     $checks++
 }
-MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-overlap-03' $req.scenario $req.commit $req.dllSha256 } 'third overlap attempt'
+$overlapId='cav02-demanding-overlap-03'
+$updatedOverlap=$serializedOverlap.Replace($req.runId,$overlapId)
+Test-CorrectionAdmission $req (ConvertFrom-Json $updatedOverlap) $overlapId 'cav02-demanding-overlap-04'
+$updatedReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$updatedReq.runId=$overlapId
+$filtered=ConvertFrom-Json $updatedOverlap
+$filtered.combatFixture.overlap.attacks[3].rolls[0].sourceThreatStatus='different-rejected-ac-reference'
+MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $filtered } 'filtered armor callback'
+foreach ($name in $overlapMutants.Keys) {
+    $copy=ConvertFrom-Json $updatedOverlap
+    & $overlapMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $copy } "$overlapId $name"
+}
+$legacy=ConvertFrom-Json $serializedOverlap.Replace($req.runId,'cav02-demanding-overlap-01')
+$legacy.combatFixture.overlap.respec.PSObject.Properties.Remove('firstCommit')
+$updatedReq.runId=$legacy.combatFixture.runId
+Assert-KmcCavalierCombatFixtureEvidence $updatedReq $legacy
+$checks++
 MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-l12-01' $req.scenario $req.commit $req.dllSha256 } 'single-caster selection used for overlap'
 $req.runId='cav02-challenge-mounted-01'
 $req.scenario='cavalier-challenge-mounted'
@@ -794,7 +889,19 @@ foreach ($id in @('cav02-challenge-mounted-01','cav02-challenge-mounted-02')) {
     if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing mounted plan.' }
     $checks++
 }
-MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-mounted-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared mounted attempt'
+$newId='cav02-challenge-mounted-03'
+$correction=ConvertFrom-Json $serializedMounted.Replace($req.runId,$newId)
+$correction.combatFixture.mounted | Add-Member NoteProperty returnRoute @{target='other';frame=113;checkedFrame=114
+    firstDisplacement=3.1;separation=7.1;reach=3.15;bodyRadius=1.65;endpointDistance=2.8;clearSteps=6;connected=$true}
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-mounted-04'
+$mountReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$mountReq.runId=$newId
+foreach ($fault in @(@('target','target'),@('frame',112),@('connected',$false),@('clearSteps',0),
+    @('endpointDistance',3.3),@('bodyRadius',2.9),@('checkedFrame',113))) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $correction -Depth 16)
+    $copy.combatFixture.mounted.returnRoute.($fault[0])=$fault[1]
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $mountReq $copy } "invalid mounted endpoint $($fault[0])"
+}
 $req.runId='cav02-challenge-types-01'
 $req.scenario='cavalier-challenge-types'
 $typeCase=ConvertFrom-Json $sample
@@ -876,5 +983,29 @@ foreach ($id in @('cav02-challenge-types-01','cav02-challenge-types-02')) {
     if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing typed encounter plan.' }
     $checks++
 }
-MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-types-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared typed encounter'
+$newId='cav02-challenge-types-03'
+$correction=ConvertFrom-Json $serializedTypes.Replace($req.runId,$newId)
+$correction.combatFixture.types | Add-Member NoteProperty readiness @(109,110)
+$trace=$correction.combatFixture.types.area
+$edge=@{actor='rider';target='construct';command=83;exact=$true;item=420;distance=6.1;handsBusy=$false;canAct=$true;animation=0}
+$trace | Add-Member NoteProperty boundaries @(($edge+@{frame=110;acted=$false;finished=$false;itemCount=2}),
+    ($edge+@{frame=120;acted=$true;finished=$true;itemCount=1;process=85;processEnded=$true;result='Success'}))
+$trace | Add-Member NoteProperty endEvents @(($edge+@{frame=118;acted=$true;process=85;result='Success'}))
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-04'
+$typeReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$typeReq.runId=$newId
+$typedEdges=[ordered]@{
+    'no consecutive update'={param($x) $x.readiness[0]=110}
+    'borrowed call'={param($x) $x.area.endEvents[0].command=84}
+    'different actor'={param($x) $x.area.boundaries[0].actor='other'}
+    'wrong item'={param($x) $x.area.boundaries[1].item=99}
+    'missing process'={param($x) $x.area.boundaries[1].process=0}
+    'interrupted'={param($x) $x.area.endEvents[0].result='Interrupt'}
+    'no payment'={param($x) $x.area.boundaries[1].itemCount=2}
+}
+foreach ($name in $typedEdges.Keys) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20)
+    & $typedEdges[$name] $copy.combatFixture.types
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } $name
+}
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

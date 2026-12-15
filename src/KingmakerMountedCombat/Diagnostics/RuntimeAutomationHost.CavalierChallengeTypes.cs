@@ -93,7 +93,7 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No isolated, walkable splash placement fits both stock targets.");
         }
 
-        private sealed class ChallengeSplashObservation : IGlobalRulebookHandler<RuleDealDamage>, IDisposable
+        private sealed class ChallengeSplashObservation : IGlobalRulebookHandler<RuleDealDamage>, IUnitCommandEndHandler, IDisposable
         {
             private readonly UnitEntityData actor;
             private readonly UnitUseAbility command;
@@ -107,6 +107,33 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 this.actor = actor; this.command = command; this.graph = graph; this.trace = trace;
                 subscription = EventBus.Subscribe(this);
+            }
+            internal readonly JArray EndEvents = new JArray();
+            public void HandleUnitCommandDidEnd(Kingmaker.UnitLogic.Commands.Base.UnitCommand ended)
+            {
+                if (!ReferenceEquals(ended, command)) return;
+                try
+                {
+                    if (EndEvents.Count != 0) throw new InvalidOperationException("Duplicate flask command end.");
+                    var row = new JObject { ["frame"] = Time.frameCount, ["command"] = trace.Identity(ended),
+                        ["actor"] = ended.Executor?.UniqueId, ["target"] = command.Target?.Unit?.UniqueId,
+                        ["result"] = ended.Result.ToString(), ["acted"] = ended.IsActed,
+                        ["process"] = trace.Identity(command.ExecutionProcess), ["time"] = command.TimeSinceStart };
+                    EndEvents.Add(row);
+                    if (ended.IsActed) return;
+                    // Capture native call sites only, without file paths or unbounded stack text.
+                    var sites = new JArray();
+                    row["sites"] = sites;
+                    foreach (var frame in new System.Diagnostics.StackTrace(false).GetFrames() ?? new System.Diagnostics.StackFrame[0])
+                    {
+                        var method = frame.GetMethod();
+                        if (method == null || method.Module != typeof(UnitUseAbility).Module) continue;
+                        sites.Add(new JObject { ["token"] = method.MetadataToken.ToString("x8"),
+                            ["name"] = method.Name, ["offset"] = frame.GetILOffset() });
+                        if (sites.Count == 12) break;
+                    }
+                }
+                catch (Exception error) { if (Errors.Count < 8) Errors.Add(error.Message); }
             }
             public void OnEventAboutToTrigger(RuleDealDamage evt) { }
             public void OnEventDidTrigger(RuleDealDamage evt)
@@ -168,14 +195,24 @@ namespace KingmakerMountedCombat.Diagnostics
             ledger.Closed += Closed;
             try
             {
-                while (!rider.Commands.Empty || rider.Commands.Queue.Count != 0 || rider.AreHandsBusyWithAnimation ||
-                    !rider.CombatState.CanActInCombat || !construct.IsInCombat || !construct.IsVisibleForPlayer ||
-                    rider.CombatState.Cooldown.StandardAction > 0)
+                // Visibility on the spawn tick alone is insufficient for a command that rechecks its target.
+                int readyFrames = 0;
+                var readiness = new JArray();
+                challengeTypes["readiness"] = readiness;
+                while (readyFrames < 2)
                 {
                     if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease() || !challengeBystander.RefreshBidirectionalCombatMemoryLease())
                         throw new InvalidOperationException("The two isolated targets lost combat before the flask control.");
-                    RecordChallengeWait("splash-targets", rider);
-                    yield return null;
+                    var ready = rider.Commands.Empty && rider.Commands.Queue.Count == 0 && !rider.AreHandsBusyWithAnimation &&
+                        rider.CombatState.CanActInCombat && construct.IsInCombat && construct.IsVisibleForPlayer &&
+                        rider.CombatState.Cooldown.StandardAction <= 0 && ability.IsAvailable && ability.CanTarget(new TargetWrapper(construct));
+                    if (ready) readiness.Add(Time.frameCount); else readiness.Clear();
+                    readyFrames = readiness.Count;
+                    if (readyFrames < 2)
+                    {
+                        RecordChallengeWait("splash-targets", rider);
+                        yield return null;
+                    }
                 }
                 fixtureEvidence.Remove("waiting");
                 fixtureAdmission.AssertLive();
@@ -214,18 +251,52 @@ namespace KingmakerMountedCombat.Diagnostics
                         ReferenceEquals(c.Spell?.Blueprint, ability.Blueprint) && ReferenceEquals(c.Spell.SourceItem, areaItem.Item) &&
                         ReferenceEquals(c.Executor, rider) && ReferenceEquals(c.Target?.Unit, construct) && !c.IsActed);
                     splash["command"] = areaTrace.Identity(command);
+                    var boundaries = new JArray();
+                    splash["boundaries"] = boundaries;
+                    void ObserveBoundary()
+                    {
+                        var target = command.Target?.Unit;
+                        var sample = new JObject {
+                            ["frame"] = Time.frameCount, ["started"] = command.IsStarted,
+                            ["actor"] = command.Executor.UniqueId, ["command"] = areaTrace.Identity(command),
+                            ["item"] = areaTrace.Identity(command.Spell?.SourceItem), ["time"] = command.TimeSinceStart,
+                            ["result"] = command.Result.ToString(), ["shouldInterrupt"] = command.ShouldBeInterrupted,
+                            ["process"] = areaTrace.Identity(command.ExecutionProcess),
+                            ["processEnded"] = command.ExecutionProcess?.IsEnded,
+                            ["animation"] = areaTrace.Identity(command.Animation),
+                            ["animationActed"] = command.Animation?.IsActed, ["animationFinished"] = command.Animation?.IsFinished,
+                            ["handsBusy"] = rider.AreHandsBusyWithAnimation, ["approachRadius"] = command.ApproachRadius,
+                            ["canTarget"] = target != null && target.IsInState && !command.IsActed
+                                ? (bool?)command.Spell.CanTarget(command.Target) : null,
+                            ["acted"] = command.IsActed, ["finished"] = command.IsFinished,
+                            ["target"] = target?.UniqueId, ["exact"] = ReferenceEquals(target, construct),
+                            ["visible"] = construct.IsVisibleForPlayer, ["inCombat"] = construct.IsInCombat,
+                            ["hostile"] = rider.IsEnemy(construct), ["inState"] = construct.IsInState,
+                            ["abilityReady"] = ability.IsAvailable, ["itemCount"] = areaItem.Item.Count,
+                            ["canAct"] = rider.CombatState.CanActInCombat,
+                            ["standard"] = rider.CombatState.Cooldown.StandardAction,
+                            ["swift"] = rider.CombatState.Cooldown.SwiftAction,
+                            ["distance"] = Vector3.Distance(construct.Position, rider.Position),
+                            ["splashDistance"] = Vector3.Distance(construct.Position, skeleton.Position)
+                        };
+                        if (boundaries.Count == 32) boundaries.RemoveAt(1);
+                        boundaries.Add(sample);
+                    }
                     using (var observation = new ChallengeSplashObservation(rider, command, graph, areaTrace))
                     {
                         splash["damage"] = observation.Damage; splash["errors"] = observation.Errors;
+                        splash["endEvents"] = observation.EndEvents;
                         while (!command.IsFinished || command.ExecutionProcess != null && !command.ExecutionProcess.IsEnded || !areaTrace.ProcessesSettled)
                         {
+                            ObserveBoundary();
                             RecordChallengeWait("splash-cast", rider);
                             splash["shell"] = areaTrace.Shell(command);
                             yield return null;
                         }
+                        ObserveBoundary();
                         fixtureEvidence.Remove("waiting");
                         splash["shell"] = areaTrace.Shell(command);
-                        if (!command.IsActed || command.ExecutionProcess == null || !command.ExecutionProcess.IsEnded)
+                        if (observation.EndEvents.Count != 1 || !command.IsActed || command.ExecutionProcess == null || !command.ExecutionProcess.IsEnded)
                             throw new InvalidOperationException("The selected flask command ended without an executed cast.");
                         splash["endFrame"] = Time.frameCount; splash["acted"] = command.IsActed;
                         splash["context"] = areaTrace.Identity(command.ExecutionProcess.Context);

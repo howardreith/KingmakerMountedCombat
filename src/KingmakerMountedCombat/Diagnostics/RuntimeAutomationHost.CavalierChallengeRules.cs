@@ -25,6 +25,50 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly JArray challengeAttacks = new JArray();
         private readonly JArray challengeRollErrors = new JArray();
 
+        // A later preview or confirmation can calculate another AC before the outer roll returns.
+        // Pair by the native reference, never by target, order of arrival or a runtime hash.
+        private sealed class ChallengeArmorSamples
+        {
+            private readonly System.Collections.Generic.List<Tuple<RuleCalculateAC, JArray>> samples =
+                new System.Collections.Generic.List<Tuple<RuleCalculateAC, JArray>>();
+
+            private readonly System.Collections.Generic.List<Tuple<RuleCalculateAC, string>> rejected =
+                new System.Collections.Generic.List<Tuple<RuleCalculateAC, string>>();
+
+            private void RequireNew(RuleCalculateAC armor)
+            {
+                if (armor == null) throw new InvalidOperationException("Null AC event.");
+                if (Find(armor) != null || rejected.Any(p => ReferenceEquals(p.Item1, armor)))
+                    throw new InvalidOperationException("Duplicate AC event for this command.");
+                if (samples.Count + rejected.Count >= 32)
+                    throw new InvalidOperationException("AC event capacity exceeded for this command.");
+            }
+
+            internal void Reject(RuleCalculateAC armor, string reason)
+            {
+                RequireNew(armor);
+                rejected.Add(Tuple.Create(armor, reason));
+            }
+
+            internal string Status(RuleCalculateAC armor)
+            {
+                if (armor == null) return "missing-roll-ac";
+                if (Find(armor) != null) return "observed";
+                return rejected.FirstOrDefault(p => ReferenceEquals(p.Item1, armor))?.Item2 ??
+                    (samples.Count != 0 ? "different-ac-reference" : rejected.Count != 0 ? "different-rejected-ac-reference" : "no-matching-ac-callback");
+            }
+
+            internal void Add(RuleCalculateAC armor, JArray sources)
+            {
+                RequireNew(armor);
+                if (sources == null) throw new InvalidOperationException("Missing threat observations.");
+                samples.Add(Tuple.Create(armor, sources));
+            }
+
+            internal JArray Find(RuleCalculateAC armor) =>
+                samples.FirstOrDefault(p => ReferenceEquals(p.Item1, armor))?.Item2;
+        }
+
         // Read each roll while the enclosing weapon attack still owns its temporary modifiers. A second
         // target or incidental reaction must never satisfy the exact command being demonstrated.
         private sealed class ChallengeRollObservation : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateAC>, IDisposable
@@ -34,8 +78,7 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly IDisposable subscription;
             private readonly JArray errors;
             private readonly UnitEntityData[] challengeSources;
-            private RuleCalculateAC measuredArmor;
-            private JArray threatAtArmor;
+            private readonly ChallengeArmorSamples armorSamples = new ChallengeArmorSamples();
             internal UnitCommand Command;
             internal Func<UnitCommand> ResolveMountedCommand;
             internal Func<JObject> CapturePair;
@@ -62,10 +105,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
             private void ObserveArmor(RuleCalculateAC evt)
             {
-                if (challengeSources == null || Command == null || evt.Initiator != actor || evt.Target != victim ||
-                    !actor.Commands.Raw.Contains(Command) || Command.Target?.Unit != victim) return;
-                measuredArmor = evt;
-                threatAtArmor = new JArray(challengeSources.Select(source =>
+                if (challengeSources == null || evt.Initiator != actor || evt.Target != victim) return;
+                string reason = Command == null ? "no-command" : !actor.Commands.Raw.Contains(Command) ?
+                    "command-not-active" : Command.Target?.Unit != victim ? "command-target-changed" : null;
+                if (reason != null) { armorSamples.Reject(evt, reason); return; }
+                var threatAtArmor = new JArray(challengeSources.Select(source =>
                 {
                     var buff = CavalierChallengeService.Current.SourceOf(source.UniqueId) as Buff;
                     var capability = NativeActorCapability.Read(source);
@@ -76,6 +120,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         ["engaged"] = source.CombatState.IsEngage(victim), ["enemy"] = source.IsEnemy(victim),
                         ["distance"] = Vector3.Distance(source.Position, victim.Position) };
                 }));
+                armorSamples.Add(evt, threatAtArmor);
             }
 
             public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
@@ -96,6 +141,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 WeaponRule = weapon;
                 LastRoll = evt;
                 var ac = evt.ACRule;
+                if (ac == null) throw new InvalidOperationException("Roll has no AC rule.");
                 var damage = actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
                 var armor = ac.BonusSources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Challenge) || ReferenceEquals(b.Source?.Blueprint, graph.ChallengeMark));
                 Rolls.Add(new JObject { ["frame"] = Time.frameCount, ["roll"] = RuntimeHelpers.GetHashCode(evt),
@@ -103,7 +149,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
                     ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,
                     ["armorRule"] = RuntimeHelpers.GetHashCode(ac), ["mountedPair"] = CapturePair?.Invoke(),
-                    ["sourceThreat"] = ReferenceEquals(measuredArmor, ac) ? threatAtArmor : null,
+                    ["sourceThreat"] = armorSamples.Find(ac),
+                    ["sourceThreatStatus"] = challengeSources == null ? "not-requested" : armorSamples.Status(ac),
                     ["d20"] = (int)evt.Roll, ["hit"] = evt.IsHit, ["attackBonus"] = evt.AttackBonus, ["ac"] = ac.TargetAC,
                     ["damageModifiers"] = new JArray(damage.Select(m => new JObject { ["value"] = m.ModValue,
                         ["descriptor"] = m.ModDescriptor.ToString(), ["source"] = m.Source.Blueprint.AssetGuid })),

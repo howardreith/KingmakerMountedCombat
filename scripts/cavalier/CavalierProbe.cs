@@ -393,15 +393,66 @@ public static class CavalierChassisProbe
     // Sprint 02A: the Challenge blueprints as the registration builds them. Offline structure only: no unit, combat or spend is observed.
     static void ChallengeChecks(object graph, BlueprintCharacterClass c, Type blueprints)
     {
+        Type sampleType = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+ChallengeArmorSamples");
+        object samples = Activator.CreateInstance(sampleType, true);
+        Type ruleType = typeof(Kingmaker.RuleSystem.Rules.RuleCalculateAC);
+        var attacker = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        var victim = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        Func<Kingmaker.RuleSystem.Rules.RuleCalculateAC> samePair = () =>
+            new Kingmaker.RuleSystem.Rules.RuleCalculateAC(attacker, victim, default(AttackType));
+        var rollAc = samePair();
+        var laterAc = samePair();
+        var unrelatedAc = samePair();
+        var primaryThreat = Newtonsoft.Json.Linq.JArray.Parse("[{ 'id':'A', 'engaged':true },{ 'id':'B', 'engaged':true }]");
+        var laterThreat = Newtonsoft.Json.Linq.JArray.Parse("[{ 'id':'A', 'engaged':false },{ 'id':'B', 'engaged':true }]");
+        Check((string)InvokeOn(samples, "Status", rollAc) == "no-matching-ac-callback", "absent AC events distinguished");
+        InvokeOn(samples, "Add", rollAc, primaryThreat);
+        InvokeOn(samples, "Add", laterAc, laterThreat);
+        Check(ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat) &&
+            ReferenceEquals(InvokeOn(samples, "Find", laterAc), laterThreat) &&
+            InvokeOn(samples, "Find", unrelatedAc) == null, "AC samples survive interleaving without supplying an unrelated event");
+        Check(ReferenceEquals(rollAc.Initiator, laterAc.Initiator) && ReferenceEquals(rollAc.Target, laterAc.Target) &&
+            (string)InvokeOn(samples, "Status", unrelatedAc) == "different-ac-reference", "same actor and victim cannot supply missing AC");
+        object rejected = Activator.CreateInstance(sampleType, true);
+        InvokeOn(rejected, "Reject", rollAc, "command-not-active");
+        Check((string)InvokeOn(rejected, "Status", rollAc) == "command-not-active" && InvokeOn(rejected, "Find", rollAc) == null &&
+            (string)InvokeOn(rejected, "Status", laterAc) == "different-rejected-ac-reference",
+            "filtered AC events do not supply threat observations");
+        bool duplicateRefused = false;
+        try { InvokeOn(samples, "Add", rollAc, laterThreat); }
+        catch (InvalidOperationException) { duplicateRefused = true; }
+        Check(duplicateRefused && ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat), "duplicate AC never replaces the original source observation");
+        object last = null;
+        for (int index = 2; index < 32; index++)
+        {
+            last = FormatterServices.GetUninitializedObject(ruleType);
+            InvokeOn(samples, "Add", last, laterThreat);
+        }
+        bool overflowRefused = false;
+        try { InvokeOn(samples, "Add", unrelatedAc, primaryThreat); }
+        catch (InvalidOperationException) { overflowRefused = true; }
+        Check(overflowRefused && ReferenceEquals(InvokeOn(samples, "Find", last), laterThreat) &&
+            ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat) &&
+            InvokeOn(samples, "Find", unrelatedAc) == null, "32 AC objects retained, 33rd refused without eviction");
+
         MethodInfo declared = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest").GetMethod(
             "IsDeclaredCavalierCombat", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string, bool> admits = (scenario, id) => (bool)declared.Invoke(null, new object[] { scenario, id });
         const string life = "cavalier-challenge-life";
         const string third = "cav02-challenge-life-03";
-        Check(admits(life, third) && !admits(life, "cav02-challenge-life-04") &&
+        Check(admits(life, third) && !admits(life, "cav02-challenge-life-05") &&
             !admits(life, "cav02-challenge-rules-03") && !admits("cavalier-challenge-rules", third) &&
             !admits("cavalier-challenge-fixture", third) && !admits("cavalier-challenge-fixture", "cav02-challenge-fixture-03"),
-            "PRO-02A-02 compiled admission extends only the reviewed life selection");
+            "PRO-02A-02 historical admission and cross-selection isolation");
+        foreach (var attempt in new[] {
+            new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-03", "cav02-demanding-overlap-04" },
+            new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-04" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-04" },
+            new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
+        })
+            Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&
+                !admits("cavalier-challenge-rules", attempt[1]) && !admits(attempt[0], "cav02-challenge-rules-01"),
+                "exact compiled correction admission " + attempt[1]);
 
         BlueprintFeature feature = (BlueprintFeature)Get(graph, "Challenge");
         BlueprintAbility ability = (BlueprintAbility)Get(graph, "ChallengeAbility");

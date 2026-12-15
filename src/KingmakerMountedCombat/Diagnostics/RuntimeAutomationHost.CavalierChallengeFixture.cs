@@ -549,6 +549,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Release("pause", () => Game.Instance.IsPaused = fixtureOriginalPause);
             fixtureEvidence["cleanup"] = new JObject { ["targetRemoved"] = fixtureTargets?.TargetEntityRemoved,
                 ["groupRemoved"] = fixtureTargets?.RuntimeGroupRemoved, ["factionRemoved"] = fixtureTargets?.RuntimeFactionRemoved,
+                ["peerMemoryRemoved"] = challengeBystander?.CombatMemoryRemoved,
                 ["memoryRemoved"] = fixtureTargets?.CombatMemoryRemoved, ["brainReleased"] = fixtureTargets?.TargetBrainLeaseReleased,
                 ["sleeplessReleased"] = fixtureTargets?.TargetSleeplessLeaseReleased, ["aiRestored"] = fixtureTargets?.NonPairPartyAiLeaseRestored,
                 ["pairAiRestored"] = fixturePairAi?.LastRestoreVerified,
