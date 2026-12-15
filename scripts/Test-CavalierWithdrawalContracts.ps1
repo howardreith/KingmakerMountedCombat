@@ -80,5 +80,13 @@ try {
     Assert-WithdrawalSequence 0x0600241C 'UnitGroup.IsEnemy' @('060082F7','0600241B')
     Assert-WithdrawalSequence 0x0600241B 'UnitGroup.IsEnemy' @('0600241A','0600241A')
     Assert-WithdrawalSequence 0x0600241A 'UnitGroup.IsEnemy' @('040018EA','040018E9','0A0013A2')
+    # Both effect branches must use the returned selector enumerator. The outer
+    # branch applies the miss component and the inner branch schedules ordinary hits.
+    Assert-WithdrawalSequence 0x0600926A 'Projectile.Tick' @('04005E13','06009267','04005E14','04005E11')
+    Assert-WithdrawalSequence 0x06009267 'Projectile.CalculateMissTarget' @('06001D71','04005E14')
+    Assert-WithdrawalSequence 0x0600AB93 '<Deliver>d__22.MoveNext' @('06009277','0600924B','06009258','04005E11','06002CA6','06002CA8')
+    Assert-WithdrawalSequence 0x06008FDC 'AbilityExecutionProcess.ApplyEffect' @('06002CA5','0600716B','06008FDD','04001CDD','06002CAD','0A003388','0A000067','06002C96','0A00000C')
+    Assert-WithdrawalSequence 0x06008FDD 'AbilityExecutionProcess.ApplyEffect' @('06002CAD','0A003388','0A000067','06008FDF','06008FDE','0A00000C')
+    Assert-WithdrawalSequence 0x06002C4B 'AbilityTargetsAround.Select' @('06001D73','06001D71','06008302','06008556','2B0000DC','2B0005DD')
 } finally { $image.Dispose() }
-Write-Output 'PASS Cavalier withdrawal metadata, typed lookup and ten deferred hostility contracts. Native combat exit remains a separate check.'
+Write-Output 'PASS Cavalier withdrawal metadata, typed lookup, ten deferred hostility contracts and six flask delivery contracts. Native combat exit remains a separate check.'

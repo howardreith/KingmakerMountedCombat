@@ -44,7 +44,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -241,6 +241,17 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureFlags $f.cleanup @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') $true
     if ($typedCase) {
         $t=$f.types
+        $deliveryCase=$f.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03',
+            'cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06')
+        Assert-FixtureGrant $f.dailyBeforeSetup 2
+        Assert-FixtureGrant $f.dailyAfterSetup 2
+        Assert-FixtureInteger $f.dailyBeforeSetup.resourceLeft $f.levels[-1].challenge.resourceLeft 'provisioning start'
+        Assert-FixtureInteger $f.dailyBeforeSetup.marks 0 'marks before provisioning'
+        Assert-FixtureInteger $f.dailyAfterSetup.marks 0 'marks after provisioning'
+        Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft 2 'full L5 setup'
+        Assert-FixtureInteger $f.beforeCommand.resourceLeft 2 'pool after setup'
+        Assert-FixtureInteger $f.afterCommand.resourceLeft 1 'pool after skeleton'
+        if ($t.secondCast.command -eq $f.command) { throw 'Construct reused the first paid command.' }
         $first=$f.foe.id
         $second=$t.construct.id
         if ($second -isnot [string] -or [string]::IsNullOrWhiteSpace($second) -or $second -cin $ids) { throw 'Duplicate typed opponent identity.' }
@@ -296,7 +307,6 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 }
                 if (!(Test-FixtureNumber $t.projectedBodies) -or $t.projectedBodies -le 0 -or
                     $t.projectedBodies -ge $area.distance) { throw 'Missing projected body clearance.' }
-                if ($t.PSObject.Properties['missingSplash']) { throw 'Retained missing splash failure.' }
                 Assert-FixtureChronology 'isolated flask' @($area.endFrame,$t.itemSettledFrame,$t.closures[0].frame)
                 foreach ($sample in @($area.beforeSelector,$area.afterSelector)) {
                     Assert-FixtureInteger $sample.count 2 'native area count'
@@ -391,18 +401,108 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($area.damage -isnot [array] -or $area.damage.Count -gt 16 -or @($area.damage | Where-Object { $_.victim -cnotin @($first,$second) }).Count) {
             throw 'Foreign or unbounded area damage.'
         }
-        $hits=@($area.damage | Where-Object victim -ceq $first)
-        if ($hits.Count -ne 1) { throw 'Missing exact secondary splash damage.' }
-        $hit=$hits[0]
-        if ($hit.actor -cne $f.rider -or $hit.main -cne $second -or $hit.spell -cne $spell -or $hit.marked -cne $first -or
-            $hit.challengeModifiers -isnot [array] -or $hit.challengeModifiers.Count -ne 0 -or !(Test-KmcManifestJsonInteger $hit.rule) -or
-            $hit.rule -eq 0 -or !(Test-KmcManifestJsonInteger $area.hpBefore) -or $area.hpBefore -le 1) { throw 'Secondary damage was not from the marking rider and exact stock ability.' }
-        Assert-FixtureFlags $hit @('fake','weaponAttack') $false
-        Assert-FixtureInteger $hit.item $area.item 'splash item'
-        Assert-FixtureInteger $hit.context $area.context 'splash context'
-        Assert-FixtureInteger $hit.beforeDifficulty 1 'unmodified native splash'
-        Assert-FixtureInteger $hit.damage 1 'actual splash damage'
-        Assert-FixtureInteger $area.hpAfter ($area.hpBefore-1) 'native splash HP'
+        $deferred=$null -ne $t.PSObject.Properties['missingSplash']
+        if ($deferred -and !$deliveryCase) { throw 'Historical evidence cannot establish a displaced miss.' }
+        if ($deliveryCase) {
+            $d=$area.delivery
+            if ($area.shell.result -cne 'Success' -or $end.result -cne 'Success' -or
+                !(Test-KmcManifestJsonInteger $area.hpBefore) -or $area.hpBefore -le 1) { throw 'Unsettled flask or invalid skeleton HP.' }
+            foreach ($k in 'command','process','context','item') {
+                Assert-FixtureInteger $d.$k $area.$k "delivery $k"
+            }
+            if ($d.actor -cne $f.rider -or $d.target -cne $second -or
+                !(Test-KmcManifestJsonInteger $d.roll) -or $d.roll -eq 0 -or
+                !(Test-KmcManifestJsonInteger $d.projectile) -or $d.projectile -eq 0 -or
+                !(Test-KmcManifestJsonInteger $d.d20) -or $d.d20 -lt 1 -or $d.d20 -gt 20 -or
+                $d.hit -isnot [bool] -or $d.missTarget -isnot [bool] -or $d.branch -isnot [string] -or $d.result -isnot [string]) {
+                throw 'Missing bound native projectile or roll.'
+            }
+            $action=@($area.events | Where-Object kind -ceq 'action-before')[0]
+            $castEvent=@($area.events | Where-Object kind -ceq 'cast-after')[0]
+            $pay=@($area.events | Where-Object kind -ceq 'item-spend-before')[0]
+            $paid=@($area.events | Where-Object kind -ceq 'item-spend-after')[0]
+            Assert-FixtureChronology 'flask payment' @($castEvent.frame,$pay.frame,$paid.frame,$d.frame)
+            Assert-FixtureChronology 'flask delivery' @($area.startFrame,$action.frame,$castEvent.frame,$d.rollFrame,
+                $d.frame,$d.selectFrame,$d.completedFrame,$area.endFrame)
+            Assert-FixtureInteger $d.selectFrame $d.frame 'synchronous selector'
+            Assert-FixtureInteger $d.completedFrame $d.frame 'synchronous enumeration'
+            foreach ($key in 'aim','eye','center','impact') {
+                $v=$d.$key
+                if ($v -isnot [array] -or $v.Count -ne 3) { throw 'Missing delivery coordinate.' }
+                foreach ($x in $v) {
+                    if (!(Test-FixtureNumber $x) -or [double]::IsNaN($x) -or [double]::IsInfinity($x)) { throw 'Invalid delivery coordinate.' }
+                }
+            }
+            $moved=[Math]::Abs($d.aim[0]-$d.impact[0]) -gt 0.001 -or [Math]::Abs($d.aim[2]-$d.impact[2]) -gt 0.001
+            if (!$d.missTarget -and !(Compare-FixtureReceipt $d.center $d.eye)) { throw 'Unexpected unit selector center.' }
+            if ($d.hit) {
+                if ($d.result -cnotin 'Hit','CriticalHit' -or $d.d20 -eq 1 -or $d.branch -cne 'hit' -or $d.unit -cne $second -or
+                    $d.missTarget -or !(Compare-FixtureReceipt $d.aim $d.impact)) { throw 'Hit and delivery point disagree.' }
+            } elseif ($d.branch -cne 'miss' -or $d.result -cnotin 'Miss','DodgeAC','ArmorAC','ShieldAC','Concealment' -or
+                    ($d.missTarget -and ($null -ne $d.unit -or !(Compare-FixtureReceipt $d.center $d.impact))) -or
+                    (!$d.missTarget -and ($d.unit -cne $second -or !(Compare-FixtureReceipt $d.aim $d.impact)))) {
+                throw 'Miss and delivery point disagree.'
+            }
+            if ($d.recipients -isnot [array] -or $d.recipients.Count -lt 1 -or $d.recipients.Count -gt 2) { throw 'Missing actual selector victims.' }
+            $victims=@()
+            foreach ($r in $d.recipients) {
+                Assert-FixtureInteger $r.frame $d.frame 'actual selector frame'
+                if ($r.target -isnot [string] -or $r.target -cnotin $first,$second -or $r.target -cin $victims) { throw 'Foreign or duplicate selector victim.' }
+                $victims+=$r.target
+            }
+            $damageEvents=@($area.events | Where-Object kind -ceq 'damage')
+            if ($damageEvents.Count -ne $area.damage.Count) { throw 'Flask damage event count differs.' }
+            $damaged=@()
+            $rulesSeen=@()
+            foreach ($damage in $area.damage) {
+                if ($damage.victim -cnotin $victims -or $damage.victim -cin $damaged -or $damage.actor -cne $f.rider -or
+                    $damage.main -cne $second -or $damage.marked -cne $first -or $damage.spell -cne $spell -or
+                    $damage.challengeModifiers -isnot [array] -or $damage.challengeModifiers.Count -or
+                    !(Test-KmcManifestJsonInteger $damage.rule) -or $damage.rule -eq 0 -or
+                    !(Test-KmcManifestJsonInteger $damage.damage) -or $damage.damage -lt 1) { throw 'Unattributed flask damage.' }
+                Assert-FixtureFlags $damage @('fake','weaponAttack') $false
+                Assert-FixtureInteger $damage.item $d.item 'projectile damage item'
+                Assert-FixtureInteger $damage.context $d.context 'projectile damage context'
+                Assert-FixtureChronology 'delivered damage' @($d.selectFrame,$damage.frame,$area.endFrame)
+                $pair=@($damageEvents | Where-Object identity -eq $damage.rule)
+                if ($damage.rule -in $rulesSeen -or $pair.Count -ne 1 -or $pair[0].actor -cne $damage.actor -or
+                    $pair[0].target -cne $damage.victim -or $pair[0].caseId -cne 'marked-splash' -or $pair[0].sourceAbility -cne $spell) {
+                    throw 'Damage trace differs from the original flask rule.'
+                }
+                Assert-FixtureInteger $pair[0].identity $damage.rule 'damage rule'
+                Assert-FixtureInteger $pair[0].frame $damage.frame 'damage callback'
+                Assert-FixtureInteger $pair[0].damage $damage.damage 'damage amount'
+                $rulesSeen+=$damage.rule
+                $damaged+=$damage.victim
+            }
+            if ($damaged.Count -ne $victims.Count) { throw 'Selector and damage recipients differ.' }
+            if ($deferred) {
+                Assert-FixtureFlags $t @('missingSplash') $true
+                if ($d.hit -or !$d.missTarget -or !$moved -or $d.result -cnotin 'Miss','DodgeAC' -or $d.d20 -eq 20 -or
+                    $first -cin $victims -or $victims.Count -ne 1 -or $victims[0] -cne $second) {
+                    throw 'Missing splash without an ordinary displaced miss excluding the skeleton.'
+                }
+                Assert-FixtureInteger $area.hpAfter $area.hpBefore 'untouched skeleton'
+                Assert-FixtureInteger $area.damage[0].damage 1 'ordinary miss splash on construct'
+                Assert-FixtureInteger $area.damage[0].beforeDifficulty 1 'unmodified miss splash'
+                $damageFrame=$area.damage[0].frame
+            } elseif ($d.hit -and ($second -cnotin $victims -or $first -cnotin $victims)) { throw 'Hit omitted a required recipient.' }
+        }
+        if (!$deferred) {
+            $hits=@($area.damage | Where-Object victim -ceq $first)
+            if ($hits.Count -ne 1) { throw 'Missing exact secondary splash damage.' }
+            $hit=$hits[0]
+            if ($hit.actor -cne $f.rider -or $hit.main -cne $second -or $hit.spell -cne $spell -or $hit.marked -cne $first -or
+                $hit.challengeModifiers -isnot [array] -or $hit.challengeModifiers.Count -ne 0 -or !(Test-KmcManifestJsonInteger $hit.rule) -or
+                $hit.rule -eq 0 -or !(Test-KmcManifestJsonInteger $area.hpBefore) -or $area.hpBefore -le 1) { throw 'Secondary damage was not from the marking rider and exact stock ability.' }
+            Assert-FixtureFlags $hit @('fake','weaponAttack') $false
+            Assert-FixtureInteger $hit.item $area.item 'splash item'
+            Assert-FixtureInteger $hit.context $area.context 'splash context'
+            Assert-FixtureInteger $hit.beforeDifficulty 1 'unmodified native splash'
+            Assert-FixtureInteger $hit.damage 1 'actual splash damage'
+            Assert-FixtureInteger $area.hpAfter ($area.hpBefore-1) 'native splash HP'
+            $damageFrame=$hit.frame
+        }
         Assert-ExtraCavalierCast $t.secondCast $f.rider $second 1 2 0
         Assert-FixtureGrant $t.afterCombatEnd 2
         Assert-FixtureInteger $t.afterCombatEnd.marks 0 'marks after native combat end'
@@ -411,7 +511,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $t.closures[0].target -cne $first -or $t.closures[1].reason -cne 'CombatEnded' -or $t.closures[1].target -cne $second -or
             @($t.closures | Where-Object caster -cne $f.rider).Count) { throw 'Wrong native invalidation or combat-end events.' }
         $last=$f.afterCommand.frame
-        foreach ($edge in @($area.startFrame,$hit.frame,$area.endFrame,$t.closures[0].frame,$t.secondCast.dispatchFrame,
+        foreach ($edge in @($area.startFrame,$damageFrame,$area.endFrame,$t.closures[0].frame,$t.secondCast.dispatchFrame,
             $t.secondCast.finishedFrame,$t.withdrawFrame,$t.closures[1].frame,$t.endFrame)) {
             if (!(Test-KmcManifestJsonInteger $edge) -or $edge -lt $last) { throw 'Typed combat events are out of order.' }
             $last=$edge
@@ -427,7 +527,11 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $owner.pet.characterLevel 15 'terminal Horse HD'
         Assert-FixtureInteger $owner.pet.classLevel 15 'terminal Horse class level'
         Assert-FixtureFlags $owner.pet @('canLevelUp') $false
+        foreach ($row in $t.terminalLevels) {
+            Assert-FixtureInteger $row.challenge.resourceLeft 0 "no-rest balance at L$($row.level)"
+        }
         Assert-FixtureGrant $t.final 7
+        Assert-FixtureInteger $t.final.resourceLeft 0 'no-rest balance at L19'
         Assert-FixtureInteger $t.final.marks 0 'marks on the final Cavalier'
     }
     if ($mountedCase) {
@@ -1180,6 +1284,9 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             }
         }
     }
+    # The ordinary success reader always rejects a miss without splash, even when
+    # all independent control evidence above was verified.
+    if ($typedCase -and $deliveryCase -and $deferred) { throw 'Displaced flask miss. All independent controls verified. Types remains FAIL.' }
 }
 
 function Assert-KmcCavalierSpentReload($Request,$Cold,$Checkpoint=$null,$ControlBefore=$null) {

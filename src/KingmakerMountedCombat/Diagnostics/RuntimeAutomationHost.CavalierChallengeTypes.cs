@@ -1,5 +1,12 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
+using Harmony12;
+using Kingmaker.Controllers;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
@@ -109,7 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No clear splash point");
         }
 
-        private sealed class ChallengeSplashObservation : IGlobalRulebookHandler<RuleDealDamage>, IUnitCommandEndHandler, IDisposable
+        private sealed class ChallengeSplashObservation : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleDealDamage>, IUnitCommandEndHandler, IDisposable
         {
             private readonly UnitEntityData actor;
             private readonly UnitUseAbility command;
@@ -119,10 +126,142 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly JArray Damage = new JArray();
             internal readonly JArray Errors = new JArray();
 
+            // These are the two stock ApplyEffect loops. Read the returned value on the
+            // evaluation stack. Do not wrap the enumerable, advance it or query the selector.
+            private const string HookId = "KingmakerMountedCombat.Diagnostics.Flask";
+            private static ChallengeSplashObservation current;
+            private static readonly HarmonyInstance hooks = HarmonyInstance.Create(HookId);
+            internal readonly JObject delivery = new JObject();
+            private readonly JArray recipients = new JArray();
+            private RuleAttackRoll roll;
+            private AbilityDeliveryTarget impact;
+            private bool selected;
+            internal bool complete;
+            private static void Install()
+            {
+                var module = typeof(AbilityExecutionProcess).Module;
+                if (module.ModuleVersionId != new Guid("07fa1e4d-8618-41b3-9b8d-faa17d3b26f7"))
+                    throw new InvalidOperationException("Flask engine");
+                var type = typeof(ChallengeSplashObservation);
+                var tap = new HarmonyMethod(type.GetMethod(nameof(ObserveLoop)));
+                hooks.Patch(module.ResolveMethod(0x06008FDC), new HarmonyMethod(type.GetMethod(nameof(Delivered))), null, tap);
+                hooks.Patch(module.ResolveMethod(0x06008FDD), null, null, new HarmonyMethod(type.GetMethod(nameof(ObserveLoop))));
+            }
+
+            public static IEnumerable<CodeInstruction> ObserveLoop(IEnumerable<CodeInstruction> instructions)
+            {
+                var code = instructions.ToList();
+                var type = typeof(ChallengeSplashObservation);
+                void After(MethodInfo method, string observer, bool empty)
+                {
+                    var call = code.Single(i => i.opcode == OpCodes.Callvirt && Equals(i.operand, method));
+                    code.InsertRange(code.IndexOf(call) + 1, new[] {
+                        new CodeInstruction(empty ? OpCodes.Ldnull : OpCodes.Dup),
+                        new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Ldarg_1),
+                        new CodeInstruction(OpCodes.Call, type.GetMethod(observer)) });
+                }
+                After(typeof(AbilitySelectTarget).GetMethod("Select"), nameof(Sample), true);
+                After(typeof(IEnumerator<TargetWrapper>).GetProperty("Current").GetGetMethod(), nameof(Sample), false);
+                After(typeof(IEnumerator).GetMethod("MoveNext"), nameof(Step), false);
+                return code;
+            }
+
+            public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
+            public void OnEventDidTrigger(RuleAttackRoll evt)
+            {
+                if (evt.Initiator != actor || evt.Target != command.Target?.Unit) return;
+                if (roll != null) Errors.Add("Multiple flask rolls");
+                roll = evt;
+                delivery["rollFrame"] = Time.frameCount;
+            }
+
+            private static JArray Point(Vector3 p) => new JArray(p.x, p.y, p.z);
+
+            public static void Delivered(AbilityExecutionContext context, AbilityDeliveryTarget deliveryTarget,
+                AbilitySelectTarget selectTargets)
+            {
+                var o = current;
+                if (o == null || !ReferenceEquals(context, o.command.ExecutionProcess?.Context)) return;
+                try
+                {
+                    var p = deliveryTarget.Projectile;
+                    var r = deliveryTarget.AttackRoll;
+                    var target = o.command.Target.Unit;
+                    if (o.impact != null || r == null || !ReferenceEquals(r, o.roll) || !ReferenceEquals(r, p.AttackRoll) ||
+                        p.AttackResult != r.Result || !p.IsHit || p.IsHitWall || p.Cleared || p.Launcher != o.actor ||
+                        !ReferenceEquals(p.Target, deliveryTarget.Target) || context.Caster != o.actor ||
+                        context.MainTarget.Unit != target || context.ForceAlwaysHit || r.AutoHit || r.AutoMiss ||
+                        !ReferenceEquals(context.Ability.SourceItem, o.command.Spell.SourceItem) ||
+                        !ReferenceEquals(selectTargets, o.command.Spell.Blueprint.GetComponent<AbilityTargetsAround>()))
+                        throw new InvalidOperationException("Foreign flask delivery");
+                    o.impact = deliveryTarget;
+                    var d = o.delivery;
+                    d["frame"] = Time.frameCount;
+                    d["actor"] = r.Initiator.UniqueId;
+                    d["target"] = r.Target.UniqueId;
+                    d["command"] = o.trace.Identity(o.command);
+                    d["item"] = o.trace.Identity(context.Ability.SourceItem);
+                    d["process"] = o.trace.Identity(o.command.ExecutionProcess);
+                    d["context"] = o.trace.Identity(context);
+                    d["projectile"] = o.trace.Identity(p);
+                    d["roll"] = o.trace.Identity(r);
+                    d["d20"] = r.Roll.Value;
+                    d["result"] = r.Result.ToString();
+                    d["hit"] = r.IsHit;
+                    d["aim"] = Point(target.Position);
+                    d["eye"] = Point(target.EyePosition);
+                    d["missTarget"] = ReferenceEquals(p.Target, p.MissTarget);
+                    d["impact"] = Point(p.Target.Point);
+                    d["unit"] = p.Target.Unit?.UniqueId;
+                    d["center"] = Point(p.Target.IsUnit ? p.Target.Unit.EyePosition : p.Target.Point);
+                    d["recipients"] = o.recipients;
+                }
+                catch (Exception ex) { o.Errors.Add(ex.Message); }
+            }
+
+            public static void Sample(TargetWrapper victim, AbilityExecutionContext c, object input)
+            {
+                var o = current;
+                if (o == null || !ReferenceEquals(c, o.command.ExecutionProcess?.Context)) return;
+                try
+                {
+                    // Only the miss branch selects in the outer loop. Hits select in the inner loop.
+                    var hit = input is TargetWrapper;
+                    if (o.impact == null || o.complete || hit != o.roll.IsHit ||
+                        !ReferenceEquals(input, hit ? (object)o.impact.Target : o.impact) || o.selected == ReferenceEquals(victim, null))
+                        throw new InvalidOperationException("Flask selector order");
+                    if (!o.selected)
+                    {
+                        o.selected = true;
+                        o.delivery["branch"] = hit ? "hit" : "miss";
+                        o.delivery["selectFrame"] = Time.frameCount;
+                    }
+                    else if (o.recipients.Count < 16)
+                        o.recipients.Add(new JObject { ["target"] = victim.Unit.UniqueId, ["frame"] = Time.frameCount });
+                    else o.Errors.Add("Flask selector overflow");
+                }
+                catch (Exception ex) { o.Errors.Add(ex.Message); }
+            }
+
+            public static void Step(bool more, AbilityExecutionContext c, object input)
+            {
+                var o = current;
+                if (o == null || !ReferenceEquals(c, o.command.ExecutionProcess?.Context)) return;
+                if (!o.selected || o.complete) o.Errors.Add("Unexpected selector step");
+                if (!more)
+                {
+                    o.complete = true;
+                    o.delivery["completedFrame"] = Time.frameCount;
+                }
+            }
+
             internal ChallengeSplashObservation(UnitEntityData actor, UnitUseAbility command, CavalierClassGraph graph, NativeCastingItemTrace trace)
             {
                 this.actor = actor; this.command = command; this.graph = graph; this.trace = trace;
-                subscription = EventBus.Subscribe(this);
+                if (current != null) throw new InvalidOperationException("Flask observer busy");
+                current = this;
+                try { Install(); subscription = EventBus.Subscribe(this); }
+                catch { Dispose(); throw; }
             }
             internal readonly JArray EndEvents = new JArray();
             public void HandleUnitCommandDidEnd(Kingmaker.UnitLogic.Commands.Base.UnitCommand ended)
@@ -171,7 +310,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 catch (Exception ex) { Errors.Add(ex.GetType().Name + ": " + ex.Message); }
             }
-            public void Dispose() => subscription.Dispose();
+            public void Dispose()
+            {
+                if (!ReferenceEquals(current, this)) return;
+                current = null;
+                try { subscription?.Dispose(); }
+                finally { hooks.UnpatchAll(HookId); }
+            }
         }
 
         private IEnumerator ChallengeTargetTypes(CavalierClassGraph graph)
@@ -316,6 +461,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         splash["damage"] = observation.Damage; splash["errors"] = observation.Errors;
                         splash["endEvents"] = observation.EndEvents;
+                        splash["delivery"] = observation.delivery;
                         while (!command.IsFinished || command.ExecutionProcess != null && !command.ExecutionProcess.IsEnded || !areaTrace.ProcessesSettled)
                         {
                             ObserveBoundary();
@@ -334,6 +480,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         splash["after"] = areaItem.Item.Count; splash["hpAfter"] = skeleton.HPLeft;
                         var hit = observation.Damage.Where(row => (string)row["victim"] == skeleton.UniqueId).ToArray();
                         var isolated = ObserveTargets("afterSelector");
+                        if (!observation.complete || observation.Errors.Count != 0)
+                            throw new InvalidOperationException("Flask trace incomplete");
                         // Only a fully settled, paid, isolated command missing secondary damage
                         // may proceed to independent controls. It still fails this selection.
                         if (isolated && hit.Length == 0 && observation.Errors.Count == 0 &&
@@ -434,10 +582,8 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureAdmission.AssertLive();
             challengeTypes["finalOwner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor);
             challengeTypes["final"] = ObserveChallenge(rider.Descriptor, graph);
-            if ((int)challengeTypes["final"]["resourceMax"] != 7 || (int)challengeTypes["final"]["marks"] != 0)
+            if ((int)challengeTypes["final"]["resourceLeft"] != 0 || (int)challengeTypes["final"]["resourceMax"] != 7 || (int)challengeTypes["final"]["marks"] != 0)
                 throw new InvalidOperationException("L19 uses or marks mismatch");
-            if ((bool?)challengeTypes["missingSplash"] == true)
-                throw new InvalidOperationException("No secondary splash after payment");
         }
     }
 }

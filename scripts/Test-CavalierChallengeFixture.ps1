@@ -981,6 +981,9 @@ $req.runId='cav02-challenge-types-01'
 $req.scenario='cavalier-challenge-types'
 $typeCase=ConvertFrom-Json $sample
 $tf=$typeCase.combatFixture
+foreach ($level in $tf.levels) { $level.challenge.resourceLeft=1 }
+$tf | Add-Member NoteProperty dailyBeforeSetup (Grant 2 $tf.levels[-1].challenge.resourceLeft 0)
+$tf | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
 $tf.runId=$req.runId; $tf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $tf.foe.blueprint='63276a7a516ffbf4abc8b94d0874200a'
 $shared=@{level=1;hasFact=$true;conscious=$true;hostile=$true;noLoot=$true;noXp=$true;durability=0;hp=25}
 $skeleton=$shared+@{id='target';blueprint=$tf.foe.blueprint;class='19a2d9e58d916d04db4cd7ad2c7a3ee2';fact='734a29b693e9ec346ba2951b27987e33'
@@ -998,7 +1001,7 @@ $xp=$tf.afterCombat.riderXp
 $terminalLevels=@(foreach ($n in 6..19) {
     $beforeXp=$xp; $xp+=$n*100; $max=1+[int][Math]::Floor(($n-1)/3)
     @{level=$n;classLevel=$n;xpBefore=$beforeXp;threshold=$xp;xpAfter=$xp;rate=100;demanding=($n -ge 12);
-        builder=@{class='CavalierClass';mode='LevelUp';nextLevel=$n};challenge=(Grant $max $max 0)}
+        builder=@{class='CavalierClass';mode='LevelUp';nextLevel=$n};challenge=(Grant $max 0 0)}
 })
 $tf | Add-Member NoteProperty types @{
     undead=$skeleton;construct=$construct;traceComplete=$true;otherRemoved=$true;livingConstruct=$true
@@ -1014,13 +1017,20 @@ $tf | Add-Member NoteProperty types @{
         errors=@();damage=@(@{actor='rider';victim='target';main='construct';spell=$spell;marked='target';challengeModifiers=@();rule=751;frame=114
             weaponAttack=$false;fake=$false;item=420;context=86;beforeDifficulty=1;damage=1})}
     secondCast=$second;closures=@(@{caster='rider';target='target';reason='Invalidated';frame=121},@{caster='rider';target='construct';reason='CombatEnded';frame=140})
-    withdrawFrame=136;endFrame=142;afterCombatEnd=(Grant 2 0 0);terminalLevels=$terminalLevels;final=(Grant 7 7 0)
+    withdrawFrame=136;endFrame=142;afterCombatEnd=(Grant 2 0 0);terminalLevels=$terminalLevels;final=(Grant 7 0 0)
     finalOwner=@{id='rider';characterLevel=19;classes=@('CavalierClass:19');rank=19;ownedPets=1
         pet=@{id='horse';master='rider';blueprint='4016c7db400ab721ff125aef9e65e202';characterLevel=15;classLevel=15;canLevelUp=$false}}}
 $serializedTypes=ConvertTo-Json -Depth 18 $typeCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedTypes)
 $checks++
 $typeMutants=[ordered]@{
+    'setup discontinuity'={param($x) $x.dailyBeforeSetup.resourceLeft=0}
+    'setup missing use'={param($x) $x.dailyAfterSetup.resourceLeft=1}
+    'first cast started short'={param($x) $x.beforeCommand.resourceLeft=1; $x.debits[1].before=1; $x.afterCommand.resourceLeft=0}
+    'second cast reused first'={param($x) $x.types.secondCast.command=$x.command; foreach ($e in $x.types.secondCast.events+$x.types.secondCast.debits){$e.command=$x.command}}
+    'replenished between casts'={param($x) $x.types.secondCast.before.resourceLeft=2}
+    'level twelve silently refreshed'={param($x) $x.types.terminalLevels[6].challenge.resourceLeft=4}
+    'refill only at final'={param($x) $x.types.final.resourceLeft=7}
     'item click selected skeleton'={param($x) $x.types.area.resolved='target'}
     'item control changed selection'={param($x) $x.types.area.selectionAfter=@('rider')}
     'unexecuted flask shell'={param($x) $x.types.area.shell.acted=$false}
@@ -1066,7 +1076,7 @@ $edge=@{actor='rider';target='construct';command=83;exact=$true;item=420;distanc
 $trace | Add-Member NoteProperty boundaries @(($edge+@{frame=110;acted=$false;finished=$false;itemCount=2}),
     ($edge+@{frame=120;acted=$true;finished=$true;itemCount=1;process=85;processEnded=$true;result='Success'}))
 $trace | Add-Member NoteProperty endEvents @(($edge+@{frame=118;acted=$true;process=85;result='Success'}))
-Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-07'
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-08'
 $typeReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $typeReq.runId=$newId
 $typedEdges=[ordered]@{
@@ -1089,7 +1099,7 @@ $isolated.combatFixture.types | Add-Member NoteProperty itemSettledFrame 120
 $isolated.combatFixture.types | Add-Member NoteProperty projectedBodies 1.1
 $two=@{count=2;targets=@('target','construct');bodyRadius=1.1;horizontal=1.3}
 $isolated.combatFixture.types.area | Add-Member -NotePropertyMembers @{beforeSelector=($two+@{frame=110});afterSelector=($two+@{frame=120})}
-Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-07'
+Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-08'
 $withdrawId='cav02-challenge-types-05'
 $withdrawn=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20).Replace($areaId,$withdrawId)
 $modern=$withdrawn.combatFixture.types
@@ -1098,13 +1108,32 @@ $modern | Add-Member NoteProperty withdrawals @(foreach ($unit in $modern.undead
     @{frame=136;rider='rider';target=$unit.id;group=$unit.group;faction='6e3318c9f3f1b044c8e72823ba2f9000'
       memoryRemoved=$true;conscious=$true;registered=$true;hostile=$false}
 })
-Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-07'
+Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-08'
 $refreshId='cav02-challenge-types-06'
 $refreshed=ConvertFrom-Json (ConvertTo-Json $withdrawn -Depth 20).Replace($withdrawId,$refreshId)
 foreach ($row in $refreshed.combatFixture.types.withdrawals) {
     $row | Add-Member -NotePropertyMembers @{unitAttacksPlayer=$false;cachedPlayer=$true;immediateHostile=$true;observedFrame=142;cachedCount=0}
 }
-Test-CorrectionAdmission $req $refreshed $refreshId 'cav02-challenge-types-07'
+Test-CorrectionAdmission $req $refreshed $refreshId 'cav02-challenge-types-08'
+$deliveryId='cav02-challenge-types-07'
+$delivered=ConvertFrom-Json (ConvertTo-Json $refreshed -Depth 20).Replace($refreshId,$deliveryId)
+$flaskArea=$delivered.combatFixture.types.area
+$flaskArea | Add-Member NoteProperty delivery ([pscustomobject]@{
+    actor='rider';target='construct';item=420;process=85;context=86;command=83
+    roll=906;projectile=908;d20=14;hit=$true;result='Hit';branch='hit';unit='construct';missTarget=$false
+    aim=@(10,0,20);impact=@(10,0,20);eye=@(10,1,20);center=@(10,1,20)
+    rollFrame=112;frame=114;selectFrame=114;completedFrame=114
+    recipients=@(@{target='target';frame=114},@{target='construct';frame=114})
+})
+$primary=ConvertFrom-Json (ConvertTo-Json $flaskArea.damage[0])
+$primary.rule=752; $primary.victim='construct'; $primary.damage=4; $primary.beforeDifficulty=4
+$flaskArea.damage+=@($primary)
+$flaskArea.shell | Add-Member NoteProperty result 'Success'
+foreach ($damage in $flaskArea.damage) {
+    $flaskArea.events+=@([pscustomobject]@{caseId='marked-splash';kind='damage';sourceAbility=$spell;frame=114
+        actor='rider';identity=$damage.rule;target=$damage.victim;damage=$damage.damage})
+}
+Test-CorrectionAdmission $req $delivered $deliveryId 'cav02-challenge-types-08'
 $mixed=ConvertFrom-Json (ConvertTo-Json $refreshed -Depth 20)
 $mixed.combatFixture.types.withdrawals[1].cachedPlayer=$false
 $typeReq.runId=$refreshId
@@ -1130,7 +1159,28 @@ $selectorFaults=@(
     {param($x) $x.area.damage=@()},{param($x) $x.area.endEvents[0].result='Interrupt'},
     {param($x) $x.item.slotRestored=$false},{param($x) $x.area.boundaries[1].finished=$false},
     {param($x) $x.area.boundaries=@()},{param($x) $x.area.boundaries[1].frame=109})
-foreach ($receipt in $isolated,$withdrawn,$refreshed) {
+$deliveryFaults=@(
+    {param($x) $x.area.events[2].frame=113},{param($x) $x.area.events[3].frame=115},
+    {param($x) $x.area.shell.result='Interrupt'},{param($x) $x.area.hpBefore=0},
+    {param($x) $x.area.events+=@($x.area.events[4])},{param($x) $x.area.events=$x.area.events[0..4]},
+    {param($x) $x.area.events[4].identity=22},{param($x) $x.area.events[4].frame=115},
+    {param($x) $x.area.events[4].damage=4},{param($x) $x.area.events[4].target='construct'},
+    {param($x) $x.area.PSObject.Properties.Remove('delivery')},
+    {param($x) $x.area.delivery.roll=0},{param($x) $x.area.delivery.d20='14'},
+    {param($x) $x.area.delivery.projectile=0},{param($x) $x.area.delivery.hit='true'},
+    {param($x) $x.area.delivery.result='Miss'},{param($x) $x.area.delivery.branch='miss'},
+    {param($x) $x.area.delivery.actor='main'},{param($x) $x.area.delivery.target='target'},
+    {param($x) $x.area.delivery.item=442},{param($x) $x.area.delivery.command=82},
+    {param($x) $x.area.delivery.process=82},{param($x) $x.area.delivery.context=82},
+    {param($x) $x.area.delivery.rollFrame=115},{param($x) $x.area.delivery.completedFrame=115},
+    {param($x) $x.area.delivery.PSObject.Properties.Remove('completedFrame')},
+    {param($x) $x.area.delivery.impact[2]=0},{param($x) $x.area.delivery.center[0]=1},
+    {param($x) $x.area.delivery.recipients[1].target='main'},
+    {param($x) $x.area.delivery.recipients[0].target='construct'},
+    {param($x) $x.area.delivery.recipients[0].frame=119},
+    {param($x) $x.area.delivery.recipients=@()},{param($x) $x.area.damage[1].context=81},
+    {param($x) $x.area.damage[1].frame=111},{param($x) $x.area.damage[1].actor='other'})
+foreach ($receipt in $isolated,$withdrawn,$refreshed,$delivered) {
     $typeReq.runId=$receipt.combatFixture.runId
     $json=ConvertTo-Json $receipt -Depth 20
     foreach ($name in $typeMutants.Keys) {
@@ -1139,12 +1189,63 @@ foreach ($receipt in $isolated,$withdrawn,$refreshed) {
         MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $name"
     }
     $edits=$selectorFaults+@($typedEdges.Values)
-    if ($typeReq.runId -cin @($withdrawId,$refreshId)) { $edits+=$withdrawalFaults }
-    if ($typeReq.runId -ceq $refreshId) { $edits+=$refreshFaults }
+    if ($typeReq.runId -cin @($withdrawId,$refreshId,$deliveryId)) { $edits+=$withdrawalFaults }
+    if ($typeReq.runId -cin @($refreshId,$deliveryId)) { $edits+=$refreshFaults }
+    if ($typeReq.runId -ceq $deliveryId) { $edits+=$deliveryFaults }
     foreach ($edit in $edits) {
         $copy=ConvertFrom-Json $json
         & $edit $copy.combatFixture.types
         MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $edit"
     }
+}
+# Even an independently proven miss must raise a failure. Only the fully checked
+# receipt reaches the final rejection. All incomplete variations must fail earlier.
+$miss=ConvertFrom-Json (ConvertTo-Json $delivered -Depth 20)
+$miss.combatFixture.types | Add-Member NoteProperty missingSplash $true
+$a=$miss.combatFixture.types.area
+$a.damage=@($a.damage[1]);$a.damage[0].damage=1;$a.damage[0].beforeDifficulty=1;$a.hpAfter=$a.hpBefore
+$a.events=$a.events[0,1,2,3,5]; $a.events[4].damage=1
+$v=$a.delivery
+$v.recipients=@($v.recipients[1]);$v.result='Miss';$v.hit=$false;$v.branch='miss';$v.d20=3
+$v.missTarget=$true;$v.unit=$null;$v.impact=@(10.8,0,20);$v.center=@(10.8,0,20)
+$missJson=ConvertTo-Json $miss -Depth 20
+$expected='Displaced flask miss. All independent controls verified. Types remains FAIL.'
+foreach ($old in @((ConvertFrom-Json $serializedTypes),$correction,$isolated,$withdrawn,$refreshed)) {
+    $prior=ConvertFrom-Json (ConvertTo-Json $old -Depth 20)
+    $prior.combatFixture.types | Add-Member NoteProperty missingSplash $true
+    $typeReq.runId=$prior.combatFixture.runId
+    $reason=$null
+    try { Assert-KmcCavalierCombatFixtureEvidence $typeReq $prior } catch { $reason=$_.Exception.Message }
+    if ($reason -cne 'Historical evidence cannot establish a displaced miss.') { throw "Unexpected historical classification $reason" }
+    $checks++
+}
+$typeReq.runId=$deliveryId
+$untouched={param($x)}
+foreach ($edit in @(
+    $untouched,
+    {param($x) $x.types.area.events+=@($delivered.combatFixture.types.area.events[4])},
+    {param($x) $x.types.area.hpBefore='25'; $x.types.area.hpAfter=25},
+    {param($x) $x.types.area.events[3].frame=116},
+    {param($x) $x.PSObject.Properties.Remove('controlIdentityAfter')},
+    {param($x) $x.controlIdentityAfter.featureIdentities[0]='other'},
+    {param($x) $x.types.area.delivery.impact=$x.types.area.delivery.aim;$x.types.area.delivery.center=$x.types.area.delivery.aim},
+    {param($x) $x.types.area.delivery.recipients+=@(@{target='target';frame=114})},
+    {param($x) $x.types.area.delivery.missTarget=$false},
+    {param($x) $x.types.area.delivery.result='Concealment'},
+    {param($x) $x.types.withdrawals[0].hostile=$true},
+    {param($x) $x.types.finalOwner.pet.master='other'},
+    {param($x) $x.types.terminalLevels[7].challenge.resourceLeft=1},
+    {param($x) $x.types.final.resourceLeft=1},
+    {param($x) $x.types.closures[1].reason='Invalidated'},
+    {param($x) $x.cleanup.factionRemoved=$false},
+    {param($x) $x.types.PSObject.Properties.Remove('missingSplash')})) {
+    $copy=ConvertFrom-Json $missJson
+    & $edit $copy.combatFixture
+    $reason=$null
+    try { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } catch { $reason=$_.Exception.Message }
+    if (!$reason -or (($reason -ceq $expected) -ne [object]::ReferenceEquals($edit,$untouched))) {
+        throw "Displaced miss rejection differs for $edit -- $reason"
+    }
+    $checks++
 }
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

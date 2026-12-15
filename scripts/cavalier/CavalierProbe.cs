@@ -1,3 +1,9 @@
+using System.Globalization;
+using System.Text;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -435,6 +441,47 @@ public static class CavalierChassisProbe
             ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat) &&
             InvokeOn(samples, "Find", unrelatedAc) == null, "32 AC objects retained, 33rd refused without eviction");
 
+        // Exercise the compiled final-control path, including its two distinct failures.
+        var recordControl = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("RecordChallengeControl", F);
+        foreach (var outcome in new[] { "hit", "miss", "changed" })
+        {
+            var beforeControl = Newtonsoft.Json.Linq.JObject.Parse("{'id':'main','features':['armour'],'featureIdentities':['aa|1||armour'],'featureCount':1,'cavalierLevel':0,'hasPet':false}");
+            var afterControl = (Newtonsoft.Json.Linq.JObject)beforeControl.DeepClone();
+            if (outcome == "changed") afterControl["featureIdentities"][0] = "bb|1||armour";
+            var sample = new Newtonsoft.Json.Linq.JObject();
+            sample["controlIdentityBefore"] = beforeControl;
+            string refusal = null;
+            try { recordControl.Invoke(null, new object[] { sample, afterControl, outcome != "hit" }); }
+            catch (TargetInvocationException ex)
+            {
+                if (!(ex.InnerException is InvalidOperationException)) throw;
+                refusal = ex.InnerException.Message;
+            }
+            Check(ReferenceEquals(sample["controlIdentityAfter"], afterControl) &&
+                refusal == (outcome == "hit" ? null : outcome == "miss" ? "No secondary splash after payment" : "Main character identity changed"),
+                "C02A compiled full control snapshot and deferred failure " + outcome);
+        }
+        Check(CavalierReceiptProbe.Fingerprint(kmc) == "28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
+            "Private combat JSON names, types, ordering, null policy and populated bytes match 9a0c46d6");
+        // Build the actual Harmony12 replacements against the two installed
+        // selector loops. Never run a spell or a Unity frame from this detached check.
+        var splash = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+ChallengeSplashObservation");
+        var hook = (Harmony12.HarmonyInstance)splash.GetField("hooks", F).GetValue(null);
+        var hookId = (string)splash.GetField("HookId", F).GetRawConstantValue();
+        var apply = new[] { 0x06008FDC, 0x06008FDD }.Select(t => typeof(UnitEntityData).Module.ResolveMethod(t)).ToArray();
+        try
+        {
+            splash.GetMethod("Install", F).Invoke(null, null);
+            Check(apply.All(m => m.IsStatic && m.Name == "ApplyEffect" &&
+                hook.GetPatchInfo(m).Transpilers.Count(p => p.owner == hookId) == 1) &&
+                hook.GetPatchInfo(apply[0]).Prefixes.Count(p => p.owner == hookId) == 1,
+                "C02A compiled projectile and actual selector enumeration observers");
+        }
+        finally { hook.UnpatchAll(hookId); }
+        Check(apply.All(m => hook.GetPatchInfo(m) == null ||
+            !hook.GetPatchInfo(m).Transpilers.Concat(hook.GetPatchInfo(m).Prefixes).Any(p => p.owner == hookId)),
+            "C02A both delivery loops released");
+
         MethodInfo declared = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest").GetMethod(
             "IsDeclaredCavalierCombat", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string, bool> admits = (scenario, id) => (bool)declared.Invoke(null, new object[] { scenario, id });
@@ -449,10 +496,11 @@ public static class CavalierChassisProbe
             new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-04", "cav02-demanding-overlap-05" },
             new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-05" },
             new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-04", "cav02-challenge-mounted-05" },
-            new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-07" },
-            new[] { "cavalier-challenge-types", "cav02-challenge-types-04", "cav02-challenge-types-07" },
-            new[] { "cavalier-challenge-types", "cav02-challenge-types-05", "cav02-challenge-types-07" },
-            new[] { "cavalier-challenge-types", "cav02-challenge-types-06", "cav02-challenge-types-07" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-04", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-05", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-06", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-07", "cav02-challenge-types-08" },
             new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
         })
             Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&
@@ -2256,6 +2304,63 @@ public static class CavalierChassisProbe
             Console.WriteLine("LOG " + call.MethodName + ": " + string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray()));
             if (throwOnInfo && call.MethodName == "Info") { loggerThrew = true; return new System.Runtime.Remoting.Messaging.ReturnMessage(new InvalidOperationException("injected report fault"), call); }
             return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+        }
+    }
+}
+
+// Pin the private combat receipts across the storage change. This uses the actual
+// serializer settings and includes null suppression, ordering and populated values.
+public static class CavalierReceiptProbe
+{
+    private static object Sample(Type type, int index)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type == typeof(bool)) return true;
+        if (type == typeof(string)) return "sample-" + index.ToString(CultureInfo.InvariantCulture);
+        if (type == typeof(int)) return index;
+        if (type == typeof(float)) return index + 0.25f;
+        if (type == typeof(long)) return (long)int.MaxValue + index;
+        if (type == typeof(JObject)) return new JObject(new JProperty("id", index));
+        if (type.IsArray || type.IsGenericType)
+        {
+            var element = type.IsArray ? type.GetElementType() : type.GetGenericArguments().Single();
+            var array = Array.CreateInstance(element, 1);
+            array.SetValue(Sample(element, index), 0);
+            return array;
+        }
+        if (!type.IsNestedPrivate) throw new InvalidOperationException(type.FullName);
+        return Activator.CreateInstance(type, true);
+    }
+
+    public static string Fingerprint(Assembly assembly)
+    {
+        var engine = assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeCombatScenarioEngine", true);
+        var settings = (JsonSerializerSettings)engine.GetField("EvidenceJsonSettings",
+            BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        var text = new StringBuilder();
+        int records = 0, members = 0;
+        foreach (var t in engine.GetNestedTypes(BindingFlags.NonPublic)
+            .Where(t => t.IsNestedPrivate && (t.Name.EndsWith("Evidence", StringComparison.Ordinal) ||
+                t.Name == "CombatEvidenceRecord")).OrderBy(t => t.Name, StringComparer.Ordinal))
+        {
+            var c = (JsonObjectContract)settings.ContractResolver.ResolveContract(t);
+            var value = Activator.CreateInstance(t, true);
+            records++;
+            text.Append(t.Name).Append('\n').Append(JsonConvert.SerializeObject(value, settings)).Append('\n');
+            foreach (var member in c.Properties)
+            {
+                if (!member.Readable || !member.Writable || member.Ignored)
+                    throw new InvalidOperationException("Changed JSON contract for " + member.PropertyName);
+                text.Append(member.UnderlyingName).Append(' ').Append(member.PropertyName).Append(' ')
+                    .Append(member.PropertyType.ToString()).Append('\n');
+                member.ValueProvider.SetValue(value, Sample(member.PropertyType, ++members));
+            }
+            text.Append(JsonConvert.SerializeObject(value, settings)).Append('\n');
+        }
+        using (var sha = SHA256.Create())
+        {
+            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()));
+            return records + "/" + members + "/" + BitConverter.ToString(hash).Replace("-", "");
         }
     }
 }

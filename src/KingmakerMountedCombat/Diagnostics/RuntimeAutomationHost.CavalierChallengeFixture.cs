@@ -157,7 +157,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (fixtureAdmission.ThresholdSelection || terminalLevels) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
             row["challenge"] = ObserveChallenge(unit, graph);
             if (progression.CharacterLevel != next || progression.GetClassLevel(graph.Class) != next ||
-                graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next))
+                graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next) ||
+                (terminalLevels && (int)row["challenge"]["resourceLeft"] != 0))
                 throw new InvalidOperationException("Cavalier level or uses mismatch");
         }
 
@@ -336,7 +337,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (challengeRulesSequence.MoveNext()) return;
                     (challengeRulesSequence as IDisposable)?.Dispose();
                     challengeRulesSequence = null;
-                    if (fixtureStep == 13 || fixtureStep == 14 || fixtureStep == 15) { VerifyChallengeControl(game); FinishCavalierIsolatedCold(); return; }
+                    if (fixtureStep == 13 || fixtureStep == 14 || fixtureStep == 15)
+                    {
+                        VerifyChallengeControl(game);
+                        FinishCavalierIsolatedCold();
+                        return;
+                    }
                     AdvanceChallengeFixture(fixtureStep == 12 ? 1 : 5);
                     return;
                 case 6:
@@ -488,13 +494,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void VerifyChallengeControl(Game game)
         {
-            var after = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
+            RecordChallengeControl(fixtureEvidence, CreateControlFacts(game.Player.MainCharacter.Value.Descriptor),
+                fixtureStep == 15 && (bool?)challengeTypes["missingSplash"] == true);
+        }
+
+        private static void RecordChallengeControl(JObject fixtureEvidence, JObject after, bool missingSplash)
+        {
             fixtureEvidence["controlIdentityAfter"] = after;
             bool explained;
             if (!ControlUnchangedOrExplained((JObject)fixtureEvidence["controlIdentityBefore"], after, out explained) ||
                 (int)after["cavalierLevel"] != 0 || (bool)after["hasPet"])
                 throw new InvalidOperationException("Main character identity changed");
             if (explained) fixtureEvidence["controlExplainedTransition"] = ExplainedControlIdentity;
+            if (missingSplash) throw new InvalidOperationException("No secondary splash after payment");
         }
 
         private bool WaitForChallengeTargetCleanup()

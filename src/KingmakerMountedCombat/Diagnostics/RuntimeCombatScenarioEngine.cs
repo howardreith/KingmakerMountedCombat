@@ -2840,70 +2840,72 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // Data-only private JSON record. Preserve field order and null policies
+        // without emitting two accessors and a backing field for every member.
         private sealed class CombatEvidenceRecord
         {
-            public int SchemaVersion { get; set; }
-            public string ArtifactKind { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Row { get; set; }
-            public int RowIndex { get; set; }
-            public long Sequence { get; set; }
-            public int Frame { get; set; }
-            public string UtcTimestamp { get; set; }
-            public string Branch { get; set; }
-            public string Commit { get; set; }
-            public string ProductVersion { get; set; }
-            public string DllSha256 { get; set; }
-            public string DllMvid { get; set; }
-            public string Status { get; set; }
-            public string Mode { get; set; }
-            public string Action { get; set; }
-            public string ExpectedActor { get; set; }
-            public string RiderId { get; set; }
-            public string MountId { get; set; }
-            public string TargetId { get; set; }
-            public CombatTargetProvisioningEvidence TargetProvisioning { get; set; }
-            public CombatTargetLifeEvidence TargetLife { get; set; }
-            public CombatTargetIncomingRulesEvidence TargetIncomingRules { get; set; }
-            public CombatNonPairPartyAiLeaseEvidence NonPairPartyAiLease { get; set; }
-            public CombatTargetBrainLeaseEvidence TargetBrainLease { get; set; }
+            public int SchemaVersion;
+            public string ArtifactKind;
+            public string RunId;
+            public string Scenario;
+            public string Row;
+            public int RowIndex;
+            public long Sequence;
+            public int Frame;
+            public string UtcTimestamp;
+            public string Branch;
+            public string Commit;
+            public string ProductVersion;
+            public string DllSha256;
+            public string DllMvid;
+            public string Status;
+            public string Mode;
+            public string Action;
+            public string ExpectedActor;
+            public string RiderId;
+            public string MountId;
+            public string TargetId;
+            public CombatTargetProvisioningEvidence TargetProvisioning;
+            public CombatTargetLifeEvidence TargetLife;
+            public CombatTargetIncomingRulesEvidence TargetIncomingRules;
+            public CombatNonPairPartyAiLeaseEvidence NonPairPartyAiLease;
+            public CombatTargetBrainLeaseEvidence TargetBrainLease;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public CombatReachEvidence Reach { get; set; }
+            public CombatReachEvidence Reach;
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public CombatAdmissionEvidence Admission { get; set; }
-            public bool ClickAccepted { get; set; }
-            public float PairApproachRadius { get; set; }
-            public float TargetDistanceAtClick { get; set; }
-            public PositionEvidence RiderPositionAtClick { get; set; }
-            public PositionEvidence MountPositionAtClick { get; set; }
-            public PositionEvidence TargetPositionAtClick { get; set; }
-            public CombatEntryEvidence CombatEntry { get; set; }
-            public CombatDispatchEvidence Dispatch { get; set; }
+            public CombatAdmissionEvidence Admission;
+            public bool ClickAccepted;
+            public float PairApproachRadius;
+            public float TargetDistanceAtClick;
+            public PositionEvidence RiderPositionAtClick;
+            public PositionEvidence MountPositionAtClick;
+            public PositionEvidence TargetPositionAtClick;
+            public CombatEntryEvidence CombatEntry;
+            public CombatDispatchEvidence Dispatch;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public TurnBasedCombatEvidence TurnBased { get; set; }
+            public TurnBasedCombatEvidence TurnBased;
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public CombatGroundMovementEvidence GroundMovement { get; set; }
-            public CombatResourceEvidence Resources { get; set; }
-            public CombatCommandEvidence Command { get; set; }
+            public CombatGroundMovementEvidence GroundMovement;
+            public CombatResourceEvidence Resources;
+            public CombatCommandEvidence Command;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public CombatPairedSchedulerEvidence PairedScheduler { get; set; }
+            public CombatPairedSchedulerEvidence PairedScheduler;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public JObject PairedActivation { get; set; }
-            public CombatRuleEvidence Rules { get; set; }
-            public CombatMovementEvidence Movement { get; set; }
+            public JObject PairedActivation;
+            public CombatRuleEvidence Rules;
+            public CombatMovementEvidence Movement;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public CombatMovementToAttackEvidence MovementToAttack { get; set; }
+            public CombatMovementToAttackEvidence MovementToAttack;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public CombatCommandTerminationEvidence CommandTermination { get; set; }
-            public CombatPoseEvidence Pose { get; set; }
-            public CombatCleanupEvidence Cleanup { get; set; }
-            public IReadOnlyList<string> Selection { get; set; }
-            public int AssertionPassCount { get; set; }
-            public int AssertionFailCount { get; set; }
-            public IReadOnlyList<string> Errors { get; set; }
+            public CombatCommandTerminationEvidence CommandTermination;
+            public CombatPoseEvidence Pose;
+            public CombatCleanupEvidence Cleanup;
+            public IReadOnlyList<string> Selection;
+            public int AssertionPassCount;
+            public int AssertionFailCount;
+            public IReadOnlyList<string> Errors;
         }
 
         private sealed class CombatAdmissionEvidence
