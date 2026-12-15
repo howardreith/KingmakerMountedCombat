@@ -385,6 +385,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var withdrawals = new JArray();
                 challengeTypes["withdrawals"] = withdrawals;
                 withdrawals.Add(fixtureTargets.WithdrawTypedOpponent(fixtureAdmission, false));
+                // Both changes can share a frame. Bind the second withdrawal to a still-live mark.
+                challengeTypes["combatBetween"] = Game.Instance.Player.IsInCombat;
+                var retained = CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark);
+                challengeTypes["markedBetween"] = retained?.UniqueId;
+                if (!(bool)challengeTypes["combatBetween"] || !ReferenceEquals(retained, construct))
+                    throw new InvalidOperationException("Combat or mark lost after skeleton withdrawal");
                 withdrawals.Add(challengeBystander.WithdrawTypedOpponent(fixtureAdmission, true));
                 while (Game.Instance.Player.IsInCombat || ledger.Count != 0 ||
                     construct.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, graph.ChallengeMark))) yield return null;

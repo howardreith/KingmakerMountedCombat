@@ -271,6 +271,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($f.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02')) {
             if ($f.runId -cne 'cav02-challenge-types-03') {
                 if ($f.runId -cne 'cav02-challenge-types-04') {
+                    Assert-FixtureFlags $t @('combatBetween') $true
+                    if ($t.markedBetween -cne $second) { throw 'Lost construct mark between withdrawals.' }
                     if ($t.withdrawals -isnot [array] -or $t.withdrawals.Count -ne 2) { throw 'Missing typed withdrawals.' }
                     foreach ($i in 0,1) {
                         $row=$t.withdrawals[$i]

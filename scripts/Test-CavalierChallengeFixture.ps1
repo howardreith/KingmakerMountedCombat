@@ -1093,12 +1093,14 @@ Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-06'
 $withdrawId='cav02-challenge-types-05'
 $withdrawn=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20).Replace($areaId,$withdrawId)
 $modern=$withdrawn.combatFixture.types
+$modern | Add-Member -NotePropertyMembers @{combatBetween=$true;markedBetween='construct'}
 $modern | Add-Member NoteProperty withdrawals @(foreach ($unit in $modern.undead,$modern.construct) {
     @{frame=136;rider='rider';target=$unit.id;group=$unit.group;faction='6e3318c9f3f1b044c8e72823ba2f9000'
       memoryRemoved=$true;conscious=$true;registered=$true;hostile=$false}
 })
 Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-06'
 $withdrawalFaults=@(
+    {param($x) $x.combatBetween=$false},{param($x) $x.markedBetween='target'},{param($x) $x.markedBetween=$null},
     {param($x) $x.withdrawals=@()},{param($x) $x.withdrawals[0].target='construct'},
     {param($x) $x.withdrawals[1].group=$x.undead.group},{param($x) $x.withdrawals[1].rider='main'},
     {param($x) $x.withdrawals[1].frame=141},{param($x) $x.withdrawals[0].faction='wrong'},
