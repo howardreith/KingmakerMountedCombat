@@ -85,13 +85,15 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 var game = Game.Instance;
-                if (game?.Player?.IsInCombat != true || game.IsPaused || game.CurrentMode != GameModeType.Default ||
+                if (game?.Player?.IsInCombat != true || game.IsPaused ||
+                    (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Cutscene) ||
                     CombatController.IsInTurnBasedCombat()) return;
                 var delta = game.TimeController.GameDeltaTime;
                 var frame = Time.frameCount;
                 for (var i = 0; i < world.PairCount; i++)
                     world.PairAt(i).Relationship.MountingInstance?.RealTimeTravel.BeginFrame(frame, delta);
-                movementFrame = frame;
+                // Unpaused cutscenes advance game time, but scripted movement earns no travel.
+                if (game.CurrentMode == GameModeType.Default) movementFrame = frame;
             }
             catch (Exception error) { ReportMovementFault(error); }
         }

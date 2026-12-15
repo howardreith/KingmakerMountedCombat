@@ -51,7 +51,8 @@ namespace KingmakerMountedCombat.Integration
             var owner = service.ResolveActorOwner(unit);
             if (owner != null)
             {
-                owner.MountingInstance?.RealTimeTravel.Reset();
+                // Either actor can leave and rejoin while the pair is still mounted and the party is fighting.
+                // Movement history follows party combat, just like the movement and attack readers.
                 owner.CombatOwner.Cancel("unit left combat");
                 Observe(NativeLifecycleBoundary.CombatEnded, "IUnitCombatHandler.HandleUnitLeaveCombat");
             }
@@ -59,9 +60,13 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandlePartyCombatStateChanged(bool inCombat)
         {
-            MountedRangedMovementService.Current?.ResetRealTime();
             if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); }
-            else { VisitCombatOwners(owner => owner.Cancel("party combat ended")); Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)"); }
+            else
+            {
+                MountedRangedMovementService.Current?.ResetRealTime();
+                VisitCombatOwners(owner => owner.Cancel("party combat ended"));
+                Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)");
+            }
         }
 
         public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState prevLifeState)
