@@ -1083,4 +1083,83 @@ The independent Mounted Combat reviewer identified a replacement-builder hazard 
 
 ### Executable Charge test adapter
 
-The frozen 14 metadata contracts and 172 expected cases are unchanged. The local sprint cache now includes `Test-CavalierStrikeAdapter.ps1`, SHA-256 `994e35efc6dda29d182028c793cf30df3ef5d6fec6d9eac49c265c63bbd889cb`. Windows PowerShell `-CheckReader` passed all 144 modifier rows and 28 sequences and rejected 2,616 mutations. The live adapter mode requires separate strike and sequence observers. Bind those to the actual product after independent 02A acceptance. The self-test exercises the expected deltas, including handoff AC, expiry, separate Challenge, critical, duplicate, Horse and preview controls. No charge behavior is claimed.
+The frozen 14 metadata contracts and 172 expected cases are unchanged. The local sprint cache now includes `Test-CavalierStrikeAdapter.ps1`, SHA-256 `994e35efc6dda29d182028c793cf30df3ef5d6fec6d9eac49c265c63bbd889cb`. Windows PowerShell `-CheckReader` passed all 144 modifier rows and 28 sequences and rejected 2,616 mutations. The offline adapter mode requires separate strike and sequence observers. Bind those to the actual product after independent 02A acceptance. The self-test exercises the expected deltas, including handoff AC, expiry, separate Challenge, critical, duplicate, Horse and preview controls. No charge behavior is claimed.
+
+## Last two qualifications and native settlement
+
+The [consolidated acceptance packet](SPRINT-02A-ACCEPTANCE.md) and [evidence index](SPRINT-02A-EVIDENCE.json) supersede the planning status above. P is e081b195, R is 97c5440c, L is 228bf2c1 and H is 4006c114. The historical review states and all FAIL outcomes stand.
+
+### cav02-challenge-life-03 qualification
+
+Clean Windows source `228bf2c18dc0b9a87f0eea0bbfceb6e8777f2ac9` on `codex/mounted-combat-cavalier-challenge-228bf2c1`. The first build stopped on absent ignored loader inputs after 3 s. Both local references were hash and assembly-identity verified with Get-PinnedLoaderReferences before and after copying into the clean alias. The next Candidate passed 15/15 including 1,667 component checks, 67 Challenge rules, 35 compiled adapter checks, 374 reader checks, 31 display checks, 153 chassis checks, 46 profile checks and 5 recovery-entry checks.
+
+| Artifact | Identity |
+| --- | --- |
+| Candidate log SHA-256 | `e19ee5f0c5521dd2b1618e8e1a5fc15a1a00e4c1ab8d3fbe7a4d8b7fedf8227b` |
+| DLL SHA-256 | `df6bae5f29f90d99788f8e5a8efe73f18a7e53de96c6e0d39dbc9932611a14ed` |
+| MVID | `a5eebc56-44d3-4658-8cf9-84a4a31f21d4` |
+| KingmakerMountedCombat-0.2.22-cav02-combat-228bf2c1-diagnostic.zip | `54ce9aae942eca484d31748f9aa883417400e0642d74ad87ef86e2b623b2247f` |
+| Manifest SHA-256 | `486851da36d4969168c3d40969f7ba7619c9769e6e8dbf23e2ced451b35b88c5` |
+| Package log SHA-256 | `b8d3d9feef23d64d42071c31fc2b7a6bc6b5b9505efd98c0e3c858276fe7c02d` |
+| Display plan | `f8349c22668ea8ff367716834b45ee66e2a580db5c443da11e8ccdbd20659b56` |
+| Full WhatIf log SHA-256 | `e7dcbe698d501643e27be7e406a1237766b53b924e59cee3c94d7c1e44f8b96c` |
+| Full WhatIf entry | `cavalier-sprint02-20261214:20261215T182018370Z:31788:4539d59a` |
+
+Package checks passed 12/12. SHA-256 over the single DLL stream inside the ZIP matched the tested build and manifest. Full launcher WhatIf passed in 50 s with whole-lab purity and no launch. The source and original raw and transaction readers share this identity.
+
+### cav02-demanding-overlap-02 qualification
+
+Clean Windows source `4006c1140a60bb2997e9d263458c8ed162cbb94e` on `codex/mounted-combat-cavalier-challenge-4006c114`. A separate missing-loader setup failure (entry 105, 3 s) is retained. The setup wrapper had omitted the cached inputs. After verifying the ignored pins in the new checkout, the combined Candidate passed 13/13 including 1,667 components, 67 Challenge rules, 35 compiled adapter checks and 385 reader controls. The lab wrapper ran Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker with Challenge, ChallengeFixture, CastingItemObserver, CavalierDisplay, CavalierChassis and Sprint4NaturalReaders focused checks. The package was generated from that exact clean alias.
+
+| Artifact | Identity |
+| --- | --- |
+| Candidate log SHA-256 | `9248c252392f65342f6155edc2fb5de1e0fc4f1421a43e70b4451985c66fae21` |
+| DLL SHA-256 | `0ccda7b591959763a1a1925cc05eca08eada38b9b9b85be8b4738d26698ba405` |
+| MVID | `301f1b30-6e1c-45a9-9265-52f9275ea20f` |
+| KingmakerMountedCombat-0.2.22-cav02-combat-4006c114-diagnostic.zip | `79f9831e1e111a0972a6602d32fe71e5da59dfd81ac27e53531d690e3a2a6003` |
+| Manifest SHA-256 | `73dd3987f6f6ccd4f9baef7c12371f406fea9b4eccdc64a42196ae49da5044bc` |
+| Package log SHA-256 | `37af9bccee276080fea5c4a689029b24fd47f95806452de7ca866897044d3ccf` |
+| Display plan | `ef7780b2d620a1f40cf18945e8757cb7db032bbec7f6ca097da747323a525ecc` |
+| Full WhatIf log SHA-256 | `51ac95a5c362bf46e58aec47a13b458dc37d0e593b7de353de31807152718128` |
+| Full WhatIf entry | `cavalier-sprint02-20261214:20261215T183514535Z:29760:0196f490` |
+
+Package checks passed 12/12. SHA-256 over the single DLL stream inside the ZIP matched the tested build and manifest. Full launcher WhatIf passed in 55 s with whole-lab purity and no launch. The source and original raw and transaction readers share this identity.
+
+### Final four launches
+
+| Native run | PID | Raw / final | Ledger seconds | Request SHA-256 | Raw SHA-256 | Final SHA-256 |
+| --- | ---: | --- | ---: | --- | --- | --- |
+| `cav02-challenge-mounted-02` | 48028 | FAIL / FAIL | 107 | `62c73d61c039bd2f44c707207a520cc9943c89bc46c7da5485ff94871526d757` | `b2dc673ccd8eb253a24ac15501b38372163f262679eda995bb4c126fb68ab617` | `db5482d502c4a817b79e8ad1b882c94e4ded81c45fc7f06fdfdd6871c3436418` |
+| `cav02-challenge-types-02` | 35020 | FAIL / FAIL | 100 | `42426f4584c9fbf9e172c8394d604e7afadb0bebd91aaaaf42221915f7de60c5` | `3cdec43b263d84e285b1ffed98f6bda05ab7e0ea32441b898600c7d05664774c` | `4a05b31e829bd14f1bc9416b9f18d4265553e0870a91d0891d62936a977c4c84` |
+| `cav02-challenge-life-03` | 18664 | FAIL / FAIL | 96 | `9876db51a873174fc285943a4d944aa1a0d265f6b29fe421be96a36110c33f03` | `13d45995cc5efa876b69c0efb6cdd4e1a2a58cfed153d3ad8777b3200b8db1eb` | `55ea46df8f34e38c777679ad1699a034a9eda8ba6e707bb67e56e47b58e01042` |
+| `cav02-demanding-overlap-02` | 54956 | FAIL / FAIL | 102 | `136a8f34a9d5f4b78cd2ed84db1014040392b32561af67fb60b82b9d6b3cc528` | `637691f7ef854b8603dd5ff8949a61e062ca14b681bf4b4b3a4324d717d52f83` | `6d3c864a1a0ccc78e58fedb26ae2b7e1768ef21c509b745b739a0855a49da6ab` |
+
+The same stable display (matched 1920×1200 physical and 1536×960 logical, remote session unchanged since 16:52:37 UTC) was explicitly checked before each run. All seven launches since recovery completed with independently checked transaction, settings, profile, cache (zero changes), installed Mods and protected save inventories. Each had one isolated load, no writes and one unchanged foundation input. The corresponding SHA-256 values for Mods and the protected save inventory were `d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb` and `6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29`. No live lock, authorization, journal or game remained at the verified handback to Gun Chemist around 18:42 UTC.
+
+### Retained failures and first unproven observations
+
+- **Mounted-02 on R.** The first stock click at frame 1136 produced exactly one rider and one Horse command with no duplicates. The rider hit at 1307 with +5. The Horse's three natural rolls at 1404, 1564 and 1714 had no Challenge modifier. Both subjects stayed on generation 1. The order settled at 1778. The second stock click at 1838 ended in Interrupt before a bystander roll. The recorded terminal cause was ApproachFailed with OutsidePairRange. The first move covered 3.187 m. After four repaths, the final distance was 3.225 m with zero child attacks. No mounted bystander or incoming AC credit. The path logs do not isolate an underlying movement defect. Retained log `eb41bc017c3f36a511a1a830e7706af917301c58874bbb576887ad11be8e91a7`.
+- **Types-02 on R.** The two disposable stock creatures were skeleton `63276a7a516ffbf4abc8b94d0874200a` and construct `19a8d635157d1814fb55fe270e1b5ccc`. The click resolved the construct. The marked skeleton was 1.351825 m away inside the 1.524 m radius with no other victims. Item 554760320 issued standard command −1388091904. Both start callbacks occurred at 1693. The command reached Interrupt at 0.08 s with no act, process or damage. The owned stack remained at two, was removed, and the slot was restored. No native item debit, unamplified splash, second paid cast against the construct or L19 grant follows. Eligibility at click time does not prove continued command legality. Retained log `d0347e818cc8a1c133a760e142cef6b3ce5b5014930629877be9fd9b5baa3f88`.
+- **Life-03 on L.** The native kill at frame 1512 identified the exact rider, target and roll −1343430656. The direct-death sample at 1569 recorded 30 damage, −19 HP, zero temporary HP, finally dead, registered, view present, no destruction pending, outside the game and asleep. No resurrection or transition event preceded the refusal. No recovery attack, depleted-pool refusal, unconscious close or delayed death control followed. Retained log `11841dcdab368b8f54d2c91558f740155e0f185c73718f22680e5ca2a1622a81`.
+- The installed module's UnitEntityData.OnIsInGameChanged (`06008341`) removes the unit and clears its group reference. Reading Group (`060082F7`) invokes UpdateGroup (`06008354`), which can create a temporary group while out of game. UnitGroupsController.Tick (`06009141`) can retire an empty group via `0600C2D7`. The old unconditional live singleton check is incompatible with that detached interval. The combined predicate did not record the first failed term or whether disposal already happened. No replacement entity or group is authorized.
+
+- **Overlap-02 on H.** At frame 1722 the ordinary control hit on an 18. The roll had a single −2 modifier but its AC event 1862395392 had no matching `sourceThreat` sample. The first three attacks each had two source rows. The fourth case refused the gap. It did not reach the corrected retrain path. Retained log `4dc3134ea34d266eaa577698790e1ee440f6a7c0931a371c72b9d64ac779521d`.
+
+All four routes are exhausted. No selection was re-labelled. The local log directory is `analysis-cache/cavalier-sprint02-20261214/preserved/` with filenames `output_log-<run>.txt`.
+
+## Offline study after attempt exhaustion
+
+The separate local worktree `kmc-cav-02-receipt-study` on `codex/kmc-cav-02-receipt-study` holds `b258d6e81d7bac766f186629604901fe177f68fb` relative to H. Read it locally with `git diff 4006c114 b258d6e8`. It was neither pushed as part of #96 nor packaged or run. All admission lists are unchanged. It carries no permission for another launch.
+
+- Life records a detached interval without invoking the group-creating getter. Before the fatal stimulus and again on return, it requires the original singleton, the unique registered instance, exact pinned field `040054B6`, actor, faction and ownership. An empty but still registered original group can span the detached interval. A retired or replacement group is refused. The proposed change cannot guarantee a legal re-entry if the group is already disposed. The independent reviewer closed the live registry finding.
+- Mounted finishes the marked order before choosing a second spawn. It checks the Horse's walkable origin, graph connectivity, position clearance and target separation without moving actors, extending retries or substituting an attack. The independent reviewer closed the disconnected candidate finding. A connected candidate does not prove a successful live approach.
+- Types requires readiness on consecutive updates and retains up to 32 command boundary observations, including target, visibility, range, cooldown and count. It keeps the actual act, expenditure, secondary damage and restoration requirements.
+- Overlap uses reference identity per RuleCalculateAC in the command observer instead of a single last event. Unknown AC returns no evidence. Duplicate or excessive samples fail through the observer error path. This addresses a demonstrable overwrite risk without attributing the row 109 failure to a proven interleaving. Independent review found no blocking issue. The optional 32/33 boundary probe was then added and passed locally.
+
+Offline entry 110 (79 s) ran Build-Local.ps1 Release, 159 source checks, 67 Challenge checks, 37 adapter checks and 385 fixture checks. The study DLL SHA-256 is `a8a5efa6248b825d84d6dc3b0be1d690bbfc3e059dd8cfc12e489d5a4f1a75f3`, MVID `487b73ae-43fa-4b3f-81f8-892a95fb781b`. The extra test-only control used that same verified DLL and passed 38 adapter checks (entry 112, 1 s).
+
+### Ledger and final verification
+
+The seven new launches were entries 92, 94, 95, 102–104 and 109. The index ties each to its own qualifying WhatIf. Entries 91, 101 and 108 are the three new full WhatIfs (146, 50 and 55 s). Entries 93 and 96 charged 13 and 10 s for focused reader tests. Entries 97–100 and 105–107 cover the two retained setup failures, Candidate gates (369 and 300 s), the Charge adapter self-test (2 s) and packages (59 and 47 s). Entries 110 and 112 cover the offline follow-up. Entry 111 (8 s) rechecked the exact request, raw and final hashes and original packages and replayed both readers for all seven new launches at `fcb416ce` with unchanged H scripts. L11-02 and L12-01 remained PASS/PASS. The five failed runs remained FAIL/FAIL. The original eleven outcomes remain as recorded under PRO-02A-01.
+
+Ledger `cavalier-sprint02-20261214` has 112 settled entries, **9,973 s used (166.22/240 minutes), 73.78 minutes remaining**. The 20 live entries account for 2,533 s with six final passes and fourteen final failures. The 33 launcher WhatIf records include two failures. The validation balance supplies no extra attempts. Deadline remains 19:00 UTC on 15 December. Keep the class hidden, #96 draft and 02B unstarted pending independent final 02A acceptance.

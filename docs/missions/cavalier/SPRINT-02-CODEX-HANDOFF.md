@@ -3,11 +3,16 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
-## Current decision, 15 December 2026, 18:17 UTC
+## Current decision, 15 December 2026, 18:48 UTC
 
-Pro accepted recovery at `52fa93de`. All protected state was independently verified at 17:47 UTC. L11-02 passed and restored. PRO-02A-01 closed with all eleven original outcomes preserved. The one expressly authorized life-03 uses separate source `228bf2c1`, accepted for qualification. No budget extension or merge. See the [recovery and attempt record](SPRINT-02-CHALLENGE.md#recovery-and-additional-attempts-authorized-on-15-december). L12 passed. Overlap-01 failed at respec with verified restoration. [4006c114](SPRINT-02-CHALLENGE.md#independent-overlap-correction-review) received independent source review for qualification and a bounded second overlap experiment. Mounted-02, types-02 and life-03 remain outstanding.
+**Hold final 02A acceptance.** The [Pro packet](SPRINT-02A-ACCEPTANCE.md) is the current decision document. The [receipt index](SPRINT-02A-EVIDENCE.json) contains all 20 launch identities and 33 WhatIf log hashes. Ignore historical queued-run instructions below. No further native selection is authorized.
 
-Keep the R package for the last two R selections. Life-03 uses only 228bf2c1. Overlap-02 uses only the independently reviewed 4006c114 after its own Windows qualification. The new batches need exact display plan and full launcher WhatIf receipts. Keep both windows through the diagnostic as agreed with Gun Chemist, subject to Waking Rune priority, then explicitly return both after verifying restoration. No product changes for 02B before final independent 02A acceptance.
+Pro accepted recovery at `52fa93de`. Exact state was independently verified at 17:47 UTC. L11-01 stays gameplay PASS and final FAIL. L11-02 and L12-01 passed. Both overlap attempts, life-03, mounted-02 and types-02 failed. All authorized selections have settled. Both DATA windows went back to Gun Chemist after verified restoration. Combined source H `4006c114` passed Windows Candidate 13/13. Ledger `cavalier-sprint02-20261214` through entry 112 totals 9,973 seconds, 73.78 of 240 minutes left. The standing deadline is 19:00 UTC on 15 December. Do not launch outside the authorization window or count this balance as a new attempt.
+
+- Draft #96 H is `4006c1140a60bb2997e9d263458c8ed162cbb94e`. A is the records commit containing this packet. The source delta after H is empty on the draft. [Qualification, SHA-256 and failure details](SPRINT-02-CHALLENGE.md#last-two-qualifications-and-native-settlement).
+- The local-only `codex/kmc-cav-02-receipt-study` branch at `b258d6e81d7bac766f186629604901fe177f68fb` in `kmc-cav-02-receipt-study` is a reviewed offline follow-up. [Limits and tests](SPRINT-02-CHALLENGE.md#offline-study-after-attempt-exhaustion). It neither adds attempts nor changes the draft. The life route must still prove the original group can remain registered or find another separately reviewed safe approach.
+- Further progress needs a bounded decision on life, mounted, types and overlap. No further narrow L5 experiment. Keep the previously approved cases and original verdicts. For any changed experiment verify actual branch, package, pinned inputs, independent source review, current reservations including Waking Rune priority, stable supported display, guards and restoration. Never repeat recovery on the now-settled L11-01 transaction.
+- Keep `codex/kmc-cav-02-strike` for the separate stacked draft only after final 02A acceptance. The metadata probe, case list and offline reader adapter live in `analysis-cache/cavalier-sprint02-20261214`. No Charge product code, publication or live claim.
 
 ## Codex checkpoint, 15 December 2026
 
