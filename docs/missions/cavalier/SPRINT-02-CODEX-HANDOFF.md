@@ -3,11 +3,11 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
-## Current decision, 15 December 2026, 17:58 UTC
+## Current decision, 15 December 2026, 18:17 UTC
 
-Pro accepted recovery at `52fa93de`. All protected state was independently verified at 17:47 UTC. L11-02 passed and restored. PRO-02A-01 closed with all eleven original outcomes preserved. The one expressly authorized life-03 uses separate source `228bf2c1`, accepted for qualification. No budget extension or merge. See the [recovery and attempt record](SPRINT-02-CHALLENGE.md#recovery-and-additional-attempts-authorized-on-15-december).
+Pro accepted recovery at `52fa93de`. All protected state was independently verified at 17:47 UTC. L11-02 passed and restored. PRO-02A-01 closed with all eleven original outcomes preserved. The one expressly authorized life-03 uses separate source `228bf2c1`, accepted for qualification. No budget extension or merge. See the [recovery and attempt record](SPRINT-02-CHALLENGE.md#recovery-and-additional-attempts-authorized-on-15-december). L12 passed. Overlap-01 failed at respec with verified restoration. [4006c114](SPRINT-02-CHALLENGE.md#independent-overlap-correction-review) received independent source review for qualification and a bounded second overlap experiment. Mounted-02, types-02 and life-03 remain outstanding.
 
-The earlier hold is resolved. Complete and independently verify L12, overlap, mounted-02 and types-02 using their own 97c5440c plans, coordinate the DATA windows with Gun Chemist and respect Waking Rune priority. Only life-03 uses the separately qualified new candidate. The 02B production branch awaits Pro's final 02A acceptance. Deadline 19:00 UTC today.
+Keep the R package for the last two R selections. Life-03 uses only 228bf2c1. Overlap-02 uses only the independently reviewed 4006c114 after its own Windows qualification. The new batches need exact display plan and full launcher WhatIf receipts. Keep both windows through the diagnostic as agreed with Gun Chemist, subject to Waking Rune priority, then explicitly return both after verifying restoration. No product changes for 02B before final independent 02A acceptance.
 
 ## Codex checkpoint, 15 December 2026
 
