@@ -211,8 +211,10 @@ namespace KingmakerMountedCombat.Integration
                 return MountedRangedTravelRecord.Encode(archive, json, saved =>
                 {
                     var id = Guid.Parse(saved.PairId);
-                    return pairs.Single(p => p.Relationship.PairOwner?.Id == id &&
-                        p.Relationship.PairOwner.Generation == saved.Generation).Relationship.MountingInstance.RealTimeTravel;
+                    // A detached pair awaiting cleanup in an earlier world can have the same saved ID and generation.
+                    return pairs.Single(p => p.Relationship.State == RelationshipState.Mounted &&
+                        p.Relationship.PairOwner?.Id == id && p.Relationship.PairOwner.Generation == saved.Generation &&
+                        p.Relationship.IsCurrentPairOwner(p.Relationship.PairOwner)).Relationship.MountingInstance.RealTimeTravel;
                 });
             }
             catch (Exception error)
@@ -221,6 +223,26 @@ namespace KingmakerMountedCombat.Integration
                 new MountedBoundedFaultReport().Report(logger.Exception, "Omitting optional mounted movement history", error);
                 return null;
             }
+        }
+
+        // A loaded combat can resume before the riders can reattach. Ignore events from the outgoing world
+        // and time spent loading, then age all saved pairs on the same frames as live pairs.
+        private bool HasPendingRangedTravel()
+        {
+            return restoreLoad?.RangedTravel != null && Enabled && combatRestored && presentationPending &&
+                restoreLoad.World.CanPresent(Game.Instance?.Player) && !LoadInFlight;
+        }
+
+        internal void AdvancePendingRangedTravel(int frame, float delta)
+        {
+            if (!HasPendingRangedTravel() || restoreLoad.RangedTravelFrame == frame) return;
+            restoreLoad.RangedTravelFrame = frame;
+            if (delta > 0f && !float.IsInfinity(delta)) restoreLoad.RangedTravelElapsed += delta;
+        }
+
+        internal void ClearPendingRangedTravel()
+        {
+            if (HasPendingRangedTravel()) restoreLoad.RangedTravel = null;
         }
 
         private void ClearArchiveRestoration()
@@ -448,7 +470,7 @@ namespace KingmakerMountedCombat.Integration
                 if (restoreLoad.RangedTravel != null && data.Combat?.TurnBased == false && Game.Instance.Player.IsInCombat &&
                     !TurnBased.Controllers.CombatController.IsInTurnBasedCombat() &&
                     restoreLoad.RangedTravel.TryGetValue(pair.PairId, out var offsets))
-                    owner.MountingInstance.RealTimeTravel.Restore(offsets);
+                    owner.MountingInstance.RealTimeTravel.Restore(offsets, restoreLoad.RangedTravelElapsed, restoreLoad.RangedTravelFrame);
                 PresentationRestoreCount++;
             }
             restoreLoad.RangedTravel = null;

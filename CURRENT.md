@@ -1,4 +1,4 @@
-# Mounted Archery in real-time combat (2026-12-14, development)
+# Mounted Archery in real-time combat (2026-12-15, development)
 
 Branch `codex/mounted-archery-real-time` from `32c9b20f`. This extends the [Sprint 5 rule](docs/KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02).
 Release 0.2.22 still applies the penalty only in turn-based combat. The new tooltip and both battle-log descriptions
@@ -12,7 +12,27 @@ while stationary. Observers around `UnitMovementAgent.TickMovement(float)` (0600
 current mount's agent changes horizontal position. Forced movement and charges are excluded before the tick ends.
 No action or movement budget changes. Party combat exit, mode changes, disable and remount start fresh.
 
-## PR 97 review corrections
+## PR 97 follow-up on 3ac6c91
+
+- In Default mode a background scene can steer one mount or fire a rider's weapon. The real-time rule now
+  skips a native scripted command driving that mount and the rider's matching scripted attack. Other pairs,
+  player and AI orders, reactions and independent rolls remain eligible. Queued commands do not grant immunity.
+- If combat resumes while a scene delays reattachment, pending movement now ages once per eligible game frame.
+  Loading, pause and the existing combat restoration hold do not count. Only the selected world can advance or
+  clear that history. Party combat exit, mode changes and disabling the mod clear it before reattachment.
+- The optional save entry selects the current mounted owner. A detached pair from an earlier world with the
+  same ID and generation used to make the lookup ambiguous and discard the entire party's movement history.
+  No archive format changes.
+- Linux offline, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1` passed **76/76**
+  (2.0 s) against simulated game objects. Three new cases failed on the previous implementation. The six-pair
+  adapter below passed **43/43** (14.3 s), including two different saved movement intervals, a repeated frame
+  across reattachment and the earlier-world collision. Temporary copies caught **21/21** deliberately introduced
+  movement faults (57.3 s) and **9/9** load faults (14.9 s).
+- With the SDK 10 runners described below, the focused components passed **93/93** (23.3 s) and the in-memory
+  header and load simulation passed **66/66** (8.6 s). The portable path-filter copy of `Validate-Source.ps1`
+  passed **159/159** (50.5 s). `git diff --check` passed. Native validation remains pending.
+
+## PR 97 first review corrections
 
 - Leaving and rejoining combat individually preserves recent travel for the same mounted pair. A repeated party
   entry notification also keeps it. Party exit clears it. Unpaused cutscenes age the window while scripted
@@ -60,7 +80,9 @@ needs the installed game assemblies. No native build, live run, deployment, pack
 tooltip and combat breakdown with and without the feat in both modes. In real time, move for four seconds, stop
 and fire immediately, then fire after three idle seconds. Expect one -4 or -2 entry on the first shot and none
 on the second. Repeat with a disposable mid-combat save made just after moving and a cold load before firing.
-Check pause, Charge, an unmounted shooter and a second stationary pair as controls.
+Check pause, Charge, an unmounted shooter and a second stationary pair as controls. For a background scene,
+compare a scripted mount with a player-controlled one. For delayed reattachment, let six seconds of unpaused
+combat pass after loading before the rider reattaches. The first ordinary shot should have no penalty.
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

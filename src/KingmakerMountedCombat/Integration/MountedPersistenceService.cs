@@ -82,7 +82,17 @@ namespace KingmakerMountedCombat.Integration
         private readonly Dictionary<string, UnitEntityData> restoredActors =
             new Dictionary<string, UnitEntityData>(StringComparer.Ordinal);
 
-        internal bool Enabled { get; set; }
+        private bool enabled;
+        internal bool Enabled
+        {
+            get => enabled;
+            set
+            {
+                enabled = value;
+                // Disable can happen after native loading finishes but before the riders reattach.
+                if (!value && restoreLoad != null) restoreLoad.RangedTravel = null;
+            }
+        }
         internal bool SaveSuspended => WorldRelationships.Any(r => r.SaveSerializationSuspended);
         internal bool FeedbackIsRoutine { get; private set; } = true;
         internal string Feedback { get; private set; } = "No mounted save has been loaded.";
@@ -937,6 +947,8 @@ namespace KingmakerMountedCombat.Integration
         {
             internal long Sequence;
             internal Dictionary<string, double[]> RangedTravel;
+            internal double RangedTravelElapsed;
+            internal int RangedTravelFrame = -1;
             internal readonly NativeLoadWorld<Player> World = new NativeLoadWorld<Player>();
         }
 

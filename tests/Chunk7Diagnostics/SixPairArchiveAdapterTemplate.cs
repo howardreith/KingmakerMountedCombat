@@ -4,14 +4,16 @@ using System.IO;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
+using TurnBased.Controllers;
 
 namespace Kingmaker.EntitySystem.Entities
 {
     internal sealed class UnitEntityData { internal string UniqueId; internal SavedNativeActor Native; }
 }
-namespace Kingmaker.GameModes { internal enum GameModeType { Default } }
+namespace Kingmaker.GameModes { internal enum GameModeType { Default, Cutscene } }
 namespace TurnBased.Controllers
 {
     internal static class CombatController { internal static bool IsInTurnBasedCombat() => false; }
@@ -21,12 +23,12 @@ namespace Kingmaker
     internal sealed class Player { internal string GameId = Guid.NewGuid().ToString("N"); internal bool IsInCombat; internal UnitEntityData[] AllCharacters; }
     internal sealed class State { internal UnitEntityData[] Units; }
     internal sealed class Area { internal string AssetGuidThreadSafe = new string('a', 32); }
-    internal sealed class Clock { internal TimeSpan GameTime; }
+    internal sealed class Clock { internal TimeSpan GameTime; internal float GameDeltaTime = 0.125f; }
     internal sealed class Game
     {
         internal static Game Instance; internal Player Player = new Player(); internal State State = new State();
         internal Area CurrentlyLoadedArea = new Area(); internal Clock TimeController = new Clock();
-        internal GameModes.GameModeType CurrentMode; internal object TurnBasedCombatController;
+        internal GameModes.GameModeType CurrentMode; internal object TurnBasedCombatController; internal bool IsPaused;
     }
     internal sealed class LoadingProcess { internal static LoadingProcess Instance = new LoadingProcess(); internal bool IsLoadingInProcess; }
 }
@@ -46,6 +48,9 @@ namespace KingmakerMountedCombat.Integration
         internal int Disposals; internal bool FailDispose; internal Owner PairOwner;
         internal RelationshipState State; internal Runtime Runtime = new Runtime();
         internal MountedPair MountingInstance;
+        internal MountedWorldService World => PatchBridge.World;
+        internal void BeginNativeMovementUpdate() { }
+        internal void ObserveNativeTurnBasedModeChanged(bool enabled) { }
         internal void ImportSavedOwnership(UnitEntityData rider, UnitEntityData mount, string id, long generation, bool mounted)
         {
             if (++Imports == FailImportAt) throw new InvalidDataException("injected exact native import failure");
@@ -77,11 +82,14 @@ namespace KingmakerMountedCombat.Integration
     {
         internal List<Participant> SnapshotParticipants = new List<Participant>();
         internal void EndPairedServiceParticipation() { } internal void Dispose() { }
+        internal void ObserveModeChanged(bool enabled) { }
         internal bool HasUnsettledPreparation;
     }
     internal sealed class MountedWorldService
     {
         internal readonly List<MountedPairServices> Published = new List<MountedPairServices>();
+        internal int PairCount => Published.Count;
+        internal MountedPairServices PairAt(int index) => Published[index];
         internal MountedPairServices[] Pairs => Published.ToArray(); private MountedPairServices[] PairSnapshot => Pairs;
         internal Registry Registry = new Registry(); internal Turn UnifiedTurn = new Turn();
         private bool disposed, constructingPair; private readonly List<object> failedConstructions = new List<object>();
@@ -96,6 +104,37 @@ namespace KingmakerMountedCombat.Integration
         /*ACTUAL_WORLD_VISIT*/
         /*ACTUAL_WORLD_DISPOSE*/
     }
+    internal static class Time { internal static int frameCount; }
+    internal static class PatchBridge
+    {
+        internal static MountedPersistenceService Persistence;
+        internal static MountedWorldService World => Persistence.mountedWorld;
+        internal static Relationship Service => World.PairAt(0).Relationship;
+        /*ACTUAL_MOVEMENT_PREFIX*/
+    }
+    internal sealed class MountedRangedMovementService
+    {
+        internal static readonly MountedRangedMovementService Current = new MountedRangedMovementService();
+        private MountedWorldService world => PatchBridge.World;
+        private bool Enabled = true, disposed;
+        private int movementFrame = -1;
+        private void ReportMovementFault(Exception error) { throw new Exception("Movement failed", error); }
+        /*ACTUAL_FRAME*/
+        /*ACTUAL_RESET*/
+    }
+    internal enum NativeLifecycleBoundary { CombatStarted, CombatEnded, TurnBasedEnabled, RealtimeEnabled }
+    internal sealed class MountedLifecycleSubscriber
+    {
+        private MountedPersistenceService persistence => PatchBridge.Persistence;
+        private Relationship service => PatchBridge.Service;
+        private Turn unifiedTurn => PatchBridge.World.UnifiedTurn;
+        private void Observe(NativeLifecycleBoundary boundary, string source) { }
+        private sealed class Combat { internal void Cancel(string reason) { } }
+        private void VisitCombatOwners(Action<Combat> action) { }
+        internal void ModeChanged(bool enabled) => CompleteNativeModeObservation(enabled);
+        /*ACTUAL_PARTY_COMBAT*/
+        /*ACTUAL_MODE*/
+    }
     internal sealed class Settings { internal bool EnablePairedActivation = true, EnableUnifiedMountedTurn, EnablePairedCommandScheduler; }
     internal sealed class Controls
     {
@@ -104,8 +143,22 @@ namespace KingmakerMountedCombat.Integration
         { if (includeAbsentIntent && !legacySchema) AbsentIntentCaptures++; return Slots; }
         internal void RestorePersistentSlots(SavedMountedSlot[] slots, bool loadedWorld) { Restores++; if (loadedWorld) LoadedWorldRestores++; Slots = slots; }
     }
-    internal sealed class WorldScope { internal int Closes; internal bool CanPresent(Player world) => true; internal void Close() { Closes++; } }
-    internal sealed class LoadScope { internal WorldScope World = new WorldScope(); internal Dictionary<string, double[]> RangedTravel; }
+    internal sealed class WorldScope
+    {
+        private readonly NativeLoadWorld<Player> selected = new NativeLoadWorld<Player>();
+        internal WorldScope() { selected.Begin(null); }
+        internal void Complete(Player world) => selected.Complete(world);
+        internal int Closes;
+        internal bool CanPresent(Player world) => selected.CanPresent(world);
+        internal void Close() { selected.Close(); Closes++; }
+    }
+    internal sealed class LoadScope
+    {
+        internal WorldScope World = new WorldScope();
+        internal Dictionary<string, double[]> RangedTravel;
+        internal double RangedTravelElapsed;
+        internal int RangedTravelFrame = -1;
+    }
     internal sealed class FailureFence { internal bool Blocks(Player world) => false; }
     internal sealed class Logger { internal void Exception(string message, Exception error) { } }
     internal static class RetainedNativeReentryPolicy { internal static string[] SpentPendingRiders(MountedArchiveData data) => new string[0]; }
@@ -115,7 +168,9 @@ namespace KingmakerMountedCombat.Integration
     {
         internal MountedWorldService mountedWorld = new MountedWorldService();
         internal MountedArchiveData RestorableArchive; private SavedCombatData SelectedCombat => RestorableArchive?.Combat;
-        internal bool Enabled = true, ArchiveNativeEnabled = true, presentationPending = true, SaveSuspended;
+        private bool enabled = true;
+        /*ACTUAL_ENABLED*/
+        internal bool ArchiveNativeEnabled = true, presentationPending = true, SaveSuspended;
         internal LoadScope restoreLoad = new LoadScope(); internal string selectedCampaign, areaRestoreFailure, combatRestoreFailure;
         private readonly FailureFence abandonedCombat = new FailureFence(); private bool combatRestored, archiveGraphReady, archiveOwnersReady;
         private readonly Dictionary<string, UnitEntityData> archiveActors = new Dictionary<string, UnitEntityData>();
@@ -139,10 +194,18 @@ namespace KingmakerMountedCombat.Integration
                 DisengageTargets = Array.Empty<string>(), AiActions = Array.Empty<SavedAiAction>() }).ToArray(),
             Roster = Array.Empty<SavedRosterActor>(), Engagements = Array.Empty<SavedEngagement>(), Allocations = Array.Empty<SavedMovementAllocation>() };
         internal void NativeCombatRestored() { combatRestored = true; }
+        internal bool PrepareOwners() => PrepareArchiveOwners();
+        // All six profiles are Medium, so presentation can lag behind combat admission.
+        private bool ArchiveSmallPresentationPending => false;
         private static string OwnerKey(string id) => Guid.Parse(id).ToString("N");
+        /*ACTUAL_COMBAT_PENDING*/
         /*ACTUAL_PENDING*/
+        /*ACTUAL_LOADING*/
         /*ACTUAL_CAPTURE*/
         /*ACTUAL_TRAVEL*/
+        /*ACTUAL_HAS_TRAVEL*/
+        /*ACTUAL_ADVANCE_TRAVEL*/
+        /*ACTUAL_CLEAR_TRAVEL*/
         /*ACTUAL_RESOLVE*/
         /*ACTUAL_IDENTITY*/
         /*ACTUAL_PREPARE*/
@@ -157,10 +220,11 @@ internal static class Program
 {
     private static int count;
     private static void Check(bool ok, string text) { if (!ok) throw new Exception(text); count++; Console.WriteLine("PASS " + text); }
-    private static MountedPersistenceService Setup(MountedArchiveData loaded = null)
+    private static MountedPersistenceService Setup(MountedArchiveData loaded = null, bool nativeComplete = true, bool combatRestored = true)
     {
         Relationship.Imports = Relationship.Restores = Relationship.Completes = Relationship.FailImportAt = Relationship.FailRestoreAt = 0;
         var game = Game.Instance = new Game(); var service = new MountedPersistenceService();
+        if (nativeComplete) service.restoreLoad.World.Complete(game.Player);
         var natives = loaded?.Pairs.SelectMany(p => new[] { p.Rider, p.Mount }) ??
             Enumerable.Range(0, 12).Select(_ => new SavedNativeActor { Id = Guid.NewGuid().ToString("N"), Standard = 6, Move = 3, Swift = 6 });
         var actors = natives.Select(a => new UnitEntityData { UniqueId = a.Id, Native = a }).ToArray();
@@ -169,7 +233,7 @@ internal static class Program
             game.Player.GameId = loaded.CampaignId;
             game.CurrentlyLoadedArea.AssetGuidThreadSafe = loaded.AreaId;
             game.Player.IsInCombat = loaded.Combat != null;
-            service.NativeCombatRestored();
+            if (combatRestored) service.NativeCombatRestored();
         }
         game.Player.AllCharacters = actors; game.State.Units = actors; service.selectedCampaign = game.Player.GameId;
         service.RestorableArchive = loaded ?? new MountedArchiveData { SchemaVersion = MountedArchiveData.Schema, CampaignId = game.Player.GameId, AreaId = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
@@ -181,6 +245,72 @@ internal static class Program
         return service;
     }
     private static bool DebtPreserved() => Game.Instance.State.Units.All(a => a.Native.Standard == 6 && a.Native.Move == 3 && a.Native.Swift == 6);
+    private static void PendingRangedTravel(MountedArchiveData loaded, string json, string text)
+    {
+        void Tick(int frames)
+        {
+            for (var i = 0; i < frames; i++)
+            {
+                Time.frameCount++;
+                PatchBridge.NativeMovementUpdatePrefix();
+                PatchBridge.NativeMovementUpdatePrefix(); // duplicate callback in one Unity frame
+                PatchBridge.Persistence.Update();
+            }
+        }
+        void ExitAndRejoin(Game game, MountedLifecycleSubscriber events)
+        {
+            game.Player.IsInCombat = false;
+            events.HandlePartyCombatStateChanged(false);
+            game.Player.IsInCombat = true;
+            events.HandlePartyCombatStateChanged(true);
+        }
+        void Verify(string scenario, float first, float last, Action<Game, MountedLifecycleSubscriber> duringWait,
+            bool nativeComplete = true, bool combatRestored = true, bool repeatFrame = false)
+        {
+            var service = PatchBridge.Persistence = Setup(loaded, nativeComplete, combatRestored);
+            service.restoreLoad.RangedTravel = MountedRangedTravelRecord.Decode(loaded, json, text);
+            if (combatRestored && !service.PrepareOwners()) throw new Exception("No loaded owners");
+            var game = Game.Instance;
+            var selected = game.Player;
+            game.CurrentMode = GameModeType.Cutscene;
+            duringWait(game, new MountedLifecycleSubscriber());
+            if (service.PresentationRestoreCount != 0) throw new Exception("Presentation was not deferred");
+            game.Player = selected;
+            game.IsPaused = false;
+            LoadingProcess.Instance.IsLoadingInProcess = false;
+            if (!nativeComplete) service.restoreLoad.World.Complete(selected);
+            if (!combatRestored) service.NativeCombatRestored();
+            game.CurrentMode = GameModeType.Default;
+            service.Update();
+            if (repeatFrame) PatchBridge.NativeMovementUpdatePrefix();
+            Check(service.PresentationRestoreCount == 6 && DebtPreserved() && service.mountedWorld.Pairs
+                .Select(p => p.Relationship.MountingInstance.RealTimeTravel.NormalTravelSeconds)
+                .SequenceEqual(new[] { first, 0f, 0f, 0f, 0f, last }), scenario);
+            service.mountedWorld.Dispose();
+        }
+
+        Verify("one second before attachment ages only the oldest leg, once across the handoff", 3, 2,
+            (game, events) => { events.HandlePartyCombatStateChanged(true); Tick(8); }, repeatFrame: true);
+        Verify("six unpaused cutscene seconds expire all pending travel", 0, 0, (game, events) => Tick(48));
+        Verify("paused cutscene time preserves pending travel", 4, 2, (game, events) => { game.IsPaused = true; Tick(48); });
+        Verify("native loading time preserves pending travel", 4, 2,
+            (game, events) => { LoadingProcess.Instance.IsLoadingInProcess = true; Tick(48); });
+        Verify("movement and mode events before native completion leave the saved rows intact", 4, 2,
+            (game, events) => { events.ModeChanged(false); Tick(48); }, nativeComplete: false);
+        Verify("party and movement callbacks before combat restoration preserve pending travel", 4, 2,
+            (game, events) => { ExitAndRejoin(game, events); Tick(48); }, combatRestored: false);
+        Verify("another player in the same campaign cannot age or clear pending travel", 4, 2, (game, events) =>
+        {
+            game.Player = new Player { GameId = game.Player.GameId, IsInCombat = true };
+            ExitAndRejoin(game, events);
+            Tick(48);
+        });
+        Verify("leaving and rejoining combat before attachment clears both travel rows", 0, 0, ExitAndRejoin);
+        Verify("switching to turn-based and back before attachment clears both travel rows", 0, 0,
+            (game, events) => { events.ModeChanged(true); events.ModeChanged(false); });
+        Verify("disabling before combat restoration prevents replay after re-enabling", 0, 0,
+            (game, events) => { PatchBridge.Persistence.Enabled = false; PatchBridge.Persistence.Enabled = true; }, combatRestored: false);
+    }
     private static void RangedTravelRoundTrip()
     {
         var service = Setup();
@@ -203,9 +333,22 @@ internal static class Program
         var text = service.CaptureTravel(archive, json);
         Check(text != null && first.NormalTravelSeconds == 4 && last.NormalTravelSeconds == 2 &&
             MountedArchiveCodec.Encode(archive) == json, "capturing recent movement changes neither live travel nor the main archive");
+
+        // A detached cleanup boundary from the previous world can outlive reloading this same pair.
+        service.mountedWorld.Published.Reverse();
+        var prior = new MountedPairServices();
+        var saved = archive.Pairs[0];
+        prior.Relationship.PairOwner = new Owner { Id = Guid.Parse(saved.PairId), Generation = saved.Generation,
+            Rider = new UnitEntityData { UniqueId = saved.Rider.Id }, Mount = new UnitEntityData { UniqueId = saved.Mount.Id },
+            State = MountedPairOwnershipState.Detached };
+        service.mountedWorld.Published.Insert(0, prior);
+        var recaptured = service.Capture();
+        Check(MountedArchiveCodec.Encode(recaptured) == json && service.CaptureTravel(recaptured, json) == text,
+            "earlier-world cleanup with the same pair ID and generation preserves both current travel rows");
         service.mountedWorld.Dispose();
 
         var loaded = MountedArchiveCodec.Decode(json).Data;
+        PendingRangedTravel(loaded, json, text);
         service = Setup(loaded);
         service.restoreLoad.RangedTravel = MountedRangedTravelRecord.Decode(loaded, json, text);
         service.Update();

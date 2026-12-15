@@ -1428,7 +1428,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void NativeMovementUpdatePrefix()
             {
                 if (PatchBridge.Persistence?.CombatRestorationPending != true)
-                    MountedRangedMovementService.Current?.BeginMovementFrame();
+                    MountedRangedMovementService.Current?.BeginMovementFrame(PatchBridge.Persistence);
                 if (PatchBridge.World == null) PatchBridge.Service?.BeginNativeMovementUpdate();
                 else PatchBridge.World.Visit(pair => pair.Relationship.BeginNativeMovementUpdate());
             }

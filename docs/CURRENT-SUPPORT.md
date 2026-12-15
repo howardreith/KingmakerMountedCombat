@@ -192,12 +192,14 @@ development build after 0.2.22. The real-time rule still needs in-game verificat
 - **Turn-based combat** counts normal movement in the pair's current shared activation. The calculation subtracts
   forced movement and five-foot steps from the mount's total movement time.
 - **Real-time combat** counts the time the mount actually moved in the past six seconds of combat. Short trips add
-  up. Stopping to shoot keeps recent movement in the count. Pausing freezes the clock. An unpaused cutscene
-  lets old movement expire, and scripted movement adds nothing. The rider or mount leaving combat individually
-  keeps the count. Ending party combat, switching modes or remounting starts a fresh window.
+  up. Stopping to shoot keeps recent movement in the count. Pausing freezes the clock. Unpaused cutscenes
+  let old movement expire. A background scene's scripted movement adds nothing and its scripted shots take
+  no penalty. Other pairs can still move and shoot normally. The rider or mount leaving combat individually
+  keeps the count. Ending party combat, switching modes, disabling the mod or remounting starts a fresh window.
 - **Saving during real-time combat** preserves recent movement for each mounted pair in a separate optional
-  `kmc-ranged-travel` entry. The main mounted save stays at schema 4. Older saves and saves with a missing,
-  invalid or mismatched entry start with no recent movement. Older versions ignore the extra entry.
+  `kmc-ranged-travel` entry. Loading time does not count. Once combat resumes, the six-second window advances
+  even if a scene delays reattaching the rider. The main mounted save stays at schema 4. Older saves and saves
+  with a missing, invalid or mismatched entry start with no recent movement. Older versions ignore the extra entry.
 - **Both modes** ignore charges, forced movement, five-foot steps and movement without the current rider.
   Each ranged attack takes **−4**, or **−2** with Mounted Archery (Mobility 1 rank and Mounted Combat), once normal
   movement exceeds **3.25 seconds**. A move action lasts three seconds. The same quarter-second allowance covers

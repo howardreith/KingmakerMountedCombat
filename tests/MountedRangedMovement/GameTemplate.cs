@@ -11,6 +11,8 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Enums;
 using Kingmaker.GameModes;
 using Kingmaker.PubSubSystem;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using TurnBased.Controllers;
@@ -75,6 +77,7 @@ namespace Kingmaker.EntitySystem.Entities
     {
         internal readonly string UniqueId = Guid.NewGuid().ToString("N");
         internal bool IsInCombat = true;
+        internal readonly UnitCommands Commands = new UnitCommands();
         internal readonly Descriptor Descriptor = new Descriptor();
         internal readonly UnitEntityView View;
         internal UnitEntityData()
@@ -86,6 +89,32 @@ namespace Kingmaker.EntitySystem.Entities
     class Descriptor { internal readonly Progression Progression = new Progression(); }
     class Progression { internal readonly FeatureList Features = new FeatureList(); }
     class FeatureList : HashSet<object> { internal bool HasFact(object item) => Contains(item); }
+}
+
+namespace Kingmaker.UnitLogic.Commands.Base
+{
+    abstract class UnitCommand
+    {
+        internal UnitEntityData Executor;
+        internal bool Cutscene, CreatedByPlayer, IsStarted, IsFinished, IsMoveUnit;
+        internal object AiAction;
+    }
+}
+namespace Kingmaker.UnitLogic.Commands
+{
+    class UnitMoveTo : UnitCommand { }
+    class UnitAttack : UnitCommand
+    {
+        internal UnitEntityData TargetUnit;
+        internal readonly AttackHandInfo PlannedAttack = new AttackHandInfo();
+    }
+    class AttackHandInfo { internal Kingmaker.RuleSystem.Rules.Weapon Weapon; }
+    class UnitCommands
+    {
+        internal UnitCommand Move, Standard;
+        internal UnitCommand[] Raw => new[] { Move, Standard };
+        internal readonly LinkedList<UnitCommand> Queue = new LinkedList<UnitCommand>();
+    }
 }
 
 namespace Kingmaker.Blueprints.Facts { class Fact { } }
@@ -116,10 +145,15 @@ namespace Kingmaker.RuleSystem.Rules
     class Rule
     {
         internal UnitEntityData Initiator;
-        internal object Target;
+        internal UnitEntityData Target;
         internal Weapon Weapon;
     }
-    class RuleAttackRoll : Rule { internal RuleCalculateAttackBonus AttackBonusRule; }
+    class RuleAttackWithWeapon { internal bool IsAttackOfOpportunity; }
+    class RuleAttackRoll : Rule
+    {
+        internal RuleCalculateAttackBonus AttackBonusRule;
+        internal RuleAttackWithWeapon RuleAttackWithWeapon;
+    }
     class RuleCalculateAttackBonus : Rule
     {
         internal readonly List<BonusSource> BonusSources = new List<BonusSource>();
@@ -148,6 +182,7 @@ namespace KingmakerMountedCombat.Integration
     class Lifecycle : IUnitCombatHandler, IPartyCombatHandler
     {
         private MountedWorldService service => PatchBridge.World;
+        private MountedPersistenceService persistence => PatchBridge.Persistence;
         private bool IsPairUnit(UnitEntityData unit) => service.ResolveActorOwner(unit) != null;
         private enum NativeLifecycleBoundary { CombatEnded, CombatStarted }
         private void Observe(NativeLifecycleBoundary boundary, string description) { }
@@ -261,12 +296,17 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
-    class Restore { internal bool CombatRestorationPending; }
+    class MountedPersistenceService
+    {
+        internal bool CombatRestorationPending;
+        internal void AdvancePendingRangedTravel(int frame, float delta) { }
+        internal void ClearPendingRangedTravel() { }
+    }
     static class PatchBridge
     {
         internal static MountedWorldService World;
         internal static GameMountedRelationshipService Service => null;
-        internal static readonly Restore Persistence = new Restore();
+        internal static readonly MountedPersistenceService Persistence = new MountedPersistenceService();
     }
     static class Hooks
     {

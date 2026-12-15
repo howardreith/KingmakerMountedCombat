@@ -7,6 +7,7 @@ using Kingmaker.GameModes;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic.Commands;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -70,7 +71,8 @@ public static class MountedRangedMovementBehavior
     private static RuleCalculateAttackBonus Shot(string label, UnitEntityData actor, int expected,
         Action<RuleAttackRoll> change = null, bool preview = false, bool duplicate = false)
     {
-        var roll = new RuleAttackRoll { Initiator = actor, Target = new UnitEntityData(), Weapon = new Weapon { Wielder = actor.Descriptor } };
+        var roll = new RuleAttackRoll { Initiator = actor, Target = new UnitEntityData(),
+            Weapon = new Weapon { Wielder = actor.Descriptor }, RuleAttackWithWeapon = new RuleAttackWithWeapon() };
         var rule = new RuleCalculateAttackBonus { Initiator = actor, Target = roll.Target, Weapon = roll.Weapon };
         change?.Invoke(roll);
         Rulebook.CurrentContext.PreviousEvent = preview ? null : roll;
@@ -146,6 +148,65 @@ public static class MountedRangedMovementBehavior
         Game.Instance.CurrentMode = GameModeType.Default;
         Shot("An unpaused ten-second scene expires the whole prior ride", Second.Rider, 0);
         Shot("Scripted travel during that scene earns no penalty", First.Rider, 0);
+    }
+
+    private static void BackgroundScenes()
+    {
+        // A background cutscene can run native commands without leaving Default mode.
+        var scriptedMove = new UnitMoveTo { Executor = First.Mount, Cutscene = true, IsMoveUnit = true };
+        First.Mount.Commands.Move = scriptedMove;
+        Second.Mount.Commands.Move = new UnitMoveTo { Executor = Second.Mount, CreatedByPlayer = true, IsMoveUnit = true };
+        Second.Mount.Commands.Queue.AddLast(new UnitMoveTo { Executor = Second.Mount, Cutscene = true });
+        Advance(4, Horse, Other);
+        First.Mount.Commands.Move = Second.Mount.Commands.Move = null;
+        Second.Mount.Commands.Queue.Clear();
+        Shot("Background scene movement earns no travel for a later player shot", First.Rider, 0);
+        Shot("Simultaneous player movement with a scene move queued", Second.Rider, -2);
+
+        var attack = new UnitAttack { Executor = Second.Rider, Cutscene = true };
+        Second.Rider.Commands.Standard = attack;
+        Action<RuleAttackRoll> matchAttack = roll =>
+        {
+            attack.TargetUnit = roll.Target;
+            attack.PlannedAttack.Weapon = roll.Weapon;
+        };
+        Shot("A scripted attack waiting to start does not exempt other shots", Second.Rider, -2, matchAttack);
+        attack.IsStarted = true;
+        Shot("Background scene attack after ordinary travel", Second.Rider, 0, matchAttack);
+        Shot("Another target during a scripted attack", Second.Rider, -2, roll => attack.PlannedAttack.Weapon = roll.Weapon);
+        Shot("Another weapon during a scripted attack", Second.Rider, -2, roll => attack.TargetUnit = roll.Target);
+        Shot("An independent reaction to the same target", Second.Rider, -2, roll =>
+        {
+            matchAttack(roll);
+            roll.RuleAttackWithWeapon.IsAttackOfOpportunity = true;
+        });
+        Shot("An independent roll without a weapon attack parent", Second.Rider, -2, roll =>
+        {
+            matchAttack(roll);
+            roll.RuleAttackWithWeapon = null;
+        });
+        attack.IsFinished = true;
+        Shot("A completed scripted attack does not exempt the next shot", Second.Rider, -2, matchAttack);
+        attack = new UnitAttack { Executor = Second.Rider, IsStarted = true, Cutscene = true, CreatedByPlayer = true };
+        Second.Rider.Commands.Standard = attack;
+        Shot("A player order created in a cutscene context remains eligible", Second.Rider, -2, matchAttack);
+        Second.Rider.Commands.Standard = null;
+        Shot("Ordinary shot retains prior travel after a scripted attack", Second.Rider, -2);
+
+        // A Standard command can also steer the mount during its approach. Only that movement is scripted.
+        Second.Mount.Commands.Standard = new UnitAttack { Executor = Second.Mount, Cutscene = true, IsMoveUnit = true };
+        Shot("The rider can still fire normally during the mount's scripted approach", Second.Rider, -2);
+        Advance(3, Other);
+        Second.Mount.Commands.Standard = null;
+        Shot("Travel expires during a background scene approach", Second.Rider, 0);
+        scriptedMove.IsMoveUnit = false;
+        First.Mount.Commands.Move = scriptedMove;
+        Second.Mount.Commands.Move = new UnitMoveTo { Executor = Second.Mount, Cutscene = true, IsMoveUnit = true, AiAction = new object() };
+        Advance(4, Horse, Other);
+        First.Mount.Commands.Move = Second.Mount.Commands.Move = null;
+        Shot("A scene command that has not begun steering leaves ordinary travel intact", First.Rider, -4);
+        Shot("AI movement in a cutscene context remains eligible", Second.Rider, -2);
+        Advance(6);
     }
 
     private static void AttackRolls()
@@ -253,6 +314,7 @@ public static class MountedRangedMovementBehavior
         {
             CombatBoundaries();
             SceneClock();
+            BackgroundScenes();
             AttackRolls();
             MovementFilters();
             Modes(service);

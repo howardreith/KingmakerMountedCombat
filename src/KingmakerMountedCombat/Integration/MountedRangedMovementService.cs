@@ -10,6 +10,8 @@ using Kingmaker.GameModes;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
@@ -78,7 +80,7 @@ namespace KingmakerMountedCombat.Integration
 
         // UnitMoveController.Tick runs even for a stationary party. Advance the window once per gameplay frame,
         // before any of the individual movers, so waiting to fire expires old legs even without another move.
-        internal void BeginMovementFrame()
+        internal void BeginMovementFrame(MountedPersistenceService persistence)
         {
             movementFrame = -1;
             if (!Enabled || disposed) return;
@@ -90,6 +92,7 @@ namespace KingmakerMountedCombat.Integration
                     CombatController.IsInTurnBasedCombat()) return;
                 var delta = game.TimeController.GameDeltaTime;
                 var frame = Time.frameCount;
+                persistence?.AdvancePendingRangedTravel(frame, delta);
                 for (var i = 0; i < world.PairCount; i++)
                     world.PairAt(i).Relationship.MountingInstance?.RealTimeTravel.BeginFrame(frame, delta);
                 // Unpaused cutscenes advance game time, but scripted movement earns no travel.
@@ -119,7 +122,7 @@ namespace KingmakerMountedCombat.Integration
                     var pair = world.PairAt(i).Relationship;
                     if (pair.State != RelationshipState.Mounted || !ReferenceEquals(pair.Mount, mount)) continue;
                     if (!ReferenceEquals(mount.View?.MovementAgent, agent) ||
-                        agent.IsCharging || MountedMovementStateAdapter.IsForcedMovement(agent)) return default;
+                        agent.IsCharging || MountedMovementStateAdapter.IsForcedMovement(agent) || ScriptedMovement(mount)) return default;
                     return new MovementTick { Travel = pair.MountingInstance.RealTimeTravel, Start = agent.transform.position };
                 }
                 return default;
@@ -140,6 +143,29 @@ namespace KingmakerMountedCombat.Integration
 
         private void ReportMovementFault(Exception error) =>
             movementFault.Report(logger.Exception, "Mounted ranged movement observation", error);
+
+        // A background scene runs in Default mode. Attribute its work to the native command on this actor.
+        // Merely having a scene in progress or a command queued is insufficient.
+        private static bool SceneCommand(UnitCommand command, UnitEntityData actor) =>
+            command.Cutscene && !command.IsFinished && ReferenceEquals(command.Executor, actor) &&
+            !command.CreatedByPlayer && command.AiAction == null && command.GetType().Assembly == typeof(UnitCommand).Assembly;
+
+        private static bool ScriptedMovement(UnitEntityData mount)
+        {
+            var commands = mount.Commands;
+            if (commands == null) return false;
+            // TickApproaching marks the steering command, including approaches outside the Move slot.
+            foreach (var command in commands.Raw)
+                if (command?.IsMoveUnit == true && SceneCommand(command, mount)) return true;
+            return false;
+        }
+
+        // UnitAttack.OnAction triggers its RuleAttackWithWeapon before advancing to the next planned weapon.
+        // Reactions and independent rolls (e.g. Dead Shot probes) can use the same target and weapon.
+        private static bool ScriptedAttack(RuleAttackRoll roll) =>
+            roll.RuleAttackWithWeapon?.IsAttackOfOpportunity == false && roll.Initiator.Commands?.Standard is UnitAttack attack &&
+            attack.IsStarted && SceneCommand(attack, roll.Initiator) &&
+            ReferenceEquals(attack.TargetUnit, roll.Target) && ReferenceEquals(attack.PlannedAttack?.Weapon, roll.Weapon);
 
         public void OnEventAboutToTrigger(RuleCalculateAttackBonus evt)
         {
@@ -192,7 +218,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 // As with movement orders, party combat suffices. The two actors can join at different times.
                 if (Game.Instance?.Player?.IsInCombat != true || Game.Instance.CurrentMode == GameModeType.Cutscene ||
-                    pair.MountingInstance == null) return;
+                    pair.MountingInstance == null || ScriptedAttack(roll)) return;
                 travel = pair.MountingInstance.RealTimeTravel.NormalTravelSeconds;
                 allocation = "last-6s";
                 current = true;

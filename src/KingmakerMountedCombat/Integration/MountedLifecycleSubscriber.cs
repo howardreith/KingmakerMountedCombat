@@ -64,6 +64,7 @@ namespace KingmakerMountedCombat.Integration
             else
             {
                 MountedRangedMovementService.Current?.ResetRealTime();
+                persistence.ClearPendingRangedTravel();
                 VisitCombatOwners(owner => owner.Cancel("party combat ended"));
                 Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)");
             }
@@ -124,6 +125,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void CompleteNativeModeObservation(bool enabled)
         {
+            persistence.ClearPendingRangedTravel();
             VisitCombatOwners(owner => owner.Cancel("real-time/turn-based mode changed"));
             if (service.World != null)
             {

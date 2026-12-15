@@ -27,6 +27,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("real-time archery: long rides count at different frame rates and the window never exceeds one round", RealTimeContinuous);
             runner.Run("real-time archery: other pairs, remounts and new encounters have independent travel", RealTimeLifetime);
             runner.Run("real-time archery: saving and reloading split movement preserves the exact expiry tick", RealTimeReload);
+            runner.Run("real-time archery: delayed attachment ages split movement like a live pair across another save", RealTimeDelayedAttachment);
             runner.Run("real-time archery: reloading preserves partial moves and clips long rides to the last round", RealTimeReloadBounds);
             runner.Run("real-time archery: malformed or overlapping saved intervals are refused", RealTimeInvalidIntervals);
             runner.Run("mounted ranged movement: only a wielded ranged weapon qualifies; firearms' touch AC is not an exclusion", WeaponAttacks);
@@ -374,6 +375,30 @@ namespace KingmakerMountedCombat.Tests
             loaded.Restore(saved);
             loaded.RecordMovement(next, 1f, 1f);
             TestRunner.Equal(4f, loaded.NormalTravelSeconds, "A snapshot is independent of the live clock and old frames.");
+        }
+
+        private static void RealTimeDelayedAttachment()
+        {
+            var live = new MountedRealTimeTravel();
+            var frame = 0;
+            Ride(live, ref frame, 16);
+            Ride(live, ref frame, 8, moving: false);
+            Ride(live, ref frame, 24);
+            var saved = live.Capture();
+            var loaded = new MountedRealTimeTravel();
+            var reloaded = new MountedRealTimeTravel();
+            for (var delay = 1; delay <= 56; delay++)
+            {
+                Ride(live, ref frame, 1, moving: false);
+                loaded.Restore(saved, delay * 0.125d, frame);
+                loaded.BeginFrame(frame, 0.125f);
+                loaded.RecordMovement(frame, 1f, 0f);
+                TestRunner.Equal(live.NormalTravelSeconds, loaded.NormalTravelSeconds, "Replayed the attachment frame at tick " + delay);
+                reloaded.Restore(loaded.Capture());
+                TestRunner.Equal(live.NormalTravelSeconds, reloaded.NormalTravelSeconds, "Resaved expired travel at tick " + delay);
+            }
+            Ride(loaded, ref frame, 1);
+            TestRunner.Equal(0.125f, loaded.NormalTravelSeconds, "New movement starts on the next frame.");
         }
 
         private static void RealTimeReloadBounds()

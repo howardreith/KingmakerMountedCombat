@@ -49,12 +49,17 @@ namespace KingmakerMountedCombat.Domain
             return true;
         }
 
-        internal void Restore(double[] offsets)
+        internal void Restore(double[] offsets, double elapsed = 0d, int lastFrame = -1)
         {
             if (!ValidOffsets(offsets)) throw new ArgumentException("Invalid real-time movement intervals.", nameof(offsets));
             Reset();
+            // A frame observed before attachment has already elapsed and cannot earn new movement.
+            frame = lastFrame;
+            if (elapsed >= RoundSeconds) return;
+            now = start = elapsed;
             for (var i = 0; i < offsets.Length; i += 2)
-                legs.Add(new Leg { Start = offsets[i], End = offsets[i + 1] });
+                if (offsets[i + 1] > now - RoundSeconds)
+                    legs.Add(new Leg { Start = offsets[i], End = offsets[i + 1] });
         }
 
         // Advance even while standing still. The same gameplay delta drives the physical agent. Campaign GameTime
