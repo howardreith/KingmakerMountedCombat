@@ -294,7 +294,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 overlapBuilder = game.UI.CharacterBuildController;
                 overlapRetrain = new Chunk7NativeProgressionUi(b, fixtureAdmission.AssertLive,
                     () => LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites);
-                overlapRetrain.Start(true);
+                overlapRetrain.Start(true, request.RunId == "cav02-demanding-overlap-04");
                 while (!overlapRetrain.Tick()) yield return null;
                 var builder = game.UI.CharacterBuildController;
                 var probe = overlapRetrain.RespecProbe;

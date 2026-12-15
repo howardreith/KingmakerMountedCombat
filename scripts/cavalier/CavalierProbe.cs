@@ -445,9 +445,12 @@ public static class CavalierChassisProbe
             !admits("cavalier-challenge-fixture", third) && !admits("cavalier-challenge-fixture", "cav02-challenge-fixture-03"),
             "PRO-02A-02 historical admission and cross-selection isolation");
         foreach (var attempt in new[] {
-            new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-03", "cav02-demanding-overlap-04" },
-            new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-04" },
-            new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-04" },
+            new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-03", "cav02-demanding-overlap-05" },
+            new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-04", "cav02-demanding-overlap-05" },
+            new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-05" },
+            new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-04", "cav02-challenge-mounted-05" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-05" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-04", "cav02-challenge-types-05" },
             new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
         })
             Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&

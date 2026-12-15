@@ -52,9 +52,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool IsDeclaredCavalierCombat(string scenario, string run)
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
-            if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02" || run == "cav02-challenge-types-03";
-            if (scenario == CavalierChallengeMountedScenario) return run == "cav02-challenge-mounted-01" || run == "cav02-challenge-mounted-02" || run == "cav02-challenge-mounted-03";
-            if (scenario == CavalierDemandingOverlapScenario) return run == "cav02-demanding-overlap-01" || run == "cav02-demanding-overlap-02" || run == "cav02-demanding-overlap-03";
+            if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02" || run == "cav02-challenge-types-03" || run == "cav02-challenge-types-04";
+            if (scenario == CavalierChallengeMountedScenario) return run == "cav02-challenge-mounted-01" || run == "cav02-challenge-mounted-02" || run == "cav02-challenge-mounted-03" || run == "cav02-challenge-mounted-04";
+            if (scenario == CavalierDemandingOverlapScenario) return run == "cav02-demanding-overlap-01" || run == "cav02-demanding-overlap-02" || run == "cav02-demanding-overlap-03" || run == "cav02-demanding-overlap-04";
             if (scenario == CavalierDemandingElevenScenario) return run == "cav02-demanding-l11-01" || run == "cav02-demanding-l11-02";
             if (scenario == CavalierDemandingTwelveScenario) return run == "cav02-demanding-l12-01" || run == "cav02-demanding-l12-02";
             if (scenario == CavalierChallengeLifeScenario) return run == "cav02-challenge-life-01" || run == "cav02-challenge-life-02" || run == "cav02-challenge-life-03" || run == "cav02-challenge-life-04";

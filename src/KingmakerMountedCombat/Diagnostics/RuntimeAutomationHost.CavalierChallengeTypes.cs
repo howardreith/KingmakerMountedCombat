@@ -5,6 +5,7 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Designers;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UI.Selection;
@@ -77,15 +78,30 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["durability"] = service.TargetDurabilityLeaseAmount };
         }
 
-        private static Vector3 ChallengeSplashPoint(UnitEntityData rider, UnitEntityData marked, float radius)
+        private Vector3 ChallengeSplashPoint(UnitEntityData rider, UnitEntityData marked, float radius)
         {
             // The two ordinary medium targets must both fit before the native selector runs. No repositioning after spawn.
+            // Aim beside the skeleton across the line of fire. Project the same EyeShift
+            // used by AbilityTargetsAround. Re-evaluate with the actual unit before clicking.
+            var across = Vector3.Cross(Vector3.up, marked.Position - rider.Position).normalized;
+            var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(fixtureAdmission.TargetBlueprint(true));
+            var view = blueprint?.Prefab?.Load();
+            if (view == null) throw new InvalidOperationException("Missing exact construct view for placement.");
+            // The prefab has native scale 1. The actual spawned view is checked again.
+            var bodies = marked.View.Corpulence + view.Corpulence;
+            challengeTypes["projectedBodies"] = bodies;
+            if (bodies <= 0 || bodies >= radius) throw new InvalidOperationException("The stock bodies do not fit the area.");
+            foreach (var factor in new[] { .50f, .75f, .25f, .90f })
             for (var i = 0; i < 24; i++)
             {
-                var point = marked.Position + Quaternion.Euler(0f, 15f * i, 0f) * Vector3.forward * (radius * .82f);
+                var point = marked.Position + Quaternion.Euler(0f, 15f * i, 0f) * across * Mathf.Lerp(bodies, radius, factor);
                 var nearest = global::AstarPath.active.GetNearest(point);
                 var p = nearest.clampedPosition;
-                if (nearest.node != null && nearest.node.Walkable && Vector3.Distance(marked.Position, p) > radius * .7f &&
+                var eye = p + (marked.EyePosition - marked.Position);
+                if (nearest.node != null && nearest.node.Walkable && ChallengeHorizontalDistance(marked.Position, p) > bodies &&
+                    GameHelper.CheckLOS(rider.EyePosition, eye) && GameHelper.CheckLOS(eye, p) &&
+                    GameHelper.IsUnitInRange(marked, eye, radius, true) &&
+                    GameHelper.GetTargetsAround(eye, radius, true, false).SequenceEqual(new[] { marked }) &&
                     Vector3.Distance(marked.Position, p) < radius && Vector3.Distance(rider.Position, p) > 5f &&
                     !Game.Instance.State.Units.Any(u => u != marked && u.IsInGame && u.View != null &&
                         Vector3.Distance(u.Position, p) <= radius + u.View.Corpulence + .5f)) return p;
@@ -232,6 +248,20 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["nativeSelector"] = selector.GetType().FullName, ["otherUnitsInArea"] = extras.Length,
                     ["before"] = areaItem.Item.Count, ["hpBefore"] = skeleton.HPLeft, ["startFrame"] = Time.frameCount };
                 challengeTypes["area"] = splash;
+                var exact = request.RunId == "cav02-challenge-types-04";
+                bool ObserveTargets(string key)
+                {
+                    var units = GameHelper.GetTargetsAround(construct.EyePosition, selector.AoERadius, true, false).ToArray();
+                    var clearance = skeleton.View.Corpulence + construct.View.Corpulence;
+                    splash[key] = new JObject { ["frame"] = Time.frameCount, ["bodyRadius"] = clearance,
+                        ["horizontal"] = ChallengeHorizontalDistance(skeleton.Position, construct.Position),
+                        ["targets"] = new JArray(units.Take(8).Select(u => u.UniqueId)), ["count"] = units.Length };
+                    return units.Length == 2 && units.Any(u => ReferenceEquals(u, skeleton)) &&
+                        units.Any(u => ReferenceEquals(u, construct)) &&
+                        ChallengeHorizontalDistance(skeleton.Position, construct.Position) > clearance;
+                }
+                if (exact && !ObserveTargets("beforeSelector"))
+                    throw new InvalidOperationException("The native LOS and radius query did not isolate the two clear targets.");
                 areaTrace.BeginCase("marked-splash");
                 var eventOffset = areaTrace.EventCount;
                 try
@@ -303,7 +333,18 @@ namespace KingmakerMountedCombat.Diagnostics
                         splash["process"] = areaTrace.Identity(command.ExecutionProcess);
                         splash["after"] = areaItem.Item.Count; splash["hpAfter"] = skeleton.HPLeft;
                         var hit = observation.Damage.Where(row => (string)row["victim"] == skeleton.UniqueId).ToArray();
-                        if (!command.IsActed || areaItem.Item.Count != (int)splash["before"] - 1 || hit.Length != 1 || observation.Errors.Count != 0 ||
+                        var isolated = !exact || ObserveTargets("afterSelector");
+                        // Only a fully settled, paid, isolated command missing secondary damage
+                        // may proceed to independent controls. It still fails this selection.
+                        if (exact && isolated && hit.Length == 0 && observation.Errors.Count == 0 &&
+                            observation.Damage.Count > 0 && observation.Damage.All(row =>
+                                (string)row["victim"] == construct.UniqueId && (int)row["context"] == (int)splash["context"] &&
+                                (int)row["item"] == (int)splash["item"] && !(bool)row["fake"]) &&
+                            command.Result.ToString() == "Success" && areaItem.Item.Count == 1 &&
+                            skeleton.HPLeft == (int)splash["hpBefore"] && construct.Descriptor.State.IsConscious &&
+                            ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), skeleton))
+                            challengeTypes["missingSplash"] = true;
+                        else if (!isolated || !command.IsActed || areaItem.Item.Count != (int)splash["before"] - 1 || hit.Length != 1 || observation.Errors.Count != 0 ||
                             (int)hit[0]["damage"] != 1 || (int)hit[0]["beforeDifficulty"] != 1 || (int)splash["hpBefore"] - skeleton.HPLeft != 1 ||
                             (int)hit[0]["context"] != (int)splash["context"] || (int)hit[0]["item"] != (int)splash["item"] ||
                             (bool)hit[0]["weaponAttack"] || (bool)hit[0]["fake"] || (string)hit[0]["marked"] != skeleton.UniqueId ||
@@ -321,6 +362,16 @@ namespace KingmakerMountedCombat.Diagnostics
                         throw new InvalidOperationException("The item control did not restore the exact selection.");
                 }
                 ReleaseCavalierAreaItem();
+                if (exact)
+                {
+                    var item = challengeTypes["item"];
+                    fixtureAdmission.AssertLive();
+                    if (!(bool)challengeTypes["traceComplete"] || !(bool)item["disposed"] || !(bool)item["slotRestored"] ||
+                        !(bool)item["noOwnedItemResident"] || !rider.Commands.Empty || rider.Commands.Queue.Count != 0 ||
+                        !skeleton.Descriptor.State.IsConscious || !construct.Descriptor.State.IsConscious)
+                        throw new InvalidOperationException("The flask or either target did not settle before independent controls.");
+                    challengeTypes["itemSettledFrame"] = Time.frameCount;
+                }
                 // Native fact removal tests invalidation. Then independently spend the second use on the construct.
                 var mark = ledger.SourceOf(rider.UniqueId) as Buff;
                 if (!ReferenceEquals(mark?.Owner.Unit, skeleton)) throw new InvalidOperationException("The first native mark was lost before invalidation.");
@@ -369,6 +420,8 @@ namespace KingmakerMountedCombat.Diagnostics
             challengeTypes["final"] = ObserveChallenge(rider.Descriptor, graph);
             if ((int)challengeTypes["final"]["resourceMax"] != 7 || (int)challengeTypes["final"]["marks"] != 0)
                 throw new InvalidOperationException("The native Cavalier 19 maximum or residual mark count differs.");
+            if ((bool?)challengeTypes["missingSplash"] == true)
+                throw new InvalidOperationException("The paid isolated flask missed the marked secondary. Independent observations retained.");
         }
     }
 }

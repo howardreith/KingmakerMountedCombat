@@ -99,7 +99,15 @@ namespace KingmakerMountedCombat.Diagnostics
             return horse.View.Corpulence + enemy.View.Corpulence + Math.Min(Reach(rider), Reach(horse));
         }
 
-        // Verify a walkable, clear approach endpoint. The controller still owns the actual path.
+        // Test the actual swept corridor against bodies in the movement plane. A walkable
+        // connected node alone does not establish clearance or put the endpoint in reach.
+        private static float ChallengeHorizontalDistance(Vector3 a, Vector3 b)
+        {
+            var delta = a - b;
+            delta.y = 0f;
+            return delta.magnitude;
+        }
+
         private static bool ChallengeEndpoint(UnitEntityData rider, UnitEntityData horse, UnitEntityData enemy,
             Vector3 goal, float reach, JObject route)
         {
@@ -107,54 +115,111 @@ namespace KingmakerMountedCombat.Diagnostics
             var origin = graph.GetNearest(horse.Position);
             var direction = goal - horse.Position;
             direction.y = 0;
-            if (origin.node == null || !origin.node.Walkable || Vector3.Distance(origin.clampedPosition, horse.Position) > 1f ||
-                direction.magnitude < reach || reach <= horse.View.Corpulence + enemy.View.Corpulence) return false;
-            var desired = goal - direction.normalized * (reach - .35f);
-            var end = graph.GetNearest(desired);
-            float distance = Vector3.Distance(end.clampedPosition, goal);
-            float clearance = horse.View.Corpulence + enemy.View.Corpulence;
-            if (end.node == null || !end.node.Walkable || distance > reach || distance <= clearance ||
-                Vector3.Distance(end.clampedPosition, desired) > .4f ||
-                !Pathfinding.PathUtilities.IsPathPossible(origin.node, end.node)) return false;
-            var steps = Mathf.CeilToInt(Vector3.Distance(horse.Position, end.clampedPosition) / .45f);
-            if (steps < 1 || steps > 40) return false;
-            for (int i = 1; i <= steps; i++)
-            {
-                var point = Vector3.Lerp(horse.Position, end.clampedPosition, (float)i / steps);
-                var node = graph.GetNearest(point);
-                if (node.node == null || !node.node.Walkable || Vector3.Distance(node.clampedPosition, point) > .4f ||
-                    !Pathfinding.PathUtilities.IsPathPossible(origin.node, node.node) ||
-                    Game.Instance.State.Units.Any(u => u != horse && u != rider && u.IsInGame && u.View != null &&
-                        Vector3.Distance(u.Position, node.clampedPosition) <= horse.View.Corpulence + u.View.Corpulence))
-                    return false;
-            }
+            var clearance = horse.View.Corpulence + enemy.View.Corpulence;
             route["reach"] = reach; route["bodyRadius"] = clearance;
-            route["endpointDistance"] = distance; route["clearSteps"] = steps;
-            route["connected"] = true; route["checkedFrame"] = Time.frameCount;
-            return true;
+            bool Reject(string reason)
+            {
+                route["rejected"] = reason;
+                return false;
+            }
+            if (origin.node == null || !origin.node.Walkable || ChallengeHorizontalDistance(origin.clampedPosition, horse.Position) > 1f)
+                return Reject("origin");
+            if (direction.magnitude < reach || reach <= clearance) return Reject("range");
+            // Probe multiple insets inside the *same* ordinary attack envelope. Inspect
+            // the returned endpoint itself after projection, including vertical offset.
+            foreach (var fraction in new[] { .50f, .30f, .70f })
+            {
+                var desired = goal - direction.normalized * Mathf.Lerp(clearance, reach, fraction);
+                var end = graph.GetNearest(desired);
+                float distance = Vector3.Distance(end.clampedPosition, goal);
+                if (end.node == null || !end.node.Walkable || distance > reach ||
+                    ChallengeHorizontalDistance(end.clampedPosition, goal) <= clearance + .05f ||
+                    ChallengeHorizontalDistance(end.clampedPosition, desired) > .5f ||
+                    !Pathfinding.PathUtilities.IsPathPossible(origin.node, end.node))
+                {
+                    Reject("endpoint");
+                    continue;
+                }
+                var travel = end.clampedPosition - horse.Position;
+                travel.y = 0;
+                var steps = Mathf.CeilToInt(travel.magnitude / .45f);
+                if (steps < 1 || steps > 40) continue;
+                var blocked = Game.Instance.State.Units.FirstOrDefault(u => {
+                    if (u == horse || u == rider || !u.IsInGame || u.View == null) return false;
+                    var t = Vector3.Dot(u.Position - horse.Position, travel) / travel.sqrMagnitude;
+                    var nearest = horse.Position + travel * Mathf.Clamp01(t);
+                    // A body behind us is closest at the already settled origin. Require
+                    // actual clearance there and the extra margin at the first step away.
+                    var limit = horse.View.Corpulence + u.View.Corpulence;
+                    if (t <= 0f && ChallengeHorizontalDistance(u.Position, horse.Position) > limit)
+                        nearest = horse.Position + travel / steps;
+                    return ChallengeHorizontalDistance(u.Position, nearest) <= limit + .05f;
+                });
+                if (blocked != null)
+                {
+                    Reject("occupied");
+                    route["lastBlocker"] = blocked.UniqueId;
+                    continue;
+                }
+                bool connected = true;
+                for (int i = 1; i <= steps; i++)
+                {
+                    var point = Vector3.Lerp(horse.Position, end.clampedPosition, (float)i / steps);
+                    var node = graph.GetNearest(point);
+                    if (node.node == null || !node.node.Walkable || ChallengeHorizontalDistance(node.clampedPosition, point) > .4f ||
+                        Math.Abs(node.clampedPosition.y - point.y) > 1f ||
+                        !Pathfinding.PathUtilities.IsPathPossible(origin.node, node.node))
+                    { connected = false; break; }
+                }
+                if (!connected) { Reject("corridor"); continue; }
+                route.Remove("rejected");
+                route["endpointDistance"] = distance; route["clearSteps"] = steps;
+                route["connected"] = true; route["checkedFrame"] = Time.frameCount;
+                route["sweptClear"] = true; route["travel"] = travel.magnitude;
+                return true;
+            }
+            return false;
         }
 
         private static Vector3 MountedReturnPoint(UnitEntityData rider, UnitEntityData horse, UnitEntityData mark,
-            Vector3 start, JObject route)
+            JArray trail, JObject route)
         {
-            var direction = start - horse.Position;
-            direction.y = 0f;
-            if (direction.magnitude < 1f || global::AstarPath.active == null)
-                throw new InvalidOperationException("The original mounted approach did not establish a return direction.");
+            var graph = global::AstarPath.active;
+            if (trail.Count < 2 || graph == null)
+                throw new InvalidOperationException("The original mounted approach has no return trace.");
             var reach = ChallengePairReach(rider, horse, mark);
-            foreach (var radius in new[] { 5.5f, 6.5f, 8f, 4.5f })
-            foreach (var angle in new[] { 0f, 15f, -15f, 30f, -30f, 45f, -45f, 60f, -60f, 75f, -75f })
+            var reasons = new JObject();
+            route["rejections"] = reasons;
+            int candidates = 0;
+            bool Fits(Vector3 goal, out Vector3 p)
             {
-                var goal = horse.Position + Quaternion.Euler(0f, angle, 0f) * direction.normalized * radius;
-                var nearest = global::AstarPath.active.GetNearest(goal);
-                var p = nearest.clampedPosition;
-                var delta = p - rider.Position;
-                delta.y = 0f;
-                if (nearest.node != null && nearest.node.Walkable && MountedCombatSpatialPolicy.IsWithinDiagnosticSpawnBounds(delta.magnitude) &&
-                    Vector3.Distance(mark.Position, p) >= 6f && Vector3.Distance(p, goal) <= .5f &&
-                    !Game.Instance.State.Units.Any(u => u.IsInGame && u.View != null &&
-                        Vector3.Distance(p, u.Position) <= u.View.Corpulence + Math.Max(2f, mark.View.Corpulence)) &&
-                    ChallengeEndpoint(rider, horse, mark, p, reach, route)) return p;
+                route["candidates"] = ++candidates;
+                var nearest = graph.GetNearest(goal);
+                var spawn = p = nearest.clampedPosition;
+                string reason;
+                if (nearest.node == null || !nearest.node.Walkable || ChallengeHorizontalDistance(spawn, goal) > .5f ||
+                    !MountedCombatSpatialPolicy.IsWithinDiagnosticSpawnBounds(ChallengeHorizontalDistance(spawn, rider.Position)) ||
+                    ChallengeHorizontalDistance(mark.Position, spawn) < 6f) reason = "placement";
+                else if (Game.Instance.State.Units.Any(u => u.IsInGame && u.View != null &&
+                    ChallengeHorizontalDistance(spawn, u.Position) <= u.View.Corpulence + mark.View.Corpulence + .30f)) reason = "spawn-blocked";
+                else if (ChallengeEndpoint(rider, horse, mark, spawn, reach, route)) return true;
+                else reason = (string)route["rejected"] ?? "steps";
+                reasons[reason] = ((int?)reasons[reason] ?? 0) + 1;
+                return false;
+            }
+            // Prefer actual traversed positions, then scan all bearings from the settled Horse.
+            Vector3 direction = Vector3.zero;
+            foreach (var sample in trail)
+            {
+                var point = new Vector3((float)sample[0], (float)sample[1], (float)sample[2]);
+                if (direction == Vector3.zero) { direction = point - horse.Position; direction.y = 0f; }
+                if (Fits(point, out var selected)) { route["basis"] = "traversed"; return selected; }
+            }
+            foreach (var radius in new[] { 6.5f, 7.5f, 5.5f, 8.5f, 9.5f, 4.5f })
+            for (int step = 0; step < 32; step++)
+            {
+                var point = horse.Position + Quaternion.Euler(0f, step * 11.25f, 0f) * direction.normalized * radius;
+                if (Fits(point, out var candidate)) { route["basis"] = "radial"; return candidate; }
             }
             throw new InvalidOperationException("No clear mounted return point is available.");
         }
@@ -175,7 +240,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var route = new JObject { ["frame"] = Time.frameCount,
                 ["firstDisplacement"] = Vector3.Distance(start, fixtureAdmission.Horse.Position) };
             mountedChallenge["returnRoute"] = route;
-            var point = MountedReturnPoint(rider, fixtureAdmission.Horse, mark, start, route);
+            var point = MountedReturnPoint(rider, fixtureAdmission.Horse, mark,
+                (JArray)mountedChallenge["markedOrder"]["travelSamples"], route);
             route["nextDistance"] = Vector3.Distance(point, rider.Position);
             route["separation"] = Vector3.Distance(point, mark.Position);
             challengeBystander = new DiagnosticCombatTargetService(logger);
@@ -236,6 +302,15 @@ namespace KingmakerMountedCombat.Diagnostics
             var order = new JObject { ["target"] = victim.UniqueId, ["principal"] = rider.UniqueId,
                 ["clickFrame"] = Time.frameCount, ["before"] = Dispatches() };
             mountedChallenge[marked ? "markedOrder" : "otherOrder"] = order;
+            var samples = new JArray();
+            order["travelSamples"] = samples;
+            var last = horse.Position;
+            void Sample()
+            {
+                last = horse.Position;
+                samples.Add(new JArray(last.x, last.y, last.z, Time.frameCount));
+            }
+            Sample();
             using (var own = new ChallengeRollObservation(rider, victim, graph, challengeRollErrors)
                 { ResolveMountedCommand = () => Resolve(rider), CapturePair = CaptureChallengePair })
             using (var pet = new ChallengeRollObservation(horse, victim, graph, challengeRollErrors)
@@ -251,6 +326,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!input.Click()) throw new InvalidOperationException("The native rider click was refused.");
                 while (observers.Any(o => o.Command == null || !o.Command.IsFinished))
                 {
+                    if (samples.Count < 48 && ChallengeHorizontalDistance(horse.Position, last) >= .30f) Sample();
                     order["observed"] = Dispatches();
                     order["status"] = combat.LastStockAttackObservation;
                     order["lastFrame"] = Time.frameCount;

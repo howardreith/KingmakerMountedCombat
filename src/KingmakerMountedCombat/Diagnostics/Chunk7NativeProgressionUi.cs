@@ -52,7 +52,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ["groupOwned"] = groupOwned, ["selectorOwned"] = selectorOwned, ["dialogOwned"] = dialogOwned,
             ["confirmationSent"] = confirmationSent, ["selectorChoiceSent"] = selectorChoiceSent,
             ["events"] = events.DeepClone(), ["nativeDismissal"] = dismissal?.Capture(), ["nativeRespec"] = respec?.Capture() };
-        internal void Start(bool retrain)
+        internal void Start(bool retrain, bool requireDirectRefund = false)
         {
             BeforeMutation();
             Require(!started && !disposed, "Native progression UI cannot reopen or reacquire a settled session.");
@@ -71,7 +71,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 selector = ExactSelector();
                 Require(!selector.gameObject.activeSelf && !SelectorShown(), "A native character selector is already active.");
                 respecAction = new RespecCompanion { ForFree = false, MatchPlayerXpExactly = false };
-                respec = new NativeProgressionRespecProbe(target, respecAction, assertScope);
+                respec = new NativeProgressionRespecProbe(target, respecAction, assertScope, requireDirectRefund);
                 respec.Install();
                 selectorOwned = true; stage = 1;
                 respecAction.RunAction();

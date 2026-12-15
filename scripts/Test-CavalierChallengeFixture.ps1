@@ -787,7 +787,7 @@ foreach ($id in @('cav02-demanding-overlap-01','cav02-demanding-overlap-02')) {
 }
 $overlapId='cav02-demanding-overlap-03'
 $updatedOverlap=$serializedOverlap.Replace($req.runId,$overlapId)
-Test-CorrectionAdmission $req (ConvertFrom-Json $updatedOverlap) $overlapId 'cav02-demanding-overlap-04'
+Test-CorrectionAdmission $req (ConvertFrom-Json $updatedOverlap) $overlapId 'cav02-demanding-overlap-05'
 $updatedReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $updatedReq.runId=$overlapId
 $filtered=ConvertFrom-Json $updatedOverlap
@@ -797,6 +797,40 @@ foreach ($name in $overlapMutants.Keys) {
     $copy=ConvertFrom-Json $updatedOverlap
     & $overlapMutants[$name] $copy.combatFixture
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $copy } "$overlapId $name"
+}
+$refundId='cav02-demanding-overlap-04'
+$refundCase=ConvertFrom-Json $updatedOverlap.Replace($overlapId,$refundId)
+$trainer=$refundCase.combatFixture.overlap.respec
+$trainer.moneyAfter=1300
+$trainer.firstCommit.money=1300
+foreach ($probe in @($trainer.firstCommit.native,$trainer.native.nativeRespec)) {
+    $probe.nativeStartingGoldCredits=0
+    $probe.nativeStartingGold=0
+    $probe | Add-Member -NotePropertyMembers @{directRefund=$true;moneyCallsObserved=1
+        moneyCallBoundaries=@(@{frame=1124;amount=0;callbackRefund=0;moneyBefore=2300;callers=@(
+            'MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.GainMoney_Patch3',
+            'MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player+c__DisplayClass171_0.<RespecCompanion>b__0_Patch1')})
+        events=@(@{kind='native-respec-preview';actorId='other-rider';nativeCallbackToken='0600A3B0';frame=1123},
+            @{kind='native-respec-refund-credit';actorId='other-rider';frame=1124;amount=0;moneyBefore=2300;moneyAfter=2300})}
+}
+Test-CorrectionAdmission $req $refundCase $refundId 'cav02-demanding-overlap-05'
+$updatedReq.runId=$refundId
+$refundMutants=[ordered]@{
+    'foreign refund caller'={param($x) $x.overlap.respec.firstCommit.native.moneyCallBoundaries[0].callers[1]='other'}
+    'different refund'={param($x) $x.overlap.respec.native.nativeRespec.moneyCallBoundaries[0].callbackRefund=1}
+    'wrong refund actor'={param($x) $x.overlap.respec.firstCommit.native.events[1].actorId='rider'}
+    'unexpected gold'={param($x) $x.overlap.respec.native.nativeRespec.nativeStartingGoldCredits=1}
+    'duplicate credit'={param($x) $x.overlap.respec.firstCommit.native.moneyCallsObserved=2}
+    'different native callback'={param($x) $x.overlap.respec.firstCommit.native.events[0].nativeCallbackToken='0600A3B1'}
+    'unresolved AC'={param($x) $x.overlap.attacks[3].rolls[0].sourceThreatStatus='miss'}
+}
+$refundSample=ConvertTo-Json $refundCase -Depth 20
+foreach ($group in @($overlapMutants,$refundMutants)) {
+    foreach ($name in $group.Keys) {
+        $copy=ConvertFrom-Json $refundSample
+        & $group[$name] $copy.combatFixture
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $copy } "$refundId $name"
+    }
 }
 $legacy=ConvertFrom-Json $serializedOverlap.Replace($req.runId,'cav02-demanding-overlap-01')
 $legacy.combatFixture.overlap.respec.PSObject.Properties.Remove('firstCommit')
@@ -909,7 +943,7 @@ $newId='cav02-challenge-mounted-03'
 $correction=ConvertFrom-Json $serializedMounted.Replace($req.runId,$newId)
 $correction.combatFixture.mounted | Add-Member NoteProperty returnRoute @{target='other';frame=113;checkedFrame=114
     firstDisplacement=3.1;separation=7.1;reach=3.15;bodyRadius=1.65;endpointDistance=2.8;clearSteps=6;connected=$true}
-Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-mounted-04'
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-mounted-05'
 $mountReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $mountReq.runId=$newId
 foreach ($fault in @(@('target','target'),@('frame',112),@('connected',$false),@('clearSteps',0),
@@ -917,6 +951,19 @@ foreach ($fault in @(@('target','target'),@('frame',112),@('connected',$false),@
     $copy=ConvertFrom-Json (ConvertTo-Json $correction -Depth 16)
     $copy.combatFixture.mounted.returnRoute.($fault[0])=$fault[1]
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $mountReq $copy } "invalid mounted endpoint $($fault[0])"
+}
+$returnId='cav02-challenge-mounted-04'
+$reroute=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20).Replace($newId,$returnId)
+$reroute.combatFixture.mounted.markedOrder | Add-Member NoteProperty travelSamples @(@(1,2,3,108),@(1,2,6.1,110))
+$reroute.combatFixture.mounted.returnRoute | Add-Member -NotePropertyMembers @{sweptClear=$true;basis='radial';travel=2.6;candidates=3}
+Test-CorrectionAdmission $req $reroute $returnId 'cav02-challenge-mounted-05'
+$mountReq.runId=$returnId
+foreach ($edit in @({param($x) $x.returnRoute.sweptClear=$false},{param($x) $x.markedOrder.travelSamples[1][3]=115},
+    {param($x) $x.returnRoute.basis='unknown'},{param($x) $x.returnRoute.candidates=0},
+    {param($x) $x.returnRoute.connected=$false},{param($x) $x.returnRoute.endpointDistance=3.2})) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $reroute -Depth 20)
+    & $edit $copy.combatFixture.mounted
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $mountReq $copy } 'invalid mounted corridor'
 }
 $req.runId='cav02-challenge-types-01'
 $req.scenario='cavalier-challenge-types'
@@ -1007,7 +1054,7 @@ $edge=@{actor='rider';target='construct';command=83;exact=$true;item=420;distanc
 $trace | Add-Member NoteProperty boundaries @(($edge+@{frame=110;acted=$false;finished=$false;itemCount=2}),
     ($edge+@{frame=120;acted=$true;finished=$true;itemCount=1;process=85;processEnded=$true;result='Success'}))
 $trace | Add-Member NoteProperty endEvents @(($edge+@{frame=118;acted=$true;process=85;result='Success'}))
-Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-04'
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-05'
 $typeReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $typeReq.runId=$newId
 $typedEdges=[ordered]@{
@@ -1023,5 +1070,21 @@ foreach ($name in $typedEdges.Keys) {
     $copy=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20)
     & $typedEdges[$name] $copy.combatFixture.types
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } $name
+}
+$areaId='cav02-challenge-types-04'
+$isolated=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20).Replace($newId,$areaId)
+$isolated.combatFixture.types | Add-Member NoteProperty itemSettledFrame 120
+$isolated.combatFixture.types | Add-Member NoteProperty projectedBodies 1.1
+$two=@{count=2;targets=@('target','construct');bodyRadius=1.1;horizontal=1.3}
+$isolated.combatFixture.types.area | Add-Member -NotePropertyMembers @{beforeSelector=($two+@{frame=110});afterSelector=($two+@{frame=120})}
+Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-05'
+$typeReq.runId=$areaId
+foreach ($edit in @({param($x) $x.projectedBodies=1.4},{param($x) $x.area.beforeSelector.targets[0]='other'},{param($x) $x.area.afterSelector.count=3},
+    {param($x) $x.area.beforeSelector.horizontal=1},{param($x) $x.area.afterSelector.frame=119},
+    {param($x) $x | Add-Member NoteProperty missingSplash $true},{param($x) $x.itemSettledFrame=122},
+    {param($x) $x.area.damage=@()},{param($x) $x.area.endEvents[0].result='Interrupt'})) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20)
+    & $edit $copy.combatFixture.types
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } 'invalid native area sample'
 }
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

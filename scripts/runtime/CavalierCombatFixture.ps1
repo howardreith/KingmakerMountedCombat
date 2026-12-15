@@ -38,7 +38,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -261,7 +261,24 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if (!(Test-KmcManifestJsonInteger $area.$field) -or $area.$field -eq 0) { throw "The area control lacks $field." }
         }
         Assert-FixtureFlags $area @('acted') $true
-        if ($f.runId -ceq 'cav02-challenge-types-03') {
+        if ($f.runId -cin @('cav02-challenge-types-03','cav02-challenge-types-04')) {
+            if ($f.runId -ceq 'cav02-challenge-types-04') {
+                if (!(Test-FixtureNumber $t.projectedBodies) -or $t.projectedBodies -le 0 -or
+                    $t.projectedBodies -ge $area.distance) { throw 'Missing projected body clearance.' }
+                if ($t.PSObject.Properties['missingSplash']) { throw 'Retained missing splash failure.' }
+                Assert-FixtureChronology 'isolated flask' @($area.endFrame,$t.itemSettledFrame,$t.closures[0].frame)
+                foreach ($sample in @($area.beforeSelector,$area.afterSelector)) {
+                    Assert-FixtureInteger $sample.count 2 'native area count'
+                    if ($sample.targets -isnot [array] -or $sample.targets.Count -ne 2 -or
+                        $first -cnotin $sample.targets -or $second -cnotin $sample.targets -or
+                        !(Test-FixtureNumber $sample.bodyRadius) -or !(Test-FixtureNumber $sample.horizontal) -or
+                        $sample.bodyRadius -le 0 -or $sample.horizontal -le $sample.bodyRadius -or $sample.horizontal -gt $area.radius) {
+                        throw 'Missing native two-target query or clearance.'
+                    }
+                }
+                Assert-FixtureInteger $area.beforeSelector.frame $area.startFrame 'flask aim frame'
+                Assert-FixtureInteger $area.afterSelector.frame $area.endFrame 'flask settlement frame'
+            }
             $ready=$f.types.readiness
             $boundaries=$area.boundaries
             if ($ready -isnot [array] -or $ready.Count -ne 2 -or $ready[1] -le $ready[0] -or
@@ -384,8 +401,25 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     }
     if ($mountedCase) {
         $m=$f.mounted
-        if ($f.runId -ceq 'cav02-challenge-mounted-03') {
+        if ($f.runId -cin @('cav02-challenge-mounted-03','cav02-challenge-mounted-04')) {
             $route=$m.returnRoute
+            if ($f.runId -ceq 'cav02-challenge-mounted-04') {
+                Assert-FixtureFlags $route @('sweptClear') $true
+                $trail=$m.markedOrder.travelSamples
+                if ($route.basis -cnotin @('traversed','radial') -or !(Test-FixtureNumber $route.travel) -or $route.travel -le 0 -or
+                    $trail -isnot [array] -or $trail.Count -lt 2 -or $trail.Count -gt 48 -or
+                    !(Test-KmcManifestJsonInteger $route.candidates) -or $route.candidates -lt 1 -or
+                    $route.candidates -gt 192+$trail.Count -or $null -ne $route.PSObject.Properties['rejected']) {
+                    throw 'Missing settled mounted travel or clear approach.'
+                }
+                $lastSample=$m.markedOrder.clickFrame
+                foreach ($sample in $trail) {
+                    if ($sample -isnot [array] -or $sample.Count -ne 4 -or !(Test-FixtureNumber $sample[0]) -or
+                        !(Test-FixtureNumber $sample[1]) -or !(Test-FixtureNumber $sample[2])) { throw 'Invalid mounted position.' }
+                    Assert-FixtureChronology 'Horse travel' @($lastSample,$sample[3],$m.markedOrder.stopFrame)
+                    $lastSample=$sample[3]
+                }
+            }
             Assert-FixtureChronology 'second approach' @($m.markedOrder.settledFrame,$route.frame,$route.checkedFrame,$m.otherOrder.clickFrame)
             Assert-FixtureInteger $route.checkedFrame $m.otherOrder.clickFrame 'endpoint recheck'
             Assert-FixtureFlags $route @('connected') $true
@@ -644,7 +678,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $i=0
         foreach ($name in $expected.Keys) {
             $attack=$o.attacks[$i++]
-            if ($f.runId -ceq 'cav02-demanding-overlap-03' -and $attack.rolls[0].sourceThreatStatus -cne 'observed') {
+            if ($f.runId -cin @('cav02-demanding-overlap-03','cav02-demanding-overlap-04') -and $attack.rolls[0].sourceThreatStatus -cne 'observed') {
                 throw 'The incoming AC observation was absent or filtered.'
             }
             Assert-CompletedOrder $attack
@@ -707,8 +741,10 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             (@($rs.native.events | ForEach-Object kind) -join '/') -cne 'native-respec-selector-opened/native-respec-target-selected/native-respec-preview-opened' -or
             @($rs.native.events | Where-Object actorId -cne $b).Count) { throw 'Respec lacks the paid selector, preview or original Horse removal.' }
         foreach ($field in @('nativeRespecEntries','nativeRespecExits','nativePreviewEntries','nativeFinishEntries','nativeFinishExits',
-            'nativeAdvanceCalls','nativeRebinds','nativeStartingGoldCredits','nativeMoneyCredits')) { Assert-FixtureInteger $native.$field 1 "native respec $field" }
+            'nativeAdvanceCalls','nativeRebinds','nativeMoneyCredits')) { Assert-FixtureInteger $native.$field 1 "native respec $field" }
         foreach ($field in @('diagnosticMoneyWrites','diagnosticXpWrites','diagnosticRestCalls','diagnosticTimeAdvances')) { Assert-FixtureInteger $native.$field 0 "respec $field" }
+        $direct=$f.runId -ceq 'cav02-demanding-overlap-04'
+        Assert-FixtureInteger $native.nativeStartingGoldCredits ([int](!$direct)) 'observed starting-gold credits'
         Assert-FixtureInteger $native.initialMoney $rs.moneyBefore 'native starting funds'
         Assert-FixtureInteger $native.nativeCost $rs.cost 'paid native cost'
         if (!(Test-KmcManifestJsonInteger $native.nativeStartingGold) -or $native.nativeStartingGold -lt 0 -or
@@ -730,6 +766,37 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             Assert-FixtureInteger $first.uses $rs.respecsAfter 'rebound usage'
             Assert-FixtureInteger $first.money $rs.moneyAfter 'rebound funds'
             $initial=$first.native
+            if ($direct) {
+                foreach ($probe in @($initial,$native)) {
+                    Assert-FixtureFlags $probe @('directRefund') $true
+                    Assert-FixtureInteger $probe.nativeStartingGold 0 'no starting gold'
+                    Assert-FixtureInteger $probe.moneyCallsObserved 1 'only one native credit'
+                    $call=$probe.moneyCallBoundaries
+                    if ($call -isnot [array] -or $call.Count -ne 1 -or $call[0].callers -isnot [array] -or
+                        $probe.events -isnot [array]) { throw 'Missing direct native refund observation.' }
+                    $chain=$call[0].callers
+                    $gain='MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.GainMoney_Patch3'
+                    $refund='MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player+c__DisplayClass171_0.<RespecCompanion>b__0_Patch1'
+                    $pos=[array]::IndexOf($chain,$gain)
+                    $preview=@($probe.events | Where-Object kind -ceq 'native-respec-preview')
+                    $paid=@($probe.events | Where-Object kind -ceq 'native-respec-refund-credit')
+                    if ($pos -lt 0 -or $pos+1 -ge $chain.Count -or $chain[$pos+1] -cne $refund -or
+                        [array]::LastIndexOf($chain,$gain) -ne $pos -or $preview.Count -ne 1 -or
+                        $preview[0].actorId -cne $b -or $preview[0].nativeCallbackToken -cne '0600A3B0' -or
+                        $paid.Count -ne 1 -or $paid[0].actorId -cne $b -or
+                        @($probe.events | Where-Object kind -ceq 'native-respec-starting-gold').Count) {
+                        throw 'Refund is not from the observed retrain callback.'
+                    }
+                    Assert-FixtureInteger $preview[0].frame $rs.previewFrame 'refund preview frame'
+                    Assert-FixtureInteger $call[0].callbackRefund $native.nativeScrollRefund 'native refund estimate at callback'
+                    foreach ($point in @($call[0],$paid[0])) {
+                        Assert-FixtureInteger $point.amount $native.nativeScrollRefund 'actual refund'
+                        Assert-FixtureInteger $point.moneyBefore $rs.moneyBefore 'funds before refund'
+                        Assert-FixtureInteger $point.frame $first.frame 'refund frame'
+                    }
+                    Assert-FixtureInteger $paid[0].moneyAfter ($rs.moneyBefore+$native.nativeScrollRefund) 'funds after refund'
+                }
+            }
             Assert-FixtureFlags $initial @('installed','complete','originalPetRemoved') $true
             Assert-FixtureFlags $initial @('moneyCreditPending','petUpdatePending') $false
             if ($initial.errors -isnot [array] -or $initial.errors.Count -or $initial.originalPetId -cne $o.bHorse -or
