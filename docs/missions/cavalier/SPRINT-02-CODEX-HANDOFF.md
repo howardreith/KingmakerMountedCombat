@@ -5,7 +5,7 @@ Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cava
 
 ## Codex checkpoint, 15 December 2026
 
-The 240-minute adjustment is in place. The latest settled ledger totals are 67.48 minutes used and 172.52
+The 240-minute adjustment is in place. The latest settled ledger totals are 69.03 minutes used and 170.97
 remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
 Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
 R2 are corrected at `8069da37` with a passing focused Fast gate. Pro accepted the correction and closed
@@ -20,7 +20,7 @@ checkpoint, fresh reload, life and attribution, L11 and L12 thresholds, two-cast
 mounted controls and stock creature/area cases. The combined reader has 213 passing synthetic checks
 including the native control counter reconciliation and the level-19 owner's bonded 15-HD Horse.
 Pro accepted the complete driver at `6791c546` with final reader `d9c38f86` for Windows qualification
-and the declared batches. Both qualification checkouts are prepared. The native combat selections have zero attempts. Current source, frozen receipts, pending verification
+and the declared batches. Both qualification checkouts are prepared. The first native combat selection has one attempt. Current source, frozen receipts, pending verification
 and separate selection scopes are recorded in [the 02A development record](SPRINT-02-CHALLENGE.md).
 Gun Chemist released DATA after the 00:29 UTC batch. The frozen fixture compiled. Candidate stopped at
 one obsolete Steam bootstrap source assertion. All three remaining Candidate stages passed individually.
@@ -31,8 +31,9 @@ bytes. The validated ZIP reproduced the DLL and passed the full guarded WhatIf. 
 command target. The one-line fix at `3f6cafd3` and L11 spent-swift control at `7c0bc37c` passed the
 combined Candidate gate at `7c0bc37c` (17/17, including 229 fixture-reader checks). Its validated package
 matches the tested DLL. Eight full WhatIfs passed. Cold reload requires the actual spent-use Manual.
-Pro accepted the corrected checker, target comparison and L11 control. Gun Chemist c8 holds both
-windows and will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
+Pro accepted the corrected checker, target comparison and L11 control. The first fixture attempt failed before the cast when the installed save menu was open. Both readers verified FAIL and exact restoration.
+The corrected diagnostic at `83b5653a` observes the real paired save permission and the isolated authority in combat.
+Its review and qualification precede the second attempt. Gun Chemist returned both windows after its final observer retest. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
 
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
 

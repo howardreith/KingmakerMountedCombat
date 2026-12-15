@@ -701,3 +701,54 @@ settled, with 172.52 minutes available and zero native combat attempts. Gun Chem
 Cavalier has the next turn after the eight c8 sessions settle, before its separate controller retest.
 Its explicit release and the current launcher preflight precede the frozen first selection. The
 cold-reload consumer still requires the verified Manual from the spent-use producer.
+
+### Native L5 fixture, attempt 1 of 2, 15 December 2026
+
+`cav02-challenge-fixture-01` ran at 02:56 UTC on frozen source `ed42327e`, ZIP `b3906617`,
+DLL `e70e2f99`, and display plan `8b685ddd`. The full hashes are in the qualification table above.
+Process 53180 loaded the read-only foundation Manual from `cav02-foundation-horse-01`.
+The final and raw verdicts were **FAIL**. The cold observer recorded seven passing assertions and
+one failure. Ledger entry `cavalier-sprint02-20261214:20261215T025631653Z:64308:bdcf027d` charged
+93 seconds to the existing `l5-combat` batch.
+
+| Acceptance observation | Native evidence from attempt 1 |
+| --- | --- |
+| C02A-1 progression | The same owner reached Cavalier 2, 3, 4 and 5 through the native builder. The daily maximum was 1, 1, 2 and 2 respectively. One use remained at L5. Its bonded Horse committed levels 3, 4 and 5. |
+| Challenge dispatch and debit | The L5 rider was on foot in real time with swift cooldown 0, no mark and one of two uses. The hostile foe was visible and legally targetable, and the ability was available. The gate stopped before creating the command, so there is no spending, mark or attack evidence. |
+| Save and fixture cleanup | The engine reported one load and zero save requests. The owned target, group, faction and combat memory were removed and both AI leases and pause state settled. The sole isolated file remained the 573,828-byte source Manual with SHA-256 `eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba`. |
+
+The failing field was `beforeCommand.saveAllowedInCombat=true`. The stock
+`SaveManager.IsSaveAllowed` at `06008028` rejects `Player.IsInCombat`. The installed KMC
+`CombatSaveAdmissionTranspiler` replaces that term with `NativeCombatBlocksSave`, which can open
+the save menu in the supported paired configuration. The raw result records paired activation
+enabled and the two actors had entered combat to reach this sample. It did not sample the separate
+party-combat flag or paired predicate. The observed effective permission is proven. The exact
+branch taken in this first run is unknown.
+
+Correction `83b5653a340eb2f76d953af22ca15fd330c7f73c` waits for the party and both participants to
+be in combat. At the cast it records the combat flags, effective menu permission and paired combat
+term. It requires the bound isolated authority to have one entry, zero writable entries, one load,
+zero admitted writes and zero save requests. The spent producer still reserves its output only after
+combat and cleanup. The focused reader passed 240 synthetic checks including the historical refusal
+on the frozen fixture. The retry uses the existing second selection ID and requires review and its
+own qualification. The frozen FAIL remains attached to attempt 1.
+
+Both the `ed42327e` and `7c0bc37c` readers validated the raw and final FAIL receipts. The transaction
+reached `restored` with no restoration errors. An initial ad hoc digest comparison differed outside the
+launcher's Windows PowerShell 5.1 host. Replaying in that host reproduced the actual pre-transaction Mods
+digest `d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb` and protected save
+metadata digest `6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29`. Profile settings,
+registry and caches matched the run snapshot with zero admitted cache changes. The launcher verified
+the observed-console display receipt. At handback there were zero game processes, locks or active
+ledger entries. Gun Chemist took its one controller retest and explicitly returned both windows after
+verified restoration. The settled ledger after the first selection was 69.03/240 minutes.
+
+| Local receipt in `runtime-evidence/cav02-challenge-fixture-01` | SHA-256 |
+| --- | --- |
+| `runtime-request.json` | `32fe620a0dd3ca0c9542243dc822395d244e99ee57fd604a1612b5892b121b72` |
+| `runtime-game-result.json` | `fc3fa4fdf9159a66eef812ed2716ccbf5aeee4cf28f1180849132ccefd556261` |
+| `runtime-result.json` | `cd98f56ed9365f25bb4a055ec63f85bcde73e8a5a85b38f51d496fae3b3ff52a` |
+| `isolated-campaign-root.json` | `8acc5da64bbb3bfff95acb1137c416ee5c71942617b98943c3fa547e7ba376ad` |
+| `cavalier-display-start.json` | `d94288d3656db7ba8bb9cb63b18de26df1cebed9c8925540fe413bd14b8992db` |
+
+The launcher log `live-fixture-ed42327e-01.log` has SHA-256 `2ee5f62b359accb34f0823bb36ed74b629f4ceac8fb45d330a6d4e457f9bc991`.

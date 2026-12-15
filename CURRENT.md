@@ -22,7 +22,7 @@ review) are not current.
   The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
   61 checks. The separate spent-use checkpoint and read-only reload take the same owner through a native save
   and a fresh process. The fifth L5 selection drives native life transitions and kill attribution on two disposable
-  foes. The expanded reader passed 107 synthetic checks. All five selections have zero live attempts. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
+  foes. The expanded reader passed 107 synthetic checks. The first fixture has one preserved live failure. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
   of eight attack cases each. The third selection covers two native L12 hires, overlapping marks, paid
   respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections await native observations. A fourth selection exercises the L5 rider and Horse
   through native mount, Challenge, hostile-click and dismount controls. The reader now passes 174 synthetic
@@ -41,7 +41,9 @@ review) are not current.
   Windows Candidate gate 17/17. The 229 fixture-reader checks passed. The validated package matched the
   tested DLL, and eight full WhatIfs passed. With the separate frozen fixture, nine of ten plans have passed.
   The spent-use Manual must exist before the cold-reload WhatIf. Pro accepted the checker, opportunity-target fix and L11 control.
-  Gun Chemist c8 holds both DATA windows. No combat selection has launched. The settled ledger is 67.48/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  The first frozen L5 attempt stopped before casting when the effective save menu was open. Both readers verified FAIL and restoration.
+  Correction `83b5653a` observes the paired save policy and checks zero writable entries in combat. Gun Chemist returned both windows after its retest.
+  The settled ledger after attempt 1 was 69.03/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 
