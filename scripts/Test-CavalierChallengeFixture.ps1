@@ -1066,7 +1066,7 @@ $edge=@{actor='rider';target='construct';command=83;exact=$true;item=420;distanc
 $trace | Add-Member NoteProperty boundaries @(($edge+@{frame=110;acted=$false;finished=$false;itemCount=2}),
     ($edge+@{frame=120;acted=$true;finished=$true;itemCount=1;process=85;processEnded=$true;result='Success'}))
 $trace | Add-Member NoteProperty endEvents @(($edge+@{frame=118;acted=$true;process=85;result='Success'}))
-Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-06'
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-07'
 $typeReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $typeReq.runId=$newId
 $typedEdges=[ordered]@{
@@ -1089,7 +1089,7 @@ $isolated.combatFixture.types | Add-Member NoteProperty itemSettledFrame 120
 $isolated.combatFixture.types | Add-Member NoteProperty projectedBodies 1.1
 $two=@{count=2;targets=@('target','construct');bodyRadius=1.1;horizontal=1.3}
 $isolated.combatFixture.types.area | Add-Member -NotePropertyMembers @{beforeSelector=($two+@{frame=110});afterSelector=($two+@{frame=120})}
-Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-06'
+Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-07'
 $withdrawId='cav02-challenge-types-05'
 $withdrawn=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20).Replace($areaId,$withdrawId)
 $modern=$withdrawn.combatFixture.types
@@ -1098,7 +1098,18 @@ $modern | Add-Member NoteProperty withdrawals @(foreach ($unit in $modern.undead
     @{frame=136;rider='rider';target=$unit.id;group=$unit.group;faction='6e3318c9f3f1b044c8e72823ba2f9000'
       memoryRemoved=$true;conscious=$true;registered=$true;hostile=$false}
 })
-Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-06'
+Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-07'
+$refreshId='cav02-challenge-types-06'
+$refreshed=ConvertFrom-Json (ConvertTo-Json $withdrawn -Depth 20).Replace($withdrawId,$refreshId)
+foreach ($row in $refreshed.combatFixture.types.withdrawals) {
+    $row | Add-Member -NotePropertyMembers @{unitAttacksPlayer=$false;cachedPlayer=$true;immediateHostile=$true;observedFrame=142;cachedCount=0}
+}
+Test-CorrectionAdmission $req $refreshed $refreshId 'cav02-challenge-types-07'
+$refreshFaults=@(
+    {param($x) $x.withdrawals[0].unitAttacksPlayer=$true},{param($x) $x.withdrawals[1].cachedPlayer=$false},
+    {param($x) $x.withdrawals[0].immediateHostile='true'},{param($x) $x.withdrawals[0].cachedCount=1},
+    {param($x) $x.withdrawals[1].observedFrame=141},{param($x) $x.withdrawals[0].PSObject.Properties.Remove('cachedCount')},
+    {param($x) $x.endFrame=136; $x.closures[1].frame=136; foreach ($w in $x.withdrawals) { $w.observedFrame=136 }})
 $withdrawalFaults=@(
     {param($x) $x.combatBetween=$false},{param($x) $x.markedBetween='target'},{param($x) $x.markedBetween=$null},
     {param($x) $x.withdrawals=@()},{param($x) $x.withdrawals[0].target='construct'},
@@ -1114,7 +1125,7 @@ $selectorFaults=@(
     {param($x) $x.area.damage=@()},{param($x) $x.area.endEvents[0].result='Interrupt'},
     {param($x) $x.item.slotRestored=$false},{param($x) $x.area.boundaries[1].finished=$false},
     {param($x) $x.area.boundaries=@()},{param($x) $x.area.boundaries[1].frame=109})
-foreach ($receipt in $isolated,$withdrawn) {
+foreach ($receipt in $isolated,$withdrawn,$refreshed) {
     $typeReq.runId=$receipt.combatFixture.runId
     $json=ConvertTo-Json $receipt -Depth 20
     foreach ($name in $typeMutants.Keys) {
@@ -1123,7 +1134,8 @@ foreach ($receipt in $isolated,$withdrawn) {
         MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $name"
     }
     $edits=$selectorFaults+@($typedEdges.Values)
-    if ($typeReq.runId -ceq $withdrawId) { $edits+=$withdrawalFaults }
+    if ($typeReq.runId -cin @($withdrawId,$refreshId)) { $edits+=$withdrawalFaults }
+    if ($typeReq.runId -ceq $refreshId) { $edits+=$refreshFaults }
     foreach ($edit in $edits) {
         $copy=ConvertFrom-Json $json
         & $edit $copy.combatFixture.types

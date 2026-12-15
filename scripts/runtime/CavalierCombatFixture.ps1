@@ -44,7 +44,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -282,6 +282,14 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                         Assert-FixtureInteger $row.frame $t.withdrawFrame 'native withdrawal'
                         Assert-FixtureFlags $row @('memoryRemoved','conscious','registered') $true
                         Assert-FixtureFlags $row @('hostile') $false
+                        if ($f.runId -cne 'cav02-challenge-types-05') {
+                            Assert-FixtureFlags $row @('unitAttacksPlayer') $false
+                            if ($row.cachedPlayer -isnot [bool] -or $row.immediateHostile -isnot [bool] -or
+                                $row.cachedPlayer -ne $row.immediateHostile) { throw 'Inconsistent native withdrawal cache.' }
+                            Assert-FixtureInteger $row.cachedCount 0 'settled attack factions'
+                            Assert-FixtureInteger $row.observedFrame $t.endFrame 'withdrawal recheck'
+                            if ($row.observedFrame -le $row.frame) { throw 'Withdrawal lacks a later native update.' }
+                        }
                     }
                 }
                 if (!(Test-FixtureNumber $t.projectedBodies) -or $t.projectedBodies -le 0 -or

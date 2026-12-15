@@ -49,4 +49,36 @@ if ($source.Contains($old) -or !$source.Contains('const string withdrawalFaction
     !$source.Contains('ResourcesLibrary.TryGetBlueprint(withdrawalFaction) as BlueprintFaction')) {
     throw 'Typed withdrawal must use the pinned faction and a checked cast.'
 }
-Write-Output 'PASS Cavalier withdrawal metadata and typed lookup. Native combat exit remains a separate check.'
+# Switching the descriptor and refreshing the group's hostility cache are separate events.
+$managed=Join-Path $data 'Managed'
+$assembly=Join-Path $managed 'Assembly-CSharp.dll'
+if ((Get-FileHash $assembly).Hash -ne '3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb') {
+    throw 'Unexpected withdrawal engine.'
+}
+[void][Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager/dnlib.dll'))
+$image=[dnlib.DotNet.ModuleDefMD]::Load($assembly,[dnlib.DotNet.ModuleCreationOptions]$null)
+function Assert-WithdrawalSequence([int]$Token,[string]$Name,[string[]]$Expected) {
+    $method=$image.ResolveToken($Token)
+    if (($method.DeclaringType.Name.String+'.'+$method.Name.String) -cne $Name -or !$method.HasBody) { throw "Missing $Name." }
+    $i=0
+    foreach ($op in $method.Body.Instructions) {
+        if ($op.OpCode.Name -cnotin @('call','callvirt','ldfld','stfld')) { continue }
+        $id=$op.Operand.MDToken.ToString()
+        if ($Name -ne 'UnitGroupsController.Tick' -and $id -ceq '06002423') { throw "Synchronous cache update in $Name." }
+        if ($i -lt $Expected.Count -and $id -ceq $Expected[$i]) { $i++ }
+    }
+    if ($i -ne $Expected.Count) { throw "Changed withdrawal path in $Name at operand $i." }
+}
+try {
+    Assert-WithdrawalSequence 0x06001EFE 'UnitDescriptor.SwitchFactions' @('06001EBC','06001ED3','2B0003F1')
+    Assert-WithdrawalSequence 0x06001EBC 'UnitAttackFactions.Match' @('0A0011BD','06001EBB')
+    Assert-WithdrawalSequence 0x06009147 'UnitGroupsController.HandleUnitChangeAttackFactions' @('04005D8C','060082F7','0A0033FC')
+    Assert-WithdrawalSequence 0x0600914B 'UnitGroupsController.HandleFactionChanged' @('04005D8C','060082F7','0A0033FC')
+    Assert-WithdrawalSequence 0x06009141 'UnitGroupsController.Tick' @('04005D8C','06002423','04005D8C','0A0033FB')
+    Assert-WithdrawalSequence 0x06002423 'UnitGroup.UpdateAttackFactionsCache' @('040018EA','0A0013A9','040018E8','2B0004CB','0A0013AB')
+    Assert-WithdrawalSequence 0x0600834C 'UnitEntityData.IsEnemy' @('060082F7','0600241C')
+    Assert-WithdrawalSequence 0x0600241C 'UnitGroup.IsEnemy' @('060082F7','0600241B')
+    Assert-WithdrawalSequence 0x0600241B 'UnitGroup.IsEnemy' @('0600241A','0600241A')
+    Assert-WithdrawalSequence 0x0600241A 'UnitGroup.IsEnemy' @('040018EA','040018E9','0A0013A2')
+} finally { $image.Dispose() }
+Write-Output 'PASS Cavalier withdrawal metadata, typed lookup and ten deferred hostility contracts. Native combat exit remains a separate check.'

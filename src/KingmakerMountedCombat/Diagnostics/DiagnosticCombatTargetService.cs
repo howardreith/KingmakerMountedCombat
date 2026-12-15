@@ -1054,7 +1054,8 @@ namespace KingmakerMountedCombat.Diagnostics
             ReferenceEquals(subject, target) && targetDurabilityLeaseRequired && ReleaseTargetDurabilityLease(subject);
 
         // The last owned opponent withdraws. Let the native party combat controller decide when combat ends.
-        internal Newtonsoft.Json.Linq.JObject WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander)
+        internal void WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander,
+            Newtonsoft.Json.Linq.JArray rows)
         {
             admission.AssertLive();
             // The installed TrueNeutrals object is a BlueprintFaction. Resolve the
@@ -1066,22 +1067,52 @@ namespace KingmakerMountedCombat.Diagnostics
                 neutral.AttackFactions.Length != 0 || neutral == Game.Instance.BlueprintRoot.PlayerFaction)
                 throw new InvalidOperationException("Invalid withdrawal faction");
             if (!admission.TypedSelection || target == null || target.Blueprint.AssetGuid != admission.TargetBlueprint(bystander) ||
-                target.Group != runtimeGroup || runtimeGroup == null || runtimeGroup.Count != 1 || !ReferenceEquals(runtimeGroup[0], target) ||
+                !OwnsWithdrawalGroup() || !ReferenceEquals(combatMemoryTargetGroup, runtimeGroup) ||
+                !ReferenceEquals(combatMemoryObserverGroup, admission.Rider.Group) ||
                 CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(bystander) || borrowedNativeFaction ||
                 runtimeFaction == null || target.Faction != runtimeFaction || !target.Commands.Empty || !ValidateTargetBrainLeaseActive(target) ||
                 !ReferenceEquals(combatMemoryObserver, admission.Rider) || !ReferenceEquals(combatMemoryTarget, target) || !RemoveCombatMemory())
                 throw new InvalidOperationException("The withdrawing combatant is not the isolated opponent and its owned memory lease.");
-            target.Descriptor.SwitchFactions(neutral, true);
-            if (!ReferenceEquals(target.Faction, neutral) || target.IsDirectlyControllable || target.IsEnemy(admission.Rider) ||
-                admission.Rider.IsEnemy(target) || !target.IsInState || !target.Descriptor.State.IsConscious)
-                throw new InvalidOperationException("The native faction change did not remove hostility from the living opponent.");
-            return new Newtonsoft.Json.Linq.JObject
+            var row = new Newtonsoft.Json.Linq.JObject
             {
                 ["frame"] = Time.frameCount, ["rider"] = admission.Rider.UniqueId, ["target"] = target.UniqueId,
-                ["group"] = CreatedRuntimeGroupId, ["faction"] = target.Faction.AssetGuid,
-                ["memoryRemoved"] = combatMemoryRemoved, ["conscious"] = target.Descriptor.State.IsConscious,
-                ["registered"] = target.IsInState, ["hostile"] = target.IsEnemy(admission.Rider) || admission.Rider.IsEnemy(target)
+                ["group"] = CreatedRuntimeGroupId, ["memoryRemoved"] = combatMemoryRemoved
             };
+            rows.Add(row);
+            target.Descriptor.SwitchFactions(neutral, true);
+            var player = Game.Instance.BlueprintRoot.PlayerFaction;
+            row["faction"] = target.Faction.AssetGuid;
+            row["unitAttacksPlayer"] = target.AttackFactions.Contains(player);
+            row["cachedPlayer"] = runtimeGroup.AttackFactions.Contains(player);
+            row["immediateHostile"] = target.IsEnemy(admission.Rider) || admission.Rider.IsEnemy(target);
+            if (!ReferenceEquals(target.Faction, neutral) || (bool)row["unitAttacksPlayer"] ||
+                target.IsDirectlyControllable || !target.IsInState || !target.Descriptor.State.IsConscious)
+                throw new InvalidOperationException("Failed typed faction switch");
+        }
+
+        private bool OwnsWithdrawalGroup() =>
+            runtimeGroup != null && !runtimeGroup.Disposed && !runtimeGroup.IsPlayerParty &&
+            runtimeGroupId == CreatedRuntimeGroupId && runtimeGroup.Id == runtimeGroupId && target.GroupId == runtimeGroupId &&
+            ReferenceEquals(ReadLifeGroup(target), runtimeGroup) && runtimeGroup.Count == 1 && ReferenceEquals(runtimeGroup[0], target) &&
+            ReferenceEquals(Game.Instance.UnitGroupsController.Groups.Single(g => g != null && g.Id == runtimeGroupId), runtimeGroup);
+
+        // SwitchFactions updates the unit now. UnitGroupsController.Tick refreshes
+        // the attack list used by IsEnemy later. Observe both without driving either.
+        internal bool ObserveWithdrawal(CavalierCombatFixtureAdmission admission, UnitEntityData subject,
+            Newtonsoft.Json.Linq.JToken row)
+        {
+            if (!ReferenceEquals(subject, target) || !OwnsWithdrawalGroup() || target.UniqueId != (string)row["target"] ||
+                target.Faction.AssetGuid != (string)row["faction"] || target.IsDirectlyControllable ||
+                target.AttackFactions.Contains(Game.Instance.BlueprintRoot.PlayerFaction) || !combatMemoryRemoved)
+                throw new InvalidOperationException("Withdrawal custody changed");
+            row["observedFrame"] = Time.frameCount;
+            row["registered"] = target.IsInState && target.IsInGame;
+            row["conscious"] = target.Descriptor.State.IsConscious;
+            row["cachedCount"] = runtimeGroup.AttackFactions.Count;
+            row["hostile"] = target.IsEnemy(admission.Rider) || admission.Rider.IsEnemy(target);
+            if (!(bool)row["registered"] || !(bool)row["conscious"])
+                throw new InvalidOperationException("Withdrawal lost living opponent");
+            return (int)row["cachedCount"] == 0 && !(bool)row["hostile"];
         }
 
         private bool RemoveCombatMemory()
