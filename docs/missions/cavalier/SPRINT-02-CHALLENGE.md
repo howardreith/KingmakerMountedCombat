@@ -100,7 +100,7 @@ Engine contracts traced read-only in the installed 2.1.7b assembly and confirmed
   delivery runs after the spend and either starts the mark or reports an anomaly ("its cost stands": never a refund).
 - Mark: a `BlueprintBuff` with `Stacking = Stack` carrying the caster's context (one per source). Its component mirrors it into the
   ledger and ends the mark's state at once on the target's unconsciousness or death, at party combat end and on load (the buff
-  leaves by the native deferred removal, as `RemoveBuffIfPartyNotInCombat`). Saving is refused in combat, so no mark crosses a load.
+  leaves by the native deferred removal, as `RemoveBuffIfPartyNotInCombat`). Paired persistence can permit combat saves. PostLoad invalidates the mark and schedules removal.
 - Effects (on the caster's feature): `RuleAttackWithWeapon` + temporary `AdditionalDamage` (as Celestial Smite) of the Cavalier
   level on the caster's own melee attacks (attacks of opportunity included; a pet or mount is its own initiator) against its live
   mark; `ITargetRulebookHandler<RuleCalculateAC>` + native `AddBonus(-2)` against every attacker but the mark.
@@ -832,3 +832,11 @@ Eight full launcher WhatIfs passed against this ZIP and the verified Horse found
 | `cav02-challenge-types-01` | 30 | `03039b960b9d359c2302de465c6ade3cc99c2e518a2f3991a9eb6a123367baba` | `7376d3346bbe4d3cf13b32f97972ac3be5f6d85971cb15d72869e3b85080f78e` |
 
 There are 55 settled entries at 98.75/240 minutes and 141.25 minutes available. No live selection has used this package. The spent-use producer has no transaction, evidence directory or save at this checkpoint. DATA has zero game processes, active entries or locks. The new observer, reader and regressions await Pro's independent source verdict for the remaining selections. The fixed deadline is 15 December 2026 at 19:00 UTC.
+
+### Independent verdict and scope of combat saves
+
+Pro accepted `e081b195e31df942a475d9a8926599a3c428de6d` for the spent-use producer and remaining declared 02A selections with matching qualification. The review covered source, callers, readers, tests and the committed qualification through `07089ba7c42778e3ada328dfbc770507eb2a7702`. The Windows tests and gameplay observations are local engineering evidence. Pro suggested an additional positive synthetic spent-use case for writer `0600838f` when those checks next change. Both writers have compiled coverage.
+
+The paired persistence service can open the menu during combat when restoration is settled and the paired configuration is supported. The second L5 receipt captured that state alongside one read-only entry, zero writable entries and no write request. The queue must still settle effects before writing. The combat selections use `SpawnForCavalier` with a transient diagnostic target, group and faction. Only the spent producer can reserve a second Manual, and `StartChallengeCheckpoint` requires combat exit, zero marks, verified target removal, restored AI and the unchanged source before reserving it. The foundation route supplies no persistable campaign encounter with an authorized active-mark slot. A separate experiment would require such a native encounter and a separately reviewed save plan.
+
+For C02A-3 the supported path is invalidation. A new Player resets the session mirror. `CavalierChallengeMark.PostLoad` ends the loaded instance and schedules native buff removal without a daily-use grant. A post-combat reload can verify the remaining use and empty state. A cold load containing a live mark remains unobserved.

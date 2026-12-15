@@ -44,7 +44,7 @@ review) are not current.
   The first frozen L5 attempt stopped before casting when the effective save menu was open. Both readers verified FAIL and restoration.
   Correction `83b5653a` observes the paired save policy and checks zero writable entries in combat. Gun Chemist returned both windows after its retest.
   The corrected Candidate passed 18/18. Its package reproduced the tested DLL and its full WhatIf passed for attempt 2.
-  Pro accepted `83b5653a` for the qualified second L5 attempt. Attempt 2 recorded the act, daily debit and mark but failed on a missing swift setter observation. Both narrow attempts are spent and restoration verified. The call-site observer at `e081b195` passed Candidate 10/10 and package validation. Eight package-matched WhatIfs passed. Pro’s review of the observer is pending before the spent-use producer. The settled ledger is 98.75/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  Pro accepted `83b5653a` for the qualified second L5 attempt. Attempt 2 recorded the act, daily debit and mark but failed on a missing swift setter observation. Both narrow attempts are spent and restoration verified. The call-site observer at `e081b195` passed Candidate 10/10 and package validation. Eight package-matched WhatIfs passed. Pro accepted the observer for the spent-use producer and remaining declared selections. The settled ledger is 98.75/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 
