@@ -3,9 +3,15 @@
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 
+## Current decision, 15 December 2026, 13:59 UTC
+
+Keep Kingmaker closed. The runtime lock for `cav02-demanding-l11-01` remains in place. Exact restoration needs independent approval of [52fa93de](https://github.com/howardreith/KingmakerMountedCombat/compare/482fa9a6...52fa93de). Use the [pinned sequence](SPRINT-02-CHALLENGE.md#l11-recovery-review-15-december-2026) after rechecking all pins. Do not edit the registry or lock manually. A combined phase of restored alone cannot release the hold. Gun Chemist has returned the offline-only window and is waiting for the first coordinated native turn after full verification. Waking Rune retains priority.
+
+The [partial acceptance map](SPRINT-02-CHALLENGE.md#contract-evidence-at-the-l11-hold) identifies every missing observation. PRO-02A-01 at `482fa9a6` passed 328 checks and replay of all 11 original pairs preserved every outcome. [Life correction](SPRINT-02-CHALLENGE.md#life-correction-for-review-no-further-attempt-authorized) `3c2a5e0a` passed an offline build and the expanded 348 checks. It needs independent review, a separate decision on the exhausted life allowance and its own qualification to run. No third life or narrow fixture attempt is authorized. After profile recovery and handback, use the unchanged frozen 97c5440c for pending L12, overlap, mounted and types. Account for L11-01 as failed. A second L11 would need its own WhatIf. The [Charge plan and offline test inputs](SPRINT-02-CHALLENGE.md#02b-preparation-before-production-work) are ready for the stacked child after final 02A acceptance.
+
 ## Codex checkpoint, 15 December 2026
 
-The 240-minute adjustment is in place. The latest settled ledger totals are 132.15 minutes used and 107.85
+The 240-minute adjustment is in place. The latest settled ledger totals are 133.88 minutes used and 106.12
 remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
 Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
 R2 are corrected at `8069da37` with a passing focused Fast gate. Pro accepted the correction and closed
