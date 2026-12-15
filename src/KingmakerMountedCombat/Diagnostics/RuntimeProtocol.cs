@@ -57,7 +57,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == CavalierDemandingOverlapScenario) return run == "cav02-demanding-overlap-01" || run == "cav02-demanding-overlap-02";
             if (scenario == CavalierDemandingElevenScenario) return run == "cav02-demanding-l11-01" || run == "cav02-demanding-l11-02";
             if (scenario == CavalierDemandingTwelveScenario) return run == "cav02-demanding-l12-01" || run == "cav02-demanding-l12-02";
-            if (scenario == CavalierChallengeLifeScenario) return run == "cav02-challenge-life-01" || run == "cav02-challenge-life-02";
+            if (scenario == CavalierChallengeLifeScenario) return run == "cav02-challenge-life-01" || run == "cav02-challenge-life-02" || run == "cav02-challenge-life-03";
             if (scenario == CavalierChallengeSpentScenario) return run == "cav02-challenge-spent-01" || run == "cav02-challenge-spent-02";
             return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
         }

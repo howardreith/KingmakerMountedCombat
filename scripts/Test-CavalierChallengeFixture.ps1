@@ -339,7 +339,7 @@ $lifeEvidence=@{
     weaponAttempts=@(@{acted=$true;command=805;order=(CompletedOrder 'rider' 'target' 805 119);rolls=@($hitRoll);fatalDamage=8;damageRule=921})
     kills=@(@{attacker='rider';target='target';attributed=$true;roll=806;frame=118})
     closures=@(@{caster='rider';target='target';reason='TargetDead';frame=118},@{caster='rider';target='other';reason='TargetUnconscious';frame=172})
-    recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;order=(CompletedOrder 'rider' 'target' 888 137);rolls=@(@{frame=133;actor='rider';target='target';command=888;damageModifiers=@();acBonuses=@()})})
+    recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;order=(CompletedOrder 'rider' 'target' 888 137);rolls=@(@{frame=133;actor='rider';target='target';command=888;roll=889;weaponRule=890;hit=$true;melee=$true;opportunity=$false;damageModifiers=@();acBonuses=@()})})
     secondCast=@{command=901;dispatchFrame=158;finishedFrame=164;before=(Grant 2 1 0);after=(Grant 2 0 1);errors=@();
         events=@($secondEdge + @{actionType='Swift'});debits=@(($secondEdge + @{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
             ($secondEdge + @{kind='resource';token='06001eb1';amount=1;before=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))}
@@ -350,6 +350,11 @@ $lifeEvidence.revival.protected.temporaryHp=128
 $lifeCase.combatFixture | Add-Member NoteProperty life $lifeEvidence
 $lifeSample=ConvertTo-Json -Depth 14 $lifeCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $lifeSample)
+$checks++
+# Challenge modifiers are observed at RuleAttackRoll, including on an ordinary miss.
+$miss=ConvertFrom-Json $lifeSample
+$miss.combatFixture.life.recoveryAttacks[0].rolls[0].hit=$false
+Assert-KmcCavalierCombatFixtureEvidence $req $miss
 $checks++
 $sameFrame=ConvertFrom-Json $lifeSample
 $sameFrame.combatFixture.life.weaponAttempts[0].order.frame=120
@@ -414,6 +419,10 @@ $lifeMutants=[ordered]@{
     'wrong killer'={param($x) $x.kills[0].attacker='horse'}
     'double counted delayed death'={param($x) $x.kills+=@($x.kills[0])}
     'unconscious classified as death'={param($x) $x.closures[1].reason='TargetDead'}
+    'missing revived attack result'={param($x) $x.recoveryAttacks[0].rolls[0].PSObject.Properties.Remove('hit')}
+    'untyped revived attack result'={param($x) $x.recoveryAttacks[0].rolls[0].hit='true'}
+    'revived attack is ranged'={param($x) $x.recoveryAttacks[0].rolls[0].melee=$false}
+    'revived attack is an opportunity'={param($x) $x.recoveryAttacks[0].rolls[0].opportunity=$true}
     'revived foe still gains Challenge damage'={param($x) $x.recoveryAttacks[0].rolls[0].damageModifiers=@(@{value=5})}
     'healed foe still unconscious'={param($x) $x.recovered.conscious=$false}
     'second cast no native spend'={param($x) $x.secondCast.debits=@()}
@@ -429,11 +438,61 @@ foreach ($name in $lifeMutants.Keys) {
     & $lifeMutants[$name] $copy.combatFixture.life
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
 }
-foreach ($id in @('cav02-challenge-life-01','cav02-challenge-life-02')) {
+foreach ($id in @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03')) {
     if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared life plan missing.' }
     $checks++
 }
-MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-life-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared life attempt'
+# Exercise the actual request guard in isolation. Only the no-save combat predicate reads this synthetic request.
+$tokens=$null; $parseErrors=$null
+$requestAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1'),[ref]$tokens,[ref]$parseErrors)
+$guards=@($requestAst.FindAll({param($node)
+    $node -is [Management.Automation.Language.IfStatementAst] -and
+    $node.Clauses[0].Item1.Extent.Text.Contains('cav02-challenge-life-01')
+},$true))
+if ($parseErrors.Count -or $guards.Count -ne 1) {throw 'The actual runtime request admission could not be identified.'}
+$guard=[scriptblock]::Create('param($request) '+$guards[0].Extent.Text)
+$third='cav02-challenge-life-03'
+$thirdReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 10)
+$thirdReq.runId=$third
+$thirdCase=ConvertFrom-Json $lifeSample
+$thirdCase.combatFixture.runId=$third
+$thirdCase.combatFixture.foe.group="KMC.RuntimeHostile.$third"
+$thirdCase.combatFixture.life.secondary.group="KMC.RuntimeHostile.$third-bystander"
+& $guard $thirdReq
+Assert-KmcCavalierCombatFixtureEvidence $thirdReq $thirdCase
+$checks+=2
+$plan=Get-KmcCavalierDisplayPlanHash $third $thirdReq.scenario $thirdReq.commit $thirdReq.dllSha256
+$prefs=ConvertTo-Json -Compress -InputObject @(
+    @{name='Screenmanager Resolution Width_h182942802';kind='DWord';value=1920},
+    @{name='Screenmanager Resolution Height_h2627697771';kind='DWord';value=1200},
+    @{name='Screenmanager Resolution Use Native_h1405027254';kind='DWord';value=1},
+    @{name='Screenmanager Fullscreen mode_h3630240806';kind='DWord';value=1},
+    @{name='ScreenResolution_h2617989511';kind='Binary';value='MAA='})
+$screen=[pscustomobject]@{pixels='1920x1200';logicalPixels='1536x960';remote=$true}
+if ((Get-KmcCavalierDisplayMode $thirdReq $plan $prefs $screen) -cne 'matched') {throw 'Exact third life plan refused.'}
+$checks++
+foreach ($name in @('fourth','rules','fixture','source','archive')) {
+    $bad=ConvertFrom-Json (ConvertTo-Json $thirdReq -Depth 10)
+    switch ($name) {
+        'fourth' { $bad.runId='cav02-challenge-life-04' }
+        'rules' { $bad.scenario='cavalier-challenge-rules' }
+        'fixture' { $bad.scenario='cavalier-challenge-fixture' }
+        'source' { $bad.cavalierCold.producerRunId='cav02-foundation-horse-02' }
+        'archive' { $bad.cavalierCold.manual.sha256='d'*64 }
+    }
+    MustRefuse { & $guard $bad } "life request $name"
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $thirdCase } "life evidence $name"
+    if ($name -cin @('fourth','rules','fixture')) {
+        MustRefuse { Get-KmcCavalierDisplayPlanHash $bad.runId $bad.scenario $bad.commit $bad.dllSha256 } "life plan $name"
+    }
+}
+foreach ($field in @('commit','dllSha256')) {
+    $bad=ConvertFrom-Json (ConvertTo-Json $thirdReq -Depth 10)
+    $bad.$field='d'*$bad.$field.Length
+    MustRefuse { Get-KmcCavalierDisplayMode $bad $plan $prefs $screen } "third life plan foreign $field"
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $thirdCase } "third life evidence foreign $field"
+}
+MustRefuse { Get-KmcCavalierDisplayMode $thirdReq ('0'*64) $prefs $screen } 'mismatched life display plan'
 function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id,[int]$Marks=1) {
     $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
     return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()

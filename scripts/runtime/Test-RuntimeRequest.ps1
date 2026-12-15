@@ -409,7 +409,7 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-demanding-overlap' -and $request.runId -cnotin @('cav02-demanding-overlap-01','cav02-demanding-overlap-02')) -or
         ($request.scenario -ceq 'cavalier-challenge-mounted' -and $request.runId -cnotin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02')) -or
         ($request.scenario -ceq 'cavalier-challenge-types' -and $request.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02')) -or
-        ($request.scenario -ceq 'cavalier-challenge-life' -and $request.runId -cnotin @('cav02-challenge-life-01','cav02-challenge-life-02')) -or
+        ($request.scenario -ceq 'cavalier-challenge-life' -and $request.runId -cnotin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03')) -or
         ($request.scenario -ceq 'cavalier-challenge-spent' -and $request.runId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) -or
         ($request.scenario -ceq 'cavalier-challenge-rules' -and $request.runId -cnotin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) -or
         $request.cavalierCold.producerRunId -cne 'cav02-foundation-horse-01' -or

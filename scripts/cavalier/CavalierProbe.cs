@@ -393,6 +393,16 @@ public static class CavalierChassisProbe
     // Sprint 02A: the Challenge blueprints as the registration builds them. Offline structure only: no unit, combat or spend is observed.
     static void ChallengeChecks(object graph, BlueprintCharacterClass c, Type blueprints)
     {
+        MethodInfo declared = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest").GetMethod(
+            "IsDeclaredCavalierCombat", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, string, bool> admits = (scenario, id) => (bool)declared.Invoke(null, new object[] { scenario, id });
+        const string life = "cavalier-challenge-life";
+        const string third = "cav02-challenge-life-03";
+        Check(admits(life, third) && !admits(life, "cav02-challenge-life-04") &&
+            !admits(life, "cav02-challenge-rules-03") && !admits("cavalier-challenge-rules", third) &&
+            !admits("cavalier-challenge-fixture", third) && !admits("cavalier-challenge-fixture", "cav02-challenge-fixture-03"),
+            "PRO-02A-02 compiled admission extends only the reviewed life selection");
+
         BlueprintFeature feature = (BlueprintFeature)Get(graph, "Challenge");
         BlueprintAbility ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
         BlueprintAbilityResource resource = (BlueprintAbilityResource)Get(graph, "ChallengeResource");

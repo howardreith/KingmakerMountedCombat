@@ -38,7 +38,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -773,11 +773,14 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $l.closures[1].frame -gt $l.laterDeath.frame -or $l.closures[1].frame -lt $l.secondCast.finishedFrame) { throw 'Wrong Challenge close reason, target or time.' }
         $again=$l.recoveryAttacks
         if ($again -isnot [array] -or $again.Count -ne 1 -or $again[0].case -cne 'revived-unmarked' -or $again[0].acted -ne $true -or
-            $again[0].rolls.Count -ne 1 -or $again[0].rolls[0].damageModifiers.Count -ne 0 -or $again[0].rolls[0].acBonuses.Count -ne 0 -or
+            $again[0].rolls.Count -ne 1 -or $again[0].rolls[0].hit -isnot [bool] -or
+            $again[0].rolls[0].damageModifiers.Count -ne 0 -or $again[0].rolls[0].acBonuses.Count -ne 0 -or
             $again[0].rolls[0].command -ne $again[0].command -or $again[0].rolls[0].actor -cne $f.rider -or $again[0].rolls[0].target -cne $primary) {
             throw 'The revived target did not take an ordinary unmarked attack.'
         }
         Assert-CompletedOrder $again[0]
+        Assert-FixtureFlags $again[0].rolls[0] @('melee') $true
+        Assert-FixtureFlags $again[0].rolls[0] @('opportunity') $false
         $revival=$l.revival
         if ($revival.resurrections -isnot [array] -or $revival.resurrections.Count -ne 1 -or
             $revival.transitions -isnot [array] -or $revival.transitions.Count -ne 1 -or
