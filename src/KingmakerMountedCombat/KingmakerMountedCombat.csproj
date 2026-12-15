@@ -471,6 +471,7 @@
     <Compile Include="Domain\ExactAppendOnlyArrayLease.cs" />
     <Compile Include="Domain\MountedCombatDefensePolicy.cs" />
     <Compile Include="Domain\MountedRangedMovementPolicy.cs" />
+    <Compile Include="Domain\MountedRealTimeTravel.cs" />
     <Compile Include="Domain\KmcCombatFeatPublication.cs" />
     <Compile Include="Domain\MountedArcheryFeatContract.cs" />
     <Compile Include="Domain\MountedShieldPolicy.cs" />

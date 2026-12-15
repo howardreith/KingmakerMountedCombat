@@ -121,7 +121,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Since 0.2.12:** with AI on, the party brain's automatic attack proposals for a rider that cannot attack are refused
   instead of being admitted and interrupted every 0.3–0.4 s (A04); only a genuine approach failure marks an automatic
   target unreachable (A05).
-- The mounted ranged-movement penalty does not apply in real time.
+- In development, [shooting from the saddle](#shooting-from-the-saddle-and-mounted-archery) uses the last six
+  seconds of combat to measure normal movement. The real-time penalty is absent from release 0.2.22.
 
 ### Saving and loading
 
@@ -180,23 +181,24 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
 
 ### Shooting from the saddle and Mounted Archery
 
-The final rule ([Sprint 5 R02](KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02)), effective from
-0.2.10 (0.2.9 never applied it):
+[Turn-based combat](KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02) has used this rule since
+0.2.10. [Real-time combat](../src/KingmakerMountedCombat/Integration/MountedRangedMovementService.cs) uses it in the
+development build after 0.2.22. The real-time rule still needs in-game verification.
 
-- **Scope:** the active rider of a mounted pair, **turn-based only**. Real time is native.
+- **Scope** covers the active rider of a mounted pair. Riders without either feat take the full penalty.
 - **Attacks:** ranged weapon attacks with a ranged, non-natural weapon the rider wields: bows, crossbows, slings,
   thrown weapons and firearms, including Gunslinger firearms and Dead Shot, with no Gunslinger dependency. Excluded:
   spell rays, touch spells, kinetic blasts, bombs, melee, natural attacks and the mount's own attacks.
-- **Travel basis:** the mount's normal locomotion in the pair's current shared activation,
-  `TimeMoved − TimeMovedInForceMode − TimeMovedByFiveFootStep`. Five-foot steps and Charge do not count. Riderless
-  travel, travel before mounting, earlier rounds and other pairs never count.
-- **Threshold:** a Move is 3 s of movement time; the penalty applies once travel exceeds **3.25 s**. The 0.25 s is one
-  native turn-based tick that native may grant as borrowed time at the end of a move, so up to 0.25 s (about 1.3 m for
-  a 50 ft horse) of genuine second-Move travel goes unpenalised.
-- **Penalty:** **−4**, or **−2** with Mounted Archery (Mobility 1 rank and Mounted Combat). Decided when each roll is
-  made; earlier rolls stay final.
-- **Not implemented:** Run (Kingmaker has none), PF1 midpoint resolution, Mythic Mounted Archery, and any real-time
-  window.
+- **Turn-based combat** counts normal movement in the pair's current shared activation. The calculation subtracts
+  forced movement and five-foot steps from the mount's total movement time.
+- **Real-time combat** counts the time the mount actually moved in the past six seconds of combat. Short trips add
+  up. Stopping to shoot keeps recent movement in the count. Pausing freezes it. Reloading, switching modes,
+  remounting or leaving combat starts a fresh window. The window adds no fields to saves.
+- **Both modes** ignore charges, forced movement, five-foot steps and movement without the current rider.
+  Each ranged attack takes **−4**, or **−2** with Mounted Archery (Mobility 1 rank and Mounted Combat), once normal
+  movement exceeds **3.25 seconds**. A move action lasts three seconds. The same quarter-second allowance covers
+  turn-based path completion in both calculations. Earlier rolls stay final.
+- Kingmaker has no Run action. The mod does not implement PF1 midpoint resolution or Mythic Mounted Archery.
 - **Native attack floor:** the game's difficulty-based floor on player attack rolls can absorb part of the penalty
   for a low-bonus rider.
 - **Initiative (R01):** as in [Turn-based combat](#turn-based-combat): while mounted, the mount's independent turn
@@ -311,7 +313,7 @@ The same set as the [ledger](CURRENT-KNOWN-ISSUES.md#every-id):
 Not implemented, and not a commitment:
 
 - Cavalier; barding; enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
-- Run; Mythic Mounted Archery; a real-time mounted ranged penalty;
+- Run and Mythic Mounted Archery.
 - general removal of KMC content from dependent saves;
 - six-pair combat qualification.
 

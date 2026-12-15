@@ -1,3 +1,43 @@
+# Mounted Archery in real-time combat (2026-12-14, development)
+
+Branch `codex/mounted-archery-real-time` from `32c9b20f`. This extends the [Sprint 5 rule](docs/KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02).
+Release 0.2.22 still applies the penalty only in turn-based combat. The new tooltip and both battle-log descriptions
+explain the -4 penalty and the feat's reduction to -2.
+
+Both modes evaluate the rider's actual ranged weapon roll once, after more than 3.25 seconds of normal mount movement.
+Turn-based combat keeps the paired allocation including its endpoint allowance. In real time the mount's round event
+depends on Standard cooldowns, so a mount that keeps moving need not receive it. The mod instead counts travel over
+the preceding six seconds of unpaused combat. `UnitMoveController.Tick` advances that window with GameDeltaTime even
+while stationary. Observers around `UnitMovementAgent.TickMovement(float)` (060018AA) count a frame only when the
+current mount's agent changes horizontal position. Forced movement and charges are excluded before the tick ends.
+No action or movement budget changes. Each attachment owns its own window. Combat exit, mode changes, disable,
+remount and reload start fresh. This brief history is transient and the archive format is unchanged.
+
+## Offline checks
+
+- Linux, .NET 10 SDK, C# 7.3. Temporary runners used `dotnet build -c Release -m:1` and `dotnet` with the component
+  project's source list. Ranged movement, feat contracts and relationships passed **89/89** in 8.3 s. An initial case
+  expected a travel leg to expire 0.125 s too early. The corrected case checks both sides. A second regression
+  reproduced an early penalty at 60 fps (88/89). Rounding only the final sum to microseconds fixed the threshold.
+- Full component sources gave 1,638 passed and 25 failed (9.8 s). Base gave 1,633 passed and the same 25 failed
+  (7.8 s). Failures concern native Windows file operations, save paths, fixture admission and tack symmetry.
+- A separate temporary runner compiled the service, domain, movement readers and extracted production callbacks
+  against simulated game objects. **68/68** passed (4.3 s), including two moving pairs, delayed combat joins, force
+  and charge flags cleared during a tick, pauses, stale agents, feat withdrawal, mode switches and duplicate
+  delivery. Nine deliberate faults were all caught (41.4 s).
+- PowerShell 7.5.4 parsed `Test-MountedRangedMovementContracts.ps1` and compiled its C# 5 probe (1.6 s).
+  `Validate-Source.ps1` gave 158 passed and one failure here (22.1 s) and on base (26.1 s). Its Windows path filter
+  includes diagnostics on Linux. A temporary copy recognizing both separators passed 159/159 (32.7 s).
+  The repository validator is unchanged. `git diff --check` passed.
+
+## Pending verification
+
+Windows Fast with `Test-MountedRangedMovementContracts.ps1` and `Test-MountedArcheryFeatContract.ps1` needs the
+installed game assemblies. No native build, live run, deployment, package or release here. In game, check the
+tooltip and combat breakdown with and without the feat in both modes. In real time, move for four seconds, stop
+and fire immediately, then fire after three idle seconds. Expect one -4 or -2 entry on the first shot and none
+on the second. Check pause, Charge, an unmounted shooter and a second stationary pair as controls.
+
 # Scene remount notice in the battle log (2026-12-13, development)
 
 Branch `codex/scene-combat-log-only` from `7bc6411a`. When combat starts before a scene's automatic remount,

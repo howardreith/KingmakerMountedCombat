@@ -428,6 +428,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\ExactAppendOnlyArrayLease.cs"><Link>Shared\Domain\ExactAppendOnlyArrayLease.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedCombatDefensePolicy.cs"><Link>Shared\Domain\MountedCombatDefensePolicy.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedRangedMovementPolicy.cs"><Link>Shared\Domain\MountedRangedMovementPolicy.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedRealTimeTravel.cs"><Link>Shared\Domain\MountedRealTimeTravel.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\KmcCombatFeatPublication.cs"><Link>Shared\Domain\KmcCombatFeatPublication.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedArcheryFeatContract.cs"><Link>Shared\Domain\MountedArcheryFeatContract.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedShieldPolicy.cs"><Link>Shared\Domain\MountedShieldPolicy.cs</Link></Compile>

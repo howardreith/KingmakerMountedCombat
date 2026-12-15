@@ -3,7 +3,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration='Release',[string]$
 # Known issues Sprint 5 (R01, R02): the mounted ranged-movement rule's product seams.
 #   PRODUCT-IL        the compiled product is READ: the links that keep a mounted pair's mount from moving on its own
 #                     initiative slot while it carries its rider (the dismount-only split, the paired candidate
-#                     suppression, the production turn authority), the attack-time seam and its read-only travel reader.
+#                     suppression, the production turn authority), the attack-time seam, its read-only travel readers and the real-time movement hooks.
 #   PRODUCT-EXECUTED  the compiled policy constants, allocation currency, paired grant, adoption decision and production
 #                     settings defaults are RUN.
 # The selector transpiler's patch construction is pinned by Test-PairedActivationContracts.ps1 and the native attack-roll
@@ -101,7 +101,7 @@ public static class KmcRangedMovementProbe
             foreach(var folder in new[]{managed,Path.Combine(managed,"UnityModManager")}){ var p=Path.Combine(folder,leaf); if(File.Exists(p)) return Assembly.LoadFrom(p); }
             return null;
         };
-        Assembly.LoadFrom(Path.Combine(managed,"Assembly-CSharp.dll"));
+        var game=Assembly.LoadFrom(Path.Combine(managed,"Assembly-CSharp.dll"));
         var product=Assembly.LoadFrom(productPath);
         Console.WriteLine("INFO product "+productPath+" MVID "+product.ManifestModule.ModuleVersionId);
         foreach(var method in Assembly.LoadFrom(Path.Combine(managed,"UnityModManager/0Harmony.dll")).GetType("HarmonyLib.PatchProcessor",true).GetMethods(BindingFlags.Public|BindingFlags.Static))
@@ -157,7 +157,7 @@ public static class KmcRangedMovementProbe
                 return Every("C3",writers.Count==2 && writers.All(w=>w.EndsWith(".TryConfigurePairedActivation",StringComparison.Ordinal)),
                     configure.All(c=>forwarders.Contains(c)));
             });
-        Check("PRODUCT-IL the attack-time seam reads travel once, through the read-only reader, and adds one source: the about-to-trigger handler runs Apply inside a catch; Apply asks CommittedRollCalculation, QualifyingRangedWeaponAttack, the turn-based test, TryReadCurrentMountTravel once and Evaluate, and adds one bonus after checking the rule's existing sources; the reader applies the allocation lifetime and the currency rule and writes no field and calls no setter or allocation writer",
+        Check("PRODUCT-IL the attack-time seam reads travel once, through the read-only reader, and adds one source: the about-to-trigger handler runs Apply inside a catch; Apply asks CommittedRollCalculation, QualifyingRangedWeaponAttack, the mode test, the turn-based or real-time travel reader and Evaluate, and adds one bonus after checking the rule's existing sources; the reader applies the allocation lifetime and the currency rule and writes no field and calls no setter or allocation writer",
             ()=>{
                 var service=product.GetType("KingmakerMountedCombat.Integration.MountedRangedMovementService",true);
                 var apply=Body(M(service,"Apply"));
@@ -172,6 +172,7 @@ public static class KmcRangedMovementProbe
                 return Every("C4",trigger.ExceptionHandlingClauses.Any(c=>c.Flags==ExceptionHandlingClauseOptions.Clause),
                     Find(apply,"MountedRangedMovementPolicy","CommittedRollCalculation").Count==1, Find(apply,"MountedRangedMovementPolicy","QualifyingRangedWeaponAttack").Count==1,
                     Find(apply,null,"IsInTurnBasedCombat").Count==1, Find(apply,null,"TryReadCurrentMountTravel").Count==1, Find(apply,"MountedRangedMovementPolicy","Evaluate").Count==1,
+                    Find(apply,"MountedRealTimeTravel","get_NormalTravelSeconds").Count==1,
                     add.Count==1, sources>=0 && add.Count==1 && sources<add[0],
                     Find(reader,null,"MaintainLifetimes").Count==1, Find(reader,"MountedRangedMovementPolicy","IsAllocationCurrent").Count==1,
                     Find(reader,"MountedRangedMovementPolicy","NormalTravelSeconds").Count==1, writes.Count==0, setters.Count==0);
@@ -206,6 +207,32 @@ public static class KmcRangedMovementProbe
                     afterSplit==null && !c(true,grant,afterSplit,true,true),
                     resolve(false,2,5)=="Unavailable" && resolve(false,5,2)=="Unavailable" && resolve(true,2,5)=="PreparePartnerThisRound" && resolve(true,5,2)=="RetainPartnerParticipation",
                     qualified);
+            });
+
+        Check("NATIVE AND PRODUCT IL real-time travel observes the installed physical movement tick without replacing it or changing its delta",
+            ()=>{
+                var native=game.ManifestModule.ResolveMethod(0x060018AA);
+                var patches=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true);
+                var hooks=patches.GetNestedType("PatchMethods",All);
+                var before=(MethodInfo)M(hooks,"RangedMovementPrefix");
+                var after=(MethodInfo)M(hooks,"RangedMovementPostfix");
+                var a=before.GetParameters(); var b=after.GetParameters();
+                var service=product.GetType("KingmakerMountedCombat.Integration.MountedRangedMovementService",true);
+                var install=Body(patches.GetConstructors().Single());
+                var token=install.FindIndex(i=>i.Op==OpCodes.Ldc_I4 && (int)i.Operand==native.MetadataToken);
+                var registration=install.Skip(token+1).TakeWhile(i=>i.Call==null || i.Call.Name!="PatchExact")
+                    .Where(i=>i.Op==OpCodes.Ldstr).Select(i=>(string)i.Operand);
+                return Every("C6",native.DeclaringType.FullName=="Kingmaker.View.UnitMovementAgent" && native.Name=="TickMovement" &&
+                        !native.IsStatic && native.GetParameters().Single().ParameterType==typeof(float),
+                    token>=0 && registration.SequenceEqual(new[]{before.Name,after.Name}),
+                    before.ReturnType==typeof(void) && after.ReturnType==typeof(void) && a.Length==2 && b.Length==2 &&
+                        a[0].ParameterType==native.DeclaringType && b[0].ParameterType==native.DeclaringType &&
+                        a[0].Name=="__instance" && b[0].Name=="__instance" && a[1].Name=="__state" && b[1].Name=="__state" &&
+                        a[1].IsOut && a[1].ParameterType==b[1].ParameterType.MakeByRefType(),
+                    Find(Body(M(hooks,"NativeMovementUpdatePrefix")),service.Name,"BeginMovementFrame").Count==1,
+                    Find(Body(before),service.Name,"BeforeMovement").Count==1 && Find(Body(after),service.Name,"AfterMovement").Count==1,
+                    Find(Body(M(service,"BeginMovementFrame")),"MountedRealTimeTravel","BeginFrame").Count==1,
+                    Find(Body(M(service,"AfterMovement")),"MountedRealTimeTravel","RecordMovement").Count==1);
             });
 
         Console.WriteLine("MOUNTED RANGED MOVEMENT CONTRACT PASS="+passes+" FAIL="+failures+"; compiled-product contracts, not native gameplay evidence");

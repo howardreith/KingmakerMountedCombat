@@ -6,7 +6,6 @@ namespace KingmakerMountedCombat.Domain
     public enum MountedRangedMovementOutcome
     {
         Unavailable,
-        NotTurnBased,
         NotActiveRider,
         NotQualifyingAttack,
         NoCurrentAllocation,
@@ -15,11 +14,10 @@ namespace KingmakerMountedCombat.Domain
     }
 
     // The native facts read at one attack roll. Travel is the mount's normal locomotion in seconds of native movement
-    // time (forced/charge and five-foot-step time excluded), read from its current allocation.
+    // time (forced/charge and five-foot-step time excluded) in the current turn or real-time window.
     public struct MountedRangedMovementFacts
     {
         public bool Available;
-        public bool TurnBased;
         public bool ActiveRider;
         public bool QualifyingAttack;
         public bool CurrentAllocation;
@@ -27,7 +25,7 @@ namespace KingmakerMountedCombat.Domain
         public bool OwnsMountedArchery;
     }
 
-    // The mounted ranged-motion rule as adapted to Kingmaker's turn-based movement allowance (MOUNTED-ARCHERY design).
+    // Both modes use the same threshold so the mode never changes the penalty for the same amount of travel.
     //
     // A native Move action is 3 s of movement time; TurnController.GetRemainingMovementTime bounds every tick of a
     // still-unspent first allowance at that 3 s mark. The one way the first allowance runs over is TickMovement's
@@ -102,7 +100,6 @@ namespace KingmakerMountedCombat.Domain
         {
             contribution = 0;
             if (!facts.Available) return MountedRangedMovementOutcome.Unavailable;
-            if (!facts.TurnBased) return MountedRangedMovementOutcome.NotTurnBased;
             if (!facts.ActiveRider) return MountedRangedMovementOutcome.NotActiveRider;
             if (!facts.QualifyingAttack) return MountedRangedMovementOutcome.NotQualifyingAttack;
             if (!facts.CurrentAllocation) return MountedRangedMovementOutcome.NoCurrentAllocation;

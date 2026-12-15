@@ -49,11 +49,17 @@ namespace KingmakerMountedCombat.Integration
         public void HandleUnitLeaveCombat(UnitEntityData unit)
         {
             var owner = service.ResolveActorOwner(unit);
-            if (owner != null) { owner.CombatOwner.Cancel("unit left combat"); Observe(NativeLifecycleBoundary.CombatEnded, "IUnitCombatHandler.HandleUnitLeaveCombat"); }
+            if (owner != null)
+            {
+                owner.MountingInstance?.RealTimeTravel.Reset();
+                owner.CombatOwner.Cancel("unit left combat");
+                Observe(NativeLifecycleBoundary.CombatEnded, "IUnitCombatHandler.HandleUnitLeaveCombat");
+            }
         }
 
         public void HandlePartyCombatStateChanged(bool inCombat)
         {
+            MountedRangedMovementService.Current?.ResetRealTime();
             if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); }
             else { VisitCombatOwners(owner => owner.Cancel("party combat ended")); Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)"); }
         }

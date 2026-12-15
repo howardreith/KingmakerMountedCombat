@@ -23,5 +23,8 @@ namespace KingmakerMountedCombat.Domain
         public string RiderId { get; }
 
         public string MountId { get; }
+
+        // The coordinator creates a fresh instance for each mount or load, even with the same actor IDs.
+        internal MountedRealTimeTravel RealTimeTravel { get; } = new MountedRealTimeTravel();
     }
 }

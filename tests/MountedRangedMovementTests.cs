@@ -4,8 +4,7 @@ using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Tests
 {
-    // Mounted Archery and the mounted ranged-movement rule. Travel is produced by the production MountedMovementState.Advance
-    // with native-shaped ticks (the delegated mount path mirrors TurnController.TickMovement), not restated constants.
+    // Drive the actual turn-based movement state and real-time window with native-shaped ticks.
     internal static class MountedRangedMovementTests
     {
         private const float HorseSpeedMps = 50f * 0.3048f / 3f;
@@ -21,7 +20,12 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted ranged movement: stand-up, a spent Standard, steps, charges and cancellations are not double moves", NonQualifyingTravel);
             runner.Run("mounted ranged movement: auto-stop and a second click are classified by actual travel", AutoStopAndSecondClick);
             runner.Run("mounted ranged movement: each roll reads travel already made; earlier shots are not revised", PerRollTiming);
-            runner.Run("mounted ranged movement: rider ownership, active pair, mode and attack kind gate the contribution", Gates);
+            runner.Run("mounted ranged movement: rider ownership, active pair and attack kind gate the contribution", Gates);
+            runner.Run("real-time archery: the same movement threshold and both penalties apply at each roll", RealTimeContributions);
+            runner.Run("real-time archery: short legs add up and expire gradually after stopping", RealTimeLegs);
+            runner.Run("real-time archery: stationary ticks, pauses, duplicate and stale observations do not add time", RealTimeTicks);
+            runner.Run("real-time archery: long rides count at different frame rates and the window never exceeds one round", RealTimeContinuous);
+            runner.Run("real-time archery: other pairs, remounts and new encounters have independent travel", RealTimeLifetime);
             runner.Run("mounted ranged movement: only a wielded ranged weapon qualifies; firearms' touch AC is not an exclusion", WeaponAttacks);
             runner.Run("mounted ranged movement: Dead Shot probes and its prefix confirmation are committed weapon rolls", DeadShotShapes);
             runner.Run("mounted ranged movement: the allocation must be current for the pair's activation", AllocationCurrency);
@@ -73,7 +77,7 @@ namespace KingmakerMountedCombat.Tests
 
         private static MountedRangedMovementFacts Rider(float travel, bool owns = false) => new MountedRangedMovementFacts
         {
-            Available = true, TurnBased = true, ActiveRider = true, QualifyingAttack = true, CurrentAllocation = true,
+            Available = true, ActiveRider = true, QualifyingAttack = true, CurrentAllocation = true,
             NormalTravelSeconds = travel, OwnsMountedArchery = owns
         };
 
@@ -219,10 +223,6 @@ namespace KingmakerMountedCombat.Tests
             facts.Available = false;
             TestRunner.Equal(MountedRangedMovementOutcome.Unavailable, MountedRangedMovementPolicy.Evaluate(facts, out value), "No penalty while the feat is unavailable.");
             TestRunner.Equal(0, value, "Unavailable contributes nothing.");
-            facts = Rider(5f);
-            facts.TurnBased = false;
-            TestRunner.Equal(MountedRangedMovementOutcome.NotTurnBased, MountedRangedMovementPolicy.Evaluate(facts, out value), "Real time is unchanged.");
-            TestRunner.Equal(0, value, "Real time contributes nothing.");
             facts = Rider(5f, true);
             facts.ActiveRider = false;
             TestRunner.Equal(MountedRangedMovementOutcome.NotActiveRider, MountedRangedMovementPolicy.Evaluate(facts, out value),
@@ -235,6 +235,118 @@ namespace KingmakerMountedCombat.Tests
             facts.CurrentAllocation = false;
             TestRunner.Equal(MountedRangedMovementOutcome.NoCurrentAllocation, MountedRangedMovementPolicy.Evaluate(facts, out value), "A stale allocation is unaffected.");
             TestRunner.Equal(0, value, "No current allocation contributes nothing.");
+        }
+
+        private static void Ride(MountedRealTimeTravel travel, ref int frame, int ticks, float delta = 0.125f, bool moving = true)
+        {
+            for (var i = 0; i < ticks; i++)
+            {
+                travel.BeginFrame(++frame, delta);
+                if (moving) travel.RecordMovement(frame, 0f, HorseSpeedMps * delta);
+            }
+        }
+
+        private static void RealTimeContributions()
+        {
+            var travel = new MountedRealTimeTravel();
+            var frame = 0;
+            Ride(travel, ref frame, 24);
+            TestRunner.Equal(0, Contribution(Rider(travel.NormalTravelSeconds)), "A single Move is free.");
+            Ride(travel, ref frame, 2);
+            var early = Contribution(Rider(travel.NormalTravelSeconds, true));
+            Ride(travel, ref frame, 1);
+            TestRunner.Equal(-4, Contribution(Rider(travel.NormalTravelSeconds)), "Beyond one Move plus its allowance.");
+            TestRunner.Equal(-2, Contribution(Rider(travel.NormalTravelSeconds, true)), "The feat halves the same penalty.");
+            TestRunner.Equal(0, early, "Exactly 3.25 seconds was still free.");
+            var unavailable = Rider(travel.NormalTravelSeconds);
+            unavailable.Available = false;
+            TestRunner.Equal(0, Contribution(unavailable), "No penalty when the feat is unavailable.");
+        }
+
+        private static void RealTimeLegs()
+        {
+            var travel = new MountedRealTimeTravel();
+            var frame = 0;
+            Ride(travel, ref frame, 16);
+            Ride(travel, ref frame, 8, moving: false);
+            Ride(travel, ref frame, 16);
+            Ride(travel, ref frame, 13, moving: false);
+            TestRunner.Equal(3.375f, travel.NormalTravelSeconds, "Only the last 1.375 seconds of the first leg remain.");
+            TestRunner.Equal(-4, Contribution(Rider(travel.NormalTravelSeconds)), "Stopping to shoot still counts recent travel.");
+            Ride(travel, ref frame, 1, moving: false);
+            TestRunner.Equal(0, Contribution(Rider(travel.NormalTravelSeconds)), "Another eighth of a second drops the penalty.");
+            Ride(travel, ref frame, 9, moving: false);
+            TestRunner.Equal(2.125f, travel.NormalTravelSeconds, "The last tick of the first leg still counts.");
+            Ride(travel, ref frame, 2, moving: false);
+            TestRunner.Equal(2f, travel.NormalTravelSeconds, "The idle gap between legs adds nothing.");
+            Ride(travel, ref frame, 25, moving: false);
+            TestRunner.Equal(0f, travel.NormalTravelSeconds, "No new move is required to expire the last leg.");
+        }
+
+        private static void RealTimeTicks()
+        {
+            var travel = new MountedRealTimeTravel();
+            var frame = 0;
+            Ride(travel, ref frame, 24);
+            for (var i = 0; i < 4; i++)
+            {
+                travel.BeginFrame(++frame, 0.125f);
+                travel.RecordMovement(frame, 0f, 0f);
+                travel.RecordMovement(frame - 1, 1f, 0f);
+            }
+            foreach (var delta in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+            {
+                travel.BeginFrame(++frame, delta);
+                travel.RecordMovement(frame, 1f, 0f);
+            }
+            TestRunner.Equal(3f, travel.NormalTravelSeconds, "A stuck mount, stale tick or invalid delta counted.");
+            for (var i = 0; i < 2; i++)
+            {
+                travel.BeginFrame(++frame, 0.125f);
+                travel.RecordMovement(frame, 0.1f, 0f);
+                travel.BeginFrame(frame, 0.125f);
+                travel.RecordMovement(frame, 1f, 0f);
+            }
+            TestRunner.Equal(3.25f, travel.NormalTravelSeconds, "A repeated tick cannot double count travel.");
+        }
+
+        private static void RealTimeContinuous()
+        {
+            foreach (var rate in new[] { 60, 120, 144 })
+            {
+                var travel = new MountedRealTimeTravel();
+                var frame = 0;
+                Ride(travel, ref frame, rate * 13 / 4, 1f / rate);
+                TestRunner.Equal(0, Contribution(Rider(travel.NormalTravelSeconds)), "Exactly 3.25 seconds at " + rate + " fps.");
+                Ride(travel, ref frame, 1, 1f / rate);
+                TestRunner.Equal(-4, Contribution(Rider(travel.NormalTravelSeconds)), "First tick over the threshold at " + rate + " fps.");
+            }
+            foreach (var rate in new[] { 30, 60, 144 })
+            {
+                var travel = new MountedRealTimeTravel();
+                var frame = 0;
+                Ride(travel, ref frame, 10 * rate, 1f / rate);
+                TestRunner.Equal(6f, travel.NormalTravelSeconds, "Only one round counts, at " + rate + " fps.");
+                Ride(travel, ref frame, 2 * rate, 1f / rate, false);
+                TestRunner.Equal(-2, Contribution(Rider(travel.NormalTravelSeconds, true)), "Four seconds of travel remain.");
+                Ride(travel, ref frame, rate, 1f / rate, false);
+                TestRunner.Equal(0, Contribution(Rider(travel.NormalTravelSeconds)), "Three seconds of travel remain.");
+            }
+        }
+
+        private static void RealTimeLifetime()
+        {
+            var first = new MountedPair("rider", "horse");
+            var other = new MountedPair("ally", "dog");
+            var frame = 0;
+            Ride(first.RealTimeTravel, ref frame, 32);
+            TestRunner.Equal(0f, other.RealTimeTravel.NormalTravelSeconds, "One pair's ride must not penalize another.");
+            var remounted = new MountedPair(first.RiderId, first.MountId);
+            TestRunner.Equal(0f, remounted.RealTimeTravel.NormalTravelSeconds, "A new attachment starts fresh.");
+            TestRunner.Equal(-4, Contribution(Rider(first.RealTimeTravel.NormalTravelSeconds)), "Original pair is still affected.");
+            first.RealTimeTravel.Reset();
+            first.RealTimeTravel.RecordMovement(frame, 1f, 1f);
+            TestRunner.Equal(0f, first.RealTimeTravel.NormalTravelSeconds, "An old tick cannot cross a combat or mode change.");
         }
 
         private static void WeaponAttacks()
