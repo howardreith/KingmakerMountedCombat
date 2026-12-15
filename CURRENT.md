@@ -2,7 +2,17 @@
 
 Use the Sprint 02A status first. The development history below preserves earlier decisions.
 
-## Sprint 02A correction
+## Sprint 02A correction closeout, 15 December 2026
+
+**Hold final acceptance.** Draft [#96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) has combined source H `b82648b80c3f8519db8d679524fda7224f666101`. The following records-only commit is A. The active deadline is 16 December 2026 at 19:00 UTC. Ledger cavalier-sprint02-20261214 through entry 142 has 13,279 s charged out of 14,400 s and 1,121 s (18.68 min) left. All 27 launches have settled with seven original final passes and 20 failures. No game or protected build window remains reserved for Cavalier.
+
+Overlap-04 passed through retraining and multiclass. Life-04 and mounted-04 have raw PASS, original final FAIL and corrected gameplay reader PASS. Types-04 proved normal secondary damage and a paid construct mark, then failed before combat exit and L19. H corrects the wrong withdrawal asset and passed offline Candidate 14/14 plus package 12/12. The fix has no game result. No applicable attempt remains. Preserve the older failures and recoveries. No recovery repeat, re-run, merge, release or public class offer.
+
+[Pro acceptance packet](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md) · [Evidence index](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) · [Development record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#final-correction-qualification)
+
+Only after Pro accepts 02A, freeze #96 and start `codex/kmc-cav-02-strike` from the accepted H targeting #96 at A. Preserve the [Charge adapter and event map](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#executable-charge-test-adapter), native shell, ChargeOwner and existing mounted controller. The eligible attack bonus ends at its roll, even on a miss. The armor exemption follows the native buff. No 02B product work has started.
+
+## Earlier Sprint 02A correction declaration
 
 The owner extended the deadline to **16 December 2026 at 19:00 UTC**. [One correction batch](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#owner-correction-batch-declared-15-december-after-entry-112) has bounded attempts for four open routes. Pro closed PRO-02A-01 through -03. The ledger ceiling remains 240 minutes. Keep #96 draft and Cavalier hidden.
 
