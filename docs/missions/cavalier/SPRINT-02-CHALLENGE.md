@@ -931,3 +931,45 @@ As of 06:07 UTC on 15 December, 75 entries are settled, 57 completed and 18 fail
 Independent review of `97c5440c` is pending for the affected live selections. Once accepted and the lane is returned, verify the current guarded preflight and run `cav02-challenge-rules-02` first on these exact artifacts, then life-02. Assess any shared failure before L11, L12 or overlap. The mounted and typed selections have one remaining attempt each. Preserve the L5 and demanding-mounted batch identities. Seven runs at 109–216 seconds would charge approximately 13–26 minutes and leave 90–103 minutes before any extra remediation. All changed-source native evidence and final C02A acceptance remain outstanding.
 
 A read-only 02B event map and test plan are retained at `analysis-cache/cavalier-sprint02-20261214/charge-event-plan-97c5440c.md`, SHA-256 `a54d1a78bf5189aa805fcf9d0fc20d26f7350c072cb1c058e5ac26279934bc7e`. No 02B code or branch was started.
+
+## L11 recovery review, 15 December 2026
+
+**Hold both DATA windows.** Pro accepted the frozen 97c5440c correction for execution. The following launches all used that exact diagnostic ZIP, original readers, the earlier seven declared WhatIfs and the same unchanged foundation Manual. Before use, the 18 recorded hashes, seven ledger entries and frozen checkout were verified. Each launch verified the session display and protected preferences as matched at 1920×1200. Every earlier failure stands.
+
+| Native run | PID | Raw / final | Ledger seconds | Request SHA-256 | Raw SHA-256 | Final SHA-256 |
+| --- | ---: | --- | ---: | --- | --- | --- |
+| `cav02-challenge-rules-02` | 50216 | PASS / PASS | 163 | `acb539af599dbf67758bff7744983f6e48d01274a77e7a30b3853bbd9ed6d8ee` | `8d728579634d218ca1af27129ee74a893aef6f59191bacebdffb9e4e7d1f40be` | `920aedf81618100ef04157fe5964682ad436a4f8e327ccdcb22c4b2677ec9015` |
+| `cav02-challenge-life-02` | 54644 | FAIL / FAIL | 139 | `af9c385d95b580aaa3888e78b3cc4587b96608e1b2216ec8d45abb19ab5af386` | `3aaea8483b70f3ef22f9c17d9541dbd0198a61d9008fea9eb41c8e43a2648ff3` | `221b2d29da89f002a0e3a409381e8a1616b54c68739d2f3dea671235c347b711` |
+| `cav02-demanding-l11-01` | 19820 | PASS / FAIL | 138 | `8bb8f254eb5155f8342355c2862b8507f7a022d093efa7f4f1a625383e3d63ab` | `7b7889d0d364e52e7d020e07e01026d88a25076738565e2970873364fe468c86` | `cb05384bacd42e0728fc23337b6fff63c44c14689db260157d774ad51a5876c4` |
+
+- Rules passed. Six refusals, eight ordered attacks, +5 own marked melee and opportunity, no ranged, Horse, ordinary or bystander damage transfer, −2 incoming AC only from the bystander, native rest back to 2/2. Order frame 1082 equals the opportunity frame.
+- Life exhausted its second attempt. The primary went from 11 HP to 1 by labelled preparation. The native 30 damage hit, attributed kill and TargetDead closure occurred at frame 841, with order completion and direct death at 867. The run timed out between direct death and a confirmed conscious revival. No recovered, unconscious, second-cast or later-death evidence. Preserved Unity log SHA-256 `8ca46b7119d568066310ab442ba2974d201e01901b71f074130497ff91a05d24`.
+- For both L5 attempts the original readers independently verified the recorded outcome. The live inventory checks matched the pre-run Mods and saves, cache and settings exactly, with one isolated input, one admitted load, no writes, no game or lock before the next attempt.
+- L11 raw gameplay reports a spent-swift refusal at frames 666–667, another paid cast at 845–846 and eight unpenalized attack samples from 969 through 1857. **Final FAIL**. The transaction reader correctly refused absent no-save proof. No acceptance credit for a completed L11 run. The original final receipt must stay failed even after recovery.
+
+### Decision needed before restoring the L11 profile
+
+Review only `482fa9a6..52fa93defa2d519810bda35bc4e61381322f844e` for guarded recovery. The separate reader correction `482fa9a6207abb17297151acdd93e89a9b6f8364` belongs in the consolidated code review. There was no rebuild or change to the frozen runtime.
+
+At launch the attributed receipt shows remote 1920×1200, logical 1536×960. LocalSessionManager recorded a disconnect at 13:26:56 UTC (17217) and reconnect at 13:27:29 (17221) inside PID 19820's game observation interval 13:26:44–13:28:17. The postflight inspection saw the console at 1920×1080, logical 1280×720. Of 66 PlayerPrefs keys, only the DWord height 1200 → 1080 and the two Unity session binary values changed. The binary resolution index stayed MAA=. A session transition is confirmed, the precise write instant is unknown. The ordinary guard correctly refused this unpaired delta. UMM Params.xml remains at native startup state. The original transaction lock is held. The combined transaction already reports restored, and fresh live inventories match the exact original Mods and protected saves. No subsequent game launch, registry edit, manual lock operation or display adjustment.
+
+| Bound input | SHA-256 |
+| --- | --- |
+| snapshot | `85543d5e7e19bae8e23fc412efba29c488ad052ea0922d7ff29790b4e8ec14ef` |
+| display | `f58255825e68b306d0ca989bc4d13adc6025c17c10c6fc32d008248befe73f53` |
+| orchestration | `eff27767c5942dee1f0d88f226f880e86fd935ab40ad36ad46346525ff35402a` |
+| inventory | `54b5368e3468861c4dacc0b933e7046e103d3cc72753332f9e6e22d87f8456d3` |
+| cache | `663df6ccab05897dbdb1341e797a4c19c106a3e82477434a0b98ed3abac62c26` |
+| previousParams | `d5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a` |
+| params | `c92d8a52f615560f2a6b4714b1473c752c032267489a8101edf09a55c9e985aa` |
+| previousPrefs | `819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05` |
+| prefs | `f451283536f85250150817472ae1fc8aa43cf9630c41782f068dfc59ce70cb07` |
+| Preserved Unity log | `001f88f2498496a142494f632627d8c4c0cd44e5ef496b6cb431c7b419cdb4f9` |
+
+The change admits only this failed run in the existing post-transaction recovery path. It verifies the exact matching receipt, request, snapshot, settings before and after, attributed orchestration, raw and failed final, isolated inventory and cache receipt. It checks the three exact typed changes again under the profile lock. All regular settlement and paired console rules remain unchanged. No new writer, replay, stale-lock bypass or broad display exception.
+
+Read-only live admission selected exactly those three deltas. Eight mutations were refused, including ordinary settlement, another attempt, bad or missing receipt, foreign token and changed height, index or full input. Settings verified unchanged. Isolated Test-CavalierDisplay 31/31, Test-CavalierPublicationProfileProtection 46/46, Test-CavalierProfileRecoveryEntry 5/5. Recover-KingmakerRuntimeTransaction -WhatIf passed purity with the lock intact. The actual profile WhatIf must follow transaction recovery, because the original lock cannot authorize post-transaction profile restoration.
+
+After independent approval, recheck the lock, settings, inventories and no game. Use only Recover-KingmakerRuntimeTransaction.ps1, then Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery with the four exact pins above, first WhatIf then confirmed execution. Independently verify the recovery receipt, original settings and cache, Mods, saves, no game and no lock. Coordinate handback before another launch. No further live work if any check differs.
+
+Ledger entries 76–83 in order, with prefix `cavalier-sprint02-20261214:`. Rules `20261215T131915133Z:45624:7f7512a5` 163 s, life `20261215T132239095Z:38308:82e989c5` 139 s, initial chronology tests 323/323 10 s, L11 `20261215T132601042Z:53720:b97135ab` 138 s, extended chronology tests 328/328 8 s, read-only admission 2 s, isolated profile checks 38 s, transaction recovery WhatIf 4 s. Total 7,929 s used, 107.85 minutes remain. Deadline 19:00 UTC unchanged.
