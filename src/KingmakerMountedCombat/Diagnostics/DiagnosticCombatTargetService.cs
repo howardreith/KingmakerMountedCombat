@@ -900,6 +900,35 @@ namespace KingmakerMountedCombat.Diagnostics
             return TargetDurabilityLeaseReleased;
         }
 
+        // Only the same, still registered disposable primary can return from the life case.
+        internal void AssertLifeSubject(CavalierCombatFixtureAdmission admission, UnitEntityData subject)
+        {
+            admission.AssertLive();
+            if (!admission.LifeSelection || subject == null || !ReferenceEquals(subject, target) ||
+                subject.Destroyed || subject.ShouldBeDestroyed || subject.ShouldFadeOutViewAndDestroy ||
+                !subject.IsInState || subject.Blueprint.AssetGuid != admission.TargetBlueprint(false) ||
+                subject.Descriptor.IsPet || subject.Descriptor.Master.Value != null || subject.IsPlayerFaction ||
+                borrowedNativeFaction || runtimeFaction == null || subject.Faction != runtimeFaction ||
+                runtimeGroup == null || subject.Group != runtimeGroup || runtimeGroup.Count != 1 ||
+                !ReferenceEquals(runtimeGroup[0], subject) || CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(false) ||
+                !ReferenceEquals(combatMemoryObserver, admission.Rider) || !ReferenceEquals(combatMemoryTarget, subject))
+                throw new InvalidOperationException("Lost the registered disposable life target.");
+        }
+
+        internal void BeginRevivedAttack(CavalierCombatFixtureAdmission admission, UnitEntityData subject)
+        {
+            AssertLifeSubject(admission, subject);
+            if (!subject.IsInGame || !subject.IsAwake || subject.View == null || !subject.Descriptor.State.IsConscious ||
+                subject.HPLeft <= 0 || subject.Descriptor.State.IsFinallyDead || !ValidateTargetBrainLeaseActive(subject) ||
+                targetDurabilityLeaseRequired || targetDurabilityModifier != null || !TargetDurabilityLeaseReleased ||
+                !RefreshBidirectionalCombatMemoryLease())
+                throw new InvalidOperationException("The revived foe did not return to the isolated encounter.");
+            AcquireTargetDurabilityLease(subject, true);
+        }
+
+        internal bool EndRevivedAttack(UnitEntityData subject) =>
+            ReferenceEquals(subject, target) && targetDurabilityLeaseRequired && ReleaseTargetDurabilityLease(subject);
+
         // The last owned opponent withdraws. Let the native party combat controller decide when combat ends.
         internal void WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander)
         {

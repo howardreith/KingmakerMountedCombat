@@ -325,7 +325,15 @@ $lifeEvidence=@{
     secondaryReady=($admission + @{id='other';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';constitution=16})
     secondary=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";durability=0;noLoot=$true;noXp=$true};secondaryRemoved=$true
     prepareFirst=(LifeDamage 'target' 10 9 110);prepareUnconscious=(LifeDamage 'other' 10 10 139);markedToUnconscious=(LifeDamage 'other' 10 10 170);laterDamage=(LifeDamage 'other' 0 22 186)
-    directDeath=(LifeState 'target' -7 $true $false 120);revived=(LifeState 'target' 20 $false $true 126)
+    directDeath=(LifeState 'target' -7 $true $false 120);revived=(LifeState 'target' 10 $false $true 126)
+    revival=@{
+        before=((LifeState 'target' -7 $true $false 120)+@{registered=$true;destroying=$false})
+        resurrections=@((LifeState 'target' 10 $true $false 121))
+        returned=((LifeState 'target' 10 $true $false 121)+@{registered=$true;destroying=$false;finallyDead=$false;inGame=$true})
+        reactivated=$false;transitions=@((LifeState 'target' 10 $false $true 124)+@{previous='Dead'})
+        last=((LifeState 'target' 10 $false $true 126)+@{registered=$true;destroying=$false;finallyDead=$false;inGame=$true;awake=$true;hasView=$true})
+        protected=(LifeState 'target' 10 $false $true 127);released=$true;afterAttack=(LifeState 'target' 10 $false $true 138)
+    }
     unconsciousBeforeCast=(LifeState 'other' 0 $false $false 140);recovered=(LifeState 'other' 10 $false $true 155)
     unconsciousMarked=(LifeState 'other' 0 $false $false 175);laterDeath=(LifeState 'other' -22 $true $false 190)
     weaponAttempts=@(@{acted=$true;command=805;order=(CompletedOrder 'rider' 'target' 805 119);rolls=@($hitRoll);fatalDamage=8;damageRule=921})
@@ -338,6 +346,7 @@ $lifeEvidence=@{
     refusals=@((LifeRefusal 'unconscious' 'other' 1 144),(LifeRefusal 'unaffordable' 'target' 0 192))
     dyingBefore=0;dyingDuring=1;dyingAfter=0;after=(Grant 2 0 0)
 }
+$lifeEvidence.revival.protected.temporaryHp=128
 $lifeCase.combatFixture | Add-Member NoteProperty life $lifeEvidence
 $lifeSample=ConvertTo-Json -Depth 14 $lifeCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $lifeSample)
@@ -345,9 +354,34 @@ $checks++
 $sameFrame=ConvertFrom-Json $lifeSample
 $sameFrame.combatFixture.life.weaponAttempts[0].order.frame=120
 $sameFrame.combatFixture.life.revived.frame=133
+$sameFrame.combatFixture.life.revival.protected.frame=133
 Assert-KmcCavalierCombatFixtureEvidence $req $sameFrame
 $checks++
+$returnedToEncounter=ConvertFrom-Json $lifeSample
+$returnedToEncounter.combatFixture.life.revival.returned.inGame=$false
+$returnedToEncounter.combatFixture.life.revival.reactivated=$true
+Assert-KmcCavalierCombatFixtureEvidence $req $returnedToEncounter
+$checks++
 $lifeMutants=[ordered]@{
+    'different dead actor'={param($x) $x.revival.before.id='other'}
+    'no native resurrection callback'={param($x) $x.revival.resurrections=@()}
+    'another actor resurrected'={param($x) $x.revival.resurrections[0].id='other'}
+    'earlier resurrection'={param($x) $x.revival.resurrections[0].frame=119}
+    'resurrection did not heal'={param($x) $x.revival.returned.hp=0}
+    'pending destruction'={param($x) $x.revival.returned.destroying=$true}
+    'released from state'={param($x) $x.revival.returned.registered=$false}
+    'reactivated an active actor'={param($x) $x.revival.reactivated=$true}
+    'only a resurrection callback'={param($x) $x.revival.transitions=@()}
+    'transition from unconsciousness'={param($x) $x.revival.transitions[0].previous='Unconscious'}
+    'returned sleeping'={param($x) $x.revival.last.awake=$false}
+    'missing revival view'={param($x) $x.revival.last.hasView=$false}
+    'durability before actual revival'={param($x) $x.revival.last.temporaryHp=128}
+    'attack before protection'={param($x) $x.revival.protected.frame=135}
+    'no protection during control'={param($x) $x.revival.protected.temporaryHp=0}
+    'control killed the target'={param($x) $x.revival.afterAttack.dead=$true}
+    'lease leaked'={param($x) $x.revival.released=$false}
+    'unreleased durability'={param($x) $x.revival.afterAttack.temporaryHp=1}
+    'control lease ends before order'={param($x) $x.revival.afterAttack.frame=136}
     'preparation before payment'={param($x) $x.prepareFirst.before.frame=104}
     'premature killing swing'={param($x) $x.prepareFirst.after.frame=117}
     'second target damaged before recovery attack'={param($x) $x.prepareUnconscious.before.frame=132}

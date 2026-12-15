@@ -778,6 +778,44 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             throw 'The revived target did not take an ordinary unmarked attack.'
         }
         Assert-CompletedOrder $again[0]
+        $revival=$l.revival
+        if ($revival.resurrections -isnot [array] -or $revival.resurrections.Count -ne 1 -or
+            $revival.transitions -isnot [array] -or $revival.transitions.Count -ne 1 -or
+            $revival.transitions[0].previous -cne 'Dead' -or $revival.returned.inGame -isnot [bool] -or
+            $revival.reactivated -isnot [bool] -or $revival.reactivated -eq $revival.returned.inGame) {
+            throw 'Missing the exact resurrection callback and native transition out of death.'
+        }
+        foreach ($point in @($revival.before,$revival.returned,$revival.last)) {
+            Assert-FixtureFlags $point @('registered') $true
+            Assert-FixtureFlags $point @('destroying') $false
+        }
+        Assert-FixtureFlags $revival.before @('dead') $true
+        Assert-FixtureFlags $revival.before @('conscious') $false
+        Assert-FixtureFlags $revival.returned @('finallyDead') $false
+        Assert-FixtureFlags $revival.last @('awake','inGame','hasView') $true
+        Assert-FixtureFlags $revival.last @('finallyDead') $false
+        Assert-FixtureFlags $revival @('released') $true
+        if ($revival.before.id -cne $primary -or $revival.before.hp -ne $l.directDeath.hp) { throw 'Death subject changed.' }
+        Assert-FixtureInteger $revival.before.temporaryHp 0 'durability at resurrection'
+        foreach ($point in @($revival.resurrections[0],$revival.returned,$revival.transitions[0],$revival.last,$revival.protected,$revival.afterAttack)) {
+            if ($point.id -cne $primary -or !(Test-KmcManifestJsonInteger $point.hp) -or $point.hp -le 0) {
+                throw 'Wrong subject or no native health recovery.'
+            }
+        }
+        foreach ($point in @($revival.resurrections[0],$revival.returned,$revival.transitions[0],$revival.last,$revival.afterAttack)) {
+            Assert-FixtureInteger $point.temporaryHp 0 'temporary HP outside the unmarked attack'
+        }
+        foreach ($point in @($revival.transitions[0],$revival.last,$revival.protected,$revival.afterAttack)) {
+            Assert-FixtureFlags $point @('conscious') $true
+            Assert-FixtureFlags $point @('dead') $false
+        }
+        Assert-FixtureInteger $revival.protected.temporaryHp 128 'temporary HP for only the unmarked attack'
+        Assert-FixtureChronology 'resurrection call' @($l.directDeath.frame,$revival.before.frame,
+            $revival.resurrections[0].frame,$revival.returned.frame,$revival.last.frame)
+        Assert-FixtureChronology 'return to combat' @($revival.before.frame,$revival.transitions[0].frame,
+            $revival.last.frame,$l.revived.frame,$revival.protected.frame,$again[0].rolls[0].frame)
+        Assert-FixtureChronology 'unmarked control cleanup' @($again[0].order.frame,$revival.afterAttack.frame,
+            $l.prepareUnconscious.before.frame)
         $second=$l.secondCast
         Assert-FixtureInteger $second.before.resourceLeft 1 'second cast starting pool'
         Assert-FixtureInteger $second.after.resourceLeft 0 'second cast ending pool'

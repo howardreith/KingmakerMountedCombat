@@ -4,6 +4,8 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.PubSubSystem;
+using Kingmaker.UnitLogic;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
@@ -23,6 +25,40 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["id"] = unit.UniqueId, ["hp"] = unit.HPLeft, ["dead"] = unit.Descriptor.State.IsDead,
                 ["conscious"] = unit.Descriptor.State.IsConscious, ["damage"] = unit.Damage, ["frame"] = Time.frameCount,
                 ["temporaryHp"] = unit.Stats.TemporaryHitPoints.ModifiedValue };
+        }
+
+        private sealed class ChallengeRevivalObserver : IUnitResurrectedHandler, IUnitLifeStateChanged
+        {
+            private readonly UnitEntityData subject;
+            internal readonly JArray Resurrections = new JArray();
+            internal readonly JArray Transitions = new JArray();
+
+            internal ChallengeRevivalObserver(UnitEntityData subject) { this.subject = subject; }
+
+            public void HandleUnitResurrected(UnitEntityData unit)
+            {
+                if (ReferenceEquals(unit, subject)) Resurrections.Add(ChallengeLifeState(unit));
+            }
+
+            public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState previous)
+            {
+                if (!ReferenceEquals(unit, subject)) return;
+                var row = ChallengeLifeState(unit);
+                row["previous"] = previous.ToString();
+                Transitions.Add(row);
+            }
+        }
+
+        private static JObject ChallengeRevivalState(UnitEntityData subject)
+        {
+            var row = ChallengeLifeState(subject);
+            row["finallyDead"] = subject.Descriptor.State.IsFinallyDead;
+            row["registered"] = subject.IsInState;
+            row["inGame"] = subject.IsInGame;
+            row["awake"] = subject.IsAwake;
+            row["hasView"] = subject.View != null;
+            row["destroying"] = subject.Destroyed || subject.ShouldBeDestroyed || subject.ShouldFadeOutViewAndDestroy;
+            return row;
         }
 
         private static JObject ChallengeLifeAdmission(UnitEntityData unit)
@@ -147,13 +183,51 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!first.Descriptor.State.IsDead || kills.Count != 1 || closures.Count != 1 ||
                     (string)closures[0]["reason"] != "TargetDead" || (string)kills[0]["attacker"] != rider.UniqueId ||
                     (bool)kills[0]["attributed"] != true || ledger.Count != 0) throw new InvalidOperationException("Missing direct marked-attack death.");
-                first.Descriptor.Resurrect(1f, true);
-                while (!first.Descriptor.State.IsConscious || first.HPLeft <= 0) yield return null;
+                var revival = new ChallengeRevivalObserver(first);
+                var trace = new JObject { ["before"] = ChallengeRevivalState(first),
+                    ["resurrections"] = revival.Resurrections, ["transitions"] = revival.Transitions };
+                life["revival"] = trace;
+                fixtureTargets.AssertLifeSubject(fixtureAdmission, first);
+                using (EventBus.Subscribe(revival))
+                {
+                    first.Descriptor.Resurrect(1f, true);
+                    trace["returned"] = ChallengeRevivalState(first);
+                    fixtureTargets.AssertLifeSubject(fixtureAdmission, first);
+                    if (revival.Resurrections.Count != 1 || first.HPLeft <= 0 || first.Descriptor.State.IsFinallyDead)
+                        throw new InvalidOperationException("The native resurrection did not restore the original target's health.");
+
+                    // UnitLifeController ticks AwakeUnits. A detached or dying entity must never be replaced
+                    // or forced conscious. Resume only this registered, resurrected encounter participant.
+                    trace["reactivated"] = !first.IsInGame;
+                    if (!first.IsInGame) first.IsInGame = true;
+                    first.Wake(2f);
+                    do
+                    {
+                        yield return null;
+                        trace["last"] = ChallengeRevivalState(first);
+                        fixtureTargets.AssertLifeSubject(fixtureAdmission, first);
+                        if (first.Descriptor.State.IsFinallyDead || first.HPLeft <= 0)
+                            throw new InvalidOperationException("The resurrected target died again before the unmarked control.");
+                    } while (!first.IsAwake || !first.Descriptor.State.IsConscious || first.View == null);
+                }
+                if (revival.Resurrections.Count != 1 || revival.Transitions.Count != 1 ||
+                    (string)revival.Transitions[0]["previous"] != "Dead" || !(bool)revival.Transitions[0]["conscious"] || ledger.Count != 0)
+                    throw new InvalidOperationException("Missing the original foe's native return from death without its mark.");
                 life["revived"] = ChallengeLifeState(first);
-                var recovery = ChallengeWeaponCase("revived-unmarked", rider, first, graph, 0, 0);
-                try { while (recovery.MoveNext()) yield return null; }
-                finally { (recovery as IDisposable)?.Dispose(); }
-                if (!first.Descriptor.State.IsConscious || ledger.Count != 0) throw new InvalidOperationException("Revival did not leave an ordinary unmarked foe.");
+                // The stock skeleton has just 11 HP. Protect only this subsequent attack, after the real
+                // death, resurrection and life callback. The dying-condition control keeps its own subject.
+                fixtureTargets.BeginRevivedAttack(fixtureAdmission, first);
+                try
+                {
+                    trace["protected"] = ChallengeLifeState(first);
+                    var recovery = ChallengeWeaponCase("revived-unmarked", rider, first, graph, 0, 0);
+                    try { while (recovery.MoveNext()) yield return null; }
+                    finally { (recovery as IDisposable)?.Dispose(); }
+                }
+                finally { trace["released"] = fixtureTargets.EndRevivedAttack(first); }
+                trace["afterAttack"] = ChallengeLifeState(first);
+                if (!(bool)trace["released"] || !first.Descriptor.State.IsConscious || first.HPLeft <= 0 || ledger.Count != 0)
+                    throw new InvalidOperationException("Revival did not leave an ordinary unmarked foe.");
 
                 // Respect an existing dying interval and release only a retention made here.
                 if (initialDying == 0) { dying.Retain(); retained = true; }
