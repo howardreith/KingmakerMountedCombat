@@ -122,7 +122,7 @@ namespace KingmakerMountedCombat.Integration
                     var pair = world.PairAt(i).Relationship;
                     if (pair.State != RelationshipState.Mounted || !ReferenceEquals(pair.Mount, mount)) continue;
                     if (!ReferenceEquals(mount.View?.MovementAgent, agent) ||
-                        agent.IsCharging || MountedMovementStateAdapter.IsForcedMovement(agent) || ScriptedMovement(mount)) return default;
+                        agent.IsCharging || MountedMovementStateAdapter.IsForcedMovement(agent) || ScriptedMovement(pair)) return default;
                     return new MovementTick { Travel = pair.MountingInstance.RealTimeTravel, Start = agent.transform.position };
                 }
                 return default;
@@ -150,13 +150,20 @@ namespace KingmakerMountedCombat.Integration
             command.Cutscene && !command.IsFinished && ReferenceEquals(command.Executor, actor) &&
             !command.CreatedByPlayer && command.AiAction == null && command.GetType().Assembly == typeof(UnitCommand).Assembly;
 
-        private static bool ScriptedMovement(UnitEntityData mount)
+        private static bool ScriptedMovement(GameMountedRelationshipService pair)
         {
+            var mount = pair.Mount;
             var commands = mount.Commands;
             if (commands == null) return false;
             // TickApproaching marks the steering command, including approaches outside the Move slot.
             foreach (var command in commands.Raw)
-                if (command?.IsMoveUnit == true && SceneCommand(command, mount)) return true;
+            {
+                if (command?.IsMoveUnit != true) continue;
+                if (SceneCommand(command, mount)) return true;
+                // A delegated approach is marked CreatedByPlayer even when a scene ordered the rider's spell.
+                var parent = pair.CombatOwner?.CarriedCommandForMove(command);
+                if (parent != null && SceneCommand(parent, pair.Rider)) return true;
+            }
             return false;
         }
 

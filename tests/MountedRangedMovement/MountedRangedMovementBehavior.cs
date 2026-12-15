@@ -209,6 +209,47 @@ public static class MountedRangedMovementBehavior
         Advance(6);
     }
 
+    private static void CarriedSpellApproaches()
+    {
+        void Begin(GameMountedRelationshipService pair, bool scripted)
+        {
+            var spell = new UnitUseAbility { Executor = pair.Rider, Cutscene = scripted, CreatedByPlayer = !scripted };
+            var move = new UnitMoveTo { Executor = pair.Mount, CreatedByPlayer = true, IsMoveUnit = true };
+            pair.Rider.Commands.Standard = spell;
+            pair.Mount.Commands.Move = move;
+            pair.carriedApproach = new MountedCarriedApproach { Command = spell, DelegatedMove = move };
+        }
+
+        void Interrupt(GameMountedRelationshipService pair)
+        {
+            var approach = pair.carriedApproach;
+            approach.Command.IsFinished = approach.DelegatedMove.IsFinished = true;
+            pair.Rider.Commands.Standard = null;
+            if (pair.Mount.Commands.Move == approach.DelegatedMove) pair.Mount.Commands.Move = null;
+            pair.carriedApproach = null;
+        }
+
+        Begin(First, true);
+        Begin(Second, false);
+        Advance(4, Horse, Other);
+        Interrupt(First);
+        Interrupt(Second);
+        Shot("Interrupted scripted spell approach adds no movement to the next shot", First.Rider, 0);
+        Shot("Simultaneous player spell approach still counts with Mounted Archery", Second.Rider, -2);
+        Advance(6);
+
+        Advance(3.25f, Horse);
+        Begin(First, true);
+        Advance(2, Horse);
+        // The first tick of a replacement player move takes the rider just over the allowance.
+        First.Mount.Commands.Move = new UnitMoveTo { Executor = First.Mount, CreatedByPlayer = true, IsMoveUnit = true };
+        Advance(Tick, Horse);
+        Interrupt(First);
+        First.Mount.Commands.Move = null;
+        Shot("Player movement before and after the script counts even during a handoff", First.Rider, -4);
+        Advance(6);
+    }
+
     private static void AttackRolls()
     {
         Advance(3.25f, Horse);
@@ -315,6 +356,7 @@ public static class MountedRangedMovementBehavior
             CombatBoundaries();
             SceneClock();
             BackgroundScenes();
+            CarriedSpellApproaches();
             AttackRolls();
             MovementFilters();
             Modes(service);

@@ -18,6 +18,7 @@ $template = [IO.File]::ReadAllText((Join-Path $tests 'GameTemplate.cs'))
 $callbacks = @{
     MountedPatchController = @('NativeMovementUpdatePrefix', 'RangedMovementPrefix', 'RangedMovementPostfix')
     MountedLifecycleSubscriber = @('HandleUnitLeaveCombat', 'HandleUnitJoinCombat', 'HandlePartyCombatStateChanged')
+    MountedCombatController = @('CarriedCommandForMove')
     GameMountedRelationshipService = @('ObserveNativeTurnBasedModeChanged')
     MountedWorldService = @('ForActor')
     MountedWorldTurnCoordinator = @('TryReadCurrentMountTravel')

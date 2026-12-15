@@ -12,6 +12,23 @@ while stationary. Observers around `UnitMovementAgent.TickMovement(float)` (0600
 current mount's agent changes horizontal position. Forced movement and charges are excluded before the tick ends.
 No action or movement budget changes. Party combat exit, mode changes, disable and remount start fresh.
 
+## PR 97 scripted spell approaches after 8336117
+
+The mount's move to bring a rider's spell into range is marked `CreatedByPlayer` even for a background scene.
+The real-time movement reader now checks the rider's command when the exact live approach owns that move.
+Player orders, including a replacement move on the same mount, still count. Command routing and flags are unchanged.
+
+- Linux offline, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1` reproduced
+  the incorrect -4 after four seconds of scripted travel on the previous reader (**78/79**, 2.6 s).
+  The fix passed **79/79** (2.3 s). The new tests also caught a blanket exemption for all approaches and
+  an exemption that leaked to a replacement move (8.9 s with both controls).
+- A temporary simulation ran the actual approach tick, move creation and release with simulated native range
+  and motion. **82/82** passed (2.0 s), including 0 after the interrupted script and -4 for the player control.
+- The SDK 10 component runner below also covered carried approaches and door movement, **126/126** (12.7 s).
+  The six-pair adapter passed **43/43** (10.1 s), the header and load simulation **66/66** (7.0 s) and the
+  Linux path-filter copy of `Validate-Source.ps1` **159/159** (40.1 s). `git diff --check` passed.
+  No native encounter with an out-of-range scripted rider spell has been verified.
+
 ## PR 97 follow-up on 3ac6c91
 
 - In Default mode a background scene can steer one mount or fire a rider's weapon. The real-time rule now

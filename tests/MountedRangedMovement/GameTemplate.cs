@@ -103,6 +103,7 @@ namespace Kingmaker.UnitLogic.Commands.Base
 namespace Kingmaker.UnitLogic.Commands
 {
     class UnitMoveTo : UnitCommand { }
+    class UnitUseAbility : UnitCommand { }
     class UnitAttack : UnitCommand
     {
         internal UnitEntityData TargetUnit;
@@ -192,9 +193,20 @@ namespace KingmakerMountedCombat.Integration
         /* HandlePartyCombatStateChanged */
     }
 
+    // A rider's ability can delegate the approach to a player-marked move on the mount.
+    sealed class MountedCarriedApproach
+    {
+        internal UnitCommand Command;
+        internal UnitMoveTo DelegatedMove;
+        internal bool IsLive => !Command.IsFinished;
+    }
+
     sealed class GameMountedRelationshipService
     {
         internal GameMountedRelationshipService CombatOwner => this;
+        private GameMountedRelationshipService relationship => this;
+        internal MountedCarriedApproach carriedApproach;
+        /* CarriedCommandForMove */
         internal int Cancellations;
         internal void Cancel(string reason) => Cancellations++;
         internal readonly UnitEntityData Rider = new UnitEntityData(), Mount = new UnitEntityData();
