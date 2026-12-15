@@ -34,7 +34,7 @@ $f = [ordered]@{runId=$run;candidate=$req.commit;dll=$req.dllSha256;sourceRun=$s
     rider='rider';horse='horse';control='main';initialChallenge=(Grant 1 1 0);controlBefore=$control;controlAfter=$control
     levels=@($levels);controlIdentityBefore=$ordinary;controlIdentityAfter=$ordinary;foe=@{id='target';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';group="KMC.RuntimeHostile.$run";distance=8;durability=0;hostile=$true;noLoot=$true;noXp=$true}
     beforeCombat=$reward;afterCombat=$reward;beforeCommand=$before;afterCommand=$after;command=500;dispatchFrame=99;peakSwift=5.8
-    events=@($boundary + @{ actionType='Swift' });debits=@(($boundary + @{kind='swift';token='0600c3bb';before=0;value=6}),
+    events=@($boundary + @{ actionType='Swift' });debits=@(($boundary + @{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
         ($boundary + @{kind='resource';token='06001eb1';before=2;amount=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))
     observerErrors=@();weaponObserverErrors=@();markAfterRemoval=$null;cleanup=@{errors=@();targetRemoved=$true;groupRemoved=$true;factionRemoved=$true;memoryRemoved=$true;brainReleased=$true
         sleeplessReleased=$true;aiRestored=$true;pairAiRestored=$true;pauseRestored=$true} }
@@ -78,6 +78,10 @@ $mutants = [ordered]@{
     'unrelated command' = {param($x) $x.events[0].command=501}
     'unrelated actor' = {param($x) $x.debits[0].actor=$x.horse}
     'stale event' = {param($x) $x.debits[1].frame=2}
+    'resource observed but swift setter missed' = {param($x) $x.debits=@($x.debits[1])}
+    'cooldown from unrelated writer' = {param($x) $x.debits[0].writer='0600c3bb'}
+    'setter failed to write proposed cooldown' = {param($x) $x.debits[0].after=0}
+    'cooldown return missing' = {param($x) $x.debits[0].PSObject.Properties.Remove('after')}
     'wrong setter' = {param($x) $x.debits[0].token='other'}
     'double acted event' = {param($x) $x.events+=@($x.events[0])}
     'debit without delivery' = {param($x) $x.afterCommand.markedTarget=$null}
@@ -98,6 +102,8 @@ $oldRequest=@{} + $req
 $oldRequest.commit='ed42327e2f8d723dd7fe1d25e7216928eb698d7e'
 $oldCold=ConvertFrom-Json $sample
 $oldCold.combatFixture.candidate=$oldRequest.commit
+$oldCold.combatFixture.debits[0].PSObject.Properties.Remove('writer')
+$oldCold.combatFixture.debits[0].PSObject.Properties.Remove('after')
 $oldCold.combatFixture.beforeCommand.PSObject.Properties.Remove('combatSaveScope')
 $oldCold.combatFixture.beforeCommand.saveAllowedInCombat=$false
 Assert-KmcCavalierCombatFixtureEvidence $oldRequest $oldCold
@@ -280,7 +286,7 @@ $lifeEvidence=@{
     closures=@(@{caster='rider';target='target';reason='TargetDead';frame=118},@{caster='rider';target='other';reason='TargetUnconscious';frame=172})
     recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;rolls=@(@{actor='rider';target='target';command=888;damageModifiers=@();acBonuses=@()})})
     secondCast=@{command=901;dispatchFrame=158;finishedFrame=164;before=(Grant 2 1 0);after=(Grant 2 0 1);errors=@();
-        events=@($secondEdge + @{actionType='Swift'});debits=@(($secondEdge + @{kind='swift';token='0600c3bb';before=0;value=6}),
+        events=@($secondEdge + @{actionType='Swift'});debits=@(($secondEdge + @{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
             ($secondEdge + @{kind='resource';token='06001eb1';amount=1;before=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))}
     refusals=@((LifeRefusal 'unconscious' 'other' 1),(LifeRefusal 'unaffordable' 'target' 0))
     dyingBefore=0;dyingDuring=1;dyingAfter=0;after=(Grant 2 0 0)
@@ -301,6 +307,7 @@ $lifeMutants=[ordered]@{
     'healed foe still unconscious'={param($x) $x.recovered.conscious=$false}
     'second cast no native spend'={param($x) $x.secondCast.debits=@()}
     'second cast wrong use'={param($x) $x.secondCast.debits[1].before=2}
+    'life second cast observed another cooldown returning'={param($x) $x.secondCast.debits[0].after=5}
     'unconscious paid cost'={param($x) $x.refusals[0].debits=@(@{kind='swift'})}
     'unaffordable target independently illegal'={param($x) $x.refusals[1].targetCheck='Friendly'}
     'later death restored use'={param($x) $x.after.resourceLeft=1}
@@ -320,7 +327,7 @@ function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id,[int]$Marks=1) {
     $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
     return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()
         before=(Grant 4 $Uses $Marks);after=(Grant 4 ($Uses-1) ($Marks+1));debits=@(
-            ($edge+@{kind='swift';token='0600c3bb';before=0;value=6}),
+            ($edge+@{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
             ($edge+@{kind='resource';token='06001eb1';resource='41793a4d36279bbceeca0b2d0a3eaa6f';before=$Uses;amount=1}))}
 }
 foreach ($goal in @(11,12)) {
@@ -629,6 +636,7 @@ $typeMutants=[ordered]@{
     'splash mark lost'={param($x) $x.types.area.damage[0].marked='construct'}
     'flask remains in quick slot'={param($x) $x.types.item.quickSlotsAfter[0].item=420}
     'removal masquerades as combat end'={param($x) $x.types.closures[1].reason='Invalidated'}
+    'independent cast lacks the native writer'={param($x) $x.types.secondCast.debits[0].PSObject.Properties.Remove('writer')}
     'second cast charged the first creature'={param($x) $x.types.secondCast.debits[0].target='target'}
     'combat end manufactured a daily use'={param($x) $x.types.afterCombatEnd.resourceLeft=1}
     'wrong end order'={param($x) $x.types.withdrawFrame=143}

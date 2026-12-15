@@ -109,6 +109,13 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         }
         return $previousXp
     }
+    function Assert-FixtureSwiftWrite($Edge) {
+        if ($legacy -or $Request.commit -cin @('7c0bc37cfe0d831cbc4b8138e7f5332bc6d29622','83b5653a340eb2f76d953af22ca15fd330c7f73c')) { return }
+        if ($Edge.writer -cnotin @('06009120','0600838f') -or !(Test-FixtureNumber $Edge.after) -or
+            !(Test-FixtureNumber $Edge.value) -or $Edge.after -ne $Edge.value) {
+            throw 'The observed swift write must return from the native setter inside the bound command cooldown method.'
+        }
+    }
     function Assert-ExtraCavalierCast($cast,$caster,$victim,[int]$uses,[int]$max,[int]$marksBefore) {
         Assert-FixtureGrant $cast.before $max
         Assert-FixtureGrant $cast.after $max
@@ -134,6 +141,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $daily.Count -ne 1 -or $daily[0].token -cne '06001eb1' -or $daily[0].resource -cne '41793a4d36279bbceeca0b2d0a3eaa6f') {
             throw 'Wrong native debit for independent Challenge.'
         }
+        Assert-FixtureSwiftWrite $swift[0]
         Assert-FixtureInteger $daily[0].before $uses 'native second cast balance'
         Assert-FixtureInteger $daily[0].amount 1 'native second cast debit'
     }
@@ -185,6 +193,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     if ($swift.Count -ne 1 -or $use.Count -ne 1 -or $swift[0].token -cne '0600c3bb' -or $use[0].token -cne '06001eb1' -or
         -not (Test-FixtureNumber $swift[0].before) -or $swift[0].before -ne 0 -or -not (Test-FixtureNumber $swift[0].value) -or
         $swift[0].value -le 0 -or $f.peakSwift -gt $swift[0].value -or $use[0].resource -cne '41793a4d36279bbceeca0b2d0a3eaa6f') { throw 'Challenge fixture native debit boundary differs.' }
+    Assert-FixtureSwiftWrite $swift[0]
     Assert-FixtureInteger $use[0].amount 1 'native resource debit'
     Assert-FixtureInteger $use[0].before $f.beforeCommand.resourceLeft 'resource at native Spend'
     Assert-FixtureInteger $f.beforeCombat.riderXp $previousXp 'post-level XP'
@@ -682,6 +691,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($swift.Count -ne 1 -or $swift[0].token -cne '0600c3bb' -or $swift[0].before -ne 0 -or $swift[0].value -le 0 -or
             $spend.Count -ne 1 -or $spend[0].token -cne '06001eb1' -or $spend[0].amount -ne 1 -or $spend[0].before -ne 1 -or
             $spend[0].resource -cne '41793a4d36279bbceeca0b2d0a3eaa6f') { throw 'Second cast does not own both native costs.' }
+        Assert-FixtureSwiftWrite $swift[0]
         if ($l.refusals.Count -ne 2 -or $l.refusals[0].case -cne 'unconscious' -or $l.refusals[0].target -cne $other -or
             $l.refusals[0].canTargetAtCheck -ne $false -or $l.refusals[0].targetCheck -cne 'TargetNotConscious' -or $l.refusals[0].before.resourceLeft -ne 1 -or
             $l.refusals[1].case -cne 'unaffordable' -or $l.refusals[1].target -cne $primary -or $l.refusals[1].available -ne $false -or

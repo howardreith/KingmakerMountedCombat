@@ -499,6 +499,49 @@ public static class CavalierChassisProbe
         harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(adapter, F)), null, null);
     }
 
+    // Execute both installed cooldown writers on detached native objects. Only the diagnostic
+    // frame clock is supplied here. GuardChecks already selected native real-time mode.
+    static void DebitWriterChecks(UnitUseAbility command, BlueprintAbilityResource resource, UnitEntityData caster, UnitEntityData target)
+    {
+        var controllerType = typeof(Kingmaker.Controllers.Units.UnitActionController);
+        var controller = FormatterServices.GetUninitializedObject(controllerType);
+        var realtime = controllerType.GetMethod("UpdateCooldowns", F, null, new[] { typeof(UnitCommand) }, null);
+        var actorWriter = typeof(UnitEntityData).GetMethod("UpdateCooldowns", F, null, new[] { typeof(UnitCommand) }, null);
+        var cooldown = caster.CombatState.Cooldown;
+        var other = (UnitUseAbility)typeof(object).GetMethod("MemberwiseClone", F).Invoke(command, null);
+        var probeType = K("KingmakerMountedCombat.Diagnostics.CavalierChallengeDebitObservation");
+        typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(caster.CombatState, true);
+        var observer = (IDisposable)Activator.CreateInstance(probeType, F, null,
+            new object[] { command, resource, (Func<int>)(() => 91) }, null);
+        var rows = (Newtonsoft.Json.Linq.JArray)Get(observer, "Boundaries");
+        try
+        {
+            cooldown.SwiftAction = 0;
+            realtime.Invoke(controller, new object[] { other });
+            Check(cooldown.SwiftAction > 0 && rows.Count == 0, "C02A an unrelated swift on the same actor writes its own cooldown without producing a Challenge debit");
+            foreach (var writer in new[] { realtime, actorWriter })
+            {
+                cooldown.SwiftAction = 0;
+                int count = rows.Count;
+                writer.Invoke(writer == realtime ? controller : caster, new object[] { command });
+                var row = rows.Last;
+                Check(rows.Count == count + 1 && (string)row["kind"] == "swift" && (string)row["token"] == "0600c3bb" &&
+                    (string)row["writer"] == writer.MetadataToken.ToString("x8") && (float)row["before"] == 0 &&
+                    (float)row["value"] == cooldown.SwiftAction && (float)row["after"] == cooldown.SwiftAction && cooldown.SwiftAction > 0 &&
+                    (int)row["command"] == System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(command) &&
+                    (string)row["actor"] == caster.UniqueId && (string)row["target"] == target.UniqueId && (int)row["frame"] == 91,
+                    "C02A the installed " + writer.DeclaringType.Name + " writer records exactly its original swift setter and returned value");
+            }
+            Check(((Newtonsoft.Json.Linq.JArray)Get(observer, "Errors")).Count == 0, "C02A the attached debit observer reports no boundary faults");
+        }
+        finally { observer.Dispose(); }
+        cooldown.SwiftAction = 0;
+        realtime.Invoke(controller, new object[] { command });
+        Check(cooldown.SwiftAction > 0 && rows.Count == 2, "C02A observer disposal leaves the native swift write active without collecting later commands");
+        cooldown.SwiftAction = 0;
+        typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(caster.CombatState, false);
+    }
+
     static void GuardChecks(object graph, UnitEntityData caster, UnitEntityData target)
     {
         var ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
@@ -563,6 +606,7 @@ public static class CavalierChassisProbe
             typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, ability);
             cooldown.SwiftAction = 0f;
             Check(!interrupted(false), "C02A-1 removing the invalidations admits the original exact command again");
+            DebitWriterChecks(cmd, resource, caster, target);
         }
         finally { patches.UnpatchAll("probe.cavalier.guard"); guardCaster = null; guardFoe = null; }
     }
