@@ -512,3 +512,10 @@ Windows PowerShell ran `scripts/Test-CavalierChallengeFixture.ps1` with **213 pa
 Sixteen changed PowerShell scripts and twenty C# sources parsed against the `8069da37` comparison.
 The two frozen preliminary builds are unchanged. Both combat batches still need qualification, Pro
 review and native evidence. The external loader-compat lock was present during these checks.
+
+The driver source is `6791c546901e327cf648805edb52aeaaf0d6627e`. The final transaction reader also
+checks the mounted control totals when reopening its hash-bound raw game result. At 00:01 UTC on
+15 December, `Verify-ChallengeProducer.ps1` replayed the preserved foundation evidence through the
+producer and current readers in 10 seconds. Each accepted the game and final result. The inventory
+contained one Auto and one Manual, both single-link files with the original lengths and hashes, two
+admitted saves and zero loads. This replay used the original game evidence and consumed no game attempt.

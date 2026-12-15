@@ -187,6 +187,7 @@ if ($schemaVersion -eq 1) {
         $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
         $coldGame = Read-KmcJson $coldGameResult
         if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
+        if ($request.scenario -ceq 'cavalier-challenge-mounted') { Assert-KmcMountedChallengeFinalControls $coldGame }
         $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
         if ($spentReload) {
             $producerDir=Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $request.cavalierCold.producerRunId
