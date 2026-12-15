@@ -1057,12 +1057,18 @@ namespace KingmakerMountedCombat.Diagnostics
         internal void WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander)
         {
             admission.AssertLive();
-            var neutral = ResourcesLibrary.TryGetBlueprint<BlueprintFaction>("5b77c4c031391294b920f5a1e119b959");
+            // The installed TrueNeutrals object is a BlueprintFaction. Resolve the
+            // untyped asset first so a changed asset kind fails before memory release.
+            const string withdrawalFaction = "6e3318c9f3f1b044c8e72823ba2f9000";
+            var neutral = ResourcesLibrary.TryGetBlueprint(withdrawalFaction) as BlueprintFaction;
+            if (neutral == null || neutral.AssetGuid != withdrawalFaction || !neutral.Neutral ||
+                neutral.AlwaysEnemy || neutral.IsDirectlyControllable || neutral.AttackFactions == null ||
+                neutral.AttackFactions.Length != 0 || neutral == Game.Instance.BlueprintRoot.PlayerFaction)
+                throw new InvalidOperationException("Invalid withdrawal faction");
             if (!admission.TypedSelection || target == null || target.Blueprint.AssetGuid != admission.TargetBlueprint(bystander) ||
                 target.Group != runtimeGroup || runtimeGroup == null || runtimeGroup.Count != 1 || !ReferenceEquals(runtimeGroup[0], target) ||
                 CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(bystander) || borrowedNativeFaction ||
                 runtimeFaction == null || target.Faction != runtimeFaction || !target.Commands.Empty || !ValidateTargetBrainLeaseActive(target) ||
-                neutral == null || neutral == Game.Instance.BlueprintRoot.PlayerFaction || neutral.AlwaysEnemy ||
                 !ReferenceEquals(combatMemoryObserver, admission.Rider) || !ReferenceEquals(combatMemoryTarget, target) || !RemoveCombatMemory())
                 throw new InvalidOperationException("The withdrawing combatant is not the isolated opponent and its owned memory lease.");
             target.Descriptor.SwitchFactions(neutral, true);

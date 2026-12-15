@@ -886,13 +886,23 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedMounted)
 $checks++
-$finalControls = [pscustomobject]@{nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
+$finalControls = [pscustomobject]@{registeredRelationshipShellCount=2;relationshipProcessBindingCount=2;nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
 Assert-KmcMountedChallengeFinalControls $finalControls
 $checks++
-foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount')) {
+foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {
     $finalControls.$field++
     MustRefuse { Assert-KmcMountedChallengeFinalControls $finalControls } "unaccounted final $field"
     $finalControls.$field--
+}
+foreach ($field in @('registeredRelationshipShellCount','relationshipProcessBindingCount')) {
+    foreach ($invalid in @(0,1,'2',$false,$null)) {
+        $finalControls.$field=$invalid
+        MustRefuse { Assert-KmcMountedChallengeFinalControls $finalControls } "invalid final $field"
+    }
+    $finalControls.$field=2
+    $absent=ConvertFrom-Json (ConvertTo-Json $finalControls -Depth 18)
+    $absent.PSObject.Properties.Remove($field)
+    MustRefuse { Assert-KmcMountedChallengeFinalControls $absent } "missing final $field"
 }
 $mountedMutants=[ordered]@{
     'registry misidentifies the rider'={param($x) $x.mounted.atMount.riderKey='horse'}

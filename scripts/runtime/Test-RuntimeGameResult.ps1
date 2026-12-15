@@ -538,7 +538,10 @@ if ($schemaVersion -eq 1) {
         $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('saveRequestCount','loadRequestCount','managedControlFactCount','managedHotbarSlotCount') })
         if ($request.scenario -ceq 'cavalier-challenge-mounted' -and $game.status -ceq 'PASS') {
             Assert-KmcMountedChallengeFinalControls $game
-            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount') })
+            # NativeMountedControlService increments these totals at command registration
+            # and context binding. Both must reconcile to the two completed controls above.
+            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount',
+                'registeredRelationshipShellCount','relationshipProcessBindingCount') })
         }
         # The mounted controls per owner (controlOwners, the control service's own population and lease policy at the finish, when
         # the aggregate counters were taken): every fact exactly as the policy decides, the aggregates equal to the rows, no

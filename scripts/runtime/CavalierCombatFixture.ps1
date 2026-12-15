@@ -13,8 +13,14 @@ function Assert-KmcMountedChallengeCounters($Receipt, [int]$Expected) {
 function Assert-KmcMountedChallengeFinalControls($Game) {
     $last = $Game.cavalierIsolatedCold.combatFixture.mounted.controlsAfterDismount
     Assert-KmcMountedChallengeCounters $last 2
-    foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount')) {
-        $expected = switch ($field) { nativeCastRequestCount { $last.requests } dispatchAcceptedCount { $last.accepted } dispatchRejectedCount { $last.rejected } }
+    foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {
+        $expected = switch ($field) {
+            nativeCastRequestCount { $last.requests }
+            dispatchAcceptedCount { $last.accepted }
+            dispatchRejectedCount { $last.rejected }
+            registeredRelationshipShellCount { $last.shells }
+            relationshipProcessBindingCount { $last.bindings }
+        }
         if (!(Test-KmcManifestJsonInteger $Game.$field) -or $Game.$field -ne $expected) {
             throw "Mounted Challenge final $field differs from its native dismount boundary."
         }
