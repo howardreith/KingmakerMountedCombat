@@ -22,7 +22,7 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureAdmission.AssertLive();
             var mark = CavalierChallengeService.Current.SourceOf(rider.UniqueId) as Buff;
             if (mark == null || !ReferenceEquals(mark.Owner.Unit, target) || !ReferenceEquals(mark.MaybeContext?.MaybeCaster, rider))
-                throw new InvalidOperationException("The L11 swift control could not identify the first paid mark.");
+                throw new InvalidOperationException("L11 paid mark missing");
             mark.Remove();
             while (target.Descriptor.Buffs.Enumerable.Contains(mark) || !rider.Commands.Empty) yield return null;
 
@@ -36,7 +36,7 @@ namespace KingmakerMountedCombat.Diagnostics
             threshold["spentSwift"] = row;
             if (!rider.IsInCombat || (float)row["swiftBefore"] <= 0 || !(bool)row["available"] || !(bool)row["canTarget"] ||
                 !(bool)row["visible"] || (int)before["marks"] != 0 || (int)before["resourceLeft"] != 3)
-                throw new InvalidOperationException("The paid cooldown must still be active with a legal unmarked foe and three daily uses.");
+                throw new InvalidOperationException("Need spent swift, legal foe and 3 uses");
             using (var act = new ChallengeActObservation(command))
             using (var debit = new CavalierChallengeDebitObservation(command, graph.ChallengeResource))
             {
@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["nativeCooldown"] = rider.CombatState.HasCooldownForCommand(command);
                 row["interruptAtIssue"] = command.ShouldBeInterrupted;
                 if (!(bool)row["bound"] || !(bool)row["nativeCooldown"] || !(bool)row["interruptAtIssue"])
-                    throw new InvalidOperationException("The queued L11 Challenge did not bind the rider, target and native cooldown.");
+                    throw new InvalidOperationException("L11 command binding mismatch");
                 while (!command.IsFinished || rider.Commands.Raw.Contains(command)) yield return null;
                 row["acted"] = command.IsActed;
                 row["finished"] = command.IsFinished;
@@ -56,7 +56,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["after"] = ObserveChallenge(rider.Descriptor, graph);
                 if (command.IsActed || act.Acts.Count != 0 || debit.Boundaries.Count != 0 || debit.Errors.Count != 0 ||
                     !JToken.DeepEquals(before, row["after"]) || (float)row["swiftAfter"] <= 0 || (float)row["swiftAfter"] > (float)row["swiftBefore"])
-                    throw new InvalidOperationException("The real command did not finish without cost during its original swift cooldown.");
+                    throw new InvalidOperationException("Swift refusal or budget mismatch");
             }
             // The normal cast waits for native readiness and restores a paid mark for all eight threshold rolls.
             var ready = ChallengeSecondCast(rider, target, graph, row, 3, 0);
@@ -72,7 +72,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var main = Game.Instance.Player.MainCharacter.Value;
             var level = fixtureAdmission.LevelGoal;
             var demanding = source.Descriptor.Progression.Features.HasFact(graph.DemandingChallenge);
-            if (demanding != (level == 12)) throw new InvalidOperationException("Native Demanding feature differs at its class threshold.");
+            if (demanding != (level == 12)) throw new InvalidOperationException("Demanding threshold mismatch");
             var evidence = new JObject { ["level"] = level, ["demanding"] = demanding, ["markBlueprint"] = graph.ChallengeMark.AssetGuid,
                 ["source"] = source.UniqueId, ["target"] = target.UniqueId, ["attacks"] = challengeAttacks };
             fixtureEvidence["threshold"] = evidence;
@@ -94,14 +94,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (states?.Count != 1 || (string)states[0]["markedTarget"] != target.UniqueId ||
                     (string)states[0]["id"] != source.UniqueId || (int)states[0]["level"] != level ||
                     !(bool)states[0]["enemy"] || !(bool)states[0]["capabilityKnown"] || (bool)states[0]["demanding"] != demanding)
-                    throw new InvalidOperationException("The incoming AC event did not retain the exact marked source: " + label);
+                    throw new InvalidOperationException("AC lost marked source for " + label);
                 var state=states[0];
                 if (label == "incapacitated-pet" ? (bool)state["conscious"] :
                     !(bool)state["conscious"] || !(bool)state["canAttack"] || (bool)state["engaged"] != (label != "distant-pet"))
-                    throw new InvalidOperationException("Source capability, reach or consciousness differed at the native AC event: " + label);
+                    throw new InvalidOperationException("AC eligibility mismatch for " + label);
                 if (armor != 0 && ((string)roll["acBonuses"][0]["source"] != graph.ChallengeMark.AssetGuid ||
                     (string)roll["acBonuses"][0]["caster"] != source.UniqueId))
-                    throw new InvalidOperationException("The Demanding penalty came from a different native fact or caster.");
+                    throw new InvalidOperationException("Wrong Demanding source");
             }
 
             // Native melee approaches first. Each later roll measures that same source's current
@@ -120,7 +120,7 @@ namespace KingmakerMountedCombat.Diagnostics
             evidence["move"] = new JObject { ["command"] = RuntimeHelpers.GetHashCode(move), ["actor"] = source.UniqueId,
                 ["displacement"] = Vector3.Distance(source.Position, departure), ["distance"] = Vector3.Distance(source.Position,target.Position),
                 ["finished"] = move.IsFinished, ["engaged"] = source.CombatState.IsEngage(target) };
-            if (Vector3.Distance(source.Position, departure) < 3f) throw new InvalidOperationException("The native move did not take the source out of melee reach.");
+            if (Vector3.Distance(source.Position, departure) < 3f) throw new InvalidOperationException("Move still within reach");
             foreach (var action in new[] { Run("distant-pet", pet, 0, 0), Run("reengage-own", source, level, 0), Run("reengaged-pet", pet, 0, penalty) })
             {
                 try { while (action.MoveNext()) yield return null; }
@@ -134,10 +134,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var temp = source.Stats.TemporaryHitPoints.ModifiedValue;
             if (!source.Descriptor.State.IsConscious || source.Descriptor.State.Immortality || !source.Descriptor.State.AllowDyingCondition ||
                 !source.IsInCombat || !target.IsEnemy(source) || difficulty <= 0 || float.IsNaN(difficulty) || float.IsInfinity(difficulty))
-                throw new InvalidOperationException("The marked source has no safe native incapacitation window.");
+                throw new InvalidOperationException("No safe incapacity window");
             var amount = checked((int)Math.Ceiling((source.HPLeft + temp + 1d) / difficulty));
             if (amount <= 0 || source.Damage + amount * difficulty - temp >= death)
-                throw new InvalidOperationException("Damage to the disposable Cavalier would reach the native death threshold.");
+                throw new InvalidOperationException("Unsafe lethal damage");
             evidence["beforeDamage"] = ChallengeLifeState(source);
             evidence["difficulty"] = difficulty;
             evidence["deathThreshold"] = death;
@@ -145,10 +145,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 new DamageBundle(new DirectDamage(new DiceFormula(0, DiceType.Zero), amount))));
             evidence["damage"] = injury.Damage;
             if (injury.IsFake || injury.DamageBeforeDifficulty != amount || source.Damage >= death)
-                throw new InvalidOperationException("Native source damage missed its nonfatal interval.");
+                throw new InvalidOperationException("Nonfatal interval missed");
             while (source.Descriptor.State.IsConscious) yield return null;
             evidence["incapacitated"] = ChallengeLifeState(source);
-            if (source.Descriptor.State.IsDead) throw new InvalidOperationException("The source died during the incapacity control.");
+            if (source.Descriptor.State.IsDead) throw new InvalidOperationException("Incapacity killed source");
             var disabled = Run("incapacitated-pet", pet, 0, 0);
             try { while (disabled.MoveNext()) yield return null; }
             finally { (disabled as IDisposable)?.Dispose(); }

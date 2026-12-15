@@ -198,7 +198,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
             if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other))
-                throw new InvalidOperationException("The rule bystander did not enter combat memory.");
+                throw new InvalidOperationException("Rules peer memory failed");
             foreach (var name in new[] { "self", "friendly", "hidden", "canceled" })
             {
                 var subject = name == "self" ? rider : name == "friendly" ? fixtureAdmission.Horse : target;
@@ -246,7 +246,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally
                 {
                     if (name == "hidden" && !fixtureTargets.PrepareForPlayerClick(subject))
-                        throw new InvalidOperationException("The disposable foe's visibility was not restored.");
+                        throw new InvalidOperationException("Foe visibility not restored");
                 }
                 row["acted"] = command.IsActed;
                 row["finished"] = command.IsFinished;
@@ -260,7 +260,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         (bool)row["canTargetAtCheck"] != (name == "canceled")) || name == "hidden" && (bool)row["visibleAtCheck"] ||
                     command.IsActed || acted.Acts.Count != 0 || debits.Boundaries.Count != 0 || debits.Errors.Count != 0 ||
                     !JToken.DeepEquals(row["before"], row["after"]) || (float)row["swiftAfter"] != 0f)
-                    throw new InvalidOperationException("Challenge refusal changed its target predicate, mark or native budget: " + name);
+                    throw new InvalidOperationException("Refusal state mismatch for " + name);
             }
             fixtureStepStarted = elapsedSeconds;
         }
@@ -305,7 +305,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             while (Game.Instance.HandsEquipmentController.IsUpdateScheduledFor(rider)) yield return null;
             fixtureEvidence["rangedEquipmentRestored"] = rider.Body.CurrentHandEquipmentSetIndex == original && ReferenceEquals(before, rider.GetFirstWeapon());
-            if (!(bool)fixtureEvidence["rangedEquipmentRestored"]) throw new InvalidOperationException("The ranged control did not restore the original weapon.");
+            if (!(bool)fixtureEvidence["rangedEquipmentRestored"]) throw new InvalidOperationException("Ranged weapon not restored");
         }
 
         // A single player attack still establishes a manual target in real time. Once the exact
@@ -332,7 +332,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !(fixturePair.Contains(actor) || ReferenceEquals(actor, Game.Instance.Player.MainCharacter.Value)) ||
                 !actor.Group.IsPlayerParty || combat.ManualTarget != null && !ReferenceEquals(combat.ManualTarget, victim) ||
                 combat.LastTarget != null && !ReferenceEquals(combat.LastTarget, victim))
-                throw new InvalidOperationException("The completed attack does not own the idle actor's order.");
+                throw new InvalidOperationException("Idle order owner mismatch");
             var stop = combat.ManualTarget != null;
             order["stopped"] = stop;
             if (stop) actor.TryCancelCommands();
@@ -340,7 +340,7 @@ namespace KingmakerMountedCombat.Diagnostics
             order["after"] = after;
             if (combat.ManualTarget != null || stop && combat.LastTarget != null ||
                 new[] { "idle", "hold", "standard", "move", "swift", "reactions" }.Any(k => !JToken.DeepEquals(before[k], after[k])))
-                throw new InvalidOperationException("Ending the completed attack changed a budget or retained the order.");
+                throw new InvalidOperationException("Order or budget changed on stop");
         }
 
         private void RecordChallengeWait(string name, UnitEntityData actor)
@@ -410,12 +410,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     (!ranged && !isMain && !(bool)roll["melee"]) ||
                     !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], armor) ||
                     (opportunity && (int)row["reactionsBefore"] - (int)row["reactionsAfter"] != 1))
-                    throw new InvalidOperationException("Native attack identity, typed modifier or reaction differs: " + name);
+                    throw new InvalidOperationException("Roll, modifier or reaction mismatch for " + name);
                 if (!opportunity && !fixtureAdmission.MountedSelection && !ReferenceEquals(actor, fixtureTargets.Target) &&
                     !ReferenceEquals(actor, challengeBystander?.Target)) EndChallengeOrder(actor, victim, observer.Command, row);
             }
             if (isMain && (challengeBystander != null && !challengeBystander.NonPairPartyAiLease.EndDeclaredMemberCommand(actor) ||
-                !fixtureTargets.NonPairPartyAiLease.EndDeclaredMemberCommand(actor))) throw new InvalidOperationException("The ordinary control's AI lease did not close.");
+                !fixtureTargets.NonPairPartyAiLease.EndDeclaredMemberCommand(actor))) throw new InvalidOperationException("Control AI lease leaked");
             fixtureStepStarted = elapsedSeconds;
         }
 

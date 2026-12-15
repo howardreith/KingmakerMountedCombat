@@ -75,11 +75,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 !ReferenceEquals(Rider.Descriptor.Pet, Horse) || !ReferenceEquals(Horse.Descriptor.Master.Value, Rider) ||
                 Horse.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || Rider.Descriptor.Progression.GetClassLevel(graph.Class) < 1 ||
                 !Rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || !game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, Rider)))
-                throw new InvalidOperationException("The isolated Cavalier save, campaign, owner or Horse no longer matches the verified load.");
+                throw new InvalidOperationException("Load identity mismatch");
 
             var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));
             if (evidence.Name != RunId || evidence.Parent?.Name != "runtime-evidence" || !RuntimeAutomationHost.LockStillHeld(evidence.FullName))
-                throw new InvalidOperationException("The isolated Cavalier transaction lock is not held.");
+                throw new InvalidOperationException("Missing transaction lock");
             var statePath = Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", RunId + ".json");
             var state = JObject.Parse(File.ReadAllText(statePath));
             var launch = JObject.Parse(File.ReadAllText(Path.Combine(evidence.FullName, "orchestration.json")));
@@ -100,7 +100,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 (string)pinned["runId"] != RunId || (string)pinned["transactionToken"] != request.TransactionToken ||
                 (string)pinned["commit"] != request.Commit || (string)pinned["dllSha256"] != request.DllSha256 ||
                 (string)pinned["scenario"] != request.Scenario)
-                throw new InvalidOperationException("The isolated Cavalier process, request, candidate or live transaction changed.");
+                throw new InvalidOperationException("Process or transaction mismatch");
         }
 
         internal void BindSecondPair(Sprint8Build builder, UnitEntityData[] priorParty)
@@ -111,7 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !priorParty.Contains(Rider) || priorParty.Contains(hired.Unit) || priorParty.Contains(hired.Pet) ||
                 hired.Unit == Rider || hired.Pet == Horse || hired.Progression.CharacterLevel != 1 ||
                 hired.Progression.GetClassLevel(graph.Class) != 1 || !hired.Progression.Features.HasFact(graph.BondHorse))
-                throw new InvalidOperationException("The second pair is not a newly native-built Cavalier and Horse.");
+                throw new InvalidOperationException("Second pair not native-built");
             SecondRider = hired.Unit;
             SecondHorse = hired.Pet;
             AssertSecondPair();
@@ -128,7 +128,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !SecondRider.Descriptor.Progression.Features.HasFact(graph.BondHorse) ||
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, SecondRider)) ||
                 new[] { Rider.UniqueId, Horse.UniqueId, SecondRider.UniqueId, SecondHorse.UniqueId, request.CavalierCold.MainId }.Distinct().Count() != 5)
-                throw new InvalidOperationException("The distinct second native pair is not present and reciprocal.");
+                throw new InvalidOperationException("Second pair binding mismatch");
         }
 
         internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)

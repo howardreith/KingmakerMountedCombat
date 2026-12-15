@@ -81,13 +81,13 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((!ReferenceEquals(target, fixtureTargets.Target) && !ReferenceEquals(target, challengeBystander.Target)) ||
                 amount <= 0 || target.Stats.TemporaryHitPoints.ModifiedValue != 0 || target.Descriptor.State.Immortality ||
                 target.Descriptor.State.IsDead || target.Descriptor.Master.Value != null)
-                throw new InvalidOperationException("Challenge life stimulus needs its living, mortal, run-owned opponent.");
+                throw new InvalidOperationException("Foreign or nonliving life subject");
             var before = ChallengeLifeState(target);
             var result = Rulebook.Trigger(new RuleDealDamage(fixtureAdmission.Rider, target,
                 new DamageBundle(new DirectDamage(new DiceFormula(0, DiceType.Zero), amount))));
             if (result.IsFake || result.Damage != amount || !ReferenceEquals(result, target.LastHandledDamage) ||
                 !ReferenceEquals(result.Initiator, fixtureAdmission.Rider) || result.AttackRoll != null)
-                throw new InvalidOperationException("The labelled direct damage stimulus did not resolve as declared.");
+                throw new InvalidOperationException("Direct damage mismatch");
             return new JObject { ["before"] = before, ["after"] = ChallengeLifeState(target), ["amount"] = result.Damage,
                 ["source"] = result.Initiator.UniqueId, ["target"] = target.UniqueId, ["rule"] = RuntimeHelpers.GetHashCode(result) };
         }
@@ -131,16 +131,16 @@ namespace KingmakerMountedCombat.Diagnostics
             life["secondaryMemory"] = memory;
             life["primaryReady"] = ChallengeLifeAdmission(first);
             life["secondaryReady"] = ChallengeLifeAdmission(other);
-            if (!memory) throw new InvalidOperationException("The life bystander did not enter combat memory.");
+            if (!memory) throw new InvalidOperationException("Life peer memory failed");
             foreach (var u in new[] { first, other })
                 if (u.Blueprint.AssetGuid != fixtureAdmission.TargetBlueprint(ReferenceEquals(u, other)) ||
                     u.Descriptor.State.Immortality || u.Descriptor.IsPet || u.Descriptor.Master.Value != null ||
                     !u.Descriptor.State.IsConscious || u.HPLeft <= 0 || u.Stats.TemporaryHitPoints.ModifiedValue != 0)
                     throw new InvalidOperationException("Invalid disposable life subject " + u.UniqueId);
             if (first.Descriptor.State.AllowDyingCondition || first.HPLeft <= 1 || !first.Descriptor.IsUndead)
-                throw new InvalidOperationException("The skeleton needs positive preparatory damage and immediate death at zero HP.");
+                throw new InvalidOperationException("Skeleton death setup invalid");
             if (other.Stats.Constitution.ModifiedValue <= 0 || other.Descriptor.IsUndead)
-                throw new InvalidOperationException("The second target lacks a living, nonfatal interval at zero HP.");
+                throw new InvalidOperationException("No nonfatal zero HP window");
             var dying = other.Descriptor.State.AllowDyingCondition;
             var initialDying = dying.Count;
             var retained = false;
@@ -150,7 +150,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)life["primaryReady"]);
                 life["prepareFirst"] = ChallengeLifeDamage(first, first.HPLeft - 1);
-                if (first.HPLeft != 1 || !first.Descriptor.State.IsConscious) throw new InvalidOperationException("The primary foe did not settle at one positive HP.");
+                if (first.HPLeft != 1 || !first.Descriptor.State.IsConscious) throw new InvalidOperationException("Expected 1 HP on first foe");
                 for (var n = 0; n < 5 && !first.Descriptor.State.IsDead; n++)
                 {
                     while (!rider.Commands.Empty || rider.AreHandsBusyWithAnimation || rider.CombatState.Cooldown.StandardAction > 0) yield return null;
@@ -165,17 +165,17 @@ namespace KingmakerMountedCombat.Diagnostics
                         while (!attack.IsFinished || !rider.Commands.Empty) yield return null;
                         if (!attack.IsActed || observer.Rolls.Count != 1 || !ReferenceEquals(attack.LastAttackRule, observer.WeaponRule) ||
                             !(bool)observer.Rolls[0]["melee"] || !ChallengeModifiersMatch((JArray)observer.Rolls[0]["damageModifiers"], 5))
-                            throw new InvalidOperationException("The life case did not observe the exact rider melee command and its Challenge modifier.");
+                            throw new InvalidOperationException("Paid rider melee roll missing");
                         attempt["acted"] = attack.IsActed;
                         EndChallengeOrder(rider, first, attack, attempt);
                         if (first.HPLeft <= 0)
                         {
                             while (first.Descriptor.State.IsConscious) yield return null;
                             if (!first.Descriptor.State.IsDead || !ReferenceEquals(observer.LastRoll, killingRoll))
-                                throw new InvalidOperationException("The killing blow did not belong to the marked rider's actual attack roll.");
+                                throw new InvalidOperationException("Wrong killing blow owner");
                             var fatal = killingDamage;
                             if (fatal == null || fatal.IsFake || fatal.Damage <= 0 || fatal.Initiator != rider || fatal.Target != first ||
-                                !ReferenceEquals(fatal.AttackRoll, killingRoll)) throw new InvalidOperationException("The terminal damage and attributed attack do not match.");
+                                !ReferenceEquals(fatal.AttackRoll, killingRoll)) throw new InvalidOperationException("Fatal roll/damage mismatch");
                             attempt["fatalDamage"] = fatal.Damage;
                             attempt["damageRule"] = RuntimeHelpers.GetHashCode(fatal);
                         }
@@ -197,7 +197,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     trace["returned"] = ChallengeRevivalState(first);
                     fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)trace["returned"]);
                     if (revival.Resurrections.Count != 1 || first.HPLeft <= 0 || first.Descriptor.State.IsFinallyDead)
-                        throw new InvalidOperationException("The native resurrection did not restore the original target's health.");
+                        throw new InvalidOperationException("Resurrection HP mismatch");
 
                     // UnitLifeController ticks AwakeUnits. A detached or dying entity must never be replaced
                     // or forced conscious. Resume only this registered, resurrected encounter participant.
@@ -212,12 +212,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         trace["last"] = ChallengeRevivalState(first);
                         fixtureTargets.ObserveLifeGroup(fixtureAdmission, first, (JObject)trace["last"]);
                         if (first.Descriptor.State.IsFinallyDead || first.HPLeft <= 0)
-                            throw new InvalidOperationException("The resurrected target died again before the unmarked control.");
+                            throw new InvalidOperationException("Died again before control");
                     } while (!first.IsAwake || !first.Descriptor.State.IsConscious || first.View == null);
                 }
                 if (!first.IsInGame || revival.Resurrections.Count != 1 || revival.Transitions.Count != 1 ||
                     (string)revival.Transitions[0]["previous"] != "Dead" || !(bool)revival.Transitions[0]["conscious"] || ledger.Count != 0)
-                    throw new InvalidOperationException("Missing the original foe's native return from death without its mark.");
+                    throw new InvalidOperationException("Unmarked native return missing");
                 life["revived"] = ChallengeLifeState(first);
                 // The stock skeleton has just 11 HP. Protect only this subsequent attack, after the real
                 // death, resurrection and life callback. The dying-condition control keeps its own subject.
@@ -232,7 +232,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally { trace["released"] = fixtureTargets.EndRevivedAttack(first); }
                 trace["afterAttack"] = ChallengeLifeState(first);
                 if (!(bool)trace["released"] || !first.Descriptor.State.IsConscious || first.HPLeft <= 0 || ledger.Count != 0)
-                    throw new InvalidOperationException("Revival did not leave an ordinary unmarked foe.");
+                    throw new InvalidOperationException("Invalid revived foe");
 
                 // Respect an existing dying interval and release only a retention made here.
                 if (initialDying == 0) { dying.Retain(); retained = true; }
@@ -240,7 +240,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 life["prepareUnconscious"] = ChallengeLifeDamage(other, other.HPLeft);
                 while (other.Descriptor.State.IsConscious) yield return null;
                 life["unconsciousBeforeCast"] = ChallengeLifeState(other);
-                if (other.Descriptor.State.IsDead) throw new InvalidOperationException("The second foe did not enter the native dying interval.");
+                if (other.Descriptor.State.IsDead) throw new InvalidOperationException("Peer did not enter dying");
                 var refuse = ChallengeRefusal("unconscious", other, graph);
                 try { while (refuse.MoveNext()) yield return null; }
                 finally { (refuse as IDisposable)?.Dispose(); }
@@ -261,13 +261,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 life["laterDeath"] = ChallengeLifeState(other);
                 foreach (var service in new[] { fixtureTargets, challengeBystander })
                     if (service.Target.Descriptor.State.IsConscious && !service.RefreshBidirectionalCombatMemoryLease())
-                        throw new InvalidOperationException("The surviving hostile could not retain ordinary combat.");
+                        throw new InvalidOperationException("Survivor lost combat");
                 var exhausted = ChallengeRefusal("unaffordable", first, graph);
                 try { while (exhausted.MoveNext()) yield return null; }
                 finally { (exhausted as IDisposable)?.Dispose(); }
                 life["after"] = ObserveChallenge(rider.Descriptor, graph);
                 if (kills.Count != 1 || closures.Count != 2 || (int)life["after"]["resourceLeft"] != 0 ||
-                    (int)life["after"]["marks"] != 0) throw new InvalidOperationException("Later death reattributed a closed mark or changed the spent balance.");
+                    (int)life["after"]["marks"] != 0) throw new InvalidOperationException("Late death changed credit or uses");
             }
             finally
             {
@@ -275,7 +275,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ledger.MarkedTargetKilled -= Killed;
                 if (retained) dying.Release();
                 life["dyingAfter"] = dying.Count;
-                if (dying.Count != initialDying) throw new InvalidOperationException("The disposable dying-condition lease did not restore.");
+                if (dying.Count != initialDying) throw new InvalidOperationException("Dying lease leaked");
             }
             while (!challengeBystander.DestroyAndVerify()) yield return null;
             life["secondaryRemoved"] = true;
@@ -292,7 +292,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (ReferenceEquals(rider, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
             var pre = ObserveChallenge(rider.Descriptor, graph);
             if (!ability.IsAvailable || !ability.CanTarget(wrapper) || (int)pre["resourceLeft"] != uses || (int)pre["marks"] != marks)
-                throw new InvalidOperationException("The recovered target is not legal for the rider's one remaining use.");
+                throw new InvalidOperationException("Invalid recovered target or uses");
             var command = new UnitUseAbility(ability, wrapper);
             using (var act = new ChallengeActObservation(command))
             using (var debit = new CavalierChallengeDebitObservation(command, graph.ChallengeResource))
@@ -310,7 +310,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     spend == null || (int)spend["amount"] != 1 || (int)spend["before"] != uses || swift == null ||
                     (float)swift["before"] != 0 || (float)swift["value"] <= 0 || (int)row["after"]["resourceLeft"] != uses - 1 || (int)row["after"]["marks"] != marks + 1 ||
                     !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target))
-                    throw new InvalidOperationException("The second native legal Challenge did not spend exactly once on the recovered foe.");
+                    throw new InvalidOperationException("Recovered cast debit mismatch");
             }
             fixtureStepStarted = elapsedSeconds;
         }

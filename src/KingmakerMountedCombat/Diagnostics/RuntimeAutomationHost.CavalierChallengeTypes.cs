@@ -36,7 +36,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             fixtureAdmission.AssertLive();
             var rider = fixtureAdmission.Rider;
-            if (!fixtureAdmission.TypedSelection || areaTrace != null) throw new InvalidOperationException("The single area fixture item was not admitted.");
+            if (!fixtureAdmission.TypedSelection || areaTrace != null) throw new InvalidOperationException("Flask not admitted");
             fixtureEvidence["types"] = challengeTypes;
             areaTrace = new NativeCastingItemTrace(rider, fixtureAdmission.Horse);
             areaSlots = new NativeCastingOriginalSlots(rider, areaTrace);
@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void ReleaseCavalierAreaItem()
         {
             if (areaTrace == null) return;
-            if (!areaTrace.ProcessesSettled) throw new InvalidOperationException("A native item process still owns the splash fixture.");
+            if (!areaTrace.ProcessesSettled) throw new InvalidOperationException("Flask process still active");
             areaItem?.ReleaseOwnedItem();
             areaSlots?.Restore();
             areaItem?.Dispose();
@@ -70,7 +70,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !u.IsEnemy(fixtureAdmission.Rider) || !fixtureAdmission.Rider.IsEnemy(u) ||
                 !u.Descriptor.State.IsConscious || u.HPLeft <= 1 || !service.NoExperienceReward || !service.TargetHasNoLoot ||
                 !service.TargetNativeSingleAttackWeaponIsNatural || !service.TargetNativeSingleAttackWeaponIsMelee)
-                throw new InvalidOperationException("The typed hostile lacks its stock class, fact, native natural weapon or target safety.");
+                throw new InvalidOperationException("Unsafe or wrong typed foe");
             return new JObject { ["id"] = u.UniqueId, ["blueprint"] = u.Blueprint.AssetGuid, ["group"] = service.CreatedRuntimeGroupId,
                 ["class"] = cls.AssetGuid, ["level"] = u.Descriptor.Progression.GetClassLevel(cls), ["fact"] = fact.AssetGuid,
                 ["hasFact"] = u.Descriptor.HasFact(fact), ["undead"] = u.Descriptor.IsUndead, ["conscious"] = u.Descriptor.State.IsConscious,
@@ -106,7 +106,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     !Game.Instance.State.Units.Any(u => u != marked && u.IsInGame && u.View != null &&
                         Vector3.Distance(u.Position, p) <= radius + u.View.Corpulence + .5f)) return p;
             }
-            throw new InvalidOperationException("No isolated, walkable splash placement fits both stock targets.");
+            throw new InvalidOperationException("No clear splash point");
         }
 
         private sealed class ChallengeSplashObservation : IGlobalRulebookHandler<RuleDealDamage>, IUnitCommandEndHandler, IDisposable
@@ -159,7 +159,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var context = evt.Reason.Context?.SourceAbilityContext;
                     var actual = context?.Ability;
-                    if (Damage.Count >= 16) throw new InvalidOperationException("The two-target flask exceeded its damage observation bound.");
+                    if (Damage.Count >= 16) throw new InvalidOperationException("Flask damage trace overflow");
                     Damage.Add(new JObject { ["actor"] = actor.UniqueId, ["victim"] = evt.Target.UniqueId, ["frame"] = Time.frameCount,
                         ["rule"] = trace.Identity(evt), ["context"] = trace.Identity(context), ["item"] = trace.Identity(actual?.SourceItem),
                         ["spell"] = evt.SourceAbility.AssetGuid, ["main"] = context?.MainTarget?.Unit?.UniqueId,
@@ -184,7 +184,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var selector = ability?.Blueprint.GetComponent<AbilityTargetsAround>();
             if (ability?.Blueprint.AssetGuid != FlaskSpell || !ReferenceEquals(ability.SourceItem, areaItem.Item) || selector == null ||
                 !ReferenceEquals(ability.Caster, rider.Descriptor) || Math.Abs(selector.AoERadius.Meters - 1.524f) > .01f)
-                throw new InvalidOperationException("The owned item does not have its five-foot native area ability.");
+                throw new InvalidOperationException("Expected stock 5 ft flask");
             // Keep the cast and its animation clear of the item command. Only the native clock
             // can return the rider to readiness. Do not add the second combatant during the cast.
             while (!rider.Commands.Empty || rider.Commands.Queue.Count != 0 || rider.AreHandsBusyWithAnimation ||
@@ -192,7 +192,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 rider.CombatState.Cooldown.StandardAction > 0)
             {
                 if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
-                    throw new InvalidOperationException("The marked skeleton lost combat before the flask control.");
+                    throw new InvalidOperationException("Skeleton left combat");
                 RecordChallengeWait("splash-ready", rider);
                 yield return null;
             }
@@ -218,7 +218,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 while (readyFrames < 2)
                 {
                     if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease() || !challengeBystander.RefreshBidirectionalCombatMemoryLease())
-                        throw new InvalidOperationException("The two isolated targets lost combat before the flask control.");
+                        throw new InvalidOperationException("Flask targets lost combat");
                     var ready = rider.Commands.Empty && rider.Commands.Queue.Count == 0 && !rider.AreHandsBusyWithAnimation &&
                         rider.CombatState.CanActInCombat && construct.IsInCombat && construct.IsVisibleForPlayer &&
                         rider.CombatState.Cooldown.StandardAction <= 0 && ability.IsAvailable && ability.CanTarget(new TargetWrapper(construct));
@@ -239,7 +239,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     Vector3.Distance(u.Position, construct.Position) <= radius + u.View.Corpulence + .5f).ToArray();
                 if (!ability.IsAvailable || !ability.CanTarget(aim) || extras.Length != 0 || distance > radius || distance <= 0f ||
                     !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), skeleton))
-                    throw new InvalidOperationException("The hostile stock ability cannot safely reach the marked secondary victim.");
+                    throw new InvalidOperationException("Unsafe splash target");
                 var selection = SelectionManager.Instance;
                 var prior = selection.SelectedUnits.ToArray();
                 var splash = new JObject { ["selectionBefore"] = new JArray(prior.Select(u => u.UniqueId)),
@@ -261,7 +261,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         ChallengeHorizontalDistance(skeleton.Position, construct.Position) > clearance;
                 }
                 if (exact && !ObserveTargets("beforeSelector"))
-                    throw new InvalidOperationException("The native LOS and radius query did not isolate the two clear targets.");
+                    throw new InvalidOperationException("Native area query mismatch");
                 areaTrace.BeginCase("marked-splash");
                 var eventOffset = areaTrace.EventCount;
                 try
@@ -269,14 +269,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     // Use the same item input and synchronous shell resolution as the stock casting controls.
                     selection.SelectUnit(rider.View, true, true, false);
                     if (!selection.SelectedUnits.SequenceEqual(new[] { rider }))
-                        throw new InvalidOperationException("The item click needs only its owner selected.");
+                        throw new InvalidOperationException("Select only flask owner");
                     var handler = Game.Instance.SelectedAbilityHandler;
                     handler.SetAbility(ability);
                     var resolved = handler.GetTarget(construct.View.gameObject, construct.Position, ability);
                     splash["resolved"] = resolved?.Unit?.UniqueId;
                     if (!ReferenceEquals(resolved?.Unit, construct) || !ability.CanTarget(resolved) ||
                         !handler.OnClick(construct.View.gameObject, construct.Position, 0, false, false))
-                        throw new InvalidOperationException("The stock item click did not admit the exact construct.");
+                        throw new InvalidOperationException("Construct click refused");
                     var command = rider.Commands.Raw.Concat(rider.Commands.Queue).OfType<UnitUseAbility>().Distinct().Single(c =>
                         ReferenceEquals(c.Spell?.Blueprint, ability.Blueprint) && ReferenceEquals(c.Spell.SourceItem, areaItem.Item) &&
                         ReferenceEquals(c.Executor, rider) && ReferenceEquals(c.Target?.Unit, construct) && !c.IsActed);
@@ -327,7 +327,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         fixtureEvidence.Remove("waiting");
                         splash["shell"] = areaTrace.Shell(command);
                         if (observation.EndEvents.Count != 1 || !command.IsActed || command.ExecutionProcess == null || !command.ExecutionProcess.IsEnded)
-                            throw new InvalidOperationException("The selected flask command ended without an executed cast.");
+                            throw new InvalidOperationException("Flask ended without cast");
                         splash["endFrame"] = Time.frameCount; splash["acted"] = command.IsActed;
                         splash["context"] = areaTrace.Identity(command.ExecutionProcess.Context);
                         splash["process"] = areaTrace.Identity(command.ExecutionProcess);
@@ -350,7 +350,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             (bool)hit[0]["weaponAttack"] || (bool)hit[0]["fake"] || (string)hit[0]["marked"] != skeleton.UniqueId ||
                             ((JArray)hit[0]["challengeModifiers"]).Count != 0 || observation.Damage.Any(row =>
                                 (string)row["victim"] != skeleton.UniqueId && (string)row["victim"] != construct.UniqueId))
-                            throw new InvalidOperationException("The real splash did not produce its unmodified secondary damage on the exact marked creature.");
+                            throw new InvalidOperationException("Marked splash mismatch");
                     }
                 }
                 finally
@@ -359,7 +359,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     selection.MultiSelect(prior.Select(u => u.View), false);
                     splash["selectionAfter"] = new JArray(selection.SelectedUnits.Select(u => u.UniqueId));
                     if (!selection.SelectedUnits.SequenceEqual(prior))
-                        throw new InvalidOperationException("The item control did not restore the exact selection.");
+                        throw new InvalidOperationException("Flask selection not restored");
                 }
                 ReleaseCavalierAreaItem();
                 if (exact)
@@ -369,19 +369,19 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!(bool)challengeTypes["traceComplete"] || !(bool)item["disposed"] || !(bool)item["slotRestored"] ||
                         !(bool)item["noOwnedItemResident"] || !rider.Commands.Empty || rider.Commands.Queue.Count != 0 ||
                         !skeleton.Descriptor.State.IsConscious || !construct.Descriptor.State.IsConscious)
-                        throw new InvalidOperationException("The flask or either target did not settle before independent controls.");
+                        throw new InvalidOperationException("Flask controls unsettled");
                     challengeTypes["itemSettledFrame"] = Time.frameCount;
                 }
                 // Native fact removal tests invalidation. Then independently spend the second use on the construct.
                 var mark = ledger.SourceOf(rider.UniqueId) as Buff;
-                if (!ReferenceEquals(mark?.Owner.Unit, skeleton)) throw new InvalidOperationException("The first native mark was lost before invalidation.");
+                if (!ReferenceEquals(mark?.Owner.Unit, skeleton)) throw new InvalidOperationException("Lost mark before invalidation");
                 mark.Remove();
                 while (ledger.Count != 0 || skeleton.Descriptor.Buffs.Enumerable.Contains(mark)) yield return null;
                 var cast = ChallengeSecondCast(rider, construct, graph, challengeTypes, 1, 0);
                 try { while (cast.MoveNext()) yield return null; }
                 finally { (cast as IDisposable)?.Dispose(); }
                 if (!Game.Instance.Player.IsInCombat || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), construct))
-                    throw new InvalidOperationException("The second native mark did not persist until disengagement.");
+                    throw new InvalidOperationException("Lost mark before disengagement");
                 challengeTypes["withdrawFrame"] = Time.frameCount;
                 fixtureTargets.WithdrawTypedOpponent(fixtureAdmission, false);
                 challengeBystander.WithdrawTypedOpponent(fixtureAdmission, true);
@@ -392,7 +392,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 challengeTypes["endFrame"] = Time.frameCount;
                 if (!(bool)challengeTypes["livingConstruct"] || closures.Count != 2 || (string)closures[0]["reason"] != "Invalidated" ||
                     (string)closures[1]["reason"] != "CombatEnded" || (int)challengeTypes["afterCombatEnd"]["resourceLeft"] != 0)
-                    throw new InvalidOperationException("The exact live mark did not expire on the native end of combat.");
+                    throw new InvalidOperationException("Mark survived combat or wrong closure");
             }
             finally { ledger.Closed -= Closed; }
             while (!challengeBystander.DestroyAndVerify()) yield return null;
@@ -402,7 +402,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator ChallengeFinalLevels(Game game, CavalierClassGraph graph)
         {
             if (!fixtureSettled || !fixtureAdmission.TypedSelection || game.Player.IsInCombat)
-                throw new InvalidOperationException("The L19 progression requires the settled typed encounter.");
+                throw new InvalidOperationException("L19 needs settled combat");
             var rider = fixtureAdmission.Rider;
             var horse = fixtureAdmission.Horse;
             var levels = new JArray();
@@ -419,9 +419,9 @@ namespace KingmakerMountedCombat.Diagnostics
             challengeTypes["finalOwner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor);
             challengeTypes["final"] = ObserveChallenge(rider.Descriptor, graph);
             if ((int)challengeTypes["final"]["resourceMax"] != 7 || (int)challengeTypes["final"]["marks"] != 0)
-                throw new InvalidOperationException("The native Cavalier 19 maximum or residual mark count differs.");
+                throw new InvalidOperationException("L19 uses or marks mismatch");
             if ((bool?)challengeTypes["missingSplash"] == true)
-                throw new InvalidOperationException("The paid isolated flask missed the marked secondary. Independent observations retained.");
+                throw new InvalidOperationException("No secondary splash after payment");
         }
     }
 }

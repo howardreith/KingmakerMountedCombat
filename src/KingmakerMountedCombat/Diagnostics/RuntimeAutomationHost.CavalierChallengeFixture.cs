@@ -111,10 +111,10 @@ namespace KingmakerMountedCombat.Diagnostics
             before["saveAllowedInCombat"] = game.SaveManager.IsSaveAllowed();
             if (!(bool)scope["partyInCombat"] || !(bool)scope["riderInCombat"] || !(bool)scope["targetInCombat"] ||
                 (bool)scope["pairedCombatBlocksSave"] || !(bool)before["saveAllowedInCombat"])
-                throw new InvalidOperationException("The live combat state or paired save menu permission differs from the supported real-time profile.");
+                throw new InvalidOperationException("Combat or paired menu mismatch");
             if ((int)scope["entries"] != 1 || (int)scope["writableEntries"] != 0 || (int)scope["admittedLoads"] != 1 ||
                 (int)scope["admittedWrites"] != 0 || (int)scope["saveRequests"] != 0)
-                throw new InvalidOperationException("Challenge combat requires one read-only input, one load and no save request or write.");
+                throw new InvalidOperationException("Expected one read-only load, no save");
         }
 
         private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null)
@@ -129,14 +129,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - 8f) <= 1f &&
                     (apartFrom == null || Vector3.Distance(nearest.clampedPosition, apartFrom.Position) >= 6f)) return nearest.clampedPosition;
             }
-            throw new InvalidOperationException("No walkable target point within one metre of the requested eight metres.");
+            throw new InvalidOperationException("No walkable target at 7-9 m");
         }
 
         private void CommitChallengeFixtureLevel(Game game, CavalierClassGraph graph, UnitEntityData actor, Sprint8Build builder, JArray levels)
         {
             fixtureAdmission.AssertLive();
             if (ReferenceEquals(actor, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
-            else if (!ReferenceEquals(actor, fixtureAdmission.Rider)) throw new InvalidOperationException("The level-up subject is outside the declared pair.");
+            else if (!ReferenceEquals(actor, fixtureAdmission.Rider)) throw new InvalidOperationException("Foreign level-up subject");
             var unit = actor.Descriptor;
             var progression = unit.Progression;
             var next = progression.CharacterLevel + 1;
@@ -148,43 +148,43 @@ namespace KingmakerMountedCombat.Diagnostics
             var terminalLevels = fixtureAdmission.TypedSelection && fixtureStep == 15 && ReferenceEquals(actor, fixtureAdmission.Rider);
             var ceiling = terminalLevels ? 19 : fixtureAdmission.LevelGoal;
             if (next < 2 || next > ceiling || game.Player.ExperienceRatePercent != 100 || before > threshold)
-                throw new InvalidOperationException("The disposable Cavalier does not meet the native level/XP grant preconditions.");
+                throw new InvalidOperationException("Ineligible for Cavalier XP");
             if (threshold > before) progression.GainExperience(threshold - before, false);
             row["xpAfter"] = progression.Experience;
-            if (progression.Experience != threshold) throw new InvalidOperationException("The native XP grant missed its exact threshold.");
+            if (progression.Experience != threshold) throw new InvalidOperationException("XP threshold missed");
             row["builder"] = builder.CommitOwnLevel(unit);
             row["classLevel"] = progression.GetClassLevel(graph.Class);
             if (fixtureAdmission.ThresholdSelection || terminalLevels) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
             row["challenge"] = ObserveChallenge(unit, graph);
             if (progression.CharacterLevel != next || progression.GetClassLevel(graph.Class) != next ||
                 graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next))
-                throw new InvalidOperationException("The committed native Cavalier level or Challenge maximum differs.");
+                throw new InvalidOperationException("Cavalier level or uses mismatch");
         }
 
         private bool ChallengePetSettled(UnitEntityData owner, UnitEntityData pet, JArray levels)
         {
             if (ReferenceEquals(owner, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
             else if (!ReferenceEquals(owner, fixtureAdmission.Rider) || !ReferenceEquals(pet, fixtureAdmission.Horse))
-                throw new InvalidOperationException("The Horse progression subject is outside the declared pair.");
+                throw new InvalidOperationException("Foreign Horse level-up");
             if (!ReferenceEquals(owner.Descriptor.Pet, pet) || !ReferenceEquals(pet.Descriptor.Master.Value, owner))
                 throw new InvalidOperationException("The native Horse progression link changed.");
             var source = owner.Descriptor.Progression.Features.Enumerable
                 .Select(fact => fact.Get<HorseCompanionAddPet>()).Single(value => value != null);
-            if (source.DeferredProgressionFailed) throw new InvalidOperationException("The Horse's deferred native progression failed.");
+            if (source.DeferredProgressionFailed) throw new InvalidOperationException("Deferred Horse progression failed");
             if (source.DeferredProgressionPending || !source.NativeProgressionReady) return false;
             var before = pet.Descriptor.Progression.CharacterLevel;
             var expected = source.ExpectedCharacterLevel;
             if (!ReferenceEquals(source.SpawnedPet, pet) || before > expected)
-                throw new InvalidOperationException("The bond source does not match its declared Horse and native level.");
+                throw new InvalidOperationException("Horse or bond level mismatch");
             if (!Kingmaker.UnitLogic.Class.LevelUp.LevelUpController.CanLevelUp(pet.Descriptor)) return before == expected;
             if (before >= expected || !source.NativeManualLevelingReady)
-                throw new InvalidOperationException("The Horse has a level available outside its native bond progression.");
+                throw new InvalidOperationException("Extra Horse level available");
             fixtureAdmission.AssertLive();
             var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
             var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
             levels.Add(record);
             if (record.Value<bool>("committed") != true || pet.Descriptor.Progression.CharacterLevel != before + 1)
-                throw new InvalidOperationException("The native Horse level did not advance exactly once.");
+                throw new InvalidOperationException("Horse did not gain one level");
             return false;
         }
 
@@ -222,14 +222,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                     {
-                        if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("The disposable rules setup reached combat before provisioning.");
+                        if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before provisioning");
                         var initialDaily = ObserveChallenge(rider.Descriptor, graph);
                         fixtureEvidence["dailyBeforeSetup"] = initialDaily;
                         var full = CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal);
                         if ((int)initialDaily["resourceLeft"] < full) Kingmaker.Controllers.Rest.RestController.ApplyRest(rider.Descriptor);
                         fixtureEvidence["dailyAfterSetup"] = ObserveChallenge(rider.Descriptor, graph);
                         if ((int)fixtureEvidence["dailyAfterSetup"]["resourceLeft"] != full)
-                            throw new InvalidOperationException("The native L5 daily budget did not settle before the refusal controls.");
+                            throw new InvalidOperationException("Unsettled L5 uses");
                     }
                     fixtureBefore = FixtureRewards(game, rider);
                     fixtureEvidence["beforeCombat"] = fixtureBefore;
@@ -256,7 +256,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 2:
                     if (!fixtureTargets.PrepareForPlayerClick(target)) return;
                     if (!fixtureTargets.QueueBidirectionalCombatMemory(rider, target))
-                        throw new InvalidOperationException("The hostile and rider could not join the native combat memory.");
+                        throw new InvalidOperationException("Rider/foe memory failed");
                     if (fixtureAdmission.RulesSelection) StartChallengeRuleSequence(true, graph);
                     else AdvanceChallengeFixture(3);
                     return;
@@ -279,7 +279,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if ((bool)before["onFoot"] == fixtureAdmission.MountedSelection || (bool)before["turnBased"] || !(bool)before["canTarget"] ||
                         !(bool)before["available"] || !(bool)before["visible"] || (int)before["marks"] != 0 ||
                         (int)before["resourceMax"] != CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal) || (int)before["resourceLeft"] < 1)
-                        throw new InvalidOperationException("The native real-time Challenge preconditions were not met.");
+                        throw new InvalidOperationException("Real-time cast not ready");
                     var command = fixtureAdmission.MountedSelection ? ClickMountedChallenge(graph, target) : new UnitUseAbility(ability, wrapper);
                     fixtureDebits = new CavalierChallengeDebitObservation(command, graph.ChallengeResource);
                     fixtureEvidence["debits"] = fixtureDebits.Boundaries;
@@ -309,7 +309,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         (int)spend["before"] != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         fixtureAct.Acts.Count != 1 || !fixtureAct.Command.IsActed || (int)after["resourceLeft"] + 1 != (int)fixtureEvidence["beforeCommand"]["resourceLeft"] ||
                         (float)fixtureEvidence["peakSwift"] <= 0f || (string)after["caster"] != rider.UniqueId || (string)after["markedTarget"] != target.UniqueId ||
-                        (int)after["marks"] != 1) throw new InvalidOperationException("Native Challenge command, actor, swift, use or mark evidence differs.");
+                        (int)after["marks"] != 1) throw new InvalidOperationException("Cast, debit or mark mismatch");
                     if (fixtureAdmission.RulesSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                     {
                         fixtureAct.Dispose();
@@ -352,7 +352,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureEvidence["markAfterRemoval"] = CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark)?.UniqueId;
                     if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
                         CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
-                        throw new InvalidOperationException("Target removal left a mark or changed unrelated experience, money, inventory or control facts.");
+                        throw new InvalidOperationException("Removal left mark or changed rewards");
                     if (fixtureAdmission.MountedSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat || !rider.Commands.Empty || !fixtureAdmission.Horse.Commands.Empty) return;
@@ -394,12 +394,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureEvidence["restBefore"] = spent;
                     if ((int)spent["resourceLeft"] != (int)fixtureEvidence["afterCommand"]["resourceLeft"] ||
                         (int)spent["resourceLeft"] >= (int)spent["resourceMax"] || (int)spent["marks"] != 0)
-                        throw new InvalidOperationException("Removal or combat end changed the spent daily use before rest.");
+                        throw new InvalidOperationException("Spent use changed before rest");
                     Kingmaker.Controllers.Rest.RestController.ApplyRest(rider.Descriptor);
                     var restored = ObserveChallenge(rider.Descriptor, graph);
                     fixtureEvidence["restAfter"] = restored;
                     if ((int)restored["resourceLeft"] != 2 || (int)restored["resourceMax"] != 2 || (int)restored["marks"] != 0)
-                        throw new InvalidOperationException("Native rest did not restore the expected daily uses.");
+                        throw new InvalidOperationException("Rest did not restore uses");
                     VerifyChallengeControl(game);
                     FinishCavalierIsolatedCold();
                     return;
@@ -422,7 +422,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((int)observed["resourceLeft"] != 1 || (int)observed["resourceMax"] != 2 || (int)observed["marks"] != 0 ||
                 (int)fixtureEvidence["afterCommand"]["resourceLeft"] != 1 || !fixtureTargets.TargetEntityRemoved ||
                 !fixtureTargets.RuntimeGroupRemoved || !fixtureTargets.RuntimeFactionRemoved || CavalierChallengeService.Current.Count != 0)
-                throw new InvalidOperationException("The spent checkpoint requires one remaining use, no combat mark and a removed foe.");
+                throw new InvalidOperationException("Need one use, no mark or foe");
             VerifyChallengeControl(game);
             SettleChallengeFixture();
             checkpointInput = manager.Take(2).Count() == 1 ? manager.Single() : null;
@@ -433,13 +433,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 !checkpointInput.IsActuallySaved || checkpointInput.OperationState != SaveInfo.StateType.None ||
                 !ReferenceEquals(game.Player.SavedInArea, game.CurrentlyLoadedArea) || NativePersistenceIsolation.NativeSlotRotationEnabled ||
                 CreateHash(coldIsolation.Source.FolderName) != input.Sha256 || !manager.IsSaveAllowed())
-                throw new InvalidOperationException("The settled Challenge checkpoint lost its source, field, save permission or restored AI.");
+                throw new InvalidOperationException("Checkpoint state changed");
             var number = manager.FindUnusedSaveNumber(SaveInfo.SaveType.Manual);
             var output = manager.CreateNewSave(CavalierColdSource.SpentName);
             if (output == null || output.IsActuallySaved || output.HasFileOnDisk || output.IsAutoLevelupSave ||
                 output.Type != SaveInfo.SaveType.Manual ||
                 output.Name != CavalierColdSource.SpentName || !ReferenceEquals(output.Area, game.CurrentlyLoadedArea))
-                throw new InvalidOperationException("The native Challenge Manual descriptor was not a fresh distinct slot.");
+                throw new InvalidOperationException("Expected new Manual slot");
             coldIsolation.Authority.ReserveCavalierSpentManual(input, number);
             checkpointDescriptor = output;
             fixtureEvidence["checkpoint"] = new JObject { ["before"] = observed, ["saveAllowed"] = manager.IsSaveAllowed(),
@@ -472,7 +472,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !saveAuthorization.IsExactPersistenceScope(authority) || !NativePersistenceIsolation.IsExactAuthority(authority) ||
                 game.SaveManager.SavePath != root || authority.AdmittedNativeWriteRequests != 1 || authority.AdmittedNativeLoadRequests != 1 ||
                 CreateHash(coldIsolation.Source.FolderName) != input.Sha256)
-                throw new InvalidOperationException("The spent Manual did not commit once beside the immutable foundation copy.");
+                throw new InvalidOperationException("Manual pair commit failed");
             var cp = (JObject)fixtureEvidence["checkpoint"];
             cp["after"] = ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph);
             if (!JToken.DeepEquals(cp["before"], cp["after"])) throw new InvalidOperationException("Saving changed the spent Challenge state.");
@@ -493,7 +493,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bool explained;
             if (!ControlUnchangedOrExplained((JObject)fixtureEvidence["controlIdentityBefore"], after, out explained) ||
                 (int)after["cavalierLevel"] != 0 || (bool)after["hasPet"])
-                throw new InvalidOperationException("The ordinary main character changed outside the full-identity control contract.");
+                throw new InvalidOperationException("Main character identity changed");
             if (explained) fixtureEvidence["controlExplainedTransition"] = ExplainedControlIdentity;
         }
 

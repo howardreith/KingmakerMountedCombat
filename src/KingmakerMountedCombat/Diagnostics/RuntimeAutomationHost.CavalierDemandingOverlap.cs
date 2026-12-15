@@ -41,7 +41,7 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureAdmission.AssertLive();
             if (!OwnsOverlapBuilder() || overlapRetrain.RespecProbe.InSynchronousCallback ||
                 CavalierDialogShown() || LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites)
-                throw new InvalidOperationException("The original native retrain builder is no longer exclusively available.");
+                throw new InvalidOperationException("Retrain builder custody lost");
         }
         private readonly JObject overlap = new JObject();
 
@@ -54,17 +54,17 @@ namespace KingmakerMountedCombat.Diagnostics
             var human = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid);
             if (service.PrivatelyPublished || human == null || human.RaceId != Kingmaker.Blueprints.Race.Human ||
                 game.Player.IsInCombat || a.IsInCombat || game.UI.CharacterBuildController.LevelUpController != null)
-                throw new InvalidOperationException("The second native hire requires the unoccupied field and hidden Cavalier.");
+                throw new InvalidOperationException("Second hire needs idle private field");
             var build = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class,
                 Name = "KMC Challenge Ally", AvoidOption = CreateFaultingForeignOption };
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
             build.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
             var classes = BlueprintRoot.Instance.Progression;
             var original = classes.CharacterClasses.ToArray();
-            if (original.Contains(graph.Class)) throw new InvalidOperationException("The Cavalier was already public before the isolated hire.");
+            if (original.Contains(graph.Class)) throw new InvalidOperationException("Class visible before hire");
             var auto = SettingsRoot.Instance.AutoLevelup.CurrentValue;
             var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);
-            if (authorization == null) throw new InvalidOperationException("The overlap fixture lacks the live private publication authorization.");
+            if (authorization == null) throw new InvalidOperationException("Missing private hire authority");
             fixtureEvidence["overlap"] = overlap;
             overlap["hireLevels"] = build.Levels;
             try
@@ -77,7 +77,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 build.StartHire();
                 yield return null;
                 if (build.CommitBuilderLevel() || build.Levels.Count != 1 || build.Hired?.Progression.CharacterLevel != 1)
-                    throw new InvalidOperationException("The new hire was not one native L1 builder commitment.");
+                    throw new InvalidOperationException("Expected one L1 commitment");
             }
             finally
             {
@@ -97,7 +97,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     overlap["withdrawnExact"] = withdrawn && classes.CharacterClasses.SequenceEqual(original);
                     overlap["autoLevelRestored"] = SettingsRoot.Instance.AutoLevelup.CurrentValue == auto;
                     if (!(bool)overlap["withdrawnExact"] || !(bool)overlap["autoLevelRestored"])
-                        throw new InvalidOperationException("Private publication or the native auto-level setting did not settle after the hire.");
+                        throw new InvalidOperationException("Hire visibility or auto-level leak");
                 }
             }
             // CommitOwnLevel also appends to the builder history. Freeze the CharGen receipt
@@ -123,7 +123,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (!b.Descriptor.Progression.Features.HasFact(graph.DemandingChallenge) ||
                 !b.Descriptor.Progression.Features.HasFact(graph.Orders[CavalierOrder.Sword]))
-                throw new InvalidOperationException("The second Cavalier did not receive its native Sword and L12 Demanding grants.");
+                throw new InvalidOperationException("Missing L12 hire grants");
             if (b.Descriptor.Resources.GetResourceAmount(graph.ChallengeResource) < 4)
                 Kingmaker.Controllers.Rest.RestController.ApplyRest(b.Descriptor);
             overlap["bBeforeCombat"] = ObserveChallenge(b.Descriptor, graph);
@@ -148,7 +148,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally { (action as IDisposable)?.Dispose(); }
                 var roll = challengeAttacks.Last["rolls"][0];
                 var states = roll["sourceThreat"] as JArray;
-                if (states?.Count != 2) throw new InvalidOperationException("The incoming overlap AC event did not observe both sources.");
+                if (states?.Count != 2) throw new InvalidOperationException("Missing one or both AC sources");
                 for (var j = 0; j < 2; j++)
                 {
                     var state = states[j];
@@ -156,14 +156,14 @@ namespace KingmakerMountedCombat.Diagnostics
                         !(bool)state["capabilityKnown"] || !(bool)state["canAttack"] || !(bool)state["conscious"] || !(bool)state["enemy"] ||
                         (bool)state["engaged"] != (j == 0 || bothThreaten) ||
                         (string)state["markedTarget"] != (j == 0 && removedA ? (string)overlap["other"]["id"] : target.UniqueId))
-                        throw new InvalidOperationException("The observed independent threat or mark differs: " + name);
+                        throw new InvalidOperationException("Threat or mark mismatch for " + name);
                 }
                 if (armor == 0) yield break;
                 var mod = roll["acBonuses"][0];
                 var caster = (string)mod["caster"];
                 if ((string)mod["source"] != graph.ChallengeMark.AssetGuid || caster == actor.UniqueId ||
                     !(caster == a.UniqueId && !removedA || caster == b.UniqueId && bothThreaten))
-                    throw new InvalidOperationException("The overlap penalty came from a nonqualifying source: " + name);
+                    throw new InvalidOperationException("Ineligible penalty source for " + name);
             }
 
             var secondCast = ChallengeSecondCast(b, target, graph, overlap, 4, 1);
@@ -175,7 +175,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (markA == null || markB == null || ReferenceEquals(markA, markB) ||
                 !ReferenceEquals(markA.Owner.Unit, target) || !ReferenceEquals(markB.Owner.Unit, target) ||
                 !ReferenceEquals(markA.MaybeContext?.MaybeCaster, a) || !ReferenceEquals(markB.MaybeContext?.MaybeCaster, b))
-                throw new InvalidOperationException("Both native Challenge buffs must have the same target and distinct casters.");
+                throw new InvalidOperationException("Need distinct casters on one foe");
             overlap["marks"] = new JObject { ["aBuff"] = RuntimeHelpers.GetHashCode(markA), ["bBuff"] = RuntimeHelpers.GetHashCode(markB),
                 ["a"] = a.UniqueId, ["b"] = b.UniqueId, ["target"] = target.UniqueId, ["count"] = ledger.Count };
             var originalSet = b.Body.CurrentHandEquipmentSetIndex;
@@ -214,7 +214,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["noLoot"] = challengeBystander.TargetHasNoLoot, ["noXp"] = challengeBystander.NoExperienceReward,
                 ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
-            if (!challengeBystander.QueueBidirectionalCombatMemory(a, other)) throw new InvalidOperationException("The distinct mark target could not enter combat memory.");
+            if (!challengeBystander.QueueBidirectionalCombatMemory(a, other)) throw new InvalidOperationException("New foe memory failed");
             var separate = new JObject();
             overlap["separate"] = separate;
             var newCast = ChallengeSecondCast(a, other, graph, separate, 3, 1);
@@ -223,7 +223,7 @@ namespace KingmakerMountedCombat.Diagnostics
             separate["aTarget"] = CavalierChallengeService.LiveMarkOf(a, graph.ChallengeMark)?.UniqueId;
             separate["bTarget"] = CavalierChallengeService.LiveMarkOf(b, graph.ChallengeMark)?.UniqueId;
             if ((string)separate["aTarget"] != other.UniqueId || (string)separate["bTarget"] != target.UniqueId || !ReferenceEquals(ledger.SourceOf(b.UniqueId), markB))
-                throw new InvalidOperationException("The two paid marks are not independent across targets.");
+                throw new InvalidOperationException("Marks lost independence");
             foreach (var action in new[] { Run("b-remains-own", b, 12, 0, true, true),
                 Run("b-remains-a", a, 0, -2, true, true), Run("b-remains-pet", pet, 0, -2, true, true) })
             {
@@ -278,7 +278,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!fixtureSettled || !game.Player.Difficulty.RespecAllowed || game.Player.GetRespecCost() < 0 ||
                 game.Player.Money < game.Player.GetRespecCost() || game.Player.IsInCombat || b.IsInCombat || a.IsInCombat ||
                 game.UI.CharacterBuildController.LevelUpController != null || CavalierChallengeService.Current.Count != 0)
-                throw new InvalidOperationException("The settled, spent two-caster fixture cannot enter a legal native respec.");
+                throw new InvalidOperationException("Trainer entry invalid");
             var priorA = ObserveChallenge(a.Descriptor, graph);
             var priorB = ObserveChallenge(b.Descriptor, graph);
             if ((int)priorA["resourceLeft"] != 2 || (int)priorB["resourceLeft"] != 3) throw new InvalidOperationException("The two spent pools changed at combat exit.");
@@ -308,7 +308,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 probe.RequireExactPreview(game.UI.CharacterBuildController);
                 AssertOverlapBuilder();
                 if (!Kingmaker.PubSubSystem.EventBus.IsGloballySubscribed(builder))
-                    throw new InvalidOperationException("The exact respec preview or native rebind subscriber changed.");
+                    throw new InvalidOperationException("Preview or subscription changed");
                 record["commitFrame"] = UnityEngine.Time.frameCount;
                 build.Hired = b.Descriptor;
                 while (true)
@@ -329,7 +329,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         };
                     }
                     if (build.Levels.Count > 12 || !probe.TryRequireNativeRebind(game.UI.CharacterBuildController))
-                        throw new InvalidOperationException("The exact native respec rebind was not verified at commit " + build.Levels.Count + ".");
+                        throw new InvalidOperationException("Rebind unverified at commit " + build.Levels.Count + ".");
                     if (!more) break;
                     // Only the synchronous successor of the verified commit may own the next level.
                     if (!ReferenceEquals(game.UI.CharacterBuildController, overlapBuilder) ||
@@ -337,7 +337,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         ReferenceEquals(builder.LevelUpController, overlapController) ||
                         !ReferenceEquals(builder.LevelUpController.Unit, b.Descriptor) ||
                         builder.LevelUpController.State.NextLevel != build.Levels.Count + 1)
-                        throw new InvalidOperationException("Native retrain did not supply the next exact builder controller.");
+                        throw new InvalidOperationException("Wrong retrain successor");
                     overlapDescriptor = b.Descriptor;
                     overlapController = builder.LevelUpController;
                     fixtureStepStarted = elapsedSeconds;
@@ -365,7 +365,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((int)record["fighterLevel"] != 12 || (int)record["cavalierLevel"] != 0 || (bool)record["resourceOwned"] ||
                 (bool)record["demanding"] || (bool)record["afterB"]["feature"] || (int)record["afterB"]["abilities"] != 0 ||
                 (int)record["afterA"]["resourceLeft"] != 4 || (int)record["afterA"]["resourceMax"] != 4 ||
-                (int)record["afterA"]["marks"] != 0 || !a.Descriptor.Progression.Features.HasFact(graph.DemandingChallenge)) throw new InvalidOperationException("Respec failed to remove only B's native grants.");
+                (int)record["afterA"]["marks"] != 0 || !a.Descriptor.Progression.Features.HasFact(graph.DemandingChallenge)) throw new InvalidOperationException("B grant removal mismatch");
             // Fighter 1 at total level 13 must not grant the use for Cavalier 13.
             fixtureAdmission.AssertLive();
             var unit = a.Descriptor;
@@ -373,7 +373,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var th = BlueprintRoot.Instance.Progression.XPTable.GetBonus(13);
             if (game.Player.ExperienceRatePercent != 100 || beforeXp >= th) throw new InvalidOperationException("The multiclass XP threshold differs.");
             unit.Progression.GainExperience(th - beforeXp, false);
-            if (unit.Progression.Experience != th) throw new InvalidOperationException("The disclosed multiclass XP was not received exactly.");
+            if (unit.Progression.Experience != th) throw new InvalidOperationException("Multiclass XP mismatch");
             var multiclass = new Sprint8Build(logger) { Race = unit.Progression.Race, Name = a.CharacterName,
                 ClassFor = level => graph.Fighter, AvoidOption = CreateFaultingForeignOption };
             var step = multiclass.CommitOwnLevel(unit);
@@ -382,7 +382,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["fighterLevel"] = unit.Progression.GetClassLevel(graph.Fighter), ["challenge"] = ObserveChallenge(unit, graph) };
             if (unit.Progression.CharacterLevel != 13 || unit.Progression.GetClassLevel(graph.Class) != 12 ||
                 unit.Progression.GetClassLevel(graph.Fighter) != 1 || graph.ChallengeResource.GetMaxAmount(unit) != 4 || !ReferenceEquals(unit.Pet, fixtureAdmission.Horse))
-                throw new InvalidOperationException("The multiclass total level changed Cavalier-only daily uses or the bond.");
+                throw new InvalidOperationException("Multiclass changed bond or uses");
         }
     }
 }

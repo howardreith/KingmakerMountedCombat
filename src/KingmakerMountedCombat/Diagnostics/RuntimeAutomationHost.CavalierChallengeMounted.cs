@@ -34,7 +34,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var rider = mountedChallengeOwner.Rider.UniqueId;
             var horse = mountedChallengeOwner.Mount.UniqueId;
             if (Guid.Parse(rider).ToString("N") != mountedChallengeOwner.RiderId || Guid.Parse(horse).ToString("N") != mountedChallengeOwner.MountId)
-                throw new InvalidOperationException("Registry keys differ from their exact native actors.");
+                throw new InvalidOperationException("Pair registry key mismatch");
             return new JObject { ["id"] = mountedChallengeOwner.Id.ToString("D"), ["generation"] = mountedChallengeOwner.Generation,
                 ["rider"] = rider, ["horse"] = horse, ["riderKey"] = mountedChallengeOwner.RiderId,
                 ["horseKey"] = mountedChallengeOwner.MountId, ["state"] = mountedChallengeOwner.Boundary.State.ToString() };
@@ -55,7 +55,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var registry = relationship.World.Registry;
             if (Game.Instance.Player.IsInCombat || registry.FindOwner(rider) != null || registry.FindOwner(horse) != null ||
                 nativeControls == null || challengeMountRequested)
-                throw new InvalidOperationException("Mounted Challenge requires a fresh unmounted pair out of combat.");
+                throw new InvalidOperationException("Need fresh idle unmounted pair");
             while (!rider.Commands.Empty || !horse.Commands.Empty || rider.AreHandsBusyWithAnimation) yield return null;
             challengeSelectionBefore = SelectionManager.Instance.SelectedUnits.ToArray();
             fixtureEvidence["mounted"] = mountedChallenge;
@@ -80,7 +80,7 @@ namespace KingmakerMountedCombat.Diagnostics
             mountedChallenge["challengeAbility"] = graph.ChallengeAbility.AssetGuid;
             var actor = fixtureAdmission.Rider;
             if (!Sprint5Fixture.Click(nativeControls, actor, graph.ChallengeAbility, target))
-                throw new InvalidOperationException("The mounted rider's native ability click refused Challenge.");
+                throw new InvalidOperationException("Mounted cast click refused");
             var command = actor.Commands.Raw.OfType<UnitUseAbility>().Single(c => ReferenceEquals(c.Spell?.Blueprint, graph.ChallengeAbility) &&
                 ReferenceEquals(c.Target?.Unit, target) && ReferenceEquals(c.Executor, actor) && !c.IsActed);
             mountedChallenge["castCommand"] = RuntimeHelpers.GetHashCode(command);
@@ -186,7 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var graph = global::AstarPath.active;
             if (trail.Count < 2 || graph == null)
-                throw new InvalidOperationException("The original mounted approach has no return trace.");
+                throw new InvalidOperationException("No mounted travel trace");
             var reach = ChallengePairReach(rider, horse, mark);
             var reasons = new JObject();
             route["rejections"] = reasons;
@@ -236,7 +236,7 @@ namespace KingmakerMountedCombat.Diagnostics
             finally { (first as IDisposable)?.Dispose(); }
             fixtureAdmission.AssertLive();
             if (!ExactChallengePairActive() || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), mark))
-                throw new InvalidOperationException("The mounted pair or paid mark changed after its first attack.");
+                throw new InvalidOperationException("First order lost pair or mark");
             var route = new JObject { ["frame"] = Time.frameCount,
                 ["firstDisplacement"] = Vector3.Distance(start, fixtureAdmission.Horse.Position) };
             mountedChallenge["returnRoute"] = route;
@@ -250,7 +250,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["noLoot"] = challengeBystander.TargetHasNoLoot, ["noXp"] = challengeBystander.NoExperienceReward,
                 ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
-            if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other)) throw new InvalidOperationException("The mounted control foe did not enter combat memory.");
+            if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other)) throw new InvalidOperationException("Mounted peer memory failed");
             foreach (var action in new[] { MountedChallengeOrder(other, graph, false),
                 ChallengeWeaponCase("mark-rider", mark, rider, graph, 0, 0), ChallengeWeaponCase("other-rider", other, rider, graph, 0, -2) })
             {
@@ -270,7 +270,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var combat = relationship.World.ForActor(rider)?.Combat;
             if (!ExactChallengePairActive() || combat == null || !ReferenceEquals(combat, relationship.World.ForActor(horse)?.Combat) ||
                 nativeControls.RetiredPrimaryHelpersSelected)
-                throw new InvalidOperationException("The ordinary mounted controller is not the one for both subjects.");
+                throw new InvalidOperationException("Pair controller mismatch");
             var actors = new[] { rider, horse };
             while (actors.Any(u => !u.Commands.Empty || !u.CombatState.CanActInCombat || u.CombatState.Cooldown.StandardAction > 0f) ||
                 combat.CurrentPairCommand != null || combat.HasStockAttackIntent) yield return null;
@@ -291,13 +291,13 @@ namespace KingmakerMountedCombat.Diagnostics
             var selection = SelectionManager.Instance;
             selection.SelectUnit(rider.View, true, true, false);
             if (!selection.SelectedUnits.SequenceEqual(new[] { rider }))
-                throw new InvalidOperationException("Only the exact rider may issue the real-time order.");
+                throw new InvalidOperationException("Select only the rider");
             if (!marked)
             {
                 var route = (JObject)mountedChallenge["returnRoute"];
                 route["target"] = victim.UniqueId;
                 if (!ChallengeEndpoint(rider, horse, victim, victim.Position, ChallengePairReach(rider, horse, victim), route))
-                    throw new InvalidOperationException("The bystander no longer has a clear in-range endpoint at click.");
+                    throw new InvalidOperationException("No clear endpoint at click");
             }
             var order = new JObject { ["target"] = victim.UniqueId, ["principal"] = rider.UniqueId,
                 ["clickFrame"] = Time.frameCount, ["before"] = Dispatches() };
@@ -333,7 +333,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     order["lastRiderDistance"] = Vector3.Distance(rider.Position, victim.Position);
                     order["lastHorseDistance"] = Vector3.Distance(horse.Position, victim.Position);
                     if (!ExactChallengePairActive() || combat.StockIntentIsAutomatic || !ReferenceEquals(combat.CurrentStockIntentTarget, victim))
-                        throw new InvalidOperationException("The rider's maintained order changed before both attacks completed.");
+                        throw new InvalidOperationException("Maintained order changed");
                     yield return null;
                 }
                 for (var i = 0; i < rows.Length; i++)
@@ -347,12 +347,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         observer.Rolls.Any(roll => !(bool)roll["melee"] || (bool)roll["opportunity"] ||
                             !ChallengeModifiersMatch((JArray)roll["damageModifiers"], marked && i == 0 ? 5 : 0) ||
                             !ChallengeModifiersMatch((JArray)roll["acBonuses"], 0)))
-                        throw new InvalidOperationException("Mounted actor, command, last weapon rule or modifiers differ for " + rows[i]["case"]);
+                        throw new InvalidOperationException("Mounted roll mismatch for " + rows[i]["case"]);
                 }
                 if (ReferenceEquals(own.Command, pet.Command) || !ExactChallengePairActive() ||
                     !selection.SelectedUnits.SequenceEqual(new[] { rider }) || combat.StockIntentIsAutomatic ||
                     !ReferenceEquals(combat.CurrentStockIntentTarget, victim))
-                    throw new InvalidOperationException("The completed rider order lost exclusive ownership before Stop.");
+                    throw new InvalidOperationException("Order lost before Stop");
                 order["stopFrame"] = Time.frameCount;
                 selection.Stop();
             }
@@ -361,7 +361,7 @@ namespace KingmakerMountedCombat.Diagnostics
             order["after"] = Dispatches();
             if (new[] { "orders", "rider", "horse" }.Any(key => (long)order["after"][key] != (long)order["before"][key] + 1) ||
                 combat.StockAttackDuplicateDispatchCount != 0)
-                throw new InvalidOperationException("One rider order must dispatch one command for each actor.");
+                throw new InvalidOperationException("Expected one dispatch per actor");
             fixtureStepStarted = elapsedSeconds;
         }
 
@@ -413,7 +413,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (challengeSelectionBefore.Any(unit => !unit.IsInState || unit.View == null)) return false;
             SelectionManager.Instance.MultiSelect(challengeSelectionBefore.Select(unit => unit.View), false);
             mountedChallenge["selectionAfter"] = new JArray(SelectionManager.Instance.SelectedUnits.Select(unit => unit.UniqueId));
-            if (!SelectionManager.Instance.SelectedUnits.SequenceEqual(challengeSelectionBefore)) throw new InvalidOperationException("The mounted fixture selection changed at restoration.");
+            if (!SelectionManager.Instance.SelectedUnits.SequenceEqual(challengeSelectionBefore)) throw new InvalidOperationException("Mounted selection not restored");
             mountedChallenge["dismounted"] = challengeDismountRequested && registry.FindActive(rider) == null && registry.FindActive(horse) == null;
             mountedChallenge["dismountedFrame"] = Time.frameCount;
             mountedChallenge["controlsAfterDismount"] = ChallengeControlCounters();
