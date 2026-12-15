@@ -2012,12 +2012,7 @@ try {
         Assert-TestThrows { Get-KmcOfflineCloudEvidenceDisposition -CurrentSessionMessage $null -HistoricalMessage '[AppID 640820] [offlineMode=false]' -AllowHistoricalBootstrap } 'bootstrap accepted historical online cloud state'
     }
     Invoke-HarnessTest 'offline-cloud bootstrap is no-save-only and postflight remains strict' {
-        $launcherSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1')
-        Assert-Test ($launcherSource.Contains("if(`$BootstrapOfflineCloudEvidence -and `$isSaveBacked)")) 'launcher does not reject bootstrap for every save-backed scenario'
-        Assert-Test ($launcherSource.Contains("throw '-BootstrapOfflineCloudEvidence is restricted to the no-save mod-load-smoke scenario.'")) 'launcher does not expose the exact no-save-only rejection'
-        Assert-Test ($launcherSource.Contains('Assert-KmcSteamSafety $SteamPath -AllowMissingCurrentSessionCloudState:$BootstrapOfflineCloudEvidence')) 'launcher does not scope relaxed preflight evidence to the explicit bootstrap switch'
-        Assert-Test ($launcherSource.Contains('try{if($processExited){[void](Assert-KmcSteamSafety $SteamPath)}}')) 'launcher postflight does not require strict current-session Steam evidence'
-        Assert-Test (@([regex]::Matches($launcherSource, 'Assert-KmcSteamSafety \$SteamPath')).Count -eq 3) 'launcher Steam-safety call surface changed without updating the bootstrap proof'
+        & (Join-Path $PSScriptRoot 'Test-OfflineCloudBootstrapScope.ps1')
     }
 
     $manifestRoot = Join-Path $testRoot 'manifest'
