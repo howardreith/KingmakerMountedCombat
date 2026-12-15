@@ -5,7 +5,7 @@ Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cava
 
 ## Codex checkpoint, 15 December 2026
 
-The 240-minute adjustment is in place. The latest settled ledger totals are 53.60 minutes used and 186.40
+The 240-minute adjustment is in place. The latest settled ledger totals are 67.48 minutes used and 172.52
 remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
 Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
 R2 are corrected at `8069da37` with a passing focused Fast gate. Pro accepted the correction and closed
@@ -29,10 +29,11 @@ The verification checkout at `309edc68` holds the first fixture's original compi
 The original gate remains failed. After c5 released DATA the corrected Candidate passed 16/16 on those
 bytes. The validated ZIP reproduced the DLL and passed the full guarded WhatIf. The checker awaits Pro
 review for the first live fixture. Separately, the complete driver failed compilation at its opportunity
-command target. The one-line diagnostic fix at `3f6cafd3` awaits review and its own Windows gate.
-The L11 addition at `7c0bc37c` exercises a naturally spent swift and otherwise legal target before the
-threshold attacks. Its reader passed 229 synthetic checks. Its review and Windows qualification are pending.
-Gun Chemist c6 holds both windows and will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
+command target. The one-line fix at `3f6cafd3` and L11 spent-swift control at `7c0bc37c` passed the
+combined Candidate gate at `7c0bc37c` (17/17, including 229 fixture-reader checks). Its validated package
+matches the tested DLL. Eight full WhatIfs passed. Cold reload requires the actual spent-use Manual.
+The corrected checker, target comparison and L11 control await Pro verdicts. Gun Chemist c8 holds both
+windows and will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
 
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
 

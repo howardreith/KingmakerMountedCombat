@@ -636,3 +636,51 @@ command’s interrupt predicate, and waits for that command to finish before exp
 rolls follow the successful fresh command. The selection, run IDs and batch allowance are unchanged.
 The synthetic fixture reader passed 229 checks including 16 new negative cases. The source parsed as
 C# 7.3. This diagnostic addition needs its own Windows qualification and Pro verdict before native use.
+
+### Corrected complete-driver Windows qualification, 15 December 2026
+
+Gun Chemist reported that its ten c7 transactions had settled and returned both windows. At 02:14 UTC
+the clean `kmc-cav-02-run-7c0bc37c` checkout ran Candidate with the ten focused scripts and the
+Kingmaker assembly target. The build used the pinned loader references. All 17 stages passed in 399
+metered seconds, including 1,667 component checks, 229 fixture reader cases, 29 compiled Challenge
+adapter cases, 204 casting-item observer checks, 287 shared harness cases and 844 assembly checks.
+The earlier failed Windows build at `d9c38f86` remains in the record.
+
+| Complete-driver artifact | SHA-256 |
+| --- | --- |
+| `candidate-7c0bc37c-1.log` | `e05c840b5d6fe3ba048205a8eda9176390b2380303b4df73fab668642116ba79` |
+| `KingmakerMountedCombat-0.2.22-cav02-combat-7c0bc37c-diagnostic.zip` | `93da5fedeae76a31723eaa024891b150eb80dc4afed365edbf171b0fb48354a9` |
+| Adjacent `.zip.manifest.json` | `d68cbc834d53359f720eb98b7157f71e325a982cf6db06e37f3866c4c6a7c986` |
+| DLL, MVID `ee0afd7e-d321-4bdd-b16e-48dc3fd79375` | `01b57cf2bbcb324fb908b211c59d0336f012e314cb2800c91f989b36287634c7` |
+| `package-7c0bc37c-qualification-1.log` | `b7e354f819f1cc08f91bbcc608079e0f5e2d52a4a247dfce71d0a1dc8c711e48` |
+
+Packaging rebuilt the frozen source in 52 metered seconds. The resulting DLL matched the one from
+the Candidate gate. Package validation passed 12/12. Eight full launcher WhatIfs passed in serial
+on this ZIP using the verified Horse foundation Manual. Each used the matching scenario, explicit
+producer identity, source hash and run-specific display hash. The WhatIf purity check verified
+no evidence, lock, transaction, installation, game process or save mutation for each selection.
+The generic confirmation text describes the main menu. The isolated-campaign arguments and
+producer verification determine the actual save scope.
+
+| Run ID | Seconds | Display plan SHA-256 | WhatIf log SHA-256 |
+| --- | ---: | --- | --- |
+| `cav02-challenge-rules-01` | 43 | `8ecb3e4d23f2874d0b08f7b3369673c3c1214714d36dd2335d77b13f8a6d4fc5` | `f5cca6571b8dbb3f6f1a0b60bd20315bfcf3aa85efd3b1903319bd4236c03c8b` |
+| `cav02-challenge-spent-01` | 48 | `acee7087ec1d257c34e474617a160aef27b67946be96b587251592e4c2cc3392` | `cc7bdafc55cf4123b4c654dad3912e590dd21b2d115c5618bc0cab49d7f23bb0` |
+| `cav02-challenge-life-01` | 56 | `a67a1bfa7b4193ec944bf030b827641ff5dff46dbff076565858b3d57048e70f` | `6f35d55b9b7d793104f44f22d5724ff8339f672525be224f5513ccd83ff80521` |
+| `cav02-demanding-l11-01` | 36 | `8b3822286644bda95a0073133b3e6bbfb9e629a6c064b377801c8725205900ce` | `d686c15a85554f28d43eea9e53cfd96e9aa8f954e272916cf752ca5fbe196c1c` |
+| `cav02-demanding-l12-01` | 31 | `4d8f8e7b00784959e1cd3459f87662f4d2fa4048b3b1ca819b5fc4474b568c31` | `e7907035ce4062f0f33bb6a73adecad78743bddad2605aa6a168e46feed1a217` |
+| `cav02-demanding-overlap-01` | 56 | `0c3bdce8929d44b0320d2cd296f03fc2353ecc8b2335078d5bfb9f80ad107410` | `849c2fcd096179bbc6c92ebbf335091dade14590ca7b9432f7978de3230b5398` |
+| `cav02-challenge-mounted-01` | 52 | `48b17a851f36c6e2eeed4d16d9ee23eb325cc228cd5944f4cd1e879772e222c2` | `fae99f628312cae181ff719c457a248a8f78eb4039bb6464e39e2425b5adba86` |
+| `cav02-challenge-types-01` | 60 | `d87f569f4f3c96469364e5d188507d1cae42731794c7f00fcc7246b3ffc53a9c` | `c667f7e0d14b7fdc84b4e448550992c897da695a74a7955e737460ebe588aff2` |
+
+The WhatIf logs are in `analysis-cache/cavalier-sprint02-20261214` with names
+`whatif-<selection>-7c0bc37c-01.log`, where the selections in table order are
+`rules`, `spent`, `life`, `l11`, `l12`, `overlap`, `mounted` and `types`.
+The cold-reload WhatIf requires the actual verified Manual from the spent-use producer. The separate
+first fixture at `ed42327e` has its own earlier validated package and full WhatIf.
+
+Cavalier returned both windows to Gun Chemist c8. All 40 entries were settled at 67.48 of 240 minutes,
+leaving 172.52. There were zero live combat attempts, Kingmaker processes, KMC builds, active KMC
+transaction locks, combat transaction records, combat evidence directories or isolated combat save
+roots. Pro's independent verdicts on the corrected checker, opportunity target and L11 control remain
+pending. The only native PASS is the L1 Horse foundation. Final 02A acceptance still precedes 02B.
