@@ -615,8 +615,7 @@ The first selection had no evidence directory or transaction. All 30 ledger entr
 
 ### C02A acceptance map and the L11 swift control
 
-The L1 foundation observed one Cavalier, one bonded Horse and one daily Challenge use. The frozen first L5 fixture has passed offline qualification. All ten combat
-selections await game receipts. The table names the observations to verify in those receipts.
+The L1 foundation observed one Cavalier, one bonded Horse and one daily Challenge use. The frozen first L5 fixture has passed offline qualification. The first two narrow L5 receipts now establish daily spending and the caster-owned mark on attempt 2. Both attempts failed. The exact swift-write observation and the other nine selections remain open. The table names the observations to verify in those receipts.
 
 | Contract | Selection | Observation |
 | --- | --- | --- |
@@ -777,3 +776,22 @@ The `83b5653a` raw and final readers also accepted the original hash-bound FAIL 
 All 44 entries settled at 84.10 minutes used and 155.90 available. The second selection has no
 launch entry, transaction, game evidence or save root. At the end of qualification there were zero
 Kingmaker processes or KMC transaction locks. DATA is available while Pro reviews this correction.
+
+### Second L5 fixture attempt, 15 December 2026
+
+Pro accepted the fixture, reader and regression changes at `83b5653a340eb2f76d953af22ca15fd330c7f73c` for this attempt after reviewing the source and committed qualification. The guarded launch reused its qualified package and display plan. In process 36948, the verified foundation Manual loaded once. Party, rider and target were in combat. The paired combat term was false, the menu was permitted, and the sole entry was read-only with zero admitted writes and zero save requests.
+
+**FAIL at fixture stage 4.** The Cavalier issued native command `-1940159232` at frame 1165. Frame 1449 contains one Swift act event and one Spend of resource `41793a4d36279bbceeca0b2d0a3eaa6f` by the same actor on the same target. The rider went from 1/2 to 0/2 uses. At frame 1450 the command had acted and finished and exactly one mark belonged to that rider on that target. Swift started at zero and reached an observed 5.985591 seconds. The observer recorded no swift setter boundary, so this run supplies daily spending and mark evidence only for that joint cost test. The first attempt's pre-cast FAIL stands. Both allowed attempts of the narrow selection are used.
+
+The raw and final readers at `83b5653a` and `ff2f227e` verified the FAIL receipts. Cleanup released the target, group, faction, combat memory and AI leases, and restored pause. The combined transaction reached `restored`. Windows PowerShell 5.1 independently matched the active Mods and protected saves to the snapshot digests recorded above, verified registry, settings and caches (zero changed), and verified the single isolated input. At settlement there were zero game processes, shared locks or active budget entries. Entry `20261215T035435044Z:63444:1122059d` consumed 151 seconds. After 45 entries, 86.62 of 240 minutes are used, leaving 153.38.
+
+| Receipt under `runtime-evidence/cav02-challenge-fixture-02` | SHA-256 |
+| --- | --- |
+| `runtime-request.json` | `5136d360bab02943b1ca9886b9e10a522056c3896948023fdacc08ba67c7a131` |
+| `runtime-game-result.json` | `52329770111851fe36465a31b8724ab006893450b08fa7c47643a8839f1f072d` |
+| `runtime-result.json` | `85aeb9a2423baf741a242b3dc5f9cd030b8ea22a1599b9645c3f6a371fcc0b0e` |
+| `isolated-campaign-root.json` | `6b9503388e238be7c76909e854ff13d3211a7c624f858ccf53fe547f742f5b41` |
+| `cavalier-display-start.json` | `44e0dd28aa0edfa8c489795ccf352762b8f46798dc27612ef4f9f81f593b5a1f` |
+| `orchestration.json` | `02ce135c8cb69cd241980b16bde9b5b519f65c77d909c6357e099d4ef7c02a67` |
+
+The launcher log `live-fixture-83b5653a-02.log` has SHA-256 `67adfe00c5c172bfd3aacf8722777741c2ce3e1872bee43d06e79dbedb08a18c`.
