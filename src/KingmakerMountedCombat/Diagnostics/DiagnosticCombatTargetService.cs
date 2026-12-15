@@ -1054,7 +1054,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ReferenceEquals(subject, target) && targetDurabilityLeaseRequired && ReleaseTargetDurabilityLease(subject);
 
         // The last owned opponent withdraws. Let the native party combat controller decide when combat ends.
-        internal void WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander)
+        internal Newtonsoft.Json.Linq.JObject WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander)
         {
             admission.AssertLive();
             // The installed TrueNeutrals object is a BlueprintFaction. Resolve the
@@ -1075,6 +1075,13 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!ReferenceEquals(target.Faction, neutral) || target.IsDirectlyControllable || target.IsEnemy(admission.Rider) ||
                 admission.Rider.IsEnemy(target) || !target.IsInState || !target.Descriptor.State.IsConscious)
                 throw new InvalidOperationException("The native faction change did not remove hostility from the living opponent.");
+            return new Newtonsoft.Json.Linq.JObject
+            {
+                ["frame"] = Time.frameCount, ["rider"] = admission.Rider.UniqueId, ["target"] = target.UniqueId,
+                ["group"] = CreatedRuntimeGroupId, ["faction"] = target.Faction.AssetGuid,
+                ["memoryRemoved"] = combatMemoryRemoved, ["conscious"] = target.Descriptor.State.IsConscious,
+                ["registered"] = target.IsInState, ["hostile"] = target.IsEnemy(admission.Rider) || admission.Rider.IsEnemy(target)
+            };
         }
 
         private bool RemoveCombatMemory()

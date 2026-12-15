@@ -205,18 +205,20 @@
         "scripts/runtime/Test-RuntimeRequest.ps1",
         "scripts/runtime/Test-RuntimeResult.ps1",
         "scripts/Test-CavalierChallengeFixture.ps1",
+        "scripts/Test-CavalierWithdrawalContracts.ps1",
         "scripts/Test-CavalierChallenge.ps1"
       ],
       "focusedTests": [
         "Test-CastingItemObserver.ps1",
         "Test-CavalierChallengeFixture.ps1",
+        "Test-CavalierWithdrawalContracts.ps1",
         "Test-CavalierChallenge.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-PairedActivationContracts.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-isolated-create produced the verified L1 Horse and Challenge Manual. cavalier-challenge-fixture reads its isolated copy for native L5 expenditure and target cleanup. Combat qualification is pending."
+        "cavalier-isolated-create produced the verified L1 Horse and Challenge Manual. cavalier-challenge-fixture reads its isolated copy for native L5 expenditure and target cleanup. Types qualification requires the Windows lab with the pinned Kingmaker assets."
       ],
       "neighbors": [
         "HorseCompanionBlueprintService.DivineMount.cs (the Celestial Smite swift-ability, resource and buff pattern)",

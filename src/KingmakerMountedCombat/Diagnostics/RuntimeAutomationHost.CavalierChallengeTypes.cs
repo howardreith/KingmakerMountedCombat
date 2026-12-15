@@ -248,7 +248,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["nativeSelector"] = selector.GetType().FullName, ["otherUnitsInArea"] = extras.Length,
                     ["before"] = areaItem.Item.Count, ["hpBefore"] = skeleton.HPLeft, ["startFrame"] = Time.frameCount };
                 challengeTypes["area"] = splash;
-                var exact = request.RunId == "cav02-challenge-types-04";
+                // Historical exceptions belong only in the receipt reader. Every live item needs both samples.
                 bool ObserveTargets(string key)
                 {
                     var units = GameHelper.GetTargetsAround(construct.EyePosition, selector.AoERadius, true, false).ToArray();
@@ -260,7 +260,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         units.Any(u => ReferenceEquals(u, construct)) &&
                         ChallengeHorizontalDistance(skeleton.Position, construct.Position) > clearance;
                 }
-                if (exact && !ObserveTargets("beforeSelector"))
+                if (!ObserveTargets("beforeSelector"))
                     throw new InvalidOperationException("Native area query mismatch");
                 areaTrace.BeginCase("marked-splash");
                 var eventOffset = areaTrace.EventCount;
@@ -333,10 +333,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         splash["process"] = areaTrace.Identity(command.ExecutionProcess);
                         splash["after"] = areaItem.Item.Count; splash["hpAfter"] = skeleton.HPLeft;
                         var hit = observation.Damage.Where(row => (string)row["victim"] == skeleton.UniqueId).ToArray();
-                        var isolated = !exact || ObserveTargets("afterSelector");
+                        var isolated = ObserveTargets("afterSelector");
                         // Only a fully settled, paid, isolated command missing secondary damage
                         // may proceed to independent controls. It still fails this selection.
-                        if (exact && isolated && hit.Length == 0 && observation.Errors.Count == 0 &&
+                        if (isolated && hit.Length == 0 && observation.Errors.Count == 0 &&
                             observation.Damage.Count > 0 && observation.Damage.All(row =>
                                 (string)row["victim"] == construct.UniqueId && (int)row["context"] == (int)splash["context"] &&
                                 (int)row["item"] == (int)splash["item"] && !(bool)row["fake"]) &&
@@ -362,7 +362,6 @@ namespace KingmakerMountedCombat.Diagnostics
                         throw new InvalidOperationException("Flask selection not restored");
                 }
                 ReleaseCavalierAreaItem();
-                if (exact)
                 {
                     var item = challengeTypes["item"];
                     fixtureAdmission.AssertLive();
@@ -383,12 +382,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!Game.Instance.Player.IsInCombat || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), construct))
                     throw new InvalidOperationException("Lost mark before disengagement");
                 challengeTypes["withdrawFrame"] = Time.frameCount;
-                fixtureTargets.WithdrawTypedOpponent(fixtureAdmission, false);
-                challengeBystander.WithdrawTypedOpponent(fixtureAdmission, true);
+                var withdrawals = new JArray();
+                challengeTypes["withdrawals"] = withdrawals;
+                withdrawals.Add(fixtureTargets.WithdrawTypedOpponent(fixtureAdmission, false));
+                withdrawals.Add(challengeBystander.WithdrawTypedOpponent(fixtureAdmission, true));
                 while (Game.Instance.Player.IsInCombat || ledger.Count != 0 ||
                     construct.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, graph.ChallengeMark))) yield return null;
                 challengeTypes["afterCombatEnd"] = ObserveChallenge(rider.Descriptor, graph);
-                challengeTypes["livingConstruct"] = construct.IsInGame && construct.IsInState && construct.Descriptor.State.IsConscious;
+                challengeTypes["livingConstruct"] = construct.IsInGame && construct.IsInState && construct.Descriptor.State.IsConscious &&
+                    Game.Instance.State.Units.Any(u => ReferenceEquals(u, construct));
                 challengeTypes["endFrame"] = Time.frameCount;
                 if (!(bool)challengeTypes["livingConstruct"] || closures.Count != 2 || (string)closures[0]["reason"] != "Invalidated" ||
                     (string)closures[1]["reason"] != "CombatEnded" || (int)challengeTypes["afterCombatEnd"]["resourceLeft"] != 0)

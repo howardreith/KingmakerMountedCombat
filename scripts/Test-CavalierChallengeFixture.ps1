@@ -774,6 +774,8 @@ $overlapMutants=[ordered]@{
     'respec did not observe rest'={param($x) $x.overlap.respec.native.nativeRespec.observedRestEntries=3}
     'respec selected the wrong actor'={param($x) $x.overlap.respec.native.events[1].actorId='rider'}
     'respec leaves granted resource'={param($x) $x.overlap.respec.resourceOwned=$true}
+    'trainer failed to restore fourth use'={param($x) $x.overlap.respec.afterA.resourceLeft=3}
+    'Fighter level spent restored use'={param($x) $x.overlap.respec.multiclass.challenge.resourceLeft=3}
     'grants Cavalier thirteen at character thirteen'={param($x) $x.overlap.respec.multiclass.challenge.resourceMax=5}
 }
 foreach ($name in $overlapMutants.Keys) {
@@ -1064,7 +1066,7 @@ $edge=@{actor='rider';target='construct';command=83;exact=$true;item=420;distanc
 $trace | Add-Member NoteProperty boundaries @(($edge+@{frame=110;acted=$false;finished=$false;itemCount=2}),
     ($edge+@{frame=120;acted=$true;finished=$true;itemCount=1;process=85;processEnded=$true;result='Success'}))
 $trace | Add-Member NoteProperty endEvents @(($edge+@{frame=118;acted=$true;process=85;result='Success'}))
-Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-05'
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-06'
 $typeReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
 $typeReq.runId=$newId
 $typedEdges=[ordered]@{
@@ -1087,14 +1089,43 @@ $isolated.combatFixture.types | Add-Member NoteProperty itemSettledFrame 120
 $isolated.combatFixture.types | Add-Member NoteProperty projectedBodies 1.1
 $two=@{count=2;targets=@('target','construct');bodyRadius=1.1;horizontal=1.3}
 $isolated.combatFixture.types.area | Add-Member -NotePropertyMembers @{beforeSelector=($two+@{frame=110});afterSelector=($two+@{frame=120})}
-Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-05'
-$typeReq.runId=$areaId
-foreach ($edit in @({param($x) $x.projectedBodies=1.4},{param($x) $x.area.beforeSelector.targets[0]='other'},{param($x) $x.area.afterSelector.count=3},
+Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-06'
+$withdrawId='cav02-challenge-types-05'
+$withdrawn=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20).Replace($areaId,$withdrawId)
+$modern=$withdrawn.combatFixture.types
+$modern | Add-Member NoteProperty withdrawals @(foreach ($unit in $modern.undead,$modern.construct) {
+    @{frame=136;rider='rider';target=$unit.id;group=$unit.group;faction='6e3318c9f3f1b044c8e72823ba2f9000'
+      memoryRemoved=$true;conscious=$true;registered=$true;hostile=$false}
+})
+Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-06'
+$withdrawalFaults=@(
+    {param($x) $x.withdrawals=@()},{param($x) $x.withdrawals[0].target='construct'},
+    {param($x) $x.withdrawals[1].group=$x.undead.group},{param($x) $x.withdrawals[1].rider='main'},
+    {param($x) $x.withdrawals[1].frame=141},{param($x) $x.withdrawals[0].faction='wrong'},
+    {param($x) $x.withdrawals[0].memoryRemoved=$false},{param($x) $x.withdrawals[1].conscious=$false},
+    {param($x) $x.withdrawals[1].registered=$false},{param($x) $x.withdrawals[0].hostile=$true})
+$selectorFaults=@(
+    {param($x) $x.area.PSObject.Properties.Remove('beforeSelector')},{param($x) $x.area.PSObject.Properties.Remove('afterSelector')},
+    {param($x) $x.projectedBodies=1.4},{param($x) $x.area.beforeSelector.targets[0]='other'},{param($x) $x.area.afterSelector.count=3},
     {param($x) $x.area.beforeSelector.horizontal=1},{param($x) $x.area.afterSelector.frame=119},
     {param($x) $x | Add-Member NoteProperty missingSplash $true},{param($x) $x.itemSettledFrame=122},
-    {param($x) $x.area.damage=@()},{param($x) $x.area.endEvents[0].result='Interrupt'})) {
-    $copy=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20)
-    & $edit $copy.combatFixture.types
-    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } 'invalid native area sample'
+    {param($x) $x.area.damage=@()},{param($x) $x.area.endEvents[0].result='Interrupt'},
+    {param($x) $x.item.slotRestored=$false},{param($x) $x.area.boundaries[1].finished=$false},
+    {param($x) $x.area.boundaries=@()},{param($x) $x.area.boundaries[1].frame=109})
+foreach ($receipt in $isolated,$withdrawn) {
+    $typeReq.runId=$receipt.combatFixture.runId
+    $json=ConvertTo-Json $receipt -Depth 20
+    foreach ($name in $typeMutants.Keys) {
+        $copy=ConvertFrom-Json $json
+        & $typeMutants[$name] $copy.combatFixture
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $name"
+    }
+    $edits=$selectorFaults+@($typedEdges.Values)
+    if ($typeReq.runId -ceq $withdrawId) { $edits+=$withdrawalFaults }
+    foreach ($edit in $edits) {
+        $copy=ConvertFrom-Json $json
+        & $edit $copy.combatFixture.types
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $edit"
+    }
 }
 Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

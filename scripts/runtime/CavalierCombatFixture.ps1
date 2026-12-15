@@ -44,7 +44,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -267,8 +267,21 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if (!(Test-KmcManifestJsonInteger $area.$field) -or $area.$field -eq 0) { throw "The area control lacks $field." }
         }
         Assert-FixtureFlags $area @('acted') $true
-        if ($f.runId -cin @('cav02-challenge-types-03','cav02-challenge-types-04')) {
-            if ($f.runId -ceq 'cav02-challenge-types-04') {
+        # Run IDs already passed the exact selection list. Keep only historical omissions.
+        if ($f.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02')) {
+            if ($f.runId -cne 'cav02-challenge-types-03') {
+                if ($f.runId -cne 'cav02-challenge-types-04') {
+                    if ($t.withdrawals -isnot [array] -or $t.withdrawals.Count -ne 2) { throw 'Missing typed withdrawals.' }
+                    foreach ($i in 0,1) {
+                        $row=$t.withdrawals[$i]
+                        $subject=@($t.undead,$t.construct)[$i]
+                        if ($row.rider -cne $f.rider -or $row.target -cne $subject.id -or $row.group -cne $subject.group -or
+                            $row.faction -cne '6e3318c9f3f1b044c8e72823ba2f9000') { throw 'Wrong withdrawal identity or neutral faction.' }
+                        Assert-FixtureInteger $row.frame $t.withdrawFrame 'native withdrawal'
+                        Assert-FixtureFlags $row @('memoryRemoved','conscious','registered') $true
+                        Assert-FixtureFlags $row @('hostile') $false
+                    }
+                }
                 if (!(Test-FixtureNumber $t.projectedBodies) -or $t.projectedBodies -le 0 -or
                     $t.projectedBodies -ge $area.distance) { throw 'Missing projected body clearance.' }
                 if ($t.PSObject.Properties['missingSplash']) { throw 'Retained missing splash failure.' }
@@ -841,6 +854,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $multi.cavalierLevel 12 'multiclass Cavalier level'
         Assert-FixtureInteger $multi.fighterLevel 1 'multiclass Fighter level'
         Assert-FixtureGrant $multi.challenge 4
+        Assert-FixtureInteger $multi.challenge.resourceLeft 4 'daily uses preserved after Fighter level'
         Assert-FixtureInteger $multi.challenge.marks 0 'multiclass residual marks'
     }
     if ($life) {
