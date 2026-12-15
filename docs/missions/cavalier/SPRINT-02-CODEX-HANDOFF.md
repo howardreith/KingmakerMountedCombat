@@ -5,7 +5,7 @@ Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cava
 
 ## Codex checkpoint, 15 December 2026
 
-The 240-minute adjustment is in place. The latest settled ledger totals are 36.90 minutes used and 203.10
+The 240-minute adjustment is in place. The latest settled ledger totals are 44.50 minutes used and 195.50
 remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
 Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
 R2 are corrected at `8069da37` with a passing focused Fast gate. Pro accepted the correction and closed
@@ -22,9 +22,13 @@ including the native control counter reconciliation and the level-19 owner's bon
 Pro accepted the complete driver at `6791c546` with final reader `d9c38f86` for Windows qualification
 and the declared batches. Both qualification checkouts are prepared. The native combat selections have zero attempts. Current source, frozen receipts, pending verification
 and separate selection scopes are recorded in [the 02A development record](SPRINT-02-CHALLENGE.md).
-The holder of the 00:29 UTC Gun Chemist reservation confirmed five sessions and agreed to signal Cavalier
-after final cleanup. Waking Rune reported
-GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
+Gun Chemist released DATA after the 00:29 UTC batch. The frozen fixture compiled. Candidate stopped at
+one obsolete Steam bootstrap source assertion. All three remaining Candidate stages passed individually.
+The corrected checker at `71e3e09f` passed on both frozen launchers and rejected six deliberate regressions.
+The verification checkout at `309edc68` holds the first fixture's original compiled bytes and receipt.
+Preserve the original failed gate. Obtain the checker review and rerun the complete Candidate tier on the
+verified bytes. Cavalier returned the lane before packaging or launch. Gun Chemist took its c5 batch and
+will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
 
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
 

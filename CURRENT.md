@@ -34,8 +34,11 @@ review) are not current.
   rejects weapon observation faults and verifies the 15-HD Horse at Cavalier 19. It passed 213 synthetic
   checks. Pro accepted driver `6791c546` and final reader `d9c38f86` for qualification and the declared batches.
   The first fixture covers spending and marking. The later driver adds the ordinary character's full feature
-  identity check. At 00:29 UTC on 15 December, the Gun Chemist acceptance run held DATA's reservation.
-  The ledger has 36.90/240 minutes used and all 24 entries settled. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  identity check. After the confirmed lane handoff, `ed42327e` compiled. Its Candidate gate stopped on
+  one stale Steam bootstrap test in the shared harness (286 passed, one failed). The three later stages
+  passed separately, including 844 Kingmaker assembly checks. The test-only correction at `71e3e09f`
+  awaits review. The original frozen DLL and build receipt are ready for a complete corrected gate.
+  Cavalier returned the lane for Gun Chemist c5 with zero game attempts. The settled ledger is 44.50/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

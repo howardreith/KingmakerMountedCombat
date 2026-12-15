@@ -542,3 +542,34 @@ acceptance-lifecycle reservation and game process. The holder confirmed a five-s
 signal after final cleanup, holding subsequent Gun Chemist launches for the coordinated Cavalier turn. All
 ten combat selections have zero live attempts. Native acceptance of C02A-1 through C02A-3 and the
 independent final 02A verdict precede 02B. The settled ledger is 36.90/240 minutes across 24 entries.
+
+### First frozen Windows qualification, 15 December 2026
+
+Gun Chemist explicitly released DATA after all five guarded sessions settled. The frozen first fixture
+`ed42327e2f8d723dd7fe1d25e7216928eb698d7e` compiled with DLL SHA-256
+`e70e2f9990d0b06a38599d13b62d09dfc8a531df281d84259f4daca90026ccc4`.
+At 00:44 UTC the Candidate gate ran the build, component suite, source validation and all nine
+focused checks. They passed, including 41 fixture, 29 compiled Challenge adapter and 241 isolated-create
+checks. The shared harness then passed 286 cases and failed one. The original verdict is FAIL.
+`candidate-ed42327e-1.log` has SHA-256 `40fdf2d980db9327723c0f2f4ef0dd5cbcc3a12b0b21ede9e4d5e787f04c512f`.
+The three pending Candidate stages ran on the same frozen DLL in a separate metered entry. Paired
+activation, the runtime artifact manifest contract and the Kingmaker assembly checks (844/844) passed.
+`candidate-ed42327e-remaining-1.log` has SHA-256 `95c046016da583c3ad4fab28ecc6cb0aeb681b470370397f7e44120785ca2aa1`.
+
+The failing harness case searched for the old rejection of save-backed scenarios. Since Sprint 01
+commit `0e2b5988`, the launcher rejects the offline-cloud bootstrap switch for every scenario except
+`mod-load-smoke`. The test correction at `71e3e09fc838a3340285b6bf9df30be45ec9d831` evaluates
+the actual guard as a restricted predicate with the switch off and on. It verifies the position and
+exact rejection, both preflights, strict postflight and all three Steam-safety calls. Windows PowerShell
+passed the 261-scenario frozen launcher and the 270-scenario complete launcher. Six temporary mutations
+were rejected, covering additional save-backed and no-save admissions, false refusals and relaxed Steam
+checks. These are read-only source checks.
+
+The local verification checkout `309edc684d053ae9755745f86e3e29bf42632ee0` differs from `ed42327e`
+only in the two test files. Their Git blobs match `71e3e09f`. The original DLL, observer, component runner
+and build receipt are present, and `Assert-KmcLoaderInputStamp` verified the inputs and all three outputs.
+The checker correction is pending Pro review. The complete Candidate retest uses these exact bytes.
+Packaging, full WhatIf and the bounded game run remain pending.
+
+At release to Gun Chemist c5, DATA had zero Kingmaker processes, zero KMC transaction locks and no L5 run
+transaction or evidence directory. The 26 ledger entries settled at 44.50 minutes used and 195.50 left.
