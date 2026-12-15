@@ -123,6 +123,11 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool HasLiveCarriedApproachMove => carriedApproach != null && carriedApproach.HasLiveDelegatedMove;
 
+        // A successor can take the mount's Move slot before the old rider command is released.
+        internal UnitCommand CarriedCommandForMove(UnitCommand move) =>
+            move != null && carriedApproach?.IsLive == true && ReferenceEquals(move, carriedApproach.DelegatedMove) &&
+            !move.IsFinished && ReferenceEquals(move.Executor, relationship.Mount) ? carriedApproach.Command : null;
+
         internal bool PreservesApproachParent(UnitCommands commands, UnitCommand.CommandType type, bool interruptPaired)
         {
             return !disposed && relationship.State == RelationshipState.Mounted &&

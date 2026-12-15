@@ -766,6 +766,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal void ObserveNativeTurnBasedModeChanged(bool enabled)
         {
+            MountingInstance?.RealTimeTravel.Reset();
             if (enabled || coordinator.State != RelationshipState.Mounted)
             {
                 nativeTurnBasedExitAiLeaseReassertionPending = false;

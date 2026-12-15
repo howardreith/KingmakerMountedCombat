@@ -1,3 +1,106 @@
+# Mounted Archery in real-time combat (2026-12-15, development)
+
+Branch `codex/mounted-archery-real-time` from `32c9b20f`. This extends the [Sprint 5 rule](docs/KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02).
+Release 0.2.22 still applies the penalty only in turn-based combat. The new tooltip and both battle-log descriptions
+explain the -4 penalty and the feat's reduction to -2.
+
+Both modes evaluate the rider's actual ranged weapon roll once, after more than 3.25 seconds of normal mount movement.
+Turn-based combat keeps the paired allocation including its endpoint allowance. In real time the mount's round event
+depends on Standard cooldowns, so a mount that keeps moving need not receive it. The mod instead counts travel over
+the preceding six seconds of unpaused combat. `UnitMoveController.Tick` advances that window with GameDeltaTime even
+while stationary. Observers around `UnitMovementAgent.TickMovement(float)` (060018AA) count a frame only when the
+current mount's agent changes horizontal position. Forced movement and charges are excluded before the tick ends.
+No action or movement budget changes. Party combat exit, mode changes, disable and remount start fresh.
+
+## PR 97 scripted spell approaches after 8336117
+
+The mount's move to bring a rider's spell into range is marked `CreatedByPlayer` even for a background scene.
+The real-time movement reader now checks the rider's command when the exact live approach owns that move.
+Player orders, including a replacement move on the same mount, still count. Command routing and flags are unchanged.
+
+- Linux offline, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1` reproduced
+  the incorrect -4 after four seconds of scripted travel on the previous reader (**78/79**, 2.6 s).
+  The fix passed **79/79** (2.3 s). The new tests also caught a blanket exemption for all approaches and
+  an exemption that leaked to a replacement move (8.9 s with both controls).
+- A temporary simulation ran the actual approach tick, move creation and release with simulated native range
+  and motion. **82/82** passed (2.0 s), including 0 after the interrupted script and -4 for the player control.
+- The SDK 10 component runner below also covered carried approaches and door movement, **126/126** (12.7 s).
+  The six-pair adapter passed **43/43** (10.1 s), the header and load simulation **66/66** (7.0 s) and the
+  Linux path-filter copy of `Validate-Source.ps1` **159/159** (40.1 s). `git diff --check` passed.
+  No native encounter with an out-of-range scripted rider spell has been verified.
+
+## PR 97 follow-up on 3ac6c91
+
+- In Default mode a background scene can steer one mount or fire a rider's weapon. The real-time rule now
+  skips a native scripted command driving that mount and the rider's matching scripted attack. Other pairs,
+  player and AI orders, reactions and independent rolls remain eligible. Queued commands do not grant immunity.
+- If combat resumes while a scene delays reattachment, pending movement now ages once per eligible game frame.
+  Loading, pause and the existing combat restoration hold do not count. Only the selected world can advance or
+  clear that history. Party combat exit, mode changes and disabling the mod clear it before reattachment.
+- The optional save entry selects the current mounted owner. A detached pair from an earlier world with the
+  same ID and generation used to make the lookup ambiguous and discard the entire party's movement history.
+  No archive format changes.
+- Linux offline, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1` passed **76/76**
+  (2.0 s) against simulated game objects. Three new cases failed on the previous implementation. The six-pair
+  adapter below passed **43/43** (14.3 s), including two different saved movement intervals, a repeated frame
+  across reattachment and the earlier-world collision. Temporary copies caught **21/21** deliberately introduced
+  movement faults (57.3 s) and **9/9** load faults (14.9 s).
+- With the SDK 10 runners described below, the focused components passed **93/93** (23.3 s) and the in-memory
+  header and load simulation passed **66/66** (8.6 s). The portable path-filter copy of `Validate-Source.ps1`
+  passed **159/159** (50.5 s). `git diff --check` passed. Native validation remains pending.
+
+## PR 97 first review corrections
+
+- Leaving and rejoining combat individually preserves recent travel for the same mounted pair. A repeated party
+  entry notification also keeps it. Party exit clears it. Unpaused cutscenes age the window while scripted
+  movement and rolls remain exempt. Pausing still freezes the window.
+- A real-time combat save with recent movement writes one optional `kmc-ranged-travel` member at the native
+  header. It holds ordered intervals relative to the snapshot, including trips below the threshold. The SHA-256
+  digest covers the exact main archive and all rows. The selected load restores each matching owner only after
+  its attachment succeeds. No native actions, commands or clocks are replayed. The main schema stays at 4.
+  Missing, corrupt, foreign or unsupported history leaves the regular load intact. Encoding over 128 KiB omits
+  history with a diagnostic. Native archive write failures keep the ordinary save failure path.
+- Linux offline review checks, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1`
+  reproduced six failures on `df5b245` (1.3 s) and passed **61/61** here (1.1 s). The new permanent simulation
+  exercises the production callbacks and attack service against stand-ins. It caught **11/11** deliberate faults
+  (12.3 s). The same three focused component groups below passed **92/92** (7.6 s, SDK 10).
+- The extended `chunk7/Test-Chunk7SixPairArchiveAdapter.ps1` source selection and actual methods passed **32/32**
+  (4.7 s). A temporary header, storage and load-selection simulation passed **66/66** (4.9 s), including
+  repeated saves, missing and damaged history, legacy archives, interrupted writes and a throwing diagnostic
+  sink. Both used `dotnet build -c Release -m:1`, the SDK's Newtonsoft.Json and game stand-ins. The storage
+  simulation substituted an in-memory ZIP and omitted the installed-game identity check. No human save touched.
+- The portable path-filter copy of the source validator described below passed **159/159** (24.6 s).
+  `git diff --check` passed.
+
+## Initial offline checks on df5b245
+
+- Linux, .NET 10 SDK, C# 7.3. Temporary runners used `dotnet build -c Release -m:1` and `dotnet` with the component
+  project's source list. Ranged movement, feat contracts and relationships passed **89/89** in 8.3 s. An initial case
+  expected a travel leg to expire 0.125 s too early. The corrected case checks both sides. A second regression
+  reproduced an early penalty at 60 fps (88/89). Rounding only the final sum to microseconds fixed the threshold.
+- Full component sources gave 1,638 passed and 25 failed (9.8 s). Base gave 1,633 passed and the same 25 failed
+  (7.8 s). Failures concern native Windows file operations, save paths, fixture admission and tack symmetry.
+- A separate temporary runner compiled the service, domain, movement readers and extracted production callbacks
+  against simulated game objects. **68/68** passed (4.3 s), including two moving pairs, delayed combat joins, force
+  and charge flags cleared during a tick, pauses, stale agents, feat withdrawal, mode switches and duplicate
+  delivery. Nine deliberate faults were all caught (41.4 s).
+- PowerShell 7.5.4 parsed `Test-MountedRangedMovementContracts.ps1` and compiled its C# 5 probe (1.6 s).
+  `Validate-Source.ps1` gave 158 passed and one failure here (22.1 s) and on base (26.1 s). Its Windows path filter
+  includes diagnostics on Linux. A temporary copy recognizing both separators passed 159/159 (32.7 s).
+  The repository validator is unchanged. `git diff --check` passed.
+
+## Pending verification
+
+Windows Fast with `Test-MountedRangedMovementBehavior.ps1`, `Test-MountedRangedMovementContracts.ps1`,
+`Test-MountedArcheryFeatContract.ps1`, `Test-PersistenceContracts.ps1` and `chunk7/Test-Chunk7SixPairArchiveAdapter.ps1`
+needs the installed game assemblies. No native build, live run, deployment, package or release here. In game, check the
+tooltip and combat breakdown with and without the feat in both modes. In real time, move for four seconds, stop
+and fire immediately, then fire after three idle seconds. Expect one -4 or -2 entry on the first shot and none
+on the second. Repeat with a disposable mid-combat save made just after moving and a cold load before firing.
+Check pause, Charge, an unmounted shooter and a second stationary pair as controls. For a background scene,
+compare a scripted mount with a player-controlled one. For delayed reattachment, let six seconds of unpaused
+combat pass after loading before the rider reattaches. The first ordinary shot should have no penalty.
+
 # Scene remount notice in the battle log (2026-12-13, development)
 
 Branch `codex/scene-combat-log-only` from `7bc6411a`. When combat starts before a scene's automatic remount,

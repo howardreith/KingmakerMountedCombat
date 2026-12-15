@@ -248,6 +248,7 @@
     <Compile Include="Integration\GameMountedRelationshipService.Ownership.cs" />
     <Compile Include="Integration\MountedArchiveData.cs" />
     <Compile Include="Integration\MountedArchiveCodec.cs" />
+    <Compile Include="Integration\MountedRangedTravelRecord.cs" />
     <Compile Include="Integration\NativeMountedSaveFormat.cs" />
     <Compile Include="Diagnostics\DiagnosticSettings.cs" />
     <Compile Include="Diagnostics\ModLoadSmokeObservation.cs" />
@@ -471,6 +472,7 @@
     <Compile Include="Domain\ExactAppendOnlyArrayLease.cs" />
     <Compile Include="Domain\MountedCombatDefensePolicy.cs" />
     <Compile Include="Domain\MountedRangedMovementPolicy.cs" />
+    <Compile Include="Domain\MountedRealTimeTravel.cs" />
     <Compile Include="Domain\KmcCombatFeatPublication.cs" />
     <Compile Include="Domain\MountedArcheryFeatContract.cs" />
     <Compile Include="Domain\MountedShieldPolicy.cs" />

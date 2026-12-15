@@ -51,8 +51,7 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
   scene's own timeout (unsupported). Five developer test harnesses are stale and one needs missing evidence (T04–T09);
   they do not affect play.
 - **Not supported:** Cavalier, barding, enemy mounted AI, borrowed, summoned, flying or exotic mounts, Run, Mythic
-  Mounted Archery, a real-time mounted ranged penalty, and six-pair combat (two pairs are tested in combat; six in
-  exploration and saving).
+  Mounted Archery, and six-pair combat (two pairs are tested in combat, six in exploration and saving).
 
 ## Install
 
@@ -70,10 +69,11 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
 - **Mounted Charge** works whenever the mod is enabled: a mounted rider's ordinary Charge is carried by the mount along a
   clear straight line. The game's usual Charge requirements still apply.
 - **Mounted Combat** (the feat) has its own in-game toggle, **Mounted Combat Reaction**.
-- **Shooting from the saddle (turn-based only):** a mounted rider's ranged weapon attacks take -4 once the mount has
-  moved more than one move action's worth this turn, judged when each attack is made. Five-foot steps and Charge do not
-  count. The **Mounted Archery** feat (Mobility 1 rank and Mounted Combat) reduces this to -2. Real-time combat is
-  unaffected.
+- **Shooting from the saddle** gives you a -4 penalty on ranged weapon attacks once your mount moves more than one
+  move action allows. **Mounted Archery** (Mobility 1 rank and Mounted Combat) reduces the penalty to -2. Each attack
+  counts movement this turn or, in real time, over the last 6 seconds. Five-foot steps and charges do not count.
+  [Real-time support](docs/CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) is new in development.
+  Release 0.2.22 applies this rule only in turn-based combat.
 - **Renaming a companion:** open the character sheet on your animal companion and press **Rename**, at the right end of
   its name. Type the new name and press **Rename** to keep it, or **Cancel** (or Esc) to leave the name as it was. Each
   companion's name is its own and is saved with your game. An empty name is refused; to go back to the original name,
