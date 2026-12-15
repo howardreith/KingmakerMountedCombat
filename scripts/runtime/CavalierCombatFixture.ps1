@@ -69,6 +69,16 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     function Compare-FixtureReceipt($Before, $After) {
         return (ConvertTo-Json -InputObject $Before -Compress -Depth 12) -ceq (ConvertTo-Json -InputObject $After -Compress -Depth 12)
     }
+    # Compare native frames without coercion. Several callbacks can share a Unity tick.
+    function Assert-FixtureChronology([string]$Phase, [object[]]$Frames) {
+        $previous = -1
+        foreach ($frame in $Frames) {
+            if (!(Test-KmcManifestJsonInteger $frame) -or $frame -lt 0 -or $frame -lt $previous) {
+                throw "Invalid $Phase chronology at frame '$frame' after '$previous'."
+            }
+            $previous = $frame
+        }
+    }
     function Assert-CompletedOrder($Attack) {
         $o=$Attack.order
         $roll=$Attack.rolls[0]
@@ -490,11 +500,21 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 throw 'The original, refused and later paid L11 casts must be distinct and ordered.'
             }
         }
+        $phaseEnd = if ($level -eq 11) { $refused.secondCast.finishedFrame } else { $f.afterCommand.frame }
         $names=@('own-mark','near-ordinary','near-pet','distant-pet','reengage-own','reengaged-pet','incapacitated-pet','recovered-pet')
         if ($d.attacks -isnot [array] -or $d.attacks.Count -ne $names.Count) { throw 'Missing threshold attack.' }
         for ($index=0; $index -lt $names.Count; $index++) {
             $name=$names[$index]; $case=$d.attacks[$index]
             Assert-CompletedOrder $case
+            if ($name -ceq 'incapacitated-pet') {
+                Assert-FixtureChronology 'incapacitation' @($phaseEnd,$d.beforeDamage.frame,$d.incapacitated.frame)
+                $phaseEnd=$d.incapacitated.frame
+            } elseif ($name -ceq 'recovered-pet') {
+                Assert-FixtureChronology 'recovery' @($phaseEnd,$d.recovered.frame)
+                $phaseEnd=$d.recovered.frame
+            }
+            Assert-FixtureChronology $name @($phaseEnd,$case.rolls[0].frame)
+            $phaseEnd=$case.order.frame
             $own=$name -cin @('own-mark','reengage-own')
             $actor=if ($own) { $f.rider } elseif ($name -ceq 'near-ordinary') { $f.control } else { $f.horse }
             $awake=$name -cne 'incapacitated-pet'; $near=$name -cne 'distant-pet'
@@ -575,10 +595,19 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             'b-remains-own' = @($b,12); 'b-remains-a' = @($a,0); 'b-remains-pet' = @($f.horse,0)
         }
         if ($o.attacks -isnot [array] -or $o.attacks.Count -ne $expected.Count) { throw 'Missing overlap attacks.' }
+        # A alone threatens in the first four attacks, but both Cavaliers have already paid.
+        Assert-FixtureChronology 'overlap casts' @($f.afterCommand.frame,$o.secondCast.dispatchFrame)
+        $phaseEnd=$o.secondCast.finishedFrame
         $i=0
         foreach ($name in $expected.Keys) {
             $attack=$o.attacks[$i++]
             Assert-CompletedOrder $attack
+            if ($name -ceq 'b-remains-own') {
+                Assert-FixtureChronology 'separate targets' @($phaseEnd,$o.separate.secondCast.dispatchFrame)
+                $phaseEnd=$o.separate.secondCast.finishedFrame
+            }
+            Assert-FixtureChronology $name @($phaseEnd,$attack.rolls[0].frame)
+            $phaseEnd=$attack.order.frame
             $actor,$damage=$expected[$name]
             $firstOnly=$name.StartsWith('a-alone-')
             $secondOnly=$name.StartsWith('b-remains-')
@@ -719,9 +748,13 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $l.prepareFirst.after.hp 1 'positive preparation HP'
         if ($l.weaponAttempts -isnot [array] -or $l.weaponAttempts.Count -lt 1 -or $l.weaponAttempts.Count -gt 5 -or $l.kills -isnot [array] -or
             $l.kills.Count -ne 1 -or $l.closures -isnot [array] -or $l.closures.Count -ne 2) { throw 'Unbounded or incomplete life attribution.' }
+        Assert-FixtureChronology 'first target preparation' @($f.afterCommand.frame,$l.prepareFirst.before.frame,$l.prepareFirst.after.frame)
+        $phaseEnd=$l.prepareFirst.after.frame
         foreach ($swing in $l.weaponAttempts) {
             Assert-FixtureFlags $swing @('acted') $true
             Assert-CompletedOrder $swing
+            Assert-FixtureChronology 'marked swing' @($phaseEnd,$swing.rolls[0].frame)
+            $phaseEnd=$swing.order.frame
             if ($swing.rolls -isnot [array] -or $swing.rolls.Count -ne 1) { throw 'Life attack did not produce exactly one roll.' }
             $roll=$swing.rolls[0]
             Assert-FixtureFlags $roll @('melee') $true
@@ -752,7 +785,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($second.events.Count -ne 1 -or $second.debits.Count -ne 2 -or $second.errors.Count -ne 0 -or $second.events[0].actionType -cne 'Swift') { throw 'Second legal Challenge did not act and spend exactly once.' }
         foreach ($edge in @($second.events)+@($second.debits)) {
             if ($edge.command -ne $second.command -or $edge.actor -cne $f.rider -or $edge.target -cne $other -or
-                $edge.frame -lt $second.dispatchFrame -or $edge.frame -gt $second.finishedFrame) { throw 'Second cast has an unrelated command event.' }
+                !(Test-KmcManifestJsonInteger $edge.frame) -or $edge.frame -lt $second.dispatchFrame -or $edge.frame -gt $second.finishedFrame) { throw 'Second cast has an unrelated command event.' }
         }
         $swift=@($second.debits | Where-Object kind -ceq 'swift'); $spend=@($second.debits | Where-Object kind -ceq 'resource')
         if ($swift.Count -ne 1 -or $swift[0].token -cne '0600c3bb' -or $swift[0].before -ne 0 -or $swift[0].value -le 0 -or
@@ -768,6 +801,19 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 $command.debits.Count -ne 0 -or $command.events.Count -ne 0 -or $command.observerErrors.Count -ne 0 -or
                 $command.swiftBefore -ne 0 -or $command.swiftAfter -ne 0 -or !(Compare-FixtureReceipt $command.before $command.after)) { throw 'A refused life command spent or changed state.' }
         }
+        # Kill and mark closure can occur inside the fatal attack, before its order ends.
+        foreach ($callback in @($kill,$l.closures[0])) {
+            Assert-FixtureChronology 'fatal callback' @($fatal.rolls[0].frame,$callback.frame,$l.directDeath.frame)
+        }
+        Assert-FixtureChronology 'death and revival' @($phaseEnd,$l.directDeath.frame,$l.revived.frame,$again[0].rolls[0].frame)
+        Assert-FixtureChronology 'unconscious refusal and recovery' @($again[0].order.frame,
+            $l.prepareUnconscious.before.frame,$l.prepareUnconscious.after.frame,$l.unconsciousBeforeCast.frame,
+            $l.refusals[0].frameIssued,$l.refusals[0].frameEnded,$l.recovered.frame,$second.dispatchFrame)
+        Assert-FixtureChronology 'second mark and later death' @($second.dispatchFrame,$second.finishedFrame,
+            $l.markedToUnconscious.before.frame,$l.markedToUnconscious.after.frame,$l.unconsciousMarked.frame,
+            $l.laterDamage.before.frame,$l.laterDamage.after.frame,$l.laterDeath.frame,
+            $l.refusals[1].frameIssued,$l.refusals[1].frameEnded)
+        Assert-FixtureChronology 'unconscious closure' @($l.markedToUnconscious.before.frame,$l.closures[1].frame,$l.unconsciousMarked.frame)
         Assert-FixtureInteger $l.after.resourceLeft 0 'remaining daily uses after later death'
         Assert-FixtureInteger $l.after.marks 0 'residual marks after later death'
         if ($l.dyingDuring -lt 1 -or $l.dyingBefore -ne $l.dyingAfter -or $l.dyingDuring -ne [Math]::Max(1,[int]$l.dyingBefore)) { throw 'Unrestored dying-condition fixture.' }
@@ -815,6 +861,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureFlags $f @('bystanderRemoved','rangedEquipmentRestored') $true
         $subjects = [ordered]@{self=$f.rider;friendly=$f.horse;hidden=$f.foe.id;canceled=$f.foe.id;duplicate=$f.foe.id;replacement=$other.id}
         if ($f.refusals -isnot [array] -or $f.refusals.Count -ne $subjects.Count) { throw 'Six distinct native refusal cases are required.' }
+        $phaseEnd=0
         foreach ($name in $subjects.Keys) {
             $matching = @($f.refusals | Where-Object case -ceq $name)
             if ($matching.Count -ne 1) { throw "Missing native refusal $name." }
@@ -822,6 +869,12 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if ($refusal.actor -cne $f.rider -or $refusal.target -cne $subjects[$name] -or -not (Test-KmcManifestJsonInteger $refusal.command) -or
                 -not (Test-KmcManifestJsonInteger $refusal.frameIssued) -or -not (Test-KmcManifestJsonInteger $refusal.frameEnded) -or
                 $refusal.frameEnded -lt $refusal.frameIssued -or -not (Compare-FixtureReceipt $refusal.before $refusal.after)) { throw "Native refusal identity or budget changed for $name." }
+            if ($name -ceq 'duplicate') {
+                Assert-FixtureChronology 'pre-cast refusals' @($phaseEnd,$f.dispatchFrame)
+                $phaseEnd=$f.afterCommand.frame
+            }
+            Assert-FixtureChronology $name @($phaseEnd,$refusal.frameIssued)
+            $phaseEnd=$refusal.frameEnded
             Assert-FixtureGrant $refusal.before 2
             $marked = $name -cin @('duplicate','replacement')
             Assert-FixtureInteger $refusal.before.marks ([int]$marked) "marks before $name"
@@ -851,11 +904,14 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($f.attacks -isnot [array] -or $f.attacks.Count -ne $cases.Count) { throw 'Eight distinct native attack controls are required.' }
         foreach ($name in $cases.Keys) {
             $attackRows = @($f.attacks | Where-Object case -ceq $name)
-            if ($name -cnotin @('own-opportunity-mark','mark-attacks-caster','bystander-attacks-caster')) {
-                Assert-CompletedOrder $attackRows[0]
-            }
             if ($attackRows.Count -ne 1) { throw "Missing native attack $name." }
             $attack = $attackRows[0]
+            Assert-FixtureChronology $name @($phaseEnd,$attack.rolls[0].frame)
+            $phaseEnd=$attack.rolls[0].frame
+            if ($name -cnotin @('own-opportunity-mark','mark-attacks-caster','bystander-attacks-caster')) {
+                Assert-CompletedOrder $attack
+                $phaseEnd=$attack.order.frame
+            }
             $expected = $cases[$name]
             if ($attack.actor -cne $expected[0] -or $attack.target -cne $expected[1] -or $attack.rolls -isnot [array] -or $attack.rolls.Count -ne 1 -or
                 -not (Test-KmcManifestJsonInteger $attack.command)) { throw "Native attack subjects differ for $name." }
