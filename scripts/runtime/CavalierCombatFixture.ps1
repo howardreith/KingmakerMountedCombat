@@ -673,6 +673,27 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $native.observedRestExits $native.expectedRestCount 'native respec rest exits'
         Assert-FixtureInteger $rs.moneyAfter ($rs.moneyBefore+$native.nativeStartingGold+$native.nativeScrollRefund-$rs.cost) 'settled native funds'
         Assert-FixtureInteger $rs.respecsAfter ($rs.respecsBefore+1) 'native respec use'
+        if ($f.runId -ceq 'cav02-demanding-overlap-02') {
+            $first=$rs.firstCommit
+            Assert-FixtureChronology 'retrain after separation' @($phaseEnd,$rs.previewFrame,$rs.commitFrame,$first.frame)
+            if ($rs.previewFrame -eq $rs.commitFrame -or $rs.commitFrame -ne $first.frame -or
+                $null -ne $rs.PSObject.Properties['incompleteNative']) { throw 'Unsettled or incomplete respec callback.' }
+            Assert-FixtureFlags $first @('more','subscribed','original') $true
+            Assert-FixtureFlags $first @('preview') $false
+            Assert-FixtureInteger $first.level 1 'rebound level'
+            Assert-FixtureInteger $first.uses $rs.respecsAfter 'rebound usage'
+            Assert-FixtureInteger $first.money $rs.moneyAfter 'rebound funds'
+            $initial=$first.native
+            Assert-FixtureFlags $initial @('installed','complete','originalPetRemoved') $true
+            Assert-FixtureFlags $initial @('moneyCreditPending','petUpdatePending') $false
+            if ($initial.errors -isnot [array] -or $initial.errors.Count -or $initial.originalPetId -cne $o.bHorse -or
+                $null -ne $initial.reboundPetId) { throw 'First commit did not release the correct Horse.' }
+            foreach ($key in @('nativeRebinds','nativeFinishEntries','nativeFinishExits','nativeRespecEntries','nativeRespecExits',
+                'nativePreviewEntries','nativeAdvanceCalls','nativeMoneyCredits','nativeStartingGoldCredits','initialMoney',
+                'nativeCost','nativeStartingGold','nativeScrollRefund','expectedRestCount','observedRestEntries','observedRestExits')) {
+                Assert-FixtureInteger $initial.$key $native.$key "first respec commit $key"
+            }
+        }
         Assert-FixtureGrant $rs.afterA 4
         Assert-FixtureInteger $rs.afterA.resourceLeft 4 'A daily uses restored by the native trainer rest'
         Assert-FixtureInteger $rs.afterA.marks 0 'A marks after the native rest'

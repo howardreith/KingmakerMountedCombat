@@ -22,6 +22,27 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private bool overlapPrepared;
         private Chunk7NativeProgressionUi overlapRetrain;
+        private bool overlapCancellationStarted;
+        private Kingmaker.UI.LevelUp.CharacterBuildController overlapBuilder;
+        private Kingmaker.UnitLogic.Class.LevelUp.LevelUpController overlapController;
+        private UnitDescriptor overlapDescriptor;
+
+        private bool OwnsOverlapBuilder()
+        {
+            return overlapBuilder != null && overlapController != null && overlapDescriptor != null &&
+                ReferenceEquals(Game.Instance.UI.CharacterBuildController, overlapBuilder) &&
+                ReferenceEquals(overlapBuilder.LevelUpController, overlapController) &&
+                ReferenceEquals(overlapBuilder.Unit, overlapDescriptor) &&
+                ReferenceEquals(overlapController.Unit, overlapDescriptor);
+        }
+
+        private void AssertOverlapBuilder()
+        {
+            fixtureAdmission.AssertLive();
+            if (!OwnsOverlapBuilder() || overlapRetrain.RespecProbe.InSynchronousCallback ||
+                CavalierDialogShown() || LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites)
+                throw new InvalidOperationException("The original native retrain builder is no longer exclusively available.");
+        }
         private readonly JObject overlap = new JObject();
 
         private IEnumerator PrepareDemandingSecondPair(Game game, CavalierClassGraph graph)
@@ -217,22 +238,36 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The selector and builder are separate native UI lifetimes. Drain only the original
         // actor or the vacuum preview that the paid native callback actually handed to the builder.
-        private bool ReleaseOverlapRetrain()
+        private bool ReleaseOverlapRetrain(bool abort = false)
         {
             if (overlapRetrain == null) return true;
             if (CavalierDialogShown() || LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites) return false;
             var probe = overlapRetrain.RespecProbe;
             var builder = Game.Instance.UI.CharacterBuildController;
+            if (!ReferenceEquals(builder, overlapBuilder)) return false;
             if (builder.LevelUpController != null)
             {
-                if (probe == null || probe.InSynchronousCallback ||
-                    !ReferenceEquals(builder.Unit?.Unit, probe.Original) && !ReferenceEquals(builder.Unit?.Unit, probe.Preview)) return false;
-                builder.LevelUpController.Cancel();
+                var controller = builder.LevelUpController;
+                var unit = builder.Unit;
+                if (!abort || overlapCancellationStarted || !OwnsOverlapBuilder() || probe == null || probe.InSynchronousCallback ||
+                    !ReferenceEquals(unit.Unit, probe.Original) && !ReferenceEquals(unit.Unit, probe.Preview)) return false;
+                AssertOverlapBuilder();
+                overlapCancellationStarted = true;
+                controller.Cancel();
+                // Cancel stops the level controller. The owning native window clears it in OnHide.
+                if (OwnsOverlapBuilder())
+                {
+                    AssertOverlapBuilder();
+                    builder.Show(false);
+                }
                 return false;
             }
             if (!overlapRetrain.DrainUi()) return false;
             overlapRetrain.Dispose();
             overlapRetrain = null;
+            overlapBuilder = null;
+            overlapController = null;
+            overlapDescriptor = null;
             return true;
         }
 
@@ -256,18 +291,55 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
+                overlapBuilder = game.UI.CharacterBuildController;
                 overlapRetrain = new Chunk7NativeProgressionUi(b, fixtureAdmission.AssertLive,
                     () => LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites);
                 overlapRetrain.Start(true);
                 while (!overlapRetrain.Tick()) yield return null;
-                overlapRetrain.RespecProbe.RequireExactPreview(game.UI.CharacterBuildController);
+                var builder = game.UI.CharacterBuildController;
+                var probe = overlapRetrain.RespecProbe;
+                probe.RequireExactPreview(builder);
+                if (!ReferenceEquals(overlapBuilder, builder)) throw new InvalidOperationException("Selector replaced the native builder.");
+                overlapController = builder.LevelUpController;
+                overlapDescriptor = builder.Unit;
+                record["previewFrame"] = UnityEngine.Time.frameCount;
+                // Cross the selector's callback boundary before filling the first native level.
+                yield return null;
+                probe.RequireExactPreview(game.UI.CharacterBuildController);
+                AssertOverlapBuilder();
+                if (!Kingmaker.PubSubSystem.EventBus.IsGloballySubscribed(builder))
+                    throw new InvalidOperationException("The exact respec preview or native rebind subscriber changed.");
+                record["commitFrame"] = UnityEngine.Time.frameCount;
                 build.Hired = b.Descriptor;
                 while (true)
                 {
-                    var more = build.CommitBuilderLevel();
-                    if (build.Levels.Count > 12 || !overlapRetrain.RespecProbe.TryRequireNativeRebind(game.UI.CharacterBuildController))
-                        throw new InvalidOperationException("The native respec did not rebind the selected companion after its first commit.");
+                    if (overlapController.State.NextLevel != build.Levels.Count + 1 || build.Levels.Count >= 12)
+                        throw new InvalidOperationException("Unexpected next native Fighter level.");
+                    var more = build.CommitBuilderLevel(AssertOverlapBuilder);
+                    if (build.Levels.Count == 1)
+                    {
+                        record["firstCommit"] = new JObject {
+                            ["frame"] = UnityEngine.Time.frameCount, ["more"] = more,
+                            ["subscribed"] = Kingmaker.PubSubSystem.EventBus.IsGloballySubscribed(builder),
+                            ["original"] = ReferenceEquals(builder.Unit?.Unit, b),
+                            ["preview"] = ReferenceEquals(builder.Unit?.Unit, probe.Preview),
+                            ["level"] = b.Descriptor.Progression.CharacterLevel,
+                            ["uses"] = game.Player.RespecsUsed, ["money"] = game.Player.Money,
+                            ["native"] = probe.Capture()
+                        };
+                    }
+                    if (build.Levels.Count > 12 || !probe.TryRequireNativeRebind(game.UI.CharacterBuildController))
+                        throw new InvalidOperationException("The exact native respec rebind was not verified at commit " + build.Levels.Count + ".");
                     if (!more) break;
+                    // Only the synchronous successor of the verified commit may own the next level.
+                    if (!ReferenceEquals(game.UI.CharacterBuildController, overlapBuilder) ||
+                        !ReferenceEquals(builder.Unit, b.Descriptor) || builder.LevelUpController == null ||
+                        ReferenceEquals(builder.LevelUpController, overlapController) ||
+                        !ReferenceEquals(builder.LevelUpController.Unit, b.Descriptor) ||
+                        builder.LevelUpController.State.NextLevel != build.Levels.Count + 1)
+                        throw new InvalidOperationException("Native retrain did not supply the next exact builder controller.");
+                    overlapDescriptor = b.Descriptor;
+                    overlapController = builder.LevelUpController;
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
                 }
@@ -277,6 +349,9 @@ namespace KingmakerMountedCombat.Diagnostics
             finally
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = auto;
+                // A failed observer cannot prove a successful retrain. Retain its own boundaries and errors.
+                if (overlapRetrain != null && record["native"] == null)
+                    record["incompleteNative"] = overlapRetrain.Capture();
             }
             while (b.Descriptor.Pet != null || ReferenceEquals(oldPet.Descriptor.Master.Value, b) && oldPet.IsInGame && !oldPet.Destroyed) yield return null;
             record["afterA"] = ObserveChallenge(a.Descriptor, graph);

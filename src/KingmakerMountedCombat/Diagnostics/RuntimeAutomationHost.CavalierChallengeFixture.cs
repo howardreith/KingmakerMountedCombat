@@ -508,7 +508,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { sequence?.Dispose(); }
                 catch (Exception error) { coldFailures.Add("Challenge command cleanup: " + error); }
             }
-            if (overlapRetrain != null && !ReleaseOverlapRetrain())
+            if (overlapRetrain != null && !ReleaseOverlapRetrain(abort: true))
             {
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
                 coldFailures.Add("The exact native respec selector or builder remained open at termination.");

@@ -592,7 +592,7 @@ foreach ($goal in @(11,12)) {
     $checks++
     MustRefuse { Get-KmcCavalierDisplayPlanHash "cav02-demanding-l$goal-03" $req.scenario $req.commit $req.dllSha256 } 'undeclared threshold attempt'
 }
-$req.runId='cav02-demanding-overlap-01'
+$req.runId='cav02-demanding-overlap-02'
 $req.scenario='cavalier-demanding-overlap'
 $overlapSample=ConvertFrom-Json $highSample
 $hf=$overlapSample.combatFixture
@@ -633,6 +633,8 @@ $hf | Add-Member NoteProperty overlap @{
     separate=@{secondCast=(New-IndependentCast 'rider' 'other-foe' 3 1010);aTarget='other-foe';bTarget='target'};attacks=$cases
     respec=@{b='other-rider';previousPet='other-horse';beforeA=(Grant 4 2 0);beforeB=(Grant 4 3 0);afterA=(Grant 4 4 0);afterB=$control
         levels=@(foreach ($n in 1..12) { @{nextLevel=$n;class='FighterClass';mode=$(if ($n -eq 1){'Respec'}else{'LevelUp'})} })
+        previewFrame=1123;commitFrame=1124
+        firstCommit=@{frame=1124;more=$true;subscribed=$true;original=$true;preview=$false;level=1;uses=3;money=1700;native=$native}
         cost=1000;moneyBefore=2300;moneyAfter=1700;respecsBefore=2;respecsAfter=3;native=@{nativeRespec=$native;events=@($events)}
         fighterLevel=12;cavalierLevel=0;hasPet=$false;demanding=$false;resourceOwned=$false
         multiclass=@{rider='rider';xpBefore=$hpXp;threshold=$hpXp+1300;xpAfter=$hpXp+1300;builder=@{class='FighterClass';mode='LevelUp';nextLevel=13}
@@ -641,6 +643,17 @@ $serializedOverlap=ConvertTo-Json -Depth 18 $overlapSample
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedOverlap)
 $checks++
 $overlapMutants=[ordered]@{
+    'retrain before final attack'={param($x) $x.overlap.respec.previewFrame=1005}
+    'same callback commit'={param($x) $x.overlap.respec.previewFrame=1124}
+    'first level skipped'={param($x) $x.overlap.respec.firstCommit.level=2}
+    'preview still bound'={param($x) $x.overlap.respec.firstCommit.preview=$true}
+    'unsubscribed builder'={param($x) $x.overlap.respec.firstCommit.subscribed=$false}
+    'initial rebind missing'={param($x) $x.overlap.respec.firstCommit.native.nativeRebinds=0}
+    'first commit observer fault'={param($x) $x.overlap.respec.firstCommit.native.errors=@('bad credit')}
+    'wrong initial pet'={param($x) $x.overlap.respec.firstCommit.native.originalPetId='horse'}
+    'mismatched rest count'={param($x) $x.overlap.respec.firstCommit.native.observedRestExits=3}
+    'stale first money'={param($x) $x.overlap.respec.firstCommit.money=2300}
+    'incomplete respec'={param($x) $x.overlap.respec|Add-Member NoteProperty incompleteNative @{}}
     'B paid before A finished'={param($x) $x.overlap.secondCast.dispatchFrame=104}
     'attack before both marks'={param($x) $x.overlap.attacks[0].rolls[0].frame=911}
     'threat phases reversed'={param($x) $x.overlap.attacks[4].rolls[0].frame=951}
