@@ -619,7 +619,7 @@ The L1 foundation observed one Cavalier, one bonded Horse and one daily Challeng
 
 | Contract | Selection | Observation |
 | --- | --- | --- |
-| C02A-1 | L5 fixture | One legal cast, one native act, one swift setter and one daily debit on the same command, actor and resource. |
+| C02A-1 | L5 fixture, then spent-use producer | Attempt 2 observed one legal cast, Swift act, daily debit and caster-owned mark. Its native swift setter observation is missing. The spent-use selection requires that write on its own command and actor. |
 | C02A-1 | L5 rules and life | Self, friendly, hidden, canceled, duplicate, replacement, unconscious and exhausted-pool commands finish without payment. Rest restores the pool. |
 | C02A-1 | L11 threshold | The first paid cast establishes a real swift cooldown. With its exact buff removed and three uses left, the otherwise legal retry finishes during that cooldown without act, debit or mark. A fresh command pays after the cooldown expires. |
 | C02A-1 | Types and overlap | Undead and construct eligibility, progression through seven uses at L19, Cavalier 12/Fighter 1 retaining four uses and paid retraining out of Cavalier. |
@@ -795,3 +795,40 @@ The raw and final readers at `83b5653a` and `ff2f227e` verified the FAIL receipt
 | `orchestration.json` | `02ce135c8cb69cd241980b16bde9b5b519f65c77d909c6357e099d4ef7c02a67` |
 
 The launcher log `live-fixture-83b5653a-02.log` has SHA-256 `67adfe00c5c172bfd3aacf8722777741c2ce3e1872bee43d06e79dbedb08a18c`.
+
+### Native swift writer correction
+
+The receipt records a positive cooldown after the paid cast and no setter callback. It cannot identify the writer or establish why the old callback was missed. In the installed Kingmaker module `07fa1e4d-8618-41b3-9b8d-faa17d3b26f7`, native `UnitActionController.UpdateCooldowns` (06009120) and `UnitEntityData.UpdateCooldowns` (0600838f) each contain one direct call to the swift setter (0600c3bb). The setter stores its float argument. The earlier observer relied on a Harmony entry callback on that small setter and a separate enclosing-command depth.
+
+Diagnostic source `e081b195e31df942a475d9a8926599a3c428de6d` observes the original call at each of those two sites. It carries the actual command, receiver, prior value, native argument and caller token across the original setter. After return it reads the same receiver, filters by exact command and executor cooldown identity and checks the written value. The existing cast, resource and mark observations still apply. The ledger and game action code have no changes in this commit.
+
+The detached compiled checks exercised the two installed command methods, verified a positive native write in both, rejected a different command on the same actor and observed a further native write after observer disposal without adding a row. They supply a frame clock for the detached process. All 34 adapter checks and 246 synthetic reader checks passed. Replaying each pinned raw and final receipt with this reader preserved both native FAIL results. The second run’s retained Unity log is `analysis-cache/cavalier-sprint02-20261214/preserved/output_log-cav02-challenge-fixture-02.txt`, SHA-256 `86830a0eea5d3788c1f4764dbf61429ea1626a8c5352125be419adc892facc87`.
+
+The next declared selection is `cav02-challenge-spent-01` in the existing L5 batch. It binds the shared legal cast to both native costs, starts from a full L5 pool, requires 1/2 uses and zero marks after cleanup, and produces a native Manual in its own root. Its successful paid cast can supply the missing C02A-1 write evidence. Both narrow L5 attempts retain their own FAIL verdicts. Only a verified completed producer can supply the cold-reload input.
+
+### Qualification of the swift writer
+
+The frozen checkout `kmc-cav-02-run-e081b195` passed Candidate 10/10 against the installed Kingmaker assemblies. The scoped gate included the Challenge adapter and reader, the casting observer, 1,667 component checks, source validation, the shared harness (287/287), paired activation, the runtime manifest and the assembly contract (844/844). The package passed 12/12 validation checks and reproduced the tested DLL. Candidate and package consumed 430 and 47 ledger seconds respectively.
+
+| Artifact or log | SHA-256 |
+| --- | --- |
+| `candidate-e081b195-1.log` | `5fa8843d8894a320af6fffbfa1c11c04b9f0e0ca9d163f8b0e7ceabf7ee6be3e` |
+| `package-e081b195-qualification-1.log` | `1b224263cb0f0accd67334e57db48aa18c3206604b158f15492308ff06dcfba3` |
+| `KingmakerMountedCombat-0.2.22-cav02-combat-e081b195-diagnostic.zip` | `74b019f5b4ec80ab8c63d8e5d62e8534698c9487826beb116fac7c164ce49558` |
+| Adjacent manifest | `40a345ae55046509b1ae2e546ea193e3555951d21c41f4c048c409dcdf68f143` |
+| DLL, MVID `4a2e3d23-7136-4e6b-a8d7-8445b93b0818` | `80bd91e02c17260130ea0b435e6b54edf8a21ab38570dc1754d344895c4701d4` |
+
+Eight full launcher WhatIfs passed against this ZIP and the verified Horse foundation Manual. Each used its own predeclared display hash. Purity receipts show zero game launches or changes to saves, installation, locks and transaction state. The next producer is `cav02-challenge-spent-01`; its WhatIf ledger entry is `cavalier-sprint02-20261214:20261215T041158487Z:36372:d8570523`. The reload WhatIf requires its actual verified output.
+
+| Run ID | Ledger seconds | Display plan SHA-256 | WhatIf log SHA-256 |
+| --- | ---: | --- | --- |
+| `cav02-challenge-rules-01` | 31 | `44246395f4722361f0e778825982c067d401d9178c425158d3044f5d082ed095` | `beeaa85be1d47c9107c98e01bc070baf03e66b65ae881fa905ae38579a43ecf0` |
+| `cav02-challenge-spent-01` | 36 | `c9b0813d40f62a60ea57f8b55fcdf4b805f3fad0569e1cde77e930a570afb35a` | `c6b9fb23f9a7b014bcf27a6b5164a67460a3341965423480c952d3eae206aac9` |
+| `cav02-challenge-life-01` | 31 | `b0af19f6047c901a526923e3ae15dc5d9b5e875e6c282074a1ecc6df5c766daa` | `3f38e75f8f5d8fb60bad608dd0f3aa19aa700be491002149de53e9aa8193644b` |
+| `cav02-demanding-l11-01` | 31 | `91e2382b11d1543699c321860f978abc82761f7bec57b2583630b0f39ab99a4b` | `7f87b2a08a713df752654b6f11bb697872c3906e2e92b55d5e1b86ccee7974b4` |
+| `cav02-demanding-l12-01` | 30 | `526bb6762c1552528de3f8d4e47ee9fd07720bd9d2cd0c3ee6fad41d5f13f758` | `e749725ef0321052873e04e7d119abe6386dc0ea02477bed75b4e970b9d663ed` |
+| `cav02-demanding-overlap-01` | 31 | `e74ce6ec17f86c2d4bcaa81f933a434c88a969536dce0854fb50b05c0aa88d68` | `3d2bbe52387eb08f17aff014ce2a7fdbed4211bd602782610439847f7048f43f` |
+| `cav02-challenge-mounted-01` | 31 | `401c5ebfd8072e6602d99124eb3a074df3b90678d1b324fdfbd45f8ca961d77a` | `fcdb3da46ce93a88e59dacfdaf717ab7931dba6b23cd047b003de83b7d02c239` |
+| `cav02-challenge-types-01` | 30 | `03039b960b9d359c2302de465c6ade3cc99c2e518a2f3991a9eb6a123367baba` | `7376d3346bbe4d3cf13b32f97972ac3be5f6d85971cb15d72869e3b85080f78e` |
+
+There are 55 settled entries at 98.75/240 minutes and 141.25 minutes available. No live selection has used this package. The spent-use producer has no transaction, evidence directory or save at this checkpoint. DATA has zero game processes, active entries or locks. The new observer, reader and regressions await Pro's independent source verdict for the remaining selections. The fixed deadline is 15 December 2026 at 19:00 UTC.

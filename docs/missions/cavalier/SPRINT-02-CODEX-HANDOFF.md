@@ -5,7 +5,7 @@ Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cava
 
 ## Codex checkpoint, 15 December 2026
 
-The 240-minute adjustment is in place. The latest settled ledger totals are 86.62 minutes used and 153.38
+The 240-minute adjustment is in place. The latest settled ledger totals are 98.75 minutes used and 141.25
 remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
 Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
 R2 are corrected at `8069da37` with a passing focused Fast gate. Pro accepted the correction and closed
@@ -33,7 +33,7 @@ combined Candidate gate at `7c0bc37c` (17/17, including 229 fixture-reader check
 matches the tested DLL. Eight full WhatIfs passed. Cold reload requires the actual spent-use Manual.
 Pro accepted the corrected checker, target comparison and L11 control. The first fixture attempt failed before the cast when the installed save menu was open. Both readers verified FAIL and exact restoration.
 The corrected diagnostic at `83b5653a` observes the real paired save permission and the isolated authority in combat.
-Its combined Windows gate passed 18/18, its package reproduced the tested DLL, and the full guarded WhatIf passed for `cav02-challenge-fixture-02`. Pro accepted the changed fixture, reader and regression checks for the qualified second attempt. Pro reviewed the source and committed evidence through GitHub. The second attempt reached the cast, daily debit and mark but missed the swift write. It settled with exact restoration. Gun Chemist returned both windows after its final observer retest. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
+Its combined Windows gate passed 18/18, its package reproduced the tested DLL, and the full guarded WhatIf passed for `cav02-challenge-fixture-02`. Pro accepted the changed fixture, reader and regression checks for the qualified second attempt. Pro reviewed the source and committed evidence through GitHub. The second attempt reached the cast, daily debit and mark but missed the swift write. It settled with exact restoration. Both narrow attempts are exhausted. Observer `e081b195` passed Candidate 10/10, its validated package reproduced the tested DLL, and eight matching full WhatIfs passed. Pro’s review is pending for the declared spent-use producer and remaining selections. Cold reload awaits the verified producer Manual. Gun Chemist returned both windows after its final observer retest. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
 
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
 
