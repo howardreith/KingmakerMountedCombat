@@ -26,9 +26,8 @@ namespace KingmakerMountedCombat.Integration
 {
     // Cavalier Sprint 02A: the native Challenge service. The live mark buff (one per caster, on the target, carrying the caster's
     // context) is the source of truth; the ledger mirrors it for the hooks and the Demanding source set, is reconciled from the buffs
-    // before any answer that matters, and empties with each game session. No mark survives a load: saving is refused in combat and
-    // a loaded mark ends (CavalierChallengeMark.PostLoad), so a load never restores a mark and never refreshes a use. The engine owns the swift action and the use: nothing here spends,
-    // refunds or prepares anything.
+    // before each ruling and discarded when the session changes. Paired persistence may allow combat saves.
+    // PostLoad invalidates a restored mark independently of save permission. Native commands own both costs.
     internal static class CavalierChallengeService
     {
         internal static readonly CavalierChallengeLedger Ledger = new CavalierChallengeLedger();
@@ -242,7 +241,7 @@ namespace KingmakerMountedCombat.Integration
             fallingDamage = null;
         }
 
-        // A save cannot hold a fight in progress: a loaded mark ends, as native RemoveBuffIfPartyNotInCombat ends its buff on load.
+        // Invalidate even during a restored fight. Ending the mark does not refund the saved use.
         public override void PostLoad()
         {
             base.PostLoad();

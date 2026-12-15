@@ -31,12 +31,18 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject CaptureChallengePair()
         {
             if (!ExactChallengePairActive()) throw new InvalidOperationException("Challenge lost the exact mounted pair.");
+            var rider = mountedChallengeOwner.Rider.UniqueId;
+            var horse = mountedChallengeOwner.Mount.UniqueId;
+            if (Guid.Parse(rider).ToString("N") != mountedChallengeOwner.RiderId || Guid.Parse(horse).ToString("N") != mountedChallengeOwner.MountId)
+                throw new InvalidOperationException("Registry keys differ from their exact native actors.");
             return new JObject { ["id"] = mountedChallengeOwner.Id.ToString("D"), ["generation"] = mountedChallengeOwner.Generation,
-                ["rider"] = mountedChallengeOwner.RiderId, ["horse"] = mountedChallengeOwner.MountId, ["state"] = mountedChallengeOwner.Boundary.State.ToString() };
+                ["rider"] = rider, ["horse"] = horse, ["riderKey"] = mountedChallengeOwner.RiderId,
+                ["horseKey"] = mountedChallengeOwner.MountId, ["state"] = mountedChallengeOwner.Boundary.State.ToString() };
         }
 
         private JObject ChallengeControlCounters() => new JObject
         {
+            ["shells"] = nativeControls.NativeRelationshipShellCount, ["bindings"] = nativeControls.NativeRelationshipProcessBindingCount,
             ["requests"] = nativeControls.NativeCastRequestCount, ["accepted"] = nativeControls.DispatchAcceptedCount,
             ["rejected"] = nativeControls.DispatchRejectedCount, ["refused"] = nativeControls.NativeRefusalCount
         };
@@ -84,7 +90,6 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator MountedChallengeAttacks(CavalierClassGraph graph)
         {
             var rider = fixtureAdmission.Rider;
-            var horse = fixtureAdmission.Horse;
             var mark = fixtureTargets.Target;
             mountedChallenge["atDelivery"] = CaptureChallengePair();
             challengeBystander = new DiagnosticCombatTargetService(logger);
@@ -95,8 +100,7 @@ namespace KingmakerMountedCombat.Diagnostics
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
             if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other)) throw new InvalidOperationException("The mounted control foe did not enter combat memory.");
             mountedChallenge["attacks"] = challengeAttacks;
-            foreach (var action in new[] { MountedChallengeAttack("rider-mark", rider, mark, graph, 5),
-                MountedChallengeAttack("horse-mark", horse, mark, graph, 0), MountedChallengeAttack("rider-other", rider, other, graph, 0),
+            foreach (var action in new[] { MountedChallengeOrder(mark, graph, true), MountedChallengeOrder(other, graph, false),
                 ChallengeWeaponCase("mark-rider", mark, rider, graph, 0, 0), ChallengeWeaponCase("other-rider", other, rider, graph, 0, -2) })
             {
                 try { while (action.MoveNext()) yield return null; }
@@ -106,49 +110,87 @@ namespace KingmakerMountedCombat.Diagnostics
             mountedChallenge["otherRemoved"] = true;
         }
 
-        private IEnumerator MountedChallengeAttack(string name, UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph, int damage)
+        // In real time the selected rider's one ordinary hostile click owns both attacks.
+        // Observe both wrappers before Stop can retire the maintained order.
+        private IEnumerator MountedChallengeOrder(UnitEntityData victim, CavalierClassGraph graph, bool marked)
         {
             var rider = fixtureAdmission.Rider;
             var horse = fixtureAdmission.Horse;
-            var combatOwner = relationship.World.ForActor(rider)?.Combat;
-            if (!ExactChallengePairActive() || combatOwner == null || !ReferenceEquals(combatOwner, relationship.World.ForActor(horse)?.Combat))
-                throw new InvalidOperationException("The mounted combat controller is not the one for both subjects.");
-            var expected = ReferenceEquals(actor, rider) ? MountedCombatActionKind.RiderMelee : MountedCombatActionKind.MountPrimaryNatural;
-            while (!rider.Commands.Empty || !horse.Commands.Empty || combatOwner.CurrentPairCommand != null || combatOwner.HasStockAttackIntent ||
-                !actor.CombatState.CanActInCombat || actor.CombatState.Cooldown.StandardAction > 0f) yield return null;
+            var combat = relationship.World.ForActor(rider)?.Combat;
+            if (!ExactChallengePairActive() || combat == null || !ReferenceEquals(combat, relationship.World.ForActor(horse)?.Combat) ||
+                nativeControls.RetiredPrimaryHelpersSelected)
+                throw new InvalidOperationException("The ordinary mounted controller is not the one for both subjects.");
+            var actors = new[] { rider, horse };
+            while (actors.Any(u => !u.Commands.Empty || !u.CombatState.CanActInCombat || u.CombatState.Cooldown.StandardAction > 0f) ||
+                combat.CurrentPairCommand != null || combat.HasStockAttackIntent) yield return null;
             fixtureAdmission.AssertLive();
-            MountedPairAttackCommand Resolve()
+            MountedCombatActionKind ActionFor(UnitEntityData u) => ReferenceEquals(u, rider)
+                ? MountedCombatActionKind.RiderMelee : MountedCombatActionKind.MountPrimaryNatural;
+            MountedPairAttackCommand Resolve(UnitEntityData u)
             {
-                var c = combatOwner.CurrentPairCommand;
-                return c != null && c.Action == expected && !c.ChargeMode && ReferenceEquals(c.TargetUnit, victim) &&
-                    ReferenceEquals(c.Rider, rider) && ReferenceEquals(c.Mount, horse) && ReferenceEquals(c.ActionActor, actor) ? c : null;
+                var c = combat.CurrentPairCommand;
+                return c != null && c.Action == ActionFor(u) && !c.ChargeMode && ReferenceEquals(c.TargetUnit, victim) &&
+                    ReferenceEquals(c.Rider, rider) && ReferenceEquals(c.Mount, horse) && ReferenceEquals(c.ActionActor, u) &&
+                    combat.HasStockAttackIntent && !combat.StockIntentIsAutomatic && ReferenceEquals(combat.CurrentStockIntentTarget, victim)
+                    ? c : null;
             }
-            var row = new JObject { ["case"] = name, ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["onFoot"] = false,
-                ["action"] = expected.ToString(), ["clickFrame"] = Time.frameCount };
-            challengeAttacks.Add(row);
-            using (var observer = new ChallengeRollObservation(actor, victim, graph, challengeRollErrors) { ResolveMountedCommand = () => Resolve(), CapturePair = CaptureChallengePair })
+            JObject Dispatches() => new JObject { ["orders"] = combat.StockAttackIntentStartCount,
+                ["rider"] = combat.StockAttackRiderDispatchCount, ["horse"] = combat.StockAttackMountDispatchCount,
+                ["duplicates"] = combat.StockAttackDuplicateDispatchCount };
+            var selection = SelectionManager.Instance;
+            selection.SelectUnit(rider.View, true, true, false);
+            if (!selection.SelectedUnits.SequenceEqual(new[] { rider }))
+                throw new InvalidOperationException("Only the exact rider may issue the real-time order.");
+            var order = new JObject { ["target"] = victim.UniqueId, ["principal"] = rider.UniqueId,
+                ["clickFrame"] = Time.frameCount, ["before"] = Dispatches() };
+            mountedChallenge[marked ? "markedOrder" : "otherOrder"] = order;
+            using (var own = new ChallengeRollObservation(rider, victim, graph, challengeRollErrors)
+                { ResolveMountedCommand = () => Resolve(rider), CapturePair = CaptureChallengePair })
+            using (var pet = new ChallengeRollObservation(horse, victim, graph, challengeRollErrors)
+                { ResolveMountedCommand = () => Resolve(horse), CapturePair = CaptureChallengePair })
             {
-                row["rolls"] = observer.Rolls;
-                SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
-                if (!SelectionManager.Instance.SelectedUnits.SequenceEqual(new[] { actor }))
-                    throw new InvalidOperationException("The mounted attack selected an unrelated unit.");
+                var observers = new[] { own, pet };
+                var rows = actors.Select((u, i) => new JObject {
+                    ["case"] = (i == 0 ? "rider-" : "horse-") + (marked ? "mark" : "other"),
+                    ["actor"] = u.UniqueId, ["target"] = victim.UniqueId, ["onFoot"] = false,
+                    ["action"] = ActionFor(u).ToString(), ["rolls"] = observers[i].Rolls }).ToArray();
+                foreach (var row in rows) challengeAttacks.Add(row);
                 using (var input = new NativeOrdinaryAttackInput(victim))
-                    if (!input.Click()) throw new InvalidOperationException("The native hostile click was refused: " + name);
-                while (observer.Command == null || !observer.Command.IsFinished) yield return null;
-                var command = (MountedPairAttackCommand)observer.Command;
-                row["command"] = RuntimeHelpers.GetHashCode(command);
-                row["acted"] = command.IsActed;
-                row["lastRoll"] = observer.LastRoll == null ? (int?)null : RuntimeHelpers.GetHashCode(observer.LastRoll);
-                if (!command.IsActed || !ReferenceEquals(command.LastAttackRule, observer.WeaponRule) || observer.Rolls.Count == 0 ||
-                    observer.Rolls.Any(roll => !(bool)roll["melee"] || (bool)roll["opportunity"] ||
-                        !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], 0)))
-                    throw new InvalidOperationException("Mounted actor, command, last weapon rule or modifiers differ: " + name);
+                    if (!input.Click()) throw new InvalidOperationException("The native rider click was refused.");
+                while (observers.Any(o => o.Command == null || !o.Command.IsFinished))
+                {
+                    order["observed"] = Dispatches();
+                    order["status"] = combat.LastStockAttackObservation;
+                    if (!ExactChallengePairActive() || combat.StockIntentIsAutomatic || !ReferenceEquals(combat.CurrentStockIntentTarget, victim))
+                        throw new InvalidOperationException("The rider's maintained order changed before both attacks completed.");
+                    yield return null;
+                }
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    var observer = observers[i];
+                    var command = (MountedPairAttackCommand)observer.Command;
+                    rows[i]["command"] = RuntimeHelpers.GetHashCode(command);
+                    rows[i]["acted"] = command.IsActed;
+                    rows[i]["lastRoll"] = RuntimeHelpers.GetHashCode(observer.LastRoll);
+                    if (!command.IsActed || !ReferenceEquals(command.LastAttackRule, observer.WeaponRule) || observer.Rolls.Count == 0 ||
+                        observer.Rolls.Any(roll => !(bool)roll["melee"] || (bool)roll["opportunity"] ||
+                            !ChallengeModifiersMatch((JArray)roll["damageModifiers"], marked && i == 0 ? 5 : 0) ||
+                            !ChallengeModifiersMatch((JArray)roll["acBonuses"], 0)))
+                        throw new InvalidOperationException("Mounted actor, command, last weapon rule or modifiers differ for " + rows[i]["case"]);
+                }
+                if (ReferenceEquals(own.Command, pet.Command) || !ExactChallengePairActive() ||
+                    !selection.SelectedUnits.SequenceEqual(new[] { rider }) || combat.StockIntentIsAutomatic ||
+                    !ReferenceEquals(combat.CurrentStockIntentTarget, victim))
+                    throw new InvalidOperationException("The completed rider order lost exclusive ownership before Stop.");
+                order["stopFrame"] = Time.frameCount;
+                selection.Stop();
             }
-            // End the ordinary maintained attack order through the selected actor's native Stop.
-            SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
-            SelectionManager.Instance.Stop();
-            while (combatOwner.HasStockAttackIntent || combatOwner.CurrentPairCommand != null || !rider.Commands.Empty || !horse.Commands.Empty) yield return null;
-            row["settledFrame"] = Time.frameCount;
+            while (combat.HasStockAttackIntent || combat.CurrentPairCommand != null || !rider.Commands.Empty || !horse.Commands.Empty) yield return null;
+            order["settledFrame"] = Time.frameCount;
+            order["after"] = Dispatches();
+            if (new[] { "orders", "rider", "horse" }.Any(key => (long)order["after"][key] != (long)order["before"][key] + 1) ||
+                combat.StockAttackDuplicateDispatchCount != 0)
+                throw new InvalidOperationException("One rider order must dispatch one command for each actor.");
             fixtureStepStarted = elapsedSeconds;
         }
 
@@ -185,8 +227,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (owner.Boundary.State != RelationshipState.Unmounted || registry.FindActive(horse) != null || registry.FindActive(rider) != null) return false;
             }
             if (mountedChallengeOwner != null && mountedChallengeOwner.Boundary.State != RelationshipState.Unmounted) return false;
-            if (nativeControls.HasUnsettledRelationshipTransition || nativeControls.NativeRelationshipShellCount != 0 ||
-                nativeControls.NativeRelationshipProcessBindingCount != 0 || nativeControls.PoisonedExecutionContextCount != 0 ||
+            // Registrations and bindings are cumulative. Test command/process custody on
+            // the same boundary separately and reconcile the counters with both deliveries.
+            if (nativeControls.HasUnsettledRelationshipTransition ||
+                mountedChallengeOwner != null && nativeControls.HasUnsettledShellFor(mountedChallengeOwner.Boundary) ||
+                nativeControls.PoisonedExecutionContextCount != 0 ||
                 pairedActivationPresentProvider() || pairedPartnerContextPresentProvider()) return false;
             var owners = nativeControls.CaptureOwnerObservations();
             var restored = owners.SingleOrDefault(row => row.UnitId == rider.UniqueId);
@@ -201,6 +246,9 @@ namespace KingmakerMountedCombat.Diagnostics
             mountedChallenge["dismounted"] = challengeDismountRequested && registry.FindActive(rider) == null && registry.FindActive(horse) == null;
             mountedChallenge["dismountedFrame"] = Time.frameCount;
             mountedChallenge["controlsAfterDismount"] = ChallengeControlCounters();
+            mountedChallenge["unsettledShell"] = mountedChallengeOwner != null && nativeControls.HasUnsettledShellFor(mountedChallengeOwner.Boundary);
+            mountedChallenge["unsettledTransition"] = nativeControls.HasUnsettledRelationshipTransition;
+            mountedChallenge["retiredHelpers"] = nativeControls.RetiredPrimaryHelpersSelected;
             mountedChallenge["controlEvents"] = new JArray(nativeControls.SnapshotAbilityActivations()
                 .Where(record => record.Phase == NativeMountedAbilityActivationPhase.CastRequested ||
                     record.Phase == NativeMountedAbilityActivationPhase.DispatchCompleted)

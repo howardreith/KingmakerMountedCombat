@@ -25,6 +25,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["temporaryHp"] = unit.Stats.TemporaryHitPoints.ModifiedValue };
         }
 
+        private static JObject ChallengeLifeAdmission(UnitEntityData unit)
+        {
+            var state = ChallengeLifeState(unit);
+            state["blueprint"] = unit.Blueprint.AssetGuid;
+            state["dying"] = unit.Descriptor.State.AllowDyingCondition.Count;
+            state["immortal"] = (bool)unit.Descriptor.State.Immortality;
+            state["pet"] = unit.Descriptor.IsPet;
+            state["hasMaster"] = unit.Descriptor.Master.Value != null;
+            state["constitution"] = unit.Stats.Constitution.ModifiedValue;
+            return state;
+        }
+
         // Only the two exact disposable targets receive a stimulus. Preparatory direct damage is
         // labelled separately from the real weapon roll needed for the attributed death.
         private JObject ChallengeLifeDamage(UnitEntityData target, int amount)
@@ -76,9 +88,21 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["noLoot"] = challengeBystander.TargetHasNoLoot, ["noXp"] = challengeBystander.NoExperienceReward,
                 ["durability"] = challengeBystander.TargetDurabilityLeaseAmount };
             while (!challengeBystander.PrepareForPlayerClick(other)) yield return null;
-            if (!challengeBystander.QueueBidirectionalCombatMemory(rider, other) || first.Descriptor.State.AllowDyingCondition ||
-                first.Descriptor.State.Immortality || first.HPLeft <= 1 || other.Descriptor.IsPet)
-                throw new InvalidOperationException("The disposable foes do not offer the two declared native life paths.");
+            fixtureAdmission.AssertLive();
+            var memory = challengeBystander.QueueBidirectionalCombatMemory(rider, other);
+            life["secondaryMemory"] = memory;
+            life["primaryReady"] = ChallengeLifeAdmission(first);
+            life["secondaryReady"] = ChallengeLifeAdmission(other);
+            if (!memory) throw new InvalidOperationException("The life bystander did not enter combat memory.");
+            foreach (var u in new[] { first, other })
+                if (u.Blueprint.AssetGuid != fixtureAdmission.TargetBlueprint(ReferenceEquals(u, other)) ||
+                    u.Descriptor.State.Immortality || u.Descriptor.IsPet || u.Descriptor.Master.Value != null ||
+                    !u.Descriptor.State.IsConscious || u.HPLeft <= 0 || u.Stats.TemporaryHitPoints.ModifiedValue != 0)
+                    throw new InvalidOperationException("Invalid disposable life subject " + u.UniqueId);
+            if (first.Descriptor.State.AllowDyingCondition || first.HPLeft <= 1 || !first.Descriptor.IsUndead)
+                throw new InvalidOperationException("The skeleton needs positive preparatory damage and immediate death at zero HP.");
+            if (other.Stats.Constitution.ModifiedValue <= 0 || other.Descriptor.IsUndead)
+                throw new InvalidOperationException("The second target lacks a living, nonfatal interval at zero HP.");
             var dying = other.Descriptor.State.AllowDyingCondition;
             var initialDying = dying.Count;
             var retained = false;
@@ -104,6 +128,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             !(bool)observer.Rolls[0]["melee"] || !ChallengeModifiersMatch((JArray)observer.Rolls[0]["damageModifiers"], 5))
                             throw new InvalidOperationException("The life case did not observe the exact rider melee command and its Challenge modifier.");
                         attempt["acted"] = attack.IsActed;
+                        EndChallengeOrder(rider, first, attack, attempt);
                         if (first.HPLeft <= 0)
                         {
                             while (first.Descriptor.State.IsConscious) yield return null;
@@ -130,8 +155,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally { (recovery as IDisposable)?.Dispose(); }
                 if (!first.Descriptor.State.IsConscious || ledger.Count != 0) throw new InvalidOperationException("Revival did not leave an ordinary unmarked foe.");
 
-                // The stock enemy normally dies at zero. This counted, run-owned native flag enables
-                // the engine's dying interval on the second opponent. The fixture never assigns a life state.
+                // Respect an existing dying interval and release only a retention made here.
                 if (initialDying == 0) { dying.Retain(); retained = true; }
                 life["dyingBefore"] = initialDying; life["dyingDuring"] = dying.Count;
                 life["prepareUnconscious"] = ChallengeLifeDamage(other, other.HPLeft);

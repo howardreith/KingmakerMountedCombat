@@ -31,8 +31,11 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool TypedSelection => request.Scenario == RuntimeRequest.CavalierChallengeTypesScenario;
         internal const string SkeletonUnit = "63276a7a516ffbf4abc8b94d0874200a";
         internal const string ScarecrowUnit = "19a8d635157d1814fb55fe270e1b5ccc";
-        internal string TargetBlueprint(bool bystander) => !TypedSelection ? KingmakerMountedPairRuntime.MammothBlueprintGuid :
-            bystander ? ScarecrowUnit : SkeletonUnit;
+        // The stock unarmed skeleton has no dying interval. Keep the companion's native flag
+        // on the separate secondary target for the unconsciousness and recovery control.
+        internal string TargetBlueprint(bool bystander) =>
+            TypedSelection ? (bystander ? ScarecrowUnit : SkeletonUnit) :
+            LifeSelection && !bystander ? SkeletonUnit : KingmakerMountedPairRuntime.MammothBlueprintGuid;
         internal bool MountedSelection => request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)

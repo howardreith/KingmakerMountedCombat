@@ -2,9 +2,9 @@
 
 # Native relationship abilities increment the same process counters the schema-v1 final reader checks.
 function Assert-KmcMountedChallengeCounters($Receipt, [int]$Expected) {
-    foreach ($field in @('requests','accepted','refused','rejected')) {
+    foreach ($field in @('requests','accepted','shells','bindings','refused','rejected')) {
         $value = $Receipt.$field
-        if (!(Test-KmcManifestJsonInteger $value) -or $value -ne $(if ($field -cin @('requests','accepted')) { $Expected } else { 0 })) {
+        if (!(Test-KmcManifestJsonInteger $value) -or $value -ne $(if ($field -cin @('requests','accepted','shells','bindings')) { $Expected } else { 0 })) {
             throw "Mounted Challenge has an unexpected $field count."
         }
     }
@@ -68,6 +68,27 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     }
     function Compare-FixtureReceipt($Before, $After) {
         return (ConvertTo-Json -InputObject $Before -Compress -Depth 12) -ceq (ConvertTo-Json -InputObject $After -Compress -Depth 12)
+    }
+    function Assert-CompletedOrder($Attack) {
+        $o=$Attack.order
+        $roll=$Attack.rolls[0]
+        if ($o.actor -cne $roll.actor -or $o.target -cne $roll.target -or
+            !(Test-KmcManifestJsonInteger $o.frame) -or !(Test-KmcManifestJsonInteger $roll.frame) -or $o.frame -lt $roll.frame -or
+            $o.stopped -isnot [bool] -or $o.stopped -ne ($null -ne $o.before.manual) -or
+            ($o.stopped -and ($o.before.manual -cne $roll.target -or $null -ne $o.after.last)) -or
+            ($null -ne $o.before.last -and $o.before.last -cne $roll.target) -or
+            (!$o.stopped -and $o.before.last -cne $o.after.last) -or $null -ne $o.after.manual) {
+            throw 'Completed order actor, target or native stop differs.'
+        }
+        Assert-FixtureInteger $o.command $Attack.command 'finished order command'
+        foreach ($state in @($o.before,$o.after)) {
+            Assert-FixtureFlags $state @('idle') $true
+            Assert-FixtureFlags $state @('hold') $false
+        }
+        foreach ($field in @('standard','move','swift','reactions')) {
+            if (!(Test-FixtureNumber $o.before.$field) -or !(Test-FixtureNumber $o.after.$field) -or
+                $o.before.$field -ne $o.after.$field) { throw "Ending a single attack changed $field." }
+        }
     }
     Assert-FixtureGrant $f.initialChallenge 1
     Assert-FixtureInteger $f.initialChallenge.resourceLeft 1 'initial use'
@@ -146,7 +167,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $daily[0].amount 1 'native second cast debit'
     }
     $previousXp = Assert-CavalierLevels $f.levels
-    $foeBlueprint = if ($typedCase) { '63276a7a516ffbf4abc8b94d0874200a' } else { 'e7aa96d15a45238438ae4cfb476f6bb9' }
+    $foeBlueprint = if ($typedCase -or $life) { '63276a7a516ffbf4abc8b94d0874200a' } else { 'e7aa96d15a45238438ae4cfb476f6bb9' }
     if ($f.foe.blueprint -cne $foeBlueprint -or $f.foe.group -cne ('KMC.RuntimeHostile.' + $Request.runId) -or
         -not (Test-FixtureNumber $f.foe.distance) -or $f.foe.distance -lt 7 -or $f.foe.distance -gt 10) { throw 'Challenge fixture foe or placement differs.' }
     Assert-FixtureFlags $f.foe @('noLoot','noXp','hostile') $true
@@ -230,6 +251,15 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if (!(Test-KmcManifestJsonInteger $area.$field) -or $area.$field -eq 0) { throw "The area control lacks $field." }
         }
         Assert-FixtureFlags $area @('acted') $true
+        if ($area.resolved -cne $second -or $area.selectionBefore -isnot [array] -or $area.selectionAfter -isnot [array] -or
+            !(Compare-FixtureReceipt $area.selectionBefore $area.selectionAfter) -or $area.shell.executor -cne $f.rider -or
+            $area.shell.spell.blueprint -cne $spell -or $area.shell.spell.sourceItem -ne $area.item) {
+            throw 'Stock flask click, exact shell or restored selection differs.'
+        }
+        Assert-FixtureFlags $area.shell @('started','acted','finished','processEnded') $true
+        Assert-FixtureFlags $area.shell @('ignoreCooldown') $false
+        Assert-FixtureInteger $area.shell.identity $area.command 'stock flask command identity'
+        Assert-FixtureInteger $area.shell.process $area.process 'stock flask process identity'
         Assert-FixtureInteger $area.before 2 'equipped area consumables'
         Assert-FixtureInteger $area.after 1 'remaining area consumable'
         Assert-FixtureInteger $area.otherUnitsInArea 0 'unrelated area targets'
@@ -315,7 +345,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $m=$f.mounted
         $pair=$m.atMount
         function Assert-MountedChallengePair($At) {
-            if ($At.rider -cne $f.rider -or $At.horse -cne $f.horse -or $At.state -cne 'Mounted' -or
+            if ($At.riderKey -cne $f.rider.Replace('-','') -or $At.horseKey -cne $f.horse.Replace('-','') -or
+                $At.rider -cne $f.rider -or $At.horse -cne $f.horse -or $At.state -cne 'Mounted' -or
                 $At.id -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -or
                 $At.id -cne $pair.id -or !(Test-KmcManifestJsonInteger $At.generation) -or $At.generation -lt 0 -or
                 $At.generation -ne $pair.generation) { throw 'Mounted Challenge lost its exact pair or generation.' }
@@ -354,6 +385,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $m.other.durability 128 'mounted bystander durability'
         Assert-FixtureFlags $m.other @('noLoot','noXp') $true
         Assert-FixtureFlags $m @('otherRemoved','dismounted') $true
+        Assert-FixtureFlags $m @('unsettledShell','unsettledTransition','retiredHelpers') $false
         $prior=-1
         foreach ($edge in @($m.mountFrame,$m.mountedFrame,$f.dispatchFrame,$f.afterCommand.frame,$m.dismountFrame,$m.dismountedFrame)) {
             if (!(Test-KmcManifestJsonInteger $edge) -or $edge -lt $prior) { throw 'Mounted command and relationship frames differ.' }
@@ -363,9 +395,25 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $cases = @(@('rider-mark',$f.rider,$f.foe.id,'RiderMelee',5,0),
             @('horse-mark',$f.horse,$f.foe.id,'MountPrimaryNatural',0,0),
             @('rider-other',$f.rider,$m.other.id,'RiderMelee',0,0),
+            @('horse-other',$f.horse,$m.other.id,'MountPrimaryNatural',0,0),
             @('mark-rider',$f.foe.id,$f.rider,'',0,0),@('other-rider',$m.other.id,$f.rider,'',0,-2))
         if ($m.attacks -isnot [array] -or $m.attacks.Count -ne $cases.Count) { throw 'Missing mounted attack controls.' }
         $lastFrame=$f.afterCommand.frame
+        $index=0
+        foreach ($order in @($m.markedOrder,$m.otherOrder)) {
+            if ($order.principal -cne $f.rider -or $order.target -cne $cases[2*$index][2] -or
+                !(Test-KmcManifestJsonInteger $order.clickFrame) -or !(Test-KmcManifestJsonInteger $order.stopFrame) -or
+                !(Test-KmcManifestJsonInteger $order.settledFrame) -or $order.clickFrame -lt $lastFrame -or
+                $order.stopFrame -lt $order.clickFrame -or $order.settledFrame -lt $order.stopFrame -or
+                $order.settledFrame -gt $m.dismountFrame) { throw 'Wrong real-time rider order or Stop interval.' }
+            foreach ($field in @('orders','rider','horse','duplicates')) {
+                Assert-FixtureInteger $order.before.$field $(if ($field -ceq 'duplicates') {0} else {$index}) "before order $field"
+                Assert-FixtureInteger $order.after.$field $(if ($field -ceq 'duplicates') {0} else {$index+1}) "after order $field"
+            }
+            $lastFrame=$order.settledFrame
+            $index++
+        }
+        if (@($m.attacks[0..3].command | Sort-Object -Unique).Count -ne 4) { throw 'The mounted commands must be distinct.' }
         for ($i=0; $i -lt $cases.Count; $i++) {
             $name,$actor,$target,$action,$damage,$armor=$cases[$i]
             $attack=$m.attacks[$i]
@@ -375,10 +423,10 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             Assert-FixtureFlags $attack @('onFoot') $false
             Assert-FixtureFlags $attack @('acted') $true
             if ($action) {
-                if ($attack.action -cne $action -or !(Test-KmcManifestJsonInteger $attack.clickFrame) -or
-                    !(Test-KmcManifestJsonInteger $attack.settledFrame) -or $attack.clickFrame -lt $lastFrame) { throw 'Wrong mounted action or native click.' }
+                if ($attack.action -cne $action) { throw 'Wrong ordinary mounted action.' }
+                $order=if ($i -lt 2) { $m.markedOrder } else { $m.otherOrder }
+                $lastFrame=$order.clickFrame
                 Assert-FixtureInteger $attack.lastRoll $attack.rolls[-1].roll 'last roll of mounted command'
-                $lastFrame=$attack.clickFrame
             }
             foreach ($roll in $attack.rolls) {
                 if ($roll.actor -cne $actor -or $roll.target -cne $target -or $roll.weapon -cnotmatch '^[0-9a-f]{32}$' -or
@@ -403,8 +451,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 $lastFrame=$roll.frame
             }
             if ($action) {
-                if ($attack.settledFrame -lt $lastFrame -or $attack.settledFrame -gt $m.dismountFrame) { throw 'Mounted Stop settled outside its command window.' }
-                $lastFrame=$attack.settledFrame
+                if ($order.stopFrame -lt $lastFrame) { throw 'Real-time Stop preceded a roll in its order.' }
+                $lastFrame=$order.settledFrame
             }
         }
     }
@@ -446,6 +494,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($d.attacks -isnot [array] -or $d.attacks.Count -ne $names.Count) { throw 'Missing threshold attack.' }
         for ($index=0; $index -lt $names.Count; $index++) {
             $name=$names[$index]; $case=$d.attacks[$index]
+            Assert-CompletedOrder $case
             $own=$name -cin @('own-mark','reengage-own')
             $actor=if ($own) { $f.rider } elseif ($name -ceq 'near-ordinary') { $f.control } else { $f.horse }
             $awake=$name -cne 'incapacitated-pet'; $near=$name -cne 'distant-pet'
@@ -529,6 +578,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $i=0
         foreach ($name in $expected.Keys) {
             $attack=$o.attacks[$i++]
+            Assert-CompletedOrder $attack
             $actor,$damage=$expected[$name]
             $firstOnly=$name.StartsWith('a-alone-')
             $secondOnly=$name.StartsWith('b-remains-')
@@ -630,7 +680,22 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $other=$l.secondary.id
         if ($other -isnot [string] -or [string]::IsNullOrWhiteSpace($other) -or $other -cin $ids -or
             $l.secondary.group -cne ('KMC.RuntimeHostile.'+$Request.runId+'-bystander')) { throw 'Life selection secondary identity differs.' }
-        Assert-FixtureFlags $l @('secondaryRemoved') $true
+        Assert-FixtureFlags $l @('secondaryRemoved','secondaryMemory') $true
+        foreach ($entry in @(@($l.primaryReady,$primary,$foeBlueprint,$l.prepareFirst),
+            @($l.secondaryReady,$other,'e7aa96d15a45238438ae4cfb476f6bb9',$l.prepareUnconscious))) {
+            $start,$subject,$blueprint,$stimulus=$entry
+            if ($start.id -cne $subject -or $start.blueprint -cne $blueprint -or
+                !(Test-KmcManifestJsonInteger $start.hp) -or $start.hp -le 0 -or $start.hp -ne $stimulus.before.hp) {
+                throw 'Life setup does not match the exact subject and starting HP.'
+            }
+            Assert-FixtureFlags $start @('conscious') $true
+            Assert-FixtureFlags $start @('dead','immortal','pet','hasMaster') $false
+            Assert-FixtureInteger $start.temporaryHp 0 'initial temporary HP'
+        }
+        Assert-FixtureInteger $l.primaryReady.dying 0 'dying flag on direct-death target'
+        if (!(Test-KmcManifestJsonInteger $l.secondaryReady.constitution) -or $l.secondaryReady.constitution -le 0 -or
+            !(Test-KmcManifestJsonInteger $l.dyingBefore) -or $l.dyingBefore -lt 0) { throw 'Invalid native dying interval.' }
+        Assert-FixtureInteger $l.secondaryReady.dying $l.dyingBefore 'original dying flag count'
         Assert-FixtureFlags $l.secondary @('noLoot','noXp') $true
         Assert-FixtureInteger $l.secondary.durability 0 'lethal secondary HP lease'
         Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft 2 'two L5 uses before life cases'
@@ -656,6 +721,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $l.kills.Count -ne 1 -or $l.closures -isnot [array] -or $l.closures.Count -ne 2) { throw 'Unbounded or incomplete life attribution.' }
         foreach ($swing in $l.weaponAttempts) {
             Assert-FixtureFlags $swing @('acted') $true
+            Assert-CompletedOrder $swing
             if ($swing.rolls -isnot [array] -or $swing.rolls.Count -ne 1) { throw 'Life attack did not produce exactly one roll.' }
             $roll=$swing.rolls[0]
             Assert-FixtureFlags $roll @('melee') $true
@@ -678,6 +744,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $again[0].rolls[0].command -ne $again[0].command -or $again[0].rolls[0].actor -cne $f.rider -or $again[0].rolls[0].target -cne $primary) {
             throw 'The revived target did not take an ordinary unmarked attack.'
         }
+        Assert-CompletedOrder $again[0]
         $second=$l.secondCast
         Assert-FixtureInteger $second.before.resourceLeft 1 'second cast starting pool'
         Assert-FixtureInteger $second.after.resourceLeft 0 'second cast ending pool'
@@ -784,6 +851,9 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($f.attacks -isnot [array] -or $f.attacks.Count -ne $cases.Count) { throw 'Eight distinct native attack controls are required.' }
         foreach ($name in $cases.Keys) {
             $attackRows = @($f.attacks | Where-Object case -ceq $name)
+            if ($name -cnotin @('own-opportunity-mark','mark-attacks-caster','bystander-attacks-caster')) {
+                Assert-CompletedOrder $attackRows[0]
+            }
             if ($attackRows.Count -ne 1) { throw "Missing native attack $name." }
             $attack = $attackRows[0]
             $expected = $cases[$name]

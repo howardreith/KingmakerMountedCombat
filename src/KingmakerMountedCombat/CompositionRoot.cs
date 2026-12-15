@@ -139,6 +139,7 @@ namespace KingmakerMountedCombat
                 // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
                 // Sprint 4 ordinary-control rows never select them.
                 nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&
+                    runtimeAutomation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint6FeatScenario(runtimeAutomation.Request.Scenario) &&

@@ -7,6 +7,7 @@ using Kingmaker.Blueprints.Classes;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Components;
@@ -141,6 +142,19 @@ namespace KingmakerMountedCombat.Diagnostics
             if (ability?.Blueprint.AssetGuid != FlaskSpell || !ReferenceEquals(ability.SourceItem, areaItem.Item) || selector == null ||
                 !ReferenceEquals(ability.Caster, rider.Descriptor) || Math.Abs(selector.AoERadius.Meters - 1.524f) > .01f)
                 throw new InvalidOperationException("The owned item does not have its five-foot native area ability.");
+            // Keep the cast and its animation clear of the item command. Only the native clock
+            // can return the rider to readiness. Do not add the second combatant during the cast.
+            while (!rider.Commands.Empty || rider.Commands.Queue.Count != 0 || rider.AreHandsBusyWithAnimation ||
+                !rider.CombatState.CanActInCombat || rider.CombatState.Cooldown.SwiftAction > 0 ||
+                rider.CombatState.Cooldown.StandardAction > 0)
+            {
+                if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
+                    throw new InvalidOperationException("The marked skeleton lost combat before the flask control.");
+                RecordChallengeWait("splash-ready", rider);
+                yield return null;
+            }
+            fixtureEvidence.Remove("waiting");
+            fixtureAdmission.AssertLive();
             var radius = selector.AoERadius.Meters;
             challengeBystander = new DiagnosticCombatTargetService(logger);
             var construct = challengeBystander.SpawnForCavalier(fixtureAdmission, ChallengeSplashPoint(rider, skeleton, radius), true);
@@ -154,7 +168,16 @@ namespace KingmakerMountedCombat.Diagnostics
             ledger.Closed += Closed;
             try
             {
-                while (!rider.Commands.Empty || !rider.CombatState.CanActInCombat || rider.CombatState.Cooldown.StandardAction > 0) yield return null;
+                while (!rider.Commands.Empty || rider.Commands.Queue.Count != 0 || rider.AreHandsBusyWithAnimation ||
+                    !rider.CombatState.CanActInCombat || !construct.IsInCombat || !construct.IsVisibleForPlayer ||
+                    rider.CombatState.Cooldown.StandardAction > 0)
+                {
+                    if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease() || !challengeBystander.RefreshBidirectionalCombatMemoryLease())
+                        throw new InvalidOperationException("The two isolated targets lost combat before the flask control.");
+                    RecordChallengeWait("splash-targets", rider);
+                    yield return null;
+                }
+                fixtureEvidence.Remove("waiting");
                 fixtureAdmission.AssertLive();
                 areaItem.RequireExactlyEquipped("Challenge area cast", 2);
                 var aim = new TargetWrapper(construct);
@@ -164,32 +187,67 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!ability.IsAvailable || !ability.CanTarget(aim) || extras.Length != 0 || distance > radius || distance <= 0f ||
                     !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), skeleton))
                     throw new InvalidOperationException("The hostile stock ability cannot safely reach the marked secondary victim.");
-                var command = new UnitUseAbility(ability, aim);
-                var splash = new JObject { ["command"] = areaTrace.Identity(command), ["item"] = areaTrace.Identity(areaItem.Item),
+                var selection = SelectionManager.Instance;
+                var prior = selection.SelectedUnits.ToArray();
+                var splash = new JObject { ["selectionBefore"] = new JArray(prior.Select(u => u.UniqueId)),
+                    ["item"] = areaTrace.Identity(areaItem.Item),
                     ["actor"] = rider.UniqueId, ["main"] = construct.UniqueId, ["radius"] = radius, ["distance"] = distance,
                     ["nativeSelector"] = selector.GetType().FullName, ["otherUnitsInArea"] = extras.Length,
                     ["before"] = areaItem.Item.Count, ["hpBefore"] = skeleton.HPLeft, ["startFrame"] = Time.frameCount };
                 challengeTypes["area"] = splash;
                 areaTrace.BeginCase("marked-splash");
                 var eventOffset = areaTrace.EventCount;
-                using (var observation = new ChallengeSplashObservation(rider, command, graph, areaTrace))
+                try
                 {
-                    splash["damage"] = observation.Damage; splash["errors"] = observation.Errors;
-                    rider.Commands.Run(command);
-                    while (!command.IsFinished || command.ExecutionProcess == null || !command.ExecutionProcess.IsEnded || !areaTrace.ProcessesSettled) yield return null;
+                    // Use the same item input and synchronous shell resolution as the stock casting controls.
+                    selection.SelectUnit(rider.View, true, true, false);
+                    if (!selection.SelectedUnits.SequenceEqual(new[] { rider }))
+                        throw new InvalidOperationException("The item click needs only its owner selected.");
+                    var handler = Game.Instance.SelectedAbilityHandler;
+                    handler.SetAbility(ability);
+                    var resolved = handler.GetTarget(construct.View.gameObject, construct.Position, ability);
+                    splash["resolved"] = resolved?.Unit?.UniqueId;
+                    if (!ReferenceEquals(resolved?.Unit, construct) || !ability.CanTarget(resolved) ||
+                        !handler.OnClick(construct.View.gameObject, construct.Position, 0, false, false))
+                        throw new InvalidOperationException("The stock item click did not admit the exact construct.");
+                    var command = rider.Commands.Raw.Concat(rider.Commands.Queue).OfType<UnitUseAbility>().Distinct().Single(c =>
+                        ReferenceEquals(c.Spell?.Blueprint, ability.Blueprint) && ReferenceEquals(c.Spell.SourceItem, areaItem.Item) &&
+                        ReferenceEquals(c.Executor, rider) && ReferenceEquals(c.Target?.Unit, construct) && !c.IsActed);
+                    splash["command"] = areaTrace.Identity(command);
+                    using (var observation = new ChallengeSplashObservation(rider, command, graph, areaTrace))
+                    {
+                        splash["damage"] = observation.Damage; splash["errors"] = observation.Errors;
+                        while (!command.IsFinished || command.ExecutionProcess != null && !command.ExecutionProcess.IsEnded || !areaTrace.ProcessesSettled)
+                        {
+                            RecordChallengeWait("splash-cast", rider);
+                            splash["shell"] = areaTrace.Shell(command);
+                            yield return null;
+                        }
+                        fixtureEvidence.Remove("waiting");
+                        splash["shell"] = areaTrace.Shell(command);
+                        if (!command.IsActed || command.ExecutionProcess == null || !command.ExecutionProcess.IsEnded)
+                            throw new InvalidOperationException("The selected flask command ended without an executed cast.");
+                        splash["endFrame"] = Time.frameCount; splash["acted"] = command.IsActed;
+                        splash["context"] = areaTrace.Identity(command.ExecutionProcess.Context);
+                        splash["process"] = areaTrace.Identity(command.ExecutionProcess);
+                        splash["after"] = areaItem.Item.Count; splash["hpAfter"] = skeleton.HPLeft;
+                        var hit = observation.Damage.Where(row => (string)row["victim"] == skeleton.UniqueId).ToArray();
+                        if (!command.IsActed || areaItem.Item.Count != (int)splash["before"] - 1 || hit.Length != 1 || observation.Errors.Count != 0 ||
+                            (int)hit[0]["damage"] != 1 || (int)hit[0]["beforeDifficulty"] != 1 || (int)splash["hpBefore"] - skeleton.HPLeft != 1 ||
+                            (int)hit[0]["context"] != (int)splash["context"] || (int)hit[0]["item"] != (int)splash["item"] ||
+                            (bool)hit[0]["weaponAttack"] || (bool)hit[0]["fake"] || (string)hit[0]["marked"] != skeleton.UniqueId ||
+                            ((JArray)hit[0]["challengeModifiers"]).Count != 0 || observation.Damage.Any(row =>
+                                (string)row["victim"] != skeleton.UniqueId && (string)row["victim"] != construct.UniqueId))
+                            throw new InvalidOperationException("The real splash did not produce its unmodified secondary damage on the exact marked creature.");
+                    }
+                }
+                finally
+                {
                     splash["events"] = areaTrace.EventsSince(eventOffset);
-                    splash["endFrame"] = Time.frameCount; splash["acted"] = command.IsActed;
-                    splash["context"] = areaTrace.Identity(command.ExecutionProcess.Context);
-                    splash["process"] = areaTrace.Identity(command.ExecutionProcess);
-                    splash["after"] = areaItem.Item.Count; splash["hpAfter"] = skeleton.HPLeft;
-                    var hit = observation.Damage.Where(row => (string)row["victim"] == skeleton.UniqueId).ToArray();
-                    if (!command.IsActed || areaItem.Item.Count != (int)splash["before"] - 1 || hit.Length != 1 || observation.Errors.Count != 0 ||
-                        (int)hit[0]["damage"] != 1 || (int)hit[0]["beforeDifficulty"] != 1 || (int)splash["hpBefore"] - skeleton.HPLeft != 1 ||
-                        (int)hit[0]["context"] != (int)splash["context"] || (int)hit[0]["item"] != (int)splash["item"] ||
-                        (bool)hit[0]["weaponAttack"] || (bool)hit[0]["fake"] || (string)hit[0]["marked"] != skeleton.UniqueId ||
-                        ((JArray)hit[0]["challengeModifiers"]).Count != 0 || observation.Damage.Any(row =>
-                            (string)row["victim"] != skeleton.UniqueId && (string)row["victim"] != construct.UniqueId))
-                        throw new InvalidOperationException("The real splash did not produce its unmodified secondary damage on the exact marked creature.");
+                    selection.MultiSelect(prior.Select(u => u.View), false);
+                    splash["selectionAfter"] = new JArray(selection.SelectedUnits.Select(u => u.UniqueId));
+                    if (!selection.SelectedUnits.SequenceEqual(prior))
+                        throw new InvalidOperationException("The item control did not restore the exact selection.");
                 }
                 ReleaseCavalierAreaItem();
                 // Native fact removal tests invalidation. Then independently spend the second use on the construct.

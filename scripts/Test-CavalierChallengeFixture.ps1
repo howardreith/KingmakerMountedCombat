@@ -154,13 +154,18 @@ $attackCases = @(
     @('own-melee-bystander','rider','other',0,0),@('pet-melee-mark','horse','target',0,0),
     @('other-attacker-mark','main','target',0,0),@('mark-attacks-caster','target','rider',0,0),@('bystander-attacks-caster','other','rider',0,-2),
     @('own-ranged-mark','rider','target',0,0))
+function CompletedOrder($actor,$target,$command) {
+    $state=@{idle=$true;hold=$false;standard=4.5;move=1;swift=2;reactions=0}
+    @{actor=$actor;target=$target;command=$command;frame=145;stopped=$true
+        before=($state+@{manual=$target;last=$target});after=($state+@{manual=$null;last=$null})}
+}
 $attacks = foreach ($case in $attackCases) {
     $damage = @(); $armor = @()
     if ($case[3]) { $damage = @(@{value=5;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
     if ($case[4]) { $armor = @(@{value=-2;source='9fbfdc4497a6bfc289c20381bf90dd31'}) }
     $roll = @{actor=$case[1];target=$case[2];roll=333;weaponRule=334;command=444;frame=100;opportunity=($case[0] -eq 'own-opportunity-mark')
         weapon=('a'*32);hit=$false;melee=($case[0] -cne 'own-ranged-mark');ac=19;attackBonus=3;d20=8;damageModifiers=$damage;acBonuses=$armor}
-    @{case=$case[0];actor=$case[1];target=$case[2];command=444;acted=$true;onFoot=$true;reactionsBefore=1;reactionsAfter=0;rolls=@($roll)}
+    @{case=$case[0];actor=$case[1];target=$case[2];command=444;acted=$true;onFoot=$true;order=(CompletedOrder $case[1] $case[2] 444);reactionsBefore=1;reactionsAfter=0;rolls=@($roll)}
 }
 $rules.combatFixture | Add-Member NoteProperty attacks @($attacks)
 $rulesSample = ConvertTo-Json -InputObject $rules -Depth 12
@@ -177,6 +182,13 @@ $ruleMutants = [ordered]@{
     'duplicate mislabeled' = {param($x) $x.refusals[4].case='replacement'}
     'combat exit refreshes use' = {param($x) $x.restBefore.resourceLeft=2}
     'native rest fails to replenish' = {param($x) $x.restAfter.resourceLeft=1}
+    'residual target' = {param($x) $x.attacks[0].order.after.manual='target'}
+    'stop on different actor' = {param($x) $x.attacks[0].order.actor='horse'}
+    'foreign order' = {param($x) $x.attacks[0].order.before.manual='other'}
+    'stopped different command' = {param($x) $x.attacks[0].order.command=2}
+    'interrupted new order' = {param($x) $x.attacks[0].order.before.idle=$false}
+    'refunded attack' = {param($x) $x.attacks[0].order.after.standard=0}
+    'replaced reaction' = {param($x) $x.attacks[2].order.after.reactions=1}
     'no native opportunity' = {param($x) $x.attacks[1].rolls[0].opportunity=$false}
     'reaction refunded' = {param($x) $x.attacks[1].reactionsAfter=1}
     'unrelated roll' = {param($x) $x.attacks[0].rolls[0].command=441}
@@ -206,6 +218,10 @@ $cp=@{before=(Grant 2 1 0);after=(Grant 2 1 0);saveAllowed=$true;inCombat=$false
 $spentCase.combatFixture | Add-Member NoteProperty checkpoint $cp
 $spentSample=ConvertTo-Json -Depth 12 $spentCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $spentSample)
+$checks++
+$alternateWriter=ConvertFrom-Json $spentSample
+$alternateWriter.combatFixture.debits[0].writer='0600838f'
+Assert-KmcCavalierCombatFixtureEvidence $req $alternateWriter
 $checks++
 $spentMutants=[ordered]@{
     'checkpoint outside selection'={param($x) $x.runId='cav02-challenge-rules-01'}
@@ -263,6 +279,7 @@ $req.runId='cav02-challenge-life-01'
 $req.scenario='cavalier-challenge-life'
 $lifeCase=ConvertFrom-Json $sample
 $lifeCase.combatFixture.runId=$req.runId
+$lifeCase.combatFixture.foe.blueprint='63276a7a516ffbf4abc8b94d0874200a'
 $lifeCase.combatFixture.foe.group="KMC.RuntimeHostile.$($req.runId)"
 $lifeCase.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
 function LifeState([string]$id,[int]$hp,[bool]$dead,[bool]$conscious,[int]$frame) { @{id=$id;hp=$hp;dead=$dead;conscious=$conscious;frame=$frame;temporaryHp=0} }
@@ -275,16 +292,20 @@ function LifeRefusal($name,$id,$left) {
 $secondEdge=@{command=901;actor='rider';target='other';frame=160}
 $hitRoll=@{command=805;roll=806;actor='rider';target='target';frame=116;hit=$true;melee=$true;opportunity=$false;
     damageModifiers=@(@{source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable';value=5})}
+$admission=@{hp=10;temporaryHp=0;dead=$false;conscious=$true;pet=$false;hasMaster=$false;immortal=$false;dying=0}
 $lifeEvidence=@{
+    secondaryMemory=$true
+    primaryReady=($admission + @{id='target';blueprint=$lifeCase.combatFixture.foe.blueprint})
+    secondaryReady=($admission + @{id='other';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';constitution=16})
     secondary=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";durability=0;noLoot=$true;noXp=$true};secondaryRemoved=$true
     prepareFirst=(LifeDamage 'target' 10 9);prepareUnconscious=(LifeDamage 'other' 10 10);markedToUnconscious=(LifeDamage 'other' 10 10);laterDamage=(LifeDamage 'other' 0 22)
     directDeath=(LifeState 'target' -7 $true $false 120);revived=(LifeState 'target' 20 $false $true 126)
     unconsciousBeforeCast=(LifeState 'other' 0 $false $false 140);recovered=(LifeState 'other' 10 $false $true 155)
     unconsciousMarked=(LifeState 'other' 0 $false $false 175);laterDeath=(LifeState 'other' -22 $true $false 190)
-    weaponAttempts=@(@{acted=$true;command=805;rolls=@($hitRoll);fatalDamage=8;damageRule=921})
+    weaponAttempts=@(@{acted=$true;command=805;order=(CompletedOrder 'rider' 'target' 805);rolls=@($hitRoll);fatalDamage=8;damageRule=921})
     kills=@(@{attacker='rider';target='target';attributed=$true;roll=806;frame=118})
     closures=@(@{caster='rider';target='target';reason='TargetDead';frame=118},@{caster='rider';target='other';reason='TargetUnconscious';frame=172})
-    recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;rolls=@(@{actor='rider';target='target';command=888;damageModifiers=@();acBonuses=@()})})
+    recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;order=(CompletedOrder 'rider' 'target' 888);rolls=@(@{frame=133;actor='rider';target='target';command=888;damageModifiers=@();acBonuses=@()})})
     secondCast=@{command=901;dispatchFrame=158;finishedFrame=164;before=(Grant 2 1 0);after=(Grant 2 0 1);errors=@();
         events=@($secondEdge + @{actionType='Swift'});debits=@(($secondEdge + @{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
             ($secondEdge + @{kind='resource';token='06001eb1';amount=1;before=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))}
@@ -296,6 +317,14 @@ $lifeSample=ConvertTo-Json -Depth 14 $lifeCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $lifeSample)
 $checks++
 $lifeMutants=[ordered]@{
+    'dying primary from first attempt'={param($x) $x.primaryReady.dying=1}
+    'primary companion substituted'={param($x) $x.primaryReady.blueprint=$x.secondaryReady.blueprint}
+    'missing secondary combat memory'={param($x) $x.secondaryMemory=$false}
+    'second actor is a pet'={param($x) $x.secondaryReady.pet=$true}
+    'immortal primary'={param($x) $x.primaryReady.immortal=$true}
+    'changed preparatory balance'={param($x) $x.primaryReady.hp=1}
+    'no nonfatal interval'={param($x) $x.secondaryReady.constitution=0}
+    'unaccounted original dying flag'={param($x) $x.secondaryReady.dying=1}
     'protected by temporary HP'={param($x) $x.secondary.durability=128}
     'despawn without death'={param($x) $x.directDeath.dead=$false}
     'miss credited as kill'={param($x) $x.weaponAttempts[0].rolls[0].hit=$false}
@@ -356,7 +385,7 @@ foreach ($goal in @(11,12)) {
         $mods=@(); $ac=@()
         if ($own) { $mods=@(@{value=$goal;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
         if (!$own -and $inRange -and $awake -and $near) { $ac=@(@{value=-2;source=$mark;caster='rider'}) }
-        @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=809;rolls=@(@{actor=$actor;target='target';command=809;
+        @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=809;order=(CompletedOrder $actor 'target' 809);rolls=@(@{frame=120;actor=$actor;target='target';command=809;
             roll=810;weaponRule=811;armorRule=812;sourceThreat=@($condition);acBonuses=$ac;damageModifiers=$mods})}
     })
     $hf | Add-Member NoteProperty threshold @{level=$goal;demanding=$inRange;markBlueprint=$mark;source='rider';target='target';attacks=$cases;
@@ -431,8 +460,8 @@ $cases=@(foreach ($inputRow in @(
     $damage=@(); $ac=@()
     if ($ownDamage) { $damage=@(@{value=$ownDamage;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
     if ($penaltyCaster) { $ac=@(@{value=-2;source=$mark;caster=$penaltyCaster}) }
-    @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=994
-        rolls=@(@{actor=$actor;target='target';command=994;roll=995;weaponRule=996;armorRule=997;opportunity=$false;melee=($name -cne 'a-alone-b-ranged');
+    @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=994;order=(CompletedOrder $actor 'target' 994)
+        rolls=@(@{frame=120;actor=$actor;target='target';command=994;roll=995;weaponRule=996;armorRule=997;opportunity=$false;melee=($name -cne 'a-alone-b-ranged');
             sourceThreat=$sourceThreat;damageModifiers=$damage;acBonuses=$ac})}
 })
 $native=@{installed=$true;complete=$true;originalPetRemoved=$true;petUpdatePending=$false;moneyCreditPending=$false;errors=@();originalPetId='other-horse';reboundPetId=$null
@@ -497,10 +526,11 @@ $mountedSample=ConvertFrom-Json $sample
 $mf=$mountedSample.combatFixture
 $mf.runId=$req.runId; $mf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $mf.foe.durability=128
 $mf.beforeCommand.onFoot=$false
-$pair=@{id='01234567-89ab-cdef-9876-543210abcdef';rider='rider';horse='horse';generation=31;state='Mounted'}
+$pair=@{id='01234567-89ab-cdef-9876-543210abcdef';rider='rider';horse='horse';riderKey='rider';horseKey='horse';generation=31;state='Mounted'}
 $rollFrame=106
 $mountedRows=@(foreach ($expected in @(@('rider-mark','rider','target','RiderMelee',5,0),
     @('horse-mark','horse','target','MountPrimaryNatural',0,0),@('rider-other','rider','other','RiderMelee',0,0),
+    @('horse-other','horse','other','MountPrimaryNatural',0,0),
     @('mark-rider','target','rider','',0,0),@('other-rider','other','rider','',0,-2))) {
     $name,$actor,$target,$action,$damage,$armor=$expected
     $rollFrame+=3
@@ -510,15 +540,19 @@ $mountedRows=@(foreach ($expected in @(@('rider-mark','rider','target','RiderMel
     $roll=@{actor=$actor;target=$target;weapon=('e'*32);weaponRule=$rollFrame+10;armorRule=$rollFrame+20;frame=$rollFrame;d20=12;
         hit=$true;command=$rollFrame+30;roll=$rollFrame+40;melee=$true;opportunity=$false;mountedPair=$pair;damageModifiers=$dm;acBonuses=$ac}
     $row=@{case=$name;actor=$actor;target=$target;onFoot=$false;acted=$true;command=$roll.command;rolls=@($roll)}
-    if ($action) { $row+=@{action=$action;lastRoll=$roll.roll;clickFrame=$rollFrame-1;settledFrame=$rollFrame+1} }
+    if ($action) { $row+=@{action=$action;lastRoll=$roll.roll} }
     $row
 })
+function OrderCounts($n) { @{orders=$n;rider=$n;horse=$n;duplicates=0} }
 $mf | Add-Member NoteProperty mounted @{
+    unsettledShell=$false;unsettledTransition=$false;retiredHelpers=$false
+    markedOrder=@{principal='rider';target='target';clickFrame=108;stopFrame=112;settledFrame=113;before=(OrderCounts 0);after=(OrderCounts 1)}
+    otherOrder=@{principal='rider';target='other';clickFrame=114;stopFrame=118;settledFrame=119;before=(OrderCounts 1);after=(OrderCounts 2)}
     mountAbility='f053faad986631688defa003cd7bda0e';dismountAbility='3af2b81f4d72bbb30501fa730fcdf36e';challengeAbility='baafaf605cf7ae6d09d4f054690406c5'
     selectionBefore=@('main');selectionAfter=@('main');atMount=$pair;atCast=$pair;atDelivery=$pair;beforeDismount=$pair;castCommand=500
     mountFrame=30;mountedFrame=40;dismountFrame=150;dismountedFrame=160;dismounted=$true;attacks=$mountedRows;otherRemoved=$true
     other=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";noXp=$true;noLoot=$true;durability=128}}
-function MountedCounters([int]$Count) { @{requests=$Count;accepted=$Count;refused=0;rejected=0} }
+function MountedCounters([int]$Count) { @{requests=$Count;accepted=$Count;shells=$Count;bindings=$Count;refused=0;rejected=0} }
 $mf.mounted.controlsBeforeMount = MountedCounters 0
 $mf.mounted.controlsAfterMount = MountedCounters 1
 $mf.mounted.controlsBeforeDismount = MountedCounters 1
@@ -543,6 +577,17 @@ foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchR
     $finalControls.$field--
 }
 $mountedMutants=[ordered]@{
+    'registry misidentifies the rider'={param($x) $x.mounted.atMount.riderKey='horse'}
+    'retired attack surface'={param($x) $x.mounted.retiredHelpers=$true}
+    'unsettled native process'={param($x) $x.mounted.unsettledShell=$true}
+    'incorrectly reset shell total'={param($x) $x.mounted.controlsAfterDismount.shells=0}
+    'missed process binding'={param($x) $x.mounted.controlsAfterMount.bindings=0}
+    'separate Horse click'={param($x) $x.mounted.markedOrder.principal='horse'}
+    'unrelated mounted dispatch'={param($x) $x.mounted.markedOrder.after.rider=2}
+    'missing follow-through'={param($x) $x.mounted.markedOrder.after.horse=0}
+    'duplicate dispatch'={param($x) $x.mounted.otherOrder.after.duplicates=1}
+    'reused pair command'={param($x) $x.mounted.attacks[1].command=$x.mounted.attacks[0].command}
+    'stopped before Horse rolled'={param($x) $x.mounted.markedOrder.stopFrame=110}
     'cast before mount'={param($x) $x.mounted.controlsBeforeMount.requests=1}
     'mount without dispatch'={param($x) $x.mounted.controlsAfterMount.accepted=0}
     'unexpected control during ordinary combat'={param($x) $x.mounted.controlsBeforeDismount.requests=2}
@@ -558,11 +603,11 @@ $mountedMutants=[ordered]@{
     'cast bound to different command'={param($x) $x.mounted.castCommand=32}
     'rider generation changed after click'={param($x) $x.mounted.atDelivery.generation=32}
     'Horse uses riders native action'={param($x) $x.mounted.attacks[1].action='RiderMelee'}
-    'wrong rider at incoming AC event'={param($x) $x.mounted.attacks[4].rolls[0].mountedPair.rider='main'}
+    'wrong rider at incoming AC event'={param($x) $x.mounted.attacks[5].rolls[0].mountedPair.rider='main'}
     'old pair reused'={param($x) $x.mounted.attacks[0].rolls[0].mountedPair.state='Unmounted'}
     'pet gains riders own damage'={param($x) $x.mounted.attacks[1].rolls[0].damageModifiers=$x.mounted.attacks[0].rolls[0].damageModifiers}
     'no native mounted attack'={param($x) $x.mounted.attacks[2].rolls=@()}
-    'rider receives AC penalty from mark'={param($x) $x.mounted.attacks[3].rolls[0].acBonuses=$x.mounted.attacks[4].rolls[0].acBonuses}
+    'rider receives AC penalty from mark'={param($x) $x.mounted.attacks[4].rolls[0].acBonuses=$x.mounted.attacks[5].rolls[0].acBonuses}
     'weapon result belongs to another command'={param($x) $x.mounted.attacks[0].lastRoll=1234}
     'no native dismount'={param($x) $x.mounted.dismounted=$false}
     'selection restoration wrong'={param($x) $x.mounted.selectionAfter=@('horse')}
@@ -605,6 +650,8 @@ $tf | Add-Member NoteProperty types @{
     item=@{blueprint=$flask;rider='rider';requestedCount=2;quickSlotsBefore=$rawSlots;quickSlotsAfter=$rawSlots;ownedItemReleased=$true
         noOwnedItemResident=$true;slotOriginallyEmpty=$true;slotRestored=$true;disposed=$true;stacked=($equipped+@{count=2});beforeCleanup=($equipped+@{count=1})}
     area=@{actor='rider';main='construct';nativeSelector='Kingmaker.UnitLogic.Abilities.Components.AbilityTargetsAround';radius=1.524;distance=1.3
+        selectionBefore=@('main','rider');selectionAfter=@('main','rider');resolved='construct'
+        shell=@{executor='rider';identity=83;process=85;spell=$flaskUse;started=$true;acted=$true;finished=$true;processEnded=$true;ignoreCooldown=$false}
         startFrame=110;endFrame=120;command=83;item=420;process=85;context=86;acted=$true;before=2;after=1;hpBefore=25;hpAfter=24;otherUnitsInArea=0
         events=@(($ev+@{kind='action-before';identity=83;shell=@{spell=$flaskUse}}),
             ($ev+@{kind='cast-after';target='construct';ability=$flaskUse;process=85;context=86;spellFailed=$false;arcaneFailed=$false}),
@@ -619,6 +666,12 @@ $serializedTypes=ConvertTo-Json -Depth 18 $typeCase
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedTypes)
 $checks++
 $typeMutants=[ordered]@{
+    'item click selected skeleton'={param($x) $x.types.area.resolved='target'}
+    'item control changed selection'={param($x) $x.types.area.selectionAfter=@('rider')}
+    'unexecuted flask shell'={param($x) $x.types.area.shell.acted=$false}
+    'flask process still active'={param($x) $x.types.area.shell.processEnded=$false}
+    'unrelated flask command'={param($x) $x.types.area.shell.identity=21}
+    'flask bypassed cooldown'={param($x) $x.types.area.shell.ignoreCooldown=$true}
     'mammoth named skeleton'={param($x) $x.foe.blueprint='e7aa96d15a45238438ae4cfb476f6bb9'}
     'construct missing native type'={param($x) $x.types.construct.hasFact=$false}
     'typed target uses different natural weapon'={param($x) $x.types.undead.weapon=$x.types.construct.weapon}

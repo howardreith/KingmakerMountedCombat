@@ -261,11 +261,65 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!(bool)fixtureEvidence["rangedEquipmentRestored"]) throw new InvalidOperationException("The ranged control did not restore the original weapon.");
         }
 
+        // A single player attack still establishes a manual target in real time. Once the exact
+        // command is over, retire only its residual order on the idle, run-owned party member.
+        private static JObject ChallengeOrderState(UnitEntityData actor)
+        {
+            var combat = actor.CombatState;
+            return new JObject { ["manual"] = combat.ManualTarget?.UniqueId, ["last"] = combat.LastTarget?.UniqueId,
+                ["idle"] = actor.Commands.Empty && actor.Commands.Queue.Count == 0, ["hold"] = actor.HoldState,
+                ["standard"] = combat.Cooldown.StandardAction, ["move"] = combat.Cooldown.MoveAction,
+                ["swift"] = combat.Cooldown.SwiftAction, ["reactions"] = combat.AttackOfOpportunityCount };
+        }
+
+        private void EndChallengeOrder(UnitEntityData actor, UnitEntityData victim, UnitCommand command, JObject attack)
+        {
+            fixtureAdmission.AssertLive();
+            var combat = actor.CombatState;
+            var before = ChallengeOrderState(actor);
+            var order = new JObject { ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId,
+                ["command"] = RuntimeHelpers.GetHashCode(command), ["frame"] = Time.frameCount, ["before"] = before };
+            attack["order"] = order;
+            if (!command.IsActed || !command.IsFinished || !ReferenceEquals(command.Executor, actor) ||
+                !ReferenceEquals(command.Target?.Unit, victim) || !(bool)before["idle"] || actor.HoldState ||
+                !(fixturePair.Contains(actor) || ReferenceEquals(actor, Game.Instance.Player.MainCharacter.Value)) ||
+                !actor.Group.IsPlayerParty || combat.ManualTarget != null && !ReferenceEquals(combat.ManualTarget, victim) ||
+                combat.LastTarget != null && !ReferenceEquals(combat.LastTarget, victim))
+                throw new InvalidOperationException("The completed attack does not own the idle actor's order.");
+            var stop = combat.ManualTarget != null;
+            order["stopped"] = stop;
+            if (stop) actor.TryCancelCommands();
+            var after = ChallengeOrderState(actor);
+            order["after"] = after;
+            if (combat.ManualTarget != null || stop && combat.LastTarget != null ||
+                new[] { "idle", "hold", "standard", "move", "swift", "reactions" }.Any(k => !JToken.DeepEquals(before[k], after[k])))
+                throw new InvalidOperationException("Ending the completed attack changed a budget or retained the order.");
+        }
+
+        private void RecordChallengeWait(string name, UnitEntityData actor)
+        {
+            var wait = ChallengeOrderState(actor);
+            wait["case"] = name;
+            wait["actor"] = actor.UniqueId;
+            wait["frame"] = Time.frameCount;
+            wait["hands"] = actor.AreHandsBusyWithAnimation;
+            wait["canAct"] = actor.CombatState.CanActInCombat;
+            wait["combat"] = actor.IsInCombat;
+            wait["commands"] = new JArray(actor.Commands.Raw.Concat(actor.Commands.Queue)
+                .Where(c => c != null).Take(8).Select(c => c.GetType().Name));
+            fixtureEvidence["waiting"] = wait;
+        }
+
         private IEnumerator ChallengeWeaponCase(string name, UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph,
             int damage, int armor, bool opportunity = false, UnitEntityData[] sources = null, bool ranged = false)
         {
             while (!actor.Commands.Empty || actor.AreHandsBusyWithAnimation || !actor.CombatState.CanActInCombat ||
-                !opportunity && actor.CombatState.Cooldown.StandardAction > 0f) yield return null;
+                !opportunity && actor.CombatState.Cooldown.StandardAction > 0f)
+            {
+                RecordChallengeWait(name, actor);
+                yield return null;
+            }
+            fixtureEvidence.Remove("waiting");
             fixtureAdmission.AssertLive();
             if (!actor.Descriptor.State.IsConscious || !victim.Descriptor.State.IsConscious || !actor.IsEnemy(victim))
                 throw new InvalidOperationException("The native attack subjects are ineligible: " + name);
@@ -295,7 +349,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     actor.Commands.Run(observer.Command);
                 }
                 row["command"] = RuntimeHelpers.GetHashCode(observer.Command);
-                while (!observer.Command.IsFinished || !actor.Commands.Empty) yield return null;
+                while (!observer.Command.IsFinished || !actor.Commands.Empty)
+                {
+                    RecordChallengeWait(name, actor);
+                    yield return null;
+                }
+                fixtureEvidence.Remove("waiting");
                 row["acted"] = observer.Command.IsActed;
                 var roll = observer.Rolls.Count == 1 ? observer.Rolls[0] : null;
                 var ordinary = observer.Command as UnitAttack;
@@ -305,6 +364,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], armor) ||
                     (opportunity && (int)row["reactionsBefore"] - (int)row["reactionsAfter"] != 1))
                     throw new InvalidOperationException("Native attack identity, typed modifier or reaction differs: " + name);
+                if (!opportunity && !fixtureAdmission.MountedSelection && !ReferenceEquals(actor, fixtureTargets.Target) &&
+                    !ReferenceEquals(actor, challengeBystander?.Target)) EndChallengeOrder(actor, victim, observer.Command, row);
             }
             if (isMain && (challengeBystander != null && !challengeBystander.NonPairPartyAiLease.EndDeclaredMemberCommand(actor) ||
                 !fixtureTargets.NonPairPartyAiLease.EndDeclaredMemberCommand(actor))) throw new InvalidOperationException("The ordinary control's AI lease did not close.");
