@@ -18,15 +18,13 @@ review) are not current.
 - Pro requested a legal-command control at `e1f6c6ce`. The R1 and R2 follow-up at `8069da37` passed Fast 7/7,
   including 29 compiled-adapter checks. The first L5 fixture at `81db0f70` passed Fast 13/13 before a source
   inspection found a contradictory post-load guard. Pro closed R1/R2 and accepted the corrected fixture at
-  `ed42327e` for bounded qualification. Its exact Windows gate, package and full WhatIf are pending.
+  `ed42327e` for bounded qualification. Its Windows qualification and full WhatIf are recorded below.
   The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
   61 checks. The separate spent-use checkpoint and read-only reload take the same owner through a native save
   and a fresh process. The fifth L5 selection drives native life transitions and kill attribution on two disposable
-  foes. The expanded reader passed 107 synthetic checks. All five selections await Windows qualification and
-  have zero live attempts. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
+  foes. The expanded reader passed 107 synthetic checks. All five selections have zero live attempts. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
   of eight attack cases each. The third selection covers two native L12 hires, overlapping marks, paid
-  respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections
-  await Windows qualification and native observations. A fourth selection exercises the L5 rider and Horse
+  respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections await native observations. A fourth selection exercises the L5 rider and Horse
   through native mount, Challenge, hostile-click and dismount controls. The reader now passes 174 synthetic
   checks. The fifth selection now has drivers for native undead/construct admission, secondary area damage,
   living-target combat-end cleanup and progression through Cavalier 19. Its combined reader passed 195
@@ -37,8 +35,11 @@ review) are not current.
   identity check. After the confirmed lane handoff, `ed42327e` compiled. Its Candidate gate stopped on
   one stale Steam bootstrap test in the shared harness (286 passed, one failed). The three later stages
   passed separately, including 844 Kingmaker assembly checks. The test-only correction at `71e3e09f`
-  awaits review. The original frozen DLL and build receipt are ready for a complete corrected gate.
-  Cavalier returned the lane for Gun Chemist c5 with zero game attempts. The settled ledger is 44.50/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
+  awaits review. On the original frozen DLL the corrected Candidate passed 16/16, including the
+  shared harness at 287/287. The validated diagnostic ZIP reproduced the tested DLL and its full WhatIf passed.
+  The separate complete driver at `d9c38f86` failed Windows compilation on the native opportunity target type.
+  The one-line observer correction at `3f6cafd3` awaits review and Windows qualification. Gun Chemist has both
+  DATA windows for c6. No combat selection has launched. The settled ledger is 53.60/240 minutes. See the [02A record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md).
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

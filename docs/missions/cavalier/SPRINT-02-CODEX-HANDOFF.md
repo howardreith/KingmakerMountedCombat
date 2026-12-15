@@ -5,7 +5,7 @@ Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cava
 
 ## Codex checkpoint, 15 December 2026
 
-The 240-minute adjustment is in place. The latest settled ledger totals are 44.50 minutes used and 195.50
+The 240-minute adjustment is in place. The latest settled ledger totals are 53.60 minutes used and 186.40
 remaining. Pro approved the bounded Horse diagnostic at `0dd0aeef` and identified the R1 test gap in
 Challenge source `e1f6c6ce`. The checkpoint `7eb51e34` changed records and validation routing. R1 and
 R2 are corrected at `8069da37` with a passing focused Fast gate. Pro accepted the correction and closed
@@ -26,9 +26,11 @@ Gun Chemist released DATA after the 00:29 UTC batch. The frozen fixture compiled
 one obsolete Steam bootstrap source assertion. All three remaining Candidate stages passed individually.
 The corrected checker at `71e3e09f` passed on both frozen launchers and rejected six deliberate regressions.
 The verification checkout at `309edc68` holds the first fixture's original compiled bytes and receipt.
-Preserve the original failed gate. Obtain the checker review and rerun the complete Candidate tier on the
-verified bytes. Cavalier returned the lane before packaging or launch. Gun Chemist took its c5 batch and
-will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
+The original gate remains failed. After c5 released DATA the corrected Candidate passed 16/16 on those
+bytes. The validated ZIP reproduced the DLL and passed the full guarded WhatIf. The checker awaits Pro
+review for the first live fixture. Separately, the complete driver failed compilation at its opportunity
+command target. The one-line diagnostic fix at `3f6cafd3` awaits review and its own Windows gate.
+Gun Chemist c6 holds both windows and will signal after settlement. Waking Rune reported GitHub-only work. The 15 December 19:00 UTC deadline and the 02A acceptance dependency for 02B still apply.
 
 ## 1. Owner instruction now in force (received 2026-12-14 ~19:00 UTC; condensed faithfully)
 

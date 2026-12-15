@@ -573,3 +573,42 @@ Packaging, full WhatIf and the bounded game run remain pending.
 
 At release to Gun Chemist c5, DATA had zero Kingmaker processes, zero KMC transaction locks and no L5 run
 transaction or evidence directory. The 26 ledger entries settled at 44.50 minutes used and 195.50 left.
+
+### First L5 package and separate complete-driver compile, 15 December 2026
+
+Gun Chemist released both DATA windows after its eight c5 sessions settled. At 01:19 UTC the corrected
+Candidate tier ran on the original fixture DLL at verification checkout `309edc68`. The tier passed all
+16 stages in 359 seconds, including 1,666 component checks, the nine focused checks, the shared harness
+at 287/287 and Kingmaker assembly checks at 844/844. The failed original gate is retained above.
+`candidate-ed42327e-reader-71e3e09f-1.log` SHA-256 is
+`fe84b2d77a5693e31fb7ca87680e487e0b2439da71c87c9ae76da4bea8794e8c`.
+
+Packaging rebuilt from the clean frozen `ed42327e` alias in 49 seconds. The validated ZIP and its
+manifest are in the lab's artifacts directory. The DLL matched the prior Windows gate byte for byte.
+
+| Artifact | Identity |
+| --- | --- |
+| `KingmakerMountedCombat-0.2.22-cav02-fixture-ed42327e-diagnostic.zip` | `b3906617ab41827af91db6363eb8c16ba3d6d270d1d29946c941dfd6425ceb79` |
+| Adjacent `.zip.manifest.json` | `f58d0de4877a9f057f4806e37cc7f3cea8d58bf17d704330466d443d3d276d78` |
+| DLL | `e70e2f9990d0b06a38599d13b62d09dfc8a531df281d84259f4daca90026ccc4`, MVID `37685e55-6092-4d96-aa2a-7b99b7a970e7` |
+| `package-ed42327e-qualification-1.log` | `887ffe00ef4ec06028f29799cbde9f7e3f3ae08f22560a20f5eda1519d2c6e64` |
+| `whatif-fixture-ed42327e-01.log` | `e47e65a5b756c4d066528a671bd46ebf2bb1db543ff447b4d3f3c38e468bd28e` |
+
+The full launcher WhatIf for `cav02-challenge-fixture-01` passed in 77 seconds on that package.
+The source was `cav02-foundation-horse-01` with Manual SHA-256
+`eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba` and declared display plan
+`8b685dddcb15da54ef2ef7ce4eca8cf976ee3be8a37a15f78b2557f77ad7e913`. Source checks passed
+159/159 and package checks passed 12/12. WhatIf reported purity. The first fixture has zero live attempts.
+
+The independent `Build-Local.ps1 -Configuration Release` at `d9c38f86` passed source validation
+159/159 then failed in 61 seconds with one CS1061 at the opportunity observer. Preserve
+`build-d9c38f86-1.log`, SHA-256 `a7b1045e6c422ddee599b45443862848c1ccc20e81978893eaeeef4f2b91294d`.
+The installed `UnitAttackOfOpportunity.get_Target()` returns `UnitEntityData`. Correction
+`3f6cafd37306688fd0f22530d70750049e0670ed` requires the single queued opportunity command whose
+target is reference-identical to the intended victim. That diagnostic change awaits independent review
+and Windows qualification. The separate checker review at `71e3e09f` is pending.
+
+Cavalier explicitly returned the no-game window and runtime lane to Gun Chemist for c6. At handback
+the machine had zero Kingmaker processes, KMC builds, active ledger entries or KMC transaction locks.
+The first selection had no evidence directory or transaction. All 30 ledger entries settled at
+53.60 of 240 minutes, leaving 186.40. Native C02A acceptance and 02B remain pending.
