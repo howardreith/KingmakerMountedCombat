@@ -752,3 +752,28 @@ verified restoration. The settled ledger after the first selection was 69.03/240
 | `cavalier-display-start.json` | `d94288d3656db7ba8bb9cb63b18de26df1cebed9c8925540fe413bd14b8992db` |
 
 The launcher log `live-fixture-ed42327e-01.log` has SHA-256 `2ee5f62b359accb34f0823bb36ed74b629f4ceac8fb45d330a6d4e457f9bc991`.
+
+### Qualification for the second L5 attempt
+
+The clean `kmc-cav-02-run-83b5653a` checkout passed Candidate 18/18 in 728 metered seconds.
+It used the installed Kingmaker assembly target, the ten focused checks from the complete-driver
+gate and `Test-PersistenceContracts.ps1`. Component checks passed 1,667/1,667, the fixture reader
+240/240, persistence assembly/storage contracts 228/228, shared harness 287/287 and Kingmaker
+assembly checks 844/844. The package rebuilt in 92 seconds, passed 12/12 validation checks and
+reproduced the tested DLL. The full guarded WhatIf for `cav02-challenge-fixture-02` passed in
+84 seconds using the original foundation Manual. Its run-specific display plan is
+`4dd97a444c0374970adf1aa62e44bd06b067db54279297c7b3e18154da9ee0fe`. The earlier WhatIfs for later selections remain attached to their own package.
+
+| Retry artifact or log | SHA-256 |
+| --- | --- |
+| `KingmakerMountedCombat-0.2.22-cav02-combat-83b5653a-diagnostic.zip` | `d731e412513b12c32b8c0692aee6ade16394466064c5b972df9f373dbed9011e` |
+| Adjacent manifest | `1ddb567cd3e03e093b1fbc970c6d8d76309e1bcd9420433a4648638103fc3ef9` |
+| DLL, MVID `45d21648-5a7b-4ea3-afb2-5e7b9fcded2a` | `e9979f25dbca4e919bd0029c73442ee0cda03816e8589f4342666aacbc4f18a5` |
+| `candidate-83b5653a-1.log` | `542f59d6acb1cdf6fc2c96a7b1cbeb6a8be9500379c33fc1af05f94ac2caa35a` |
+| `package-83b5653a-qualification-1.log` | `3a273d7bb00724b0fe7106d58998ad65165927ebb60dbda7c78647287a95bd5e` |
+| `whatif-fixture-83b5653a-02.log` | `d2d1c825ecb333f0c4e03b57750b86b2d6a3cb51fda73a7ba0ca848b01349710` |
+
+The `83b5653a` raw and final readers also accepted the original hash-bound FAIL receipts, preserving the first verdict.
+All 44 entries settled at 84.10 minutes used and 155.90 available. The second selection has no
+launch entry, transaction, game evidence or save root. At the end of qualification there were zero
+Kingmaker processes or KMC transaction locks. DATA is available while Pro reviews this correction.
