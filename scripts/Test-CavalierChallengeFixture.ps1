@@ -13,7 +13,9 @@ $src = [ordered]@{ producerRunId='cav02-foundation-horse-01';ownerId='rider';pet
 $req = [ordered]@{runId=$run;scenario='cavalier-challenge-fixture';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$src}
 function Grant([int]$Max,[int]$Left,[int]$Marks) { [ordered]@{ feature=$true;featureCount=1;abilities=1;resourceMax=$Max;resourceLeft=$Left;marks=$Marks } }
 $before = Grant 2 2 0
-$before += @{ onFoot=$true;turnBased=$false;canTarget=$true;available=$true;visible=$true;swift=0;saveAllowedInCombat=$false }
+$before += @{ onFoot=$true;turnBased=$false;canTarget=$true;available=$true;visible=$true;swift=0;saveAllowedInCombat=$true
+    combatSaveScope=@{partyInCombat=$true;riderInCombat=$true;targetInCombat=$true;pairedCombatBlocksSave=$false;
+        entries=1;writableEntries=0;admittedLoads=1;admittedWrites=0;saveRequests=0} }
 $after = Grant 2 1 1
 $after += @{ acted=$true;finished=$true;frame=105;caster='rider';markedTarget='target' }
 $control = @{ feature=$false;featureCount=0;abilities=0;resourceMax=0;resourceLeft=0;marks=0 }
@@ -58,7 +60,16 @@ $mutants = [ordered]@{
     'XP reward enabled' = {param($x) $x.foe.noXp=$false}
     'temporary target HP' = {param($x) $x.foe.durability=128}
     'illegal native target' = {param($x) $x.beforeCommand.canTarget=$false}
-    'in-combat saving allowed' = {param($x) $x.beforeCommand.saveAllowedInCombat=$true}
+    'paired save menu closed' = {param($x) $x.beforeCommand.saveAllowedInCombat=$false}
+    'party outside combat' = {param($x) $x.beforeCommand.combatSaveScope.partyInCombat=$false}
+    'rider outside combat' = {param($x) $x.beforeCommand.combatSaveScope.riderInCombat=$false}
+    'target outside combat' = {param($x) $x.beforeCommand.combatSaveScope.targetInCombat=$false}
+    'paired combat term blocked' = {param($x) $x.beforeCommand.combatSaveScope.pairedCombatBlocksSave=$true}
+    'extra isolated entry in combat' = {param($x) $x.beforeCommand.combatSaveScope.entries=2}
+    'writable isolated leaf in combat' = {param($x) $x.beforeCommand.combatSaveScope.writableEntries=1}
+    'additional load before cast' = {param($x) $x.beforeCommand.combatSaveScope.admittedLoads=2}
+    'admitted write before cast' = {param($x) $x.beforeCommand.combatSaveScope.admittedWrites=1}
+    'save requested before cast' = {param($x) $x.beforeCommand.combatSaveScope.saveRequests=1}
     'wrong mount state' = {param($x) $x.beforeCommand.onFoot=$false}
     'debit missing' = {param($x) $x.debits=@($x.debits[0])}
     'duplicate swift debit' = {param($x) $x.debits+=@($x.debits[0])}
@@ -82,6 +93,17 @@ foreach ($name in $mutants.Keys) {
     & $mutants[$name] $copy.combatFixture
     MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
 }
+# The original first-run reader required a closed menu. Preserve that verdict on its frozen input.
+$oldRequest=@{} + $req
+$oldRequest.commit='ed42327e2f8d723dd7fe1d25e7216928eb698d7e'
+$oldCold=ConvertFrom-Json $sample
+$oldCold.combatFixture.candidate=$oldRequest.commit
+$oldCold.combatFixture.beforeCommand.PSObject.Properties.Remove('combatSaveScope')
+$oldCold.combatFixture.beforeCommand.saveAllowedInCombat=$false
+Assert-KmcCavalierCombatFixtureEvidence $oldRequest $oldCold
+$checks++
+$oldCold.combatFixture.beforeCommand.saveAllowedInCombat=$true
+MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $oldRequest $oldCold } 'observed open menu on original frozen candidate'
 $producer = [pscustomobject]@{commit='0dd0aeef1c36f1365c45e8652aad9ab119386076';dllSha256='f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f';request=$src}
 Assert-KmcCavalierCombatProducer $producer
 $checks++

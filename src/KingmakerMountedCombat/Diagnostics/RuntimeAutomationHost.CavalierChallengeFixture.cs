@@ -95,6 +95,28 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["stage"] = step;
         }
 
+        private void CheckChallengeCombatSaveScope(Game game, UnitEntityData rider, UnitEntityData target, JObject before)
+        {
+            // The installed paired-persistence patch replaces the stock Player.IsInCombat save term.
+            // Its menu permission and this isolated run's actual write authority are separate observations.
+            var authority = coldIsolation.Authority;
+            var scope = new JObject {
+                ["partyInCombat"] = game.Player.IsInCombat, ["riderInCombat"] = rider.IsInCombat, ["targetInCombat"] = target.IsInCombat,
+                ["pairedCombatBlocksSave"] = persistence.NativeCombatBlocksSave(game.Player),
+                ["entries"] = authority.AssistedColdEntryCount, ["writableEntries"] = authority.AssistedColdWritableEntries,
+                ["admittedLoads"] = authority.AdmittedNativeLoadRequests, ["admittedWrites"] = authority.AdmittedNativeWriteRequests,
+                ["saveRequests"] = saveRequestCount
+            };
+            before["combatSaveScope"] = scope;
+            before["saveAllowedInCombat"] = game.SaveManager.IsSaveAllowed();
+            if (!(bool)scope["partyInCombat"] || !(bool)scope["riderInCombat"] || !(bool)scope["targetInCombat"] ||
+                (bool)scope["pairedCombatBlocksSave"] || !(bool)before["saveAllowedInCombat"])
+                throw new InvalidOperationException("The live combat state or paired save menu permission differs from the supported real-time profile.");
+            if ((int)scope["entries"] != 1 || (int)scope["writableEntries"] != 0 || (int)scope["admittedLoads"] != 1 ||
+                (int)scope["admittedWrites"] != 0 || (int)scope["saveRequests"] != 0)
+                throw new InvalidOperationException("Challenge combat requires one read-only input, one load and no save request or write.");
+        }
+
         private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null)
         {
             var path = global::AstarPath.active;
@@ -241,7 +263,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 3:
                     if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
                         throw new InvalidOperationException("The combat memory lease changed: " + fixtureTargets.LastCombatMemoryLeaseFailure);
-                    if (!rider.IsInCombat || !target.IsInCombat || !rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0f) return;
+                    if (!game.Player.IsInCombat || !rider.IsInCombat || !target.IsInCombat || !rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0f) return;
                     fixtureAdmission.AssertLive();
                     var ability = rider.Descriptor.Abilities.Enumerable.Single(value => ReferenceEquals(value.Blueprint, graph.ChallengeAbility)).Data;
                     var wrapper = new TargetWrapper(target);
@@ -249,12 +271,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     before["swift"] = rider.CombatState.Cooldown.SwiftAction;
                     before["onFoot"] = fixtureAdmission.MountedSelection ? !ExactChallengePairActive() : relationship.State == RelationshipState.Unmounted;
                     before["turnBased"] = CombatController.IsInTurnBasedCombat();
-                    before["saveAllowedInCombat"] = game.SaveManager.IsSaveAllowed();
                     before["visible"] = target.IsVisibleForPlayer;
                     before["canTarget"] = ability.CanTarget(wrapper);
                     before["available"] = ability.IsAvailable;
                     fixtureEvidence["beforeCommand"] = before;
-                    if ((bool)before["onFoot"] == fixtureAdmission.MountedSelection || (bool)before["turnBased"] || (bool)before["saveAllowedInCombat"] || !(bool)before["canTarget"] ||
+                    CheckChallengeCombatSaveScope(game, rider, target, before);
+                    if ((bool)before["onFoot"] == fixtureAdmission.MountedSelection || (bool)before["turnBased"] || !(bool)before["canTarget"] ||
                         !(bool)before["available"] || !(bool)before["visible"] || (int)before["marks"] != 0 ||
                         (int)before["resourceMax"] != CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal) || (int)before["resourceLeft"] < 1)
                         throw new InvalidOperationException("The native real-time Challenge preconditions were not met.");

@@ -148,7 +148,20 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     Assert-FixtureGrant $f.afterCommand $maximum
     Assert-FixtureFlags $f.beforeCommand @('visible','canTarget','available') $true
     Assert-FixtureFlags $f.beforeCommand @('onFoot') (!$mountedCase)
-    Assert-FixtureFlags $f.beforeCommand @('turnBased','saveAllowedInCombat') $false
+    Assert-FixtureFlags $f.beforeCommand @('turnBased') $false
+    if ($legacy -or $Request.commit -ceq '7c0bc37cfe0d831cbc4b8138e7f5332bc6d29622') {
+        Assert-FixtureFlags $f.beforeCommand @('saveAllowedInCombat') $false
+    } else {
+        Assert-FixtureFlags $f.beforeCommand @('saveAllowedInCombat') $true
+        $scope=$f.beforeCommand.combatSaveScope
+        Assert-FixtureFlags $scope @('partyInCombat','riderInCombat','targetInCombat') $true
+        Assert-FixtureFlags $scope @('pairedCombatBlocksSave') $false
+        Assert-FixtureInteger $scope.entries 1 'isolated entry count during combat'
+        Assert-FixtureInteger $scope.writableEntries 0 'isolated writable entries during combat'
+        Assert-FixtureInteger $scope.admittedLoads 1 'single loaded Manual'
+        Assert-FixtureInteger $scope.admittedWrites 0 'admitted writes during combat'
+        Assert-FixtureInteger $scope.saveRequests 0 'save requests before the cast'
+    }
     Assert-FixtureFlags $f.afterCommand @('acted','finished') $true
     Assert-FixtureInteger $f.beforeCommand.marks 0 'prior mark count'
     Assert-FixtureInteger $f.afterCommand.marks 1 'delivered mark count'
