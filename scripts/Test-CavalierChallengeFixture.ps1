@@ -886,13 +886,46 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
         ability=$(if ($mount) { $mf.mounted.mountAbility } else { $mf.mounted.dismountAbility });accepted=$(if ($delivery) { $true } else { $null }) }
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
+$stampTime=[datetime]'2026-12-16T22:56:13Z'
+$stableAt=$stampTime.AddMinutes(45)
+$stamp=Get-KmcStrikeStableStamp 2 17440 $stampTime $stableAt
+if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stableAt) -or
+    $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
+    (Get-KmcStrikeSession 'cav02-strike-save-03') -or
+    ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-save-04,cav02-strike-cold-04') {throw 'Session identity mapping'}
+$checks++
+MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stableAt.AddSeconds(-1)) } 'recent session switch'
+MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddSeconds(-1)) } 'future session switch'
+MustRefuse { Get-KmcStrikeStableStamp 2 0 $stampTime $stableAt } 'absent history'
+MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninteractive session'
+# Isolate the Windows event source. The real display preflight invokes this
+# path twice, so a transition on the same desktop must change the stamp.
+& {
+    $eventStub=[pscustomobject]@{RecordId=17500L;TimeCreated=[datetime]::Now.AddHours(-1)}
+    function Get-WinEvent($FilterHashtable,$MaxEvents,$ErrorAction) {
+        if ($FilterHashtable.LogName -cne 'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational' -or
+            ($FilterHashtable.Id -join ',') -cne '21,23,24,25,39,40' -or $MaxEvents -ne 1 -or $ErrorAction -cne 'Stop') {throw 'Session query differs.'}
+        return $eventStub
+    }
+    # The offline suite may itself run in a service session.
+    if ([Diagnostics.Process]::GetCurrentProcess().SessionId -gt 0) {
+        foreach ($attempt in (Get-KmcStrikeAttempts Stable)) {
+            $initial=Get-KmcStrikeSession $attempt
+            $eventStub.RecordId++
+            if (!$initial -or $initial -ceq (Get-KmcStrikeSession $attempt)) {throw 'Missed session transition.'}
+            $script:checks++
+        }
+    }
+    $eventStub.TimeCreated=[datetime]::Now
+    MustRefuse { Get-KmcStrikeSession 'cav02-strike-save-04' } 'session change after display preflight'
+}
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss','save','saveAgain','saveThird','foot','ranger','dual','company') {
-    $secondCharge=$variant -cin 'saveAgain','saveThird'
+foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss','save','saveAgain','saveThird','saveFourth','foot','ranger','dual','company') {
+    $secondCharge=$variant -cin 'saveAgain','saveThird','saveFourth'
     $kind=if($secondCharge){'save'}else{$variant}
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
-    $rid=if ($variant -eq 'saveThird') {'cav02-strike-save-03'} elseif ($secondCharge) {'cav02-strike-save-02'} else {"cav02-strike-$kind-01"}
+    $rid=if ($variant -eq 'saveFourth') {'cav02-strike-save-04'} elseif ($variant -eq 'saveThird') {'cav02-strike-save-03'} elseif ($secondCharge) {'cav02-strike-save-02'} else {"cav02-strike-$kind-01"}
     $chargeRequest.runId=$rid
     $sampleB=ConvertFrom-Json $serializedMounted
     $b=$sampleB.combatFixture
@@ -1147,27 +1180,27 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
     }
     $frozenB=ConvertTo-Json $sampleB -Depth 22
     if ($kind -in 'rider','ranger','foot') {
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-06"}else{"cav02-strike-$kind-03"})
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-07"}else{"cav02-strike-$kind-03"})
         $rid="cav02-strike-$kind-02"
         $chargeRequest.runId=$rid
         $b.runId=$rid
         $b.foe.group="KMC.RuntimeHostile.$rid"
         $frozenB=ConvertTo-Json $sampleB -Depth 22
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-06"}else{"cav02-strike-$kind-03"})
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-07"}else{"cav02-strike-$kind-03"})
         if ($kind -eq 'ranger') {
             $rid=$chargeRequest.runId=$b.runId='cav02-strike-ranger-03'
             $b.foe.group="KMC.RuntimeHostile.$rid"
             $frozenB=ConvertTo-Json $sampleB -Depth 22
-            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-06'
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-07'
             $rid=$chargeRequest.runId='cav02-strike-ranger-04'
             $sampleB=ConvertFrom-Json $frozenB
             Set-HireEquipment $sampleB $rid
             $b=$sampleB.combatFixture
             $frozenB=ConvertTo-Json $sampleB -Depth 22
-            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-06'
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-07'
         }
     } else {
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if ($kind -eq "save") {"cav02-strike-save-04"} else {"cav02-strike-$kind-02"})
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if ($kind -eq "save") {"cav02-strike-save-05"} else {"cav02-strike-$kind-02"})
     }
     function Test-StrikeReaders {
         # Execute the actual fixture dispatch in each result reader with independent receipt copies.
@@ -1192,6 +1225,16 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
             if ($kind -in 'ranger','company') {
                 $badFields+={param($x) $x.strike.PSObject.Properties.Remove('registration')}
                 $badFields+={param($x) $x.strike.ranger.PSObject.Properties.Remove('restoredItems')}
+            }
+            if ($rid -cin (Get-KmcStrikeAttempts Ground)) {
+                $badFields+=@(
+                    {param($x) $x.strike.approach.points[0].PSObject.Properties.Remove('radial')},
+                    {param($x) $x.strike.approach.points[0].radial[0]++},
+                    {param($x) $x.strike.approach.points[0].radial[1]++},
+                    {param($x) $x.strike.approach.points[0].surfaceRange=9.288028},
+                    {param($x) $x.strike.approach.points[0].surfaceRange=8.7},
+                    {param($x) $x.strike.spawnCheck.points[0].range=9.288028}
+                )
             }
             if ($rid -cin (Get-KmcStrikeAttempts Corridor)) {
                 $badFields+=@(
@@ -1228,37 +1271,51 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
     }
     if ($kind -in 'ranger','company','miss','save') {Test-StrikeReaders}
     if ($kind -eq 'ranger') {
-        $rid=$chargeRequest.runId='cav02-strike-ranger-05'
-        $probe=ConvertFrom-Json $frozenB
-        $b=$probe.combatFixture
-        $b.runId=$rid
-        $b.foe.group="KMC.RuntimeHostile.$rid"
-        $s5=$b.strike
-        $s5.registration|Add-Member NoteProperty hireAt @(0,1,0)
-        $s5.registration|Add-Member NoteProperty initialParty 0
-        $s5.registration|Add-Member NoteProperty initialArea 0
-        $s5.registration|Add-Member NoteProperty initialState $false
-        $s5.registration|Add-Member NoteProperty initialActive $false
-        $s5.registration|Add-Member NoteProperty fresh $true
-        $s5.registration|Add-Member NoteProperty activeFrame 16
-        $s5.registration|Add-Member NoteProperty settledFrame 16
-        $s5.registration|Add-Member NoteProperty activeAt @(0,1,2)
-        $s5.registration|Add-Member NoteProperty settledAt @(0,1,2)
-        $s5.registration|Add-Member NoteProperty initialPlacement @(0,1,2)
-        $s5.registration|Add-Member NoteProperty enteredAt @(0,1,2)
-        foreach ($key in 'approach','spawnCheck') {
-            $to=if ($key -eq 'approach') {$s5.placement.proposed} else {$s5.placement.actual}
-            $len=[Math]::Sqrt($to[0]*$to[0]+4)
-            $lane=@{frame=52;mover=$rh;rider=$rr;radius=.6;caster=$b.rider;origin=@(0,1,2);riderAt=@(0,1,2);casterAt=@(0,1,0)
-                party=@($b.rider,$b.horse,$b.control);reasons=@{clear=1};bodies=@(@{id=$b.control;radius=.4;at=@(-4,1,0);party=$true},@{id=$b.rider;radius=.4;at=@(0,1,0);party=$true},@{id=$b.horse;radius=.6;at=@(-3,1,0);party=$true})
-                points=@(@{wanted=$to;clamped=$to;point=$to;range=$to[0];travel=$len;walk=$true;projected=$true;trace=$true
-                    clearance=(2*$to[0]/$len-1);nearest=$b.rider;reason='clear'})}
-            if ($key -eq 'spawnCheck') {$lane.target=$b.foe.id}
-            $s5|Add-Member NoteProperty $key $lane
+        $registeredSample=$frozenB
+        foreach ($corridor in 'cav02-strike-ranger-05','cav02-strike-ranger-06') {
+            $frozenB=$registeredSample
+            $rid=$chargeRequest.runId=$corridor
+            $probe=ConvertFrom-Json $frozenB
+            $b=$probe.combatFixture
+            $b.runId=$rid
+            $b.foe.group="KMC.RuntimeHostile.$rid"
+            $s5=$b.strike
+            if ($rid -cin (Get-KmcStrikeAttempts Ground)) {
+                $s5.placement.proposed=@([Math]::Sqrt(60),-.5,0)
+                $s5.placement.actual=@([Math]::Sqrt(60),-.5,0)
+                $b.foe.distance=[Math]::Sqrt(62.25)
+            }
+            $s5.registration|Add-Member NoteProperty hireAt @(0,1,0)
+            $s5.registration|Add-Member NoteProperty initialParty 0
+            $s5.registration|Add-Member NoteProperty initialArea 0
+            $s5.registration|Add-Member NoteProperty initialState $false
+            $s5.registration|Add-Member NoteProperty initialActive $false
+            $s5.registration|Add-Member NoteProperty fresh $true
+            $s5.registration|Add-Member NoteProperty activeFrame 16
+            $s5.registration|Add-Member NoteProperty settledFrame 16
+            $s5.registration|Add-Member NoteProperty activeAt @(0,1,2)
+            $s5.registration|Add-Member NoteProperty settledAt @(0,1,2)
+            $s5.registration|Add-Member NoteProperty initialPlacement @(0,1,2)
+            $s5.registration|Add-Member NoteProperty enteredAt @(0,1,2)
+            foreach ($key in 'approach','spawnCheck') {
+                $to=if ($key -eq 'approach') {$s5.placement.proposed} else {$s5.placement.actual}
+                $len=[Math]::Sqrt($to[0]*$to[0]+4)
+                $lane=@{frame=52;mover=$rh;rider=$rr;radius=.6;caster=$b.rider;origin=@(0,1,2);riderAt=@(0,1,2);casterAt=@(0,1,0)
+                    party=@($b.rider,$b.horse,$b.control);reasons=@{clear=1};bodies=@(@{id=$b.control;radius=.4;at=@(-4,1,0);party=$true},@{id=$b.rider;radius=.4;at=@(0,1,0);party=$true},@{id=$b.horse;radius=.6;at=@(-3,1,0);party=$true})
+                    points=@(@{wanted=$to;clamped=$to;point=$to;range=$to[0];travel=$len;walk=$true;projected=$true;trace=$true
+                        clearance=(2*$to[0]/$len-1);nearest=$b.rider;reason='clear'})}
+                if ($key -eq 'spawnCheck') {$lane.target=$b.foe.id}
+                if ($rid -cin (Get-KmcStrikeAttempts Ground)) { $lane.points[0].range=$b.foe.distance }
+                if ($key -eq 'approach' -and $rid -cin (Get-KmcStrikeAttempts Ground)) {
+                    $lane.points[0].radial=@($to[0],1,0)
+                    $lane.points[0].surfaceRange=$b.foe.distance
+                }
+                $s5|Add-Member NoteProperty $key $lane
+            }
+            $frozenB=ConvertTo-Json $probe -Depth 22
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-07'
+            Test-StrikeReaders
         }
-        $frozenB=ConvertTo-Json $probe -Depth 22
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-06'
-        Test-StrikeReaders
     }
     if ($kind -eq 'save') {
         $coldReq=@{scenario='cavalier-strike-cold';runId=$rid.Replace('strike-save','strike-cold');commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
@@ -1275,7 +1332,7 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
                 @{frame=$num;mode='Default';paused=$false;idle=$true;main=$true;area=$true;cutscene=$false}
             })
         }
-        if ($variant -eq 'saveThird') {
+        if ($variant -cin 'saveThird','saveFourth') {
             foreach ($obs in $trace.loadFrames) { $obs.ticks=[long](102000000-(501-$obs.frame)*50000) }
             $trace.firstEligible=@{rider='rider';frame=472;ticks=100550000;end=150000000;standard=5.195;armor=@{actor='rider';frame=472;buff=323;active=$true;entries=@()}}
             $candidate=@{packageSha256='f'*64;commit='a'*40;dllSha256='b'*64;dllMvid='292c1e9e-3a36-4204-8808-2de48794d299'}
@@ -1369,7 +1426,7 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
         }
         $loadedCase=ConvertTo-Json @{owner=$snap.owner;pet=$snap.pet;chargeCold=$trace} -Depth 20
         $frozenSave=(ConvertFrom-Json $frozenB).combatFixture
-        if ($variant -eq 'saveThird') {
+        if ($variant -cin 'saveThird','saveFourth') {
             foreach ($edit in @(
                 {param($z) $z.loadFrames[4].ticks=1}, {param($z) $z.firstEligible.ticks++},
                 {param($z) $z.firstEligible.end++}, {param($z) $z.firstEligible.armor.buff++},
@@ -1483,13 +1540,17 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
         $example.cavalierCold.chargeTargetId='2123456789abcdef9876543210abcdef'
         & $checkCold $example
         Assert-KmcChargeLineage $example.runId $example.cavalierCold.producerRunId
+        foreach ($suffix in '01','02','03','04','05') {
+            $mismatched="cav02-strike-save-$suffix"
+            if ($mismatched -cne $rid) { MustRefuse { Assert-KmcChargeLineage $example.runId $mismatched } "foreign producer $mismatched" }
+        }
         $otherSave=if ($secondCharge) {'cav02-strike-save-01'} else {'cav02-strike-save-02'}
         MustRefuse {Assert-KmcChargeLineage $example.runId $otherSave} 'mixed charge attempts'
-        MustRefuse {Assert-KmcChargeLineage 'cav02-strike-cold-04' 'cav02-strike-save-04'} 'foreign charge attempts'
+        MustRefuse {Assert-KmcChargeLineage 'cav02-strike-cold-05' 'cav02-strike-save-05'} 'foreign charge attempts'
         if ((Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen) -cne 'matched') {throw 'Cold plan failed.'}
         $checks+=2
         foreach ($invalid in @(
-            {param($x) $x.runId='cav02-strike-cold-04'},
+            {param($x) $x.runId='cav02-strike-cold-05'},
             {param($x) $x.cavalierCold.producerRunId=if ($secondCharge) {'cav02-strike-save-01'} else {'cav02-strike-save-02'} }, {param($x) $x.scenario='cavalier-strike-save'},
             {param($x) $x.cavalierCold.producerRunId='cav02-challenge-spent-01'}, {param($x) $x.cavalierCold.chargeTargetId=''},
             {param($x) $x.cavalierCold.ownerId=$x.cavalierCold.chargeTargetId}, {param($x) $x.cavalierCold.manual.internalName='KMC_CAV_SPENT'}
@@ -1499,7 +1560,7 @@ foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss',
             MustRefuse {& $checkCold $x} "charge cold admission $invalid"
         }
         MustRefuse { Get-KmcCavalierDisplayMode $example ('f'*64) $prefs $screen } 'charge cold wrong plan'
-        MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-strike-cold-04' $example.scenario $example.commit $example.dllSha256 } 'undeclared fourth cold attempt'
+        MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-strike-cold-05' $example.scenario $example.commit $example.dllSha256 } 'undeclared fifth cold attempt'
         MustRefuse { Get-KmcCavalierColdSource 'unused' $null 'cav02-challenge-spent-01' $snap.manual.sha256 -ChargeCheckpoint } 'charge cannot borrow spent Manual'
         $example.dllSha256='d'*64
         MustRefuse { Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen } 'charge cold wrong package'

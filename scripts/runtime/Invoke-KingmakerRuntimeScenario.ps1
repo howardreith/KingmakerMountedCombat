@@ -650,6 +650,7 @@ if($isSaveBacked){
 if ($isCavalierDisplay) {
     $displaySelection = [pscustomobject]@{runId=$RunId; scenario=$Scenario; commit=$manifest.commit; dllSha256=$manifest.dllSha256}
     [void](Get-KmcCavalierDisplayMode $displaySelection $CavalierDisplayPlanSha256 (Get-KmcPersistencePlayerPrefs))
+    $strikeSession=Get-KmcStrikeSession $RunId
 }
 # Preflight validation is done: measured point for the budget before the guarded boundary.
 try{Update-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission}catch{}
@@ -955,6 +956,7 @@ try{
         if ($isCavalierDisplay) {
             $cavalierDisplay.snapshotPath = Join-Path $runtimeBackups ('profile-' + $actualRunId + '/snapshot.json')
             $cavalierDisplay.preflight = New-KmcCavalierDisplayPreflight $lock $request $profileSnapshot $cavalierDisplay.snapshotPath $CavalierDisplayPlanSha256
+            if ($strikeSession -and $cavalierDisplay.preflight.sessionStamp -cne $strikeSession) { throw 'Charge session changed during staging.' }
         }
         if($areasIsolationSelected){
             [void](Enter-KmcPersistenceAreasIsolation -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups)

@@ -291,3 +291,52 @@ The accepted 02A Types-07 result and original failures remain at #96. The spent-
 The [guarded recovery](SPRINT-02B-SAVE-02.md) passed. Pro accepts the qualified work through row 277. PRO-02B-02 and the reader correction PRO-02B-04 are closed. PRO-02B-01 and -03 remain open. PRO-02B-05 requires the strengthened controls on each new ID.
 
 Declare `cavalier-sprint02-20261214:strike6-20261216` with three selections. Use Ranger-05, Save-03 and the matching Cold-03 only after a raw and final producer PASS with verified settlement. Reserve Ranger-06 or the matched Save-04 and Cold-04 exclusively for diagnosed failures and changed, reviewed and requalified experiments. Never reuse another candidate's Manual or repeat a completed demonstration. Recheck a stable display, lane, matched WhatIf, fresh foundation, single load and zero writes except one isolated writer Manual. Preserve 30-minute blocks and the 600-second admission reserve. The owner increased the cumulative ceiling to 600 minutes at 21:51:42 UTC under lock, preserving 277 entries. The deadline is 17 December 2026 at 19:00 UTC.
+
+## Ranger and cold verification
+
+### Candidate and custody
+
+Pro accepted the earlier qualification through row 277 and authorized three selections in the same ledger. [Save-02 recovery](SPRINT-02B-SAVE-02.md) finished at 21:51 UTC on 16 December with the reviewed separate procedure. The original and rewritten transaction hashes, guarded dry runs and confirmations, verified inventories and receipt are in that record and the [index](SPRINT-02B-EVIDENCE.json). Recovery changed neither the historical verdict nor the checkpoint's eligibility. Save-02 remains raw PASS and final FAIL. No Cold-02.
+
+Source `e2794a05a5d6120bf508817cdc232d1f55bb9d2e` was reviewed against `205651336b12a08897c90f4473219642f7452ed6`. It changes diagnostics, admission and verification. Hidden publication, action accounting, persistence and restoration policy are unchanged.
+
+- **Ranger.** The fixture retains the original Cavalier and Horse origins, rider, nearby bodies, radii, every attempted point, native projection and trace, distances, closest body and rejection counts. It checks the lane again against the actual spawn. A new hire can use initial placement only before either registration or state flag. An existing registration takes the native movement route. Earlier Ranger-04 has no per-point evidence identifying its blocker.
+- **PRO-02B-05.** Both runtime stages share the explicit unpaused ID set. Each result path enforces the uninterrupted 30-frame barrier, initial clock sample, start of the completing streak, exact generation, stock versus contextual armor, and the six cooldowns. An interruption restarts the count. Both earlier historical shapes remain reproducible. The Ranger readers require equipment, registration, corridor, first-roll and expiry evidence for the new ID. The producer and consumer must match the exact paired IDs, source, DLL, MVID, package and Manual hash. The consumer rechecks producer success and custody under the lock.
+- **Independent review.** The first review led to stricter fresh-hire registration and separate earliest and uninterrupted-start evidence. The revised admission, diagnostic and reader changes were accepted before qualification. The focused Windows PowerShell runs at rows 278 and 279 exercised 2,535 and 2,567 checks. The latter includes both result entry paths and the mismatched producer, generation, timing, placement, armor and inventory controls. The Windows gate also exercised the compiled protocol and geometry.
+
+### Disposable stack
+
+Current main `90aab3afde0cc071ea60070942e645e69a3ad5a1` includes #97. Stack #98 on frozen #96 records `92003b1a32bf9749ade3121b15ab751d2a6583f0`. The detached rehearsal for `e2794a05` is `c83e2d6fb68431c3a7082fb9492ddd185c6ba577`, tree `6b6b655a1c57cea706070abb80778fe7f6cc2ee4`. A fresh three-way comparison differed only in the ordering of CURRENT.md. Retain the Charge update, #96 history, #97 mounted archery and inherited records. Independent inspection verified the complete tree, all 26 unshared deltas, the five shared files, both project unions (757 product, 348 test entries), the movement hooks and identical changes in the 13 diagnostic and reader files. The combined binaries have offline coverage only.
+
+| Verification | Standalone #98 | Combined rehearsal |
+| --- | --- | --- |
+| Windows Release Candidate | Row 280, 20/20 in 448 s | Row 283, 23/23 in 426 s |
+| DLL size and margin | 10,425,856 B and 59,904 B | 10,434,048 B and 51,712 B |
+| Compiled serialization against row 221 | Row 281, 3/3 | Row 284, 3/3 |
+| ZIP validation and byte comparison | Row 282, 12/12 and identical DLL | Row 285, 12/12 and identical DLL |
+| DLL SHA-256 | `10a7e19c7553a96bcf9216222e0e6be505f702389cd4861f5f7bef9ad95f6124` | `1e4868f82d3575594e45032265632f2bc47875153e379671708400828b71d788` |
+| Diagnostic ZIP SHA-256 | `4966eb3b98ac8a3c01f43e277f0ed04fb3f28f5ad25cead55ffece0563f02122` | `712231e631a68059cf6795afc7270c687b5a00b469e9e7d624575f2d06a58bd2` |
+
+Both gates ran `scripts/Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker` with the Charge and neighboring checks. The rehearsal adds the two mounted ranged movement checks and six-pair persistence adapter (43 checks). Both gates cover paired activation. The diagnostic packages use the exact frozen commit and the unchanged 10 MiB member limit. Row 286 verified all 20 earlier game and final receipt pairs and original ZIPs. The fixture reader rechecked the 14 raw passes. Foot-01 still fails placement. Save-02 retains its separate transaction failure. The six raw failures supply no new success evidence. The historical count stays 12 final passes and eight failures.
+
+### First attempts and the conditional slots
+
+Ranger-05 (WhatIf 287, launch 288) used one foundation load and zero writes. **FAIL / FAIL.** The new hire had no party or area registration but already had a state flag. The driver registered it without moving it by assignment. A native move finished at frame 780. The fixture reached Ranger 4 and mounted before the placement refusal at frame 792. The first five proposals failed the caster range. The sixth had 9 m travel, 3.639 m minimum body clearance and a clear trace. The x and z coordinates held through spawn. The height changed from 6.155 to 1.774 m and the distance from the original Cavalier rose from 7.861 to 9.288 m. The post-spawn check refused it. This explains this attempt only. There was no Ranger roll. Settings, 1,057 Mods files, 95 saves and 316 profile entries were independently verified after exit.
+
+Save-03 (WhatIf 289, launch 290) used one foundation load and one isolated Manual. **Raw PASS / final FAIL.** The committed checkpoint had 4.173 s of charge time left. The display receipt recorded console 1920×1080 physical and 1280×720 logical. The transaction ran from 22:55:52 to 22:57:32 UTC on 16 December. Windows reported a session transition at 22:56:12–13 and a later read showed a remote 1920×1200 display. The receipt does not establish the precise instant Unity wrote its settings. The protected delta included Use Native, outside the ordinary console rule. Save-03 cannot supply Cold-03. No Cold-03 attempt.
+
+The owner explicitly authorized one Save-03-only recovery. Independent review accepted local-only `1a1d39a4899c22b14d2e92a63b8c1dcc40251024` after 32 isolated checks. We preserved 22 original files and held both windows through the lock handoff. Original registry names and types matched across all 66 entries. Only the height DWORD (1200 to 1080), Use Native DWORD (1 to 0) and both Unity session binaries differed. Width held at 1920. Only LastUpdateCheck differed in parsed UMM XML.
+
+| Guarded stage on 16 December | UTC | Result |
+| --- | --- | --- |
+| Transaction WhatIf | 23:02:39–51 | PASS, original state and lock unchanged |
+| Transaction confirmation | 23:03:00–12 | PASS, inventories reverified, only the two restoration timestamps changed |
+| Profile WhatIf | 23:03:20–33 | PASS, pinned post-transaction review, no writes |
+| Profile confirmation | 23:03:41–55 | PASS under a fresh lock, followed by a separate read of actual owner state |
+
+Original transaction `759ed21789e4faf6564448f5104b68d404446d7b324657874c65897062276b43` became `15f73e0c9f88dfc3c95e2db19801759be3113d85ed80bea99df3c2326cc4077c`. Profile recovery receipt `1ad348e50032e84327c1378446f495663d44f12dd45ad69cc429a56c39d490a0` retains native scenario status FAIL. The independent reread verified exact UMM bytes, original PlayerPrefs, Mods, saves and profile including caches, no accepted cache changes, and absence of game, lock and runtime authorization. The recovery procedure stays off both drafts.
+
+The conditional slots remain in the original batch. No successful scenario repeats.
+
+- **Ranger-06** samples both arcs of the Horse's travel rings against the original Cavalier's distance band. It uses the installed ground projection before checking the navigation node, trace, clearance and caster distance. `GeometryUtils.ProjectToGround` (06001c6a) uses the same ground mask as `UnitEntityView.ForcePlaceAboveGround` (06001848). Their query origins differ, so the post-spawn check remains decisive. The sampler includes horizontal radii of 5.95–7.35 m for a nearly five-metre drop. The full 7.5–9 m three-dimensional range and minimum 7 m travel still apply. No registered actor is teleported.
+- **Save-04 and Cold-04** replace the interrupted session experiment. Use a settled overnight window. For these two IDs and Ranger-06, require 45 minutes without a Windows session transition. Recheck at preflight, under the runtime lock and before launch. Record the session identity and event in the start receipt. This reduces risk without guaranteeing that the session cannot change. Ordinary profile and display restoration rules remain intact. Only the new qualified producer with raw and final PASS and verified settlement may feed its matching fresh consumer. All 30 consecutive clean frames and the first eligible and uninterrupted-start samples remain mandatory.

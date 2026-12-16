@@ -406,6 +406,24 @@ public static class CavalierChassisProbe
             !(bool)Invoke(host, "RangerFresh",1,0,false,false) && !(bool)Invoke(host, "RangerFresh",0,1,true,true) &&
             !(bool)Invoke(host, "RangerFresh",0,0,true,false) && !(bool)Invoke(host, "RangerFresh",0,0,false,true),
             "Only an unregistered, off-field Ranger can receive initial placement");
+        // Measured Ranger-05 geometry. Its original 7.86 m proposal became
+        // 9.29 m after ground placement. Both mirrored arcs must be sampled.
+        double dx05=1.589653, dz05=5.642203;
+        double left=(double)Invoke(host,"RangerBearing",0,8d,dx05,dz05);
+        double right=(double)Invoke(host,"RangerBearing",1,8d,dx05,dz05);
+        Func<double,double> range = a => Math.Sqrt(Math.Pow(8*Math.Sin(a)-dx05,2)+Math.Pow(8*Math.Cos(a)-dz05,2));
+        double steepLeft=(double)Invoke(host,"RangerBearing",18,8d,dx05,dz05);
+        double steepRight=(double)Invoke(host,"RangerBearing",19,8d,dx05,dz05);
+        Func<double,float> surfaceRange = angle => (float)Math.Sqrt(Math.Pow(range(angle),2)+Math.Pow(6.757164-1.774159,2));
+        Check(Math.Sin(steepLeft)*Math.Sin(steepRight)<0 && Math.Abs(range(steepLeft)-6.65)<.001 && Math.Abs(range(steepRight)-6.65)<.001 &&
+            (string)Invoke(host,"RangerRejection",surfaceRange(left),8f,true,true,true,3f)=="caster" &&
+            (string)Invoke(host,"RangerRejection",surfaceRange(steepLeft),8f,true,true,true,3f)=="clear" &&
+            (string)Invoke(host,"RangerRejection",surfaceRange(steepRight),8f,true,true,true,3f)=="clear",
+            "C02B a five-metre slope retains a mirrored in-range pair at eight metres of travel");
+        Check(Math.Sin(left)*Math.Sin(right)<0 && Math.Abs(range(left)-8.2)<.001 && Math.Abs(range(right)-8.2)<.001 &&
+            (string)Invoke(host,"RangerRejection",7.861317f,9f,true,true,true,3.6385f)=="clear" &&
+            (string)Invoke(host,"RangerRejection",9.288028f,9f,true,true,true,3.6385f)=="caster",
+            "C02B terrain displacement and both independent Ranger arcs");
         double blocked = (double)Invoke(host, "RangerGap", 8d,0d,-.25d,0d,1d);
         double free = (double)Invoke(host, "RangerGap", 8d,0d,2d,3d,1d);
         Check(blocked < 0 && (string)Invoke(host, "RangerRejection",8f,8f,true,true,true,(float)blocked) == "body" &&
@@ -413,14 +431,14 @@ public static class CavalierChassisProbe
             (string)Invoke(host, "RangerRejection",7.49f,8f,true,true,true,(float)free) == "caster" &&
             (string)Invoke(host, "RangerRejection",8f,6.99f,true,true,true,(float)free) == "travel",
             "C02B blocked start, clear sweep and single-distance exclusions");
-        foreach (string suffix in new[] { "01", "02", "03" })
+        foreach (string suffix in new[] { "01", "02", "03", "04" })
         {
             string save = "cav02-strike-save-" + suffix;
             string cold = "cav02-strike-cold-" + suffix;
             Check((bool)Invoke(request, "ChargeWriter", save) && !(bool)Invoke(request, "ChargeWriter", cold) &&
                 (bool)Invoke(request, "UnpausedChargeLoad", cold) == (suffix != "01") &&
-                !(bool)Invoke(request, "UnpausedChargeLoad", "cav02-strike-cold-04") &&
-                !(bool)Invoke(request, "ChargeWriter", "cav02-strike-save-04") &&
+                !(bool)Invoke(request, "UnpausedChargeLoad", "cav02-strike-cold-05") &&
+                !(bool)Invoke(request, "ChargeWriter", "cav02-strike-save-05") &&
                 !(bool)Invoke(request, "ChargeWriter", "cav02-challenge-spent-01"),
                 "Only declared charge producers can request the charge checkpoint authority " + suffix);
             const string victim = "c720d987-8286-4ab2-9d18-346802bf7521";
@@ -446,8 +464,8 @@ public static class CavalierChassisProbe
                     return errors.Count == 0;
                 };
                 string valid = JsonConvert.SerializeObject(input);
-                Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-" + suffix, "-04"))) &&
-                    (!reload || !accept(valid.Replace(save, "cav02-strike-save-" + (suffix == "01" ? "02" : "01")))) &&
+                Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-" + suffix, "-05"))) &&
+                    (!reload || new[] { "01", "02", "03", "04", "05" }.Where(id => id != suffix).All(id => !accept(valid.Replace(save, "cav02-strike-save-" + id)))) &&
                     !accept(valid.Replace(input.Scenario, reload ? "cavalier-strike-save" : "cavalier-strike-cold")) &&
                     !accept(valid.Replace(input.CavalierCold.ProducerRunId, "cav02-challenge-spent-01")) &&
                     !accept(valid.Replace(slot, "KMC_CAV_SPENT")) &&
@@ -567,17 +585,19 @@ public static class CavalierChassisProbe
             new[] { "cavalier-strike-rider", "cav02-strike-rider-02", "cav02-strike-rider-03" },
             new[] { "cavalier-strike-stop", "cav02-strike-stop-01", "cav02-strike-stop-02" },
             new[] { "cavalier-strike-pounce", "cav02-strike-pounce-01", "cav02-strike-pounce-02" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-04" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-02", "cav02-strike-save-04" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-03", "cav02-strike-save-04" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-05" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-02", "cav02-strike-save-05" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-03", "cav02-strike-save-05" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-04", "cav02-strike-save-05" },
             new[] { "cavalier-strike-miss", "cav02-strike-miss-01", "cav02-strike-miss-02" },
             new[] { "cavalier-strike-dual", "cav02-strike-dual-01", "cav02-strike-dual-02" },
             new[] { "cavalier-strike-company", "cav02-strike-company-01", "cav02-strike-company-02" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-06" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-06" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-03", "cav02-strike-ranger-06" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-04", "cav02-strike-ranger-06" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-05", "cav02-strike-ranger-06" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-07" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-07" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-03", "cav02-strike-ranger-07" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-04", "cav02-strike-ranger-07" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-05", "cav02-strike-ranger-07" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-06", "cav02-strike-ranger-07" },
             new[] { "cavalier-strike-foot", "cav02-strike-foot-01", "cav02-strike-foot-03" },
             new[] { "cavalier-strike-foot", "cav02-strike-foot-02", "cav02-strike-foot-03" },
             new[] { "cavalier-strike-horse", "cav02-strike-horse-01", "cav02-strike-horse-02" },

@@ -328,6 +328,15 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 $z=$to[2]-$lane.origin[2]
                 $length=[Math]::Sqrt($x*$x+$z*$z)
                 $chosen=if ($post) {$p.wanted} else {$p.clamped}
+                if (!$post -and $Request.runId -cin (Get-KmcStrikeAttempts Ground)) {
+                    Assert-LanePoint $p.radial
+                    $ring=Get-RecordedDistance $lane.origin $p.radial
+                    if (!(Test-FixtureNumber $p.surfaceRange) -or $p.surfaceRange -lt 7.5 -or $p.surfaceRange -gt 9 -or
+                        [Math]::Abs($p.surfaceRange-(Get-RecordedDistance $lane.casterAt $p.wanted)) -gt .001 -or
+                        [Math]::Abs($p.radial[1]-$lane.origin[1]) -gt .001 -or
+                        [Math]::Abs($p.radial[0]-$p.wanted[0]) -gt .001 -or [Math]::Abs($p.radial[2]-$p.wanted[2]) -gt .001 -or
+                        !(@(7.5,8.0,9.0) | Where-Object {[Math]::Abs($ring-$_) -le .001})) {throw 'Grounded Ranger proposal differs.'}
+                }
                 if ($p.reason -cne 'clear' -or $p.range -lt 7.5 -or $p.range -gt 9 -or $p.travel -lt 7 -or $p.clearance -le .1 -or
                     (Get-RecordedDistance $p.point $to) -gt .001 -or (Get-RecordedDistance $chosen $to) -gt .001 -or
                     (Get-RecordedDistance $p.wanted $p.clamped) -gt .3001 -or [Math]::Abs($length-$p.travel) -gt .001 -or

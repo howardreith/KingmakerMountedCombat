@@ -60,12 +60,15 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string StrikeColdRetryId = "cav02-strike-cold-02";
         internal const string StrikeSaveThirdId = "cav02-strike-save-03";
         internal const string StrikeColdThirdId = "cav02-strike-cold-03";
+        internal const string StrikeSaveFourthId = "cav02-strike-save-04";
+        internal const string StrikeColdFourthId = "cav02-strike-cold-04";
+        internal const string GroundRangerId = "cav02-strike-ranger-06";
         private static string ChargeProducer(string run) =>
             run == StrikeColdId ? StrikeSaveId : run == StrikeColdRetryId ? StrikeSaveRetryId :
-            run == StrikeColdThirdId ? StrikeSaveThirdId : null;
+            run == StrikeColdThirdId ? StrikeSaveThirdId : run == StrikeColdFourthId ? StrikeSaveFourthId : null;
         internal static bool UnpausedChargeLoad(string run) => run != StrikeColdId && ChargeProducer(run) != null;
-        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId;
-        internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05";
+        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId || run == StrikeSaveFourthId;
+        internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05" || run == GroundRangerId;
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||

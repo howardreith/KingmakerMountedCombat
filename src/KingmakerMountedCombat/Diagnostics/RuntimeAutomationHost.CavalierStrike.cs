@@ -318,6 +318,23 @@ namespace KingmakerMountedCombat.Diagnostics
             return Math.Sqrt(x*x + z*z) - limit;
         }
 
+        // Intersect the Horse's travel ring with the Cavalier's distance band on
+        // both sides. These are proposals only. Terrain and the actual spawn
+        // each have to pass the full three-dimensional range and lane tests.
+        private static double RangerBearing(int index, double radius, double dx, double dz)
+        {
+            double distance = Math.Sqrt(dx*dx + dz*dz);
+            int pair = (index % 24) / 2;
+            // Keep five mirrored pairs for slopes like Ranger-05. A drop
+            // near five metres can put even 7.5 horizontal metres out of range.
+            double band = pair < 7
+                ? 8.2 + (pair % 2 == 0 ? -1 : 1) * ((pair+1)/2) * .2
+                : 7.35 - (pair-7) * .35;
+            double cosine = distance > .001 ? (distance*distance + radius*radius - band*band)/(2*distance*radius) : 2;
+            if (Math.Abs(cosine) > 1) return index%24 * Math.PI/12;
+            return Math.Atan2(dx,dz) + (index%2 == 0 ? 1 : -1) * Math.Acos(cosine);
+        }
+
         private Vector3 RangerLane(UnitEntityData victim)
         {
             var mover = ChargeHorse;
@@ -340,11 +357,15 @@ namespace KingmakerMountedCombat.Diagnostics
             };
             strike[victim == null ? "approach" : "spawnCheck"]=lane;
             if (victim != null) lane["target"]=victim.UniqueId;
-            var radii = new[] {9f,8f,7.5f};
+            bool ground = request.RunId == RuntimeRequest.GroundRangerId && victim == null;
+            var radii = ground ? new[] {8f,7.5f,9f} : new[] {9f,8f,7.5f};
             for (int index=0;index<(victim == null ? 72 : 1);index++)
             {
-                var wanted = victim != null ? victim.Position :
-                    start + Quaternion.Euler(0f,(index%24)*15f,0f) * Vector3.forward * radii[index/24];
+                float radius = radii[index/24];
+                float angle = ground ? (float)(RangerBearing(index, radius, caster.x-start.x, caster.z-start.z) * 180 / Math.PI) : (index%24)*15f;
+                var radial = victim != null ? victim.Position :
+                    start + Quaternion.Euler(0f,angle,0f) * Vector3.forward * radius;
+                var wanted = ground ? GeometryUtils.ProjectToGround(radial) : radial;
                 var near = ObstacleAnalyzer.GetNearestNode(wanted);
                 var point = victim != null ? wanted : near.clampedPosition;
                 var walk = near.node != null && near.node.Walkable;
@@ -361,10 +382,17 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (gap < minimum) { minimum=gap; closest=u.UniqueId; }
                 }
                 var reason = RangerRejection(range,travel,walk,projected,trace,(float)minimum);
+                float surfaceRange = Vector3.Distance(caster,wanted);
+                if (ground && reason == "clear" && (surfaceRange < 7.5f || surfaceRange > 9f)) reason="caster";
                 counts[reason]=(int?)counts[reason]+1 ?? 1;
                 points.Add(new JObject { ["wanted"]=StrikeXYZ(wanted), ["clamped"]=StrikeXYZ(near.clampedPosition),
                     ["point"]=StrikeXYZ(point), ["range"]=range, ["travel"]=travel, ["walk"]=walk,
                     ["projected"]=projected, ["trace"]=trace, ["clearance"]=minimum, ["nearest"]=closest, ["reason"]=reason });
+                if (ground)
+                {
+                    points.Last["radial"]=StrikeXYZ(radial);
+                    points.Last["surfaceRange"]=surfaceRange;
+                }
                 if (reason == "clear") return point;
             }
             throw new InvalidOperationException("No Ranger corridor");

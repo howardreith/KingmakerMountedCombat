@@ -114,6 +114,26 @@ function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs,
     throw ("Unsupported Cavalier display at preflight or launch (mode {0}, logical {1}, remote {2})." -f $Display.pixels,$Display.logicalPixels,$Display.remote)
 }
 
+# Only the final overnight Charge experiments. Refuse recent transitions,
+# missing event history and noninteractive sessions before staging. Re-read
+# under the lock. The start wrapper compares the two receipts byte for byte.
+function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed,[datetime]$Now) {
+    if ($Session -le 0 -or $Record -le 0 -or $Changed -le [datetime]::MinValue -or ($Now-$Changed).TotalMinutes -lt 45) {
+        throw 'The overnight Charge session has not settled.'
+    }
+    return "$Session/$Record/$($Changed.Ticks)"
+}
+
+function Get-KmcStrikeSession([string]$RunId) {
+    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable)) { return }
+    $eventRecord=Get-WinEvent -FilterHashtable @{
+        LogName='Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
+        Id=21,23,24,25,39,40
+    } -MaxEvents 1 -ErrorAction Stop
+    Get-KmcStrikeStableStamp ([Diagnostics.Process]::GetCurrentProcess().SessionId) $eventRecord.RecordId `
+        $eventRecord.TimeCreated.ToUniversalTime() ([datetime]::UtcNow)
+}
+
 function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$SnapshotPath, [string]$PlanHash) {
     [void](Assert-KmcRuntimeLockOwner $Lock)
     Assert-KmcNoGameProcesses
@@ -128,12 +148,15 @@ function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$Sn
         throw 'Cavalier display preflight lost transaction or original settings identity.'
     }
     $display = Get-KmcCavalierDisplay
-    return [ordered]@{
+    $proof = [ordered]@{
         runId = $Lock.RunId; token = $Lock.Token; scenario = $Request.scenario; commit = $Request.commit; dll = $Request.dllSha256
         planHash = $PlanHash; snapshotHash = Get-KmcSha256 $SnapshotPath; prefsHash = Get-KmcTextSha256 $prefs
         mode = Get-KmcCavalierDisplayMode $Request $PlanHash $prefs $display
         displayPixels = $display.pixels; logicalPixels = $display.logicalPixels; remote = $display.remote
     }
+    $sessionStamp=Get-KmcStrikeSession $Lock.RunId
+    if ($sessionStamp) { $proof['sessionStamp']=$sessionStamp }
+    return $proof
 }
 
 function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$SnapshotPath, [string]$RequestPath,
