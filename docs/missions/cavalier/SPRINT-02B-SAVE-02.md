@@ -1,5 +1,20 @@
 # Save-02 · protected-state incident · 16 December 2026
 
+## Verified restoration · 16 December 2026
+
+**DATA restored.** The incident below is historical. Independent local review accepted recovery patch `cf267785e1889cd0e3f58179e33ccfeab8c85cdb` and supervised wrapper `862a377f8f899fdde531aca0e2f870f9d46182ef` on the separate local branch `codex/kmc-cav-save02-recovery`. Neither change is in the Charge draft. The transaction script stayed byte-identical. Two isolated harness attempts exposed PowerShell 5 AST and JSON wrapping differences. The corrected isolated sequence passed 29 checks in 7.7 s. It used private copies, simulated inventories and an in-memory registry sink. The initial live state matched all pins. The original lock, receipts, settings images, authorization evidence and logs were preserved privately.
+
+| Windows PowerShell 5 stage | UTC on 16 December | Result |
+| --- | --- | --- |
+| Transaction WhatIf | 21:49:39–21:49:52 | PASS, same original lock, transaction, inventories and settings |
+| Transaction confirmation | 21:50:01–21:50:13 | PASS, original lock closed, only the two transaction restoration times changed |
+| Profile WhatIf after transaction | 21:50:32–21:50:44 | PASS, exact four approved pins, unchanged settings and rewritten state |
+| Profile confirmation | 21:50:53–21:51:07 | PASS, repeated admission under a fresh profile lock |
+
+The original combined transaction `60327035c69be0c059acd8b5bc5a479d5aa561ddfefc4c5962ec5ba195c27aa6` became `39677371bdc4f729302a3c1f9dc49f03b2cf9f6b436235d38533a9d4b6a5c4cc`. The recovery receipt `64798cde74f4d434d89d909a4128209604c69e51c777999df45d929c2f495c3b` reports PASS in `after-transaction-recovery` mode with native FAIL and zero admitted cache changes. Both windows stayed reserved across the handoff. An independent new read verified the original UMM bytes, all 66 preferences, 1,057 Mods files, 95 protected saves and 316 profile entries. No process, lock or authorization remained. No display adjustment. The [index](SPRINT-02B-EVIDENCE.json) records the four log hashes separately. The raw PASS and final FAIL at row 277 are unchanged. This Manual is permanently ineligible and Cold-02 is unused.
+
+## Original incident
+
 **Hold DATA.** Keep Kingmaker closed and both protected windows reserved until verified settlement. The compiled source for [draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) was `e3fa19c8512e22ce9678c4642cb9fb7df6396758`. Ledger row 276 passed the full WhatIf. Row 277 (`cav02-strike-save-02`) finished with a raw PASS and a final FAIL. Its isolated Manual cannot feed Cold-02. Recovery cannot change that verdict.
 
 ## Observations at the stop

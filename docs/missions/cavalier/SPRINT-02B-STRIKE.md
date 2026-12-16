@@ -285,3 +285,9 @@ The seven new launches used 1,001 seconds and their WhatIf checks 686 seconds. T
 The accepted 02A Types-07 result and original failures remain at #96. The spent-use load there is post-combat only. No active-mark cold persistence claim. Neither PR is merged, the class stays hidden and Sprint 03 remains unstarted.
 
 **Ledger at row 277.** `cavalier-sprint02-20261214` has charged 27,131.2 of 28,800 seconds, including 11,301.2 for Charge and 2,363 for Charge launches. The remaining 1,668.8 seconds are subject to the 600-second launch reservation, 30-minute block limit and 16 December 2026 19:00 UTC deadline. A terminal failed ledger entry does not imply a released machine. Restoration takes priority.
+
+## Ranger and cold closeout batch
+
+The [guarded recovery](SPRINT-02B-SAVE-02.md) passed. Pro accepts the qualified work through row 277. PRO-02B-02 and the reader correction PRO-02B-04 are closed. PRO-02B-01 and -03 remain open. PRO-02B-05 requires the strengthened controls on each new ID.
+
+Declare `cavalier-sprint02-20261214:strike6-20261216` with three selections. Use Ranger-05, Save-03 and the matching Cold-03 only after a raw and final producer PASS with verified settlement. Reserve Ranger-06 or the matched Save-04 and Cold-04 exclusively for diagnosed failures and changed, reviewed and requalified experiments. Never reuse another candidate's Manual or repeat a completed demonstration. Recheck a stable display, lane, matched WhatIf, fresh foundation, single load and zero writes except one isolated writer Manual. Preserve 30-minute blocks and the 600-second admission reserve. The owner increased the cumulative ceiling to 600 minutes at 21:51:42 UTC under lock, preserving 277 entries. The deadline is 17 December 2026 at 19:00 UTC.

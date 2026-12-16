@@ -1,6 +1,6 @@
 {
   "ledger": "cavalier-sprint02-20261214",
-  "ceilingMinutes": 480,
+  "ceilingMinutes": 600,
   "through": 277,
   "totalSeconds": 27131.2,
   "prior": {
@@ -2097,7 +2097,7 @@
       }
     }
   ],
-  "remainingSeconds": 1668.8,
+  "remainingSeconds": 8868.8,
   "chargeSeconds": 11301.2,
   "chargeLaunchSeconds": 2363,
   "foundationSha256": "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba",
@@ -2229,6 +2229,39 @@
       "finalFail": 8,
       "unused": "Cold-02 inadmissible after failed Save-02. No WhatIf or launch."
     },
-    "incident": "SPRINT-02B-SAVE-02.md"
+    "incident": "SPRINT-02B-SAVE-02.md",
+    "through": 277
+  },
+  "save02Recovery": {
+    "run": "cav02-strike-save-02",
+    "patch": "cf267785e1889cd0e3f58179e33ccfeab8c85cdb",
+    "invocation": "862a377f8f899fdde531aca0e2f870f9d46182ef",
+    "review": "Independent local ACCEPT for one exact recovery. Separate local branch only.",
+    "testedCases": 29,
+    "originalLock": "654d1748464a738c6fdc33a932b99bb200cbeddb7cc28d1ba02bc43bca9cbf93",
+    "originalTransaction": "60327035c69be0c059acd8b5bc5a479d5aa561ddfefc4c5962ec5ba195c27aa6",
+    "rewrittenTransaction": "39677371bdc4f729302a3c1f9dc49f03b2cf9f6b436235d38533a9d4b6a5c4cc",
+    "steps": [
+      {
+        "name": "TransactionCheck",
+        "sha256": "160e9635982bd38929d0e7fe2d2d239933b9e0357c1fcd8ab28ba1f4e0aa4b07"
+      },
+      {
+        "name": "TransactionConfirm",
+        "sha256": "32201b931f78df198b33826e7e9084b3682552a600a2088f84fa90fa30e85187"
+      },
+      {
+        "name": "ProfileCheck",
+        "sha256": "8bf65a2e722a551eb1892372486e01608776825fc3ebcdbdfc7b155e965d4d38"
+      },
+      {
+        "name": "ProfileConfirm",
+        "sha256": "0cdb44b156b73c34ccaeec1aa5be6986428b8f23ca0ed30d382b4a17c209d0ed"
+      }
+    ],
+    "receipt": "64798cde74f4d434d89d909a4128209604c69e51c777999df45d929c2f495c3b",
+    "verified": true,
+    "nativeScenarioStatus": "FAIL",
+    "eligibleForCold": false
   }
 }

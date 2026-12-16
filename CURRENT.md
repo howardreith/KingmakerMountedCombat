@@ -1,6 +1,12 @@
 # CAVALIER: CURRENT STATUS (2026-12-16)
 
-## Sprint 02B · qualification through row 277 · 16 December 2026
+## Charge recovery and bounded continuation · 16 December 2026
+
+**DATA restoration verified. Integration on hold.** [Save-02 recovery](docs/missions/cavalier/SPRINT-02B-SAVE-02.md) passed both guarded stages and independent verification. The original final FAIL and its ineligible checkpoint stand. No Cold-02. The recovery branch stays separate. Pro accepted qualification and closed the first mounted miss and saved-generation reader issues. The ordinary mounted comparison and post-load armor still need game evidence.
+
+The owner extended the same ledger to 600 minutes through 17 December 2026 at 19:00 UTC. At row 277, 27,131.2 s were charged and 8,868.8 s remained after the recorded adjustment. Keep draft #96 frozen at `92003b1a` and #98 in draft. No Sprint 03. See the [new batch](docs/missions/cavalier/SPRINT-02B-STRIKE.md#ranger-and-cold-closeout-batch).
+
+### Historical stop at row 277
 
 **Hold protected DATA work and integration.** Save-02 has raw PASS and final FAIL. Kingmaker exited. The Mods, protected saves and profile inventories match the snapshots, but the saved-height change blocked PlayerPrefs and UMM restoration. Keep the lock intact pending authorization for exact guarded recovery. See the [incident and pins](docs/missions/cavalier/SPRINT-02B-SAVE-02.md). No Cold-02 launch or substitution of Save-01.
 
