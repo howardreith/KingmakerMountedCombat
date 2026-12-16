@@ -274,6 +274,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             ["before"] = Coordinates(origin), ["proposed"] = Coordinates(proposed),
                             ["atSpawn"] = Coordinates(rider.Position), ["actual"] = Coordinates(target.Position),
                             ["frame"] = Time.frameCount };
+                        if (RuntimeRequest.RangerCorridor(request.RunId)) RangerLane(target);
                         float actual = Vector3.Distance(rider.Position, target.Position);
                         if (!(actual >= 7f && actual <= 10f)) throw new InvalidOperationException("Charge target outside 7-10m");
                     }

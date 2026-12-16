@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'CavalierStrikeAttempts.ps1')
 
 function Assert-NoDuplicateJsonObjectProperties {
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Description)
@@ -413,11 +414,11 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-strike-rider' -and $request.runId -cnotin @('cav02-strike-rider-01','cav02-strike-rider-02')) -or
         ($request.scenario -ceq 'cavalier-strike-stop' -and $request.runId -cne 'cav02-strike-stop-01') -or
         ($request.scenario -ceq 'cavalier-strike-pounce' -and $request.runId -cne 'cav02-strike-pounce-01') -or
-        ($request.scenario -ceq 'cavalier-strike-save' -and $request.runId -cnotin @('cav02-strike-save-01','cav02-strike-save-02')) -or
+        ($request.scenario -ceq 'cavalier-strike-save' -and $request.runId -cnotin (Get-KmcStrikeAttempts Save)) -or
         ($request.scenario -ceq 'cavalier-strike-miss' -and $request.runId -cne 'cav02-strike-miss-01') -or
         ($request.scenario -ceq 'cavalier-strike-dual' -and $request.runId -cne 'cav02-strike-dual-01') -or
         ($request.scenario -ceq 'cavalier-strike-company' -and $request.runId -cne 'cav02-strike-company-01') -or
-        ($request.scenario -ceq 'cavalier-strike-ranger' -and $request.runId -cnotin @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04')) -or
+        ($request.scenario -ceq 'cavalier-strike-ranger' -and $request.runId -cnotin (Get-KmcStrikeAttempts Ranger)) -or
         ($request.scenario -ceq 'cavalier-strike-foot' -and $request.runId -cnotin @('cav02-strike-foot-01','cav02-strike-foot-02')) -or
         ($request.scenario -ceq 'cavalier-strike-horse' -and $request.runId -cne 'cav02-strike-horse-01') -or
         ($request.scenario -ceq 'cavalier-challenge-mounted' -and $request.runId -cnotin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) -or
@@ -438,8 +439,7 @@ if ($schemaVersion -eq 1) {
             throw 'Spent-use reload needs its declared run and checkpoint producer.'
         }
         $chargeCold=$request.scenario -ceq 'cavalier-strike-cold'
-    if ($chargeCold -and !($request.runId -ceq 'cav02-strike-cold-01' -and $cold.producerRunId -ceq 'cav02-strike-save-01') -and
-        !($request.runId -ceq 'cav02-strike-cold-02' -and $cold.producerRunId -ceq 'cav02-strike-save-02')) { throw 'Wrong charge producer.' }
+    if ($chargeCold -and !(Test-KmcStrikePair $request.runId $cold.producerRunId)) { throw 'Wrong charge producer.' }
     $inputLeaf = if ($chargeCold) { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
         $inputName = if ($chargeCold) { 'KMC_CAV_CHARGE' } elseif ($spentReload) { 'KMC_CAV_SPENT' } else { 'KMC_CAV' }
         $keys=@('producerRunId','manual','mainId','ownerId','petId')

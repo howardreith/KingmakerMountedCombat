@@ -58,7 +58,14 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string StrikeColdId = "cav02-strike-cold-01";
         internal const string StrikeSaveRetryId = "cav02-strike-save-02";
         internal const string StrikeColdRetryId = "cav02-strike-cold-02";
-        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId;
+        internal const string StrikeSaveThirdId = "cav02-strike-save-03";
+        internal const string StrikeColdThirdId = "cav02-strike-cold-03";
+        private static string ChargeProducer(string run) =>
+            run == StrikeColdId ? StrikeSaveId : run == StrikeColdRetryId ? StrikeSaveRetryId :
+            run == StrikeColdThirdId ? StrikeSaveThirdId : null;
+        internal static bool UnpausedChargeLoad(string run) => run != StrikeColdId && ChargeProducer(run) != null;
+        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId;
+        internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05";
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -78,7 +85,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-miss") return run == "cav02-strike-miss-01";
             if (scenario == "cavalier-strike-dual") return run == "cav02-strike-dual-01";
             if (scenario == "cavalier-strike-company") return run == "cav02-strike-company-01";
-            if (scenario == "cavalier-strike-ranger") return run == "cav02-strike-ranger-01" || run == "cav02-strike-ranger-02" || run == "cav02-strike-ranger-03" || run == "cav02-strike-ranger-04";
+            if (scenario == "cavalier-strike-ranger") return run == "cav02-strike-ranger-01" || run == "cav02-strike-ranger-02" || run == "cav02-strike-ranger-03" || run == "cav02-strike-ranger-04" || RangerCorridor(run);
             if (scenario == "cavalier-strike-foot") return run == "cav02-strike-foot-01" || run == "cav02-strike-foot-02";
             if (scenario == "cavalier-strike-horse") return run == "cav02-strike-horse-01";
             if (scenario == CavalierChallengeMountedScenario) return run == "cav02-challenge-mounted-01" || run == "cav02-challenge-mounted-02" || run == "cav02-challenge-mounted-03" || run == "cav02-challenge-mounted-04";
@@ -680,8 +687,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !IsDeclaredCavalierCombat(CavalierChallengeSpentScenario, CavalierCold?.ProducerRunId)))
                 errors.Add("The spent-use reload requires the declared fresh run and its spent checkpoint producer.");
             var chargeReload = Scenario == StrikeCold;
-            if (chargeReload && !(RunId == StrikeColdId && CavalierCold?.ProducerRunId == StrikeSaveId) &&
-                !(RunId == StrikeColdRetryId && CavalierCold?.ProducerRunId == StrikeSaveRetryId))
+            if (chargeReload && (ChargeProducer(RunId) == null || CavalierCold?.ProducerRunId != ChargeProducer(RunId)))
                 errors.Add("Charge cold source");
             if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");

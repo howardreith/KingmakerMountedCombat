@@ -106,7 +106,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void StartChargeCold(Game game, CavalierClassGraph graph)
         {
             var input = request.CavalierCold;
-            coldEvidence["chargeCold"] = chargeCold;
+            if (coldEvidence["chargeCold"] == null) coldEvidence["chargeCold"] = chargeCold;
             var all = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().ToArray();
             savedRider = all.Single(u => u.UniqueId == input.OwnerId);
             savedHorse = all.Single(u => u.UniqueId == input.PetId);
@@ -150,7 +150,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Cold charge custody");
             if (game.IsPaused)
             {
-                if (request.RunId == RuntimeRequest.StrikeColdRetryId) throw new InvalidOperationException("Cold pause");
+                if (RuntimeRequest.UnpausedChargeLoad(request.RunId)) throw new InvalidOperationException("Cold pause");
                 game.IsPaused = false;
             }
             var current = StrikeBuff(savedRider);
@@ -259,9 +259,121 @@ namespace KingmakerMountedCombat.Diagnostics
             return false;
         }
 
+        private static JArray StrikeXYZ(Vector3 p) => new JArray(p.x, p.y, p.z);
+
+        // Use the hire's initial field placement only. A registered party member
+        // already on the field stays where the engine put it.
+        private static bool RangerFresh(int party, int area, bool state, bool active) =>
+            party == 0 && area == 0 && !state && !active;
+
+        private Vector3 RangerFieldOrigin(Game game, UnitEntityData actor, Vector3 fallback)
+        {
+            var center = fixtureAdmission.Rider.Position;
+            float best = 0f;
+            var pick = fallback;
+            foreach (float radius in new[] { 3.5f, 2.75f, 4.25f })
+                for (int n = 0; n < 24; n++)
+                {
+                    var wanted = center + Quaternion.Euler(0, n * 15, 0) * Vector3.forward * radius;
+                    var node = ObstacleAnalyzer.GetNearestNode(wanted);
+                    var p = node.clampedPosition;
+                    if (node.node == null || !node.node.Walkable || (p-wanted).sqrMagnitude > .09f ||
+                        ObstacleAnalyzer.TraceAlongNavmesh(center,p) != p) continue;
+                    var gap = game.State.Units.Where(u => u != actor && u.IsInGame && u.View != null)
+                        .Select(u => ChallengeHorizontalDistance(p,u.Position) - u.View.Corpulence).DefaultIfEmpty(0f).Min();
+                    if (gap <= best || gap < 1.6f) continue;
+                    for (int k = 0; k < 24; k++)
+                    {
+                        var aim = p + Quaternion.Euler(0, k * 15, 0) * Vector3.forward * 8f;
+                        var range = Vector3.Distance(center, aim);
+                        if (range < 7.65f || range > 8.85f || ObstacleAnalyzer.TraceAlongNavmesh(p,aim) != aim) continue;
+                        best = gap;
+                        pick = p;
+                        break;
+                    }
+                }
+            return pick;
+        }
+
+        private static string RangerRejection(float caster, float travel, bool walk, bool projected, bool trace, float clearance)
+        {
+            if (caster < 7.5f || caster > 9f) return "caster";
+            if (!walk) return "node";
+            if (!projected) return "projection";
+            if (!trace) return "trace";
+            if (travel < 7f) return "travel";
+            return clearance <= .1f ? "body" : "clear";
+        }
+
+        // Same horizontal sweep as StrikePoint. A body behind the start must
+        // still clear the actual origin before the half-metre margin test.
+        private static double RangerGap(double dx, double dz, double x, double z, double limit)
+        {
+            var length2 = dx * dx + dz * dz;
+            var t = length2 > 0 ? (x * dx + z * dz) / length2 : 0;
+            var start = Math.Sqrt(x*x + z*z);
+            t = t <= 0 && start > limit && length2 >= .25 ? .5 / Math.Sqrt(length2) : Math.Max(0, Math.Min(1,t));
+            x -= t*dx;
+            z -= t*dz;
+            return Math.Sqrt(x*x + z*z) - limit;
+        }
+
+        private Vector3 RangerLane(UnitEntityData victim)
+        {
+            var mover = ChargeHorse;
+            var start = mover.Position;
+            var caster = fixtureAdmission.Rider.Position;
+            var bodies = Game.Instance.State.Units.Where(u => u.IsInGame && u.View != null &&
+                u != ChargeRider && u != mover && u != victim).ToArray();
+            var points = new JArray();
+            var counts = new JObject();
+            var lane = new JObject {
+                ["frame"]=Time.frameCount, ["mover"]=mover.UniqueId, ["radius"]=mover.View.Corpulence,
+                ["rider"]=ChargeRider.UniqueId, ["riderAt"]=StrikeXYZ(ChargeRider.Position),
+                ["caster"]=fixtureAdmission.Rider.UniqueId, ["origin"]=StrikeXYZ(start), ["casterAt"]=StrikeXYZ(caster),
+                ["bodies"]=new JArray(bodies.Select(u => new JObject { ["id"]=u.UniqueId, ["at"]=StrikeXYZ(u.Position),
+                    ["radius"]=u.View.Corpulence, ["party"]=Game.Instance.Player.PartyCharacters.Any(c => c.Value == u) })),
+                ["party"]=new JArray(Game.Instance.Player.PartyCharacters.Select(c => c.Value)
+                    .Where(u => u != null && u.IsInGame && u.View != null && u != ChargeRider && u != mover && u != victim)
+                    .Select(u => u.UniqueId)),
+                ["points"]=points, ["reasons"]=counts
+            };
+            strike[victim == null ? "approach" : "spawnCheck"]=lane;
+            if (victim != null) lane["target"]=victim.UniqueId;
+            var radii = new[] {9f,8f,7.5f};
+            for (int index=0;index<(victim == null ? 72 : 1);index++)
+            {
+                var wanted = victim != null ? victim.Position :
+                    start + Quaternion.Euler(0f,(index%24)*15f,0f) * Vector3.forward * radii[index/24];
+                var near = ObstacleAnalyzer.GetNearestNode(wanted);
+                var point = victim != null ? wanted : near.clampedPosition;
+                var walk = near.node != null && near.node.Walkable;
+                bool projected = (near.clampedPosition-wanted).sqrMagnitude <= .09f;
+                var range = Vector3.Distance(caster, point);
+                var travel = ChallengeHorizontalDistance(start, point);
+                bool trace = walk && ObstacleAnalyzer.TraceAlongNavmesh(start,point) == point;
+                double minimum = double.MaxValue;
+                string closest = null;
+                foreach (var u in bodies)
+                {
+                    var gap = RangerGap(point.x-start.x,point.z-start.z,u.Position.x-start.x,u.Position.z-start.z,
+                        u.View.Corpulence+mover.View.Corpulence);
+                    if (gap < minimum) { minimum=gap; closest=u.UniqueId; }
+                }
+                var reason = RangerRejection(range,travel,walk,projected,trace,(float)minimum);
+                counts[reason]=(int?)counts[reason]+1 ?? 1;
+                points.Add(new JObject { ["wanted"]=StrikeXYZ(wanted), ["clamped"]=StrikeXYZ(near.clampedPosition),
+                    ["point"]=StrikeXYZ(point), ["range"]=range, ["travel"]=travel, ["walk"]=walk,
+                    ["projected"]=projected, ["trace"]=trace, ["clearance"]=minimum, ["nearest"]=closest, ["reason"]=reason });
+                if (reason == "clear") return point;
+            }
+            throw new InvalidOperationException("No Ranger corridor");
+        }
+
         // Select a point before provisioning. Never move an actor to manufacture a lane.
         private Vector3 StrikePoint()
         {
+            if (RuntimeRequest.RangerCorridor(request.RunId)) return RangerLane(null);
             var mover = fixtureAdmission.OnFoot ? ChargeRider : ChargeHorse;
             var start = mover.Position;
             var radii = fixtureAdmission.OnFoot ? new[] { 7.75f, 7.5f, 8f } : new[] { 9f, 8f, 7.5f };
@@ -569,9 +681,72 @@ namespace KingmakerMountedCombat.Diagnostics
             if (actor.Destroyed || actor.ShouldBeDestroyed || !ReferenceEquals(actor.Descriptor, build.Hired) ||
                 roster.Contains(actor) || prog.CharacterLevel != 1 || game.Player.IsInCombat || CavalierDialogShown())
                 throw new InvalidOperationException("Lost fresh Ranger");
-            Sprint8Build.BringToField(actor, game.Player.MainCharacter.Value.Position);
+            var near = game.Player.MainCharacter.Value.Position;
+            if (RuntimeRequest.RangerCorridor(request.RunId))
+            {
+                registration["hireAt"] = StrikeXYZ(actor.Position);
+                var party = game.Player.PartyCharacters.Count(c => ReferenceEquals(c.Value, actor));
+                var area = game.State.Units.Count(u => ReferenceEquals(u, actor));
+                var fresh = RangerFresh(party,area,actor.IsInState,actor.IsInGame);
+                registration["initialParty"] = party;
+                registration["initialArea"] = area;
+                registration["initialState"] = actor.IsInState;
+                registration["initialActive"] = actor.IsInGame;
+                registration["fresh"] = fresh;
+                if (party > 1 || area > 1) throw new InvalidOperationException("Duplicate hire");
+                if (fresh)
+                {
+                    near = RangerFieldOrigin(game, actor, near);
+                    registration["initialPlacement"] = StrikeXYZ(near);
+                    Sprint8Build.BringToField(actor, near);
+                }
+                else
+                {
+                    // Register the new hire without writing Position, then wait
+                    // for both collections and a live view before a native move.
+                    if (party == 0) game.Player.AddCompanion(actor);
+                    if (!actor.IsInGame) actor.IsInGame = true;
+                }
+                registration["enteredAt"] = StrikeXYZ(actor.Position);
+            }
+            else Sprint8Build.BringToField(actor, near);
             registration["field"] = Time.frameCount;
             Snapshot("field");
+            if (RuntimeRequest.RangerCorridor(request.RunId))
+            {
+                do
+                {
+                    yield return null;
+                    fixtureAdmission.AssertLive();
+                    if (actor.Destroyed || actor.ShouldBeDestroyed || !ReferenceEquals(build.Hired.Unit,actor) ||
+                        game.Player.IsInCombat || actor.IsInCombat || CavalierDialogShown()) throw new InvalidOperationException("Field lost");
+                } while (!actor.IsInGame || !actor.IsInState || actor.View?.AgentASP == null || !actor.Commands.Empty ||
+                    game.Player.PartyCharacters.Count(c => ReferenceEquals(c.Value,actor)) != 1 ||
+                    game.State.Units.Count(u => ReferenceEquals(u, actor)) != 1);
+                registration["activeFrame"] = Time.frameCount;
+                registration["activeAt"] = StrikeXYZ(actor.Position);
+                if (!(bool)registration["fresh"])
+                {
+                    var destination = RangerFieldOrigin(game, actor, actor.Position);
+                    if (ChallengeHorizontalDistance(destination,actor.Position) > .75f)
+                    {
+                        var move = new UnitMoveTo(destination,.25f) { CreatedByPlayer=true };
+                        registration["moveTo"] = StrikeXYZ(destination);
+                        registration["move"] = RuntimeHelpers.GetHashCode(move);
+                        actor.Commands.Run(move);
+                        do
+                        {
+                            yield return null;
+                            fixtureAdmission.AssertLive();
+                            if (actor.Destroyed || !actor.IsInGame || game.Player.IsInCombat || !ReferenceEquals(build.Hired.Unit,actor))
+                                throw new InvalidOperationException("Hire move lost");
+                        } while (!move.IsFinished || !actor.Commands.Empty);
+                        registration["moveFinished"] = Time.frameCount;
+                    }
+                }
+                registration["settledAt"] = StrikeXYZ(actor.Position);
+                registration["settledFrame"] = Time.frameCount;
+            }
             for (int next = 2; next <= 4; next++)
             {
                 int xp = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);

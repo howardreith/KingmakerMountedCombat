@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'CavalierStrikeAttempts.ps1')
 # Dot-sourced by the launcher and the final reader; it sets no strict mode of its own.
 
 # The Cavalier isolated-create evidence contract, shared by the final reader (Test-RuntimeResult.ps1) and the cold reload's producer
@@ -36,16 +37,54 @@ function Assert-KmcCavalierCreateEvidence($Request, $Result, [string]$LabRoot) {
 # reader), whose evidence passes the create contract above, and whose own root still holds exactly those two leaves with the
 # recorded bytes, the Manual pinned by the caller. Called before admission and again under the lock before the ordinary copy.
 # Needs RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint, Assert-KmcNotHardLink).
+function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,$Combined,$Settlement) {
+    $run=$Request.runId
+    $token=$Request.transactionToken
+    if ($token -cnotmatch '^[0-9a-f]{64}$' -or $run -cnotin (Get-KmcStrikeAttempts Save) -or
+        $Expected.packageSha256 -cnotmatch '^[0-9a-f]{64}$' -or $Expected.dllSha256 -cnotmatch '^[0-9a-f]{64}$' -or
+        $Expected.commit -cnotmatch '^[0-9a-f]{40}$' -or $Expected.dllMvid -cnotmatch '^[0-9a-f-]{36}$') {throw 'Charge producer package identity.'}
+    foreach ($row in $Request,$Game,$Final) {
+        if ($row.runId -cne $run -or $row.scenario -cne 'cavalier-strike-save' -or $row.transactionToken -cne $token -or
+            $row.commit -cne $Expected.commit -or $row.dllSha256 -cne $Expected.dllSha256 -or $row.dllMvid -cne $Expected.dllMvid) {
+            throw 'Charge source candidate or transaction changed.'
+        }
+    }
+    foreach ($row in $Mods,$Combined) {
+        if ($row.runId -cne $run -or $row.token -cne $token -or $row.phase -cne 'restored') {throw 'Charge producer transaction did not settle.'}
+    }
+    if ($Mods.packageSha256 -cne $Expected.packageSha256 -or $Final.status -cne 'PASS' -or $Game.status -cne 'PASS' -or
+        $Settlement.runId -cne $run -or $Combined.restoredModsDigest -cne $Combined.modsDigestBefore -or
+        $Combined.restoredSaveInventoryDigest -cne $Combined.saveInventoryDigestBefore -or @($Combined.restorationErrors).Count) {throw 'Charge producer settlement differs.'}
+    foreach ($ok in $Settlement.profileRestoredAndVerified,$Final.modsRestored,$Final.saveProtectionPassed,$Combined.modsRestored,$Combined.saveProtectionPassed) {
+        if ($ok -isnot [bool] -or !$ok) {throw 'Unverified Charge producer restoration.'}
+    }
+}
+
+function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath,$Manifest) {
+    Assert-KmcChargeLineage $Consumer $Writer
+    $base=Join-Path $LabRoot "runtime-evidence/$Writer"
+    $mods=Read-KmcJson (Join-Path $LabRoot "runtime-state/transactions/$Writer.json")
+    $combined=Read-KmcJson (Join-Path $LabRoot "runtime-state/run-transactions/$Writer.json")
+    $settled=Read-KmcJson (Join-Path $base 'cavalier-profile-settled.json')
+    $req=Read-KmcJson (Join-Path $base 'runtime-request.json')
+    $raw=Read-KmcJson (Join-Path $base 'runtime-game-result.json')
+    $final=Read-KmcJson (Join-Path $base 'runtime-result.json')
+    Assert-KmcStrikeProducerIdentity $Manifest $req $raw $final $mods $combined $settled
+    $frozen=Join-Path $LabRoot "runtime-staging/$Writer/package.zip"
+    Assert-KmcNotReparsePoint $frozen 'charge producer ZIP'
+    if ($mods.frozenPackage -cne $frozen -or (Get-KmcSha256 $frozen) -cne $Manifest.packageSha256 -or
+        (Get-KmcSha256 $PackagePath) -cne $Manifest.packageSha256) {throw 'Mismatched Charge producer package bytes.'}
+}
+
 function Assert-KmcChargeLineage([string]$Consumer,[string]$Producer) {
-    if (!(($Consumer -ceq 'cav02-strike-cold-01' -and $Producer -ceq 'cav02-strike-save-01') -or
-          ($Consumer -ceq 'cav02-strike-cold-02' -and $Producer -ceq 'cav02-strike-save-02'))) {
+    if (!(Test-KmcStrikePair $Consumer $Producer)) {
         throw 'The charge checkpoint does not belong to this cold attempt.'
     }
 }
 
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId) {
     if ($ChargeCheckpoint) {Assert-KmcChargeLineage $ConsumerRunId $ProducerRunId}
-    if ($ChargeCheckpoint -and ($SpentCheckpoint -or $ProducerRunId -cnotin @('cav02-strike-save-01','cav02-strike-save-02'))) {throw 'Expected the dedicated charge producer.'}
+    if ($ChargeCheckpoint -and ($SpentCheckpoint -or $ProducerRunId -cnotin (Get-KmcStrikeAttempts Save))) {throw 'Expected the dedicated charge producer.'}
     if ($SpentCheckpoint -and $ProducerRunId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) {
         throw 'The spent reload requires one of its two declared checkpoint producers.'
     }
@@ -117,7 +156,7 @@ function Assert-KmcCavalierCombatProducer($Source) {
 # native before/after samples before passing an ordinary copy to a fresh, read-only process.
 function Get-KmcVerifiedSpentManual($LabRoot,$Evidence,$RunId,$Sha256,$Request,$Result,$Game,[switch]$ChargeCheckpoint) {
     $valid=if ($ChargeCheckpoint) {
-        $Request.scenario -ceq 'cavalier-strike-save' -and $RunId -cin @('cav02-strike-save-01','cav02-strike-save-02')
+        $Request.scenario -ceq 'cavalier-strike-save' -and $RunId -cin (Get-KmcStrikeAttempts Save)
     } else {
         $Request.scenario -ceq 'cavalier-challenge-spent' -and $RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')
     }

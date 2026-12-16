@@ -201,6 +201,12 @@ if ($schemaVersion -eq 1) {
             [void](Get-KmcVerifiedSpentManual (Get-KmcLabRoot) $producerDir $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$chargeReload)
             $cp=$producerGame.cavalierIsolatedCold.combatFixture.checkpoint
             if ($chargeReload) {
+            if ($request.runId -cin (Get-KmcStrikeAttempts Clock)) {
+                $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
+                if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
+                    $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
+                Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
+            }
             Assert-KmcCavalierChargeCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
         } else {
             Assert-KmcCavalierSpentReload $request $coldGame.cavalierIsolatedCold $cp $producerGame.cavalierIsolatedCold.combatFixture.controlIdentityAfter

@@ -35,9 +35,15 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly JArray chargeLoadFrames = new JArray();
 
         // IsPaused starts a native Pause mode. It cannot hold a Default-mode observation open.
-        // Keep the same 30-frame barrier on the second experiment and sample the unmodified clock.
+        // Keep the same 30-frame barrier on corrected experiments and sample the unmodified clock.
         private bool ObserveChargeLoad(Game game)
         {
+            if (coldEvidence["chargeCold"] == null)
+            {
+                coldEvidence["chargeCold"] = chargeCold;
+                chargeCold["loadFrames"] = chargeLoadFrames;
+                chargeCold["producer"] = request.CavalierCold.ProducerRunId;
+            }
             var loader = LoadingProcess.Instance;
             bool idle = loader != null && !loader.IsLoadingInProcess;
             var area = idle ? game.CurrentlyLoadedArea : null;
@@ -52,15 +58,33 @@ namespace KingmakerMountedCombat.Diagnostics
                 cutscene || paused)
             {
                 coldEvidence["lastBlocked"] = state;
+                if (chargeLoadFrames.Count > 0) chargeCold["interrupted"] = frame;
                 chargeLoadFrames.Clear();
                 return false;
             }
             if (chargeLoadFrames.Count != 0 && frame != (int)chargeLoadFrames.Last["frame"] + 1)
             {
+                chargeCold["interrupted"] = frame - 1;
                 chargeLoadFrames.Clear();
                 coldStableFrames = 0;
             }
+            state["ticks"] = game.TimeController.GameTime.Ticks;
             chargeLoadFrames.Add(state);
+            if (chargeLoadFrames.Count == 1)
+            {
+                var first = new JObject { ["frame"] = frame, ["ticks"] = state["ticks"] };
+                if (chargeCold["firstEligible"] == null) chargeCold["firstEligible"] = first;
+                var actor = game.Player.PartyCharacters.Select(x => x.Value).SingleOrDefault(u => u?.UniqueId == request.CavalierCold.OwnerId);
+                first["rider"] = actor?.UniqueId;
+                if (actor != null)
+                {
+                    var root = StrikeBuff(actor);
+                    first["end"] = root?.EndTime.Ticks;
+                    first["standard"] = actor.CombatState.Cooldown.StandardAction;
+                    first["armor"] = StrikeArmorFacts(actor);
+                }
+                chargeCold["streakStart"] = first.DeepClone();
+            }
             return true;
         }
 
@@ -106,7 +130,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 3:
                         // The world, an idle loader and an ordinary Default state held for 30 frames (the toolbar and pets settle first).
-                        bool observeClock = ChargeReload && request.RunId == RuntimeRequest.StrikeColdRetryId;
+                        bool observeClock = ChargeReload && RuntimeRequest.UnpausedChargeLoad(request.RunId);
                         if (observeClock ? !ObserveChargeLoad(game) :
                             LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
                             game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock)
@@ -123,7 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (observeClock && elapsedSeconds - coldStageStarted > 240.0)
                             throw new InvalidOperationException("Charge load window");
                         if (++coldStableFrames < 30) return;
-                        if (observeClock) chargeCold["loadFrames"] = chargeLoadFrames;
+                        // The observation array is attached before the first update, including on timeout.
                         var main = game.Player.MainCharacter.Value;
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,

@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'CavalierStrikeAttempts.ps1')
 # Physical pixels on the primary display of this launcher session. Screen.Bounds alone is DPI-virtualized.
 function Get-KmcCavalierDisplay {
     Add-Type -AssemblyName System.Windows.Forms
@@ -50,12 +51,12 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-strike-rider-01','cav02-strike-rider-02')) { return 'cavalier-strike-rider' }
     if ($RunId -ceq 'cav02-strike-stop-01') { return 'cavalier-strike-stop' }
     if ($RunId -ceq 'cav02-strike-pounce-01') { return 'cavalier-strike-pounce' }
-    if ($RunId -cin @('cav02-strike-save-01','cav02-strike-save-02')) { return 'cavalier-strike-save' }
-    if ($RunId -cin @('cav02-strike-cold-01','cav02-strike-cold-02')) { return 'cavalier-strike-cold' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Save)) { return 'cavalier-strike-save' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Cold)) { return 'cavalier-strike-cold' }
     if ($RunId -ceq 'cav02-strike-miss-01') { return 'cavalier-strike-miss' }
     if ($RunId -ceq 'cav02-strike-dual-01') { return 'cavalier-strike-dual' }
     if ($RunId -ceq 'cav02-strike-company-01') { return 'cavalier-strike-company' }
-    if ($RunId -cin @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04')) { return 'cavalier-strike-ranger' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Ranger)) { return 'cavalier-strike-ranger' }
     if ($RunId -cin @('cav02-strike-foot-01','cav02-strike-foot-02')) { return 'cavalier-strike-foot' }
     if ($RunId -ceq 'cav02-strike-horse-01') { return 'cavalier-strike-horse' }
     if ($RunId -cin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) { return 'cavalier-challenge-mounted' }
