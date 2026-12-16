@@ -231,10 +231,57 @@ All four used the identical standalone ZIP and their own successful full WhatIf.
 
 ### Matched checkpoint retry · 16 December 2026
 
-Ranger-04 at `cce93c6e` retained all 11 original records and the six exactly attributed hire items. The L4 Ranger and its own Horse mounted at frame 581 and dismounted at 584, with all equipment and selection restored. The order stopped at the corridor search. No target, shell or Ranger charge roll was observed. This final Ranger allowance is spent. The receipt does not identify the rejected point predicate. The successful setup enabled Company-01 on the same package. The Cavalier’s natural 8 hit had stock +2 and feature +2, Challenge +3 and 9 damage. Guest isolation passed. This does not demonstrate stock mounted Ranger charge.
+Ranger-04 at `cce93c6e` retained all 11 original records and the six exactly attributed hire items. The L4 Ranger and its own Horse mounted at frame 581 and dismounted at 584, with all equipment and selection restored. The order stopped at the corridor search. No target, charge shell or Ranger charge roll was observed. This final Ranger allowance is spent. The receipt does not identify the rejected point predicate. The successful setup enabled Company-01 on the same package. The Cavalier’s natural 8 hit had stock +2 and feature +2, Challenge +3 and 9 damage. Guest isolation passed. This does not demonstrate stock mounted Ranger charge.
 
 The owner authorized one additional `cav02-strike-save-02` solely for `cav02-strike-cold-02` on identical qualified bytes. Keep the existing batch, budget, deadline, foundation hash, one fresh disposable copy, one load per process, exactly one additional Manual for the producer and zero writes for the consumer. No 03 IDs. Both receipt readers keep their placement, roll, armor, authority, generation and lineage checks. Re-prove the exact producer before admission and again under lock. No continuation if the producer fails.
 
 The first cold driver asked for a pause on the first Default sample but needed 29 more Default frames. The installed setter (06000C9B) starts mode 4 through 06000CBD. The start implementation (06000CBF) pushes that mode, and CurrentMode (06000C9E) reads the top. The cleanup path restores the prior pause before the final receipt. The earlier Default snapshot cannot distinguish a mid-wait pause from a different blocker. This is a demonstrated conflict in the driver, with the exact firing sequence unobserved.
 
 Cold-02 leaves the clock alone, retains the 240-second bound and requires 30 consecutive unpaused Default frames ending at the first loaded sample. Preserve the last blocked observation and the successful sequence. Require the loader idle, main actor and area present and no cutscene on every sample. All six saved cooldowns, the absolute native buff deadline, exact participants and generation, hostile target identity and absence of replay still apply. No cooldown edits or synthetic ownership. Independent review, fresh clean qualification and the separate guarded checks precede launch.
+
+## Qualification and native decision through row 277
+
+**Hold integration.** The approved compiler work is complete. Keep [#96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) frozen and [#98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) in draft. The ordinary mounted Ranger comparison and the cold charge armor check lack native proof. The [Save-02 incident](SPRINT-02B-SAVE-02.md) also blocks protected machine use pending verified recovery.
+
+### Standalone and combined qualification
+
+The approved local Release builds used clean detached inputs and dedicated qualification checkouts. Both passed the three compiled serialization comparisons to row 221. Each ZIP passed 12/12. Tested DLL bytes and packaged bytes matched. The uncompressed limit remained 10,485,760 bytes.
+
+| Input | Candidate | DLL bytes | Margin | Archive SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| #98 `e3fa19c8512e22ce9678c4642cb9fb7df6396758` | 20/20 | 10,418,176 | 67,584 | `843224ca2d712b7b8aaa943ed1d03c8556e337bbe42a4c0a2f2f94314889b82e` |
+| Disposable combined `9236fcb8e3cf7fc244e08a5e7a5e140c8be9f392` | 23/23 | 10,426,880 | 58,880 | `d7abc1196e4582d87941366e1f25e00efc97a26f25610c2c62fd401d1f21d541` |
+
+The rehearsal adds #96 records `92003b1a32bf9749ade3121b15ab751d2a6583f0` and main `90aab3afde0cc071ea60070942e645e69a3ad5a1` to the draft source. Only the CURRENT ordering needed resolution. The 757 product and 348 test includes are the exact union. The standalone tree supplied the live package. No native credit applies to the combined DLL. The [index](SPRINT-02B-EVIDENCE.json) pins the request, launcher, reader blobs, raw and final receipts, package, transaction, isolated inventory, display and profile checks for each run. Earlier results keep their original candidates, including the historical placement and serialization failures.
+
+Ran `scripts/Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused ...` in each checkout. The 13 focused scripts cover publication and profile safety, chassis, Challenge and Strike, ownership, Sprint 7 admission, isolated saves, casting, display, Sprint 4 and withdrawal. The combined gate adds the mounted ranged behavior and contract checks and the six-pair archive adapter. Results include 2,307 fixture checks, 14 Charge metadata contracts and 172 offline expectations. Both gates include paired activation. Packaging used the repository diagnostic packager, followed by member hashing. Every new live case used the full guarded launcher WhatIf, a separate matched display check and independent postflight. The original row 237 and 242 harness failures, two PowerShell replay conversion failures and the row 241 imported package duration remain in the ledger.
+
+Final standalone rows 270–272 took 407, 2 and 48 seconds. The combined checks at 273–275 took 426, 2 and 58 seconds. These timings include the compiled fingerprint comparisons. Local independent review accepted the standalone experiment, both qualified packages and the combined rehearsal for offline evidence. The #97 movement and archive checks passed with 79 behavior, six contract and 43 archive checks. The final production Integration and Domain trees match the reviewed `2423e9b8`. The compiled changes since that review affect diagnostics.
+
+### Final attempts in the authorized batch
+
+| WhatIf and launch | Package source | Selection | Raw / final | Evidence |
+| --- | --- | --- | --- | --- |
+| 265–266 | `cce93c6e` | Ranger-04 | FAIL / FAIL | Exact new-hire equipment verified. No admissible corridor. No charge attack or AC result. |
+| 267–268 | `cce93c6e` | Company-01 | PASS / PASS | Successful Ranger setup enabled the guest control. The Cavalier alone received its class modifiers. |
+| 276–277 | `e3fa19c8` | Save-02 | PASS / FAIL | One Manual. Generation 1, stock penalty 0, remaining native duration 4.145 s and standard debt 4.06456661 s. The final profile check refused a saved-height change. |
+| — | `e3fa19c8` | Cold-02 | Unused | No eligible producer on these bytes. No consumer WhatIf or game launch. |
+
+The seven new launches used 1,001 seconds and their WhatIf checks 686 seconds. The first six had independent, exact settlement checks. Save-02 preserved the input and produced a single isolated output. No later restoration can retroactively make that output admissible. Save-01 remains PASS on a different candidate. The two saves cannot be exchanged. All 20 original Charge outcomes stand, with 12 final passes and eight final failures. No unreached step receives credit.
+
+### Disposition for Pro
+
+- **PRO-02B-01 remains open.** Ranger-03 localized the extra items. Ranger-04 accounted for exactly six and completed the setup. The corridor search found no admissible point. The failure receipt lacks per-point rejection reasons. This exhausts the authorized Ranger slots. Any new experiment would need its own approval and evidence of a traversable charge corridor, followed by an actual Ranger charge, stock +2 attack, stock −2 AC, expiry and cleanup.
+- **PRO-02B-02 demonstrated.** Miss-01 recorded a natural 13 with +15 against AC 96. The native miss consumed the feature bonus without confirmation, damage or refund. The natural 5 second roll retained only the stock contribution. The temporary defense was removed.
+- **PRO-02B-03 remains open for reload.** Descriptor 0 and contextual descriptor 25 have separate checks. Challenge stays independent. The verified live checkpoint does not establish the armor exemption after load, the absolute expiry, the remaining action debt or the next legal action. Cold-01 failed before the sample. There is no evidence here of an actual production reload defect.
+- **PRO-02B-04 corrected and regression tested.** Both readers reject a changed first mounted generation even when expiry and readiness match the same incorrect generation. The saved generation is valid through the mounted samples. Dismount can change it. Native boundary evidence remains pending.
+
+| Contract | Production and focused evidence | Native proof and limits |
+| --- | --- | --- |
+| C02B-1 | Hidden level 3 grant. `CavalierChargeEffects` scopes the stock descriptor-0 exemption to a qualifying pair buff. The reader checks contextual and Challenge sources independently. | Rows 180/182/184 show +4 at L3, stock +2 and AC −2 at L2, and the independent bystander −2 at L12. Foot-02 retained ordinary stock effects. Ranger-04 mounted its own Horse but did not get a corridor. Company-01 proves guest isolation only. |
+| C02B-2 | The existing paired controller and exact delivery bind the feature to the first eligible melee roll. The Charge adapter covers calculation, ownership, confirmation and revocation. | Rider-02 confirmed a natural 20 with a single contribution. Pounce-01’s second roll had stock +2 only. Dual-01 showed a single +12 Challenge contribution. Miss-01 proved consumption on a missed first roll and a stock-only follow-up. The Company bystander and guest attacks both missed, so they establish modifier controls only. Switch, opportunity and pet exclusion lack a complete live sequence. |
+| C02B-3 | The original command, native scheduler, lease and cleanup own movement and actions. Paired activation and #97 travel and archive tests passed in the rehearsal. | Real time and both turn orders showed one payment, one Horse path and no added rider movement or preparation. Stop-01 retained the debt after interruption, with no attack or refund. Later input was refused. |
+
+The accepted 02A Types-07 result and original failures remain at #96. The spent-use load there is post-combat only. No active-mark cold persistence claim. Neither PR is merged, the class stays hidden and Sprint 03 remains unstarted.
+
+**Ledger at row 277.** `cavalier-sprint02-20261214` has charged 27,131.2 of 28,800 seconds, including 11,301.2 for Charge and 2,363 for Charge launches. The remaining 1,668.8 seconds are subject to the 600-second launch reservation, 30-minute block limit and 16 December 2026 19:00 UTC deadline. A terminal failed ledger entry does not imply a released machine. Restoration takes priority.

@@ -1,6 +1,14 @@
 # Cavalier Sprint 02: handoff to Codex (written 2026-12-14 19:05 UTC by Claude, at quota)
 
-## Sprint 02B correction status · 16 December 2026
+## Sprint 02B · qualification through row 277 · 16 December 2026
+
+**Hold protected DATA work and integration.** Save-02 has raw PASS and final FAIL. Kingmaker exited. The Mods, protected saves and profile inventories match the snapshots, but the saved-height change blocked PlayerPrefs and UMM restoration. Keep the lock intact pending authorization for exact guarded recovery. See the [incident and pins](SPRINT-02B-SAVE-02.md). No Cold-02 launch or substitution of Save-01.
+
+[Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) qualified `e3fa19c8512e22ce9678c4642cb9fb7df6396758` and the disposable combined rehearsal `9236fcb8` with main `90aab3af`. Windows Candidate passed 20/20 and 23/23, both packages passed 12/12, and all three compiled fingerprints matched for each. [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) remains frozen at `92003b1a`. [Decision packet](SPRINT-02B-STRIKE.md#qualification-and-native-decision-through-row-277) · [Evidence index](SPRINT-02B-EVIDENCE.json).
+
+Miss-01, Save-01 and Company-01 passed. Ranger-03/04, Cold-01 and Save-02 failed. The Ranger setup worked, but no charge corridor was found. The cold armor observation remains open. Keep 12 final passes and eight failures across Charge. Through row 277, `cavalier-sprint02-20261214` has 1,668.8 of 28,800 seconds left before 19:00 UTC on 16 December. No additional attempt or Sprint 03 start.
+
+### Historical build hold through row 233
 
 **Hold integration.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) now has independently reviewed source `2423e9b83e3950860592f88183244923ba914ab9` for qualification. See the [correction map](SPRINT-02B-STRIKE.md#qualification-handoff-for-2423e9b8) and [evidence index](SPRINT-02B-EVIDENCE.json). The 2,052 synthetic checks passed. Static combined review with main `90aab3af` found no material conflict. Release builds await approval. The combined size, Candidate, package checks and live experiments remain open. No launch or installation change in this pass.
 
