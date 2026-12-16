@@ -91,7 +91,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $ordinary=$Request.scenario -ceq 'cavalier-strike-ranger'
     $miss=$Request.scenario -ceq 'cavalier-strike-miss'
     $chargeSave=$Request.scenario -ceq 'cavalier-strike-save'
-    $modernStrike=$Request.runId -cin @('cav02-strike-save-01','cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-ranger-04','cav02-strike-company-01')
+    $modernStrike=$Request.runId -cin @('cav02-strike-save-01','cav02-strike-save-02','cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-ranger-04','cav02-strike-company-01')
     $foot=$Request.scenario -ceq 'cavalier-strike-foot'
     $strikeTurns=$Request.scenario -cin @('cavalier-strike-rider','cavalier-strike-horse')
     $level = switch -CaseSensitive ($Request.scenario) {
@@ -120,7 +120,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($ordinary) { @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04') } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($ordinary) { @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04') } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($Request.scenario -ceq 'cavalier-strike-save') { @('cav02-strike-save-01','cav02-strike-save-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -1895,7 +1895,8 @@ function Assert-KmcChargeArchive($Archive,$Boundary) {
 
 # Object handles are process-local. Across the verified Manual, match actor IDs,
 # the registered pair, target, one stock fact, its absolute deadline and remaining debt.
-function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase) {
+function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase,$WriterId) {
+    if ($WriterId -cnotin @('cav02-strike-save-01','cav02-strike-save-02')) {throw 'Unknown charge checkpoint owner.'}
     $writer=$Phase -cin @('atSave','committed')
     $active=$writer -or $Phase -ceq 'loaded'
     $mounted=$Phase -cne 'after'
@@ -1909,7 +1910,7 @@ function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase) {
     }
     Assert-KmcChargeCost $Row
     if ($Row.rider -cne $Source.ownerId -or $Row.horse -cne $Source.petId -or $Row.target -cne $Target -or
-        $Row.targetBlueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $Row.group -cne 'KMC.RuntimeHostile.cav02-strike-save-01' -or
+        $Row.targetBlueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $Row.group -cne "KMC.RuntimeHostile.$WriterId" -or
         $Row.faction -cnotmatch '^[0-9a-f]{32}$' -or $Row.targetHp -ne 256 -or $Row.targetDamage -lt 0 -or
         $Row.frame -le 0 -or $Row.ticks -le 0 -or !$Row.feature -or $Row.stock -ne 0 -or $Row.admitted -ne [int]$writer) {
         throw "Charge identity or admission differs at $Phase."
@@ -1934,7 +1935,7 @@ function Assert-KmcChargeSave($Fixture,$Source) {
     $cp=$Fixture.checkpoint
     foreach ($phase in 'atSave','committed') {
         $x=$s.$phase
-        Assert-KmcChargeBoundary $x $Source $Fixture.foe.id $phase
+        Assert-KmcChargeBoundary $x $Source $Fixture.foe.id $phase $Fixture.runId
         if ($x.pair -cne $s.pair.id -or $x.generation -ne $s.pair.generation -or $x.feature -ne $s.feature -or
             $x.armor.buff -ne $s.handed -or $x.end -ne $s.atSave.end -or $x.faction -cne $s.atSave.faction -or
             $x.targetDamage -ne $s.atSave.targetDamage) { throw 'Saving changed charge participants or root.' }
@@ -1957,8 +1958,9 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
     $src=$Request.cavalierCold
     $trace=$Cold.chargeCold
     $first=$trace.loaded
-    if ($Request.scenario -cne 'cavalier-strike-cold' -or $Request.runId -cne 'cav02-strike-cold-01' -or
-        $trace.producer -cne 'cav02-strike-save-01' -or $src.producerRunId -cne $trace.producer -or
+    if ($Request.scenario -cne 'cavalier-strike-cold' -or !(
+        ($Request.runId -ceq 'cav02-strike-cold-01' -and $trace.producer -ceq 'cav02-strike-save-01') -or
+        ($Request.runId -ceq 'cav02-strike-cold-02' -and $trace.producer -ceq 'cav02-strike-save-02')) -or $src.producerRunId -cne $trace.producer -or
         $src.manual.fileName -cne 'Manual_2_KMC_CAV_CHARGE.zks' -or $src.manual.internalName -cne 'KMC_CAV_CHARGE' -or
         $trace.input -cnotmatch '^[0-9a-f]{64}$' -or $trace.input -cne $src.manual.sha256 -or
         !$src.chargeTargetId -or $src.chargeTargetId -in @($src.mainId,$src.ownerId,$src.petId) -or
@@ -1972,12 +1974,24 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
             if (!(Test-KmcManifestJsonInteger $state.$key) -or $state.$key -ne $expected[$key]) {throw "Changed Challenge $key on cold charge."}
         }
     }
+    if ($Request.runId -ceq 'cav02-strike-cold-02') {
+        if ($trace.loadFrames -isnot [array] -or $trace.loadFrames.Count -ne 30) {throw 'Cold settlement length.'}
+        $frame=$first.frame-29
+        foreach ($obs in $trace.loadFrames) {
+            if (!(Test-KmcManifestJsonInteger $obs.frame) -or $obs.frame -ne $frame -or $frame -le 0 -or
+                $obs.mode -cne 'Default') {throw 'Cold load did not remain in Default.'}
+            foreach ($k in 'idle','main','area','cutscene','paused') {
+                if ($obs.$k -isnot [bool] -or $obs.$k -ne ($k -cin @('idle','main','area'))) {throw "Cold settlement $k."}
+            }
+            $frame++
+        }
+    }
     Assert-KmcChargeArchive $trace.archive $first
     Assert-KmcChargeElapsed $trace.archive $first
     $prior=$first
     foreach ($phase in 'loaded','expired','ready','after') {
         $x=$trace.$phase
-        Assert-KmcChargeBoundary $x $src $src.chargeTargetId $phase
+        Assert-KmcChargeBoundary $x $src $src.chargeTargetId $phase $trace.producer
         if ($x.ticks -lt $prior.ticks -or $x.frame -lt $prior.frame -or $x.feature -ne $first.feature -or
             $x.faction -cne $first.faction -or $x.targetDamage -ne $first.targetDamage -or
             ($phase -cne 'after' -and ($x.pair -cne $first.pair -or $x.generation -ne $first.generation -or

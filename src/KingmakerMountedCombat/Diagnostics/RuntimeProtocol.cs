@@ -56,6 +56,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string StrikeCold = "cavalier-strike-cold";
         internal const string StrikeSaveId = "cav02-strike-save-01";
         internal const string StrikeColdId = "cav02-strike-cold-01";
+        internal const string StrikeSaveRetryId = "cav02-strike-save-02";
+        internal const string StrikeColdRetryId = "cav02-strike-cold-02";
+        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId;
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -71,7 +74,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-rider") return run == "cav02-strike-rider-01" || run == "cav02-strike-rider-02";
             if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01";
             if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
-            if (scenario == StrikeSave) return run == StrikeSaveId;
+            if (scenario == StrikeSave) return ChargeWriter(run);
             if (scenario == "cavalier-strike-miss") return run == "cav02-strike-miss-01";
             if (scenario == "cavalier-strike-dual") return run == "cav02-strike-dual-01";
             if (scenario == "cavalier-strike-company") return run == "cav02-strike-company-01";
@@ -677,7 +680,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 !IsDeclaredCavalierCombat(CavalierChallengeSpentScenario, CavalierCold?.ProducerRunId)))
                 errors.Add("The spent-use reload requires the declared fresh run and its spent checkpoint producer.");
             var chargeReload = Scenario == StrikeCold;
-            if (chargeReload && (RunId != StrikeColdId || CavalierCold?.ProducerRunId != StrikeSaveId))
+            if (chargeReload && !(RunId == StrikeColdId && CavalierCold?.ProducerRunId == StrikeSaveId) &&
+                !(RunId == StrikeColdRetryId && CavalierCold?.ProducerRunId == StrikeSaveRetryId))
                 errors.Add("Charge cold source");
             if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");

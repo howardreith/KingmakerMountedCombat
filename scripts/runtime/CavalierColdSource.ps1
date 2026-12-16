@@ -36,8 +36,16 @@ function Assert-KmcCavalierCreateEvidence($Request, $Result, [string]$LabRoot) {
 # reader), whose evidence passes the create contract above, and whose own root still holds exactly those two leaves with the
 # recorded bytes, the Manual pinned by the caller. Called before admission and again under the lock before the ordinary copy.
 # Needs RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint, Assert-KmcNotHardLink).
-function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint) {
-    if ($ChargeCheckpoint -and ($SpentCheckpoint -or $ProducerRunId -cne 'cav02-strike-save-01')) {throw 'Expected the dedicated charge producer.'}
+function Assert-KmcChargeLineage([string]$Consumer,[string]$Producer) {
+    if (!(($Consumer -ceq 'cav02-strike-cold-01' -and $Producer -ceq 'cav02-strike-save-01') -or
+          ($Consumer -ceq 'cav02-strike-cold-02' -and $Producer -ceq 'cav02-strike-save-02'))) {
+        throw 'The charge checkpoint does not belong to this cold attempt.'
+    }
+}
+
+function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId) {
+    if ($ChargeCheckpoint) {Assert-KmcChargeLineage $ConsumerRunId $ProducerRunId}
+    if ($ChargeCheckpoint -and ($SpentCheckpoint -or $ProducerRunId -cnotin @('cav02-strike-save-01','cav02-strike-save-02'))) {throw 'Expected the dedicated charge producer.'}
     if ($SpentCheckpoint -and $ProducerRunId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) {
         throw 'The spent reload requires one of its two declared checkpoint producers.'
     }
@@ -109,7 +117,7 @@ function Assert-KmcCavalierCombatProducer($Source) {
 # native before/after samples before passing an ordinary copy to a fresh, read-only process.
 function Get-KmcVerifiedSpentManual($LabRoot,$Evidence,$RunId,$Sha256,$Request,$Result,$Game,[switch]$ChargeCheckpoint) {
     $valid=if ($ChargeCheckpoint) {
-        $Request.scenario -ceq 'cavalier-strike-save' -and $RunId -ceq 'cav02-strike-save-01'
+        $Request.scenario -ceq 'cavalier-strike-save' -and $RunId -cin @('cav02-strike-save-01','cav02-strike-save-02')
     } else {
         $Request.scenario -ceq 'cavalier-challenge-spent' -and $RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')
     }

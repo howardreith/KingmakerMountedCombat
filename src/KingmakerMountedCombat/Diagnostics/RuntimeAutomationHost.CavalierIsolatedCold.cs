@@ -32,6 +32,37 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool coldFinished;
         private double coldStageStarted;
         private int coldStableFrames;
+        private readonly JArray chargeLoadFrames = new JArray();
+
+        // IsPaused starts a native Pause mode. It cannot hold a Default-mode observation open.
+        // Keep the same 30-frame barrier on the second experiment and sample the unmodified clock.
+        private bool ObserveChargeLoad(Game game)
+        {
+            var loader = LoadingProcess.Instance;
+            bool idle = loader != null && !loader.IsLoadingInProcess;
+            var area = idle ? game.CurrentlyLoadedArea : null;
+            var main = area != null ? game.Player?.MainCharacter.Value : null;
+            bool cutscene = game.CutsceneLock;
+            var mode = game.CurrentMode;
+            bool paused = game.IsPaused;
+            var frame = UnityEngine.Time.frameCount;
+            var state = new JObject { ["frame"] = frame, ["idle"] = idle, ["mode"] = mode.ToString(),
+                ["paused"] = paused, ["cutscene"] = cutscene, ["area"] = area != null, ["main"] = main != null };
+            if (!idle || area == null || main == null || mode != Kingmaker.GameModes.GameModeType.Default ||
+                cutscene || paused)
+            {
+                coldEvidence["lastBlocked"] = state;
+                chargeLoadFrames.Clear();
+                return false;
+            }
+            if (chargeLoadFrames.Count != 0 && frame != (int)chargeLoadFrames.Last["frame"] + 1)
+            {
+                chargeLoadFrames.Clear();
+                coldStableFrames = 0;
+            }
+            chargeLoadFrames.Add(state);
+            return true;
+        }
 
         private void ColdAssert(bool condition, string text)
         {
@@ -75,19 +106,24 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 3:
                         // The world, an idle loader and an ordinary Default state held for 30 frames (the toolbar and pets settle first).
-                        if (LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
+                        bool observeClock = ChargeReload && request.RunId == RuntimeRequest.StrikeColdRetryId;
+                        if (observeClock ? !ObserveChargeLoad(game) :
+                            LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
                             game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock)
                         {
                             coldStableFrames = 0;
                             if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
-                        if (ChargeReload && !coldPause.HasValue)
+                        if (ChargeReload && !observeClock && !coldPause.HasValue)
                         {
                             coldPause = game.IsPaused;
                             if (!game.IsPaused) game.IsPaused = true;
                         }
+                        if (observeClock && elapsedSeconds - coldStageStarted > 240.0)
+                            throw new InvalidOperationException("Charge load window");
                         if (++coldStableFrames < 30) return;
+                        if (observeClock) chargeCold["loadFrames"] = chargeLoadFrames;
                         var main = game.Player.MainCharacter.Value;
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,

@@ -887,10 +887,12 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','save','foot','ranger','dual','company') {
+foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss','save','saveAgain','foot','ranger','dual','company') {
+    $secondCharge=$variant -ceq 'saveAgain'
+    $kind=if($secondCharge){'save'}else{$variant}
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
-    $rid="cav02-strike-$kind-01"
+    $rid=if ($secondCharge) {'cav02-strike-save-02'} else {"cav02-strike-$kind-01"}
     $chargeRequest.runId=$rid
     $sampleB=ConvertFrom-Json $serializedMounted
     $b=$sampleB.combatFixture
@@ -1165,7 +1167,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
             Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-05'
         }
     } else {
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if ($kind -eq "save") {"cav02-strike-save-03"} else {"cav02-strike-$kind-02"})
     }
     if ($kind -in 'ranger','company','miss','save') {
         # Execute the actual fixture dispatch in each result reader with independent receipt copies.
@@ -1207,7 +1209,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
         }
     }
     if ($kind -eq 'save') {
-        $coldReq=@{scenario='cavalier-strike-cold';runId='cav02-strike-cold-01';commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
+        $coldReq=@{scenario='cavalier-strike-cold';runId=$(if($secondCharge){'cav02-strike-cold-02'}else{'cav02-strike-cold-01'});commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
             cavalierCold=@{producerRunId=$rid;mainId='main';ownerId='rider';petId='horse';chargeTargetId='target';manual=$snap.manual}}
         $trace=@{archive=$caseB.archive;loaded=(ChargeSample 'loaded' 501 102000000);expired=(ChargeSample 'expired' 611 150000000)
             ready=(ChargeSample 'ready' 612 152600000);after=(ChargeSample 'after' 617 154000000)
@@ -1216,8 +1218,34 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
                 @{frame=612+$idx;activation=1;kind='Dismount';caster='rider';target='rider';ability=$mountB.dismountAbility
                   phase=@('CastRequested','DispatchCompleted')[$idx];accepted=$(if ($idx){$true}else{$null})}
             })}
+        if ($secondCharge) {
+            $trace.loadFrames=@(foreach ($num in 472..501) {
+                @{frame=$num;mode='Default';paused=$false;idle=$true;main=$true;area=$true;cutscene=$false}
+            })
+        }
         $loadedCase=ConvertTo-Json @{owner=$snap.owner;pet=$snap.pet;chargeCold=$trace} -Depth 20
         $frozenSave=(ConvertFrom-Json $frozenB).combatFixture
+        if ($secondCharge) {
+            foreach ($fault in 'wrong writer','mixed group','missing','pause','mode','gap','early','loader','cutscene','area','main') {
+                $badLoad=ConvertFrom-Json $loadedCase
+                $z=$badLoad.chargeCold
+                switch ($fault) {
+                    'wrong writer' {$z.producer='cav02-strike-save-01'}
+                    'mixed group' {$z.ready.group='KMC.RuntimeHostile.cav02-strike-save-01'}
+                    'missing' {$z.PSObject.Properties.Remove('loadFrames')}
+                    'pause' {$z.loadFrames[1].paused=$true}
+                    'mode' {$z.loadFrames[2].mode='Pause'}
+                    'gap' {$z.loadFrames[5].frame++}
+                    'early' {$z.loadFrames=$z.loadFrames[0..28]}
+                    'loader' {$z.loadFrames[9].idle=$false}
+                    'cutscene' {$z.loadFrames[10].cutscene=$true}
+                    'area' {$z.loadFrames[11].area=$false}
+                    'main' {$z.loadFrames[12].main=$false}
+                }
+                MustRefuse {Assert-KmcCavalierChargeCold $coldReq $badLoad} "raw charge reload $fault"
+                MustRefuse {Assert-KmcCavalierChargeCold $coldReq $badLoad $frozenSave} "transaction reload $fault"
+            }
+        }
         $coldCopy=ConvertFrom-Json $loadedCase
         Assert-KmcCavalierChargeCold $coldReq $coldCopy
         Assert-KmcCavalierChargeCold $coldReq $coldCopy $frozenSave
@@ -1298,10 +1326,15 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
         $example.cavalierCold.manual|Add-Member NoteProperty lastWriteTimeUtcTicks 0
         $example.cavalierCold.chargeTargetId='2123456789abcdef9876543210abcdef'
         & $checkCold $example
+        Assert-KmcChargeLineage $example.runId $example.cavalierCold.producerRunId
+        $otherSave=if ($secondCharge) {'cav02-strike-save-01'} else {'cav02-strike-save-02'}
+        MustRefuse {Assert-KmcChargeLineage $example.runId $otherSave} 'mixed charge attempts'
+        MustRefuse {Assert-KmcChargeLineage 'cav02-strike-cold-03' 'cav02-strike-save-03'} 'foreign charge attempts'
         if ((Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen) -cne 'matched') {throw 'Cold plan failed.'}
         $checks+=2
         foreach ($invalid in @(
-            {param($x) $x.runId='cav02-strike-cold-02'}, {param($x) $x.scenario='cavalier-strike-save'},
+            {param($x) $x.runId='cav02-strike-cold-03'},
+            {param($x) $x.cavalierCold.producerRunId=if ($secondCharge) {'cav02-strike-save-01'} else {'cav02-strike-save-02'} }, {param($x) $x.scenario='cavalier-strike-save'},
             {param($x) $x.cavalierCold.producerRunId='cav02-challenge-spent-01'}, {param($x) $x.cavalierCold.chargeTargetId=''},
             {param($x) $x.cavalierCold.ownerId=$x.cavalierCold.chargeTargetId}, {param($x) $x.cavalierCold.manual.internalName='KMC_CAV_SPENT'}
         )) {
@@ -1310,7 +1343,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
             MustRefuse {& $checkCold $x} "charge cold admission $invalid"
         }
         MustRefuse { Get-KmcCavalierDisplayMode $example ('f'*64) $prefs $screen } 'charge cold wrong plan'
-        MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-strike-cold-02' $example.scenario $example.commit $example.dllSha256 } 'second cold attempt'
+        MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-strike-cold-03' $example.scenario $example.commit $example.dllSha256 } 'undeclared third cold attempt'
         MustRefuse { Get-KmcCavalierColdSource 'unused' $null 'cav02-challenge-spent-01' $snap.manual.sha256 -ChargeCheckpoint } 'charge cannot borrow spent Manual'
         $example.dllSha256='d'*64
         MustRefuse { Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen } 'charge cold wrong package'

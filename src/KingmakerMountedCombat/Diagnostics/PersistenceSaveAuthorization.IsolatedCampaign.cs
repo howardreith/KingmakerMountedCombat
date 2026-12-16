@@ -31,7 +31,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal static PersistenceSaveAuthorization ForChargeCheckpoint(string runRoot, string runId, RuntimeSaveDescriptor input)
         {
-            if (runId != RuntimeRequest.StrikeSaveId || input?.FileName != CavalierColdSource.ManualLeaf ||
+            if (!RuntimeRequest.ChargeWriter(runId) || input?.FileName != CavalierColdSource.ManualLeaf ||
                 input.InternalName != CavalierColdSource.ManualName ||
                 input.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba")
                 throw new ArgumentException("Charge foundation");

@@ -401,38 +401,46 @@ public static class CavalierChassisProbe
     {
         Type request = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest");
         MethodInfo admission = request.GetMethod("ValidateLegacyNoSaveRequest", F);
-        const string save = "cav02-strike-save-01";
-        const string cold = "cav02-strike-cold-01";
-        const string victim = "c720d987-8286-4ab2-9d18-346802bf7521";
-        const string foundation = "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
-        foreach (bool reload in new[] { false, true })
+        foreach (string suffix in new[] { "01", "02" })
         {
-            string slot = reload ? "KMC_CAV_CHARGE" : "KMC_CAV";
-            string name = reload ? "Manual_2_" : "Manual_1_";
-            var input = new {
-                Scenario = reload ? "cavalier-strike-cold" : "cavalier-strike-save",
-                RunId = reload ? cold : save,
-                CavalierCold = new {
-                    ProducerRunId = reload ? save : "cav02-foundation-horse-01",
-                    MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = reload ? victim : null,
-                    Manual = new { FileName = name + slot + ".zks", InternalName = slot, Length = 13,
-                        GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522",
-                        Area = new string('f', 32), Sha256 = reload ? new string('d', 64) : foundation }
-                }
-            };
-            Func<string, bool> accept = json => {
-                List<string> errors = new List<string>();
-                admission.Invoke(JsonConvert.DeserializeObject(json, request), new object[] { errors });
-                return errors.Count == 0;
-            };
-            string valid = JsonConvert.SerializeObject(input);
-            Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-01", "-02"))) &&
-                !accept(valid.Replace(input.Scenario, reload ? "cavalier-strike-save" : "cavalier-strike-cold")) &&
-                !accept(valid.Replace(input.CavalierCold.ProducerRunId, "cav02-challenge-spent-01")) &&
-                !accept(valid.Replace(slot, "KMC_CAV_SPENT")) &&
-                (reload ? !accept(valid.Replace(victim, "horse")) && !accept(valid.Replace(victim, Guid.Empty.ToString()))
-                        : !accept(valid.Replace(foundation, new string('a', 64)))),
-                "C02B compiled scenario, source, target, attempt, slot and archive " + input.RunId);
+            string save = "cav02-strike-save-" + suffix;
+            string cold = "cav02-strike-cold-" + suffix;
+            Check((bool)Invoke(request, "ChargeWriter", save) && !(bool)Invoke(request, "ChargeWriter", cold) &&
+                !(bool)Invoke(request, "ChargeWriter", "cav02-strike-save-03") &&
+                !(bool)Invoke(request, "ChargeWriter", "cav02-challenge-spent-01"),
+                "Only the two charge producers can request the charge checkpoint authority " + suffix);
+            const string victim = "c720d987-8286-4ab2-9d18-346802bf7521";
+            const string foundation = "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
+            foreach (bool reload in new[] { false, true })
+            {
+                string slot = reload ? "KMC_CAV_CHARGE" : "KMC_CAV";
+                string name = reload ? "Manual_2_" : "Manual_1_";
+                var input = new {
+                    Scenario = reload ? "cavalier-strike-cold" : "cavalier-strike-save",
+                    RunId = reload ? cold : save,
+                    CavalierCold = new {
+                        ProducerRunId = reload ? save : "cav02-foundation-horse-01",
+                        MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = reload ? victim : null,
+                        Manual = new { FileName = name + slot + ".zks", InternalName = slot, Length = 13,
+                            GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522",
+                            Area = new string('f', 32), Sha256 = reload ? new string('d', 64) : foundation }
+                    }
+                };
+                Func<string, bool> accept = json => {
+                    List<string> errors = new List<string>();
+                    admission.Invoke(JsonConvert.DeserializeObject(json, request), new object[] { errors });
+                    return errors.Count == 0;
+                };
+                string valid = JsonConvert.SerializeObject(input);
+                Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-" + suffix, "-03"))) &&
+                    (!reload || !accept(valid.Replace(save, "cav02-strike-save-" + (suffix == "01" ? "02" : "01")))) &&
+                    !accept(valid.Replace(input.Scenario, reload ? "cavalier-strike-save" : "cavalier-strike-cold")) &&
+                    !accept(valid.Replace(input.CavalierCold.ProducerRunId, "cav02-challenge-spent-01")) &&
+                    !accept(valid.Replace(slot, "KMC_CAV_SPENT")) &&
+                    (reload ? !accept(valid.Replace(victim, "horse")) && !accept(valid.Replace(victim, Guid.Empty.ToString()))
+                            : !accept(valid.Replace(foundation, new string('a', 64)))),
+                    "C02B compiled scenario, source, target, attempt, slot and archive " + input.RunId);
+            }
         }
     }
 
@@ -545,7 +553,8 @@ public static class CavalierChassisProbe
             new[] { "cavalier-strike-rider", "cav02-strike-rider-02", "cav02-strike-rider-03" },
             new[] { "cavalier-strike-stop", "cav02-strike-stop-01", "cav02-strike-stop-02" },
             new[] { "cavalier-strike-pounce", "cav02-strike-pounce-01", "cav02-strike-pounce-02" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-02" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-03" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-02", "cav02-strike-save-03" },
             new[] { "cavalier-strike-miss", "cav02-strike-miss-01", "cav02-strike-miss-02" },
             new[] { "cavalier-strike-dual", "cav02-strike-dual-01", "cav02-strike-dual-02" },
             new[] { "cavalier-strike-company", "cav02-strike-company-01", "cav02-strike-company-02" },

@@ -148,7 +148,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 !coldIsolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName,
                     request.CavalierCold.Manual.Sha256, game.Player.GameId) || game.SaveManager.SavePath != coldIsolation.Authority.Root)
                 throw new InvalidOperationException("Cold charge custody");
-            if (game.IsPaused) game.IsPaused = false;
+            if (game.IsPaused)
+            {
+                if (request.RunId == RuntimeRequest.StrikeColdRetryId) throw new InvalidOperationException("Cold pause");
+                game.IsPaused = false;
+            }
             var current = StrikeBuff(savedRider);
             if (!challengeDismountRequested)
             {
