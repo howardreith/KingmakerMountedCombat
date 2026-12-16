@@ -1,8 +1,24 @@
-# CAVALIER: CURRENT STATUS (2026-12-15)
+# CAVALIER: CURRENT STATUS (2026-12-16)
 
 Use the Sprint 02A status first. The development history below preserves earlier decisions.
 
-## Final Types handback, 15 December 2026
+## Sprint 02A engineering handoff, 16 December 2026
+
+**Types-07 passed in game and at final validation.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) has source H `55998bac3fd65c82667825aef8a6e011fc60d6c7`. The new records-only A is its direct child. One stock throw hit the construct and dealt one unamplified point to the marked skeleton. The same run established the second paid mark, living combat-end expiry, full ordinary control identity, zero remaining uses through 19 and the same 15 HD Horse. The six earlier failures stand. Types-08 was never admitted. No displaced-miss exception was used.
+
+All 30 original pairs remain intact, with eight final passes and 22 failures. Independent restoration passed on entry 164, including installation, settings, profile, caches and protected saves. One isolated load, zero writes and no lock or process remaining. Both DATA windows were released. Waking Rune retains priority.
+
+Ledger `cavalier-sprint02-20261214` through entry 164 has 15,830 s charged, including 3,800 s in launches. All entries settled. The 300-minute limit left 2,170 s before handoff. The deadline remains 16 December 2026 at 19:00 UTC.
+
+See the [contract map](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md), [indexed receipts](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) and [delivery evidence](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#types-delivery-and-control-identity). Pro closed PRO-02A-01 through -05. The new checks address -06 and -07. Active-mark cold load remains unobserved. The cold checkpoint was post-combat with one of two uses and no marks.
+
+Independent local review accepted H, tests, the five working records, C02A-1 through C02A-3 and the complete original PASS pair for the engineering handoff. PRO-02A-06 and -07 are resolved. The reviewer checked all 36 ordinary control features, both payments and the native damage, closure, progression and restoration receipts. The review reconciled 90 core and 202 supporting hashes, 43 WhatIf logs, 28 correction logs, 13 launched package sets plus the offline package, 40 original reader blobs and the full ledger. This was read-only review of source and retained evidence. It did not repeat tests, inspect the live machine or verify the subsequent commit and remote refs.
+
+At 00:15:41 UTC the authorized 300 → 360 minute adjustment preserved all 164 charges and prior adjustments. The cumulative balance at handoff is **5,770 s (96 min 10 s)**. Active-mark cold load, detached revival and direct incoming AC after death remain unobserved.
+
+Keep #96 in draft. Freeze H and its records-only child A. Start `codex/kmc-cav-02-strike` at H with `codex/kmc-cav-02-challenge` at A as the target. Verify the merge base is H. The [event map](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#02b-preparation-before-production-work) and [offline adapter](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#executable-charge-test-adapter) cover 14 contracts and 172 planned cases. Carry them forward to the real charge implementation. Keep the single rider attack separate from the native armor duration. No Charge gameplay credit, integration or release is implied.
+
+## Earlier Sprint 02A Types handback, 15 December 2026
 
 **HOLD for Pro. Both authorized Types attempts failed.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) remains open at source H `9a0c46d6ff2be1a199444ea4a9339677fddd2880` plus the records-only packet A. Types-05 delivered the required secondary point and stopped during withdrawal. Types-06 spent the flask without secondary damage. It independently recorded both withdrawals, living construct mark expiry on `CombatEnded`, and the original Cavalier at L19 with **0 remaining of 7 maximum** and the same 15 HD Horse. The final control identity comparison is missing. No run completed the full route. Neither the earlier splash nor a reader replay fills that gap.
 
