@@ -1,8 +1,8 @@
 {
   "ledger": "cavalier-sprint02-20261214",
-  "ceilingMinutes": 360,
-  "through": 217,
-  "totalSeconds": 21046.0,
+  "ceilingMinutes": 480,
+  "through": 233,
+  "totalSeconds": 21399.0,
   "prior": {
     "source": "55998bac3fd65c82667825aef8a6e011fc60d6c7",
     "records": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
@@ -322,6 +322,162 @@
       "logSha256": "33160963e21f95cf4c1b4e4a4fe326ebd8025c5a87b7f27a74216a4b5ca4a915",
       "finding": "Final fixture reader on all ten raw successes. Nine PASS, Foot-01 still fails placement. Three incomplete raw failures skipped. No original outcome changed.",
       "source": "341d25622a83cb31b680b652d4427b1cf3b40e1f"
+    },
+    {
+      "row": 218,
+      "entry": "cavalier-sprint02-20261214:20261216T055826862Z:29396:00d5a011",
+      "seconds": 24,
+      "status": "failed",
+      "log": "cav02b-close-readers-1.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Synthetic Ranger receipt refused an absent pre-hire actor represented by an empty object. See explicit null at 219.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 219,
+      "entry": "cavalier-sprint02-20261214:20261216T055923367Z:32968:a1398e90",
+      "seconds": 35,
+      "status": "completed",
+      "log": "cav02b-close-readers-2.log",
+      "logSha256": "e85453edd1c4ae8aaceecdae60ed610801dc9f80d3be8b7f6b1423eddfc27ebd",
+      "finding": "Synthetic checks passed 1932. No hire waiver."
+    },
+    {
+      "row": 220,
+      "entry": "cavalier-sprint02-20261214:20261216T060114022Z:54092:b90f70c1",
+      "seconds": 30,
+      "status": "completed",
+      "log": "cav02b-close-readers-3.log",
+      "logSha256": "435bc0c98cde7932a30d80f48d00fb42060710796a665ff2224ac5ffceb78b64",
+      "finding": "1942 reader and admission checks passed after restricting the native miss labels and cross-checking the main actor.",
+      "readerBlob": "7ae2c5a997fd5cbd1d14723372b1e55ca50bbada"
+    },
+    {
+      "row": 221,
+      "entry": "cavalier-sprint02-20261214:20261216T060339367Z:53680:c0e67b1e",
+      "seconds": 2,
+      "status": "completed",
+      "log": "cav02b-reference-probe-1.log",
+      "logSha256": "fe6213f8d427b674fe9debee46aace09d16197dc623972eb201003dee5ea3b22",
+      "finding": "Reference DLL only. Preflight pinned 341d2562 bytes before reading three JSON fingerprints. Reference digest was not printed by the probe.",
+      "referenceDllSha256": "96e0704918e649d6d44814d76125d3d6151f9d176bab380fea6e816e99c93cf3"
+    },
+    {
+      "row": 222,
+      "entry": "cavalier-sprint02-20261214:20261216T060404096Z:44608:ca80b7ba",
+      "seconds": 4,
+      "status": "completed",
+      "log": "cav02b-original-replay-1.log",
+      "logSha256": "4b711a221481c2aec9aa6a871852c15aae08f6f54a29414cd3898282ec8c3dfc",
+      "finding": "First replay. All ten complete raw successes matched original final outcomes. No transaction revised.",
+      "readerBlob": "7ae2c5a997fd5cbd1d14723372b1e55ca50bbada"
+    },
+    {
+      "row": 223,
+      "entry": "cavalier-sprint02-20261214:20261216T062223559Z:46472:5fb5e63f",
+      "seconds": 15,
+      "status": "failed",
+      "log": "cav02b-close-readers-4.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Synthetic cold sample rejected Windows PowerShell Decimal as a fractional cooldown.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 224,
+      "entry": "cavalier-sprint02-20261214:20261216T062310351Z:49832:71e2267d",
+      "seconds": 15,
+      "status": "failed",
+      "log": "cav02b-close-readers-5.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Synthetic expiry returned empty objects for absent buff data. Changed the test to explicit null values.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 225,
+      "entry": "cavalier-sprint02-20261214:20261216T062356197Z:46576:0c656f80",
+      "seconds": 15,
+      "status": "failed",
+      "log": "cav02b-close-readers-6.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Duplicate-write negative control exposed a premature return before checkpoint verification. Moved the check ahead of that return.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 226,
+      "entry": "cavalier-sprint02-20261214:20261216T062436634Z:34084:9ded0e5e",
+      "seconds": 1.0,
+      "status": "failed",
+      "log": "cav02b-close-analysis-1.log",
+      "logSha256": "608b6fe35e26c54c8a354823cb8038d1cd7857133ad01fdfcd203c512de88a90",
+      "finding": "Analysis harness failed while enumerating MSBuild XML under strict mode. No DLL output."
+    },
+    {
+      "row": 227,
+      "entry": "cavalier-sprint02-20261214:20261216T062455508Z:33972:9f6e14b2",
+      "seconds": 27.0,
+      "status": "completed",
+      "log": "cav02b-close-analysis-2.log",
+      "logSha256": "1b38559ad2d8eba562ba458a59a319428d5410f470fa0735ba4e25a5b7ff2a7f",
+      "finding": "Non-emitting Roslyn source analysis. 755 files and zero errors. Parsed 14 PowerShell scripts."
+    },
+    {
+      "row": 228,
+      "entry": "cavalier-sprint02-20261214:20261216T062514020Z:30108:8204ebc4",
+      "seconds": 29,
+      "status": "completed",
+      "log": "cav02b-close-readers-7.log",
+      "logSha256": "f0de7510d60ff306bbc6c7a65308bb58c12e125585dd663f454c41a9209d5c80",
+      "finding": "2038 synthetic checks passed. The clock and Dismount review still applied."
+    },
+    {
+      "row": 229,
+      "entry": "cavalier-sprint02-20261214:20261216T062832095Z:27376:09fedfd8",
+      "seconds": 68,
+      "status": "completed",
+      "log": "cav02b-checkpoint-neighbors-1.log",
+      "logSha256": "014113807e0c431a5a2e8aeae202d9f7441501e5bf29787b118fd60d9dee1b04",
+      "finding": "Offline tests passed. Publication 68, isolated creation 241 and sandboxed profile protection 46.",
+      "source": "7101d3297d3c3299cb40998879f35f345835d024"
+    },
+    {
+      "row": 230,
+      "entry": "cavalier-sprint02-20261214:20261216T063347357Z:64148:a743b996",
+      "seconds": 26.0,
+      "status": "completed",
+      "log": "cav02b-close-analysis-3.log",
+      "logSha256": "fbf7a980d8bc0603b30cb325f8d432f455643a16640d80c1de8feb50798c7d12",
+      "finding": "Non-emitting analysis of 755 product files and the detached probe after the archive correction. Zero errors. Parsed 14 scripts."
+    },
+    {
+      "row": 231,
+      "entry": "cavalier-sprint02-20261214:20261216T063432797Z:45368:bda0e5ab",
+      "seconds": 27,
+      "status": "completed",
+      "log": "cav02b-close-readers-8.log",
+      "logSha256": "cd5021b05047c7d6c656551fd1ac8400ab76d538c7dafdba8e8436010c8920c6",
+      "finding": "2052 synthetic checks passed including partial refunds, wrong saved actor, premature readiness, extra cost and unpaid next action.",
+      "readerBlob": "cad81b1abf51482d7ab7b2bc293eb9f5d05fb5c9"
+    },
+    {
+      "row": 232,
+      "entry": "cavalier-sprint02-20261214:20261216T063536665Z:38352:7bce7c6a",
+      "seconds": 2,
+      "status": "completed",
+      "log": "cav02b-checkpoint-replay-1.log",
+      "logSha256": "8671656f902188e92c7e15c92bed83853718cf2256105c13ec40b951aa4aca40",
+      "finding": "Updated checkpoint reader verified all ten complete original raw successes. Nine pass, Foot-01 rejected for placement. Three incomplete inputs skipped.",
+      "readerBlob": "cad81b1abf51482d7ab7b2bc293eb9f5d05fb5c9",
+      "source": "2423e9b83e3950860592f88183244923ba914ab9"
+    },
+    {
+      "row": 233,
+      "entry": "cavalier-sprint02-20261214:20261216T063619404Z:13636:0b716d48",
+      "seconds": 33.0,
+      "status": "completed",
+      "log": "cav02b-stack-analysis-1.log",
+      "logSha256": "068af6e7e4b9c89ecc77ddd1e8cbd9cc8519b110e1868cc5fd057bec530db078",
+      "finding": "Disposable union with main and #96 records. Non-emitting analysis of 757 product files and the detached probe found zero errors. Parsed 17 scripts. No DLL measurement.",
+      "localTree": "1dbba5b3b40245f9064116c7b780c26272583174"
     }
   ],
   "whatIf": [
@@ -1094,8 +1250,8 @@
       "fixtureReplay": "PASS"
     }
   ],
-  "remainingSeconds": 554.0,
-  "chargeSeconds": 5216,
+  "remainingSeconds": 7401.0,
+  "chargeSeconds": 5569.0,
   "chargeLaunchSeconds": 1362,
   "foundationSha256": "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba",
   "source": "341d25622a83cb31b680b652d4427b1cf3b40e1f",
@@ -1105,5 +1261,40 @@
     "scope": "Final fixture reader on retained raw successes. No new transaction verdict.",
     "checked": 10,
     "differences": 0
+  },
+  "closeout": {
+    "sourceForQualification": "2423e9b83e3950860592f88183244923ba914ab9",
+    "sourceReviewed": true,
+    "earlierChargeRecords": "0d99c1b7b6b2237fa87f7d283cb376762d20aa21",
+    "challengeRecords": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+    "main": "90aab3afde0cc071ea60070942e645e69a3ad5a1",
+    "priorCeilingMinutes": 360,
+    "adjustedUtc": "2026-12-16T05:44:05.524622Z",
+    "batch": "cavalier-sprint02-20261214:strike5-20261216",
+    "newLaunches": 0,
+    "compiled": false,
+    "package": null,
+    "whatIf": [],
+    "integration": "HOLD",
+    "rehearsal": {
+      "localCommit": "1dbba5b3b40245f9064116c7b780c26272583174",
+      "tree": "b031af11a92684aa662c3a0e97e92be14ba965b1",
+      "productFiles": 757,
+      "testFiles": 348,
+      "dllBytes": null
+    },
+    "qualificationReaders": {
+      "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+      "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+      "CavalierCombatFixture.ps1": "cad81b1abf51482d7ab7b2bc293eb9f5d05fb5c9",
+      "CavalierColdSource.ps1": "443a1aa3a758a922f4c38d3e1108cbe245bfbc5f"
+    },
+    "replay": {
+      "row": 232,
+      "checked": 10,
+      "differences": 0,
+      "skipped": 3,
+      "readerSha256": "e2cf8e1ae4f3eec7fbadc14f39b52866dbdeec39d7431e3e41e5820973e9bd26"
+    }
   }
 }

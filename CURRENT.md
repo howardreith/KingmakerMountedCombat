@@ -1,6 +1,12 @@
-# CAVALIER: CURRENT STATUS (2026-12-15)
+# CAVALIER: CURRENT STATUS (2026-12-16)
 
-## Sprint 02B handoff · 16 December 2026
+## Sprint 02B correction status · 16 December 2026
+
+**Hold integration.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) now has independently reviewed source `2423e9b83e3950860592f88183244923ba914ab9` for qualification. See the [correction map](docs/missions/cavalier/SPRINT-02B-STRIKE.md#qualification-handoff-for-2423e9b8) and [evidence index](docs/missions/cavalier/SPRINT-02B-EVIDENCE.json). The 2,052 synthetic checks passed. Static combined review with main `90aab3af` found no material conflict. Release builds await approval. The combined size, Candidate, package checks and live experiments remain open. No launch or installation change in this pass.
+
+The owner’s later assignment supersedes the row 217 stop below. The same ledger `cavalier-sprint02-20261214` through row 233 has charged 21,399 of 28,800 seconds. **7,401 seconds remain** through 19:00 UTC on 16 December 2026, including the 600-second launch reservation. The five selections are Ranger-03, Miss-01, Company-01 after successful Ranger setup, Save-01 and Cold-01 after a verified producer. No automatic retries. Reacquire both DATA windows before qualification. Keep the earlier nine final passes and four failures. [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) stays frozen at `92003b1a`. Both drafts must be accepted and integrated on origin/main before Sprint 03 can start. Its clock is unstarted.
+
+### Earlier handoff through row 217
 
 **Hold for Pro.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) implements Cavalier’s Charge at source `341d25622a83cb31b680b652d4427b1cf3b40e1f`. The [Charge record](docs/missions/cavalier/SPRINT-02B-STRIKE.md#engineering-closeout--16-december-2026) and [evidence index](docs/missions/cavalier/SPRINT-02B-EVIDENCE.json) preserve nine final passes and four failures. Real-time and both turn orders passed. The ordinary mounted Ranger comparison stopped before combat twice. Company shares that setup and was withheld. A first eligible mounted miss remains unobserved.
 
