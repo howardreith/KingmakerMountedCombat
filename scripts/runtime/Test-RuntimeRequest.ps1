@@ -160,7 +160,7 @@ Assert-KmcChunk7ProgressionSelection $request
 $schemaVersion = [int]$request.schemaVersion
 $commonRequired = @('schemaVersion','runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken','evidenceRoot')
 if ($schemaVersion -eq 1) {
-    Assert-KmcExactProperties $request @($commonRequired + @('saveAccessAllowed','saveName') + $(if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-challenge-spent')) { @('cavalierCold') } else { @() })) 'runtime request v1'
+    Assert-KmcExactProperties $request @($commonRequired + @('saveAccessAllowed','saveName') + $(if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-challenge-spent')) { @('cavalierCold') } else { @() })) 'runtime request v1'
 }
 elseif ($schemaVersion -eq 2) {
     $validation=$request.scenario-ceq'persistence-p06-load'
@@ -400,9 +400,9 @@ $permittedEvidence = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime
 if (-not $evidenceRoot.StartsWith($permittedEvidence + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Runtime request evidenceRoot escaped the KMC runtime-evidence root.' }
 
 if ($schemaVersion -eq 1) {
-    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     if ($request.saveAccessAllowed -ne $false -or $null -ne $request.saveName) { throw 'Schema-v1 runtime request is not an exact no-save request.' }
-    if ([string]$request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-challenge-spent') -and
+    if ([string]$request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-challenge-spent') -and
         (($request.scenario -ceq 'cavalier-challenge-fixture' -and $request.runId -cnotin @('cav02-challenge-fixture-01','cav02-challenge-fixture-02')) -or
         ($request.scenario -ceq 'cavalier-demanding-eleven' -and $request.runId -cnotin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) -or
         ($request.scenario -ceq 'cavalier-demanding-twelve' -and $request.runId -cnotin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) -or
@@ -410,7 +410,9 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-strike-low' -and $request.runId -cne 'cav02-strike-low-01') -or
         ($request.scenario -ceq 'cavalier-strike-base' -and $request.runId -cne 'cav02-strike-base-01') -or
         ($request.scenario -ceq 'cavalier-strike-high' -and $request.runId -cne 'cav02-strike-high-01') -or
-        ($request.scenario -ceq 'cavalier-strike-rider' -and $request.runId -cne 'cav02-strike-rider-01') -or
+        ($request.scenario -ceq 'cavalier-strike-rider' -and $request.runId -cnotin @('cav02-strike-rider-01','cav02-strike-rider-02')) -or
+        ($request.scenario -ceq 'cavalier-strike-stop' -and $request.runId -cne 'cav02-strike-stop-01') -or
+        ($request.scenario -ceq 'cavalier-strike-pounce' -and $request.runId -cne 'cav02-strike-pounce-01') -or
         ($request.scenario -ceq 'cavalier-strike-horse' -and $request.runId -cne 'cav02-strike-horse-01') -or
         ($request.scenario -ceq 'cavalier-challenge-mounted' -and $request.runId -cnotin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) -or
         ($request.scenario -ceq 'cavalier-challenge-types' -and $request.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) -or
@@ -421,7 +423,7 @@ if ($schemaVersion -eq 1) {
         $request.cavalierCold.manual.sha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba')) {
         throw 'The combat fixture request does not match the declared run and foundation Manual.'
     }
-    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-challenge-spent')) {
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-challenge-spent')) {
         # The cold source, as the product validates it: the declared Manual of a real created campaign and three distinct identities.
         $cold = $request.cavalierCold; $coldGuid = [Guid]::Empty
         $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'

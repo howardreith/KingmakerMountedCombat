@@ -386,6 +386,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (owner.Boundary.State == RelationshipState.Mounted && !challengeDismountRequested)
                 {
                     fixtureAdmission.AssertLive();
+                    if (fixtureAdmission.StrikeTurns)
+                    {
+                        var availability = nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider);
+                        if (!availability.IsEnabled)
+                        {
+                            mountedChallenge["waitingDismount"] = availability.Reason;
+                            return false;
+                        }
+                        mountedChallenge["dismountReady"] = true;
+                    }
                     mountedChallenge["beforeDismount"] = CaptureChallengePair();
                     mountedChallenge["controlsBeforeDismount"] = ChallengeControlCounters();
                     mountedChallenge["dismountAbility"] = nativeControls.DismountAbility.AssetGuid;

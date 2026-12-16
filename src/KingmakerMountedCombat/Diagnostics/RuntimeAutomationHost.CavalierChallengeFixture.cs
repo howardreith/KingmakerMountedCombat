@@ -528,6 +528,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { ReleaseStrikeMode(); }
                 catch (Exception error) { coldFailures.Add("Charge mode cleanup: " + error); }
             }
+            // As in normal fixture ticks, let the isolated world advance while a failed
+            // turn-based case is still returning its actors. Never advance a dialog.
+            if (fixtureAdmission?.StrikeTurns == true && !fixtureSettled && !CavalierDialogShown() && Game.Instance.IsPaused)
+                Game.Instance.IsPaused = false;
             if (overlapRetrain != null && !ReleaseOverlapRetrain(abort: true))
             {
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;

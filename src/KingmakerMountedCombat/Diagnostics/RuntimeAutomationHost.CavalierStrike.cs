@@ -186,15 +186,21 @@ namespace KingmakerMountedCombat.Diagnostics
                                 ["descriptor"] = m.ModDescriptor.ToString() })),
                         ["calculation"] = NativeAttackBonusEvidence.Capture(roll)
                     };
+                    if (host.request.Scenario == "cavalier-strike-pounce")
+                    {
+                        row["marks"] = CavalierChallengeService.Current.Count;
+                        row["targetMarks"] = roll.Target.Descriptor.Buffs.Enumerable.Count(v => ReferenceEquals(v.Blueprint, graph.ChallengeMark));
+                    }
                     Rows.Add(row);
                     var plus = bonuses.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Charge)).ToArray();
-                    int expected = host.fixtureAdmission.LevelGoal >= 3 ? 1 : 0;
-                    if (Rows.Count != 1 || command == null || !ReferenceEquals(weapon, command.LastAttackRule) ||
-                        rider != roll.Initiator || roll.Target != host.fixtureTargets.Target || !weapon.IsCharge ||
+                    int eligible = host.fixtureAdmission.LevelGoal >= 3 ? 1 : 0;
+                    int expected = Rows.Count == 1 ? eligible : 0;
+                    if ((Rows.Count > 1 && host.request.Scenario != "cavalier-strike-pounce") || command == null || !ReferenceEquals(weapon, command.LastAttackRule) ||
+                        rider != roll.Initiator || roll.Target != host.fixtureTargets.Target || (Rows.Count == 1 && !weapon.IsCharge) ||
                         !roll.Weapon.Blueprint.IsMelee || weapon.IsAttackOfOpportunity || buff == null || !buff.Active ||
                         stock.Length != 1 || !ReferenceEquals(stock[0].Source, buff) || stock[0].ModValue != 2 ||
                         bonuses.Any(b => ReferenceEquals(b.Source, buff)) || plus.Length != expected ||
-                        plus.Any(b => !ReferenceEquals(source, b.Source) || b.Bonus != 2) || StrikeArmor(rider) != (expected == 0 ? -2 : 0))
+                        plus.Any(b => !ReferenceEquals(source, b.Source) || b.Bonus != 2) || StrikeArmor(rider) != (eligible == 0 ? -2 : 0))
                         throw new InvalidOperationException("Charge roll contribution");
                 }
                 catch (Exception e) { host.challengeRollErrors.Add(e.ToString()); }
@@ -225,10 +231,24 @@ namespace KingmakerMountedCombat.Diagnostics
             var target = fixtureTargets.Target;
             var combat = relationship.World.ForActor(rider)?.Combat;
             var turns = fixtureAdmission.StrikeTurns;
+            bool cancel = request.Scenario == "cavalier-strike-stop";
             var game = Game.Instance;
             mountedChallenge["atDelivery"] = CaptureChallengePair();
             if (combat == null || !ReferenceEquals(combat, relationship.World.ForActor(horse)?.Combat) || nativeControls.RetiredPrimaryHelpersSelected ||
                 !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target)) throw new InvalidOperationException("Strike admission");
+            if (request.Scenario == "cavalier-strike-pounce")
+            {
+                var paid = CavalierChallengeService.Current.SourceOf(rider.UniqueId) as Buff;
+                if (paid == null || !ReferenceEquals(paid.Owner.Unit, target) || !ReferenceEquals(paid.MaybeContext?.MaybeCaster, rider))
+                    throw new InvalidOperationException("Pounce mark identity");
+                strike["paid"] = StrikeId(paid);
+                strike["removed"] = Time.frameCount;
+                paid.Remove();
+                while (target.Descriptor.Buffs.Enumerable.Contains(paid)) yield return null;
+                strike["unmarked"] = ObserveChallenge(rider.Descriptor, graph);
+                if (CavalierChallengeService.Current.Count != 0 || (int)strike["unmarked"]["marks"] != 0)
+                    throw new InvalidOperationException("Pounce mark retained");
+            }
             while (!rider.Commands.Empty || !horse.Commands.Empty || rider.AreHandsBusyWithAnimation ||
                 rider.CombatState.Cooldown.StandardAction > 0f || rider.CombatState.Cooldown.MoveAction > 0f) yield return null;
             fixtureAdmission.AssertLive();
@@ -250,85 +270,163 @@ namespace KingmakerMountedCombat.Diagnostics
                 (turns && (!ReferenceEquals(turn?.Unit, rider) || !Chunk7NativeFixture.ReadyForTurnInput(turn))) ||
                 (fixtureAdmission.LevelGoal >= 3) != ((int)strike["feature"] != 0))
                 throw new InvalidOperationException("Charge readiness");
-            using (var allocation = new NativeActorAllocationTrace(rider, horse, combat))
-            using (var rolls = new StrikeRolls(this, combat, graph))
+            bool multi = request.Scenario == "cavalier-strike-pounce";
+            var pounce = rider.Descriptor.State.Features.Pounce;
+            if (multi)
             {
-                allocation.BeginEncounter(request.RunId);
-                strike["rolls"] = rolls.Rows;
-                strike["riderBefore"] = allocation.Snapshot(rider);
-                strike["horseBefore"] = allocation.Snapshot(horse);
-                var ability = rider.Descriptor.Abilities.GetAbility(charge)?.Data;
-                if (ability == null) throw new InvalidOperationException("No charge data");
-                strike["self"] = ability.CanTarget(rider);
-                strike["ally"] = ability.CanTarget(horse);
-                strike["foe"] = ability.CanTarget(target);
-                if ((bool)strike["self"] || (bool)strike["ally"] || !(bool)strike["foe"] ||
-                    combat.HasChargeOwnership || combat.MountedChargeAdmittedCount != admitted)
-                    throw new InvalidOperationException("Charge targeting");
-                try { strike["clicked"] = Sprint5Fixture.Click(nativeControls, rider, charge, target); }
-                finally { game.SelectedAbilityHandler?.DropAbility(); }
-                var shell = combat.OwnedChargeShell;
-                if (!(bool)strike["clicked"] || shell == null || !ReferenceEquals(shell.Executor, rider) ||
-                    !ReferenceEquals(shell.Spell.Blueprint, charge) || !ReferenceEquals(shell.Target.Unit, target))
-                    throw new InvalidOperationException("Charge click");
-                strike["shell"] = StrikeId(shell);
-                strike["fullRound"] = charge.IsFullRoundAction && shell.Spell.RequireFullRoundAction;
-                strike["shellType"] = shell.Type.ToString();
-                var samples = new JArray();
-                strike["travel"] = samples;
-                MountedPairAttackCommand order = null;
-                float peak = 0;
-                bool walk = false;
-                using (var act = new ChallengeActObservation(shell))
+                strike["pounceBefore"] = pounce.Count;
+                if (pounce.Count != 0 || horse.Descriptor.State.Features.Pounce)
+                    throw new InvalidOperationException("Unexpected Pounce");
+                pounce.Retain();
+            }
+            try
+            {
+                using (var allocation = new NativeActorAllocationTrace(rider, horse, combat))
+                using (var rolls = new StrikeRolls(this, combat, graph))
                 {
-                    strike["acts"] = act.Acts;
-                    do
+                    allocation.BeginEncounter(request.RunId);
+                    strike["rolls"] = rolls.Rows;
+                    strike["riderBefore"] = allocation.Snapshot(rider);
+                    strike["horseBefore"] = allocation.Snapshot(horse);
+                    var ability = rider.Descriptor.Abilities.GetAbility(charge)?.Data;
+                    if (ability == null) throw new InvalidOperationException("No charge data");
+                    strike["self"] = ability.CanTarget(rider);
+                    strike["ally"] = ability.CanTarget(horse);
+                    strike["foe"] = ability.CanTarget(target);
+                    if ((bool)strike["self"] || (bool)strike["ally"] || !(bool)strike["foe"] ||
+                        combat.HasChargeOwnership || combat.MountedChargeAdmittedCount != admitted)
+                        throw new InvalidOperationException("Charge targeting");
+                    try { strike["clicked"] = Sprint5Fixture.Click(nativeControls, rider, charge, target); }
+                    finally { game.SelectedAbilityHandler?.DropAbility(); }
+                    var shell = combat.OwnedChargeShell;
+                    if (!(bool)strike["clicked"] || shell == null || !ReferenceEquals(shell.Executor, rider) ||
+                        !ReferenceEquals(shell.Spell.Blueprint, charge) || !ReferenceEquals(shell.Target.Unit, target))
+                        throw new InvalidOperationException("Charge click");
+                    strike["shell"] = StrikeId(shell);
+                    strike["fullRound"] = charge.IsFullRoundAction && shell.Spell.RequireFullRoundAction;
+                    strike["shellType"] = shell.Type.ToString();
+                    var samples = new JArray();
+                    strike["travel"] = samples;
+                    MountedPairAttackCommand order = null;
+                    float peak = 0;
+                    bool walk = false;
+                    using (var act = new ChallengeActObservation(shell))
                     {
-                        var current = combat.OwnedChargeCommand;
-                        if (current != null)
+                        strike["acts"] = act.Acts;
+                        do
                         {
-                            if (order != null && !ReferenceEquals(current, order)) throw new InvalidOperationException("Two orders");
-                            order = current;
-                            strike["order"] = StrikeId(current);
+                            var current = combat.OwnedChargeCommand;
+                            if (current != null)
+                            {
+                                if (order != null && !ReferenceEquals(current, order)) throw new InvalidOperationException("Two orders");
+                                order = current;
+                                strike["order"] = StrikeId(current);
+                            }
+                            if (!ExactChallengePairActive() || !fixtureTargets.RefreshBidirectionalCombatMemoryLease())
+                                throw new InvalidOperationException("Charge custody");
+                            peak = Math.Max(peak, rider.CombatState.Cooldown.StandardAction);
+                            walk |= rider.Commands.Raw.Any(c => c is UnitMoveTo);
+                            if (samples.Count < 96 && (samples.Count == 0 || (float)samples.Last[1] + .1f < Vector3.Distance(start, horse.Position)))
+                                samples.Add(new JArray(Time.frameCount, Vector3.Distance(start, horse.Position), horse.View.AgentASP.IsCharging));
+                            if (cancel && strike["stop"] == null && order != null && horse.View.AgentASP.IsCharging &&
+                                horse.View.AgentASP.IsReallyMoving && (float)samples.Last[1] >= 1f)
+                            {
+                                var effect = StrikeBuff(rider);
+                                if (!shell.IsActed || order.LastAttackRule != null || rolls.Rows.Count != 0 ||
+                                    order.Strike == null || effect == null || !effect.Active || StrikeArmor(rider) != 0 ||
+                                    rider.CombatState.Cooldown.StandardAction <= 0f) throw new InvalidOperationException("Stop timing");
+                                strike["stop"] = new JObject { ["frame"] = Time.frameCount, ["order"] = StrikeId(order),
+                                    ["armed"] = true, ["buff"] = StrikeId(effect), ["ac"] = StrikeArmor(rider),
+                                    ["moving"] = horse.View.AgentASP.IsReallyMoving, ["charging"] = horse.View.AgentASP.IsCharging,
+                                    ["standard"] = rider.CombatState.Cooldown.StandardAction, ["pair"] = CaptureChallengePair() };
+                                var selection = Kingmaker.UI.Selection.SelectionManager.Instance;
+                                selection.SelectUnit(rider.View, true, true, false);
+                                selection.Stop();
+                            }
+                            yield return null;
                         }
-                        if (!ExactChallengePairActive() || !fixtureTargets.RefreshBidirectionalCombatMemoryLease())
-                            throw new InvalidOperationException("Charge custody");
-                        peak = Math.Max(peak, rider.CombatState.Cooldown.StandardAction);
-                        walk |= rider.Commands.Raw.Any(c => c is UnitMoveTo);
-                        if (samples.Count < 96 && (samples.Count == 0 || (float)samples.Last[1] + .1f < Vector3.Distance(start, horse.Position)))
-                            samples.Add(new JArray(Time.frameCount, Vector3.Distance(start, horse.Position), horse.View.AgentASP.IsCharging));
-                        yield return null;
+                        while (!shell.IsFinished || combat.HasChargeOwnership || order != null && !order.IsFinished);
                     }
-                    while (!shell.IsFinished || combat.HasChargeOwnership || order != null && !order.IsFinished);
+                    if (cancel)
+                    {
+                        var denied = combat.ObserveMountedChargeTarget(rider, target);
+                        if (denied.IsAllowed || denied.RejectionCode != KingmakerMountedCombat.Domain.MountedCombatRejectionCode.WrongActionState ||
+                            denied.Reason != "Mounted Charge requires the rider's standard action." || game.SelectedAbilityHandler == null || target.View?.gameObject == null ||
+                            !ReferenceEquals(ability, rider.Descriptor.Abilities.GetAbility(charge)?.Data) ||
+                            nativeControls.NativeRefusalCount != 0 || rider.CombatState.Cooldown.StandardAction <= 0f)
+                            throw new InvalidOperationException("Refusal readiness");
+                        var refusal = new JObject { ["frame"] = Time.frameCount, ["actor"] = rider.UniqueId, ["target"] = target.UniqueId,
+                            ["ability"] = charge.AssetGuid, ["allowed"] = denied.IsAllowed, ["reason"] = denied.Reason,
+                            ["code"] = denied.RejectionCode?.ToString(), ["rider"] = allocation.Snapshot(rider), ["horse"] = allocation.Snapshot(horse) };
+                        strike["refused"] = refusal;
+                        long casts = nativeControls.NativeCastRequestCount;
+                        try { refusal["clicked"] = Sprint5Fixture.Click(nativeControls, rider, charge, target); }
+                        finally { game.SelectedAbilityHandler?.DropAbility(); }
+                        refusal["casts"] = nativeControls.NativeCastRequestCount - casts;
+                        refusal["events"] = nativeControls.NativeRefusalCount;
+                        refusal["shell"] = combat.HasChargeOwnership;
+                        var evt = nativeControls.SnapshotAbilityActivations().SingleOrDefault(v => v.Phase == NativeMountedAbilityActivationPhase.CastRefused);
+                        if (evt != null) refusal["evidence"] = new JObject { ["frame"] = evt.Frame,
+                            ["ability"] = evt.AbilityGuid, ["actor"] = evt.CasterId, ["target"] = evt.TargetId };
+                        if ((bool)refusal["clicked"] || combat.HasChargeOwnership || (long)refusal["casts"] != 0 ||
+                            nativeControls.NativeRefusalCount != 1 || evt == null || evt.AbilityGuid != charge.AssetGuid ||
+                            evt.CasterId != rider.UniqueId || evt.TargetId != target.UniqueId || evt.Frame != Time.frameCount)
+                            throw new InvalidOperationException("Spent charge accepted");
+                    }
+                    strike["riderAfter"] = allocation.Snapshot(rider);
+                    strike["horseAfter"] = allocation.Snapshot(horse);
+                    strike["allocationComplete"] = allocation.Complete;
+                    strike["riderPrepares"] = allocation.GrantCount(rider);
+                    strike["horsePrepares"] = allocation.GrantCount(horse);
+                    strike["peakStandard"] = peak;
+                    strike["riderMoveCommand"] = walk;
+                    strike["admissions"] = combat.MountedChargeAdmittedCount - admitted;
+                    strike["result"] = order?.Result.ToString();
+                    strike["terminal"] = Time.frameCount;
+                    strike["sequence"] = order?.ChargeSequence;
+                    strike["lease"] = order?.CaptureChargeLeaseEvidence();
+                    strike["sameTurn"] = ReferenceEquals(turn, game.TurnBasedCombatController.CurrentTurn);
+                    strike["ownership"] = combat.LastDrainedChargeOwnership?.DeepClone();
+                    var buff = StrikeBuff(rider);
+                    strike["handed"] = StrikeId(buff);
+                    strike["afterAC"] = StrikeArmor(rider);
+                    if (multi)
+                    {
+                        strike["pounceAtEnd"] = pounce.Count;
+                        strike["fullAttack"] = order.IsFullAttack;
+                        strike["planned"] = order.AllAttacks.Count;
+                        strike["horsePounce"] = (bool)horse.Descriptor.State.Features.Pounce;
+                        if (!order.IsFullAttack || pounce.Count != 1 || horse.Descriptor.State.Features.Pounce ||
+                            rolls.Rows.Count != order.AllAttacks.Count) throw new InvalidOperationException("Pounce sequence");
+                    }
+                    if (cancel)
+                    {
+                        strike["revoked"] = order != null && order.Strike == null;
+                        strike["withoutAttack"] = order != null && order.LastAttackRule == null;
+                    }
+                    if (!(bool)strike["fullRound"] || shell.Type != UnitCommand.CommandType.Standard ||
+                        rider.CombatState.Cooldown.StandardAction <= 0f || horse.CombatState.Cooldown.StandardAction > (float)strike["horseBefore"]["standard"] ||
+                        turns && (rider.CombatState.Cooldown.StandardAction < 5.9f || rider.CombatState.Cooldown.MoveAction < 2.9f) ||
+                        !allocation.Complete || allocation.GrantCount(rider) != 0 || allocation.GrantCount(horse) != 0 ||
+                        order == null || !shell.IsActed || order.Strike != null ||
+                        !order.ChargeMode || !order.ChargeSequenceLawful || !order.ChargeCleanupComplete || order.ChargeRevalidationFailed ||
+                        !ReferenceEquals(order.Rider, rider) || !ReferenceEquals(order.Mount, horse) || !ReferenceEquals(order.TargetUnit, target) ||
+                        peak <= 0 || walk || combat.MountedChargeAdmittedCount != admitted + 1 ||
+                        (cancel ? strike["stop"] == null || buff != null || order.LastAttackRule != null || rolls.Rows.Count != 0 ||
+                             order.Result != UnitCommand.ResultType.Interrupt || StrikeArmor(rider) != 0 :
+                             !order.IsActed || order.Result != UnitCommand.ResultType.Success || (multi ? rolls.Rows.Count < 2 : rolls.Rows.Count != 1) ||
+                             buff == null || !buff.Active || (int)rolls.Rows[0]["buff"] != StrikeId(buff)) ||
+                        strike["acts"].Count() != 1 || (turns && !(bool)strike["sameTurn"]))
+                        throw new InvalidOperationException("Charge terminal");
                 }
-                strike["riderAfter"] = allocation.Snapshot(rider);
-                strike["horseAfter"] = allocation.Snapshot(horse);
-                strike["allocationComplete"] = allocation.Complete;
-                strike["riderPrepares"] = allocation.GrantCount(rider);
-                strike["horsePrepares"] = allocation.GrantCount(horse);
-                strike["peakStandard"] = peak;
-                strike["riderMoveCommand"] = walk;
-                strike["admissions"] = combat.MountedChargeAdmittedCount - admitted;
-                strike["result"] = order?.Result.ToString();
-                strike["terminal"] = Time.frameCount;
-                strike["sequence"] = order?.ChargeSequence;
-                strike["lease"] = order?.CaptureChargeLeaseEvidence();
-                strike["sameTurn"] = ReferenceEquals(turn, game.TurnBasedCombatController.CurrentTurn);
-                strike["ownership"] = combat.LastDrainedChargeOwnership?.DeepClone();
-                var buff = StrikeBuff(rider);
-                strike["handed"] = StrikeId(buff);
-                strike["afterAC"] = StrikeArmor(rider);
-                if (!(bool)strike["fullRound"] || shell.Type != UnitCommand.CommandType.Standard ||
-                    rider.CombatState.Cooldown.StandardAction <= 0f || horse.CombatState.Cooldown.StandardAction > (float)strike["horseBefore"]["standard"] ||
-                    turns && (rider.CombatState.Cooldown.StandardAction < 5.9f || rider.CombatState.Cooldown.MoveAction < 2.9f) ||
-                    !allocation.Complete || allocation.GrantCount(rider) != 0 || allocation.GrantCount(horse) != 0 ||
-                    order == null || !shell.IsActed || !order.IsActed || order.Result != UnitCommand.ResultType.Success ||
-                    !order.ChargeMode || !order.ChargeSequenceLawful || !order.ChargeCleanupComplete || order.ChargeRevalidationFailed ||
-                    !ReferenceEquals(order.Rider, rider) || !ReferenceEquals(order.Mount, horse) || !ReferenceEquals(order.TargetUnit, target) ||
-                    rolls.Rows.Count != 1 || peak <= 0 || walk || combat.MountedChargeAdmittedCount != admitted + 1 ||
-                    buff == null || !buff.Active || (int)rolls.Rows[0]["buff"] != StrikeId(buff) ||
-                    strike["acts"].Count() != 1 || (turns && !(bool)strike["sameTurn"]))
-                    throw new InvalidOperationException("Charge terminal");
+            }
+            finally
+            {
+                if (multi)
+                {
+                    pounce.Release();
+                    strike["pounceAfter"] = pounce.Count;
+                }
             }
             fixtureStepStarted = elapsedSeconds;
             if (fixtureAdmission.LevelGoal == 12)

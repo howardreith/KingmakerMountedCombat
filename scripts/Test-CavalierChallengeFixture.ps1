@@ -887,7 +887,7 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($kind in 'low','base','high','rider','horse') {
+foreach ($kind in 'low','base','high','rider','horse','stop','pounce') {
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
     $rid="cav02-strike-$kind-01"
@@ -896,9 +896,9 @@ foreach ($kind in 'low','base','high','rider','horse') {
     $b=$sampleB.combatFixture
     $b.runId=$rid
     $b.foe.group="KMC.RuntimeHostile.$rid"
-    $lvl=if($kind -eq 'low'){2}elseif($kind -eq 'high'){12}else{3}
+    $lvl=if($kind -eq 'pounce'){6}elseif($kind -eq 'low'){2}elseif($kind -eq 'high'){12}else{3}
     $tb=$kind -in 'rider','horse'
-    $left=if($lvl -eq 12){4}else{1}
+    $left=if($lvl -eq 12){4}elseif($lvl -eq 6){2}else{1}
     $b.beforeCommand.turnBased=$tb
     $b.beforeCommand.resourceMax=$left
     $b.beforeCommand.resourceLeft=$left
@@ -940,6 +940,7 @@ foreach ($kind in 'low','base','high','rider','horse') {
             riderSlotReleased=$true;riderContainerReleased=$true;schedulerAbsent=$true;carrierDrained=$true;leaseDrained=$true;shellTerminal=$true
             shellContainerReleased=$true;processObserved=$true;manualTargetReleased=$true;admittedTurnBased=$tb;nativeActionFailed=$false;processObservationPending=$false}
         lease=@{applied=$true;buffApplied=$true;restored=$true;chargingRestoredExactly=$true;speedOverrideRestoredExactly=$true;buffHandedToNative=$true;riderChargingRestoredExactly=$true;riderAgentTouched=$false;forcedPathOutstanding=$false;forcedPathCount=1}}
+    if ($tb) {$mountB|Add-Member NoteProperty dismountReady $true}
     if ($tb) {$caseB+=@{sameTurn=$true;restored=$true;preferencesSame=$true;modeCacheRestored=$true;endCacheRestored=$true;modeChanged=$true;callbackRestored=$true;turn='rider';riderInit=$(if($kind -eq 'horse'){-28}else{42});horseInit=10}}
     else {$caseB+=@{expiry=141;expiredAC=0}}
     if($lvl -eq 12) {
@@ -950,13 +951,79 @@ foreach ($kind in 'low','base','high','rider','horse') {
             $incoming.rolls[0]|Add-Member NoteProperty strikeArmor @{active=$true;buff=808;seconds=2.1;ac=0}
         }
     }
+    if ($kind -ceq 'stop') {
+        $caseB.handed=0
+        $caseB.riderAfter.swift=$caseB.horseAfter.swift=0
+        $caseB.refused=@{actor='rider';target='target';ability=$abilityB;allowed=$false;casts=0;events=1;frame=116;code='WrongActionState';reason="Mounted Charge requires the rider's standard action."
+            clicked=$false;shell=$false;rider=$caseB.riderAfter;horse=$caseB.horseAfter;evidence=@{actor='rider';target='target';ability=$abilityB;frame=116}}
+        $mountB.controlsBeforeDismount.refused=$mountB.controlsAfterDismount.refused=1
+        $caseB.result='Interrupt'
+        $caseB.rolls=@()
+        $caseB.lease.buffHandedToNative=$false
+        $caseB.lease.buffOutstanding=$false
+        $caseB+=@{revoked=$true;withoutAttack=$true;stop=@{frame=112;pair=$pair;order=803;buff=808;armed=$true;moving=$true;charging=$true;standard=5.8;ac=0}}
+    }
+    if ($kind -ceq 'pounce') {
+        $caseB+=@{paid=987;removed=108;unmarked=(Grant 2 1 0)}
+        $rollB.marks=0
+        $rollB.targetMarks=0
+        $rollB.damage=@()
+        $caseB+=@{pounceBefore=0;pounceAtEnd=1;pounceAfter=0;horsePounce=$false;fullAttack=$true;planned=2}
+        $follow=ConvertFrom-Json (ConvertTo-Json $rollB -Depth 13)
+        $follow.frame=116
+        $follow.attack=809
+        $follow.last=809
+        $follow.roll=810
+        $follow.sources=@()
+        $follow.hit=$true
+        $caseB.rolls+=@($follow)
+    }
     $b|Add-Member NoteProperty strike $caseB
     $frozenB=ConvertTo-Json $sampleB -Depth 22
-    Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
+    if ($kind -eq 'rider') {
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-rider-03"
+        $rid='cav02-strike-rider-02'
+        $chargeRequest.runId=$rid
+        $b.runId=$rid
+        $b.foe.group="KMC.RuntimeHostile.$rid"
+        $frozenB=ConvertTo-Json $sampleB -Depth 22
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-rider-03"
+    } else {
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
+    }
+    if ($tb) {
+        $premature=ConvertFrom-Json $frozenB
+        $premature.combatFixture.mounted.dismountReady=$false
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $premature} 'premature dismount'
+    }
     if ($kind -ceq 'high') {
         $staleB=ConvertFrom-Json $frozenB
         $staleB.combatFixture.mounted.attacks[1].rolls[0].strikeArmor.active=$false
         MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $staleB} 'after-expiry bystander'
+    }
+    if ($kind -ceq 'stop') {
+        $noInput=ConvertFrom-Json $frozenB
+        $noInput.combatFixture.strike.refused.events=0
+        $noInput.combatFixture.strike.refused.PSObject.Properties.Remove('evidence')
+        $noInput.combatFixture.mounted.controlsBeforeDismount.refused=0
+        $noInput.combatFixture.mounted.controlsAfterDismount.refused=0
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $noInput} 'no actual spent-input event'
+        foreach ($mutate in @(
+            {param($s) $s.refused.reason='Mounted Charge requires a rider who can act.'}, {param($s) $s.refused.code='NoPath'},
+            {param($s) $s.refused.clicked=$true}, {param($s) $s.refused.events=0}, {param($s) $s.refused.casts=1},
+            {param($s) $s.refused.evidence.actor='horse'}, {param($s) $s.refused.horse.move=1}, {param($s) $s.refused.frame=111},
+            {param($s) $s.revoked=$false}, {param($s) $s.withoutAttack=$false}, {param($s) $s.stop.armed=$false},
+            {param($s) $s.stop.moving=$false}, {param($s) $s.stop.charging=$false}, {param($s) $s.stop.standard=0},
+            {param($s) $s.stop.frame=111}, {param($s) $s.stop.frame=117}, {param($s) $s.stop.order++},
+            {param($s) $s.stop.buff=0}, {param($s) $s.handed=808}, {param($s) $s.lease.buffOutstanding=$true},
+            {param($s) $s.lease.buffHandedToNative=$true}, {param($s) $s.result='Success'}, {param($s) $s.rolls=@($rollB)},
+            {param($s) $s.riderAfter.standard=0}, {param($s) $s.stop.pair.generation++}, {param($s) $s.stop.ac=-2}
+        )) {
+            $badB=ConvertFrom-Json $frozenB
+            & $mutate $badB.combatFixture.strike
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "interrupted charge $mutate"
+        }
+        continue
     }
     $positiveB=ConvertFrom-Json $frozenB
     $positiveB.combatFixture.strike.rolls[0].hit=$true
@@ -991,6 +1058,25 @@ foreach ($kind in 'low','base','high','rider','horse') {
     if($tb){$failB['initiative']={param($s) $s.riderInit=$s.horseInit};$failB['settings']={param($s) $s.restored=$false}}
     else {$failB['expired penalty']={param($s) $s.expiredAC=-2}}
     if ($featureB) {$failB['wrong feature']={param($s) $s.rolls[0].sources[0].id=31}}
+    if ($kind -ceq 'pounce') {
+        $failB['wrong damage']={param($s) $s.rolls[0].damage=@(@{value=6})}
+        $failB+=@{
+            'mark survived'={param($s) $s.rolls[0].targetMarks=1}
+            'ledger survived'={param($s) $s.rolls[1].marks=1}
+            'mark repaid'={param($s) $s.unmarked.resourceLeft=2}
+            'lost mark proof'={param($s) $s.paid=0}
+            'inherited contribution'={param($s) $s.rolls[1].sources=$s.rolls[0].sources}
+            'residual Pounce'={param($s) $s.pounceAfter=1}
+            'mount Pounce'={param($s) $s.horsePounce=$true}
+            'not full attack'={param($s) $s.fullAttack=$false}
+            'reused weapon attack'={param($s) $s.rolls[1].attack=$s.rolls[1].last=$s.rolls[0].attack}
+            'reused roll'={param($s) $s.rolls[1].roll=$s.rolls[0].roll}
+            'missing attack'={param($s) $s.rolls=@($s.rolls[0])}
+            'out of order'={param($s) $s.rolls[1].frame=114}
+            'foreign owner follow-up'={param($s) $s.rolls[1].actor='horse'}
+            'missing plan entry'={param($s) $s.planned=1}
+        }
+    }
     foreach($mutation in $failB.GetEnumerator()){
         $badB=ConvertFrom-Json $frozenB
         & $mutation.Value $badB.combatFixture.strike

@@ -43,7 +43,7 @@ namespace KingmakerMountedCombat.Diagnostics
             scenario == "cavalier-strike-base" ||
             scenario == "cavalier-strike-high" ||
             scenario == "cavalier-strike-rider" ||
-            scenario == "cavalier-strike-horse";
+            scenario == "cavalier-strike-horse" || scenario == "cavalier-strike-stop" || scenario == "cavalier-strike-pounce";
         public const string CavalierChallengeMountedScenario = "cavalier-challenge-mounted";
         public const string CavalierChallengeRulesScenario = "cavalier-challenge-rules";
         public const string CavalierDemandingOverlapScenario = "cavalier-demanding-overlap";
@@ -62,7 +62,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";
             if (scenario == "cavalier-strike-base") return run == "cav02-strike-base-01";
             if (scenario == "cavalier-strike-high") return run == "cav02-strike-high-01";
-            if (scenario == "cavalier-strike-rider") return run == "cav02-strike-rider-01";
+            if (scenario == "cavalier-strike-rider") return run == "cav02-strike-rider-01" || run == "cav02-strike-rider-02";
+            if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01";
+            if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
             if (scenario == "cavalier-strike-horse") return run == "cav02-strike-horse-01";
             if (scenario == CavalierChallengeMountedScenario) return run == "cav02-challenge-mounted-01" || run == "cav02-challenge-mounted-02" || run == "cav02-challenge-mounted-03" || run == "cav02-challenge-mounted-04";
             if (scenario == CavalierDemandingOverlapScenario) return run == "cav02-demanding-overlap-01" || run == "cav02-demanding-overlap-02" || run == "cav02-demanding-overlap-03" || run == "cav02-demanding-overlap-04";

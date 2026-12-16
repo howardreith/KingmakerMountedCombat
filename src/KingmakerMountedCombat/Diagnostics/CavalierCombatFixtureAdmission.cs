@@ -25,7 +25,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
-        internal int LevelGoal => StrikeSelection ? (request.Scenario == "cavalier-strike-low" ? 2 :
+        internal int LevelGoal => StrikeSelection ? (request.Scenario == "cavalier-strike-pounce" ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
             request.Scenario == "cavalier-strike-high" ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;

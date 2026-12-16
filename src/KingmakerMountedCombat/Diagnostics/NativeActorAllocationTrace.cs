@@ -196,13 +196,22 @@ namespace KingmakerMountedCombat.Diagnostics
             var coordinator = typeof(MountedCombatController).GetField("unifiedTurn", Flags).GetValue(combat);
             var adapter = coordinator.GetType().GetField("movementState", Flags).GetValue(coordinator);
             var records = (IDictionary)adapter.GetType().GetField("allocations", Flags).GetValue(adapter);
-            var record = records[actor];
+            return CaptureRetained(records[actor]);
+        }
+
+        private JObject CaptureRetained(object record)
+        {
             if (record == null) return null;
             var result = new JObject();
             foreach (var field in record.GetType().GetFields(Flags))
             {
                 var value = field.GetValue(record);
-                result[field.Name] = field.Name == "Controller" ? new JValue(Id(value)) : value == null ? JValue.CreateNull() : JToken.FromObject(value, TraceSerializer);
+                // The retained step origin is a position, just like actor.Position above.
+                // A default serializer would traverse Vector3.normalized recursively.
+                if (field.Name == "StepTickStart" && value is Vector3 start)
+                    result[field.Name] = new JArray(start.x, start.y, start.z);
+                else
+                    result[field.Name] = field.Name == "Controller" ? new JValue(Id(value)) : value == null ? JValue.CreateNull() : JToken.FromObject(value, TraceSerializer);
             }
             return result;
         }

@@ -120,6 +120,25 @@ public static class CavalierStrikeHooks
     public static void Run(string dll)
     {
         var kmc=Assembly.LoadFrom(dll);
+        var traceType=kmc.GetType("KingmakerMountedCombat.Diagnostics.NativeActorAllocationTrace",true);
+        var trace=Activator.CreateInstance(traceType,F,null,new object[]{null,null,null,true},null);
+        var snapshot=traceType.GetMethod("CaptureRetained",F);
+        var recordType=kmc.GetType("KingmakerMountedCombat.Integration.MountedMovementStateAdapter+Allocation",true);
+        var allocation=Activator.CreateInstance(recordType,true);
+        Check(snapshot.Invoke(trace,new object[]{null})==null,"absent allocation stays absent");
+        foreach(var vector in new[]{new UnityEngine.Vector3(),new UnityEngine.Vector3(1.25f,-2.5f,3.75f)}) {
+            Set(allocation,"StepTickStart",vector);
+            Set(allocation,"StepTickPending",true);
+            Set(allocation,"StepTickReserved",1.75f);
+            Set(allocation,"Controller",new object());
+            var observed=(Newtonsoft.Json.Linq.JObject)snapshot.Invoke(trace,new[]{allocation});
+            var origin=(Newtonsoft.Json.Linq.JArray)observed["StepTickStart"];
+            Check(origin.Count==3 && (float)origin[0]==vector.x && (float)origin[1]==vector.y && (float)origin[2]==vector.z,"retained position xyz");
+            Check((bool)observed["StepTickPending"] && (float)observed["StepTickReserved"]==1.75f &&
+                observed["Controller"].Type==Newtonsoft.Json.Linq.JTokenType.Integer &&
+                observed["Movement"].Type==Newtonsoft.Json.Linq.JTokenType.Object &&
+                observed.Count==recordType.GetFields(F).Length,"preserve all retained allocation fields");
+        }
         effects=kmc.GetType("KingmakerMountedCombat.Integration.CavalierChargeEffects",true);
         hooks=kmc.GetType("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods",true);
         var pair=kmc.GetType("KingmakerMountedCombat.Integration.MountedPairAttackCommand",true);
