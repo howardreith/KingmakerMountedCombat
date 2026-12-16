@@ -691,7 +691,7 @@ namespace KingmakerMountedCombat.Diagnostics
             lock (sync)
             {
                 if (IsCavalierSpentProducer && (!spentReserved || admittedNativeLoadRequests != 1 || admittedNativeWriteRequests != 0 ||
-                    predicted?.InternalName != CavalierColdSource.SpentName || predicted.FileName != CavalierColdSource.SpentLeaf || predicted.SaveType != "Manual"))
+                    predicted?.InternalName != CheckpointName || predicted.FileName != CheckpointLeaf || predicted.SaveType != "Manual"))
                     throw new InvalidOperationException("The Checkpoint Manual needs the reserved native slot before projection.");
                 if (!SmallFixtureUnchanged() || smallFixtureRequest != null &&
                     (smallFixtureReservations != 1 || admittedNativeLoadRequests != 1))
@@ -784,7 +784,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (IsCavalierSpentProducer && (operation == RuntimeSaveOperation.Delete ||
                     operation == RuntimeSaveOperation.Load && target?.FileName != CavalierColdSource.ManualLeaf ||
                     operation == RuntimeSaveOperation.Write && (!spentReserved || admittedNativeLoadRequests != 1 ||
-                        target?.FileName != CavalierColdSource.SpentLeaf || entries[CavalierColdSource.SpentLeaf].Hash != null)))
+                        target?.FileName != CheckpointLeaf || entries[CheckpointLeaf].Hash != null)))
                     return "The Challenge checkpoint permits one distinct Manual after its source load and reservation.";
                 if (Observed(observedRoot) != Root) return "Observed save root differs from the isolated run root.";
                 RequireDirectory(Root);

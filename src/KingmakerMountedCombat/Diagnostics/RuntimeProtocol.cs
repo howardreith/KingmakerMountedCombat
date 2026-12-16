@@ -43,7 +43,7 @@ namespace KingmakerMountedCombat.Diagnostics
             scenario == "cavalier-strike-base" ||
             scenario == "cavalier-strike-high" ||
             scenario == "cavalier-strike-rider" ||
-            scenario == "cavalier-strike-horse" || scenario == "cavalier-strike-stop" || scenario == "cavalier-strike-pounce" || scenario == "cavalier-strike-miss" ||
+            scenario == "cavalier-strike-horse" || scenario == "cavalier-strike-stop" || scenario == "cavalier-strike-pounce" || scenario == "cavalier-strike-miss" || scenario == StrikeSave ||
             scenario == "cavalier-strike-dual" || scenario == "cavalier-strike-company" ||
             scenario == "cavalier-strike-ranger" || scenario == "cavalier-strike-foot";
         public const string CavalierChallengeMountedScenario = "cavalier-challenge-mounted";
@@ -52,6 +52,10 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierDemandingElevenScenario = "cavalier-demanding-eleven";
         public const string CavalierDemandingTwelveScenario = "cavalier-demanding-twelve";
         public const string CavalierChallengeLifeScenario = "cavalier-challenge-life";
+        internal const string StrikeSave = "cavalier-strike-save";
+        internal const string StrikeCold = "cavalier-strike-cold";
+        internal const string StrikeSaveId = "cav02-strike-save-01";
+        internal const string StrikeColdId = "cav02-strike-cold-01";
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -67,6 +71,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-rider") return run == "cav02-strike-rider-01" || run == "cav02-strike-rider-02";
             if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01";
             if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
+            if (scenario == StrikeSave) return run == StrikeSaveId;
             if (scenario == "cavalier-strike-miss") return run == "cav02-strike-miss-01";
             if (scenario == "cavalier-strike-dual") return run == "cav02-strike-dual-01";
             if (scenario == "cavalier-strike-company") return run == "cav02-strike-company-01";
@@ -82,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
         }
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || IsCavalierCombatScenario(scenario);
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || IsCavalierCombatScenario(scenario);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -671,7 +676,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (spentReload && ((RunId != "cav02-challenge-reload-01" && RunId != "cav02-challenge-reload-02") ||
                 !IsDeclaredCavalierCombat(CavalierChallengeSpentScenario, CavalierCold?.ProducerRunId)))
                 errors.Add("The spent-use reload requires the declared fresh run and its spent checkpoint producer.");
-            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload));
+            var chargeReload = Scenario == StrikeCold;
+            if (chargeReload && (RunId != StrikeColdId || CavalierCold?.ProducerRunId != StrikeSaveId))
+                errors.Add("Charge cold source");
+            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
@@ -1483,6 +1491,9 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         public const string ManualLeaf = "Manual_1_KMC_CAV.zks";
         public const string ManualName = "KMC_CAV";
+        internal const string ChargeName = "KMC_CAV_CHARGE";
+        internal const string ChargeLeaf = "Manual_2_KMC_CAV_CHARGE.zks";
+        public string ChargeTargetId { get; set; }
         public const string SpentLeaf = "Manual_2_KMC_CAV_SPENT.zks";
         public const string SpentName = "KMC_CAV_SPENT";
         public string ProducerRunId { get; set; }
@@ -1491,7 +1502,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public string OwnerId { get; set; }
         public string PetId { get; set; }
 
-        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false)
+        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false)
         {
             var errors = new List<string>();
             if (source == null) { errors.Add("The Cavalier isolated-cold scenario requires its cold source."); return errors; }
@@ -1499,13 +1510,15 @@ namespace KingmakerMountedCombat.Diagnostics
             Guid minted;
             if (source.ProducerRunId == null || !System.Text.RegularExpressions.Regex.IsMatch(source.ProducerRunId, "^[A-Za-z0-9._-]{1,120}$"))
                 errors.Add("The cold source names no exact producer run.");
-            if (manual == null || manual.FileName != (spentReload ? SpentLeaf : ManualLeaf) ||
-                manual.InternalName != (spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
+            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : spentReload ? SpentLeaf : ManualLeaf) ||
+                manual.InternalName != (chargeReload ? ChargeName : spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
                 manual.Sha256 == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Sha256, "^[0-9a-f]{64}$") ||
                 !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty || string.IsNullOrWhiteSpace(manual.GameName) ||
                 manual.Area == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
                 errors.Add("The cold source Manual is not the exact declared Manual of a real created campaign.");
             var ids = new[] { source.MainId, source.OwnerId, source.PetId };
+            if (chargeReload ? !Guid.TryParse(source.ChargeTargetId, out var target) || target == Guid.Empty ||
+                ids.Contains(source.ChargeTargetId) : source.ChargeTargetId != null) errors.Add("Charge target identity");
             if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 3)
                 errors.Add("The cold source does not name three distinct main, owner and pet identities.");
             return errors;

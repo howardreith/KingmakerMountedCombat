@@ -38,8 +38,13 @@ function Get-KmcStrikeControlOwners($Request,$Holder) {
 }
 
 function Assert-KmcMountedChallengeFinalControls($Game) {
-    $last = $Game.cavalierIsolatedCold.combatFixture.mounted.controlsAfterDismount
-    Assert-KmcMountedChallengeCounters $last 2 ([int]($Game.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger'))) ([int]($Game.scenario -ceq 'cavalier-strike-stop'))
+    if ($Game.scenario -ceq 'cavalier-strike-cold') {
+        $last = $Game.cavalierIsolatedCold.chargeCold.after.controls
+        Assert-KmcMountedChallengeCounters $last 1
+    } else {
+        $last = $Game.cavalierIsolatedCold.combatFixture.mounted.controlsAfterDismount
+        Assert-KmcMountedChallengeCounters $last 2 ([int]($Game.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger'))) ([int]($Game.scenario -ceq 'cavalier-strike-stop'))
+    }
     foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {
         $expected = switch ($field) {
             nativeCastRequestCount { $last.requests }
@@ -54,21 +59,45 @@ function Assert-KmcMountedChallengeFinalControls($Game) {
     }
 }
 
+function Assert-KmcStrikeArmor($facts,$owner,$root,$expected,$frame) {
+    if ($facts.actor -cne $owner -or $facts.entries -isnot [array]) {throw 'Missing charge AC inventory.'}
+    if (!(Test-KmcManifestJsonInteger $facts.frame) -or $facts.frame -ne $frame -or
+        !(Test-KmcManifestJsonInteger $facts.buff) -or $facts.buff -ne $root -or
+        $facts.active -isnot [bool] -or $facts.active -ne [bool]$root) {throw 'Charge armor boundary differs.'}
+    $stock=0
+    $context=0
+    foreach ($entry in $facts.entries) {
+        if ($entry -isnot [array] -or $entry.Count -ne 4 -or !(Test-KmcManifestJsonInteger $entry[0]) -or !$entry[0] -or
+            !(Test-KmcManifestJsonInteger $entry[2]) -or !(Test-KmcManifestJsonInteger $entry[3])) { throw 'Malformed charge modifier.' }
+        if ($entry[1] -cin @('9fbfdc4497a6bfc289c20381bf90dd31','70ed298ac35cf7ea1aab9a0f9a3d4816')) {
+            if ($entry[0] -eq $root) {throw 'Charge source disguised as Challenge.'}
+            continue
+        }
+        if ($entry[1] -cne 'f36da144a379d534cad8e21667079066' -or $entry[0] -ne $root) { throw 'Foreign charge AC source.' }
+        if ($entry[2] -eq 25) { $context++ }
+        elseif ($entry[2] -eq 0 -and $entry[3] -eq -2) { $stock++ }
+        else { throw 'Unknown charge modifier.' }
+    }
+    if ($stock -ne [int]($expected -eq -2) -or $context -gt 1) {throw 'Wrong stock charge penalty count.'}
+}
+
 # Raw evidence from the exact L1 producer through an on-foot native L5 Challenge and target removal.
 function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
     $src = $Request.cavalierCold
-    $strikeCase=$Request.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot')
+    $strikeCase=$Request.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot')
     $dual=$Request.scenario -ceq 'cavalier-strike-dual'
     $company=$Request.scenario -ceq 'cavalier-strike-company'
     $ordinary=$Request.scenario -ceq 'cavalier-strike-ranger'
     $miss=$Request.scenario -ceq 'cavalier-strike-miss'
-    $modernStrike=$Request.runId -cin @('cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-company-01')
+    $chargeSave=$Request.scenario -ceq 'cavalier-strike-save'
+    $modernStrike=$Request.runId -cin @('cav02-strike-save-01','cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-company-01')
     $foot=$Request.scenario -ceq 'cavalier-strike-foot'
     $strikeTurns=$Request.scenario -cin @('cavalier-strike-rider','cavalier-strike-horse')
     $level = switch -CaseSensitive ($Request.scenario) {
         'cavalier-strike-low' { 2 }
         'cavalier-strike-base' { 3 }
+        'cavalier-strike-save' { 3 }
         'cavalier-strike-high' { 12 }
         'cavalier-strike-rider' { 3 }
         'cavalier-strike-horse' { 3 }
@@ -253,7 +282,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             ($ordinary -and ($proposed -lt 7.499 -or $proposed -gt 9.001))) {throw 'Charge placement or origin mismatch.'}
     }
     Assert-FixtureFlags $f.foe @('noLoot','noXp','hostile') $true
-    Assert-FixtureInteger $f.foe.durability $(if ($high) { 4096 } elseif ($rules -or $mountedCase) { 128 } else { 0 }) 'temporary durability'
+    Assert-FixtureInteger $f.foe.durability $(if ($high) { 4096 } elseif (!$chargeSave -and ($rules -or $mountedCase)) { 128 } else { 0 }) 'temporary durability'
     $maximum = 1 + [int][Math]::Floor(($level - 1) / 3)
     Assert-FixtureGrant $f.beforeCommand $maximum
     Assert-FixtureGrant $f.afterCommand $maximum
@@ -275,6 +304,33 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     }
     Assert-FixtureFlags $f.afterCommand @('acted','finished') $true
     Assert-FixtureInteger $f.beforeCommand.marks 0 'prior mark count'
+    if ($spent -or $chargeSave) {
+        $cp = $f.checkpoint
+        $cap=if ($chargeSave) {1} else {2}
+        $slot=if ($chargeSave) {'KMC_CAV_CHARGE'} else {'KMC_CAV_SPENT'}
+        foreach ($record in @($f.dailyAfterSetup,$cp.before,$cp.after)) { Assert-FixtureGrant $record $cap }
+        Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft $cap 'daily allowance before combat'
+        Assert-FixtureInteger $f.afterCommand.resourceLeft ($cap-1) 'spent use before combat ended'
+        Assert-FixtureInteger $cp.before.resourceLeft ($cap-1) 'spent use at save'
+        Assert-FixtureInteger $cp.before.marks ([int]$chargeSave) 'marks at save'
+        if ($chargeSave) { Assert-KmcChargeSave $f $src }
+        Assert-FixtureFlags $cp @('saveAllowed') $true
+        Assert-FixtureFlags $cp @('inCombat') $chargeSave
+        foreach ($key in @('callbacks','loads','writes')) { Assert-FixtureInteger $cp.$key 1 "checkpoint $key" }
+        Assert-FixtureInteger $cp.nativeNumber 2 'native Manual slot'
+        if (!(Compare-FixtureReceipt $cp.before $cp.after) -or $cp.inputSha256 -cne $src.manual.sha256 -or
+            $cp.manual.fileName -cne "Manual_2_$slot.zks" -or $cp.manual.internalName -cne $slot -or
+            $cp.manual.gameId -cne $src.manual.gameId -or $cp.manual.gameName -cne $src.manual.gameName -or $cp.manual.area -cne $src.manual.area -or
+            $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $cp.manual.sha256 -ceq $src.manual.sha256 -or
+            !(Test-KmcManifestJsonInteger $cp.manual.length) -or $cp.manual.length -le 0 -or
+            !(Test-KmcManifestJsonInteger $cp.requestedFrame) -or !(Test-KmcManifestJsonInteger $cp.completedFrame) -or
+            $cp.requestedFrame -lt $f.afterCommand.frame -or $cp.completedFrame -le $cp.requestedFrame -or
+            $cp.owner.id -cne $src.ownerId -or $cp.pet.id -cne $src.petId -or $cp.pet.master -cne $src.ownerId -or
+            $cp.pet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or $cp.owner.ownedPets -ne 1 -or
+            @($cp.owner.classes).Count -ne 1 -or $cp.owner.classes[0] -cne "CavalierClass:$level" -or $cp.benefits -isnot [array]) {
+            throw 'Challenge checkpoint archive, actor identity, or spent resource differs.'
+        }
+    }
     Assert-FixtureInteger $f.afterCommand.marks 1 'delivered mark count'
     if ($f.beforeCommand.resourceLeft -lt 1 -or $f.afterCommand.resourceLeft -ne ($f.beforeCommand.resourceLeft - 1) -or
         $f.afterCommand.caster -cne $f.rider -or $f.afterCommand.markedTarget -cne $f.foe.id -or
@@ -616,27 +672,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $o.bBeforeCombat.resourceLeft 4 'B pre-combat uses'
         Assert-FixtureInteger $f.beforeCommand.resourceLeft 4 'A pre-combat uses'
     }
-    function Assert-StrikeArmor($facts,$owner,$root,$expected,$frame) {
-        if ($facts.actor -cne $owner -or $facts.entries -isnot [array]) {throw 'Missing charge AC inventory.'}
-        Assert-FixtureInteger $facts.frame $frame 'armor sample frame'
-        Assert-FixtureInteger $facts.buff $root 'armor root'
-        Assert-FixtureFlags $facts @('active') ([bool]$root)
-        $stock=0
-        $context=0
-        foreach ($entry in $facts.entries) {
-            if ($entry -isnot [array] -or $entry.Count -ne 4 -or !(Test-KmcManifestJsonInteger $entry[0]) -or !$entry[0] -or
-                !(Test-KmcManifestJsonInteger $entry[2]) -or !(Test-KmcManifestJsonInteger $entry[3])) { throw 'Malformed charge modifier.' }
-            if ($entry[1] -cin @('9fbfdc4497a6bfc289c20381bf90dd31','70ed298ac35cf7ea1aab9a0f9a3d4816')) {
-                if ($entry[0] -eq $root) {throw 'Charge source disguised as Challenge.'}
-                continue
-            }
-            if ($entry[1] -cne 'f36da144a379d534cad8e21667079066' -or $entry[0] -ne $root) { throw 'Foreign charge AC source.' }
-            if ($entry[2] -eq 25) { $context++ }
-            elseif ($entry[2] -eq 0 -and $entry[3] -eq -2) { $stock++ }
-            else { throw 'Unknown charge modifier.' }
-        }
-        if ($stock -ne [int]($expected -eq -2) -or $context -gt 1) {throw 'Wrong stock charge penalty count.'}
-    }
+
 
     function Assert-StrikeTotal($r) {
         $calc=$r.calculation
@@ -652,7 +688,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $calc.result $total 'target and difficulty calculation'
         Assert-FixtureInteger $r.attackBonus $total 'actual attack bonus'
         if (!$modernStrike) { return }
-        Assert-StrikeArmor $r.armor $r.actor $r.buff $expectedAC $r.frame
+        Assert-KmcStrikeArmor $r.armor $r.actor $r.buff $expectedAC $r.frame
         if (!(Test-KmcManifestJsonInteger $r.defenseRule) -or !$r.defenseRule -or !(Test-KmcManifestJsonInteger $r.defense) -or
             [string]::IsNullOrWhiteSpace($r.result) -or $r.autoHit -isnot [bool] -or $r.autoMiss -isnot [bool]) {throw 'Target defense missing.'}
         Assert-FixtureInteger $r.calculatedAC $r.defense 'attack against calculated AC'
@@ -917,8 +953,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             Assert-FixtureInteger $s.beforeAC 0 'pre-charge armor'
             Assert-FixtureInteger $s.afterAC $expectedAC 'handed-off armor'
             if ($modernStrike) {
-                Assert-StrikeArmor $s.armor $chargingRider $s.handed $expectedAC $s.terminal
-                Assert-StrikeArmor $s.expiryArmor $chargingRider 0 0 $s.expiry
+                Assert-KmcStrikeArmor $s.armor $chargingRider $s.handed $expectedAC $s.terminal
+                Assert-KmcStrikeArmor $s.expiryArmor $chargingRider 0 0 $s.expiry
                 if ($miss) {
                     $proof=$s.defense
                     if ($proof.target -cne $f.foe.id -or !(Test-KmcManifestJsonInteger $proof.modifier) -or !$proof.modifier -or
@@ -1089,7 +1125,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                     Assert-FixtureInteger $a.strikeArmor.buff $s.handed 'same charge buff on incoming roll'
                     Assert-FixtureFlags $a.strikeArmor @('active') $true
                     Assert-FixtureInteger $a.strikeArmor.ac 0 'no charge AC on incoming roll'
-                    if ($modernStrike) {Assert-StrikeArmor $a.strikeArmor.facts $f.rider $s.handed 0 $a.frame}
+                    if ($modernStrike) {Assert-KmcStrikeArmor $a.strikeArmor.facts $f.rider $s.handed 0 $a.frame}
                     if (!(Test-FixtureNumber $a.strikeArmor.seconds) -or $a.strikeArmor.seconds -le 0 -or
                         $o.actor -cne $actor -or $o.target -cne $f.rider -or $o.case -cne $(if($j){'other-rider'}else{'mark-rider'}) -or
                         !(Test-KmcManifestJsonInteger $o.command) -or !$o.command -or
@@ -1660,30 +1696,6 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $l.after.marks 0 'residual marks after later death'
         if ($l.dyingDuring -lt 1 -or $l.dyingBefore -ne $l.dyingAfter -or $l.dyingDuring -ne [Math]::Max(1,[int]$l.dyingBefore)) { throw 'Unrestored dying-condition fixture.' }
     }
-    if ($spent) {
-        $cp = $f.checkpoint
-        foreach ($record in @($f.dailyAfterSetup,$cp.before,$cp.after)) { Assert-FixtureGrant $record 2 }
-        Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft 2 'daily allowance before combat'
-        Assert-FixtureInteger $f.afterCommand.resourceLeft 1 'spent use before combat ended'
-        Assert-FixtureInteger $cp.before.resourceLeft 1 'spent use at save'
-        Assert-FixtureInteger $cp.before.marks 0 'marks at save'
-        Assert-FixtureFlags $cp @('saveAllowed') $true
-        Assert-FixtureFlags $cp @('inCombat') $false
-        foreach ($key in @('callbacks','loads','writes')) { Assert-FixtureInteger $cp.$key 1 "checkpoint $key" }
-        Assert-FixtureInteger $cp.nativeNumber 2 'native Manual slot'
-        if (!(Compare-FixtureReceipt $cp.before $cp.after) -or $cp.inputSha256 -cne $src.manual.sha256 -or
-            $cp.manual.fileName -cne 'Manual_2_KMC_CAV_SPENT.zks' -or $cp.manual.internalName -cne 'KMC_CAV_SPENT' -or
-            $cp.manual.gameId -cne $src.manual.gameId -or $cp.manual.gameName -cne $src.manual.gameName -or $cp.manual.area -cne $src.manual.area -or
-            $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $cp.manual.sha256 -ceq $src.manual.sha256 -or
-            !(Test-KmcManifestJsonInteger $cp.manual.length) -or $cp.manual.length -le 0 -or
-            !(Test-KmcManifestJsonInteger $cp.requestedFrame) -or !(Test-KmcManifestJsonInteger $cp.completedFrame) -or
-            $cp.requestedFrame -lt $f.afterCommand.frame -or $cp.completedFrame -le $cp.requestedFrame -or
-            $cp.owner.id -cne $src.ownerId -or $cp.pet.id -cne $src.petId -or $cp.pet.master -cne $src.ownerId -or
-            $cp.pet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or $cp.owner.ownedPets -ne 1 -or
-            @($cp.owner.classes).Count -ne 1 -or $cp.owner.classes[0] -cne 'CavalierClass:5' -or $cp.benefits -isnot [array]) {
-            throw 'Challenge checkpoint archive, actor identity, or spent resource differs.'
-        }
-    }
     if ($rules) {
         Assert-FixtureGrant $f.dailyBeforeSetup 2
         Assert-FixtureGrant $f.dailyAfterSetup 2
@@ -1813,5 +1825,120 @@ function Assert-KmcCavalierSpentReload($Request,$Cold,$Checkpoint=$null,$Control
         }
         if ((ConvertTo-Json $Checkpoint.after -Depth 6 -Compress) -cne (ConvertTo-Json $state -Depth 6 -Compress) -or
             $null -eq $ControlBefore -or !(Test-KmcCavalierControlUnchanged $ControlBefore $s.control)) { throw 'Challenge or ordinary character changed over the spent reload.' }
+    }
+}
+
+# Object handles are process-local. Across the verified Manual, match actor IDs,
+# the registered pair, target, one stock fact, its absolute deadline and remaining debt.
+function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase) {
+    $writer=$Phase -cin @('atSave','committed')
+    $active=$writer -or $Phase -ceq 'loaded'
+    $mounted=$Phase -cne 'after'
+    foreach ($key in 'frame','ticks','feature','targetHp','targetDamage','stock','admitted') {
+        if (!(Test-KmcManifestJsonInteger $Row.$key)) { throw "Missing charge $key at $Phase." }
+    }
+    foreach ($key in 'idle','mounted','combat','hostile','alive') {
+        if ($Row.$key -isnot [bool] -or $Row.$key -ne $(if ($key -ceq 'mounted') {$mounted} else {$true})) {
+            throw "Wrong charge $key at $Phase."
+        }
+    }
+    foreach ($key in 'standard','move','horseStandard') {
+        $v=$Row.$key
+        if (($v -isnot [double] -and $v -isnot [decimal] -and !(Test-KmcManifestJsonInteger $v)) -or !($v -ge 0) -or $v -gt 6.01) { throw "Missing or invalid $key at $Phase." }
+    }
+    if ($Row.rider -cne $Source.ownerId -or $Row.horse -cne $Source.petId -or $Row.target -cne $Target -or
+        $Row.targetBlueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $Row.group -cne 'KMC.RuntimeHostile.cav02-strike-save-01' -or
+        $Row.faction -cnotmatch '^[0-9a-f]{32}$' -or $Row.targetHp -ne 256 -or $Row.targetDamage -lt 0 -or
+        $Row.frame -le 0 -or $Row.ticks -le 0 -or !$Row.feature -or $Row.stock -ne 0 -or $Row.admitted -ne [int]$writer) {
+        throw "Charge identity or admission differs at $Phase."
+    }
+    if ($mounted -and ($Row.pair -cnotmatch '^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$' -or
+        !(Test-KmcManifestJsonInteger $Row.generation) -or $Row.generation -lt 0)) {throw 'Missing restored pair.'}
+    if ($active) {
+        if ($Row.root -cne 'f36da144a379d534cad8e21667079066' -or !$Row.armor.buff -or $Row.standard -le 0 -or
+            !(Test-KmcManifestJsonInteger $Row.end) -or $Row.end -le $Row.ticks -or
+            ($Row.seconds -isnot [double] -and $Row.seconds -isnot [decimal] -and !(Test-KmcManifestJsonInteger $Row.seconds)) -or !($Row.seconds -gt 0) -or
+            [Math]::Abs(($Row.end-$Row.ticks)/10000000.0-$Row.seconds) -gt .001) {throw 'No paid, live charge at boundary.'}
+    } elseif ($null -ne $Row.root -or $null -ne $Row.end -or $null -ne $Row.seconds -or $Row.armor.buff -ne 0) {
+        throw 'Charge persisted beyond expiry.'
+    }
+    Assert-KmcStrikeArmor $Row.armor $Source.ownerId $Row.armor.buff 0 $Row.frame
+    if ($writer) { Assert-KmcMountedChallengeCounters $Row.controls 1 1 }
+    else { Assert-KmcMountedChallengeCounters $Row.controls ([int](!$mounted)) }
+}
+
+function Assert-KmcChargeSave($Fixture,$Source) {
+    $s=$Fixture.strike
+    $cp=$Fixture.checkpoint
+    foreach ($phase in 'atSave','committed') {
+        $x=$s.$phase
+        Assert-KmcChargeBoundary $x $Source $Fixture.foe.id $phase
+        if ($x.pair -cne $s.pair.id -or $x.generation -ne $s.pair.generation -or $x.feature -ne $s.feature -or
+            $x.armor.buff -ne $s.handed -or $x.end -ne $s.atSave.end -or $x.faction -cne $s.atSave.faction -or
+            $x.targetDamage -ne $s.atSave.targetDamage) { throw 'Saving changed charge participants or root.' }
+    }
+    if ($s.atSave.frame -ne $cp.requestedFrame -or $s.committed.frame -ne $cp.completedFrame -or
+        $s.atSave.frame -lt $s.terminal -or $s.committed.frame -ge $s.expiry -or
+        $s.committed.ticks -lt $s.atSave.ticks -or $s.committed.standard -gt $s.atSave.standard -or
+        $s.committed.move -gt $s.atSave.move) { throw 'Checkpoint outside committed charge lifetime.' }
+}
+
+function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
+    $src=$Request.cavalierCold
+    $trace=$Cold.chargeCold
+    $first=$trace.loaded
+    if ($Request.scenario -cne 'cavalier-strike-cold' -or $Request.runId -cne 'cav02-strike-cold-01' -or
+        $trace.producer -cne 'cav02-strike-save-01' -or $src.producerRunId -cne $trace.producer -or
+        $src.manual.fileName -cne 'Manual_2_KMC_CAV_CHARGE.zks' -or $src.manual.internalName -cne 'KMC_CAV_CHARGE' -or
+        $trace.input -cnotmatch '^[0-9a-f]{64}$' -or $trace.input -cne $src.manual.sha256 -or
+        !$src.chargeTargetId -or $src.chargeTargetId -in @($src.mainId,$src.ownerId,$src.petId) -or
+        $trace.control.id -cne $src.mainId -or $trace.control.cavalierLevel -ne 0 -or
+        $trace.control.hasPet -isnot [bool] -or $trace.control.hasPet -or
+        !(Test-KmcManifestJsonInteger $trace.marks) -or $trace.marks -ne 0) {throw 'Cold charge source or marks differ.'}
+    $expected=@{abilities=1;featureCount=1;resourceMax=1;resourceLeft=0;marks=0}
+    foreach ($state in $trace.challenge,$trace.afterUses) {
+        if ($state.feature -isnot [bool] -or !$state.feature) {throw 'Lost Challenge.'}
+        foreach ($key in $expected.Keys) {
+            if (!(Test-KmcManifestJsonInteger $state.$key) -or $state.$key -ne $expected[$key]) {throw "Changed Challenge $key on cold charge."}
+        }
+    }
+    $prior=$first
+    foreach ($phase in 'loaded','expired','ready','after') {
+        $x=$trace.$phase
+        Assert-KmcChargeBoundary $x $src $src.chargeTargetId $phase
+        if ($x.ticks -lt $prior.ticks -or $x.frame -lt $prior.frame -or $x.feature -ne $first.feature -or
+            $x.faction -cne $first.faction -or $x.targetDamage -ne $first.targetDamage -or
+            ($phase -cne 'after' -and ($x.pair -cne $first.pair -or $x.generation -ne $first.generation -or
+             $x.standard -gt $prior.standard -or $x.move -gt $prior.move))) {throw 'Cold charge continuity differs.'}
+        $prior=$x
+    }
+    if ($trace.expired.ticks -lt $first.end -or $trace.expired.frame -le $first.frame -or
+        $trace.ready.standard -ne 0 -or $trace.ready.move -ne 0 -or $trace.events -isnot [array] -or
+        $trace.events.Count -ne 2) {throw 'No natural expiry or no ordinary next action.'}
+    $edge=$trace.ready.frame
+    foreach ($i in 0,1) {
+        $e=$trace.events[$i]
+        if ($e.kind -cne 'Dismount' -or $e.ability -cne '3af2b81f4d72bbb30501fa730fcdf36e' -or
+            $e.phase -cne @('CastRequested','DispatchCompleted')[$i] -or
+            $e.caster -cne $src.ownerId -or $e.target -cne $src.ownerId -or
+            !(Test-KmcManifestJsonInteger $e.frame) -or $e.frame -lt $edge -or $e.frame -gt $trace.after.frame -or
+            !(Test-KmcManifestJsonInteger $e.activation) -or $e.activation -le 0 -or $e.activation -ne $trace.events[0].activation -or
+            (!$i -and $null -ne $e.accepted) -or ($i -and ($e.accepted -isnot [bool] -or !$e.accepted))) {throw 'Wrong cold control delivery.'}
+        $edge=$e.frame
+    }
+    if ($null -eq $Producer) { return }
+    $cp=$Producer.checkpoint
+    $before=$Producer.strike.atSave
+    if ($Producer.runId -cne $src.producerRunId -or $cp.manual.sha256 -cne $trace.input -or
+        $Producer.foe.id -cne $src.chargeTargetId -or $first.faction -cne $before.faction -or
+        $first.targetDamage -ne $before.targetDamage -or $first.pair -cne $before.pair -or
+        $first.end -ne $before.end -or $first.ticks -lt $before.ticks -or
+        $first.standard -gt $before.standard -or $first.move -gt $before.move -or
+        $first.horseStandard -gt $before.horseStandard -or
+        !(Test-KmcCavalierControlUnchanged $Producer.controlIdentityAfter $trace.control)) {throw 'Checkpoint lineage or paid action differs.'}
+    foreach ($key in 'owner','pet') {
+        if ((ConvertTo-Json $cp.$key -Depth 10 -Compress) -cne (ConvertTo-Json $Cold.$key -Depth 10 -Compress)) {
+            throw "Charge reload changed the checkpoint's $key."
+        }
     }
 }

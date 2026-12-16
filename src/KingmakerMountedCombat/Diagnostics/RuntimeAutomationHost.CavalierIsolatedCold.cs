@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal static bool IsCavalierIsolatedColdScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedColdScenario(scenario);
         private bool SpentReload => request.Scenario == RuntimeRequest.CavalierChallengeReloadScenario;
-        private int ColdExpectedAssertions => SpentReload ? 8 : 7;
+        private int ColdExpectedAssertions => SpentReload || ChargeReload ? 8 : 7;
         private int coldStage;
         private IsolatedCampaignColdIsolation coldIsolation;
         private readonly JObject coldEvidence = new JObject();
@@ -82,18 +82,31 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
+                        if (ChargeReload && !coldPause.HasValue)
+                        {
+                            coldPause = game.IsPaused;
+                            if (!game.IsPaused) game.IsPaused = true;
+                        }
                         if (++coldStableFrames < 30) return;
                         var main = game.Player.MainCharacter.Value;
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
                         VerifyColdPair(service, game);
+                        if (ChargeReload && coldFailures.Count == 0 && coldPasses == 7)
+                        {
+                            StartChargeCold(game, service.Graph);
+                            return;
+                        }
                         if (RuntimeRequest.IsCavalierCombatScenario(request.Scenario) && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             StartChallengeFixture(game, service.Graph);
                             return;
                         }
                         FinishCavalierIsolatedCold();
+                        return;
+                    case 5:
+                        AdvanceChargeCold(game, service.Graph);
                         return;
                     case 4:
                         UpdateChallengeFixture(game, service.Graph);
@@ -119,7 +132,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var orders = progression == null ? new string[0] : graph.Orders.Where(pair => progression.Features.HasFact(pair.Value)).Select(pair => pair.Key.ToString()).ToArray();
             var religion = owner?.Descriptor.Stats.GetStat(StatType.SkillLoreReligion) as ModifiableValueSkill;
             coldEvidence["orders"] = new JArray(orders);
-            var level = SpentReload ? 5 : 1;
+            var level = ChargeReload ? 3 : SpentReload ? 5 : 1;
             ColdAssert(progression != null && progression.CharacterLevel == level && progression.GetClassLevel(graph.Class) == level && progression.Classes.Count == 1 &&
                 progression.Race?.RaceId == Kingmaker.Blueprints.Race.Human, "the saved owner reloads as a human with exactly Cavalier " + level);
             ColdAssert(orders.Length == 1 && orders[0] == CavalierOrder.Sword.ToString() && religion != null && (bool)religion.ClassSkill && progression.Features.HasFact(graph.BondHorse),
@@ -130,7 +143,7 @@ namespace KingmakerMountedCombat.Diagnostics
             coldEvidence["benefits"] = owner == null ? new JArray() : CavalierBenefitObservation.Observe(owner.Descriptor);
             ColdAssert(pet != null && pet.UniqueId == source.PetId && pet.Blueprint == horseCompanion.HorseUnit && pet.Descriptor.Master.Value == owner &&
                 facts.Value<int>("ownedPets") == 1 && facts.Value<int>("rank") == level &&
-                (SpentReload ? pet.Descriptor.Progression.CharacterLevel > 2 : pet.Descriptor.Progression.CharacterLevel == 2),
+                (SpentReload || ChargeReload ? pet.Descriptor.Progression.CharacterLevel > 2 : pet.Descriptor.Progression.CharacterLevel == 2),
                 "the same one KMC Horse reloads with its own master and native progression");
             if (SpentReload)
             {
@@ -160,6 +173,7 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
+            if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();
             coldEvidence["assertionPassCount"] = coldPasses;

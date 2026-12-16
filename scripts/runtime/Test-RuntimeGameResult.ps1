@@ -167,7 +167,7 @@ if ($schemaVersion -eq 1) {
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
     if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
-    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -219,7 +219,7 @@ if ($schemaVersion -eq 1) {
     $pawCase = [string]$game.scenario -ceq 'cavalier-isolated-paw'
     # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners, a dog continued by Paw and a Horse refused by Paw.
     $paladinCase = [string]$game.scenario -ceq 'cavalier-isolated-paladin'
-    $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')
+    $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
     # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
@@ -233,28 +233,31 @@ if ($schemaVersion -eq 1) {
         }
     }
     if ($coldScenario) {
+        $chargeReload = $request.scenario -ceq 'cavalier-strike-cold'
         $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
+        $advanced = $spentReload -or $chargeReload
         # The cold reload: every identity the create run recorded (the request's cold source), one load, no save, the class hidden.
         $co = if ($null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $game.cavalierIsolatedCold } else { $null }
         $src = $request.cavalierCold
         if ($null -eq $co -and [string]$game.status -ceq 'PASS') { throw 'Cavalier isolated-cold evidence is missing.' }
         if ([string]$game.status -ceq 'PASS') {
             if ($null -eq $co.PSObject.Properties['errors'] -or $co.errors -isnot [System.Array] -or @($co.errors).Count -ne 0 -or -not (Test-KmcManifestJsonInteger $co.assertionPassCount) -or
-                [long]$co.assertionPassCount -ne (7 + [int]$spentReload) -or -not (Test-KmcManifestJsonInteger $co.assertionFailCount) -or [long]$co.assertionFailCount -ne 0) { throw 'Cavalier isolated-cold PASS has an incorrect scenario assertion count or a recorded error.' }
+                [long]$co.assertionPassCount -ne (7 + [int]$advanced) -or -not (Test-KmcManifestJsonInteger $co.assertionFailCount) -or [long]$co.assertionFailCount -ne 0) { throw 'Cavalier isolated-cold PASS has an incorrect scenario assertion count or a recorded error.' }
             $expectedColdRoot = [IO.Path]::GetFullPath((Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)) 'Saved Games'))
             if ($null -eq $co.isolation -or [string]$co.isolation.root -cne $expectedColdRoot -or $co.isolation.runtimeBound -ne $true -or $co.isolation.nativeBound -ne $true) { throw 'Cavalier isolated-cold PASS does not show its own bound isolated root.' }
             if ([string]$co.world.gameId -cne [string]$src.manual.gameId -or [string]$co.world.area -cne [string]$src.manual.area -or [string]$co.world.mainActor -cne [string]$src.mainId) { throw 'Cavalier isolated-cold PASS does not restore the created campaign, area and main actor.' }
-            $level = if ($spentReload) { 5 } else { 1 }
+            $level = if ($chargeReload) { 3 } elseif ($spentReload) { 5 } else { 1 }
             $coOwner = $co.owner; $coPet = $co.pet
             if ($null -eq $coOwner -or $null -eq $coPet -or [string]$coOwner.id -cne [string]$src.ownerId -or [string]$coPet.id -cne [string]$src.petId -or [string]$coPet.master -cne [string]$src.ownerId -or
-                [string]$coPet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or ($spentReload -and [long]$coPet.characterLevel -le 2) -or (!$spentReload -and [long]$coPet.characterLevel -ne 2) -or [long]$coOwner.rank -ne $level -or [long]$coOwner.ownedPets -ne 1 -or
+                [string]$coPet.blueprint -cne '4016c7db400ab721ff125aef9e65e202' -or ($advanced -and [long]$coPet.characterLevel -le 2) -or (!$advanced -and [long]$coPet.characterLevel -ne 2) -or [long]$coOwner.rank -ne $level -or [long]$coOwner.ownedPets -ne 1 -or
                 @($coOwner.classes).Count -ne 1 -or [string]@($coOwner.classes)[0] -cne ("CavalierClass:$level") -or @($co.orders).Count -ne 1 -or [string]@($co.orders)[0] -cne 'Sword') {
                 throw 'Cavalier isolated-cold PASS does not reload the declared Sword Cavalier level and its same one KMC Horse.'
             }
             Assert-KmcCavalierBenefitRows $co 'Cavalier isolated-cold'
+            if ($chargeReload) { Assert-KmcCavalierChargeCold $request $co }
             if ($spentReload) { Assert-KmcCavalierSpentReload $request $co }
-            if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $co }
-            if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne [int]($request.scenario -ceq 'cavalier-challenge-spent') -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
+            if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $co }
+            if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne [int]($request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save')) -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make the declared native load and write count in its loaded world.' }
         }
         elseif ($null -ne $co -and @($co.errors).Count -eq 0 -and @($game.errors).Count -eq 0) { throw 'Cavalier isolated-cold FAIL does not carry its own failure.' }
@@ -536,7 +539,7 @@ if ($schemaVersion -eq 1) {
     if ($createScenario -or $coldScenario) {
         $absentFlags = @($absentFlags | Where-Object { $_ -cne 'loadedAreaPresent' })
         $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('saveRequestCount','loadRequestCount','managedControlFactCount','managedHotbarSlotCount') })
-        if ($request.scenario -cin @('cavalier-challenge-mounted','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger') -and $game.status -ceq 'PASS') {
+        if ($request.scenario -cin @('cavalier-challenge-mounted','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-cold','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger') -and $game.status -ceq 'PASS') {
             Assert-KmcMountedChallengeFinalControls $game
             # NativeMountedControlService increments these totals at command registration
             # and context binding. Both must reconcile to the two completed controls above.

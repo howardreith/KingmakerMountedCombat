@@ -421,7 +421,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     StartChallengeCheckpoint(game, graph);
                     return;
                 case 10:
-                    PollChallengeCheckpoint(game, graph);
+                    if (PollChallengeCheckpoint(game, graph)) FinishCavalierIsolatedCold();
                     return;
                 case 8:
                     if (game.Player.IsInCombat || rider.IsInCombat || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) return;
@@ -453,7 +453,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || !manager.IsSaveAllowed() ||
                 LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites) return;
             fixtureAdmission.AssertLive();
-            var input = request.CavalierCold.Manual;
             var observed = ObserveChallenge(rider.Descriptor, graph);
             if ((int)observed["resourceLeft"] != 1 || (int)observed["resourceMax"] != 2 || (int)observed["marks"] != 0 ||
                 (int)fixtureEvidence["afterCommand"]["resourceLeft"] != 1 || !fixtureTargets.TargetEntityRemoved ||
@@ -461,9 +460,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Need one use, no mark or foe");
             VerifyChallengeControl(game);
             SettleChallengeFixture();
+            if (fixturePairAi.LastRestoreVerified != true || !fixtureTargets.NonPairPartyAiLeaseRestored)
+                throw new InvalidOperationException("Checkpoint AI");
+            WriteCavalierCheckpoint(game, observed);
+        }
+
+        private void WriteCavalierCheckpoint(Game game, JObject observed)
+        {
+            var rider = fixtureAdmission.Rider;
+            var manager = game.SaveManager;
+            var input = request.CavalierCold.Manual;
+            var authority = coldIsolation.Authority;
             checkpointInput = manager.Take(2).Count() == 1 ? manager.Single() : null;
-            if (fixturePairAi.LastRestoreVerified != true || !fixtureTargets.NonPairPartyAiLeaseRestored ||
-                !manager.AreSavesUpToDate || checkpointInput == null || checkpointInput.Type != SaveInfo.SaveType.Manual ||
+            if (!manager.AreSavesUpToDate || checkpointInput == null || checkpointInput.Type != SaveInfo.SaveType.Manual ||
                 checkpointInput.FileName != input.FileName || checkpointInput.GameId != input.GameId || checkpointInput.GameName != input.GameName ||
                 checkpointInput.FolderName != coldIsolation.Source.FolderName || checkpointInput.Name != input.InternalName ||
                 !checkpointInput.IsActuallySaved || checkpointInput.OperationState != SaveInfo.StateType.None ||
@@ -471,10 +480,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 CreateHash(coldIsolation.Source.FolderName) != input.Sha256 || !manager.IsSaveAllowed())
                 throw new InvalidOperationException("Checkpoint state changed");
             var number = manager.FindUnusedSaveNumber(SaveInfo.SaveType.Manual);
-            var output = manager.CreateNewSave(CavalierColdSource.SpentName);
+            var output = manager.CreateNewSave(authority.CheckpointName);
             if (output == null || output.IsActuallySaved || output.HasFileOnDisk || output.IsAutoLevelupSave ||
                 output.Type != SaveInfo.SaveType.Manual ||
-                output.Name != CavalierColdSource.SpentName || !ReferenceEquals(output.Area, game.CurrentlyLoadedArea))
+                output.Name != authority.CheckpointName || !ReferenceEquals(output.Area, game.CurrentlyLoadedArea))
                 throw new InvalidOperationException("Expected new Manual slot");
             coldIsolation.Authority.ReserveCavalierSpentManual(input, number);
             checkpointDescriptor = output;
@@ -483,17 +492,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["requestedFrame"] = Time.frameCount, ["owner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor),
                 ["pet"] = Sprint8Facts.Pet(horseCompanion, fixtureAdmission.Horse),
                 ["benefits"] = CavalierBenefitObservation.Observe(rider.Descriptor) };
-            AdvanceChallengeFixture(10);
+            if (!fixtureAdmission.ChargeSave) AdvanceChallengeFixture(10);
             game.SaveGame(output, () => checkpointCallbacks++);
         }
 
-        private void PollChallengeCheckpoint(Game game, CavalierClassGraph graph)
+        private bool PollChallengeCheckpoint(Game game, CavalierClassGraph graph)
         {
             if (checkpointCallbacks == 0 || NativePersistenceIsolation.HasPendingWrites || LoadingProcess.Instance.IsLoadingInProcess ||
-                !game.SaveManager.AreSavesUpToDate) return;
+                !game.SaveManager.AreSavesUpToDate) return false;
             var authority = coldIsolation.Authority;
             var saves = game.SaveManager.ToArray();
-            var saved = saves.SingleOrDefault(s => s.FileName == CavalierColdSource.SpentLeaf);
+            var saved = saves.SingleOrDefault(s => s.FileName == authority.CheckpointLeaf);
             var input = request.CavalierCold.Manual;
             var root = authority.Root;
             var completion = persistence.LastCompletedSave;
@@ -501,10 +510,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 completion == null || completion.Sequence != 1 || persistence.CompletedSaveCount != 1 ||
                 !ReferenceEquals(completion.Requested, checkpointDescriptor) || !ReferenceEquals(completion.Written, saved) ||
                 saved == null || completion.Path != saved.FolderName || saved.GameId != input.GameId || saved.GameName != input.GameName ||
-                saved.Name != CavalierColdSource.SpentName || saved.Area?.AssetGuidThreadSafe != input.Area ||
+                saved.Name != authority.CheckpointName || saved.Area?.AssetGuidThreadSafe != input.Area ||
                 saved.Type != SaveInfo.SaveType.Manual || !saved.IsActuallySaved || !saved.HasFileOnDisk ||
                 saved.IsAutoLevelupSave || saved.OperationState != SaveInfo.StateType.None ||
-                saved.FolderName != System.IO.Path.Combine(root, CavalierColdSource.SpentLeaf) ||
+                saved.FolderName != System.IO.Path.Combine(root, authority.CheckpointLeaf) ||
                 !saveAuthorization.IsExactPersistenceScope(authority) || !NativePersistenceIsolation.IsExactAuthority(authority) ||
                 game.SaveManager.SavePath != root || authority.AdmittedNativeWriteRequests != 1 || authority.AdmittedNativeLoadRequests != 1 ||
                 CreateHash(coldIsolation.Source.FolderName) != input.Sha256)
@@ -519,7 +528,8 @@ namespace KingmakerMountedCombat.Diagnostics
             cp["loads"] = authority.AdmittedNativeLoadRequests;
             cp["writes"] = authority.AdmittedNativeWriteRequests;
             cp["completedFrame"] = Time.frameCount;
-            FinishCavalierIsolatedCold();
+            if (fixtureAdmission.ChargeSave) fixtureAdmission.ConfirmChargeSave((string)cp["manual"]["sha256"]);
+            return true;
         }
 
         private void VerifyChallengeControl(Game game)

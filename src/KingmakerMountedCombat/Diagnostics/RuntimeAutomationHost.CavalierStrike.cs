@@ -9,6 +9,7 @@ using Kingmaker.Blueprints.Classes;
 using Kingmaker.UI.SettingsUI;
 using KingmakerMountedCombat.Domain;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
@@ -32,6 +33,128 @@ namespace KingmakerMountedCombat.Diagnostics
         private Phase3dHorseScenarioTranche.NativeAutomaticEndProbe strikeEnd;
         private int? riderInit, horseInit;
         private TurnController endedStrikeTurn;
+
+        private bool ChargeReload => request.Scenario == RuntimeRequest.StrikeCold;
+        private readonly JObject chargeCold = new JObject();
+        private UnitEntityData savedRider, savedHorse, savedTarget;
+        private Buff savedRoot;
+        private MountedCombatController savedCombat;
+        private double? savedDeadline;
+        private bool? coldPause;
+
+        // Process-local object IDs bind one roll to one buff. The archive, actor IDs, unique
+        // blueprint instance, absolute end and game clock provide the cross-process link.
+        private JObject ChargeBoundary(Game game, UnitEntityData r, UnitEntityData h, UnitEntityData victim)
+        {
+            var world = relationship.World;
+            var pair = world.Registry.FindOwner(r);
+            var combat = world.ForActor(r)?.Combat;
+            var root = StrikeBuff(r);
+            return new JObject {
+                ["frame"] = Time.frameCount, ["ticks"] = game.TimeController.GameTime.Ticks,
+                ["rider"] = r.UniqueId, ["horse"] = h.UniqueId, ["target"] = victim.UniqueId,
+                ["targetHp"] = victim.Stats.HitPoints.BaseValue, ["targetDamage"] = victim.Damage,
+                ["faction"] = victim.Faction?.AssetGuid, ["group"] = victim.GroupId,
+                ["targetBlueprint"] = victim.Blueprint.AssetGuid, ["alive"] = victim.Descriptor.State.IsConscious,
+                ["hostile"] = r.IsEnemy(victim) || victim.IsEnemy(r),
+                ["pair"] = pair?.Id.ToString("D"), ["generation"] = pair?.Generation,
+                ["mounted"] = pair != null && pair.Boundary.State == RelationshipState.Mounted &&
+                    world.Registry.IsActiveOwner(pair, r, h) && ReferenceEquals(combat, world.ForActor(h)?.Combat),
+                ["feature"] = StrikeId(CavalierChargeEffects.Source(r)), ["armor"] = StrikeArmorFacts(r),
+                ["root"] = root?.Blueprint.AssetGuid, ["stock"] = StrikeArmor(r), ["end"] = root?.EndTime.Ticks,
+                ["seconds"] = root?.TimeLeft.TotalSeconds, ["standard"] = r.CombatState.Cooldown.StandardAction,
+                ["move"] = r.CombatState.Cooldown.MoveAction, ["horseStandard"] = h.CombatState.Cooldown.StandardAction,
+                ["combat"] = game.Player.IsInCombat && r.IsInCombat && victim.IsInCombat,
+                ["admitted"] = (savedCombat ?? combat)?.MountedChargeAdmittedCount,
+                ["idle"] = r.Commands.Empty && h.Commands.Empty && (savedCombat ?? combat) != null && !(savedCombat ?? combat).HasChargeOwnership &&
+                    !(savedCombat ?? combat).HasActiveCommand && !nativeControls.HasUnsettledRelationshipTransition,
+                ["controls"] = ChallengeControlCounters()
+            };
+        }
+
+        private void StartChargeCold(Game game, CavalierClassGraph graph)
+        {
+            var input = request.CavalierCold;
+            coldEvidence["chargeCold"] = chargeCold;
+            var all = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().ToArray();
+            savedRider = all.Single(u => u.UniqueId == input.OwnerId);
+            savedHorse = all.Single(u => u.UniqueId == input.PetId);
+            savedTarget = all.Single(u => u.UniqueId == input.ChargeTargetId);
+            var state = ChargeBoundary(game, savedRider, savedHorse, savedTarget);
+            chargeCold["loaded"] = state;
+            chargeCold["input"] = CreateHash(coldIsolation.Source.FolderName);
+            chargeCold["producer"] = input.ProducerRunId;
+            chargeCold["control"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
+            chargeCold["challenge"] = ObserveChallenge(savedRider.Descriptor, graph);
+            chargeCold["marks"] = all.Where(u => u.Descriptor != null).Sum(u => u.Descriptor.Buffs.Enumerable.Count(
+                b => ReferenceEquals(b.Blueprint, graph.ChallengeMark)));
+            savedRoot = StrikeBuff(savedRider);
+            savedCombat = relationship.World.ForActor(savedRider)?.Combat;
+            mountedChallengeOwner = relationship.World.Registry.FindOwner(savedRider);
+            if (!(bool)state["mounted"] || !(bool)state["idle"] || !(bool)state["combat"] ||
+                savedRoot == null || !savedRoot.Active || (float)state["standard"] <= 0 ||
+                !ReferenceEquals(savedHorse.Descriptor.Master.Value, savedRider) ||
+                savedTarget.Blueprint.AssetGuid != KingmakerMountedPairRuntime.MammothBlueprintGuid ||
+                !(bool)state["alive"] || !(bool)state["hostile"] || (int)state["targetHp"] != 256 ||
+                (string)chargeCold["input"] != input.Manual.Sha256 ||
+                savedCombat.MountedChargeAdmittedCount != 0 || !savedTarget.IsInGame || !savedTarget.IsInState)
+                throw new InvalidOperationException("Restored charge state");
+            coldStage = 5;
+            savedDeadline = elapsedSeconds + 35;
+        }
+
+        private void AdvanceChargeCold(Game game, CavalierClassGraph graph)
+        {
+            if (!savedDeadline.HasValue || elapsedSeconds > savedDeadline || game.CutsceneLock ||
+                game.CurrentMode != Kingmaker.GameModes.GameModeType.Default ||
+                !ReferenceEquals(relationship.World.ForActor(savedRider)?.Combat, savedCombat) && !challengeDismountRequested ||
+                savedCombat.HasChargeOwnership || savedCombat.MountedChargeAdmittedCount != 0 ||
+                !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(coldIsolation.Authority) ||
+                !NativePersistenceIsolation.IsExactAuthority(coldIsolation.Authority) ||
+                !coldIsolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName,
+                    request.CavalierCold.Manual.Sha256, game.Player.GameId) || game.SaveManager.SavePath != coldIsolation.Authority.Root)
+                throw new InvalidOperationException("Cold charge custody");
+            if (game.IsPaused) game.IsPaused = false;
+            var current = StrikeBuff(savedRider);
+            if (!challengeDismountRequested)
+            {
+                if (!relationship.World.Registry.IsActiveOwner(mountedChallengeOwner, savedRider, savedHorse) ||
+                    !savedRider.Commands.Empty || !savedHorse.Commands.Empty || savedCombat.HasActiveCommand)
+                    throw new InvalidOperationException("Replayed charge");
+                if (current != null)
+                {
+                    if (!ReferenceEquals(current, savedRoot) || chargeCold["expired"] != null ||
+                        StrikeArmor(savedRider) != (int)chargeCold["loaded"]["stock"]) throw new InvalidOperationException("Restored root replaced");
+                    return;
+                }
+                if (chargeCold["expired"] == null)
+                    chargeCold["expired"] = ChargeBoundary(game, savedRider, savedHorse, savedTarget);
+                if (savedRider.CombatState.Cooldown.StandardAction > 0 || savedRider.CombatState.Cooldown.MoveAction > 0 ||
+                    !nativeControls.Evaluate(NativeMountedControlKind.Dismount, savedRider).IsEnabled) return;
+                chargeCold["ready"] = ChargeBoundary(game, savedRider, savedHorse, savedTarget);
+                challengeDismountRequested = true;
+                if (!Sprint5Fixture.Click(nativeControls, savedRider, nativeControls.DismountAbility, savedRider))
+                    throw new InvalidOperationException("Cold next action");
+                return;
+            }
+            if (current != null) throw new InvalidOperationException("Regranted charge");
+            if (mountedChallengeOwner.Boundary.State != RelationshipState.Unmounted ||
+                nativeControls.HasUnsettledRelationshipTransition || nativeControls.HasUnsettledShellFor(mountedChallengeOwner.Boundary) ||
+                !savedRider.Commands.Empty || !savedHorse.Commands.Empty) return;
+            chargeCold["after"] = ChargeBoundary(game, savedRider, savedHorse, savedTarget);
+            chargeCold["afterUses"] = ObserveChallenge(savedRider.Descriptor, graph);
+            chargeCold["events"] = new JArray(nativeControls.SnapshotAbilityActivations()
+                .Where(e => e.Phase == NativeMountedAbilityActivationPhase.CastRequested ||
+                    e.Phase == NativeMountedAbilityActivationPhase.DispatchCompleted)
+                .Select(e => new JObject { ["frame"] = e.Frame, ["phase"] = e.Phase.ToString(), ["activation"] = e.ActivationId,
+                    ["kind"] = e.Kind.ToString(), ["ability"] = e.AbilityGuid, ["accepted"] = e.DispatchAccepted, ["caster"] = e.CasterId, ["target"] = e.TargetId }));
+            ColdAssert((int)chargeCold["loaded"]["stock"] == 0 && StrikeArmor(savedRider) == 0 &&
+                nativeControls.PoisonedExecutionContextCount == 0 && !pairedActivationPresentProvider() && !pairedPartnerContextPresentProvider() &&
+                relationship.World.Registry.FindActive(savedRider) == null && relationship.World.Registry.FindActive(savedHorse) == null &&
+                (int)chargeCold["marks"] == 0 && CavalierChallengeService.Current.Count == 0,
+                "loaded charge armor, expiry and next action");
+            FinishCavalierIsolatedCold();
+        }
 
         private bool PrepareStrike(Game game)
         {
@@ -811,6 +934,27 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 while (!challengeBystander.DestroyAndVerify()) yield return null;
                 strike["otherRemoved"] = true;
+            }
+            if (fixtureAdmission.ChargeSave)
+            {
+                fixtureAdmission.AssertLive();
+                var observed = ObserveChallenge(rider.Descriptor, graph);
+                var state = ChargeBoundary(game, rider, horse, target);
+                strike["atSave"] = state;
+                if (!game.Player.IsInCombat || !rider.IsInCombat || !target.IsInCombat || !target.Descriptor.State.IsConscious ||
+                    target.Stats.HitPoints.BaseValue != 256 || persistence.NativeCombatBlocksSave(game.Player) ||
+                    !game.SaveManager.IsSaveAllowed() || game.CutsceneLock || !rider.Commands.Empty || !horse.Commands.Empty ||
+                    game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || NativePersistenceIsolation.HasPendingWrites ||
+                    LoadingProcess.Instance.IsLoadingInProcess || combat.HasChargeOwnership || combat.HasActiveCommand ||
+                    (int)observed["resourceLeft"] != 0 || (int)observed["marks"] != 1 ||
+                    !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target) ||
+                    (int)state["armor"]["buff"] != (int)strike["handed"] || !(bool)state["armor"]["active"] ||
+                    (float)state["standard"] <= 0 || (double)state["seconds"] <= 0 || (int)state["stock"] != 0)
+                    throw new InvalidOperationException("Charge save admission");
+                VerifyChallengeControl(game);
+                WriteCavalierCheckpoint(game, observed);
+                while (!PollChallengeCheckpoint(game, graph)) yield return null;
+                strike["committed"] = ChargeBoundary(game, rider, horse, target);
             }
             if (!turns)
             {

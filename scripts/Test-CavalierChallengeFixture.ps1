@@ -887,7 +887,7 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','foot','ranger','dual','company') {
+foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','save','foot','ranger','dual','company') {
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
     $rid="cav02-strike-$kind-01"
@@ -1053,7 +1053,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','fo
               items=@(@{item=78;blueprint='a'*32;count=2;actor=$null;slot=0;type=$null;bound=$false})}
         })
     }
-    if ($kind -in 'ranger','company','miss') {
+    if ($kind -in 'ranger','company','miss','save') {
         $entries=@()
         if ($kind -eq 'ranger') {$entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)}
         function ArmorSample($frame) {
@@ -1075,7 +1075,34 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','fo
             $follow|Add-Member NoteProperty armor (ArmorSample $follow.frame)
         }
     }
-    if ($kind -in 'foot','ranger','dual','company','miss') {
+    if ($kind -eq 'save') {
+        $b.foe.durability=0
+        function ChargeSample($phase,$frame,$ticks) {
+            $writer=$phase -in 'atSave','committed'
+            $live=$writer -or $phase -eq 'loaded'
+            $counts=MountedCounters ([int]($writer -or $phase -eq 'after'))
+            if ($writer) { $counts.requests=$counts.accepted=2 }
+            $def=@{actor='rider';frame=$frame;buff=$(if ($writer){808} elseif ($live){323} else {0});active=$live;entries=@()}
+            @{rider='rider';horse='horse';target='target';group="KMC.RuntimeHostile.$rid";targetBlueprint=$b.foe.blueprint
+              pair=$pair.id;generation=$(if ($writer){$pair.generation}else{41});feature=$(if ($writer){891}else{755})
+              frame=$frame;ticks=$ticks;controls=$counts;idle=$true;mounted=($phase -ne 'after');combat=$true;alive=$true;hostile=$true
+              targetHp=256;targetDamage=0;faction=('a'*32);admitted=[int]$writer;armor=$def;stock=0
+              end=$(if ($live){150000000}else{$null});seconds=$(if ($live){(150000000-$ticks)/10000000.0}else{$null})
+              root=$(if ($live){'f36da144a379d534cad8e21667079066'}else{$null})
+              standard=$(if ($live){(150000000-$ticks)/10000000.0}else{0});move=0;horseStandard=0}
+        }
+        $caseB.atSave=ChargeSample 'atSave' 117 100000000
+        $caseB.committed=ChargeSample 'committed' 119 101000000
+        $snap=ConvertFrom-Json $spentSample
+        $snap=$snap.combatFixture.checkpoint
+        $snap.manual.fileName='Manual_2_KMC_CAV_CHARGE.zks'
+        $snap.manual.internalName='KMC_CAV_CHARGE'
+        $snap.before=$snap.after=Grant 1 0 1
+        $snap.owner.classes=@('CavalierClass:3')
+        $snap.requestedFrame=117; $snap.completedFrame=119; $snap.inCombat=$true
+        $b|Add-Member NoteProperty checkpoint $snap
+    }
+    if ($kind -in 'foot','ranger','dual','company','miss','save') {
         $caseB.placement=@{caster='rider';target='target';before=@(0,1,0);proposed=@(7.75,1,0);atSpawn=@(0,1,0);actual=@($b.foe.distance,1,0);frame=52}
     }
     $b|Add-Member NoteProperty strike $caseB
@@ -1096,6 +1123,97 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','fo
         }
     } else {
         Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
+    }
+    if ($kind -eq 'save') {
+        $coldReq=@{scenario='cavalier-strike-cold';runId='cav02-strike-cold-01';commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
+            cavalierCold=@{producerRunId=$rid;mainId='main';ownerId='rider';petId='horse';chargeTargetId='target';manual=$snap.manual}}
+        $trace=@{loaded=(ChargeSample 'loaded' 501 102000000);expired=(ChargeSample 'expired' 611 150000000)
+            ready=(ChargeSample 'ready' 612 150400000);after=(ChargeSample 'after' 617 152000000)
+            challenge=(Grant 1 0 0);afterUses=(Grant 1 0 0);marks=0;producer=$rid;input=$snap.manual.sha256;control=$b.controlIdentityAfter
+            events=@(foreach ($idx in 0,1) {
+                @{frame=612+$idx;activation=1;kind='Dismount';caster='rider';target='rider';ability=$mountB.dismountAbility
+                  phase=@('CastRequested','DispatchCompleted')[$idx];accepted=$(if ($idx){$true}else{$null})}
+            })}
+        $loadedCase=ConvertTo-Json @{owner=$snap.owner;pet=$snap.pet;chargeCold=$trace} -Depth 20
+        $frozenSave=(ConvertFrom-Json $frozenB).combatFixture
+        $coldCopy=ConvertFrom-Json $loadedCase
+        Assert-KmcCavalierChargeCold $coldReq $coldCopy
+        Assert-KmcCavalierChargeCold $coldReq $coldCopy $frozenSave
+        $ending=@{scenario=$coldReq.scenario;cavalierIsolatedCold=$coldCopy;nativeCastRequestCount=1;dispatchAcceptedCount=1
+            dispatchRejectedCount=0;registeredRelationshipShellCount=1;relationshipProcessBindingCount=1}
+        Assert-KmcMountedChallengeFinalControls $ending
+        $ending.nativeCastRequestCount++
+        MustRefuse { Assert-KmcMountedChallengeFinalControls $ending } 'extra process control on charge reload'
+        $checks+=3
+        $broken=[ordered]@{
+            'live residual penalty'={param($x) $x.loaded.armor.entries=@(@(323,$x.loaded.root,0,-2),@(323,$x.loaded.root,25,2))}
+            'early expiry'={param($x) $x.expired.ticks--}
+            'stale buff'={param($x) $x.ready.root=$x.loaded.root}
+            'charge replay'={param($x) $x.loaded.admitted++}
+            'different deadline'={param($x) $x.loaded.end+=1000000; $x.loaded.seconds+=.1}
+            'reset debt'={param($x) $x.loaded.standard=6}
+            'no debt'={param($x) $x.loaded.standard=0}
+            'credited Challenge'={param($x) $x.afterUses.resourceLeft=1}
+            'retained mark'={param($x) $x.marks=1}
+            'ready despite cost'={param($x) $x.ready.move=.1}
+            'foreign feature'={param($x) $x.ready.feature++}
+            'changed target'={param($x) $x.loaded.target='horse'}
+            'wrong bond'={param($x) $x.loaded.horse='other'}
+            'changed generation'={param($x) $x.ready.generation++}
+            'different control'={param($x) $x.control.featureIdentities[0]='other'}
+            'wrong next command'={param($x) $x.events[1].kind='MountedCharge'}
+            'false delivery'={param($x) $x.events[1].accepted=$false}
+            'lost activation'={param($x) $x.events[1].activation++}
+            'failed release'={param($x) $x.after.mounted=$true}
+            'wrong archive'={param($x) $x.input='e'*64}
+            'wrong producer'={param($x) $x.producer='cav02-challenge-spent-01'}
+        }
+        foreach ($key in $broken.Keys) {
+            $x=ConvertFrom-Json $loadedCase
+            & $broken[$key] $x.chargeCold
+            MustRefuse {Assert-KmcCavalierChargeCold $coldReq $x $frozenSave} $key
+        }
+        foreach ($badCheckpoint in @(
+            {param($x) $x.checkpoint.writes++}, {param($x) $x.checkpoint.manual.fileName='Manual_2_KMC_CAV_SPENT.zks'},
+            {param($x) $x.checkpoint.before.marks=0}, {param($x) $x.checkpoint.inCombat=$false},
+            {param($x) $x.strike.committed.armor.buff++}, {param($x) $x.strike.atSave.standard=0},
+            {param($x) $x.strike.committed.faction='b'*32}, {param($x) $x.strike.committed.targetDamage++},
+            {param($x) $x.checkpoint.requestedFrame--}, {param($x) $x.strike.committed.controls.requests++}
+        )) {
+            $x=ConvertFrom-Json $frozenB
+            & $badCheckpoint $x.combatFixture
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $x} "charge checkpoint $badCheckpoint"
+        }
+        $coldHash=Get-KmcCavalierDisplayPlanHash $coldReq.runId $coldReq.scenario $coldReq.commit $coldReq.dllSha256
+        $coldBody=@($requestAst.FindAll({param($node)
+            $node -is [Management.Automation.Language.IfStatementAst] -and
+            $node.Clauses[0].Item1.Extent.Text.Contains("'cavalier-strike-cold'") -and
+            $node.Clauses[0].Item2.Extent.Text.Contains('Invalid durable opponent.')
+        },$true))
+        if ($coldBody.Count -ne 1) {throw 'Cold guard not identified.'}
+        $checkCold=[scriptblock]::Create('param($request) '+$coldBody[0].Extent.Text)
+        $example=ConvertFrom-Json (ConvertTo-Json $coldReq -Depth 12)
+        $example.cavalierCold.manual.gameId='11234567-89ab-cdef-9876-543210abcdef'
+        $example.cavalierCold.manual.area='f'*32
+        $example.cavalierCold.manual|Add-Member NoteProperty lastWriteTimeUtcTicks 0
+        $example.cavalierCold.chargeTargetId='2123456789abcdef9876543210abcdef'
+        & $checkCold $example
+        if ((Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen) -cne 'matched') {throw 'Cold plan failed.'}
+        $checks+=2
+        foreach ($invalid in @(
+            {param($x) $x.runId='cav02-strike-cold-02'}, {param($x) $x.scenario='cavalier-strike-save'},
+            {param($x) $x.cavalierCold.producerRunId='cav02-challenge-spent-01'}, {param($x) $x.cavalierCold.chargeTargetId=''},
+            {param($x) $x.cavalierCold.ownerId=$x.cavalierCold.chargeTargetId}, {param($x) $x.cavalierCold.manual.internalName='KMC_CAV_SPENT'}
+        )) {
+            $x=ConvertFrom-Json (ConvertTo-Json $example -Depth 12)
+            & $invalid $x
+            MustRefuse {& $checkCold $x} "charge cold admission $invalid"
+        }
+        MustRefuse { Get-KmcCavalierDisplayMode $example ('f'*64) $prefs $screen } 'charge cold wrong plan'
+        MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-strike-cold-02' $example.scenario $example.commit $example.dllSha256 } 'second cold attempt'
+        MustRefuse { Get-KmcCavalierColdSource 'unused' $null 'cav02-challenge-spent-01' $snap.manual.sha256 -ChargeCheckpoint } 'charge cannot borrow spent Manual'
+        $example.dllSha256='d'*64
+        MustRefuse { Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen } 'charge cold wrong package'
     }
     if ($tb) {
         $premature=ConvertFrom-Json $frozenB
