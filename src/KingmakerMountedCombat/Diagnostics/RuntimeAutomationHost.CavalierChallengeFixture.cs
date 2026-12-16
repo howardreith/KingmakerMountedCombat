@@ -80,6 +80,8 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["controlIdentityBefore"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             fixtureEvidence["controlBefore"] = ObserveChallenge(game.Player.MainCharacter.Value.Descriptor, graph);
             fixtureEvidence["levels"] = fixtureLevels;
+            // A mode change can revisit preparation. Reassigning a parented token clones it.
+            if (fixtureAdmission.StrikeSelection) fixtureEvidence.Add("strike", strike);
             fixtureEvidence["weaponObserverErrors"] = challengeRollErrors;
             fixtureEvidence["petLevels"] = fixturePetLevels;
             fixtureBuilder = new Sprint8Build(logger) { ClassFor = level => graph.Class, Race = owner.Descriptor.Progression.Race,

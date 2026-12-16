@@ -30,7 +30,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool PrepareStrike(Game game)
         {
-            fixtureEvidence["strike"] = strike;
+            if (!ReferenceEquals(fixtureEvidence["strike"], strike)) throw new InvalidOperationException("Strike evidence detached");
             if (!fixtureAdmission.StrikeTurns) return true;
             if (game.Player.IsInCombat) throw new InvalidOperationException("Strike preparation in combat");
             if (strikeMode == null) strikeMode = new NativeModeTransitionProbe(true);
