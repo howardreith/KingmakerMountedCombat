@@ -158,3 +158,21 @@ Both Ranger slots are exhausted. Company-01 was withheld because it shares the f
 ### Independent packet review
 
 The local reviewer accepted the hold recommendation on H and the four working records. The read-only review matched both branches, the Types-07 verdict, all 217 terminal ledger entries, 53 Charge log hashes, four package sets, 12 reader blobs, 13 matched WhatIfs and 143 receipt and settlement files. It confirmed the Ranger and Dual log distinction and the missing controls. It did not repeat builds, reader execution or game runs. Integration remains open for Pro.
+
+## Pro correction batch · 16 December 2026
+
+The owner’s Sprint 02B review accepts #96 and closes PRO-02A-06 and -07. #96 stays frozen. The #98 starting point is H `341d2562`, A `0d99c1b7`. At 05:44:05 UTC the exclusive budget writer recorded 360 → 480 minutes on the same ledger, preserving 21,046 seconds and all 217 existing entries. The 30-minute block ceiling, 600-second launcher reservation and 19:00 UTC deadline remain. Entry 218 failed the first synthetic hire sample. Explicit null for the absent pre-hire actor and distinct predicates gave 1,932 checks at 219. Local review identified the native miss labels and the control ID comparison. The corrected suite passed 1,942 checks at 220.
+
+One five-selection batch, `cavalier-sprint02-20261214:strike5-20261216`. Admit each selection only after its own reviewed source, clean qualification, exact package, full WhatIf, lane and display checks. The first three use separate read-only foundation copies with one load and zero writes.
+
+1. `cav02-strike-ranger-03` observes hire, field entry, each advance, companion settlement and ordinary stock mounted charge. Preserve all original collateral checks. Use 04 only after diagnosis, changed experiment and requalification.
+2. `cav02-strike-miss-01` uses L6, unmarked target, temporary Pounce and one removable +80 defense modifier on the target. Keep all native rolls. The first eligible attack must miss, with no linked damage. No later contribution. No fishing for a different die.
+3. `cav02-strike-company-01` depends on verified Ranger setup. It adds incoming and ordinary guest attacks.
+4. `cav02-strike-save-01` is the only new producer allowed to write. Keep a single run-owned Manual beside the immutable input. Use a durable native opponent, a committed mounted charge and a still-active handed-off native buff.
+5. `cav02-strike-cold-01` may load one verified fresh copy of that output with zero writes. Observe the same rider, mount, buff, stock armor descriptor, remaining cost, expiration and next action.
+
+The final two require separate checkpoint custody review. Every second attempt is conditional on a diagnosed failure, a materially different experiment, independent review and fresh qualification. Never repeat a completed case. Preserve all earlier results. A full 02A/02B integration decision is still outstanding. The Sprint 03 clock may start only after both are integrated on origin/main.
+
+The early disposable working tree `84f5b4818ee2e46ca0e23e1885d93fc07f201379` combines `90aab3af` with both frozen drafts for measurement only. Both project files preserved every include (757 product, 348 test) and the patch registration file combined cleanly. CURRENT required ordering the 02B handoff above 02A and the Mounted Archery update. The first build was blocked before execution. Entry 221 fingerprinted the unchanged 341d2562 DLL, covering default and populated JSON for 28 combat, 14 lifecycle and 13 boundary records. Entry 222 checked ten complete raw successes with the stronger calculation reader, nine passes and the same Foot-01 placement refusal. Three incomplete game results were skipped. No new native credit.
+
+The miss experiment uses the installed attack calculation including the non-True-Death player floor. The selector at 06007F2D distinguishes ordinary miss, dodge, armor and shield. A qualifying miss must still be below the observed defense with neither automatic flag, confirmation nor linked damage. The initial evidence checker treats a stock descriptor 0 independently of the contextual descriptor 25. The hire record samples exact item references, slot, owner, quantities and reward identity at all seven boundaries. No equipment exemption has been granted.

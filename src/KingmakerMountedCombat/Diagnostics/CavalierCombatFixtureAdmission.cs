@@ -30,9 +30,11 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OtherOwner => Dual || HasRanger;
         internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
         internal bool Ranger => request.Scenario == "cavalier-strike-ranger";
+        internal bool Miss => request.Scenario == "cavalier-strike-miss";
+        internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce";
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
-        internal int LevelGoal => StrikeSelection ? (request.Scenario == "cavalier-strike-pounce" ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
+        internal int LevelGoal => StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
             request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;

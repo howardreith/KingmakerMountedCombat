@@ -461,6 +461,10 @@ public static class CavalierChassisProbe
                 refusal == (outcome == "hit" ? null : outcome == "miss" ? "No secondary splash after payment" : "Main character identity changed"),
                 "C02A compiled full control snapshot and deferred failure " + outcome);
         }
+        Check(CavalierReceiptProbe.Fingerprint(kmc, "Lifecycle") == "14/160/6AA84AB1F6957C0A50C824313AAD3D6DCF980C99621F5296F25854E2B1268AF4",
+            "Lifecycle default and populated diagnostic JSON match 341d2562");
+        Check(CavalierReceiptProbe.Fingerprint(kmc, "Boundary") == "13/200/EF92CC6C28E84DA114CB7FD459BA2A76EBC3B9A23F1F028800937BC837F08EAB",
+            "Boundary default and populated diagnostic JSON match 341d2562");
         Check(CavalierReceiptProbe.Fingerprint(kmc) == "28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
             "Private combat JSON names, types, ordering, null policy and populated bytes match 9a0c46d6");
         // Build the actual Harmony12 replacements against the two installed
@@ -501,10 +505,12 @@ public static class CavalierChassisProbe
             new[] { "cavalier-strike-rider", "cav02-strike-rider-02", "cav02-strike-rider-03" },
             new[] { "cavalier-strike-stop", "cav02-strike-stop-01", "cav02-strike-stop-02" },
             new[] { "cavalier-strike-pounce", "cav02-strike-pounce-01", "cav02-strike-pounce-02" },
+            new[] { "cavalier-strike-miss", "cav02-strike-miss-01", "cav02-strike-miss-02" },
             new[] { "cavalier-strike-dual", "cav02-strike-dual-01", "cav02-strike-dual-02" },
             new[] { "cavalier-strike-company", "cav02-strike-company-01", "cav02-strike-company-02" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-03" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-03" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-04" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-04" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-03", "cav02-strike-ranger-04" },
             new[] { "cavalier-strike-foot", "cav02-strike-foot-01", "cav02-strike-foot-03" },
             new[] { "cavalier-strike-foot", "cav02-strike-foot-02", "cav02-strike-foot-03" },
             new[] { "cavalier-strike-horse", "cav02-strike-horse-01", "cav02-strike-horse-02" },
@@ -2333,6 +2339,7 @@ public static class CavalierReceiptProbe
         if (type == typeof(string)) return "sample-" + index.ToString(CultureInfo.InvariantCulture);
         if (type == typeof(int)) return index;
         if (type == typeof(float)) return index + 0.25f;
+        if (type == typeof(double)) return index + 0.125;
         if (type == typeof(long)) return (long)int.MaxValue + index;
         if (type == typeof(JObject)) return new JObject(new JProperty("id", index));
         if (type.IsArray || type.IsGenericType)
@@ -2346,16 +2353,16 @@ public static class CavalierReceiptProbe
         return Activator.CreateInstance(type, true);
     }
 
-    public static string Fingerprint(Assembly assembly)
+    public static string Fingerprint(Assembly assembly, string kind = "Combat")
     {
-        var engine = assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeCombatScenarioEngine", true);
+        var engine = assembly.GetType("KingmakerMountedCombat.Diagnostics.Runtime" + kind + "ScenarioEngine", true);
         var settings = (JsonSerializerSettings)engine.GetField("EvidenceJsonSettings",
             BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
         var text = new StringBuilder();
         int records = 0, members = 0;
         foreach (var t in engine.GetNestedTypes(BindingFlags.NonPublic)
             .Where(t => t.IsNestedPrivate && (t.Name.EndsWith("Evidence", StringComparison.Ordinal) ||
-                t.Name == "CombatEvidenceRecord")).OrderBy(t => t.Name, StringComparer.Ordinal))
+                t.Name == kind + "EvidenceRecord")).OrderBy(t => t.Name, StringComparer.Ordinal))
         {
             var c = (JsonObjectContract)settings.ContractResolver.ResolveContract(t);
             var value = Activator.CreateInstance(t, true);

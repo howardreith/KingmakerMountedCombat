@@ -2910,12 +2910,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatAdmissionEvidence
         {
-            public bool ArmedThroughPlayerFacingCombatController { get; set; }
-            public bool OverlayActivationWorldClickSuppressed { get; set; }
-            public bool ArmedActionRetainedAfterOverlayClick { get; set; }
-            public bool DirectClickedUnitView { get; set; }
-            public string Feedback { get; set; }
-            public string[] RejectionCodes { get; set; }
+            public bool ArmedThroughPlayerFacingCombatController;
+            public bool OverlayActivationWorldClickSuppressed;
+            public bool ArmedActionRetainedAfterOverlayClick;
+            public bool DirectClickedUnitView;
+            public string Feedback;
+            public string[] RejectionCodes;
         }
 
         private sealed class CombatGroundMovementEvidence
@@ -3145,24 +3145,24 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class NativeCombatJoinEvidence
         {
-            public bool RiderInGame { get; set; }
-            public bool MountInGame { get; set; }
-            public bool TargetInGame { get; set; }
-            public bool RiderConscious { get; set; }
-            public bool MountConscious { get; set; }
-            public bool TargetConscious { get; set; }
-            public bool RiderIgnoredByCombat { get; set; }
-            public bool MountIgnoredByCombat { get; set; }
-            public bool TargetIgnoredByCombat { get; set; }
-            public bool PlayerGroupContainsRider { get; set; }
-            public bool PlayerGroupContainsMount { get; set; }
-            public bool TargetGroupContainsTarget { get; set; }
-            public bool PlayerGroupEnemiesContainsTarget { get; set; }
-            public bool TargetGroupEnemiesContainsRider { get; set; }
-            public bool RiderNotInFogOfWar { get; set; }
-            public bool TargetNotInFogOfWar { get; set; }
-            public bool RiderNotInStealthAmbush { get; set; }
-            public bool TargetNotInStealthAmbush { get; set; }
+            public bool RiderInGame;
+            public bool MountInGame;
+            public bool TargetInGame;
+            public bool RiderConscious;
+            public bool MountConscious;
+            public bool TargetConscious;
+            public bool RiderIgnoredByCombat;
+            public bool MountIgnoredByCombat;
+            public bool TargetIgnoredByCombat;
+            public bool PlayerGroupContainsRider;
+            public bool PlayerGroupContainsMount;
+            public bool TargetGroupContainsTarget;
+            public bool PlayerGroupEnemiesContainsTarget;
+            public bool TargetGroupEnemiesContainsRider;
+            public bool RiderNotInFogOfWar;
+            public bool TargetNotInFogOfWar;
+            public bool RiderNotInStealthAmbush;
+            public bool TargetNotInStealthAmbush;
 
             public static NativeCombatJoinEvidence From(DiagnosticNativeCombatJoinReadinessSnapshot value)
             {
@@ -3709,17 +3709,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatRuleEvidence
         {
-            public int? ForcedD20 { get; set; }
-            public int ForcedD20Count { get; set; }
-            public int AttackRuleCount { get; set; }
-            public int AttackRollCount { get; set; }
-            public int DamageRuleCount { get; set; }
-            public int UnexpectedPairAttackCount { get; set; }
-            public int TotalDamage { get; set; }
-            public string LastInitiatorId { get; set; }
-            public string LastTargetId { get; set; }
-            public string LastAttackResult { get; set; }
-            public bool? LastAttackHit { get; set; }
+            public int? ForcedD20;
+            public int ForcedD20Count;
+            public int AttackRuleCount;
+            public int AttackRollCount;
+            public int DamageRuleCount;
+            public int UnexpectedPairAttackCount;
+            public int TotalDamage;
+            public string LastInitiatorId;
+            public string LastTargetId;
+            public string LastAttackResult;
+            public bool? LastAttackHit;
 
             public static CombatRuleEvidence From(MountedCombatRuleProbe value)
             {
@@ -3742,15 +3742,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatMovementEvidence
         {
-            public string AuthoritativeMover { get; set; }
-            public int RepathCount { get; set; }
-            public float RiderDisplacementAtOutcome { get; set; }
-            public float MountDisplacementAtOutcome { get; set; }
-            public float TargetDisplacementAtOutcome { get; set; }
-            public bool? RiderStockAgentEnabledAtEnd { get; set; }
-            public bool? MountStockAgentEnabledAtEnd { get; set; }
-            public bool? RiderAvoidanceDisabledAtEnd { get; set; }
-            public bool? MountAvoidanceDisabledAtEnd { get; set; }
+            public string AuthoritativeMover;
+            public int RepathCount;
+            public float RiderDisplacementAtOutcome;
+            public float MountDisplacementAtOutcome;
+            public float TargetDisplacementAtOutcome;
+            public bool? RiderStockAgentEnabledAtEnd;
+            public bool? MountStockAgentEnabledAtEnd;
+            public bool? RiderAvoidanceDisabledAtEnd;
+            public bool? MountAvoidanceDisabledAtEnd;
         }
 
         private sealed class CombatMovementToAttackEvidence
@@ -3877,30 +3877,30 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetProvisioningEvidence
         {
-            public string TargetBlueprintId { get; set; }
-            public string RuntimeGroupId { get; set; }
-            public string BlueprintEmptyHandWeaponBlueprintId { get; set; }
-            public string TargetNativeSingleAttackWeaponBlueprintId { get; set; }
-            public string TargetNativeSingleAttackSlot { get; set; }
-            public int TargetPrimaryMainAttacks { get; set; }
-            public int TargetSecondaryMainAttacks { get; set; }
-            public int AdditionalLimbCountBefore { get; set; }
-            public int AdditionalLimbCountAfter { get; set; }
-            public bool NoWeaponProvisioningMutation { get; set; }
-            public bool TargetPrimaryHandHasItem { get; set; }
-            public bool TargetWeaponUsesEmptyHandFallback { get; set; }
-            public bool TargetNativeSingleAttackWeaponIsNatural { get; set; }
-            public bool TargetNativeSingleAttackWeaponIsMelee { get; set; }
-            public bool NoLoot { get; set; }
-            public bool RawAiDisabled { get; set; }
-            public bool SleeplessBefore { get; set; }
-            public bool SleeplessLeaseAcquired { get; set; }
-            public int TemporaryHitPointsBefore { get; set; }
-            public int TemporaryHitPointsAfterProvisioning { get; set; }
-            public int DurabilityLeaseAmount { get; set; }
-            public bool DurabilityLeaseAcquired { get; set; }
-            public bool BidirectionalHostility { get; set; }
-            public bool NoExperienceReward { get; set; }
+            public string TargetBlueprintId;
+            public string RuntimeGroupId;
+            public string BlueprintEmptyHandWeaponBlueprintId;
+            public string TargetNativeSingleAttackWeaponBlueprintId;
+            public string TargetNativeSingleAttackSlot;
+            public int TargetPrimaryMainAttacks;
+            public int TargetSecondaryMainAttacks;
+            public int AdditionalLimbCountBefore;
+            public int AdditionalLimbCountAfter;
+            public bool NoWeaponProvisioningMutation;
+            public bool TargetPrimaryHandHasItem;
+            public bool TargetWeaponUsesEmptyHandFallback;
+            public bool TargetNativeSingleAttackWeaponIsNatural;
+            public bool TargetNativeSingleAttackWeaponIsMelee;
+            public bool NoLoot;
+            public bool RawAiDisabled;
+            public bool SleeplessBefore;
+            public bool SleeplessLeaseAcquired;
+            public int TemporaryHitPointsBefore;
+            public int TemporaryHitPointsAfterProvisioning;
+            public int DurabilityLeaseAmount;
+            public bool DurabilityLeaseAcquired;
+            public bool BidirectionalHostility;
+            public bool NoExperienceReward;
 
             public static CombatTargetProvisioningEvidence From(
                 DiagnosticCombatTargetService service,
@@ -3938,15 +3938,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetBrainLeaseEvidence
         {
-            public bool BrainActiveBefore { get; set; }
-            public bool LeaseAcquired { get; set; }
-            public bool EffectiveAiEnabledDuring { get; set; }
-            public int ValidationCount { get; set; }
-            public bool ViolationObserved { get; set; }
-            public bool SuppressedAtClick { get; set; }
-            public bool SuppressedAtOutcome { get; set; }
-            public bool BrainActiveAfterRelease { get; set; }
-            public bool LeaseReleased { get; set; }
+            public bool BrainActiveBefore;
+            public bool LeaseAcquired;
+            public bool EffectiveAiEnabledDuring;
+            public int ValidationCount;
+            public bool ViolationObserved;
+            public bool SuppressedAtClick;
+            public bool SuppressedAtOutcome;
+            public bool BrainActiveAfterRelease;
+            public bool LeaseReleased;
 
             public static CombatTargetBrainLeaseEvidence From(DiagnosticCombatTargetService service)
             {
@@ -3967,11 +3967,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetLifeEvidence
         {
-            public CombatTargetLifeSnapshotEvidence ImmediatelyAfterCreation { get; set; }
-            public CombatTargetLifeSnapshotEvidence AtActivation { get; set; }
-            public CombatTargetLifeSnapshotEvidence LastObserved { get; set; }
-            public int TransitionCount { get; set; }
-            public CombatTargetLifeTransitionEvidence FirstTransition { get; set; }
+            public CombatTargetLifeSnapshotEvidence ImmediatelyAfterCreation;
+            public CombatTargetLifeSnapshotEvidence AtActivation;
+            public CombatTargetLifeSnapshotEvidence LastObserved;
+            public int TransitionCount;
+            public CombatTargetLifeTransitionEvidence FirstTransition;
 
             public static CombatTargetLifeEvidence From(DiagnosticCombatTargetService service)
             {
@@ -3989,17 +3989,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetLifeSnapshotEvidence
         {
-            public bool Observed { get; set; }
-            public string LifeState { get; set; }
-            public bool Conscious { get; set; }
-            public bool Dead { get; set; }
-            public bool FinallyDead { get; set; }
-            public int Damage { get; set; }
-            public int NonLethalDamage { get; set; }
-            public int HitPoints { get; set; }
-            public int Constitution { get; set; }
-            public bool ForceKill { get; set; }
-            public bool MarkedForDeath { get; set; }
+            public bool Observed;
+            public string LifeState;
+            public bool Conscious;
+            public bool Dead;
+            public bool FinallyDead;
+            public int Damage;
+            public int NonLethalDamage;
+            public int HitPoints;
+            public int Constitution;
+            public bool ForceKill;
+            public bool MarkedForDeath;
 
             public static CombatTargetLifeSnapshotEvidence From(DiagnosticTargetLifeSnapshot value)
             {
@@ -4022,10 +4022,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetLifeTransitionEvidence
         {
-            public bool Observed { get; set; }
-            public string PreviousLifeState { get; set; }
-            public string CurrentLifeState { get; set; }
-            public CombatTargetLifeSnapshotEvidence Snapshot { get; set; }
+            public bool Observed;
+            public string PreviousLifeState;
+            public string CurrentLifeState;
+            public CombatTargetLifeSnapshotEvidence Snapshot;
 
             public static CombatTargetLifeTransitionEvidence From(DiagnosticTargetLifeTransition value)
             {
@@ -4041,13 +4041,13 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetIncomingRulesEvidence
         {
-            public bool DispatchMarkerSet { get; set; }
-            public int AttackRuleCount { get; set; }
-            public int DamageRuleCount { get; set; }
-            public int PreDispatchAttackRuleCount { get; set; }
-            public int PreDispatchDamageRuleCount { get; set; }
-            public CombatTargetIncomingAttackEvidence FirstAttack { get; set; }
-            public CombatTargetIncomingDamageEvidence FirstDamage { get; set; }
+            public bool DispatchMarkerSet;
+            public int AttackRuleCount;
+            public int DamageRuleCount;
+            public int PreDispatchAttackRuleCount;
+            public int PreDispatchDamageRuleCount;
+            public CombatTargetIncomingAttackEvidence FirstAttack;
+            public CombatTargetIncomingDamageEvidence FirstDamage;
 
             public static CombatTargetIncomingRulesEvidence From(DiagnosticCombatTargetService service)
             {
@@ -4066,16 +4066,16 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatNonPairPartyAiLeaseEvidence
         {
-            public bool Acquired { get; set; }
-            public string GroupId { get; set; }
-            public bool GroupIsPlayerParty { get; set; }
-            public bool RiderSharesGroup { get; set; }
-            public bool MountSharesGroup { get; set; }
-            public int MemberCount { get; set; }
-            public bool ActiveValidationPassed { get; set; }
-            public bool Restored { get; set; }
-            public string LastError { get; set; }
-            public IReadOnlyList<CombatNonPairPartyAiMemberEvidence> Members { get; set; }
+            public bool Acquired;
+            public string GroupId;
+            public bool GroupIsPlayerParty;
+            public bool RiderSharesGroup;
+            public bool MountSharesGroup;
+            public int MemberCount;
+            public bool ActiveValidationPassed;
+            public bool Restored;
+            public string LastError;
+            public IReadOnlyList<CombatNonPairPartyAiMemberEvidence> Members;
 
             public static CombatNonPairPartyAiLeaseEvidence From(DiagnosticCombatTargetService service)
             {
@@ -4106,19 +4106,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatNonPairPartyAiMemberEvidence
         {
-            public string UnitId { get; set; }
-            public string BlueprintId { get; set; }
-            public bool DirectlyControllable { get; set; }
-            public bool InState { get; set; }
-            public bool CommandsEmptyBefore { get; set; }
-            public bool RawAiBefore { get; set; }
-            public bool EffectiveAiBefore { get; set; }
-            public bool CommandsEmptyDuring { get; set; }
-            public bool RawAiDuring { get; set; }
-            public bool EffectiveAiDuring { get; set; }
-            public bool CommandsEmptyAfter { get; set; }
-            public bool RawAiAfter { get; set; }
-            public bool EffectiveAiAfter { get; set; }
+            public string UnitId;
+            public string BlueprintId;
+            public bool DirectlyControllable;
+            public bool InState;
+            public bool CommandsEmptyBefore;
+            public bool RawAiBefore;
+            public bool EffectiveAiBefore;
+            public bool CommandsEmptyDuring;
+            public bool RawAiDuring;
+            public bool EffectiveAiDuring;
+            public bool CommandsEmptyAfter;
+            public bool RawAiAfter;
+            public bool EffectiveAiAfter;
 
             public static CombatNonPairPartyAiMemberEvidence From(
                 ScopedDiagnosticAiLease<UnitEntityData>.State state)
@@ -4144,23 +4144,23 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetIncomingAttackEvidence
         {
-            public bool Observed { get; set; }
-            public bool BeforeExpectedDispatch { get; set; }
-            public string InitiatorId { get; set; }
-            public string InitiatorBlueprintId { get; set; }
-            public bool InitiatorIsPlayerFaction { get; set; }
-            public bool InitiatorIsPlayersEnemy { get; set; }
-            public string InitiatorGroupId { get; set; }
-            public bool InitiatorGroupIsPlayerParty { get; set; }
-            public bool InitiatorSharesRiderGroup { get; set; }
-            public bool InitiatorSharesMountGroup { get; set; }
-            public bool InitiatorDirectlyControllable { get; set; }
-            public bool InitiatorEffectiveAiEnabled { get; set; }
-            public bool InitiatorRawAiEnabled { get; set; }
-            public bool InitiatorCommandsEmpty { get; set; }
-            public string WeaponBlueprintId { get; set; }
-            public bool IsAttackOfOpportunity { get; set; }
-            public bool IsCharge { get; set; }
+            public bool Observed;
+            public bool BeforeExpectedDispatch;
+            public string InitiatorId;
+            public string InitiatorBlueprintId;
+            public bool InitiatorIsPlayerFaction;
+            public bool InitiatorIsPlayersEnemy;
+            public string InitiatorGroupId;
+            public bool InitiatorGroupIsPlayerParty;
+            public bool InitiatorSharesRiderGroup;
+            public bool InitiatorSharesMountGroup;
+            public bool InitiatorDirectlyControllable;
+            public bool InitiatorEffectiveAiEnabled;
+            public bool InitiatorRawAiEnabled;
+            public bool InitiatorCommandsEmpty;
+            public string WeaponBlueprintId;
+            public bool IsAttackOfOpportunity;
+            public bool IsCharge;
 
             public static CombatTargetIncomingAttackEvidence From(DiagnosticIncomingAttackSnapshot value)
             {
@@ -4189,19 +4189,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetIncomingDamageEvidence
         {
-            public bool Observed { get; set; }
-            public bool BeforeExpectedDispatch { get; set; }
-            public string InitiatorId { get; set; }
-            public string InitiatorBlueprintId { get; set; }
-            public bool InitiatorIsPlayerFaction { get; set; }
-            public bool InitiatorIsPlayersEnemy { get; set; }
-            public int Damage { get; set; }
-            public bool IsFake { get; set; }
-            public bool IsDot { get; set; }
-            public bool AttackRollPresent { get; set; }
-            public string WeaponBlueprintId { get; set; }
-            public string SourceAbilityBlueprintId { get; set; }
-            public string SourceAreaBlueprintId { get; set; }
+            public bool Observed;
+            public bool BeforeExpectedDispatch;
+            public string InitiatorId;
+            public string InitiatorBlueprintId;
+            public bool InitiatorIsPlayerFaction;
+            public bool InitiatorIsPlayersEnemy;
+            public int Damage;
+            public bool IsFake;
+            public bool IsDot;
+            public bool AttackRollPresent;
+            public string WeaponBlueprintId;
+            public string SourceAbilityBlueprintId;
+            public string SourceAreaBlueprintId;
 
             public static CombatTargetIncomingDamageEvidence From(DiagnosticIncomingDamageSnapshot value)
             {
@@ -4226,35 +4226,35 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatPoseEvidence
         {
-            public string ProfileId { get; set; }
-            public bool HealthyAtOutcome { get; set; }
-            public bool ConfiguredAtEnd { get; set; }
-            public bool AttachmentLeaseAtEnd { get; set; }
-            public bool ResidueAtEnd { get; set; }
+            public string ProfileId;
+            public bool HealthyAtOutcome;
+            public bool ConfiguredAtEnd;
+            public bool AttachmentLeaseAtEnd;
+            public bool ResidueAtEnd;
         }
 
         private sealed class CombatCleanupEvidence
         {
-            public bool TargetRemoved { get; set; }
-            public bool TargetEntityRemoved { get; set; }
-            public bool RuntimeGroupRemoved { get; set; }
-            public bool RuntimeFactionRemoved { get; set; }
-            public bool DurabilityLeaseReleased { get; set; }
-            public bool BrainLeaseReleased { get; set; }
-            public bool SleeplessLeaseReleased { get; set; }
-            public bool NonPairPartyAiLeaseRestored { get; set; }
-            public bool RelationshipClean { get; set; }
-            public bool CombatCleared { get; set; }
-            public string RelationshipState { get; set; }
-            public bool ResidualState { get; set; }
-            public bool PresentationResidual { get; set; }
+            public bool TargetRemoved;
+            public bool TargetEntityRemoved;
+            public bool RuntimeGroupRemoved;
+            public bool RuntimeFactionRemoved;
+            public bool DurabilityLeaseReleased;
+            public bool BrainLeaseReleased;
+            public bool SleeplessLeaseReleased;
+            public bool NonPairPartyAiLeaseRestored;
+            public bool RelationshipClean;
+            public bool CombatCleared;
+            public string RelationshipState;
+            public bool ResidualState;
+            public bool PresentationResidual;
         }
 
         private sealed class PositionEvidence
         {
-            public float X { get; set; }
-            public float Y { get; set; }
-            public float Z { get; set; }
+            public float X;
+            public float Y;
+            public float Z;
 
             public static PositionEvidence From(Vector3 value)
             {

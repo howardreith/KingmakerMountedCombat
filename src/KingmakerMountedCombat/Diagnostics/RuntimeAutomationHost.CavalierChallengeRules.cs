@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["guestBonus"] = !ObserveGuest ? (int?)null : evt.AttackBonusRule.BonusSources.Count(
                         b => ReferenceEquals(b.Source?.Blueprint, graph.Charge)),
                     ["strikeArmor"] = !ObserveStrikeBuff ? null : new JObject { ["buff"] = StrikeId(charge),
-                        ["active"] = charge?.Active, ["seconds"] = charge?.TimeLeft.TotalSeconds, ["ac"] = StrikeArmor(victim) },
+                        ["facts"] = StrikeArmorFacts(victim), ["active"] = charge?.Active, ["seconds"] = charge?.TimeLeft.TotalSeconds, ["ac"] = StrikeArmor(victim) },
                     ["weaponRule"] = RuntimeHelpers.GetHashCode(weapon), ["command"] = RuntimeHelpers.GetHashCode(Command),
                     ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
                     ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,

@@ -18,7 +18,7 @@ function Get-KmcStrikeControlOwners($Request,$Holder) {
     $mounted=if ($Request.scenario -ceq 'cavalier-strike-ranger') {$second} else {$f.rider}
     if ($Request.scenario -cnotin @('cavalier-strike-ranger','cavalier-strike-dual','cavalier-strike-company') -or
         ($Request.runId -cne ($Request.scenario.Replace('cavalier-','cav02-')+'-01') -and
-            !($Request.scenario -ceq 'cavalier-strike-ranger' -and $Request.runId -ceq 'cav02-strike-ranger-02')) -or
+            !($Request.scenario -ceq 'cavalier-strike-ranger' -and $Request.runId -cin @('cav02-strike-ranger-02','cav02-strike-ranger-03'))) -or
         $f.runId -cne $Request.runId -or $Holder.owner.id -cne $f.rider -or $second -ceq $f.rider -or
         $mounted -cne $f.mounted.atMount.rider -or $Holder.controlOwners -isnot [array]) {throw 'Unexpected second control owner.'}
     foreach ($id in @($Holder.owner.id,$second)) {
@@ -39,7 +39,7 @@ function Get-KmcStrikeControlOwners($Request,$Holder) {
 
 function Assert-KmcMountedChallengeFinalControls($Game) {
     $last = $Game.cavalierIsolatedCold.combatFixture.mounted.controlsAfterDismount
-    Assert-KmcMountedChallengeCounters $last 2 ([int]($Game.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger'))) ([int]($Game.scenario -ceq 'cavalier-strike-stop'))
+    Assert-KmcMountedChallengeCounters $last 2 ([int]($Game.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger'))) ([int]($Game.scenario -ceq 'cavalier-strike-stop'))
     foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {
         $expected = switch ($field) {
             nativeCastRequestCount { $last.requests }
@@ -58,10 +58,12 @@ function Assert-KmcMountedChallengeFinalControls($Game) {
 function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
     $src = $Request.cavalierCold
-    $strikeCase=$Request.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot')
+    $strikeCase=$Request.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot')
     $dual=$Request.scenario -ceq 'cavalier-strike-dual'
     $company=$Request.scenario -ceq 'cavalier-strike-company'
     $ordinary=$Request.scenario -ceq 'cavalier-strike-ranger'
+    $miss=$Request.scenario -ceq 'cavalier-strike-miss'
+    $modernStrike=$Request.runId -cin @('cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-company-01')
     $foot=$Request.scenario -ceq 'cavalier-strike-foot'
     $strikeTurns=$Request.scenario -cin @('cavalier-strike-rider','cavalier-strike-horse')
     $level = switch -CaseSensitive ($Request.scenario) {
@@ -72,6 +74,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         'cavalier-strike-horse' { 3 }
         'cavalier-strike-stop' { 3 }
         'cavalier-strike-pounce' { 6 }
+        'cavalier-strike-miss' { 6 }
         'cavalier-strike-dual' { 12 }
         'cavalier-strike-company' { 3 }
         'cavalier-strike-ranger' { 3 }
@@ -88,7 +91,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($ordinary) { @('cav02-strike-ranger-01','cav02-strike-ranger-02') } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($ordinary) { @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03') } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -230,7 +233,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $foeBlueprint = if ($typedCase -or $life) { '63276a7a516ffbf4abc8b94d0874200a' } else { 'e7aa96d15a45238438ae4cfb476f6bb9' }
     if ($f.foe.blueprint -cne $foeBlueprint -or $f.foe.group -cne ('KMC.RuntimeHostile.' + $Request.runId) -or
         -not (Test-FixtureNumber $f.foe.distance) -or $f.foe.distance -lt 7 -or $f.foe.distance -gt 10) { throw 'Challenge fixture foe or placement differs.' }
-    if ($dual -or $company -or $Request.runId -cin @('cav02-strike-foot-02','cav02-strike-ranger-02')) {
+    if ($dual -or $modernStrike -or $Request.runId -cin @('cav02-strike-foot-02','cav02-strike-ranger-02')) {
         $spot=$f.strike.placement
         if ($spot.caster -cne $f.rider -or $spot.target -cne $f.foe.id) {throw 'Charge placement has foreign participants.'}
         Assert-FixtureChronology 'charge setup' @($spot.frame,$f.dispatchFrame)
@@ -613,6 +616,88 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         Assert-FixtureInteger $o.bBeforeCombat.resourceLeft 4 'B pre-combat uses'
         Assert-FixtureInteger $f.beforeCommand.resourceLeft 4 'A pre-combat uses'
     }
+    function Assert-StrikeArmor($facts,$owner,$root,$expected,$frame) {
+        if ($facts.actor -cne $owner -or $facts.entries -isnot [array]) {throw 'Missing charge AC inventory.'}
+        Assert-FixtureInteger $facts.frame $frame 'armor sample frame'
+        Assert-FixtureInteger $facts.buff $root 'armor root'
+        Assert-FixtureFlags $facts @('active') ([bool]$root)
+        $stock=0
+        $context=0
+        foreach ($entry in $facts.entries) {
+            if ($entry -isnot [array] -or $entry.Count -ne 4 -or !(Test-KmcManifestJsonInteger $entry[0]) -or !$entry[0] -or
+                !(Test-KmcManifestJsonInteger $entry[2]) -or !(Test-KmcManifestJsonInteger $entry[3])) { throw 'Malformed charge modifier.' }
+            if ($entry[1] -cin @('9fbfdc4497a6bfc289c20381bf90dd31','70ed298ac35cf7ea1aab9a0f9a3d4816')) {
+                if ($entry[0] -eq $root) {throw 'Charge source disguised as Challenge.'}
+                continue
+            }
+            if ($entry[1] -cne 'f36da144a379d534cad8e21667079066' -or $entry[0] -ne $root) { throw 'Foreign charge AC source.' }
+            if ($entry[2] -eq 25) { $context++ }
+            elseif ($entry[2] -eq 0 -and $entry[3] -eq -2) { $stock++ }
+            else { throw 'Unknown charge modifier.' }
+        }
+        if ($stock -ne [int]($expected -eq -2) -or $context -gt 1) {throw 'Wrong stock charge penalty count.'}
+    }
+
+    function Assert-StrikeTotal($r) {
+        $calc=$r.calculation
+        foreach ($field in 'innerResult','result','bab','flanking','shootIntoCombat','concealment') {
+            if (!(Test-KmcManifestJsonInteger $calc.$field)) {throw 'Incomplete strike calculation.'}
+        }
+        if ($calc.playerFaction -isnot [bool] -or !$calc.playerFaction -or $calc.trueDeath -isnot [bool]) {throw 'Charge difficulty context.'}
+        $total=[long]$calc.innerResult+$calc.flanking+$calc.shootIntoCombat+$calc.concealment
+        if ($modernStrike -or !$calc.trueDeath) {
+            if (!(Test-KmcManifestJsonInteger $r.penalty) -or $r.penalty -lt 0) {throw 'Missing iterative attack penalty.'}
+            if (!$calc.trueDeath) { $total=[Math]::Max([long]$total,([long]$calc.bab-$r.penalty-2)) }
+        }
+        Assert-FixtureInteger $calc.result $total 'target and difficulty calculation'
+        Assert-FixtureInteger $r.attackBonus $total 'actual attack bonus'
+        if (!$modernStrike) { return }
+        Assert-StrikeArmor $r.armor $r.actor $r.buff $expectedAC $r.frame
+        if (!(Test-KmcManifestJsonInteger $r.defenseRule) -or !$r.defenseRule -or !(Test-KmcManifestJsonInteger $r.defense) -or
+            [string]::IsNullOrWhiteSpace($r.result) -or $r.autoHit -isnot [bool] -or $r.autoMiss -isnot [bool]) {throw 'Target defense missing.'}
+        Assert-FixtureInteger $r.calculatedAC $r.defense 'attack against calculated AC'
+        if ($miss) {
+            Assert-FixtureInteger $r.adjustment $s.defense.modifier 'target AC lease'
+            if (!$k -and ($r.hit -or $r.confirmed -or $r.result -cnotin @('Miss','DodgeAC','ArmorAC','ShieldAC') -or $r.autoHit -or $r.autoMiss -or
+                $r.d20 -eq 20 -or $r.d20+$total -ge $r.defense -or $r.defense -lt 80)) {throw 'First qualifying roll did not miss against the disclosed defense.'}
+        } else {Assert-FixtureInteger $r.adjustment 0 'no target AC setup'}
+    }
+
+    function Assert-StrikeCollateral($s,$unit) {
+        $trace=$s.collateral
+        $steps=@('before','hire','field','level2','level3','level4','settled')
+        if ($trace -isnot [array] -or $trace.Count -ne $steps.Count) {throw 'Incomplete hire stages.'}
+        $first=$trace[0]
+        $prior=0
+        for ($index=0;$index -lt $steps.Count;$index++) {
+            $sample=$trace[$index]
+            if ($sample.phase -cne $steps[$index] -or $sample.owner -cne $f.rider -or !$sample.main -or
+                $sample.main -cne $f.control) {throw "Hire owner at $index."}
+            if (($index -gt 0 -and $sample.actor -cne $unit.rider) -or (!$index -and $null -ne $sample.actor)) {throw "Hire actor at $index."}
+            if ($sample.items -isnot [array] -or $sample.items.Count -ne $f.beforeCombat.inventory.Count) {throw "Hire inventory at $index."}
+            if (!(Compare-FixtureReceipt $sample.rewards $f.beforeCombat)) {throw "Hire rewards at $index."}
+            Assert-FixtureFlags $sample @('private') $false
+            Assert-FixtureInteger $sample.auto $first.auto 'auto level'
+            Assert-FixtureInteger $sample.levels @(0,1,1,2,3,4,4)[$index] 'actual level count'
+            Assert-FixtureChronology 'hire timeline' @($prior,$sample.frame,$f.mounted.mountFrame)
+            $prior=$sample.frame
+            if ($index -eq 1) {Assert-FixtureInteger $sample.frame $s.registration.commit 'commit phase'}
+            if ($index -eq 2) {Assert-FixtureInteger $sample.frame $s.registration.field 'field phase'}
+            if ($index -in 3,4,5 -and $sample.frame -le $s.registration.stages[$index-3].frame) {throw 'Premature level receipt.'}
+            $seen=@{}
+            for ($it=0;$it -lt $sample.items.Count;$it++) {
+                $item=$sample.items[$it]
+                if (!(Test-KmcManifestJsonInteger $item.item) -or !$item.item -or $seen.ContainsKey($item.item) -or
+                    !(Test-KmcManifestJsonInteger $item.count) -or $item.count -lt 1 -or $item.blueprint -cnotmatch '^[a-f0-9]{32}$' -or
+                    "$($item.blueprint)/$($item.count)" -cne $sample.rewards.inventory[$it] -or
+                    !(Test-KmcManifestJsonInteger $item.slot) -or $item.bound -isnot [bool] -or $item.bound -ne [bool]$item.slot -or
+                    [bool]$item.actor -ne $item.bound -or [bool]$item.type -ne $item.bound -or
+                    !(Compare-FixtureReceipt $first.items[$it] $item)) {throw 'Unattributed equipment change.'}
+                $seen[$item.item]=$true
+            }
+        }
+    }
+
     function Assert-ObservedStrikeRoll($s,$r,$act,$chargingRider,$eligible,$expectedAC,$k,$multi) {
         foreach($identity in @($s.order,$s.shell,$r.attack,$r.roll,$r.buff)) {
             if (!(Test-KmcManifestJsonInteger $identity) -or $identity -eq 0) { throw 'Missing strike identity.' }
@@ -633,7 +718,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             !(Test-KmcManifestJsonInteger $s.feature) -or ($s.feature -ne 0) -ne ($eligible -or $foot) -or $r.sources -isnot [array]) {
             throw 'Wrong charge participants or result.'
         }
-        if ($ordinary -or $foot -or $dual -or $company) {
+        Assert-StrikeTotal $r
+        if ($ordinary -or $foot -or $dual -or $company -or $miss) {
             $packet=$r.PSObject.Properties['packet']
             if ($r.hit) {
                 if (!$packet -or $r.packet.actor -cne $chargingRider -or $r.packet.target -cne $r.target -or
@@ -719,6 +805,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         $chargingHorse=$f.horse
         if ($ordinary -or $company) {
             $unit=$f.strike.ranger
+        if ($modernStrike) { Assert-StrikeCollateral $f.strike $unit }
             $chargingRider=$unit.rider
             $chargingHorse=$unit.horse
             Assert-FixtureFlags $unit @('ordinary','private','autoRestored','unchangedRewards','handsRestored','bothUnmounted') $true
@@ -728,7 +815,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if ($unit.class -cne 'cda0615668a6df14eb36ba19ee881af6' -or $unit.horseBlueprint -cne '4016c7db400ab721ff125aef9e65e202' -or
                 $unit.master -cne $chargingRider -or $chargingRider -ceq $chargingHorse -or $chargingHorse -cin $ids -or $chargingRider -cin $ids -or
                 $f.strike.markOwner -cne $f.rider -or $unit.levels -isnot [array] -or $unit.levels.Count -ne 4) {throw 'Expected an independent Ranger and Horse.'}
-            if ($company -or $Request.runId -ceq 'cav02-strike-ranger-02') {
+            if ($company -or $Request.runId -cin @('cav02-strike-ranger-02','cav02-strike-ranger-03')) {
                 $registration=$f.strike.registration
                 if ($registration.rider -cne $unit.rider -or $registration.stages -isnot [array] -or $registration.stages.Count -ne 3 -or
                     $registration.commit -ge $registration.field) {throw 'No distinct Ranger field registration.'}
@@ -821,7 +908,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $s=$f.strike
             $eligible=$level -ge 3 -and !$ordinary
             $cancel=$Request.scenario -ceq 'cavalier-strike-stop'
-            $multi=$Request.scenario -ceq 'cavalier-strike-pounce'
+            $multi=$miss -or $Request.scenario -ceq 'cavalier-strike-pounce'
             $expectedAC=if ($eligible) {0} else {-2}
             Assert-FixtureFlags $s @('turns') $strikeTurns
             Assert-FixtureFlags $s @('clicked','closed','foe') $true
@@ -829,6 +916,19 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             Assert-FixtureInteger $s.admissions 1 'only one admission'
             Assert-FixtureInteger $s.beforeAC 0 'pre-charge armor'
             Assert-FixtureInteger $s.afterAC $expectedAC 'handed-off armor'
+            if ($modernStrike) {
+                Assert-StrikeArmor $s.armor $chargingRider $s.handed $expectedAC $s.terminal
+                Assert-StrikeArmor $s.expiryArmor $chargingRider 0 0 $s.expiry
+                if ($miss) {
+                    $proof=$s.defense
+                    if ($proof.target -cne $f.foe.id -or !(Test-KmcManifestJsonInteger $proof.modifier) -or !$proof.modifier -or
+                        !(Test-KmcManifestJsonInteger $proof.before) -or !(Test-KmcManifestJsonInteger $proof.after)) {throw 'Missing reversible defense setup.'}
+                    Assert-FixtureFlags $proof @('removed') $true
+                    Assert-FixtureInteger $proof.during ($proof.before+80) 'isolated defense adjustment'
+                    Assert-FixtureInteger $proof.atRelease ($proof.after+80) 'remove exact adjustment'
+                    Assert-FixtureChronology 'defense lifetime' @($s.click,$proof.frame,$s.acts[0].frame,$s.terminal,$proof.release,$s.expiry)
+                }
+            }
             Assert-FixtureInteger $f.dailyAfterSetup.resourceLeft $maximum 'full pool'
             Assert-FixtureInteger $f.beforeCommand.resourceLeft $maximum 'mark payment origin'
             Assert-MountedChallengePair $s.pair
@@ -989,6 +1089,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                     Assert-FixtureInteger $a.strikeArmor.buff $s.handed 'same charge buff on incoming roll'
                     Assert-FixtureFlags $a.strikeArmor @('active') $true
                     Assert-FixtureInteger $a.strikeArmor.ac 0 'no charge AC on incoming roll'
+                    if ($modernStrike) {Assert-StrikeArmor $a.strikeArmor.facts $f.rider $s.handed 0 $a.frame}
                     if (!(Test-FixtureNumber $a.strikeArmor.seconds) -or $a.strikeArmor.seconds -le 0 -or
                         $o.actor -cne $actor -or $o.target -cne $f.rider -or $o.case -cne $(if($j){'other-rider'}else{'mark-rider'}) -or
                         !(Test-KmcManifestJsonInteger $o.command) -or !$o.command -or

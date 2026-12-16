@@ -887,7 +887,7 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ranger','dual','company') {
+foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','foot','ranger','dual','company') {
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
     $rid="cav02-strike-$kind-01"
@@ -896,7 +896,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
     $b=$sampleB.combatFixture
     $b.runId=$rid
     $b.foe.group="KMC.RuntimeHostile.$rid"
-    $lvl=if($kind -eq 'pounce'){6}elseif($kind -eq 'low'){2}elseif($kind -in 'high','dual'){12}else{3}
+    $lvl=if($kind -in 'pounce','miss'){6}elseif($kind -eq 'low'){2}elseif($kind -in 'high','dual'){12}else{3}
     $tb=$kind -in 'rider','horse'
     $left=if($lvl -eq 12){4}elseif($lvl -eq 6){2}else{1}
     $b.beforeCommand.turnBased=$tb
@@ -929,6 +929,8 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
     if ($featureB) {$bonusB+=@{id=$featureB;value=2;blueprint='41015fdb0353c510c32210b0f3c52db9'}}
     $rollB=@{frame=115;actor='rider';target='target';pair=$pair;order=803;attack=804;last=804;roll=805;buff=808;feature=$featureB
         ac=$chargeAC;weapon=('e'*32);d20=8;hit=$false;confirmed=$false;melee=$true;opportunity=$false;charge=$true;sources=$bonusB;stock=$stockB}
+    $rollB+=@{attackBonus=13;penalty=0;defense=25;calculatedAC=25;defenseRule=8912;result='Miss';autoHit=$false;autoMiss=$false;adjustment=0
+        calculation=@{innerResult=13;result=13;concealment=0;flanking=0;shootIntoCombat=0;bab=$lvl;trueDeath=$true;playerFaction=$true}}
     $rollB.damage=@(@{value=$lvl;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'})
     $caseB=@{turns=$tb;self=$false;ally=$false;foe=$true;clicked=$true;closed=$true;riderMoveCommand=$false;admissions=1;beforeAC=0;afterAC=$chargeAC;pair=$pair
         ability=$abilityB;result='Success';peakStandard=5.8;acts=@(@{command=801;actionType='Standard';actor='rider';target='target';frame=109});rolls=@($rollB)
@@ -963,7 +965,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
         $caseB.lease.buffOutstanding=$false
         $caseB+=@{revoked=$true;withoutAttack=$true;stop=@{frame=112;pair=$pair;order=803;buff=808;armed=$true;moving=$true;charging=$true;standard=5.8;ac=0}}
     }
-    if ($kind -ceq 'pounce') {
+    if ($kind -in 'pounce','miss') {
         $caseB+=@{paid=987;removed=108;unmarked=(Grant 2 1 0)}
         $rollB.marks=0
         $rollB.targetMarks=0
@@ -1042,19 +1044,56 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
             }
         }
     }
-    if ($kind -in 'foot','ranger','dual','company') {
+    if ($kind -in 'ranger','company') {
+        $b.beforeCombat.inventory=$b.afterCombat.inventory=@(('a'*32)+'/2')
+        $phases='before','hire','field','level2','level3','level4','settled'
+        $caseB.collateral=@(foreach ($n in 0..6) {
+            @{phase=$phases[$n];frame=@(12,14,15,18,19,20,21)[$n];actor=$(if($n){$rr}else{$null});owner='rider';main='main'
+              levels=@(0,1,1,2,3,4,4)[$n];private=$false;auto=1;rewards=$b.beforeCombat
+              items=@(@{item=78;blueprint='a'*32;count=2;actor=$null;slot=0;type=$null;bound=$false})}
+        })
+    }
+    if ($kind -in 'ranger','company','miss') {
+        $entries=@()
+        if ($kind -eq 'ranger') {$entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)}
+        function ArmorSample($frame) {
+            @{actor=$rollB.actor;frame=$frame;buff=808;active=$true;entries=$entries}
+        }
+        $caseB.armor=ArmorSample $caseB.terminal
+        $caseB.expiryArmor=@{actor=$rollB.actor;frame=$caseB.expiry;buff=0;active=$false;entries=@()}
+        $rollB.armor=ArmorSample $rollB.frame
+        if ($kind -eq 'company') {$by.rolls[0].strikeArmor.facts=ArmorSample $by.rolls[0].frame}
+        if ($kind -eq 'miss') {
+            $caseB.defense=@{target='target';frame=108;before=20;during=100;atRelease=100;after=20;modifier=3901;removed=$true;release=117}
+            $rollB.defense=$rollB.calculatedAC=100
+            $rollB.adjustment=3901
+            $follow.hit=$false
+            $follow.defense=$follow.calculatedAC=100
+            $follow.adjustment=3901
+            $follow.penalty=5
+            $follow.attackBonus=$follow.calculation.innerResult=$follow.calculation.result=6
+            $follow|Add-Member NoteProperty armor (ArmorSample $follow.frame)
+        }
+    }
+    if ($kind -in 'foot','ranger','dual','company','miss') {
         $caseB.placement=@{caster='rider';target='target';before=@(0,1,0);proposed=@(7.75,1,0);atSpawn=@(0,1,0);actual=@($b.foe.distance,1,0);frame=52}
     }
     $b|Add-Member NoteProperty strike $caseB
     $frozenB=ConvertTo-Json $sampleB -Depth 22
     if ($kind -in 'rider','ranger','foot') {
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-03"
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-04"}else{"cav02-strike-$kind-03"})
         $rid="cav02-strike-$kind-02"
         $chargeRequest.runId=$rid
         $b.runId=$rid
         $b.foe.group="KMC.RuntimeHostile.$rid"
         $frozenB=ConvertTo-Json $sampleB -Depth 22
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-03"
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-04"}else{"cav02-strike-$kind-03"})
+        if ($kind -eq 'ranger') {
+            $rid=$chargeRequest.runId=$b.runId='cav02-strike-ranger-03'
+            $b.foe.group="KMC.RuntimeHostile.$rid"
+            $frozenB=ConvertTo-Json $sampleB -Depth 22
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-04'
+        }
     } else {
         Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
     }
@@ -1128,7 +1167,11 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
         continue
     }
     $positiveB=ConvertFrom-Json $frozenB
-    $positiveB.combatFixture.strike.rolls[0].hit=$true
+    if ($kind -ne 'miss') {
+        $positiveB.combatFixture.strike.rolls[0].hit=$true
+        $positiveB.combatFixture.strike.rolls[0].result='Hit'
+        $positiveB.combatFixture.strike.rolls[0].d20=15
+    }
     if ($kind -in 'ranger','foot','dual','company') {
         $packet=@{actor=$rollB.actor;target='target';roll=805;attack=804;rule=1551;damage=5;beforeDifficulty=5;frame=116}
         $positiveB.combatFixture.strike.rolls[0]|Add-Member NoteProperty packet $packet
@@ -1238,7 +1281,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
     if($tb){$failB['initiative']={param($s) $s.riderInit=$s.horseInit};$failB['settings']={param($s) $s.restored=$false}}
     else {$failB['expired penalty']={param($s) $s.expiredAC=-2}}
     if ($featureB) {$failB['wrong feature']={param($s) $s.rolls[0].sources[0].id=31}}
-    if ($kind -ceq 'pounce') {
+    if ($kind -in 'pounce','miss') {
         $failB['wrong damage']={param($s) $s.rolls[0].damage=@(@{value=6})}
         $failB+=@{
             'mark survived'={param($s) $s.rolls[0].targetMarks=1}
@@ -1256,6 +1299,80 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
             'foreign owner follow-up'={param($s) $s.rolls[1].actor='horse'}
             'missing plan entry'={param($s) $s.planned=1}
         }
+    }
+    if ($kind -in 'ranger','company','miss') {
+        if ($kind -eq 'miss') {
+            # 06007F2D classifies an unsuccessful AC roll by the contributing defense.
+            foreach ($label in 'DodgeAC','ArmorAC','ShieldAC') {
+                $classified=ConvertFrom-Json $frozenB
+                $classified.combatFixture.strike.rolls[0].result=$label
+                Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $classified
+                $checks++
+            }
+            $adjusted=ConvertFrom-Json $frozenB
+            $actual=$adjusted.combatFixture.strike.rolls[0]
+            $actual.calculation.trueDeath=$false
+            $actual.calculation.innerResult=-2
+            $actual.calculation.concealment=-2
+            $actual.calculation.flanking=2
+            $actual.calculation.bab=6
+            $actual.attackBonus=$actual.calculation.result=4
+            Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $adjusted
+            $checks++
+            $actual.attackBonus=$actual.calculation.result=-2
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $adjusted} 'ignored difficulty floor'
+        }
+        $extraProof=ConvertFrom-Json $frozenB
+        $extraProof.combatFixture.strike.rolls[0].armor.entries+=,@(808,'f36da144a379d534cad8e21667079066',25,2)
+        Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $extraProof
+        $checks++
+        $extraProof.combatFixture.strike.rolls[0].armor.entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $extraProof} 'compensated or duplicated stock AC'
+        $failB+=@{
+            'missing armor'={param($s) $s.PSObject.Properties.Remove('armor')}
+            'wrong buff instance'={param($s) $s.armor.buff++}
+            'wrong armor subject'={param($s) $s.rolls[0].armor.actor='other'}
+            'stock lingers'={param($s) $s.expiryArmor.entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)}
+            'defense changed'={param($s) $s.rolls[0].calculatedAC++}
+        }
+        if ($kind -eq 'miss') {
+            $failB+=@{
+                'hit instead of miss'={param($s) $s.rolls[0].hit=$true}
+                'hidden damage'={param($s) $s.rolls[0]|Add-Member NoteProperty packet @{damage=1}}
+                'inverted outcome'={param($s) $s.rolls[0].result='Hit'}
+                'wrong miss class'={param($s) $s.rolls[0].result='Concealment'}
+                'parried'={param($s) $s.rolls[0].result='Parried'}
+                'unknown miss'={param($s) $s.rolls[0].result='Other'}
+                'target too low'={param($s) $s.rolls[0].defense=$s.rolls[0].calculatedAC=12}
+                'automatic result'={param($s) $s.rolls[0].autoMiss=$true}
+                'other adjustment'={param($s) $s.rolls[0].adjustment++}
+                'wrong target'={param($s) $s.defense.target='other'}
+                'early release'={param($s) $s.defense.release=110}
+                'defense retained'={param($s) $s.defense.removed=$false}
+                'incorrect reversal'={param($s) $s.defense.after++}
+                'later bonus'={param($s) $s.rolls[1].sources=$s.rolls[0].sources}
+            }
+        } else {
+            $failB+=@{
+                'missing stage'={param($s) $s.collateral=$s.collateral[0..5]}
+                'foreign main across hire'={param($s) foreach ($row in $s.collateral) {$row.main='other'}}
+                'wrong owner'={param($s) $s.collateral[1].owner='other'}
+                'wrong inventory owner'={param($s) $s.collateral[1].items[0].actor='hire'}
+                'different level'={param($s) $s.collateral[2].levels++}
+                'private class stayed'={param($s) $s.collateral[3].private=$true}
+                'auto changed'={param($s) $s.collateral[4].auto++}
+                'income'={param($s) $s.collateral[5].rewards.money++}
+                'main xp'={param($s) $s.collateral[5].rewards.mainXp++}
+                'owner xp'={param($s) $s.collateral[5].rewards.riderXp++}
+                'changed item count'={param($s) $s.collateral[6].items[0].count++}
+                'replaced item'={param($s) $s.collateral[6].items[0].item++}
+            }
+        }
+    }
+    $failB+=@{
+        'total'={param($s) $s.rolls[0].attackBonus++}
+        'missing calculation'={param($s) $s.rolls[0].PSObject.Properties.Remove('calculation')}
+        'inconsistent calculation'={param($s) $s.rolls[0].calculation.flanking++}
     }
     foreach($mutation in $failB.GetEnumerator()){
         $badB=ConvertFrom-Json $frozenB
