@@ -45,6 +45,39 @@ namespace KingmakerMountedCombat.Diagnostics
         }
         private readonly JObject overlap = new JObject();
 
+        // Both kinds of companion use the same native one-level hire. Commit can
+        // dispatch callbacks. Never mutate a replacement, even for the same unit.
+        private IEnumerator CommitFixtureHire(Game game, Sprint8Build build)
+        {
+            fixtureAdmission.AssertLive();
+            var ui = game.UI.CharacterBuildController;
+            if (ui == null || ui.LevelUpController != null || CavalierDialogShown() || game.Player.IsInCombat)
+                throw new InvalidOperationException("Hire busy");
+            build.StartHire();
+            var controller = ui.LevelUpController;
+            var descriptor = build.Hired;
+            bool OwnsHire() => controller != null && descriptor != null &&
+                ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(controller, ui.LevelUpController) &&
+                ReferenceEquals(descriptor, build.Hired) && ReferenceEquals(ui.Unit, descriptor) &&
+                ReferenceEquals(controller.Unit, descriptor);
+            void RequireHire()
+            {
+                fixtureAdmission.AssertLive();
+                if (!OwnsHire() || CavalierDialogShown() || game.Player.IsInCombat)
+                    throw new InvalidOperationException("Companion builder replaced");
+            }
+            try
+            {
+                RequireHire();
+                yield return null;
+                RequireHire();
+                if (build.CommitBuilderLevel(RequireHire) || build.Levels.Count != 1 ||
+                    !ReferenceEquals(build.Hired,descriptor) || descriptor.Progression.CharacterLevel != 1)
+                    throw new InvalidOperationException("Expected one L1 commitment");
+            }
+            finally { if (OwnsHire()) controller.Cancel(); }
+        }
+
         private IEnumerator PrepareDemandingSecondPair(Game game, CavalierClassGraph graph)
         {
             fixtureAdmission.AssertLive();
@@ -74,22 +107,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Guarded second-hire publication failed: " + error);
                 overlap["publishedExact"] = true;
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
-                build.StartHire();
-                yield return null;
-                if (build.CommitBuilderLevel() || build.Levels.Count != 1 || build.Hired?.Progression.CharacterLevel != 1)
-                    throw new InvalidOperationException("Expected one L1 commitment");
+                var hire = CommitFixtureHire(game, build);
+                try { while (hire.MoveNext()) yield return null; }
+                finally { (hire as IDisposable)?.Dispose(); }
             }
             finally
             {
-                try
-                {
-                    try
-                    {
-                        if (build.Hired != null && ReferenceEquals(game.UI.CharacterBuildController.Unit, build.Hired))
-                            game.UI.CharacterBuildController.LevelUpController?.Cancel();
-                    }
-                    finally { SettingsRoot.Instance.AutoLevelup.CurrentValue = auto; }
-                }
+                try { SettingsRoot.Instance.AutoLevelup.CurrentValue = auto; }
                 finally
                 {
                     var withdrawn = WithdrawCreatePublication(service);

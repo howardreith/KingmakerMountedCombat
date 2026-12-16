@@ -300,6 +300,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var row = new JObject { ["command"] = RuntimeHelpers.GetHashCode(command), ["events"] = act.Acts,
                     ["debits"] = debit.Boundaries, ["errors"] = debit.Errors, ["before"] = pre, ["dispatchFrame"] = Time.frameCount };
                 evidence["secondCast"] = row;
+                if (fixtureAdmission.Dual)
+                {
+                    if (!ReferenceEquals(fixtureAdmission.SecondRider, rider) || relationship.World.Registry.FindOwner(rider) != null)
+                        throw new InvalidOperationException("Second cast paired");
+                    row["unpaired"] = true;
+                }
                 rider.Commands.Run(command);
                 while (!command.IsFinished) yield return null;
                 row["after"] = ObserveChallenge(rider.Descriptor, graph);

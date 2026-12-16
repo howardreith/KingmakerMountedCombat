@@ -887,7 +887,7 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ranger') {
+foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ranger','dual','company') {
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
     $rid="cav02-strike-$kind-01"
@@ -896,7 +896,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
     $b=$sampleB.combatFixture
     $b.runId=$rid
     $b.foe.group="KMC.RuntimeHostile.$rid"
-    $lvl=if($kind -eq 'pounce'){6}elseif($kind -eq 'low'){2}elseif($kind -eq 'high'){12}else{3}
+    $lvl=if($kind -eq 'pounce'){6}elseif($kind -eq 'low'){2}elseif($kind -in 'high','dual'){12}else{3}
     $tb=$kind -in 'rider','horse'
     $left=if($lvl -eq 12){4}elseif($lvl -eq 6){2}else{1}
     $b.beforeCommand.turnBased=$tb
@@ -978,7 +978,20 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
         $follow.hit=$true
         $caseB.rolls+=@($follow)
     }
-    if ($kind -in 'foot','ranger') {
+    if ($kind -eq 'dual') {
+        $caseB.seconds=3.5
+        $m12=@{a='rider';b='other-rider';target='target';count=2;aBuff=60;bBuff=61;unpaired=$true}
+        $rollB.marks=$m12
+        $b|Add-Member NoteProperty overlap @{
+            b='other-rider';bHorse='other-horse';publishedExact=$true;withdrawnExact=$true;autoLevelRestored=$true;bothUnmounted=$true
+            bAtHire=@{id='other-rider';classes=@('CavalierClass:1');characterLevel=1;rank=1;ownedPets=1;pet=@{id='other-horse';master='other-rider';blueprint='4016c7db400ab721ff125aef9e65e202'}}
+            hireLevels=@(@{class='CavalierClass';nextLevel=1;mode='CharGen'});bLevels=$b.levels;bBeforeCombat=(Grant 4 4 0)
+            secondCast=((New-IndependentCast 'other-rider' 'target' 4 106)+@{unpaired=$true})
+            marks=$m12;atHandoff=$m12
+        }
+        $mountB.PSObject.Properties.Remove('attacks')
+    }
+    if ($kind -in 'foot','ranger','company') {
         $b.beforeCommand.onFoot=$true
         $rollB.sources=@()
         $caseB.afterAC=$rollB.ac=-2
@@ -992,10 +1005,28 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
             $rr='cdf25a22-2620-40ba-ab55-076326eea732'
             $rh='68679da4-a1df-4d36-b44f-0c81a2f0b58d'
             $caseB.seconds=3.1
+            $caseB.registration=@{rider=$rr;commit=14;field=15;stages=@(foreach($n in 2..4){
+                @{frame=15+$n;state=$true;active=$true;view=$true;registered=1;rate=100;level=$n-1;next=$n
+                    xp=($n-2)*100;threshold=($n-1)*100;xpAfter=($n-1)*100}
+            })}
             $caseB.markOwner='rider'
             $caseB.ranger=@{rider=$rr;horse=$rh;master=$rr;level=4;class='cda0615668a6df14eb36ba19ee881af6'
                 horseBlueprint='4016c7db400ab721ff125aef9e65e202';ordinary=$true;private=$true;autoRestored=$true;unchangedRewards=$true;handsRestored=$true;bothUnmounted=$true;weapon=$rollB.weapon;ready=108
                 levels=@(foreach($j in 1..4){@{nextLevel=$j;class='RangerClass';mode=$(if($j -eq 1){'CharGen'}else{'LevelUp'})}})}
+            if ($kind -eq 'company') {
+                $b.beforeCommand.onFoot=$false
+                $rollB.sources=$bonusB
+                $caseB.afterAC=$rollB.ac=0
+                $caseB.other='other'
+                $caseB.otherRemoved=$true
+                $caseB.ranger.noGrant=$true
+                $by=(ConvertFrom-Json $serializedMounted).combatFixture.mounted.attacks[5]
+                $by.rolls[0]|Add-Member NoteProperty strikeArmor @{active=$true;buff=808;seconds=2.8;ac=0}
+                $guest=@{case='guest-mark';actor=$rr;target='target';acted=$true;command=967;onFoot=$true;order=(CompletedOrder $rr 'target' 967 148)
+                    rolls=@(@{actor=$rr;target='target';weapon=$rollB.weapon;frame=146;command=967;melee=$true;opportunity=$false;guestBonus=0
+                        mountedPair=$pair;damageModifiers=@();acBonuses=@()})}
+                $mountB.attacks=@($by,$guest)
+            } else {
             $featureB=$caseB.feature=$rollB.feature=0
             $rollB.damage=@()
             $caseB.pair=$rollB.pair=$mountB.atMount
@@ -1008,18 +1039,22 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
             }
             $caseB.ownership.rider=$caseB.riderBefore.actor=$caseB.riderAfter.actor=$rollB.actor=$caseB.acts[0].actor=$rr
             $caseB.ownership.mount=$caseB.horseBefore.actor=$caseB.horseAfter.actor=$rh
+            }
         }
+    }
+    if ($kind -in 'foot','ranger','dual','company') {
+        $caseB.placement=@{caster='rider';target='target';before=@(0,1,0);proposed=@(7.75,1,0);atSpawn=@(0,1,0);actual=@($b.foe.distance,1,0);frame=52}
     }
     $b|Add-Member NoteProperty strike $caseB
     $frozenB=ConvertTo-Json $sampleB -Depth 22
-    if ($kind -eq 'rider') {
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-rider-03"
-        $rid='cav02-strike-rider-02'
+    if ($kind -in 'rider','ranger','foot') {
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-03"
+        $rid="cav02-strike-$kind-02"
         $chargeRequest.runId=$rid
         $b.runId=$rid
         $b.foe.group="KMC.RuntimeHostile.$rid"
         $frozenB=ConvertTo-Json $sampleB -Depth 22
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-rider-03"
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-03"
     } else {
         Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
     }
@@ -1027,6 +1062,41 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
         $premature=ConvertFrom-Json $frozenB
         $premature.combatFixture.mounted.dismountReady=$false
         MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $premature} 'premature dismount'
+    }
+    if ($kind -in 'foot','ranger','dual','company') {
+        foreach ($change in @(
+            {param($x) $x.strike.placement.target='other'}, {param($x) $x.strike.placement.frame=110},
+            {param($x) $x.strike.placement.actual[0]+=1}, {param($x) $x.strike.placement.atSpawn=@(1,1)},
+            {param($x) $x.foe.distance=10.6483345; $x.strike.placement.actual[0]=10.6483345}
+        )) {
+            $badB=ConvertFrom-Json $frozenB
+            & $change $badB.combatFixture
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "$kind placement $change"
+        }
+    }
+    if ($kind -in 'dual','company') {
+        $changes=if ($kind -eq 'dual') {
+            @({param($x) $x.overlap.bHorse='horse'}, {param($x) $x.overlap.bBeforeCombat.resourceLeft=3},
+              {param($x) $x.overlap.bLevels[10].classLevel=11}, {param($x) $x.overlap.bothUnmounted=$false},
+              {param($x) $x.overlap.withdrawnExact=$false}, {param($x) $x.overlap.marks.count=1},
+              {param($x) $x.overlap.secondCast.after.resourceLeft=4}, {param($x) $x.overlap.secondCast.finishedFrame=110},
+              {param($x) $x.overlap.secondCast.unpaired=$false}, {param($x) $x.overlap.marks.unpaired=$false},
+              {param($x) $x.strike.rolls[0].marks.unpaired=$false}, {param($x) $x.overlap.atHandoff.unpaired=$false},
+              {param($x) $x.overlap.atHandoff.bBuff++}, {param($x) $x.strike.rolls[0].marks.aBuff=61},
+              {param($x) $x.overlap.marks.b='rider'}, {param($x) $x.strike.rolls[0].damage[0].value=24})
+        } else {
+            @({param($x) $x.strike.ranger.noGrant=$false}, {param($x) $x.mounted.attacks[1].actor='rider'},
+              {param($x) $x.mounted.attacks[1].onFoot=$false}, {param($x) $x.mounted.attacks[1].rolls[0].guestBonus=1},
+              {param($x) $x.mounted.attacks[1].order.command++}, {param($x) $x.mounted.attacks[1].order.frame=151},
+              {param($x) $x.mounted.attacks[1].order.after.manual='target'}, {param($x) $x.mounted.attacks[1].order.after.standard++},
+              {param($x) $x.mounted.attacks[1].rolls[0].damageModifiers=@(@{value=3})}, {param($x) $x.mounted.attacks[1].rolls[0].frame=120},
+              {param($x) $x.mounted.attacks[0].rolls[0].acBonuses=@()}, {param($x) $x.mounted.attacks[0].rolls[0].strikeArmor.active=$false})
+        }
+        foreach ($change in $changes) {
+            $badB=ConvertFrom-Json $frozenB
+            & $change $badB.combatFixture
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "$kind $change"
+        }
     }
     if ($kind -ceq 'high') {
         $staleB=ConvertFrom-Json $frozenB
@@ -1059,7 +1129,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
     }
     $positiveB=ConvertFrom-Json $frozenB
     $positiveB.combatFixture.strike.rolls[0].hit=$true
-    if ($kind -in 'ranger','foot') {
+    if ($kind -in 'ranger','foot','dual','company') {
         $packet=@{actor=$rollB.actor;target='target';roll=805;attack=804;rule=1551;damage=5;beforeDifficulty=5;frame=116}
         $positiveB.combatFixture.strike.rolls[0]|Add-Member NoteProperty packet $packet
         $proof=ConvertTo-Json $positiveB -Depth 22
@@ -1117,6 +1187,18 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ra
         'separate rider movement'={param($s) $s.riderMoveCommand=$true}
         'no travel'={param($s) $s.travel[1][1]=0}
         'reversed phases'={param($s) $s.terminal=108}
+    }
+    if ($kind -in 'ranger','company') {
+        $failB+=@{
+            'foreign hire'={param($s) $s.registration.rider='other'}
+            'unsettled party'={param($s) $s.registration.stages[1].registered=0}
+            'unsettled state'={param($s) $s.registration.stages[0].state=$false}
+            'inactive actor'={param($s) $s.registration.stages[0].active=$false}
+            'changed rate'={param($s) $s.registration.stages[2].rate=99}
+            'repeated XP'={param($s) $s.registration.stages[2].xp=0}
+            'same update'={param($s) $s.registration.field=$s.registration.commit}
+            'discontinuous levels'={param($s) $s.registration.stages[1].level=1}
+        }
     }
     if ($kind -eq 'ranger') {
         $facts=@(@{guid='f053faad986631688defa003cd7bda0e';kind='MountCompanion';desired=$true},

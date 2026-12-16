@@ -23,12 +23,17 @@ namespace KingmakerMountedCombat.Diagnostics
         internal UnitEntityData SecondRider { get; private set; }
         internal UnitEntityData SecondHorse { get; private set; }
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
+        internal bool Dual => request.Scenario == "cavalier-strike-dual";
+        internal bool Company => request.Scenario == "cavalier-strike-company";
+        internal bool HasRanger => Ranger || Company;
+        internal bool SecondCavalier => OverlapSelection || Dual;
+        internal bool OtherOwner => Dual || HasRanger;
         internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
         internal bool Ranger => request.Scenario == "cavalier-strike-ranger";
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
         internal int LevelGoal => StrikeSelection ? (request.Scenario == "cavalier-strike-pounce" ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
-            request.Scenario == "cavalier-strike-high" ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
+            request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
@@ -112,7 +117,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             AssertLive();
             var hired = builder?.Hired;
-            if (!OverlapSelection || SecondRider != null || hired?.Pet == null || priorParty == null ||
+            if (!SecondCavalier || SecondRider != null || hired?.Pet == null || priorParty == null ||
                 !priorParty.Contains(Rider) || priorParty.Contains(hired.Unit) || priorParty.Contains(hired.Pet) ||
                 hired.Unit == Rider || hired.Pet == Horse || hired.Progression.CharacterLevel != 1 ||
                 hired.Progression.GetClassLevel(graph.Class) != 1 || !hired.Progression.Features.HasFact(graph.BondHorse))
@@ -126,7 +131,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             AssertLive();
             var unit = builder?.Hired?.Unit;
-            if (!Ranger || SecondRider != null || roster == null || unit?.Descriptor.Pet == null ||
+            if (!HasRanger || SecondRider != null || roster == null || unit?.Descriptor.Pet == null ||
                 !roster.Contains(Rider) || roster.Contains(unit) || roster.Contains(unit.Descriptor.Pet))
                 throw new InvalidOperationException("Ranger hire custody");
             SecondRider = unit;
@@ -139,7 +144,7 @@ namespace KingmakerMountedCombat.Diagnostics
             AssertLive();
             var r = SecondRider;
             var h = SecondHorse;
-            if (!Ranger || r == null || h == null || !r.IsInState || !h.IsInState || !r.IsInGame || !h.IsInGame ||
+            if (!HasRanger || r == null || h == null || !r.IsInState || !h.IsInState || !r.IsInGame || !h.IsInGame ||
                 r.Destroyed || h.Destroyed || r.ShouldBeDestroyed || h.ShouldBeDestroyed ||
                 r.Descriptor.Progression.CharacterLevel != 4 ||
                 !r.Descriptor.Progression.Classes.Any(c => c.CharacterClass.AssetGuid == Chunk7OrdinaryBuildDriver.RangerClassGuid && c.Level == 4) ||
@@ -154,7 +159,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal void AssertSecondPair()
         {
             AssertLive();
-            if (!OverlapSelection || SecondRider == null || SecondHorse == null ||
+            if (!SecondCavalier || SecondRider == null || SecondHorse == null ||
                 !SecondRider.IsInState || !SecondHorse.IsInState || !SecondRider.IsInGame || !SecondHorse.IsInGame ||
                 SecondRider.Destroyed || SecondHorse.Destroyed || SecondRider.ShouldBeDestroyed || SecondHorse.ShouldBeDestroyed ||
                 !ReferenceEquals(SecondRider.Descriptor.Pet, SecondHorse) || !ReferenceEquals(SecondHorse.Descriptor.Master.Value, SecondRider) ||

@@ -168,7 +168,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (ReferenceEquals(owner, fixtureAdmission.SecondRider))
             {
-                if (fixtureAdmission.Ranger) fixtureAdmission.AssertRanger(); else fixtureAdmission.AssertSecondPair();
+                if (fixtureAdmission.HasRanger) fixtureAdmission.AssertRanger(); else fixtureAdmission.AssertSecondPair();
                 if (!ReferenceEquals(pet, fixtureAdmission.SecondHorse)) throw new InvalidOperationException("Foreign companion");
             }
             else if (!ReferenceEquals(owner, fixtureAdmission.Rider) || !ReferenceEquals(pet, fixtureAdmission.Horse))
@@ -215,9 +215,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
                     if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
-                    if (fixtureAdmission.Ranger && !rangerPrepared)
+                    if (fixtureAdmission.HasRanger && !rangerPrepared)
                     {
                         challengeRulesSequence = PrepareStrikeRanger(game);
+                        AdvanceChallengeFixture(12);
+                        return;
+                    }
+                    if (fixtureAdmission.SecondCavalier && !overlapPrepared)
+                    {
+                        challengeRulesSequence = PrepareDemandingSecondPair(game, graph);
                         AdvanceChallengeFixture(12);
                         return;
                     }
@@ -228,12 +234,6 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     }
                     if (fixtureAdmission.StrikeSelection && !PrepareStrike(game)) return;
-                    if (fixtureAdmission.OverlapSelection && !overlapPrepared)
-                    {
-                        challengeRulesSequence = PrepareDemandingSecondPair(game, graph);
-                        AdvanceChallengeFixture(12);
-                        return;
-                    }
                     if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before provisioning");
@@ -248,7 +248,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureBefore = FixtureRewards(game, rider);
                     fixtureEvidence["beforeCombat"] = fixtureBefore;
                     fixtureAdmission.AssertLive();
-                    fixturePair = fixtureAdmission.OverlapSelection || fixtureAdmission.Ranger
+                    fixturePair = fixtureAdmission.SecondCavalier || fixtureAdmission.HasRanger
                         ? new[] { rider, fixtureAdmission.Horse, fixtureAdmission.SecondRider, fixtureAdmission.SecondHorse }
                         : new[] { rider, fixtureAdmission.Horse };
                     var rawAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -260,11 +260,23 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixturePairAi.Acquire(fixturePair);
                     if (fixtureAdmission.TypedSelection) PrepareCavalierAreaItem();
                     fixtureTargets = new DiagnosticCombatTargetService(logger, fixtureAdmission.ThresholdSelection);
-                    target = fixtureTargets.SpawnForCavalier(fixtureAdmission, fixtureAdmission.StrikeSelection ? StrikePoint() : ChallengeTargetPoint(rider));
+                    var proposed = fixtureAdmission.StrikeSelection ? StrikePoint() : ChallengeTargetPoint(rider);
+                    var origin = rider.Position;
+                    target = fixtureTargets.SpawnForCavalier(fixtureAdmission, proposed);
                     fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid,
                         ["group"] = fixtureTargets.CreatedRuntimeGroupId, ["noLoot"] = fixtureTargets.TargetHasNoLoot,
                         ["noXp"] = fixtureTargets.NoExperienceReward, ["durability"] = fixtureTargets.TargetDurabilityLeaseAmount,
                         ["distance"] = Vector3.Distance(rider.Position, target.Position), ["hostile"] = fixtureTargets.BidirectionalHostilityVerified };
+                    if (fixtureAdmission.StrikeSelection)
+                    {
+                        JArray Coordinates(Vector3 v) => new JArray(v.x, v.y, v.z);
+                        strike["placement"] = new JObject { ["caster"] = rider.UniqueId, ["target"] = target.UniqueId,
+                            ["before"] = Coordinates(origin), ["proposed"] = Coordinates(proposed),
+                            ["atSpawn"] = Coordinates(rider.Position), ["actual"] = Coordinates(target.Position),
+                            ["frame"] = Time.frameCount };
+                        float actual = Vector3.Distance(rider.Position, target.Position);
+                        if (!(actual >= 7f && actual <= 10f)) throw new InvalidOperationException("Charge target outside 7-10m");
+                    }
                     AdvanceChallengeFixture(2);
                     return;
                 case 2:

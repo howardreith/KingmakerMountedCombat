@@ -88,15 +88,17 @@ if (Test-Path -LiteralPath $paladinFile) {
         $publicationCallers += 'MISSING: the Paladin stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
 }
-# A second native hire is available only in the declared two-caster combat selection.
+# A second private Cavalier hire is available only in the two declared two-caster routes.
 $overlapText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs'))
 $fixtureText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierChallengeFixture.cs'))
 if ([regex]::Matches($overlapText, 'PublishPrivately\(').Count -ne 1 -or
     $overlapText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var error, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
     $overlapText -notmatch 'WithdrawCreatePublication\(service\);\s*if \(withdrawn\) authorization\.Dispose\(\); else cavalierHeldAuthorization = authorization;' -or
     [regex]::Matches($fixtureText, 'PrepareDemandingSecondPair\(').Count -ne 1 -or
-    $fixtureText -notmatch 'if \(fixtureAdmission\.OverlapSelection && !overlapPrepared\)\s*\{\s*challengeRulesSequence = PrepareDemandingSecondPair\(game, graph\);') {
-    $publicationCallers += 'MISSING: the second Cavalier hire is not bounded by its overlap selection and held publication authorization'
+    !(Get-Content -LiteralPath (Join-Path $sourceRoot 'Diagnostics\CavalierCombatFixtureAdmission.cs') -Raw).Contains('internal bool SecondCavalier => OverlapSelection || Dual;') -or
+    !(Get-Content -LiteralPath (Join-Path $sourceRoot 'Diagnostics\CavalierCombatFixtureAdmission.cs') -Raw).Contains('internal bool Dual => request.Scenario == "cavalier-strike-dual";') -or
+    $fixtureText -notmatch 'if \(fixtureAdmission\.SecondCavalier && !overlapPrepared\)\s*\{\s*challengeRulesSequence = PrepareDemandingSecondPair\(game, graph\);') {
+    $publicationCallers += 'MISSING: the second Cavalier hire is not bounded by its two-caster selection and held publication authorization'
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
 # (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.

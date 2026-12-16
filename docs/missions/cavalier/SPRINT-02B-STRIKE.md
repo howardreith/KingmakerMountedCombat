@@ -83,3 +83,25 @@ Use separate ordinary copies of the same verified foundation Manual. Two real-ti
 * `cav02-strike-ranger-01` uses the native hire flow and four Ranger levels for a second actor and its own Horse. The original caster remains on foot. Wait for the Ranger's own initiative before its one mounted charge. Expect stock +2 and −2 AC without borrowed Challenge damage. Verify the native hand set and both distinct unmounted control rows. No changes to the original party's equipment.
 * Each control observes RuleDealDamage on a hit through the same attack and roll. A miss must carry no damage event. Independent review prompted explicit queue-to-terminal custody for the on-foot order and a separate final holder check for the Ranger. Existing paths still require their original owner set.
 * To preserve the package ceiling, seven private combat evidence types now use 125 public fields in place of automatic properties. The existing 28-type, 498-member serialized contract fingerprint must remain unchanged. No production rule or size limit changed.
+
+## First stock comparison outcomes
+
+Independent source review accepted `714b5c4ae99e64fe557d7b8f123a916153e7a71c`. The 1,555 synthetic checks at row 198 passed. Row 199 passed 54 native asset and 92 Sprint 7 reader checks. Clean Candidate 20/20 and package validation 12/12 plus byte comparison passed at rows 200–201. ZIP SHA-256 `6f3566f1e74261af49d0b18734d72f55d3eda6126f449c76655b0001bbfb7e61`, DLL `1a1953f92f392c1ca1dace58cea948a7fec0a8f350587a29de06b132225a6074`.
+
+| Rows | Selection | Original observations |
+| --- | --- | --- |
+| 202–203 | foot-01 | Raw PASS and final FAIL. The foe settled at 10.6483345 m outside the 7–10 m fixture requirement. The stock shell and separate attack did settle. Natural 11 hit, +2 stock only, AC −2, Challenge +3, matched damage 11 at frame 1339, AC 0 at expiry. These partial observations do not qualify the run. |
+| 204–205 | ranger-01 | Raw and final FAIL before combat. The last retained commit in the log is the fresh L1 hire. The grouped pre-level guard failed before L2. No individual failed predicate was captured. No charge credit. |
+
+Both WhatIfs passed. Independent postflight matched all 1,057 Mods entries, 95 saves, 316 protected profile entries including caches, Params and PlayerPrefs, one isolated load and zero writes. Process exit and removal of authorization and locks verified. Ledger through 205 charged 19,888 seconds. The windows returned to Gun Chemist.
+
+### Fourth bounded batch
+
+One immutable input per run, with no campaign save authority. Stop on drift or incomplete restoration. Each route requires independent source review, the same clean Candidate, its own full package-matched WhatIf and current display and lane checks. The ledger's 600-second launcher reservation applies before every launch.
+
+1. `cav02-strike-foot-02` is the final on-foot slot. Use a nearer walkable, clear point proposed on a 7.75 m ring first. Record the caster and target positions before and at creation and check the actual distance before attempting Challenge. Preserve the 7–10 m rule. The exact source of the first discrepancy is unknown.
+2. `cav02-strike-ranger-02` is the final mounted Ranger slot. Wait for an update after the hire and require native state, view and unique party registration before each advance. Record the exact actor, XP, thresholds, levels and timing. The old immediate pre-L2 guard did not distinguish pending registration from other causes.
+3. `cav02-strike-dual-01` uses the existing guarded private hire to observe two simultaneous paid L12 Challenge sources during a mounted charge. Only this exact additional scenario and run can request that temporary authorization. Require distinct caster-owned buffs at both the roll and handoff, one contribution and a separately attributed hit packet on a hit. The second caster remains on foot. This case adds the mounted roll to the earlier overlap observations. It does not repeat retraining.
+4. `cav02-strike-company-01` brings the ordinary hire to the same L3 encounter. Verify a bystander attack while the handed-off buff is still active, then an unpaired guest attack on the same marked target with no borrowed damage or charge bonus. Check its completed order and unchanged action balances. Use only if the registration path is viable and the ledger admits a fourth launch.
+
+The setup for both new hires pins the exact builder, controller and descriptor through fill, commit and cancellation. The private class publication remains bounded by the verified launch handle and original withdrawal checks. No ordinary class offer. Second-source proofs, original owner and guest controls, order settlement and negative tests stay separate from the first comparison results.

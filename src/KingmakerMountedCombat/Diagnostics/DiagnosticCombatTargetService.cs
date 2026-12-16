@@ -225,9 +225,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (admission == null) throw new ArgumentNullException(nameof(admission));
             UnitEntityData[] otherPair = null;
-            if (admission.OverlapSelection || admission.Ranger)
+            if (admission.SecondCavalier || admission.HasRanger)
             {
-                if (admission.Ranger) admission.AssertRanger(); else admission.AssertSecondPair();
+                if (admission.HasRanger) admission.AssertRanger(); else admission.AssertSecondPair();
                 otherPair = new[] { admission.SecondRider, admission.SecondHorse };
             }
             return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false,

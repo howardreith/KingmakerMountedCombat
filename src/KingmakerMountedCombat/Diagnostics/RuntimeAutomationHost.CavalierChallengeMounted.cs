@@ -419,13 +419,15 @@ namespace KingmakerMountedCombat.Diagnostics
             bool Unmounted(NativeMountedControlOwnerObservation row) => row != null &&
                 row.Facts.Select(f => f.Kind).OrderBy(kind => kind, StringComparer.Ordinal).SequenceEqual(new[] { "MountCompanion", "MountState" }) &&
                 row.Facts.All(f => f.Desired && f.Count == 1);
-            var caster = fixtureAdmission.Ranger ? owners.SingleOrDefault(row => row.UnitId == fixtureAdmission.Rider.UniqueId) : null;
-            if (!Unmounted(restored) || fixtureAdmission.Ranger && !Unmounted(caster) ||
+            var other = fixtureAdmission.Ranger ? fixtureAdmission.Rider : fixtureAdmission.SecondRider;
+            var caster = fixtureAdmission.OtherOwner ? owners.SingleOrDefault(row => row.UnitId == other.UniqueId) : null;
+            if (!Unmounted(restored) || fixtureAdmission.OtherOwner && !Unmounted(caster) ||
                 owners.Any(row => row != restored && row != caster && (row.Facts.Count != 0 || row.HotbarSlots != 0))) return false;
-            if (fixtureAdmission.Ranger)
+            if (fixtureAdmission.OtherOwner)
             {
-                if (registry.FindOwner(fixtureAdmission.Rider) != null || !RestoreRangerHands()) return false;
-                strike["ranger"]["bothUnmounted"] = true;
+                if (registry.FindOwner(other) != null || !RestoreRangerHands()) return false;
+                if (fixtureAdmission.Dual) overlap["bothUnmounted"] = true;
+                else strike["ranger"]["bothUnmounted"] = true;
             }
             if (challengeSelectionBefore.Any(unit => !unit.IsInState || unit.View == null)) return false;
             SelectionManager.Instance.MultiSelect(challengeSelectionBefore.Select(unit => unit.View), false);
