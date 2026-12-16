@@ -435,20 +435,24 @@ public static class ChargeOwnershipProbe {
   var shell=Blank(native.GetType("Kingmaker.UnitLogic.Commands.UnitUseAbility",true));
   Set(shell,"<IsFinished>k__BackingField",true);
   var owner=Call(controller,"CreateChargeOwner",null,null,null,riderCommands,mountCommands,shell,17L,0);
+  // Reflection does not supply the optional argument used at the ordinary Run boundary.
+  var runRoute=Enum.Parse(mod.GetType("KingmakerMountedCombat.Domain.MountedChargeRequestRoute",true),"Run");
+  var admission=controller.GetType().GetMethod("AdmitChargeCommand",F).GetParameters();
+  Check(admission.Length==3 && admission[2].IsOptional && runRoute.Equals(admission[2].DefaultValue),"ordinary charge admission still defaults to Run");
   Set(owner,"Command",command);Set(controller,"chargeOwner",owner);Set(controller,"activeCommand",command);
-  Check(!(bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign)&&Object.ReferenceEquals(Get(controller,"chargeOwner"),owner),"replacement admission drains first and refuses while native terminal remains unresolved");
+  Check(!(bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign,runRoute)&&Object.ReferenceEquals(Get(controller,"chargeOwner"),owner),"replacement admission drains first and refuses while native terminal remains unresolved");
   Check(!(bool)Call(controller,"TryDrainChargeOwnership","interrupt callback failed"),"partial native terminal cannot drain even after exact dequeue");
   Check(Object.ReferenceEquals(Get(controller,"chargeOwner"),owner)&&Object.ReferenceEquals(Get(controller,"activeCommand"),command),"controller retains exact owner and command after failed postcondition");
   Check(raw.GetValue(1)==null&&Object.ReferenceEquals(raw.GetValue(3),foreign)&&
    (int)queue.GetType().GetProperty("Count").GetValue(queue,null)==1,"exact native removal leaves unrelated slot and queue intact");
   Check(!(bool)commandType.GetProperty("IsActed").GetValue(command,null)&&!(bool)commandType.GetProperty("IsStarted").GetValue(foreign,null),"cleanup neither commits the attack nor starts foreign queued work");
-  Check(!(bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign),"retained debt blocks new exact-rider commands");
-  Check((bool)Call(controller,"AdmitChargeCommand",foreignCommands,foreign),"retained debt leaves unrelated actor admission alone");
+  Check(!(bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign,runRoute),"retained debt blocks new exact-rider commands");
+  Check((bool)Call(controller,"AdmitChargeCommand",foreignCommands,foreign,runRoute),"retained debt leaves unrelated actor admission alone");
   // Native terminal completion is an external observation in this detached probe.
   Set(command,"<IsFinished>k__BackingField",true);
   Check((bool)Call(controller,"TryDrainChargeOwnership","native terminal observed"),"second observed-terminal attempt drains retained original container: "+Call(controller,"get_ChargeCleanupStatus"));
   Check(Get(controller,"chargeOwner")==null&&Get(controller,"activeCommand")==null,"only a fully drained owner is released");
-  Check((bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign),"ordinary action admission resumes after debt drains");
+  Check((bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign,runRoute),"ordinary action admission resumes after debt drains");
   var inAction=Call(controller,"CreateChargeOwner",null,null,null,riderCommands,mountCommands,shell,17L,0);
   Set(controller,"chargeOwner",inAction);
   var actionScope=(Action<bool>)Call(controller,"BeginChargeNativeAction",shell);
@@ -676,8 +680,10 @@ public static class ChargeOwnershipProbe {
   var configuredValue=Blank(native.GetType("Kingmaker.UnitLogic.Mechanics.ContextValue",true));Set(configuredValue,"Value",2);Set(attackBonus,"Value",configuredValue);
   var configuredComponents=Array.CreateInstance(native.GetType("Kingmaker.Blueprints.BlueprintComponent",true),3);
   configuredComponents.SetValue(armor,0);configuredComponents.SetValue(configuredCondition,1);configuredComponents.SetValue(attackBonus,2);
-  Set(blueprint,"Components",configuredComponents);var validateSurface=leaseType.GetMethod("RequireChargeBuffSurface",F);
-  validateSurface.Invoke(null,new[]{blueprint});Check(true,"compiled charge admission accepts all three exact authored native components and their configuration");
+  Set(blueprint,"Components",configuredComponents);var validateSurface=mod.GetType("KingmakerMountedCombat.Integration.MountedChargeBuffSurface",true).GetMethod("Read",F);
+  var observed=validateSurface.Invoke(null,new[]{blueprint});
+  Check(Object.ReferenceEquals(observed.GetType().GetProperty("Root",F).GetValue(observed,null),blueprint) &&
+    (string)observed.GetType().GetProperty("Id",F).GetValue(observed,null)=="native-base","compiled charge admission accepts all three exact authored native components and their configuration");
   Set(configuredValue,"Value",3);var shapeRefused=false;try{validateSurface.Invoke(null,new[]{blueprint});}catch(TargetInvocationException e){shapeRefused=e.InnerException is InvalidOperationException;}
   Check(shapeRefused,"compiled charge admission refuses changed native buff consequences");Set(configuredValue,"Value",2);
   var incomplete=Array.CreateInstance(native.GetType("Kingmaker.Blueprints.BlueprintComponent",true),1);incomplete.SetValue(armor,0);Set(blueprint,"Components",incomplete);
