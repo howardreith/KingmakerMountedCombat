@@ -18,7 +18,7 @@ function Get-KmcStrikeControlOwners($Request,$Holder) {
     $mounted=if ($Request.scenario -ceq 'cavalier-strike-ranger') {$second} else {$f.rider}
     if ($Request.scenario -cnotin @('cavalier-strike-ranger','cavalier-strike-dual','cavalier-strike-company') -or
         ($Request.runId -cne ($Request.scenario.Replace('cavalier-','cav02-')+'-01') -and
-            !($Request.scenario -ceq 'cavalier-strike-ranger' -and $Request.runId -cin @('cav02-strike-ranger-02','cav02-strike-ranger-03'))) -or
+            !($Request.scenario -ceq 'cavalier-strike-ranger' -and $Request.runId -cin @('cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04'))) -or
         $f.runId -cne $Request.runId -or $Holder.owner.id -cne $f.rider -or $second -ceq $f.rider -or
         $mounted -cne $f.mounted.atMount.rider -or $Holder.controlOwners -isnot [array]) {throw 'Unexpected second control owner.'}
     foreach ($id in @($Holder.owner.id,$second)) {
@@ -91,7 +91,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $ordinary=$Request.scenario -ceq 'cavalier-strike-ranger'
     $miss=$Request.scenario -ceq 'cavalier-strike-miss'
     $chargeSave=$Request.scenario -ceq 'cavalier-strike-save'
-    $modernStrike=$Request.runId -cin @('cav02-strike-save-01','cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-company-01')
+    $modernStrike=$Request.runId -cin @('cav02-strike-save-01','cav02-strike-miss-01','cav02-strike-ranger-03','cav02-strike-ranger-04','cav02-strike-company-01')
     $foot=$Request.scenario -ceq 'cavalier-strike-foot'
     $strikeTurns=$Request.scenario -cin @('cavalier-strike-rider','cavalier-strike-horse')
     $level = switch -CaseSensitive ($Request.scenario) {
@@ -120,7 +120,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($ordinary) { @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03') } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($ordinary) { @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04') } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -700,18 +700,45 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     }
 
     function Assert-StrikeCollateral($s,$unit) {
+        $withGear=$Request.runId -cin @('cav02-strike-ranger-04','cav02-strike-company-01')
         $trace=$s.collateral
         $steps=@('before','hire','field','level2','level3','level4','settled')
         if ($trace -isnot [array] -or $trace.Count -ne $steps.Count) {throw 'Incomplete hire stages.'}
         $first=$trace[0]
+        if ($withGear) {
+            # The native hire adds these six individual, bound items. The original rows must survive intact.
+            $kit=@(
+                '201f6150321e09048bd59e9b7f558cb0/HandSlot'
+                '238ac092fad27144c9514f82917fbec9/HandSlot'
+                'a85d51d0fb905f940b951eec60388bac/HandSlot'
+                'afbe88d27a0eb544583e00fa78ffb2c7/ArmorSlot'
+                'bc93a78d71bef084fa155e529660ed0d/UsableSlot'
+                'd52566ae8cbe8dc4dae977ef51c27d91/UsableSlot'
+            )
+            $hire=$trace[1]
+            foreach ($k in 'money','riderXp','mainXp') {Assert-FixtureInteger $first.rewards.$k $f.beforeCombat.$k "pre-hire $k"}
+            if ($first.items -isnot [array] -or !$first.items.Count -or $hire.items.Count -ne $first.items.Count+$kit.Count -or
+                @($first.items|Where-Object actor -ceq $unit.rider).Count -or
+                !(Compare-FixtureReceipt $first.items @($hire.items|Where-Object actor -cne $unit.rider)) -or
+                !(Compare-FixtureReceipt $hire.items $unit.restoredItems)) {throw 'Original or restored Ranger inventory differs.'}
+            $added=@($hire.items|Where-Object actor -ceq $unit.rider)
+            if ($added.Count -ne $kit.Count) {throw 'Unexpected hire items.'}
+            for ($i=0;$i -lt $kit.Count;$i++) {
+                $v=$added[$i]
+                if (!$v.bound -or $v.count -ne 1 -or "$($v.blueprint)/$($v.type)" -cne $kit[$i]) {throw 'Ranger starter equipment differs.'}
+            }
+        }
         $prior=0
         for ($index=0;$index -lt $steps.Count;$index++) {
             $sample=$trace[$index]
             if ($sample.phase -cne $steps[$index] -or $sample.owner -cne $f.rider -or !$sample.main -or
                 $sample.main -cne $f.control) {throw "Hire owner at $index."}
             if (($index -gt 0 -and $sample.actor -cne $unit.rider) -or (!$index -and $null -ne $sample.actor)) {throw "Hire actor at $index."}
-            if ($sample.items -isnot [array] -or $sample.items.Count -ne $f.beforeCombat.inventory.Count) {throw "Hire inventory at $index."}
-            if (!(Compare-FixtureReceipt $sample.rewards $f.beforeCombat)) {throw "Hire rewards at $index."}
+            $reference=if ($withGear -and $index) {$hire} else {$first}
+            if ($sample.items -isnot [array] -or $sample.rewards.inventory -isnot [array] -or
+                $sample.items.Count -ne $sample.rewards.inventory.Count -or
+                !(Compare-FixtureReceipt $sample.items $reference.items)) {throw "Hire inventory at $index."}
+            if ((!$withGear -or $index) -and !(Compare-FixtureReceipt $sample.rewards $f.beforeCombat)) {throw "Hire rewards at $index."}
             Assert-FixtureFlags $sample @('private') $false
             Assert-FixtureInteger $sample.auto $first.auto 'auto level'
             Assert-FixtureInteger $sample.levels @(0,1,1,2,3,4,4)[$index] 'actual level count'
@@ -721,6 +748,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             if ($index -eq 2) {Assert-FixtureInteger $sample.frame $s.registration.field 'field phase'}
             if ($index -in 3,4,5 -and $sample.frame -le $s.registration.stages[$index-3].frame) {throw 'Premature level receipt.'}
             $seen=@{}
+            $slots=@{}
             for ($it=0;$it -lt $sample.items.Count;$it++) {
                 $item=$sample.items[$it]
                 if (!(Test-KmcManifestJsonInteger $item.item) -or !$item.item -or $seen.ContainsKey($item.item) -or
@@ -728,7 +756,8 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                     "$($item.blueprint)/$($item.count)" -cne $sample.rewards.inventory[$it] -or
                     !(Test-KmcManifestJsonInteger $item.slot) -or $item.bound -isnot [bool] -or $item.bound -ne [bool]$item.slot -or
                     [bool]$item.actor -ne $item.bound -or [bool]$item.type -ne $item.bound -or
-                    !(Compare-FixtureReceipt $first.items[$it] $item)) {throw 'Unattributed equipment change.'}
+                    ($item.bound -and $slots.ContainsKey($item.slot))) {throw 'Unattributed equipment change.'}
+                if ($item.bound) { $slots[$item.slot]=$true }
                 $seen[$item.item]=$true
             }
         }
@@ -844,14 +873,15 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         if ($modernStrike) { Assert-StrikeCollateral $f.strike $unit }
             $chargingRider=$unit.rider
             $chargingHorse=$unit.horse
-            Assert-FixtureFlags $unit @('ordinary','private','autoRestored','unchangedRewards','handsRestored','bothUnmounted') $true
+            $rewardFlag=if ($Request.runId -cin @('cav02-strike-ranger-04','cav02-strike-company-01')) {'otherRewardsUnchanged'} else {'unchangedRewards'}
+        Assert-FixtureFlags $unit @('ordinary','private','autoRestored',$rewardFlag,'handsRestored','bothUnmounted') $true
             if (($ordinary -and $unit.weapon -cne $f.strike.rolls[0].weapon) -or !(Test-FixtureNumber $f.strike.seconds) -or $f.strike.seconds -le 0) {
                 throw 'Ranger weapon or duration mismatch.'
             }
             if ($unit.class -cne 'cda0615668a6df14eb36ba19ee881af6' -or $unit.horseBlueprint -cne '4016c7db400ab721ff125aef9e65e202' -or
                 $unit.master -cne $chargingRider -or $chargingRider -ceq $chargingHorse -or $chargingHorse -cin $ids -or $chargingRider -cin $ids -or
                 $f.strike.markOwner -cne $f.rider -or $unit.levels -isnot [array] -or $unit.levels.Count -ne 4) {throw 'Expected an independent Ranger and Horse.'}
-            if ($company -or $Request.runId -cin @('cav02-strike-ranger-02','cav02-strike-ranger-03')) {
+            if ($company -or $Request.runId -cin @('cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04')) {
                 $registration=$f.strike.registration
                 if ($registration.rider -cne $unit.rider -or $registration.stages -isnot [array] -or $registration.stages.Count -ne 3 -or
                     $registration.commit -ge $registration.field) {throw 'No distinct Ranger field registration.'}

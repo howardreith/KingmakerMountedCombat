@@ -465,9 +465,50 @@ namespace KingmakerMountedCombat.Diagnostics
                 return false;
             }
             if (!ReferenceEquals(rangerWeapon, rider.GetFirstWeapon())) throw new InvalidOperationException("Ranger hands changed");
+            var restored = StrikeEquipment(Game.Instance);
+            strike["ranger"]["restoredItems"] = restored;
+            if (!JToken.DeepEquals(strike["collateral"][1]["items"], restored))
+                throw new InvalidOperationException("Ranger equipment changed");
             strike["ranger"]["handsRestored"] = true;
             rangerHands = -1;
             return true;
+        }
+
+        private static JArray StrikeEquipment(Game game) => new JArray(
+            game.Player.Inventory.Items.OrderBy(i => i.Blueprint.AssetGuid + "/" + i.Count, StringComparer.Ordinal)
+                    .ThenBy(i => StrikeId(i)).Select(i => new JObject {
+                        ["item"] = StrikeId(i), ["blueprint"] = i.Blueprint.AssetGuid, ["count"] = i.Count,
+                        ["actor"] = i.HoldingSlot?.Owner?.Unit?.UniqueId, ["slot"] = StrikeId(i.HoldingSlot),
+                        ["type"] = i.HoldingSlot?.GetType().Name,
+                        ["bound"] = i.HoldingSlot != null && ReferenceEquals(i.HoldingSlot.MaybeItem, i)
+                    }));
+
+        // Ranger-03 observed these six individual starter items on the hire commit.
+        // Compare every original item (including its owner and slot), then freeze the entire post-hire state.
+        private static bool StrikeHireInventory(JArray trace, string actor)
+        {
+            var original = (JArray)trace[0]["items"];
+            var equipped = (JArray)trace[1]["items"];
+            var kit = new[] {
+                "201f6150321e09048bd59e9b7f558cb0/HandSlot",
+                "238ac092fad27144c9514f82917fbec9/HandSlot",
+                "a85d51d0fb905f940b951eec60388bac/HandSlot",
+                "afbe88d27a0eb544583e00fa78ffb2c7/ArmorSlot",
+                "bc93a78d71bef084fa155e529660ed0d/UsableSlot",
+                "d52566ae8cbe8dc4dae977ef51c27d91/UsableSlot",
+            };
+            var added = equipped.Where(i => (string)i["actor"] == actor).ToArray();
+            if (original.Any(i => (string)i["actor"] == actor) ||
+                equipped.Any(i => (int)i["item"] == 0) ||
+                equipped.Select(i => (int)i["item"]).Distinct().Count() != equipped.Count ||
+                equipped.Where(i => (int)i["slot"] != 0).GroupBy(i => (int)i["slot"]).Any(g => g.Count() != 1) ||
+                !JToken.DeepEquals(original, new JArray(equipped.Where(i => (string)i["actor"] != actor))) ||
+                added.Any(i => (int)i["count"] != 1 || !(bool)i["bound"] || (int)i["slot"] == 0) ||
+                !added.Select(i => (string)i["blueprint"] + "/" + (string)i["type"]).SequenceEqual(kit)) return false;
+            var before = trace[0]["rewards"];
+            var hire = trace[1]["rewards"];
+            return new[] { "money", "riderXp", "mainXp" }.All(k => JToken.DeepEquals(before[k], hire[k])) &&
+                trace.Skip(2).All(t => JToken.DeepEquals(t["rewards"], hire) && JToken.DeepEquals(t["items"], equipped));
         }
 
         private IEnumerator PrepareStrikeRanger(Game game)
@@ -489,24 +530,17 @@ namespace KingmakerMountedCombat.Diagnostics
             var collateral = new JArray();
             strike["collateral"] = collateral;
             // Keep the first differing stage, even if advancement never produces a final Ranger row.
-            JObject Snapshot(string stage)
+            void Snapshot(string stage)
             {
                 var rewards = FixtureRewards(game, fixtureAdmission.Rider);
-                var items = game.Player.Inventory.Items.OrderBy(i => i.Blueprint.AssetGuid + "/" + i.Count, StringComparer.Ordinal)
-                    .ThenBy(i => StrikeId(i)).Select(i => new JObject {
-                        ["item"] = StrikeId(i), ["blueprint"] = i.Blueprint.AssetGuid, ["count"] = i.Count,
-                        ["actor"] = i.HoldingSlot?.Owner?.Unit?.UniqueId, ["slot"] = StrikeId(i.HoldingSlot),
-                        ["type"] = i.HoldingSlot?.GetType().Name,
-                        ["bound"] = i.HoldingSlot != null && ReferenceEquals(i.HoldingSlot.MaybeItem, i)
-                    });
+                var items = StrikeEquipment(game);
                 collateral.Add(new JObject { ["phase"] = stage, ["frame"] = Time.frameCount,
                     ["actor"] = build.Hired?.Unit?.UniqueId, ["owner"] = fixtureAdmission.Rider.UniqueId,
                     ["main"] = game.Player.MainCharacter.Value.UniqueId, ["levels"] = build.Levels.Count,
                     ["private"] = CavalierClass.PrivatelyPublished, ["auto"] = (int)SettingsRoot.Instance.AutoLevelup.CurrentValue,
-                    ["rewards"] = rewards, ["items"] = new JArray(items) });
-                return rewards;
+                    ["rewards"] = rewards, ["items"] = items });
             }
-            var baseline = Snapshot("before");
+            Snapshot("before");
             try
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
@@ -572,15 +606,15 @@ namespace KingmakerMountedCombat.Diagnostics
             var pet = new JArray();
             var companion = fixtureAdmission.SecondHorse;
             while (!ChallengePetSettled(actor, companion, pet)) yield return null;
-            var settled = Snapshot("settled");
-            if (build.Levels.Count != 4 || !JToken.DeepEquals(baseline,settled) ||
+            Snapshot("settled");
+            if (build.Levels.Count != 4 || !StrikeHireInventory(collateral, actor.UniqueId) ||
                 CavalierClass.PrivatelyPublished || SettingsRoot.Instance.AutoLevelup.CurrentValue != auto)
                 throw new InvalidOperationException("Ranger collateral");
             strike["ranger"] = new JObject { ["rider"] = actor.UniqueId, ["horse"] = companion.UniqueId,
                 ["horseBlueprint"] = companion.Blueprint.AssetGuid, ["master"] = companion.Descriptor.Master.Value.UniqueId,
                 ["class"] = build.ClassFor(4).AssetGuid, ["level"] = prog.CharacterLevel, ["levels"] = build.Levels,
                 ["ordinary"] = CavalierChargeEffects.Source(actor) == null, ["private"] = !CavalierClass.PrivatelyPublished,
-                ["autoRestored"] = true, ["unchangedRewards"] = true };
+                ["autoRestored"] = true, ["otherRewardsUnchanged"] = true };
             while (GameHandsPending(actor)) yield return null;
             rangerHands = actor.Body.CurrentHandEquipmentSetIndex;
             rangerWeapon = actor.GetFirstWeapon();

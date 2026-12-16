@@ -1112,23 +1112,99 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
         $caseB.placement=@{caster='rider';target='target';before=@(0,1,0);proposed=@(7.75,1,0);atSpawn=@(0,1,0);actual=@($b.foe.distance,1,0);frame=52}
     }
     $b|Add-Member NoteProperty strike $caseB
+    function Set-HireEquipment($Sample,$Id) {
+        $fixture=$Sample.combatFixture
+        $sr=$fixture.strike
+        $fixture.runId=$Id
+        $fixture.foe.group="KMC.RuntimeHostile.$Id"
+        $new=@(
+            '201f6150321e09048bd59e9b7f558cb0/HandSlot'
+            '238ac092fad27144c9514f82917fbec9/HandSlot'
+            'a85d51d0fb905f940b951eec60388bac/HandSlot'
+            'afbe88d27a0eb544583e00fa78ffb2c7/ArmorSlot'
+            'bc93a78d71bef084fa155e529660ed0d/UsableSlot'
+            'd52566ae8cbe8dc4dae977ef51c27d91/UsableSlot'
+        )
+        $added=@(for($n=0;$n -lt $new.Count;$n++) {
+            $asset,$slotType=$new[$n].Split('/')
+            [pscustomobject]@{item=90+$n;blueprint=$asset;count=1;actor=$sr.ranger.rider;slot=130+$n;type=$slotType;bound=$true}
+        })
+        foreach ($step in $sr.collateral[1..6]) {
+            $step.items=@(($step.items+$added)|Sort-Object blueprint)
+            $step.rewards.inventory=@($step.items|ForEach-Object {"$($_.blueprint)/$($_.count)"})
+        }
+        $fixture.beforeCombat.inventory=$fixture.afterCombat.inventory=$sr.collateral[1].rewards.inventory
+        $sr.ranger.PSObject.Properties.Remove('unchangedRewards')
+        $sr.ranger|Add-Member NoteProperty otherRewardsUnchanged $true
+        $sr.ranger|Add-Member NoteProperty restoredItems $sr.collateral[1].items
+    }
+    if ($kind -eq 'company') {
+        $sampleB=ConvertFrom-Json (ConvertTo-Json $sampleB -Depth 22)
+        Set-HireEquipment $sampleB $rid
+        $b=$sampleB.combatFixture
+    }
     $frozenB=ConvertTo-Json $sampleB -Depth 22
     if ($kind -in 'rider','ranger','foot') {
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-04"}else{"cav02-strike-$kind-03"})
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-05"}else{"cav02-strike-$kind-03"})
         $rid="cav02-strike-$kind-02"
         $chargeRequest.runId=$rid
         $b.runId=$rid
         $b.foe.group="KMC.RuntimeHostile.$rid"
         $frozenB=ConvertTo-Json $sampleB -Depth 22
-        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-04"}else{"cav02-strike-$kind-03"})
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-05"}else{"cav02-strike-$kind-03"})
         if ($kind -eq 'ranger') {
             $rid=$chargeRequest.runId=$b.runId='cav02-strike-ranger-03'
             $b.foe.group="KMC.RuntimeHostile.$rid"
             $frozenB=ConvertTo-Json $sampleB -Depth 22
-            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-04'
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-05'
+            $rid=$chargeRequest.runId='cav02-strike-ranger-04'
+            $sampleB=ConvertFrom-Json $frozenB
+            Set-HireEquipment $sampleB $rid
+            $b=$sampleB.combatFixture
+            $frozenB=ConvertTo-Json $sampleB -Depth 22
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-05'
         }
     } else {
         Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
+    }
+    if ($kind -in 'ranger','company','miss','save') {
+        # Execute the actual fixture dispatch in each result reader with independent receipt copies.
+        foreach ($reader in 'Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1') {
+            $parseErrors=$null
+            $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "runtime/$reader"),[ref]$null,[ref]$parseErrors)
+            $dispatch=@($ast.FindAll({param($node)
+                $node -is [Management.Automation.Language.IfStatementAst] -and
+                $node.Clauses[0].Item1.Extent.Text.StartsWith('$request.scenario -cin') -and
+                $node.Clauses[0].Item2.Extent.Text.Trim().StartsWith('{ Assert-KmcCavalierCombatFixtureEvidence ')
+            },$true))
+            if ($parseErrors.Count -or $dispatch.Count -ne 1) {throw "Expected one fixture dispatch in $reader"}
+            $call=[scriptblock]::Create('param($request,$co,$coldGame) '+$dispatch[0].Extent.Text)
+            $rawReader=$reader -ceq 'Test-RuntimeGameResult.ps1'
+            $badFields=@(
+                {param($x) $x.strike.PSObject.Properties.Remove('placement')},
+                {param($x) $x.strike.rolls[0].PSObject.Properties.Remove('hit')},
+                {param($x) $x.strike.rolls[0].PSObject.Properties.Remove('calculation')},
+                {param($x) $x.strike.rolls[0].PSObject.Properties.Remove('armor')},
+                {param($x) $x.strike.PSObject.Properties.Remove('armor')}
+            )
+            if ($kind -in 'ranger','company') {
+                $badFields+={param($x) $x.strike.PSObject.Properties.Remove('registration')}
+                $badFields+={param($x) $x.strike.ranger.PSObject.Properties.Remove('restoredItems')}
+            }
+            if ($kind -eq 'save') {
+                $badFields+={param($x) $x.strike.archive.generation++}
+                $badFields+={param($x) $x.checkpoint.manual.fileName='Manual_1_KMC_CAV.zks'}
+            }
+            foreach ($edit in @($null)+$badFields) {
+                $probe=ConvertFrom-Json $frozenB
+                if ($edit) { & $edit $probe.combatFixture }
+                $raw=$null
+                $final=$null
+                if ($rawReader) { $raw=$probe } else { $final=@{cavalierIsolatedCold=$probe} }
+                if ($edit) { MustRefuse { & $call $chargeRequest $raw $final } "$reader $kind $edit" }
+                else { & $call $chargeRequest $raw $final; $checks++ }
+            }
+        }
     }
     if ($kind -eq 'save') {
         $coldReq=@{scenario='cavalier-strike-cold';runId='cav02-strike-cold-01';commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
@@ -1508,6 +1584,15 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
                 'owner xp'={param($s) $s.collateral[5].rewards.riderXp++}
                 'changed item count'={param($s) $s.collateral[6].items[0].count++}
                 'replaced item'={param($s) $s.collateral[6].items[0].item++}
+                'unseen equipment'={param($s) $s.ranger.PSObject.Properties.Remove('restoredItems')}
+                'after swap'={param($s) $s.ranger.restoredItems[0].slot++}
+                'pre-hire money'={param($s) $s.collateral[0].rewards.money++}
+                'lost original item'={param($s) $s.collateral[0].items[0].item++}
+                'reused identity'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].item=$c.items[1].item}; $s.ranger.restoredItems=$s.collateral[1].items}
+                'reused slot'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].slot=$c.items[1].slot}; $s.ranger.restoredItems=$s.collateral[1].items}
+                'wrong equipped slot'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].type='UsableSlot'}; $s.ranger.restoredItems=$s.collateral[1].items}
+                'missing starter'={param($s) $s.collateral[1].items=$s.collateral[1].items[1..6]}
+                'wrong starter owner'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].actor='rider'}; $s.ranger.restoredItems=$s.collateral[1].items}
             }
         }
     }

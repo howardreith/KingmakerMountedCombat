@@ -75,7 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-miss") return run == "cav02-strike-miss-01";
             if (scenario == "cavalier-strike-dual") return run == "cav02-strike-dual-01";
             if (scenario == "cavalier-strike-company") return run == "cav02-strike-company-01";
-            if (scenario == "cavalier-strike-ranger") return run == "cav02-strike-ranger-01" || run == "cav02-strike-ranger-02" || run == "cav02-strike-ranger-03";
+            if (scenario == "cavalier-strike-ranger") return run == "cav02-strike-ranger-01" || run == "cav02-strike-ranger-02" || run == "cav02-strike-ranger-03" || run == "cav02-strike-ranger-04";
             if (scenario == "cavalier-strike-foot") return run == "cav02-strike-foot-01" || run == "cav02-strike-foot-02";
             if (scenario == "cavalier-strike-horse") return run == "cav02-strike-horse-01";
             if (scenario == CavalierChallengeMountedScenario) return run == "cav02-challenge-mounted-01" || run == "cav02-challenge-mounted-02" || run == "cav02-challenge-mounted-03" || run == "cav02-challenge-mounted-04";

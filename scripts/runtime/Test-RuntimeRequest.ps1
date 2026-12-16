@@ -417,7 +417,7 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-strike-miss' -and $request.runId -cne 'cav02-strike-miss-01') -or
         ($request.scenario -ceq 'cavalier-strike-dual' -and $request.runId -cne 'cav02-strike-dual-01') -or
         ($request.scenario -ceq 'cavalier-strike-company' -and $request.runId -cne 'cav02-strike-company-01') -or
-        ($request.scenario -ceq 'cavalier-strike-ranger' -and $request.runId -cnotin @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03')) -or
+        ($request.scenario -ceq 'cavalier-strike-ranger' -and $request.runId -cnotin @('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04')) -or
         ($request.scenario -ceq 'cavalier-strike-foot' -and $request.runId -cnotin @('cav02-strike-foot-01','cav02-strike-foot-02')) -or
         ($request.scenario -ceq 'cavalier-strike-horse' -and $request.runId -cne 'cav02-strike-horse-01') -or
         ($request.scenario -ceq 'cavalier-challenge-mounted' -and $request.runId -cnotin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) -or
