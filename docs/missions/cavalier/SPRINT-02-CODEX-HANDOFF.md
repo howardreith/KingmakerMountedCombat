@@ -1,5 +1,13 @@
 # Cavalier Sprint 02: handoff to Codex (written 2026-12-14 19:05 UTC by Claude, at quota)
 
+## Sprint 02B handoff · 16 December 2026
+
+**Hold for Pro.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) implements Cavalier’s Charge at source `341d25622a83cb31b680b652d4427b1cf3b40e1f`. The [Charge record](SPRINT-02B-STRIKE.md#engineering-closeout--16-december-2026) and [evidence index](SPRINT-02B-EVIDENCE.json) preserve nine final passes and four failures. Real-time and both turn orders passed. The ordinary mounted Ranger comparison stopped before combat twice. Company shares that setup and was withheld. A first eligible mounted miss remains unobserved.
+
+Both DATA windows were returned after verified restoration. Ledger `cavalier-sprint02-20261214` through 217 has 554 seconds left of 360 minutes, below the 600-second launch reservation. No further Ranger attempt is authorized. Keep both PRs in draft.
+
+[Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) is frozen at [records A](https://github.com/howardreith/KingmakerMountedCombat/blob/92003b1a32bf9749ade3121b15ab751d2a6583f0/docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md). Types-07 passed in full. The earlier Types failures stand. Charge branches from the accepted source `55998bac`, so use A for the final 02A status. The earlier handbacks below are historical.
+
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 

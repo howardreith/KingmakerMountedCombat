@@ -105,3 +105,56 @@ One immutable input per run, with no campaign save authority. Stop on drift or i
 4. `cav02-strike-company-01` brings the ordinary hire to the same L3 encounter. Verify a bystander attack while the handed-off buff is still active, then an unpaired guest attack on the same marked target with no borrowed damage or charge bonus. Check its completed order and unchanged action balances. Use only if the registration path is viable and the ledger admits a fourth launch.
 
 The setup for both new hires pins the exact builder, controller and descriptor through fill, commit and cancellation. The private class publication remains bounded by the verified launch handle and original withdrawal checks. No ordinary class offer. Second-source proofs, original owner and guest controls, order settlement and negative tests stay separate from the first comparison results.
+
+## Engineering closeout · 16 December 2026
+
+**Hold Sprint 02 for Pro.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) implements the feature. Nine of thirteen original Charge transactions passed final validation. The ordinary mounted comparison remains unproved. No integration, release or ordinary class offer.
+
+The final tested source H is `341d25622a83cb31b680b652d4427b1cf3b40e1f`. Its direct records-only child contains this packet. Since `3b3b4558` all further changes under src were in Diagnostics. Each native result stays with its own tested candidate. The [evidence index](SPRINT-02B-EVIDENCE.json) maps entries 165–217 to check logs, four source and package sets, reader blobs, 13 full WhatIfs and their 13 launches, including original request, game, final, display, snapshot and settlement hashes. Raw receipts, packages, logs and saves remain in the lab.
+
+The [frozen 02A contract map](https://github.com/howardreith/KingmakerMountedCombat/blob/92003b1a32bf9749ade3121b15ab751d2a6583f0/docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md) records the full Types-07 pass. The one actual secondary point, distinct paid marks, living combat-end expiry, intact control, 0/7 at L19 and same 15 HD Horse were observed together. Six earlier Types failures stand. No Types-08 or miss exception. The earlier cold reload covers a post-combat balance of 1/2 with no mark. Active-mark load remains unobserved.
+
+### Final qualification and runs
+
+Independent local source review accepted the fourth batch and the subsequent publication assertion correction. Entries 206–207 were development checks only. Entry 208 at `2a6e7bb5` failed publication 67/68 because the test omitted the Dual branch of the existing withdrawal retry. The correction matched that branch without a runtime change.
+
+Entry 209 ran `scripts/Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker` with the 13 focused checks on clean H. It passed 20/20 in 397 s, including publication 68/68, chassis 189/189, 1,769 fixture checks, 66 detached hook checks and the 172 offline cases. Entry 210 passed diagnostic qualification 12/12 in 50 s. The tested DLL matched the ZIP member byte for byte.
+
+| Identity | Value |
+| --- | --- |
+| ZIP SHA-256 | `d05661193eb80867c05e119b4ca86705ebe17e4f106e38443d8aed849f99eec4` |
+| DLL SHA-256 | `96e0704918e649d6d44814d76125d3d6151f9d176bab380fea6e816e99c93cf3` |
+| MVID | `8b7f261b-39ff-4728-950a-40a07dcd4c34` |
+| Uncompressed DLL | 10,483,200 bytes, 2,560 bytes below 10 MiB |
+
+Each pair below gives the full package-matched WhatIf followed by its live selection. The first verdict is the game result and the second is the final result.
+
+| Rows | Selection | Outcome and observation |
+| --- | --- | --- |
+| 211–212 | foot-02 | PASS/PASS. The proposed 7.75 m point settled 5.114 m lower at the same horizontal coordinates, giving 9.285 m separation. This does not establish the cause of Foot-01. The stock on-foot L3 charge travelled 7.275 m. Natural 1 missed at frame 1350 with only stock +2 and the typed Challenge +3 modifier. No damage event. Stock AC −2 returned to 0 at frame 1666. |
+| 213–214 | ranger-02 | FAIL/FAIL. L1 commit at frame 578, BringToField at 579. One active registered actor with a view at each of 580, 582 and 584. XP advanced from 0 to 2,000, 5,000 and 9,000 at 100%. The driver reached L4 and linked companion settlement, then failed the grouped Ranger collateral check before combat. No Ranger charge. |
+| 215–216 | dual-01 | PASS/PASS. Two L12 casters each spent from 4 to 3. Exact separate buffs survived through the roll and handoff. The second caster remained unpaired. One mounted real-time attack at frame 742, natural 2 hit, stock +2 and feature +2, one +12 Challenge modifier. The linked damage event reports 19 before and after difficulty. One Horse path of 7.055 m, zero additional preparations and no stock charge AC penalty. This does not establish both casters threatening during the roll. |
+
+The retained Ranger-02 log shows four native commit messages for the hire (lines 4814, 4824, 4825 and 4827). That supports the advancement sequence without disclosing the values at the later check. A Dice Roller skills presentation exception follows the L1 commit in both Ranger-02 and the passing Dual-01 (lines 4816 and 4807 respectively). Its presence alone does not explain the failure.
+
+Entry 217 took 3 s. The final fixture reader checked all ten complete raw successes against their pinned requests and original final verdicts. Nine still passed. Foot-01 still failed its placement check. Three raw failures remained incomplete and were skipped. This replay issued no new transaction verdict.
+
+### Contract disposition
+
+| Contract | Evidence that stands | Limits for integration |
+| --- | --- | --- |
+| C02B-1 | L2 and L3 comparison at 182 and 180, handed buff and two incoming sources at 184, on-foot stock miss at 212, independent paid sources at 216. The qualifying rider keeps stock +2, adds +2 and omits only stock charge AC −2. Challenge still penalizes the rider against the bystander. | Ordinary non-Cavalier mounted behavior lacks a completed comparison. Neither failed Ranger setup supplies that evidence. |
+| C02B-2 | The existing charge owner and command bind the first rider roll. Entries 191, 195 and 197 cover a confirmed critical without a second contribution, interrupted approach without a roll and a Pounce follow-up miss with stock only. The separate armor effect lasted with the handed buff. | No native missed first eligible mounted Cavalier roll. The miss at 212 was on foot. Target switch, intervening opportunity and pet exclusions have focused controls without a full native interaction trace. The additional guest attack is unobserved. |
+| C02B-3 | Real-time and both initiative orders at 180, 191 and 193 establish one native expenditure and Horse path without separate rider travel, duplicate attack, extra preparation or refunded turn. Entry 195 retained the cost on interruption and observed the unavailable-action refusal. | This covers the declared refusal and initiative cases. It cannot establish every illegal order, ordinary party combination or optional graph in live play. |
+
+### Restoration, spend and next decision
+
+All thirteen launches used fresh isolated ordinary copies of the same pinned foundation Manual. Each admitted one load and zero writes. Independent postflight matched 1,057 Mods files, 95 protected saves, 316 protected profile entries including caches, Params and PlayerPrefs. The final group used the matched 1920 × 1200 display with 1536 × 960 logical coordinates. No display changes or new recovery exception. Process exit, authorization and lock clearance were verified at settlement before both DATA windows returned to Gun Chemist. Rider-01 still lacks full in-game teardown proof.
+
+Ledger `cavalier-sprint02-20261214` through 217 has **21,046 of 21,600 seconds charged**. The 360-minute limit applied at the accepted 02A handoff with all 15,830 prior seconds retained. Charge used 5,216 seconds including 1,362 in launches. **554 seconds remain**, below the 600-second launcher reservation. Deadline 16 December 2026 at 19:00 UTC.
+
+Both Ranger slots are exhausted. Company-01 was withheld because it shares the failing setup. The retained failure does not identify which of four predicates differed. A changed experiment should record each predicate before throwing, including the level history count, before and after rider XP, main XP, money and sorted inventory, private class visibility and automatic leveling. Identify the first difference around hiring and companion settlement before changing any expectation. Keep the existing refusals. Further native work requires an additional Ranger slot, sufficient validation allowance, independent review and fresh qualification. Keep both drafts open pending Pro’s decision.
+
+### Independent packet review
+
+The local reviewer accepted the hold recommendation on H and the four working records. The read-only review matched both branches, the Types-07 verdict, all 217 terminal ledger entries, 53 Charge log hashes, four package sets, 12 reader blobs, 13 matched WhatIfs and 143 receipt and settlement files. It confirmed the Ranger and Dual log distinction and the missing controls. It did not repeat builds, reader execution or game runs. Integration remains open for Pro.
