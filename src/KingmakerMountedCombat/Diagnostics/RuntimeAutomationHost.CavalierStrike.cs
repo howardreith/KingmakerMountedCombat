@@ -63,12 +63,43 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["feature"] = StrikeId(CavalierChargeEffects.Source(r)), ["armor"] = StrikeArmorFacts(r),
                 ["root"] = root?.Blueprint.AssetGuid, ["stock"] = StrikeArmor(r), ["end"] = root?.EndTime.Ticks,
                 ["seconds"] = root?.TimeLeft.TotalSeconds, ["standard"] = r.CombatState.Cooldown.StandardAction,
-                ["move"] = r.CombatState.Cooldown.MoveAction, ["horseStandard"] = h.CombatState.Cooldown.StandardAction,
+                ["move"] = r.CombatState.Cooldown.MoveAction, ["swift"] = r.CombatState.Cooldown.SwiftAction,
+                ["horseMove"] = h.CombatState.Cooldown.MoveAction, ["horseSwift"] = h.CombatState.Cooldown.SwiftAction,
+                ["horseStandard"] = h.CombatState.Cooldown.StandardAction,
                 ["combat"] = game.Player.IsInCombat && r.IsInCombat && victim.IsInCombat,
                 ["admitted"] = (savedCombat ?? combat)?.MountedChargeAdmittedCount,
                 ["idle"] = r.Commands.Empty && h.Commands.Empty && (savedCombat ?? combat) != null && !(savedCombat ?? combat).HasChargeOwnership &&
                     !(savedCombat ?? combat).HasActiveCommand && !nativeControls.HasUnsettledRelationshipTransition,
                 ["controls"] = ChallengeControlCounters()
+            };
+        }
+
+        // Observe the native member from the actual writer and the restored archive separately.
+        // The asynchronous save can snapshot between request and callback.
+        private JObject ChargeArchive(MountedArchiveData data)
+        {
+            var input = request.CavalierCold;
+            var pair = data.Pairs.Single();
+            var rider = pair.Rider;
+            var mount = pair.Mount;
+            var actors = data.Combat.Actors;
+            var victim = ChargeReload ? input.ChargeTargetId : fixtureTargets.Target.UniqueId;
+            if (data.SchemaVersion != MountedArchiveData.Schema || data.CampaignId != input.Manual.GameId ||
+                data.AreaId != input.Manual.Area || rider.Id != input.OwnerId || mount.Id != input.PetId ||
+                data.Combat.TurnBased || data.Combat.Paired?.Activation != null ||
+                !actors.Single(a => a.Native.Id == victim).InCombat || rider.Standard <= 0)
+                throw new InvalidOperationException("Charge archive scope");
+            foreach (var unit in new[] { rider, mount })
+            {
+                var a = actors.Single(x => x.Native.Id == unit.Id);
+                if (!a.InCombat || a.Native.Standard != unit.Standard || a.Native.Move != unit.Move || a.Native.Swift != unit.Swift)
+                    throw new InvalidOperationException("Saved debt differs");
+            }
+            return new JObject {
+                ["ticks"] = data.GameTimeTicks, ["pair"] = pair.PairId, ["generation"] = pair.Generation,
+                ["rider"] = rider.Id, ["horse"] = mount.Id, ["target"] = victim,
+                ["standard"] = rider.Standard, ["move"] = rider.Move, ["swift"] = rider.Swift,
+                ["horseStandard"] = mount.Standard, ["horseMove"] = mount.Move, ["horseSwift"] = mount.Swift
             };
         }
 
@@ -82,6 +113,9 @@ namespace KingmakerMountedCombat.Diagnostics
             savedTarget = all.Single(u => u.UniqueId == input.ChargeTargetId);
             var state = ChargeBoundary(game, savedRider, savedHorse, savedTarget);
             chargeCold["loaded"] = state;
+            if (!persistence.LoadedArchiveCanRestore || persistence.LoadedArchiveKind != MountedSaveReadKind.Current)
+                throw new InvalidOperationException("Cold charge archive");
+            chargeCold["archive"] = ChargeArchive(persistence.LoadedArchive);
             chargeCold["input"] = CreateHash(coldIsolation.Source.FolderName);
             chargeCold["producer"] = input.ProducerRunId;
             chargeCold["control"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
@@ -955,6 +989,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 WriteCavalierCheckpoint(game, observed);
                 while (!PollChallengeCheckpoint(game, graph)) yield return null;
                 strike["committed"] = ChargeBoundary(game, rider, horse, target);
+                var archive = NativeMountedSaveStorage.ReadArchive(persistence.LastCompletedSave.Written.Saver);
+                if (archive.Kind != MountedSaveReadKind.Current || archive.SourceSchema != MountedArchiveData.Schema)
+                    throw new InvalidOperationException("Charge readback");
+                strike["archive"] = ChargeArchive(archive.Data);
             }
             if (!turns)
             {

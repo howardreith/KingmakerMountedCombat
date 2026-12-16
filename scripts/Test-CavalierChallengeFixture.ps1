@@ -1089,9 +1089,15 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
               targetHp=256;targetDamage=0;faction=('a'*32);admitted=[int]$writer;armor=$def;stock=0
               end=$(if ($live){150000000}else{$null});seconds=$(if ($live){(150000000-$ticks)/10000000.0}else{$null})
               root=$(if ($live){'f36da144a379d534cad8e21667079066'}else{$null})
-              standard=$(if ($live){(150000000-$ticks)/10000000.0}else{0});move=0;horseStandard=0}
+              standard=[Math]::Max(0.0,(152500000-$ticks)/10000000.0);horseStandard=0;horseMove=0;horseSwift=0
+            swift=[Math]::Max(0.0,(138000000-$ticks)/10000000.0)
+            move=$(if ($phase -eq 'after'){2.9}else{[Math]::Max(0.0,(108000000-$ticks)/10000000.0)})}
         }
-        $caseB.atSave=ChargeSample 'atSave' 117 100000000
+        $caseB.atSave=ChargeSample 'atSave' 116 100000000
+        $caseB.riderAfter.standard=5.25; $caseB.riderAfter.move=.8; $caseB.riderAfter.swift=3.8
+        $caseB.horseAfter.swift=0
+        $caseB.archive=[ordered]@{rider='rider';horse='horse';pair=$pair.id.Replace('-','');generation=$pair.generation
+            target='target';ticks=100500000;standard=5.2;move=.75;swift=3.75;horseStandard=0;horseMove=0;horseSwift=0}
         $caseB.committed=ChargeSample 'committed' 119 101000000
         $snap=ConvertFrom-Json $spentSample
         $snap=$snap.combatFixture.checkpoint
@@ -1099,7 +1105,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
         $snap.manual.internalName='KMC_CAV_CHARGE'
         $snap.before=$snap.after=Grant 1 0 1
         $snap.owner.classes=@('CavalierClass:3')
-        $snap.requestedFrame=117; $snap.completedFrame=119; $snap.inCombat=$true
+        $snap.requestedFrame=116; $snap.completedFrame=119; $snap.inCombat=$true
         $b|Add-Member NoteProperty checkpoint $snap
     }
     if ($kind -in 'foot','ranger','dual','company','miss','save') {
@@ -1127,8 +1133,8 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
     if ($kind -eq 'save') {
         $coldReq=@{scenario='cavalier-strike-cold';runId='cav02-strike-cold-01';commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
             cavalierCold=@{producerRunId=$rid;mainId='main';ownerId='rider';petId='horse';chargeTargetId='target';manual=$snap.manual}}
-        $trace=@{loaded=(ChargeSample 'loaded' 501 102000000);expired=(ChargeSample 'expired' 611 150000000)
-            ready=(ChargeSample 'ready' 612 150400000);after=(ChargeSample 'after' 617 152000000)
+        $trace=@{archive=$caseB.archive;loaded=(ChargeSample 'loaded' 501 102000000);expired=(ChargeSample 'expired' 611 150000000)
+            ready=(ChargeSample 'ready' 612 152600000);after=(ChargeSample 'after' 617 154000000)
             challenge=(Grant 1 0 0);afterUses=(Grant 1 0 0);marks=0;producer=$rid;input=$snap.manual.sha256;control=$b.controlIdentityAfter
             events=@(foreach ($idx in 0,1) {
                 @{frame=612+$idx;activation=1;kind='Dismount';caster='rider';target='rider';ability=$mountB.dismountAbility
@@ -1152,6 +1158,16 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
             'charge replay'={param($x) $x.loaded.admitted++}
             'different deadline'={param($x) $x.loaded.end+=1000000; $x.loaded.seconds+=.1}
             'reset debt'={param($x) $x.loaded.standard=6}
+            'partial refund'={param($x) $x.loaded.standard=.01}
+            'stripped move'={param($x) $x.loaded.move=0}
+            'swift refunded'={param($x) $x.loaded.swift=0}
+            'unearned readiness'={param($x) $x.ready.ticks=150100000}
+            'free dismount'={param($x) $x.after.move=0}
+            'extra standard'={param($x) $x.after.standard=1}
+            'spent Horse move'={param($x) $x.after.horseMove=1}
+            'different saved pair'={param($x) $x.archive.pair='e'*32}
+            'early saved clock'={param($x) $x.archive.ticks=90000000}
+            'different readback'={param($x) $x.archive.generation++}
             'no debt'={param($x) $x.loaded.standard=0}
             'credited Challenge'={param($x) $x.afterUses.resourceLeft=1}
             'retained mark'={param($x) $x.marks=1}
@@ -1178,7 +1194,9 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
             {param($x) $x.checkpoint.before.marks=0}, {param($x) $x.checkpoint.inCombat=$false},
             {param($x) $x.strike.committed.armor.buff++}, {param($x) $x.strike.atSave.standard=0},
             {param($x) $x.strike.committed.faction='b'*32}, {param($x) $x.strike.committed.targetDamage++},
-            {param($x) $x.checkpoint.requestedFrame--}, {param($x) $x.strike.committed.controls.requests++}
+            {param($x) $x.checkpoint.requestedFrame--}, {param($x) $x.strike.committed.controls.requests++},
+            {param($x) $x.strike.atSave.move=0}, {param($x) $x.strike.archive.standard=.1},
+            {param($x) $x.strike.committed.move=0}, {param($x) $x.strike.archive.ticks=101000001}
         )) {
             $x=ConvertFrom-Json $frozenB
             & $badCheckpoint $x.combatFixture

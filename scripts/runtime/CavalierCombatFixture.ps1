@@ -1828,6 +1828,40 @@ function Assert-KmcCavalierSpentReload($Request,$Cold,$Checkpoint=$null,$Control
     }
 }
 
+function Assert-KmcChargeCost($Row) {
+    foreach ($key in 'standard','move','swift','horseStandard','horseMove','horseSwift') {
+        $v=$Row.$key
+        if (($v -isnot [double] -and $v -isnot [decimal] -and !(Test-KmcManifestJsonInteger $v)) -or !($v -ge 0) -or $v -gt 6.01) { throw "Missing or invalid charge $key." }
+    }
+}
+
+# RT cooldowns tick by GameDeltaTime (0600934A), independently of the buff.
+# Use the established RT lower bound for float-to-clock rounding, capped at 50 ms.
+function Assert-KmcChargeElapsed($From,$To,[switch]$Dismount) {
+    $elapsed=($To.ticks-$From.ticks)/10000000.0
+    if ($elapsed -lt 0) {throw 'Reversed charge clock.'}
+    $slack=[Math]::Min(.05,.001+.1*$elapsed)
+    foreach ($key in 'standard','move','swift','horseStandard','horseMove','horseSwift') {
+        $prior=[double]$From.$key
+        $left=[double]$To.$key
+        if ($Dismount -and $key -ceq 'move') {
+            if ($prior -ne 0 -or $left -le 0 -or $left -gt 3.001 -or $left+$elapsed+$slack -lt 3) {throw 'Dismount did not pay Move.'}
+        } elseif ($left -gt $prior+.001 -or $left+$elapsed+$slack -lt $prior) {
+            throw "Charge $key changed outside elapsed game time."
+        }
+    }
+}
+
+function Assert-KmcChargeArchive($Archive,$Boundary) {
+    Assert-KmcChargeCost $Archive
+    if (!(Test-KmcManifestJsonInteger $Archive.ticks) -or $Archive.ticks -le 0 -or
+        !(Test-KmcManifestJsonInteger $Archive.generation) -or $Archive.generation -lt 0 -or
+        $Archive.standard -le 0 -or $Archive.pair -cne $Boundary.pair.Replace('-','') -or
+        $Archive.rider -cne $Boundary.rider -or $Archive.horse -cne $Boundary.horse -or $Archive.target -cne $Boundary.target) {
+        throw 'Charge archive membership or payment differs.'
+    }
+}
+
 # Object handles are process-local. Across the verified Manual, match actor IDs,
 # the registered pair, target, one stock fact, its absolute deadline and remaining debt.
 function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase) {
@@ -1842,10 +1876,7 @@ function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase) {
             throw "Wrong charge $key at $Phase."
         }
     }
-    foreach ($key in 'standard','move','horseStandard') {
-        $v=$Row.$key
-        if (($v -isnot [double] -and $v -isnot [decimal] -and !(Test-KmcManifestJsonInteger $v)) -or !($v -ge 0) -or $v -gt 6.01) { throw "Missing or invalid $key at $Phase." }
-    }
+    Assert-KmcChargeCost $Row
     if ($Row.rider -cne $Source.ownerId -or $Row.horse -cne $Source.petId -or $Row.target -cne $Target -or
         $Row.targetBlueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $Row.group -cne 'KMC.RuntimeHostile.cav02-strike-save-01' -or
         $Row.faction -cnotmatch '^[0-9a-f]{32}$' -or $Row.targetHp -ne 256 -or $Row.targetDamage -lt 0 -or
@@ -1877,7 +1908,15 @@ function Assert-KmcChargeSave($Fixture,$Source) {
             $x.armor.buff -ne $s.handed -or $x.end -ne $s.atSave.end -or $x.faction -cne $s.atSave.faction -or
             $x.targetDamage -ne $s.atSave.targetDamage) { throw 'Saving changed charge participants or root.' }
     }
-    if ($s.atSave.frame -ne $cp.requestedFrame -or $s.committed.frame -ne $cp.completedFrame -or
+    Assert-KmcChargeArchive $s.archive $s.atSave
+    Assert-KmcChargeElapsed $s.atSave $s.archive
+    Assert-KmcChargeElapsed $s.archive $s.committed
+    Assert-KmcChargeElapsed $s.atSave $s.committed
+    if ($s.archive.generation -ne $s.atSave.generation -or $s.terminal -ne $s.atSave.frame -or
+        $s.atSave.standard -ne $s.riderAfter.standard -or $s.atSave.move -ne $s.riderAfter.move -or
+        $s.atSave.swift -ne $s.riderAfter.swift -or $s.atSave.horseStandard -ne $s.horseAfter.standard -or
+        $s.atSave.horseMove -ne $s.horseAfter.move -or $s.atSave.horseSwift -ne $s.horseAfter.swift -or
+        $s.atSave.frame -ne $cp.requestedFrame -or $s.committed.frame -ne $cp.completedFrame -or
         $s.atSave.frame -lt $s.terminal -or $s.committed.frame -ge $s.expiry -or
         $s.committed.ticks -lt $s.atSave.ticks -or $s.committed.standard -gt $s.atSave.standard -or
         $s.committed.move -gt $s.atSave.move) { throw 'Checkpoint outside committed charge lifetime.' }
@@ -1902,6 +1941,8 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
             if (!(Test-KmcManifestJsonInteger $state.$key) -or $state.$key -ne $expected[$key]) {throw "Changed Challenge $key on cold charge."}
         }
     }
+    Assert-KmcChargeArchive $trace.archive $first
+    Assert-KmcChargeElapsed $trace.archive $first
     $prior=$first
     foreach ($phase in 'loaded','expired','ready','after') {
         $x=$trace.$phase
@@ -1910,6 +1951,8 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
             $x.faction -cne $first.faction -or $x.targetDamage -ne $first.targetDamage -or
             ($phase -cne 'after' -and ($x.pair -cne $first.pair -or $x.generation -ne $first.generation -or
              $x.standard -gt $prior.standard -or $x.move -gt $prior.move))) {throw 'Cold charge continuity differs.'}
+        Assert-KmcChargeElapsed $prior $x -Dismount:($phase -ceq 'after')
+        if ($phase -cne 'after') { Assert-KmcChargeElapsed $first $x }
         $prior=$x
     }
     if ($trace.expired.ticks -lt $first.end -or $trace.expired.frame -le $first.frame -or
@@ -1929,7 +1972,9 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
     if ($null -eq $Producer) { return }
     $cp=$Producer.checkpoint
     $before=$Producer.strike.atSave
-    if ($Producer.runId -cne $src.producerRunId -or $cp.manual.sha256 -cne $trace.input -or
+    Assert-KmcChargeElapsed $before $first
+    if ((ConvertTo-Json $trace.archive -Compress) -cne (ConvertTo-Json $Producer.strike.archive -Compress) -or
+        $Producer.runId -cne $src.producerRunId -or $cp.manual.sha256 -cne $trace.input -or
         $Producer.foe.id -cne $src.chargeTargetId -or $first.faction -cne $before.faction -or
         $first.targetDamage -ne $before.targetDamage -or $first.pair -cne $before.pair -or
         $first.end -ne $before.end -or $first.ticks -lt $before.ticks -or
