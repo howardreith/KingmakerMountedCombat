@@ -320,13 +320,14 @@ namespace KingmakerMountedCombat.Diagnostics
         // Exact native AutoEndTurn is an input preference, not an actor resource.
         // Reuse the mode probe's verified nullable cache contract without touching
         // its persisted setting. Native HasExtraAction reads this preference.
-        private sealed class NativeAutomaticEndProbe : IDisposable
+        internal sealed class NativeAutomaticEndProbe : IDisposable
         {
             private readonly SettingsEntityBool setting = SettingsRoot.Instance.AutoEndTurn;
             private readonly FieldInfo cache = typeof(SettingsEntityBool).GetField("m_Cached", BindingFlags.Instance | BindingFlags.NonPublic);
             private readonly object original;
             private readonly string persisted;
             internal bool Restored { get; private set; }
+            internal bool MatchesOriginal => Equals(cache.GetValue(setting), original) && setting.GetSavedValueString() == persisted;
             internal NativeAutomaticEndProbe(bool temporary = true)
             {
                 if (cache?.MetadataToken != 0x04002275 || cache.FieldType != typeof(bool?) ||

@@ -886,9 +886,120 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
         ability=$(if ($mount) { $mf.mounted.mountAbility } else { $mf.mounted.dismountAbility });accepted=$(if ($delivery) { $true } else { $null }) }
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
+# Charge uses a distinct declaration and stock delivery between mount and dismount.
+foreach ($kind in 'low','base','high','rider','horse') {
+    $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+    $chargeRequest.scenario="cavalier-strike-$kind"
+    $rid="cav02-strike-$kind-01"
+    $chargeRequest.runId=$rid
+    $sampleB=ConvertFrom-Json $serializedMounted
+    $b=$sampleB.combatFixture
+    $b.runId=$rid
+    $b.foe.group="KMC.RuntimeHostile.$rid"
+    $lvl=if($kind -eq 'low'){2}elseif($kind -eq 'high'){12}else{3}
+    $tb=$kind -in 'rider','horse'
+    $left=if($lvl -eq 12){4}else{1}
+    $b.beforeCommand.turnBased=$tb
+    $b.beforeCommand.resourceMax=$left
+    $b.beforeCommand.resourceLeft=$left
+    $b.debits[1].before=$left
+    $b.afterCommand.resourceMax=$left
+    $b.afterCommand.resourceLeft=$left-1
+    $b|Add-Member NoteProperty dailyAfterSetup (Grant $left $left 0)
+    $b.levels=@(foreach ($n in 2..$lvl) {
+        $uses=1+[int][Math]::Floor(($n-1)/3)
+        @{level=$n;classLevel=$n;xpBefore=100*($n-2);threshold=100*($n-1);xpAfter=100*($n-1);rate=100;challenge=(Grant $uses $uses 0)
+            demanding=($n -ge 12);builder=@{mode='LevelUp';class='CavalierClass';nextLevel=$n}}
+    })
+    $b.beforeCombat.riderXp=$b.afterCombat.riderXp=$b.levels[-1].xpAfter
+    $mountB=$b.mounted
+    $mountB.controlsBeforeDismount.requests=$mountB.controlsBeforeDismount.accepted=2
+    $mountB.controlsAfterDismount.requests=$mountB.controlsAfterDismount.accepted=3
+    $ev=$mountB.controlEvents
+    $ev[2].sequence=5; $ev[3].sequence=6
+    $abilityB='d79eaec224a7a832e738eb81baef9d49'
+    $mountB.controlEvents=@($ev[0],$ev[1],
+        @{kind='MountedCharge';phase='CastRequested';sequence=3;activation=3;target='target';caster='rider';ability=$abilityB;frame=108;accepted=$null},
+        @{kind='MountedCharge';phase='DispatchCompleted';sequence=4;activation=3;target='target';caster='rider';ability=$abilityB;frame=109;accepted=$true},
+        $ev[2],$ev[3])
+    $featureB=if($lvl -ge 3){891}else{0}
+    $chargeAC=if($lvl -ge 3){0}else{-2}
+    $bonusB=@()
+    $stockB=@(@{id=808;value=2;blueprint='f36da144a379d534cad8e21667079066'})
+    if ($featureB) {$bonusB+=@{id=$featureB;value=2;blueprint='41015fdb0353c510c32210b0f3c52db9'}}
+    $rollB=@{frame=115;actor='rider';target='target';pair=$pair;order=803;attack=804;last=804;roll=805;buff=808;feature=$featureB
+        ac=$chargeAC;weapon=('e'*32);d20=8;hit=$false;confirmed=$false;melee=$true;opportunity=$false;charge=$true;sources=$bonusB;stock=$stockB}
+    $rollB.damage=@(@{value=$lvl;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'})
+    $caseB=@{turns=$tb;self=$false;ally=$false;foe=$true;clicked=$true;closed=$true;riderMoveCommand=$false;admissions=1;beforeAC=0;afterAC=$chargeAC;pair=$pair
+        ability=$abilityB;result='Success';peakStandard=5.8;acts=@(@{command=801;actionType='Standard';actor='rider';target='target';frame=109});rolls=@($rollB)
+        click=108;terminal=116;order=803;shell=801;handed=808;feature=$featureB;travel=@(@(108,0,$false),@(112,4.3,$true))
+        allocationComplete=$true;riderPrepares=0;horsePrepares=0;fullRound=$true;shellType='Standard'
+        riderBefore=@{actor='rider';standard=0;move=0;grantSequence=0};riderAfter=@{actor='rider';standard=6;move=3;grantSequence=0}
+        horseBefore=@{actor='horse';standard=0;move=0;grantSequence=0};horseAfter=@{actor='horse';standard=0;move=0;grantSequence=0}
+        ownership=@{rider='rider';mount='horse';target='target';shellIdentity=801;generation=$pair.generation;committed=$true;commandTerminal=$true
+            riderSlotReleased=$true;riderContainerReleased=$true;schedulerAbsent=$true;carrierDrained=$true;leaseDrained=$true;shellTerminal=$true
+            shellContainerReleased=$true;processObserved=$true;manualTargetReleased=$true;admittedTurnBased=$tb;nativeActionFailed=$false;processObservationPending=$false}
+        lease=@{applied=$true;buffApplied=$true;restored=$true;chargingRestoredExactly=$true;speedOverrideRestoredExactly=$true;buffHandedToNative=$true;riderChargingRestoredExactly=$true;riderAgentTouched=$false;forcedPathOutstanding=$false;forcedPathCount=1}}
+    if ($tb) {$caseB+=@{sameTurn=$true;restored=$true;preferencesSame=$true;modeCacheRestored=$true;endCacheRestored=$true;modeChanged=$true;callbackRestored=$true;turn='rider';riderInit=$(if($kind -eq 'horse'){-28}else{42});horseInit=10}}
+    else {$caseB+=@{expiry=141;expiredAC=0}}
+    if($lvl -eq 12) {
+        $b.foe.durability=4096
+        $caseB+=@{other='other';otherRemoved=$true}
+        $mountB.attacks=@($mountB.attacks[4],$mountB.attacks[5])
+        foreach ($incoming in $mountB.attacks) {
+            $incoming.rolls[0]|Add-Member NoteProperty strikeArmor @{active=$true;buff=808;seconds=2.1;ac=0}
+        }
+    }
+    $b|Add-Member NoteProperty strike $caseB
+    $frozenB=ConvertTo-Json $sampleB -Depth 22
+    Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid "cav02-strike-$kind-02"
+    if ($kind -ceq 'high') {
+        $staleB=ConvertFrom-Json $frozenB
+        $staleB.combatFixture.mounted.attacks[1].rolls[0].strikeArmor.active=$false
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $staleB} 'after-expiry bystander'
+    }
+    $positiveB=ConvertFrom-Json $frozenB
+    $positiveB.combatFixture.strike.rolls[0].hit=$true
+    Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $positiveB
+    $checks++
+    $failB=@{
+        'self legal'={param($s) $s.self=$true}
+        'friendly legal'={param($s) $s.ally=$true}
+        'foe illegal'={param($s) $s.foe=$false}
+        'wrong shell'={param($s) $s.shell=44}
+        'borrowed command'={param($s) $s.rolls[0].order=44}
+        'unrelated attack'={param($s) $s.rolls[0].attack=55}
+        'replaced owner'={param($s) $s.pair.generation++}
+        'mount roll'={param($s) $s.rolls[0].actor='horse'}
+        'opportunity'={param($s) $s.rolls[0].opportunity=$true}
+        'two rolls'={param($s) $s.rolls+=@($s.rolls[0])}
+        'wrong stock bonus'={param($s) $s.rolls[0].stock[0].value=4}
+        'duplicate stock entry'={param($s) $s.rolls[0].sources+=@($s.rolls[0].stock[0])}
+        'foreign buff'={param($s) $s.handed=93}
+        'lost AC lifetime'={param($s) $s.afterAC=2}
+        'no payment'={param($s) $s.acts=@()}
+        'refunded'={param($s) $s.riderAfter.standard=0}
+        'horse charged'={param($s) $s.horseAfter.standard=6}
+        'extra preparation'={param($s) $s.horsePrepares=1}
+        'wrong damage'={param($s) $s.rolls[0].damage[0].value++}
+        'unsettled owner'={param($s) $s.ownership.leaseDrained=$false}
+        'two paths'={param($s) $s.lease.forcedPathCount=2}
+        'separate rider movement'={param($s) $s.riderMoveCommand=$true}
+        'no travel'={param($s) $s.travel[1][1]=0}
+        'reversed phases'={param($s) $s.terminal=108}
+    }
+    if($tb){$failB['initiative']={param($s) $s.riderInit=$s.horseInit};$failB['settings']={param($s) $s.restored=$false}}
+    else {$failB['expired penalty']={param($s) $s.expiredAC=-2}}
+    if ($featureB) {$failB['wrong feature']={param($s) $s.rolls[0].sources[0].id=31}}
+    foreach($mutation in $failB.GetEnumerator()){
+        $badB=ConvertFrom-Json $frozenB
+        & $mutation.Value $badB.combatFixture.strike
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "$kind $($mutation.Key)"
+    }
+}
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedMounted)
 $checks++
-$finalControls = [pscustomobject]@{registeredRelationshipShellCount=2;relationshipProcessBindingCount=2;nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
+$finalControls = [pscustomobject]@{scenario='cavalier-challenge-mounted';registeredRelationshipShellCount=2;relationshipProcessBindingCount=2;nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
 Assert-KmcMountedChallengeFinalControls $finalControls
 $checks++
 foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {

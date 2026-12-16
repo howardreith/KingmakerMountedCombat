@@ -73,6 +73,7 @@ namespace KingmakerMountedCombat.Integration
         private MountedChargeBuffChildren buffChildren;
         private int buffOwnerThread;
         [ThreadStatic] private static MountedChargeLease acquiringBuffLease;
+        internal CavalierChargeEffects Strike { private get; set; }
         private UnitMovementAgent appliedMountAgent;
         private UnitEntityView appliedMountView;
         private UnitState appliedRiderState;
@@ -407,6 +408,7 @@ namespace KingmakerMountedCombat.Integration
                 ReferenceEquals(buff.Context?.ParentContext, lease.buffAcquisitionContext))
             {
                 lease.buffOwnership.CaptureCreated(buff);
+                lease.Strike?.Capture(buff);
                 lease.buffCondition = new MountedChargeConditionObserver(buff, lease.appliedRiderState);
             }
         }

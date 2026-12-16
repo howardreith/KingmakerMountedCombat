@@ -93,6 +93,7 @@ namespace KingmakerMountedCombat.Tests
                 var bound = CavalierProgressionTable.BoundGrants(level);
                 var expected = new List<CavalierGrant>();
                 if (level == 1) { expected.Add(CavalierGrant.Proficiencies); expected.Add(CavalierGrant.OrderSelection); expected.Add(CavalierGrant.Challenge); }
+                if (level == 3) expected.Add(CavalierGrant.CavaliersCharge);
                 if (level == 12) expected.Add(CavalierGrant.DemandingChallenge);
                 if (level == 6 || level == 12 || level == 18) expected.Add(CavalierGrant.BaseCombatPick);
                 TestRunner.True(bound.SequenceEqual(expected), "bound grants at " + level + ": " + string.Join(",", bound));
@@ -131,8 +132,8 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Guid).Distinct().Count(), "unique GUIDs");
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Key).Distinct().Count(), "unique keys");
             var active = CavalierBlueprintIds.Active.Select(i => i.Key).ToArray();
-            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature" }), "active set: " + string.Join(",", active));
-            TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && CavalierBlueprintIds.Reserved.Any(i => i.Key == "Charge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
+            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature" }), "active set: " + string.Join(",", active));
+            TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && !CavalierBlueprintIds.Reserved.Any(i => i.Key == "Charge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
                 CavalierBlueprintIds.Reserved.Count(i => i.Key.StartsWith("Order.", StringComparison.Ordinal) && i.Key.Contains(".Ability")) == 18, "later grants reserved");
             foreach (var order in CavalierProgressionTable.Orders) TestRunner.True(active.Contains(CavalierBlueprintIds.OrderKey(order)), order + " active");
         }

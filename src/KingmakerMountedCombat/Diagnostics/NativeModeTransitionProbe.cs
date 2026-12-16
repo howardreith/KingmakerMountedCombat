@@ -84,6 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public string PersistedValueAfter { get; private set; }
 
         public bool PersistedValueUnchanged { get; private set; }
+        internal bool PersistedMatchesOriginal => setting.GetSavedValueString() == persistedValueBefore;
 
         public bool TemporaryDeliveryAttempted => temporaryAttempted;
 

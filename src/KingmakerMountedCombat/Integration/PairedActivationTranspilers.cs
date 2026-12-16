@@ -12,6 +12,22 @@ namespace KingmakerMountedCombat.Integration
     // back the entire project Harmony installation.
     internal static class PairedActivationTranspilers
     {
+        // The direct Rulebook.Trigger<RuleCalculateAttackBonus> call after construction is
+        // unique. Keep its original argument on the stack. Confirmation reuses its total.
+        internal static IEnumerable<CodeInstruction> CavalierRoll(IEnumerable<CodeInstruction> source, MethodInfo hook)
+        {
+            var code = source.ToList();
+            var at = Enumerable.Range(1, code.Count - 2).Single(index =>
+                code[index - 1].opcode == OpCodes.Newobj && code[index - 1].operand is ConstructorInfo ctor &&
+                ctor.DeclaringType == typeof(Kingmaker.RuleSystem.Rules.RuleCalculateAttackBonus) &&
+                code[index].opcode == OpCodes.Call && code[index].operand is MethodInfo method &&
+                method.DeclaringType == typeof(Kingmaker.RuleSystem.Rulebook) && method.Name == "Trigger" &&
+                method.ReturnType == ctor.DeclaringType && Named(code[index + 1], "set_AttackBonusRule"));
+            code.InsertRange(at, new[] { new CodeInstruction(OpCodes.Dup), new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Call, hook) });
+            return code;
+        }
+
         // RuleAttackRoll.OnTrigger, at "IsSneakAttack &= IsHit": the attack result and any native parry are final, and the
         // sneak-attack mask and the IAttackHandler event have not yet run. Their branches keep landing on the hook.
         internal static IEnumerable<CodeInstruction> AttackRollResolved(IEnumerable<CodeInstruction> source, MethodInfo hook)

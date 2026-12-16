@@ -84,6 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal Func<JObject> CapturePair;
             internal RuleAttackWithWeapon WeaponRule;
             internal RuleAttackRoll LastRoll;
+            internal bool ObserveStrikeBuff;
             internal readonly JArray Rolls = new JArray();
 
             internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph, JArray errors, UnitEntityData[] sources = null)
@@ -142,9 +143,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 LastRoll = evt;
                 var ac = evt.ACRule;
                 if (ac == null) throw new InvalidOperationException("Roll has no AC rule.");
+                var charge = ObserveStrikeBuff ? StrikeBuff(victim) : null;
                 var damage = actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
                 var armor = ac.BonusSources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Challenge) || ReferenceEquals(b.Source?.Blueprint, graph.ChallengeMark));
                 Rolls.Add(new JObject { ["frame"] = Time.frameCount, ["roll"] = RuntimeHelpers.GetHashCode(evt),
+                    ["strikeArmor"] = !ObserveStrikeBuff ? null : new JObject { ["buff"] = StrikeId(charge),
+                        ["active"] = charge?.Active, ["seconds"] = charge?.TimeLeft.TotalSeconds, ["ac"] = StrikeArmor(victim) },
                     ["weaponRule"] = RuntimeHelpers.GetHashCode(weapon), ["command"] = RuntimeHelpers.GetHashCode(Command),
                     ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
                     ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,
@@ -380,6 +384,7 @@ namespace KingmakerMountedCombat.Diagnostics
             using (var observer = new ChallengeRollObservation(actor, victim, graph, challengeRollErrors, sources))
             {
                 if (fixtureAdmission.MountedSelection) observer.CapturePair = CaptureChallengePair;
+                observer.ObserveStrikeBuff = fixtureAdmission.StrikeSelection && ReferenceEquals(victim, fixtureAdmission.Rider);
                 row["rolls"] = observer.Rolls;
                 if (opportunity)
                 {

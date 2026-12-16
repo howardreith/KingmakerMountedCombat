@@ -23,7 +23,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal UnitEntityData SecondRider { get; private set; }
         internal UnitEntityData SecondHorse { get; private set; }
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
-        internal int LevelGoal => request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
+        internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
+        internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
+        internal int LevelGoal => StrikeSelection ? (request.Scenario == "cavalier-strike-low" ? 2 :
+            request.Scenario == "cavalier-strike-high" ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
@@ -36,7 +39,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string TargetBlueprint(bool bystander) =>
             TypedSelection ? (bystander ? ScarecrowUnit : SkeletonUnit) :
             LifeSelection && !bystander ? SkeletonUnit : KingmakerMountedPairRuntime.MammothBlueprintGuid;
-        internal bool MountedSelection => request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
+        internal bool MountedSelection => StrikeSelection || request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)
         {

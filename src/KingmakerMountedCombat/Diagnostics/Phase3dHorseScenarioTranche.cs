@@ -5119,7 +5119,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        private static UnitEntityData GetPendingNextUnit(CombatController controller)
+        internal static UnitEntityData GetPendingNextUnit(CombatController controller)
         {
             if (controller == null || CombatNextUnitField == null ||
                 CombatNextUnitField.FieldType != typeof(UnitEntityData))

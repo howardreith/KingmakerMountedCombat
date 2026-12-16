@@ -296,6 +296,12 @@ public static class ChargeBuffSurfaceProbe {
   Check(!matches(),"view fixture refuses duplicated immunity ownership");values[5]=exact;values.Add(N("Kingmaker.UnitLogic.FactLogic.AddCondition"));
   Check(!matches(),"view fixture refuses an extra uninspected component");
  }
+ public static int[] Stock(bool augmented){
+  var root=Root(augmented);
+  Read(root);
+  int i=augmented?1:0;
+  return new[]{(int)Get(Get(Comp(root,i+2),"Value"),"Value"),(int)Get(Comp(root,i),"Value")};
+ }
  public static void Run(string managed,string optional,string dll){
   AppDomain.CurrentDomain.AssemblyResolve+=(s,a)=>{var leaf=new AssemblyName(a.Name).Name+".dll";foreach(var dir in new[]{managed,Path.Combine(managed,"UnityModManager"),Path.GetDirectoryName(optional)}){var p=Path.Combine(dir,leaf);if(File.Exists(p))return Assembly.LoadFrom(p);}return null;};
   native=Assembly.LoadFrom(Path.Combine(managed,"Assembly-CSharp.dll"));cotw=Assembly.LoadFrom(optional);mod=Assembly.LoadFrom(dll);
