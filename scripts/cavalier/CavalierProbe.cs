@@ -501,6 +501,8 @@ public static class CavalierChassisProbe
             new[] { "cavalier-strike-rider", "cav02-strike-rider-02", "cav02-strike-rider-03" },
             new[] { "cavalier-strike-stop", "cav02-strike-stop-01", "cav02-strike-stop-02" },
             new[] { "cavalier-strike-pounce", "cav02-strike-pounce-01", "cav02-strike-pounce-02" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-02" },
+            new[] { "cavalier-strike-foot", "cav02-strike-foot-01", "cav02-strike-foot-02" },
             new[] { "cavalier-strike-horse", "cav02-strike-horse-01", "cav02-strike-horse-02" },
             new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-05" },
             new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-04", "cav02-challenge-mounted-05" },

@@ -61,3 +61,25 @@ Retain the original deployment restrictions, reviewed foundation input, reservat
 * `cav02-strike-rider-02` and the unused `cav02-strike-horse-01` use the actual retained allocation with an explicit xyz array for StepTickStart. The detached check populates the same record with both zero and nonzero origins. Observe native Dismount readiness and wait for the action to become available. On failed exits resume only the isolated clock outside dialogs. No cooldown, initiative turn or preparation is granted.
 * `cav02-strike-stop-01` issues Stop while the Horse is charging and moving, after at least one metre, a real payment and before any roll. Require removal, revocation, no attack or handoff, no refund, and denial of another click for the specific standard-action reason. Require the matching native refusal notification. A false click without an event is insufficient.
 * `cav02-strike-pounce-01` advances to Cavalier 6, pays for and removes the exact mark as in the L11 control. It uses the disposable Sprint 7 rider-only Pounce lease. Verify the entire native attack plan, +2 rider only on the first roll, stock contribution throughout, no Challenge damage without a mark, and release of the temporary count. Pounce is a diagnostic control only.
+
+## Second batch and stock comparisons
+
+Source `d90da1ce6bc9672a63fd4221cb25f93ff1921111` passed independent source review and clean Candidate 20/20 (419 seconds, row 188). Package validation 12/12 and byte comparison took 51 seconds at row 189. Archive SHA-256 `26cbf2d7af2ddf1644fc9b6f497a38069ad141510d39f0d92ecd6408f5b5f9db`, DLL `123cac79ea96d7549c100de49e9101fbe04372b7deabbcc40168bd3e26aa1149`, combat reader blob `1b1d865575654630e5f9a70716b2df8d2e980eec`. Rider-01 remains a failed transaction with independent restoration. Every selection below had its own successful WhatIf, one isolated load, zero writes, raw PASS and final PASS.
+
+| Rows | Selection | Evidence |
+| --- | --- | --- |
+| 190–191 | rider-02 | Native rider/Horse initiatives 58 and −21. Natural 20 confirmed critical with one stock +2, one rider +2 and a separate Challenge +3 modifier. Horse travel 6.931 m. |
+| 192–193 | horse-01 | Initiatives −33 and 62. Natural 4 hit with the same contributions. Horse travel 6.906 m. Both turn-based cases retained the turn, rider standard 6 and move 3, Horse standard 0, zero additional preparations. Verified dismount, mode, callback, preferences and caches. |
+| 194–195 | stop-01 | Real-time stop after 1.085 m of charged travel. No roll, terminal interruption and revocation, no buff handoff. Rider still had 5.810 s of standard cooldown. Subsequent input refused for the standard action with one matching notification. |
+| 196–197 | pounce-01 | Real-time, 6.988 m, one path. After removal of the paid mark, the first roll (18, hit) had +2 stock and +2 Cavalier. Follow-up (3, miss) retained only stock +2. Neither received Challenge damage. Exact temporary Pounce count released. This miss was on the second attack. |
+
+At every settlement the independent reread matched 1,057 Mods files, Params, PlayerPrefs, 316 protected profile entries including caches, 95 protected saves and the input Manual. No surviving process, authorization or lock. No changes to the display. Ledger through 197 charged 19,017 seconds, leaving 2,583 of 21,600. The windows returned to Gun Chemist before further qualification.
+
+### Third batch declaration
+
+Use separate ordinary copies of the same verified foundation Manual. Two real-time controls, each one load, zero writes, one paid Challenge by the original Cavalier 3 and one native charge. Admit only these first IDs. No second attempt without diagnosis, changed experiment, review and requalification.
+
+* `cav02-strike-foot-01` uses the original Cavalier on foot. Native delivery 0600AB09 and 0600AB15 queue a separate UnitAttack. Bind the shell act, exact queued attack, its LastAttackRule, roll and terminal result. Require stock +2, stock −2 AC, the typed Challenge +3 and zero relationship counters.
+* `cav02-strike-ranger-01` uses the native hire flow and four Ranger levels for a second actor and its own Horse. The original caster remains on foot. Wait for the Ranger's own initiative before its one mounted charge. Expect stock +2 and −2 AC without borrowed Challenge damage. Verify the native hand set and both distinct unmounted control rows. No changes to the original party's equipment.
+* Each control observes RuleDealDamage on a hit through the same attack and roll. A miss must carry no damage event. Independent review prompted explicit queue-to-terminal custody for the on-foot order and a separate final holder check for the Ranger. Existing paths still require their original owner set.
+* To preserve the package ceiling, seven private combat evidence types now use 125 public fields in place of automatic properties. The existing 28-type, 498-member serialized contract fingerprint must remain unchanged. No production rule or size limit changed.

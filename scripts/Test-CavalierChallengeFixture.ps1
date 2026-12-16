@@ -887,7 +887,7 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
-foreach ($kind in 'low','base','high','rider','horse','stop','pounce') {
+foreach ($kind in 'low','base','high','rider','horse','stop','pounce','foot','ranger') {
     $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
     $chargeRequest.scenario="cavalier-strike-$kind"
     $rid="cav02-strike-$kind-01"
@@ -978,6 +978,38 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce') {
         $follow.hit=$true
         $caseB.rolls+=@($follow)
     }
+    if ($kind -in 'foot','ranger') {
+        $b.beforeCommand.onFoot=$true
+        $rollB.sources=@()
+        $caseB.afterAC=$rollB.ac=-2
+        $b.mounted.attacks=@()
+        if ($kind -eq 'foot') {
+            $rollB.pair=$null
+            $caseB=@{ability='c78506dd0e14f7c45a599990e4e65038';feature=$featureB;success=$true;unpaired=$true;order=803;orderSettled=$true
+                rolls=@($rollB);acts=$caseB.acts;shell=801;click=108;terminal=116;expiry=141;expiredAC=0;travel=5.0;controls=(MountedCounters 0)}
+            $b.PSObject.Properties.Remove('mounted')
+        } else {
+            $rr='cdf25a22-2620-40ba-ab55-076326eea732'
+            $rh='68679da4-a1df-4d36-b44f-0c81a2f0b58d'
+            $caseB.seconds=3.1
+            $caseB.markOwner='rider'
+            $caseB.ranger=@{rider=$rr;horse=$rh;master=$rr;level=4;class='cda0615668a6df14eb36ba19ee881af6'
+                horseBlueprint='4016c7db400ab721ff125aef9e65e202';ordinary=$true;private=$true;autoRestored=$true;unchangedRewards=$true;handsRestored=$true;bothUnmounted=$true;weapon=$rollB.weapon;ready=108
+                levels=@(foreach($j in 1..4){@{nextLevel=$j;class='RangerClass';mode=$(if($j -eq 1){'CharGen'}else{'LevelUp'})}})}
+            $featureB=$caseB.feature=$rollB.feature=0
+            $rollB.damage=@()
+            $caseB.pair=$rollB.pair=$mountB.atMount
+            foreach ($at in @($mountB.atMount,$mountB.atCast,$mountB.atDelivery,$mountB.beforeDismount)) {
+                $at.rider=$rr; $at.horse=$rh; $at.riderKey=$rr.Replace('-',''); $at.horseKey=$rh.Replace('-','')
+            }
+            foreach ($event in $mountB.controlEvents) {
+                $event.caster=$rr
+                if ($event.target -eq 'horse') {$event.target=$rh} elseif ($event.target -eq 'rider') {$event.target=$rr}
+            }
+            $caseB.ownership.rider=$caseB.riderBefore.actor=$caseB.riderAfter.actor=$rollB.actor=$caseB.acts[0].actor=$rr
+            $caseB.ownership.mount=$caseB.horseBefore.actor=$caseB.horseAfter.actor=$rh
+        }
+    }
     $b|Add-Member NoteProperty strike $caseB
     $frozenB=ConvertTo-Json $sampleB -Depth 22
     if ($kind -eq 'rider') {
@@ -1027,8 +1059,39 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce') {
     }
     $positiveB=ConvertFrom-Json $frozenB
     $positiveB.combatFixture.strike.rolls[0].hit=$true
+    if ($kind -in 'ranger','foot') {
+        $packet=@{actor=$rollB.actor;target='target';roll=805;attack=804;rule=1551;damage=5;beforeDifficulty=5;frame=116}
+        $positiveB.combatFixture.strike.rolls[0]|Add-Member NoteProperty packet $packet
+        $proof=ConvertTo-Json $positiveB -Depth 22
+        foreach ($change in @(
+            {param($roll) $roll.packet.target='other'}, {param($roll) $roll.packet.actor='horse'}, {param($roll) $roll.packet.rule=0},
+            {param($roll) $roll.packet.attack++}, {param($roll) $roll.packet.roll++}, {param($roll) $roll.packet.frame=114},
+            {param($roll) $roll.packet.frame=119}, {param($roll) $roll.hit=$false}, {param($roll) $roll.packet.damage=-2},
+            {param($roll) $roll.PSObject.Properties.Remove('packet')}
+        )) {
+            $badB=ConvertFrom-Json $proof
+            & $change $badB.combatFixture.strike.rolls[0]
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "charge delivery $change"
+        }
+    }
     Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $positiveB
     $checks++
+    if ($kind -eq 'foot') {
+        foreach ($mutation in @(
+            {param($s) $s.PSObject.Properties.Remove('order')}, {param($s) $s.order=801}, {param($s) $s.orderSettled=$false},
+            {param($s) $s.unpaired=$false}, {param($s) $s.ability=$abilityB}, {param($s) $s.controls.requests=1},
+            {param($s) $s.travel=0}, {param($s) $s.expiry=110}, {param($s) $s.expiredAC=-2}, {param($s) $s.success=$false},
+            {param($s) $s.rolls[0].ac=0}, {param($s) $s.rolls[0].pair=$pair}, {param($s) $s.rolls[0].actor='horse'},
+            {param($s) $s.rolls[0].charge=$false}, {param($s) $s.feature=0}, {param($s) $s.rolls[0].feature=0},
+            {param($s) $s.acts[0].command++}, {param($s) $s.rolls[0].last++}, {param($s) $s.acts=@()}, {param($s) $s.rolls[0].damage=@()},
+            {param($s) $s.rolls[0].sources=$bonusB}, {param($s) $s.rolls[0].stock[0].value=4}, {param($s) $s.rolls+=@($s.rolls[0])}
+        )) {
+            $badB=ConvertFrom-Json $frozenB
+            & $mutation $badB.combatFixture.strike
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "on-foot $mutation"
+        }
+        continue
+    }
     $failB=@{
         'self legal'={param($s) $s.self=$true}
         'friendly legal'={param($s) $s.ally=$true}
@@ -1054,6 +1117,41 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce') {
         'separate rider movement'={param($s) $s.riderMoveCommand=$true}
         'no travel'={param($s) $s.travel[1][1]=0}
         'reversed phases'={param($s) $s.terminal=108}
+    }
+    if ($kind -eq 'ranger') {
+        $facts=@(@{guid='f053faad986631688defa003cd7bda0e';kind='MountCompanion';desired=$true},
+            @{guid='26151090ad4744ea96dbb7e0537a4a7f';kind='MountState';desired=$true})
+        $hold=@{owner=@{id='rider'};combatFixture=$b;controlOwners=@(@{unit='rider';facts=$facts},@{unit=$rr;facts=$facts},@{unit='main';facts=@()})}
+        $ownerProof=ConvertTo-Json $hold -Depth 22
+        if ((@(Get-KmcStrikeControlOwners $chargeRequest (ConvertFrom-Json $ownerProof)) -join '/') -cne "rider/$rr") {throw 'Unexpected owner set'}
+        $checks++
+        foreach ($change in @(
+            {param($h) $h.controlOwners[1].unit='rider'}, {param($h) $h.controlOwners[0].unit=$rr},
+            {param($h) $h.controlOwners[1].unit='other'}, {param($h) $h.controlOwners[0].facts[1].guid='a'*32},
+            {param($h) $h.controlOwners[1].facts[1].desired=$false}, {param($h) $h.controlOwners[0].facts=@()},
+            {param($h) $h.combatFixture.mounted.atMount.rider='other'}, {param($h) $h.combatFixture.runId='cav02-strike-low-01'}
+        )) {
+            $badOwner=ConvertFrom-Json $ownerProof
+            & $change $badOwner
+            MustRefuse {Get-KmcStrikeControlOwners $chargeRequest $badOwner} "Ranger owners $change"
+        }
+        $failB['early charge']={param($s) $s.ranger.ready=112}
+        $failB['wrong damage']={param($s) $s.rolls[0].damage=@(@{value=3})}
+        $failB+=@{
+            'borrowed mark'={param($s) $s.markOwner=$rr}
+            'Ranger level'={param($s) $s.ranger.levels[3].nextLevel=5}
+            'Ranger feature'={param($s) $s.ranger.ordinary=$false}
+            'non-Ranger'={param($s) $s.ranger.class='other'}
+            'wrong master'={param($s) $s.ranger.master='rider'}
+            'wrong pet'={param($s) $s.ranger.horse='horse'}
+            'caster cleanup'={param($s) $s.ranger.bothUnmounted=$false}
+            'changed equipment'={param($s) $s.ranger.handsRestored=$false}
+            'Ranger handoff'={param($s) $s.seconds=0}
+            'Ranger weapon'={param($s) $s.ranger.weapon='x'}
+            'foreign armor exemption'={param($s) $s.rolls[0].ac=0}
+            'foreign bonus'={param($s) $s.rolls[0].sources=@(@{blueprint='41015fdb0353c510c32210b0f3c52db9';value=2;id=45})}
+            'other pair'={param($s) $s.rolls[0].pair.rider='rider'}
+        }
     }
     if($tb){$failB['initiative']={param($s) $s.riderInit=$s.horseInit};$failB['settings']={param($s) $s.restored=$false}}
     else {$failB['expired penalty']={param($s) $s.expiredAC=-2}}

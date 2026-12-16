@@ -4,9 +4,14 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Blueprints.Root;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.UI.SettingsUI;
+using KingmakerMountedCombat.Domain;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
@@ -96,13 +101,16 @@ namespace KingmakerMountedCombat.Diagnostics
         // Select a point before provisioning. Never move an actor to manufacture a lane.
         private Vector3 StrikePoint()
         {
-            var start = fixtureAdmission.Horse.Position;
+            var mover = fixtureAdmission.OnFoot ? ChargeRider : ChargeHorse;
+            var start = mover.Position;
             foreach (float radius in new[] { 9f, 8f, 7.5f })
                 for (int angle = 0; angle < 360; angle += 15)
                 {
                     var wanted = start + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
                     var near = ObstacleAnalyzer.GetNearestNode(wanted);
                     var point = near.clampedPosition;
+                    if (fixtureAdmission.Ranger && (Vector3.Distance(point,fixtureAdmission.Rider.Position) < 7f ||
+                        Vector3.Distance(point,fixtureAdmission.Rider.Position) > 10f)) continue;
                     if (near.node == null || !near.node.Walkable || (point - wanted).sqrMagnitude > .09f ||
                         ObstacleAnalyzer.TraceAlongNavmesh(start, point) != point) continue;
                     var travel = point - start;
@@ -110,9 +118,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (travel.sqrMagnitude < 49f) continue;
                     if (Game.Instance.State.Units.Any(u =>
                     {
-                        if (!u.IsInGame || u == fixtureAdmission.Rider || u == fixtureAdmission.Horse || u.View == null) return false;
+                        if (!u.IsInGame || u == ChargeRider || (!fixtureAdmission.OnFoot && u == ChargeHorse) || u.View == null) return false;
                         float t = Vector3.Dot(u.Position - start, travel) / travel.sqrMagnitude;
-                        float limit = u.View.Corpulence + fixtureAdmission.Horse.View.Corpulence;
+                        float limit = u.View.Corpulence + mover.View.Corpulence;
                         // Retain actual clearance at the settled origin. Check the extra margin
                         // one step away only for bodies the pair is already moving away from.
                         var nearest = start + travel * Mathf.Clamp01(t);
@@ -132,7 +140,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static int StrikeArmor(UnitEntityData actor) => actor.Stats.AC.Modifiers.Where(m =>
             ReferenceEquals(m.Source?.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff)).Sum(m => m.ModValue);
 
-        private sealed class StrikeRolls : IGlobalRulebookHandler<RuleAttackRoll>, IDisposable
+        private sealed class StrikeRolls : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleDealDamage>, IDisposable
         {
             private readonly RuntimeAutomationHost host;
             private readonly MountedCombatController combat;
@@ -149,16 +157,43 @@ namespace KingmakerMountedCombat.Diagnostics
             }
 
             public void Dispose() => subscription.Dispose();
+            private RuleAttackRoll observed;
+            internal UnitAttack FootOrder { get; private set; }
+            internal bool FootSettled() => FootOrder != null && FootOrder.IsActed && FootOrder.IsFinished &&
+                FootOrder.Result == UnitCommand.ResultType.Success && FootOrder.IsCharge &&
+                ReferenceEquals(FootOrder.Executor, host.ChargeRider) && ReferenceEquals(FootOrder.Target, host.fixtureTargets.Target) &&
+                observed != null && ReferenceEquals(FootOrder.LastAttackRule, observed.RuleAttackWithWeapon);
+            public void OnEventAboutToTrigger(RuleDealDamage damage) { }
+            public void OnEventDidTrigger(RuleDealDamage damage)
+            {
+                if (!(host.fixtureAdmission.Ranger || host.fixtureAdmission.OnFoot) || damage.Initiator != host.ChargeRider) return;
+                try
+                {
+                    if (observed == null || !observed.IsHit || !ReferenceEquals(observed, damage.AttackRoll) ||
+                        !ReferenceEquals(observed.Target, damage.Target) || Rows.Count != 1 || Rows[0]["packet"] != null || damage.IsFake)
+                        throw new InvalidOperationException("Unattributed charge damage");
+                    Rows[0]["packet"] = new JObject { ["actor"] = damage.Initiator.UniqueId, ["target"] = damage.Target.UniqueId,
+                        ["frame"] = Time.frameCount, ["roll"] = StrikeId(observed), ["attack"] = StrikeId(observed.RuleAttackWithWeapon),
+                        ["rule"] = StrikeId(damage), ["beforeDifficulty"] = damage.DamageBeforeDifficulty, ["damage"] = damage.Damage };
+                }
+                catch (Exception e) { host.challengeRollErrors.Add(e.ToString()); }
+            }
+
             public void OnEventAboutToTrigger(RuleAttackRoll roll) { }
             public void OnEventDidTrigger(RuleAttackRoll roll)
             {
-                var rider = host.fixtureAdmission.Rider;
-                var horse = host.fixtureAdmission.Horse;
+                var rider = host.ChargeRider;
+                var horse = host.ChargeHorse;
                 if (roll.Initiator != rider && roll.Initiator != horse) return;
                 try
                 {
+                    if (host.fixtureAdmission.OnFoot && host.relationship.World.Registry.FindOwner(rider) != null)
+                        throw new InvalidOperationException("Unexpected pair");
                     if (Rows.Count >= 16) throw new InvalidOperationException("Strike roll bound");
-                    var command = combat.OwnedChargeCommand;
+                    UnitAttack command = host.fixtureAdmission.OnFoot ?
+                        rider.Commands.Raw.OfType<UnitAttack>().Single(c => c.IsCharge && c.Target == host.fixtureTargets.Target &&
+                            ReferenceEquals(c.Executor, rider) && ReferenceEquals(c.LastAttackRule, roll.RuleAttackWithWeapon)) :
+                        combat.OwnedChargeCommand;
                     var buff = StrikeBuff(rider);
                     var weapon = roll.RuleAttackWithWeapon;
                     // Stock AttackOfOpportunityAttackBonus adds a temporary stat modifier
@@ -169,7 +204,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var source = rider.Descriptor.GetFact(graph.Charge);
                     var row = new JObject {
                         ["frame"] = Time.frameCount, ["actor"] = roll.Initiator.UniqueId, ["target"] = roll.Target.UniqueId,
-                        ["pair"] = host.CaptureChallengePair(), ["order"] = StrikeId(command),
+                        ["pair"] = host.fixtureAdmission.OnFoot ? null : host.CaptureChallengePair(), ["order"] = StrikeId(command),
                         ["attack"] = StrikeId(weapon), ["last"] = StrikeId(command?.LastAttackRule),
                         ["roll"] = StrikeId(roll), ["d20"] = (int)roll.Roll, ["hit"] = roll.IsHit,
                         ["weapon"] = roll.Weapon.Blueprint.AssetGuid, ["melee"] = roll.Weapon.Blueprint.IsMelee,
@@ -192,8 +227,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         row["targetMarks"] = roll.Target.Descriptor.Buffs.Enumerable.Count(v => ReferenceEquals(v.Blueprint, graph.ChallengeMark));
                     }
                     Rows.Add(row);
+                    observed = roll;
+                    if (host.fixtureAdmission.OnFoot) FootOrder = command;
                     var plus = bonuses.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Charge)).ToArray();
-                    int eligible = host.fixtureAdmission.LevelGoal >= 3 ? 1 : 0;
+                    int eligible = !host.fixtureAdmission.OnFoot && !host.fixtureAdmission.Ranger && host.fixtureAdmission.LevelGoal >= 3 ? 1 : 0;
                     int expected = Rows.Count == 1 ? eligible : 0;
                     if ((Rows.Count > 1 && host.request.Scenario != "cavalier-strike-pounce") || command == null || !ReferenceEquals(weapon, command.LastAttackRule) ||
                         rider != roll.Initiator || roll.Target != host.fixtureTargets.Target || (Rows.Count == 1 && !weapon.IsCharge) ||
@@ -224,18 +261,187 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No clear adjacent bystander placement");
         }
 
-        private IEnumerator StrikeOrder(CavalierClassGraph graph)
+        private UnitEntityData ChargeRider => fixtureAdmission.Ranger ? fixtureAdmission.SecondRider : fixtureAdmission.Rider;
+        private UnitEntityData ChargeHorse => fixtureAdmission.Ranger ? fixtureAdmission.SecondHorse : fixtureAdmission.Horse;
+        private bool rangerPrepared;
+        private int rangerHands = -1;
+        private object rangerWeapon;
+
+        private bool RestoreRangerHands()
+        {
+            if (rangerHands < 0) return true;
+            fixtureAdmission.AssertRanger();
+            var rider = ChargeRider;
+            if (Game.Instance.Player.IsInCombat || !rider.Commands.Empty || GameHandsPending(rider)) return false;
+            if (rider.Body.CurrentHandEquipmentSetIndex != rangerHands)
+            {
+                rider.Body.CurrentHandEquipmentSetIndex = rangerHands;
+                return false;
+            }
+            if (!ReferenceEquals(rangerWeapon, rider.GetFirstWeapon())) throw new InvalidOperationException("Ranger hands changed");
+            strike["ranger"]["handsRestored"] = true;
+            rangerHands = -1;
+            return true;
+        }
+
+        private IEnumerator PrepareStrikeRanger(Game game)
+        {
+            fixtureAdmission.AssertLive();
+            var roster = game.Player.PartyCharacters.Select(c => c.Value).ToArray();
+            var build = new Sprint8Build(logger)
+            {
+                Race = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid),
+                ClassFor = level => ResourcesLibrary.TryGetBlueprint<BlueprintCharacterClass>(Chunk7OrdinaryBuildDriver.RangerClassGuid),
+                Name = "KMC Ranger", AvoidOption = CreateFaultingForeignOption
+            };
+            build.Choices[HorseCompanionBlueprintService.HuntersBondGuid] = HorseCompanionBlueprintService.RangerSelectionGuid;
+            build.Choices[HorseCompanionBlueprintService.RangerSelectionGuid] = HorseCompanionBlueprintService.FeatureGuid;
+            var ui = game.UI.CharacterBuildController;
+            if (game.Player.IsInCombat || ui == null || ui.LevelUpController != null || CavalierDialogShown() ||
+                CavalierClass.PrivatelyPublished) throw new InvalidOperationException("Hire not ready");
+            var auto = SettingsRoot.Instance.AutoLevelup.CurrentValue;
+            var baseline = FixtureRewards(game, fixtureAdmission.Rider);
+            try
+            {
+                SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
+                build.StartHire();
+                var controller = ui.LevelUpController;
+                void RequireHire()
+                {
+                    fixtureAdmission.AssertLive();
+                    if (controller == null || !ReferenceEquals(ui, game.UI.CharacterBuildController) ||
+                        !ReferenceEquals(controller, ui.LevelUpController) || !ReferenceEquals(ui.Unit, build.Hired) ||
+                        !ReferenceEquals(controller.Unit, build.Hired)) throw new InvalidOperationException("Ranger builder replaced");
+                }
+                try
+                {
+                    yield return null;
+                    RequireHire();
+                    if (build.CommitBuilderLevel(RequireHire) || build.Hired.Progression.CharacterLevel != 1)
+                        throw new InvalidOperationException("Ranger initial commit");
+                }
+                finally
+                {
+                    if (ReferenceEquals(ui, game.UI.CharacterBuildController) && controller != null &&
+                        ReferenceEquals(controller, ui.LevelUpController) && ReferenceEquals(ui.Unit, build.Hired) &&
+                        ReferenceEquals(controller.Unit, build.Hired)) controller.Cancel();
+                }
+            }
+            finally { SettingsRoot.Instance.AutoLevelup.CurrentValue = auto; }
+            if (SettingsRoot.Instance.AutoLevelup.CurrentValue != auto || build.Hired == null || roster.Contains(build.Hired.Unit))
+                throw new InvalidOperationException("Ranger commit");
+            var actor = build.Hired.Unit;
+            Sprint8Build.BringToField(actor, game.Player.MainCharacter.Value.Position);
+            var prog = actor.Descriptor.Progression;
+            for (int next = 2; next <= 4; next++)
+            {
+                fixtureAdmission.AssertLive();
+                int xp = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
+                if (prog.CharacterLevel != next - 1 || prog.Experience >= xp || game.Player.ExperienceRatePercent != 100 ||
+                    !actor.IsInGame || !actor.IsInState || actor.ShouldBeDestroyed || !ReferenceEquals(actor.Descriptor, build.Hired) ||
+                    !game.Player.PartyCharacters.Any(c => ReferenceEquals(c.Value,actor)))
+                    throw new InvalidOperationException("Ranger advancement");
+                prog.GainExperience(xp - prog.Experience, false);
+                build.CommitOwnLevel(actor.Descriptor);
+                yield return null;
+                if (prog.Experience != xp || prog.GetClassLevel(build.ClassFor(next)) != next) throw new InvalidOperationException("Ranger class");
+            }
+            while (actor.Descriptor.Pet == null || !actor.Descriptor.Pet.IsInState || !actor.Descriptor.Pet.IsInGame) yield return null;
+            fixtureAdmission.BindRanger(build,roster);
+            var pet = new JArray();
+            while (!ChallengePetSettled(actor, ChargeHorse, pet)) yield return null;
+            if (build.Levels.Count != 4 || !JToken.DeepEquals(baseline,FixtureRewards(game,fixtureAdmission.Rider)) ||
+                CavalierClass.PrivatelyPublished || SettingsRoot.Instance.AutoLevelup.CurrentValue != auto)
+                throw new InvalidOperationException("Ranger collateral");
+            strike["ranger"] = new JObject { ["rider"] = actor.UniqueId, ["horse"] = ChargeHorse.UniqueId,
+                ["horseBlueprint"] = ChargeHorse.Blueprint.AssetGuid, ["master"] = ChargeHorse.Descriptor.Master.Value.UniqueId,
+                ["class"] = build.ClassFor(4).AssetGuid, ["level"] = prog.CharacterLevel, ["levels"] = build.Levels,
+                ["ordinary"] = CavalierChargeEffects.Source(actor) == null, ["private"] = !CavalierClass.PrivatelyPublished,
+                ["autoRestored"] = true, ["unchangedRewards"] = true };
+            while (GameHandsPending(actor)) yield return null;
+            rangerHands = actor.Body.CurrentHandEquipmentSetIndex;
+            rangerWeapon = actor.GetFirstWeapon();
+            if (actor.GetFirstWeapon()?.Blueprint.IsMelee != true)
+            {
+                // Only the fresh hire's existing hand sets. No changes to items.
+                var sets = actor.Body.HandsEquipmentSets;
+                int nextSet = Enumerable.Range(0, sets.Count)
+                    .Where(n => sets[n].PrimaryHand.MaybeWeapon?.Blueprint.IsMelee == true || sets[n].IsEmpty())
+                    .OrderBy(n => sets[n].IsEmpty()).First();
+                actor.Body.CurrentHandEquipmentSetIndex = nextSet;
+                yield return null;
+                while (GameHandsPending(actor)) yield return null;
+            }
+            if (actor.GetFirstWeapon()?.Blueprint.IsMelee != true) throw new InvalidOperationException("Ranger melee unavailable");
+            strike["ranger"]["weapon"] = actor.GetFirstWeapon().Blueprint.AssetGuid;
+            rangerPrepared = true;
+        }
+
+        // The native stock ability creates its own separate UnitAttack. Require the
+        // native roll's weapon-rule backlink, instead of treating the shell as that attack.
+        private IEnumerator FootCharge(CavalierClassGraph graph)
         {
             var rider = fixtureAdmission.Rider;
-            var horse = fixtureAdmission.Horse;
+            var target = fixtureTargets.Target;
+            var ability = rider.Descriptor.Abilities.Enumerable.Single(x =>
+                x.Blueprint.AssetGuid == MountedChargeSafetyPolicy.ChargeBlueprintId).Data;
+            var start = rider.Position;
+            var command = new UnitUseAbility(ability, new Kingmaker.Utility.TargetWrapper(target));
+            while (!rider.Commands.Empty || rider.AreHandsBusyWithAnimation || rider.CombatState.Cooldown.StandardAction > 0f ||
+                rider.CombatState.Cooldown.MoveAction > 0f) yield return null;
+            if (!ability.CanTarget(target) || StrikeBuff(rider) != null || CavalierChargeEffects.Source(rider) == null ||
+                !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target))
+                throw new InvalidOperationException("Foot charge unavailable");
+            strike["ability"] = ability.Blueprint.AssetGuid;
+            strike["shell"] = StrikeId(command);
+            strike["click"] = Time.frameCount;
+            strike["feature"] = StrikeId(CavalierChargeEffects.Source(rider));
+            using (var act = new ChallengeActObservation(command))
+            using (var rolls = new StrikeRolls(this, null, graph))
+            {
+                strike["acts"] = act.Acts;
+                strike["rolls"] = rolls.Rows;
+                rider.Commands.Run(command);
+                do
+                {
+                    if (relationship.World.Registry.FindOwner(rider) != null || !fixtureTargets.RefreshBidirectionalCombatMemoryLease())
+                        throw new InvalidOperationException("Foot charge lost custody");
+                    yield return null;
+                }
+                while (!command.IsFinished || !rider.Commands.Empty);
+                strike["terminal"] = Time.frameCount;
+                strike["travel"] = Vector3.Distance(start, rider.Position);
+                strike["order"] = StrikeId(rolls.FootOrder);
+                strike["orderSettled"] = rolls.FootSettled() && !ReferenceEquals(command, rolls.FootOrder);
+                if (!(bool)strike["orderSettled"]) throw new InvalidOperationException("Foot attack ownership");
+                strike["success"] = command.IsActed && command.Result == UnitCommand.ResultType.Success;
+                if (!(bool)strike["success"] || rolls.Rows.Count != 1 || act.Acts.Count != 1)
+                    throw new InvalidOperationException("Foot charge incomplete");
+            }
+            while (StrikeBuff(rider) != null)
+            {
+                if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease()) throw new InvalidOperationException("Foot expiry");
+                yield return null;
+            }
+            strike["expiry"] = Time.frameCount;
+            strike["expiredAC"] = StrikeArmor(rider);
+            strike["unpaired"] = relationship.World.Registry.FindOwner(rider) == null;
+            strike["controls"] = ChallengeControlCounters();
+        }
+
+        private IEnumerator StrikeOrder(CavalierClassGraph graph)
+        {
+            var rider = ChargeRider;
+            var horse = ChargeHorse;
             var target = fixtureTargets.Target;
             var combat = relationship.World.ForActor(rider)?.Combat;
             var turns = fixtureAdmission.StrikeTurns;
             bool cancel = request.Scenario == "cavalier-strike-stop";
             var game = Game.Instance;
+            if (fixtureAdmission.Ranger) fixtureAdmission.AssertRanger();
             mountedChallenge["atDelivery"] = CaptureChallengePair();
             if (combat == null || !ReferenceEquals(combat, relationship.World.ForActor(horse)?.Combat) || nativeControls.RetiredPrimaryHelpersSelected ||
-                !ReferenceEquals(CavalierChallengeService.LiveMarkOf(rider, graph.ChallengeMark), target)) throw new InvalidOperationException("Strike admission");
+                !ReferenceEquals(CavalierChallengeService.LiveMarkOf(fixtureAdmission.Rider, graph.ChallengeMark), target)) throw new InvalidOperationException("Strike admission");
             if (request.Scenario == "cavalier-strike-pounce")
             {
                 var paid = CavalierChallengeService.Current.SourceOf(rider.UniqueId) as Buff;
@@ -251,6 +457,22 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             while (!rider.Commands.Empty || !horse.Commands.Empty || rider.AreHandsBusyWithAnimation ||
                 rider.CombatState.Cooldown.StandardAction > 0f || rider.CombatState.Cooldown.MoveAction > 0f) yield return null;
+            if (fixtureAdmission.Ranger)
+            {
+                // The original caster acting does not establish the hire's initiative.
+                do
+                {
+                    fixtureAdmission.AssertRanger();
+                    if (!ExactChallengePairActive() || !fixtureTargets.RefreshBidirectionalCombatMemoryLease() ||
+                        !ReferenceEquals(CavalierChallengeService.LiveMarkOf(fixtureAdmission.Rider, graph.ChallengeMark), target))
+                        throw new InvalidOperationException("Lost Ranger or mark");
+                    if (rider.IsInCombat && rider.CombatState.CanActInCombat && rider.IsAbleToAct() &&
+                        rider.Commands.Empty && horse.Commands.Empty && !rider.AreHandsBusyWithAnimation &&
+                        rider.CombatState.Cooldown.StandardAction <= 0f && rider.CombatState.Cooldown.MoveAction <= 0f) break;
+                    yield return null;
+                } while (true); // Bounded by the overall fixture step.
+                strike["ranger"]["ready"] = Time.frameCount;
+            }
             fixtureAdmission.AssertLive();
             var turn = game.TurnBasedCombatController.CurrentTurn;
             var start = horse.Position;
@@ -268,7 +490,7 @@ namespace KingmakerMountedCombat.Diagnostics
             strike["click"] = Time.frameCount;
             if (!ready.IsAllowed || StrikeBuff(rider) != null || turns != CombatController.IsInTurnBasedCombat() ||
                 (turns && (!ReferenceEquals(turn?.Unit, rider) || !Chunk7NativeFixture.ReadyForTurnInput(turn))) ||
-                (fixtureAdmission.LevelGoal >= 3) != ((int)strike["feature"] != 0))
+                (!fixtureAdmission.Ranger && fixtureAdmission.LevelGoal >= 3) != ((int)strike["feature"] != 0))
                 throw new InvalidOperationException("Charge readiness");
             bool multi = request.Scenario == "cavalier-strike-pounce";
             var pounce = rider.Descriptor.State.Features.Pounce;
@@ -389,6 +611,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     strike["ownership"] = combat.LastDrainedChargeOwnership?.DeepClone();
                     var buff = StrikeBuff(rider);
                     strike["handed"] = StrikeId(buff);
+                    strike["seconds"] = buff?.TimeLeft.TotalSeconds;
                     strike["afterAC"] = StrikeArmor(rider);
                     if (multi)
                     {
@@ -455,6 +678,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 strike["expiry"] = Time.frameCount;
                 strike["expiredAC"] = StrikeArmor(rider);
+            }
+            if (fixtureAdmission.Ranger)
+            {
+                fixtureAdmission.AssertRanger();
+                if (CavalierChallengeService.LiveMarkOf(fixtureAdmission.Rider, graph.ChallengeMark) != target)
+                    throw new InvalidOperationException("Ranger changed mark");
+                strike["markOwner"] = fixtureAdmission.Rider.UniqueId;
             }
             strike["pair"] = CaptureChallengePair();
             strike["closed"] = !combat.HasChargeOwnership && !combat.HasActiveCommand;

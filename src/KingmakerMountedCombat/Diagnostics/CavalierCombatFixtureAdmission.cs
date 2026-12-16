@@ -23,6 +23,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal UnitEntityData SecondRider { get; private set; }
         internal UnitEntityData SecondHorse { get; private set; }
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
+        internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
+        internal bool Ranger => request.Scenario == "cavalier-strike-ranger";
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
         internal int LevelGoal => StrikeSelection ? (request.Scenario == "cavalier-strike-pounce" ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
@@ -118,6 +120,35 @@ namespace KingmakerMountedCombat.Diagnostics
             SecondRider = hired.Unit;
             SecondHorse = hired.Pet;
             AssertSecondPair();
+        }
+
+        internal void BindRanger(Sprint8Build builder, UnitEntityData[] roster)
+        {
+            AssertLive();
+            var unit = builder?.Hired?.Unit;
+            if (!Ranger || SecondRider != null || roster == null || unit?.Descriptor.Pet == null ||
+                !roster.Contains(Rider) || roster.Contains(unit) || roster.Contains(unit.Descriptor.Pet))
+                throw new InvalidOperationException("Ranger hire custody");
+            SecondRider = unit;
+            SecondHorse = unit.Descriptor.Pet;
+            AssertRanger();
+        }
+
+        internal void AssertRanger()
+        {
+            AssertLive();
+            var r = SecondRider;
+            var h = SecondHorse;
+            if (!Ranger || r == null || h == null || !r.IsInState || !h.IsInState || !r.IsInGame || !h.IsInGame ||
+                r.Destroyed || h.Destroyed || r.ShouldBeDestroyed || h.ShouldBeDestroyed ||
+                r.Descriptor.Progression.CharacterLevel != 4 ||
+                !r.Descriptor.Progression.Classes.Any(c => c.CharacterClass.AssetGuid == Chunk7OrdinaryBuildDriver.RangerClassGuid && c.Level == 4) ||
+                r.Descriptor.Progression.GetClassLevel(graph.Class) != 0 || r.Descriptor.Progression.Features.HasFact(graph.Charge) ||
+                !ReferenceEquals(r.Descriptor.Pet,h) || !ReferenceEquals(h.Descriptor.Master.Value,r) ||
+                h.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value,r)) ||
+                new[] { Rider.UniqueId, Horse.UniqueId, r.UniqueId, h.UniqueId, request.CavalierCold.MainId }.Distinct().Count() != 5)
+                throw new InvalidOperationException("Ranger pair mismatch");
         }
 
         internal void AssertSecondPair()
