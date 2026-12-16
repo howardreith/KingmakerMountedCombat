@@ -1856,6 +1856,7 @@ function Assert-KmcChargeArchive($Archive,$Boundary) {
     Assert-KmcChargeCost $Archive
     if (!(Test-KmcManifestJsonInteger $Archive.ticks) -or $Archive.ticks -le 0 -or
         !(Test-KmcManifestJsonInteger $Archive.generation) -or $Archive.generation -lt 0 -or
+        !(Test-KmcManifestJsonInteger $Boundary.generation) -or $Archive.generation -ne $Boundary.generation -or
         $Archive.standard -le 0 -or $Archive.pair -cne $Boundary.pair.Replace('-','') -or
         $Archive.rider -cne $Boundary.rider -or $Archive.horse -cne $Boundary.horse -or $Archive.target -cne $Boundary.target) {
         throw 'Charge archive membership or payment differs.'

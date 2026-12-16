@@ -1084,7 +1084,7 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
             if ($writer) { $counts.requests=$counts.accepted=2 }
             $def=@{actor='rider';frame=$frame;buff=$(if ($writer){808} elseif ($live){323} else {0});active=$live;entries=@()}
             @{rider='rider';horse='horse';target='target';group="KMC.RuntimeHostile.$rid";targetBlueprint=$b.foe.blueprint
-              pair=$pair.id;generation=$(if ($writer){$pair.generation}else{41});feature=$(if ($writer){891}else{755})
+              pair=$pair.id;generation=$(if ($phase -eq 'after'){41}else{$pair.generation});feature=$(if ($writer){891}else{755})
               frame=$frame;ticks=$ticks;controls=$counts;idle=$true;mounted=($phase -ne 'after');combat=$true;alive=$true;hostile=$true
               targetHp=256;targetDamage=0;faction=('a'*32);admitted=[int]$writer;armor=$def;stock=0
               end=$(if ($live){150000000}else{$null});seconds=$(if ($live){(150000000-$ticks)/10000000.0}else{$null})
@@ -1145,6 +1145,12 @@ foreach ($kind in 'low','base','high','rider','horse','stop','pounce','miss','sa
         $coldCopy=ConvertFrom-Json $loadedCase
         Assert-KmcCavalierChargeCold $coldReq $coldCopy
         Assert-KmcCavalierChargeCold $coldReq $coldCopy $frozenSave
+        # PRO-02B-04. A consistent but foreign generation is not the imported pair.
+        # Dismount can advance the generation after all three mounted observations.
+        $shifted=ConvertFrom-Json $loadedCase
+        foreach ($edge in 'loaded','expired','ready') { $shifted.chargeCold.$edge.generation=41 }
+        MustRefuse { Assert-KmcCavalierChargeCold $coldReq $shifted } 'replaced generation on standalone cold receipt'
+        MustRefuse { Assert-KmcCavalierChargeCold $coldReq $shifted $frozenSave } 'replaced generation across producer and consumer'
         $ending=@{scenario=$coldReq.scenario;cavalierIsolatedCold=$coldCopy;nativeCastRequestCount=1;dispatchAcceptedCount=1
             dispatchRejectedCount=0;registeredRelationshipShellCount=1;relationshipProcessBindingCount=1}
         Assert-KmcMountedChallengeFinalControls $ending
