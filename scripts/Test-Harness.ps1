@@ -5255,9 +5255,26 @@ try {
         $chargingFiles = @($productionFiles | Where-Object { ([regex]::Matches([IO.File]::ReadAllText($_.FullName), 'IsCharging = true')).Count -gt 0 } | ForEach-Object Name | Sort-Object)
         # The new receipt observes only the rider's buff, AC and attack source by exact reference.
         $observer = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierStrike.cs'))
-        Assert-Test (([regex]::Matches($observer,'ChargeBuff')).Count -eq 3 -and
-            ([regex]::Matches($observer,'ReferenceEquals\((?:b\.Blueprint|m\.Source\?\.Blueprint), BlueprintRoot\.Instance\.SystemMechanics\.ChargeBuff\)')).Count -eq 3) `
-            'the Charge observer must only read exact native buff identities'
+        function Test-CavalierChargeBuffReads([string]$Source) {
+            # Keep the descriptor-0 sum and the source inventory separate. Both must use stock identity.
+            $reads = @(
+                'actor.Buffs.Enumerable.SingleOrDefault( b => ReferenceEquals(b.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff))'
+                'actor.Stats.AC.Modifiers.Where(m => (int)m.ModDescriptor == 0 && ReferenceEquals(m.Source?.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff)).Sum(m => m.ModValue)'
+                'actor.Stats.AC.Modifiers.Where(m => m.Source != null && (ReferenceEquals(m.Source.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff) ||'
+                'rider.Stats.AdditionalAttackBonus.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff)).ToArray()'
+            )
+            if (([regex]::Matches($Source,'ChargeBuff')).Count -ne $reads.Count) { return $false }
+            $normalized = $Source -replace '\s+', ' '
+            foreach ($read in $reads) {
+                if (-not $normalized.Contains($read)) { return $false }
+            }
+            return $true
+        }
+        Assert-Test (Test-CavalierChargeBuffReads $observer) 'the Charge observer must only read exact native buff identities'
+        Assert-Test (-not (Test-CavalierChargeBuffReads ($observer + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra Charge observer read accepted'
+        Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('m.Source != null &&', 'true &&'))) 'unguarded armor inventory accepted'
+        Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('ReferenceEquals(b.Blueprint,', 'Equals(b.Blueprint,'))) 'nonidentity Charge comparison accepted'
+        Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('ChargeBuff)).ToArray()', 'OtherBuff)).ToArray()'))) 'missing stock attack read accepted'
         Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
             ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 2 -and
