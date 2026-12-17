@@ -1,5 +1,16 @@
 # Cavalier current status · 17 December 2026
 
+## Sprint 02 ready for Pro’s integration decision · 17 December 2026
+
+This update supersedes the earlier hold below. **Save-05, Cold-05 and Ranger-07 all passed raw and final** on draft #98 source `c38e9a1e65ac23220e7953b9a010fac7fc9d9df1`. No conditional slot was used. #96 remains frozen at `92003b1a32bf9749ade3121b15ab751d2a6583f0`. Leave both drafts open for Pro. The class stays hidden. No merge, release, installation or Sprint 03 work.
+
+- Cold-05 recognized the exact active L3 origin on the first callback. It excluded the stock −2, preserved descriptor 25 and the paid debt, reached natural expiry and paid once for Dismount. The fresh Manual was inspected read-only. The writer saw one Challenge mark around the write, the settled consumer saw none. Both recorded 0/1 uses.
+- Ranger-07 delivered a stock mounted charge on its own Horse. The miss showed +2 attack, −2 AC and no borrowed modifiers. It supplies no damage-on-hit result.
+- Standalone Candidate 20/20 and combined 23/23 against main `90aab3af` including #97. Both packages 12/12 with identical tested member bytes and all three reference fingerprints matched per build. Combined `ff4053ba` is offline evidence with 43,520 bytes left below the DLL cap.
+- The three protected transactions restored exactly. Both windows were returned. The ledger through row 336 retains all 28 historical and new Charge results, 16 final passes and 12 failures. Charged 33,819.2 of 41,400 seconds, 7,580.8 seconds left, deadline 18 December at 19:00 UTC.
+
+[Verification and contract map](docs/missions/cavalier/SPRINT-02B-STRIKE.md#contract-map-for-integration-review) · [Evidence and ledger](docs/missions/cavalier/SPRINT-02B-EVIDENCE.json)
+
 ## Charge closeout · 17 December 2026
 
 **HOLD integration.** Pro has two outstanding gameplay checks. Ranger-06 failed at the mounted route check before the ordinary charge. Save-04 passed. Cold-04 found a real −2 AC regression on the first eligible frame after loading. The armor correction passed offline qualification. Both authorized Ranger attempts and both writer slots are spent. Cold-03 was withheld after the final Save-03 failure. A new ordinary Ranger experiment and a new matched writer and consumer require separate authorization. No previous Manual can establish behavior on the corrected candidate.

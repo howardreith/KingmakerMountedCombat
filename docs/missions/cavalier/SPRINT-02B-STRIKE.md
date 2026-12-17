@@ -448,3 +448,83 @@ At 13:03:40 UTC the owner extension raised the same cavalier-sprint02-20261214 l
 | Ordinary comparison | cav02-strike-ranger-07 | cav02-strike-ranger-08 | One fresh foundation load, zero writes |
 
 The foundation is cav02-foundation-horse-01 at eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba. Require independent review, standalone and combined gates, matching WhatIf and stable session throughout. Require exact settlement before proceeding. Conditional slots require a diagnosed failure, changed experiment, fresh review and requalification. A failed writer withholds its consumer. A failed cold experiment can require a new writer. Stop each route on success. Earlier saves are ineligible. The historical recovery exceptions cannot apply.
+
+## Armor and ordinary mounted verification | 17 December 2026
+
+The candidate is [`c38e9a1e`](https://github.com/howardreith/KingmakerMountedCombat/commit/c38e9a1e65ac23220e7953b9a010fac7fc9d9df1), directly above records `ccf174ac6351235c43f319d0716887b728247e58`. Its parent records preserve the results on `159319bd` and the subsequent armor correction through `70b95ab3`. #96 remains frozen at `92003b1a32bf9749ade3121b15ab751d2a6583f0`.
+
+### Corrections and review
+
+- **PRO-02B-06**. The exact mappings pair Save-05 with Cold-05 and Save-06 with Cold-06. All six IDs require the 45-minute settled session and both Rangers retain the corridor and terrain projection. Tests exercise the launch wrapper with changed and missing stamps and both evidence paths with incomplete observations. The existing transaction, profile and display safeguards are unchanged.
+- **PRO-02B-07**. The load observer starts before the menu invokes the native loader. It keeps the first restoration decision on the stock root and the values already read by its guards. No second invocation or independent caster resolution is needed. If no callback runs, that absence is explicit. World readiness, first rider and the final uninterrupted streak have separate observations. The terminal checks retain armor, pair, marks, ledger and controller state independently.
+- **PRO-02B-08**. The checks compare presence and integer value of the stock root’s descriptor 25 at save, commit, first restored rider and loaded boundary. Each process must retain its own exact root. Descriptor 0’s −2 and any offsetting bonus still fail. The synthetic controls include valid absence, a nonzero context, loss, addition, duplication, change, an actor resolving late and an early penalty disappearing by the later frame.
+- **PRO-02B-01**. The diagnostic measures the body and weapon, projects both arcs, reads the centerline and uses `MountedChargeLane.Clear` at each proposal with a traversable center, at spawn and again when targeting. It retains the first obstruction and distinguishes the policy decision, dispatch and shell. Review tightened the sample-index and lateral-position proof, checked the native minimum for both settings and tied targeting to the current actor position. The production movement and eligibility rules are unchanged.
+
+The first synthetic run (322) failed when a local flag shadowed the simulated display. Row 323 passed 3,661 checks after renaming that flag. Independent local source review accepted the exact standalone and combined trees. The detached Charge tests cover 14 metadata contracts plus four armor-origin contracts, 144 modifier expectations and 28 sequences with 2,616 negative reader mutations. The [evidence index](SPRINT-02B-EVIDENCE.json) retains the log digests and ledger durations. Row 330 verified all 25 historical request, game, result and ZIP identities. It replayed the 16 successful raw fixtures, kept the original row 203 refusal and rejected the Cold-04 penalty. All 13 historical final passes and 12 failures stand. Save-02 and Save-03 remain ineligible after their separate recoveries.
+
+### Windows qualification
+
+| Evidence | Standalone on #98 | Combined local rehearsal |
+| --- | --- | --- |
+| Commit | `c38e9a1e65ac23220e7953b9a010fac7fc9d9df1` | `ff4053bacd1720a7215f5987086ee1d4d2007f0c` |
+| Ledger | 324–326 | 327–329 |
+| Candidate / package / fingerprints | 20/20 · 12/12 · 3/3 | 23/23 · 12/12 · 3/3 |
+| DLL bytes / headroom | 10,434,048 / 51,712 | 10,442,240 / 43,520 |
+| MVID | `d9dc140c-6dfb-422f-a693-b62aaf0ab9db` | `17fd93e9-f20f-4f73-a6df-87bf4b6ea79b` |
+| DLL SHA-256 | `13a3ddcc5d600ac77a0d79e23f4ee779f455bff9920e1f419ea2b839aa2a0059` | `fe2da7265bd58c670cdf7fc3e114ffd0c9d3ad94e26ae6527986e965065145db` |
+| Diagnostic ZIP SHA-256 | `9317815f5c22c4447eef910e1b1e34a033aac3389af18aee11c5a93fe73baa75` | `f34862c8de8dfe245886a3da80d62c8202cecefbb52b0ecb74eb808050fde741` |
+
+Each packaged member equals the tested DLL. Combat, Lifecycle and Boundary compiled serialization matched the row 221 baselines. The disposable combined tree `39f14e81ac5d31e62bf72c52bbec41c8c1a3ac96` includes main `90aab3afde0cc071ea60070942e645e69a3ad5a1`, #97 and frozen #96 records. Only CURRENT.md required ordered reconciliation. Project compile entries are unique at 757 product and 348 test files. The combined checks include mounted ranged movement, paired activation and six-pair archive behavior. The combined DLL has offline coverage only.
+
+### Matched armor result · PRO-02B-03, -04, -06, -07 and -08
+
+Save-05 and Cold-05 both passed in game and in their final transaction readers on `c38e9a1e`. Rows 331 and 333 are the matching full launcher WhatIf passes. No further armor pair is needed.
+
+| Boundary | Observation |
+| --- | --- |
+| Save-05 · row 332 | Process 31756 loaded the pinned foundation once. One isolated Manual committed in frames 1300–1306. SHA-256 `cfd5bc72141d899ad6a8c2abf93b00f93604a4273d26dcd3306fc9529ca09eed`. Generation 1, tick 432072060000, expiry 432114020000. The buff retained 4.196 s. Standard and swift had 4.11669827 and 4.03411436 s left. |
+| Immutable Manual | SHA-256 verified before and after inspecting a read-only in-memory copy. The unique stock root `f36da144a379d534cad8e21667079066` belonged to the exact rider. Its immediate parent was the active `41015fdb0353c510c32210b0f3c52db9` feature with no further parent. Both contexts referred to the rider’s descriptor and caster identity. Deadline matched the live root. |
+| Cold-05 · row 334 | Fresh process 35820 loaded a fresh copy of precisely that Manual once, with zero writes. The first stock AC callback on the root accepted the matching graph, active L3 grant, descriptor and both owner/caster links. It suppressed the stock penalty. |
+| Frame 527 | First eligible world, first rider and uninterrupted streak all began at the saved tick. The actor, expiry and standard debt matched. |
+| Frame 556 | After 30 consecutive unpaused Default frames the same root had 3.886 s left. Standard and swift had 3.8070035 and 3.72441959 s left. Rider move and all three Horse debts were zero. The same pair and generation remained mounted against the living hostile target. No replay, mark or Challenge refill. |
+| Frames 993–994 | Expiry and readiness coincided at tick 432114040000. No root, no stock penalty, no outstanding debt before Dismount. One accepted ordinary Dismount left 2.985498 s on Move and no pair, pending activation, partner, poison, mark or ledger entry. |
+
+Descriptor 25 appeared once at value zero at save, commit, first rider and loaded boundary. Descriptor 0’s −2 was absent at each. Handles matched within each process. Clock, actor availability and world readiness were sampled over the full streak. Modifier inventories were compared at the stated boundaries. Save-05 recorded one Challenge mark and 0/1 uses immediately before and after writing. Cold-05 recorded zero marks and 0/1 uses in the settled world. This documents the live boundaries only. It does not establish whether the mark itself was serialized or when it cleared. The separate 02A post-combat reload began with zero marks. No retroactive exemption for legacy charge buffs is claimed.
+
+### Ordinary Ranger result · PRO-02B-01
+
+Ranger-07 passed raw and final on `c38e9a1e` in process 30168. Full WhatIf row 335 preceded launch row 336. One isolated foundation load, zero writes.
+
+- The level-4 Ranger used its own Horse. At frame 1068, 12 proposals were rejected on caster range. The next projected point had 8.995 m caster range and 8 m horizontal Horse travel. The Horse and target radii were 0.9 and 0.7 m and weapon reach was 0.6096 m. Each of proposal, spawn and targeting showed a clear center and 24 side samples through the 5.7904 m landing distance. Minimum body clearance was 1.234 m. This establishes a usable route. The earlier Ranger-06 obstruction remains unattributed.
+- At frame 1167 the policy allowed the charge and one real click dispatched the shell. One standard act followed at 1168 with peak standard debt 5.96 s. One admitted order, Horse movement, zero rider movement commands, no extra preparation. At 1210 the Ranger rolled a natural 2 with +11 total including stock +2. The roll missed. No Cavalier contribution or Challenge damage modifier appeared. This is direct modifier evidence only.
+- The command completed at 1227. AC contribution was 0 before charging, −2 on the roll and at handoff, then 0 at expiry on 1366. Both pairs ended unmounted. The original eleven inventory entries and six hire-bound entries were accounted for, hands restored, control identity unchanged, money 1,841 and main and original rider XP unchanged at 0 and 5,000. Target, group, temporary faction and memory cleanup succeeded. The fixture restored AI and pause state. Company-01 remains separate evidence.
+
+### Contract map for integration review
+
+The ledger rows below resolve to the actual source, package, request, display plan, raw and final hashes, reader blobs and acquisition logs in [SPRINT-02B-EVIDENCE.json](SPRINT-02B-EVIDENCE.json). Each historical result belongs to its own package.
+
+| Contract | Implementation and focused evidence | Native result | Limits |
+| --- | --- | --- | --- |
+| C02B-1 | Hidden L3 grant, `MountedChargeLease`, `CavalierChargeEffects`, stock component and restored owner controls. | 180/182/184 compare L3 +4, L2 stock +2 and the separate L12 Challenge penalty. 212 on foot, 268 isolation. 332/334 prove the active mounted exemption after a fresh load. 336 supplies ordinary mounted +2 and −2. | New qualified origin only. One mark around the write, zero at settled load. |
+| C02B-2 | `CavalierStrike`, `Contribute`, command, roll and generation matching. Focused duplicate, cancellation, critical and miss controls. | 191 natural 20 and single confirmation handling, 195 interruption, 197 Pounce, 216 Challenge +12, 253 missed first attack consumes +2 with stock-only follow-up. 336 excludes transfer. | Target switch, pet and intervening opportunity sequences retain focused coverage. Neither miss proves damage delivery. |
+| C02B-3 | Existing charge owner, native budgets, scheduler, Horse movement, handoff and cleanup. Paired activation, #97 and six-pair tests in the rehearsal. | 180/191/193 cover real time and both initiative orders. 195 retains cost. 332/334 retain generation and debt with no replay, then one paid Dismount. 336 records one admission and a single Horse path. | Prior timing cases were not repeated on this DLL. No combined native launch. |
+
+### Settlement and recommendation
+
+The original session changed before native work. Cavalier waited for the new session to settle. All three launches used the same supported 1920×1200 remote display and stable session stamp. The independent monitors retained 27, 23 and 29 samples respectively, with no drift through exit. Each settlement independently verified 1,057 Mods files, 95 protected saves, 316 profile and cache entries, exact UMM and PlayerPrefs, no cache exception, no game, authorization or surviving lock. Both DATA windows were released. No display or recovery exception was needed.
+
+| Ledger rows | Work | Charged seconds |
+| --- | --- | ---: |
+| 322–323 | Initial synthetic refusal and corrected pass | 107 |
+| 324–326 | Standalone Candidate, fingerprints and package | 521 |
+| 327–329 | Combined Candidate, fingerprints and package | 658 |
+| 330 | Prior evidence replay | 4 |
+| 331–332 | Save-05 WhatIf and live | 219 + 106 |
+| 333–334 | Cold-05 WhatIf and live | 81 + 86 |
+| 335–336 | Ranger-07 WhatIf and live | 86 + 113 |
+
+This batch charged 1,981 s. The same ledger through row 336 has charged 33,819.2 of 41,400 s and retains 7,580.8 s. All 28 Charge launches have package-matched preflights. Final results are 16 passes and 12 failures. All three conditional slots remain unused. Deadline 18 December 2026 at 19:00 UTC.
+
+Independent local review accepted the exact source, combined rehearsal, package identities, receipts, ledger, restoration and contract map for referral to Pro. The 28 game and final pairs break down into 16 PASS/PASS, nine FAIL/FAIL and three PASS/FAIL.
+
+**Recommendation to Pro** — accept these two demonstrations and review Sprint 02 for integration. Both drafts remain open. This packet does not start integration or the next sprint.
