@@ -67,23 +67,9 @@ namespace KingmakerMountedCombat.Integration
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             var icon = graph.Fighter.m_Icon;
-            var vanguard = CavalierClassBlueprints.Require<BlueprintAbility>(byId, VanguardBaseGuid, "Vanguard Tactician (teamwork feat list)", host, graph);
-            var listed = (vanguard.GetComponent<AbilityVariants>()?.Variants ?? new BlueprintAbility[0]).Where(v => !ReferenceEquals(v, null)).ToArray();
-            var feats = new BlueprintFeature[CavalierTacticianFeats.Keys.Length];
-            foreach (var entry in VanguardVariants)
-            {
-                var variant = CavalierClassBlueprints.Require<BlueprintAbility>(byId, entry.Key, "Vanguard Tactician " + entry.Value + " variant", host, graph);
-                if (!listed.Any(v => ReferenceEquals(v, variant)))
-                    throw new InvalidOperationException("Cavalier was not registered: the native Vanguard Tactician no longer lists its " + entry.Value + " variant " + entry.Key + "; nothing was changed.");
-                var shows = variant.GetComponents<AbilityShowIfCasterHasFact>().ToArray();
-                var feat = shows.Length == 1 ? shows[0].UnitFact as BlueprintFeature : null;
-                if (ReferenceEquals(feat, null) || feat.GetType() != typeof(BlueprintFeature) || feat.Groups == null || !feat.Groups.Contains(FeatureGroup.TeamworkFeat) || feat.Ranks != 1 ||
-                    !byId.TryGetValue(feat.AssetGuid ?? "", out var held) || !ReferenceEquals(held, feat))
-                    throw new InvalidOperationException("Cavalier was not registered: the native Vanguard Tactician " + entry.Value + " variant does not name one rank-1 native teamwork feat; nothing was changed.");
-                feats[Array.IndexOf(CavalierTacticianFeats.Keys, entry.Value)] = feat;
-                graph.NativeInputs.Add("teamwork " + entry.Value + "=" + feat.AssetGuid + "/" + host.NameOf(feat));
-            }
-            if (feats.Distinct().Count() != feats.Length) throw new InvalidOperationException("Cavalier was not registered: two native Vanguard variants name the same teamwork feat; nothing was changed.");
+            var feats = Derive(byId, graph.TacticianProblems);
+            for (var i = 0; i < feats.Length; i++)
+                if (!ReferenceEquals(feats[i], null)) graph.NativeInputs.Add("teamwork " + CavalierTacticianFeats.Keys[i] + "=" + feats[i].AssetGuid + "/" + host.NameOf(feats[i]));
 
             var resource = host.Create<BlueprintAbilityResource>("CavalierTacticianResource");
             resource.AssetGuid = CavalierBlueprintIds.Guid("Tactician.Resource");
@@ -123,8 +109,8 @@ namespace KingmakerMountedCombat.Integration
             selection.Mode = SelectionMode.Default;
             selection.Group = FeatureGroup.TeamworkFeat;
             selection.Group2 = FeatureGroup.None;
-            selection.AllFeatures = feats.ToArray();
-            selection.Features = feats.ToArray();
+            selection.AllFeatures = feats.Where(f => !ReferenceEquals(f, null)).ToArray();
+            selection.Features = selection.AllFeatures.ToArray();
             selection.ComponentsArray = new BlueprintComponent[0];
 
             var standardParent = Parent(host, "CavalierTacticianAbility", "Tactician.Ability", "KMC.Cavalier.TacticianAbility", UnitCommand.CommandType.Standard, false, resource, icon, greater);
@@ -145,7 +131,7 @@ namespace KingmakerMountedCombat.Integration
                 var grant = host.Create<CavalierTacticianShare>("$KMC_Cavalier_Tactician_Share_" + key);
                 grant.Feat = feats[i];
                 share.ComponentsArray = new BlueprintComponent[] { grant };
-                CavalierClassBlueprints.PresentAs(share, feats[i]);
+                if (!ReferenceEquals(feats[i], null)) CavalierClassBlueprints.PresentAs(share, feats[i]); else CavalierClassBlueprints.Present(share, "KMC.Cavalier.TacticianAbility", icon, host);
                 shares[i] = share;
                 standardVariants[i] = Variant(host, key, false, standardParent, feats[i], share, resource, greater);
                 swiftVariants[i] = Variant(host, key, true, swiftParent, feats[i], share, resource, greater);
@@ -173,7 +159,6 @@ namespace KingmakerMountedCombat.Integration
             graph.TeamworkFeats = feats;
             graph.TacticianShares = shares;
             graph.TacticianVariants = standardVariants.Concat(swiftVariants).ToArray();
-            graph.Vanguard = vanguard;
             graph.Registered.Add(tactician);
             graph.Registered.Add(greater);
             graph.Registered.Add(master);
@@ -187,6 +172,45 @@ namespace KingmakerMountedCombat.Integration
                 graph.Registered.Add(swiftVariants[i]);
                 graph.Registered.Add(shares[i]);
             }
+        }
+
+        // The twelve native teamwork feats, each read from its native Vanguard Tactician variant's visibility component. A variant that
+        // is missing, unlisted or malformed leaves its feat null and records a problem: the class still registers (saves that name it
+        // load), that feat is not offered, and publication is refused while any problem holds.
+        internal static BlueprintFeature[] Derive(IDictionary<string, BlueprintScriptableObject> byId, List<string> problems)
+        {
+            var feats = new BlueprintFeature[CavalierTacticianFeats.Keys.Length];
+            byId.TryGetValue(VanguardBaseGuid, out var held);
+            var vanguard = held as BlueprintAbility;
+            var listed = ReferenceEquals(vanguard, null) ? new BlueprintAbility[0] :
+                (vanguard.GetComponent<AbilityVariants>()?.Variants ?? new BlueprintAbility[0]).Where(v => !ReferenceEquals(v, null)).ToArray();
+            if (ReferenceEquals(vanguard, null)) problems.Add("the native Vanguard Tactician " + VanguardBaseGuid + " is missing");
+            foreach (var entry in VanguardVariants)
+            {
+                byId.TryGetValue(entry.Key, out var found);
+                var variant = found as BlueprintAbility;
+                var shows = ReferenceEquals(variant, null) ? new AbilityShowIfCasterHasFact[0] : variant.GetComponents<AbilityShowIfCasterHasFact>().ToArray();
+                var feat = shows.Length == 1 ? shows[0].UnitFact as BlueprintFeature : null;
+                if (ReferenceEquals(variant, null) || variant.AssetGuid != entry.Key || !listed.Any(v => ReferenceEquals(v, variant)))
+                    problems.Add("the native Vanguard Tactician no longer lists its " + entry.Value + " variant " + entry.Key);
+                else if (ReferenceEquals(feat, null) || feat.GetType() != typeof(BlueprintFeature) || feat.Groups == null || !feat.Groups.Contains(FeatureGroup.TeamworkFeat) ||
+                    feat.Ranks != 1 || !byId.TryGetValue(feat.AssetGuid ?? "", out var own) || !ReferenceEquals(own, feat))
+                    problems.Add("the native Vanguard Tactician " + entry.Value + " variant does not name one rank-1 native teamwork feat");
+                else if (feats.Any(f => ReferenceEquals(f, feat)))
+                    problems.Add("the native Vanguard Tactician " + entry.Value + " variant names the same teamwork feat as another variant");
+                else feats[Array.IndexOf(CavalierTacticianFeats.Keys, entry.Value)] = feat;
+            }
+            return feats;
+        }
+
+        // Recomputed against the live library for the offer gate (and on adoption by a reloaded mod).
+        internal static IEnumerable<string> Problems(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var problems = new List<string>();
+            var now = Derive(byId, problems);
+            if (graph.TeamworkFeats != null && !now.SequenceEqual(graph.TeamworkFeats))
+                problems.Add("the native teamwork feats changed since the Tactician selection was built");
+            return problems;
         }
 
         private static BlueprintAbility Parent(CavalierBlueprintHost host, string name, string key, string textKey, UnitCommand.CommandType action, bool swift,
@@ -216,7 +240,7 @@ namespace KingmakerMountedCombat.Integration
             var ability = host.Create<BlueprintAbility>("CavalierTactician" + form + key);
             ability.AssetGuid = CavalierBlueprintIds.Guid(swift ? CavalierTacticianFeats.SwiftKey(key) : CavalierTacticianFeats.StandardKey(key));
             Shape(ability, swift ? UnitCommand.CommandType.Swift : UnitCommand.CommandType.Standard, host);
-            CavalierClassBlueprints.PresentAs(ability, feat);
+            if (!ReferenceEquals(feat, null)) CavalierClassBlueprints.PresentAs(ability, feat); else CavalierClassBlueprints.Present(ability, "KMC.Cavalier.TacticianAbility", parent.Icon, host);
             ability.Parent = parent;
             var earned = host.Create<CavalierTacticianEarned>("$KMC_Cavalier_Tactician_Earned_" + form + "_" + key);
             earned.Feat = feat;
@@ -278,8 +302,9 @@ namespace KingmakerMountedCombat.Integration
                 restores.Length != 1 || !ReferenceEquals(restores[0].Resource, graph.TacticianResource) || !restores[0].RestoreAmount ||
                 graph.GreaterTactician.ComponentsArray.Length != 1 || swiftFacts.Length != 1 || swiftFacts[0].Facts.Length != 1 || !ReferenceEquals(swiftFacts[0].Facts[0], graph.TacticianSwiftAbility) ||
                 graph.MasterTactician.ComponentsArray.Length != 0) return false;
+            var offered = feats.Where(f => !ReferenceEquals(f, null)).ToArray();
             if (!graph.TacticianSelection.Obligatory || graph.TacticianSelection.IgnorePrerequisites || graph.TacticianSelection.Mode != SelectionMode.Default ||
-                !graph.TacticianSelection.AllFeatures.SequenceEqual(feats) || !graph.TacticianSelection.Features.SequenceEqual(feats)) return false;
+                !graph.TacticianSelection.AllFeatures.SequenceEqual(offered) || !graph.TacticianSelection.Features.SequenceEqual(offered)) return false;
             for (var form = 0; form < 2; form++)
             {
                 var parent = form == 0 ? graph.TacticianAbility : graph.TacticianSwiftAbility;

@@ -885,23 +885,26 @@ public static class CavalierChassisProbe
         Type keys = K("KingmakerMountedCombat.Domain.CavalierTacticianFeats");
         string[] featKeys = (string[])Get(keys, "Keys");
 
-        // Malformed native inputs refuse registration and leave the library exactly as it was.
-        Natives m = NativeLibrary(); string before = Snapshot(m);
-        m.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = m.VanguardVariants.Skip(1).ToArray();
-        string why = Refusal(m.ById, m.All);
-        Check(why != null && why.Contains("no longer lists its Outflank variant") && Snapshot(m) == before, "C03A-1 a Vanguard list missing a native variant refuses registration and changes nothing (" + why + ")");
-        m = NativeLibrary(); before = Snapshot(m);
-        m.Teamwork[3].Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat };
-        why = Refusal(m.ById, m.All);
-        Check(why != null && why.Contains("ShieldedCaster variant does not name one rank-1 native teamwork feat") && Snapshot(m) == before, "C03A-1 a variant naming a non-teamwork feat refuses registration and changes nothing");
-        m = NativeLibrary(); before = Snapshot(m);
-        m.VanguardVariants[1].ComponentsArray.OfType<AbilityShowIfCasterHasFact>().Single().UnitFact = m.Teamwork[0];
-        why = Refusal(m.ById, m.All);
-        Check(why != null && why.Contains("same teamwork feat") && Snapshot(m) == before, "C03A-1 two variants naming one feat refuse registration and change nothing");
-        m = NativeLibrary(); before = Snapshot(m);
-        m.Teamwork[5].Ranks = 2;
-        why = Refusal(m.ById, m.All);
-        Check(why != null && why.Contains("VolleyFire") && Snapshot(m) == before, "C03A-3 a teamwork feat with more than one rank (whose shared rank ownership differs) refuses registration");
+        // Malformed native teamwork inputs never refuse registration (a save that names the class must load): the class registers,
+        // the affected feat is not offered, and the private publication is refused with the problem named.
+        Func<Action<Natives>, string, string> malformed = (mutate, problem) =>
+        {
+            Natives m = NativeLibrary(); mutate(m);
+            string offer = OfferRefusal(m);
+            object g = lastOfferGraph;
+            BlueprintFeature[] derived = g == null ? null : (BlueprintFeature[])Get(g, "TeamworkFeats");
+            BlueprintFeatureSelection pick = g == null ? null : (BlueprintFeatureSelection)Get(g, "TacticianSelection");
+            return offer != null && !offer.StartsWith("NOT REGISTERED") && offer.Contains(problem) && derived != null && derived.Count(f => f == null) == 1 &&
+                pick.AllFeatures.Length == 11 ? null : (offer ?? "OFFERED");
+        };
+        string bad = malformed(m => m.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = m.VanguardVariants.Skip(1).ToArray(), "no longer lists its Outflank variant");
+        Check(bad == null, "C03A-1 a Vanguard list missing a native variant still registers the class, offers eleven feats and refuses publication (" + bad + ")");
+        bad = malformed(m => m.Teamwork[3].Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat }, "ShieldedCaster variant does not name one rank-1 native teamwork feat");
+        Check(bad == null, "C03A-1 a variant naming a non-teamwork feat leaves that feat unoffered and refuses publication (" + bad + ")");
+        bad = malformed(m => m.VanguardVariants[1].ComponentsArray.OfType<AbilityShowIfCasterHasFact>().Single().UnitFact = m.Teamwork[0], "names the same teamwork feat");
+        Check(bad == null, "C03A-1 two variants naming one feat leave the duplicate unoffered and refuse publication (" + bad + ")");
+        bad = malformed(m => m.Teamwork[5].Ranks = 2, "VolleyFire variant does not name one rank-1");
+        Check(bad == null, "C03A-3 a teamwork feat with more than one rank is not offered and refuses publication (" + bad + ")");
 
         Natives n = NativeLibrary();
         object graph = Register(n.ById, n.All);

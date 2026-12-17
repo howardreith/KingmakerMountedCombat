@@ -55,18 +55,20 @@ namespace KingmakerMountedCombat.Integration
             return graph == null || unit?.Progression == null ? 0 : unit.Progression.GetClassLevel(graph.Class);
         }
 
-        // C03A-2 recipient rule over the actual units, decided at activation.
+        // C03A-2 recipient rule over the actual units, decided at activation. Only the caster's allies; a unit without a view (not
+        // presented) is out of range.
         internal static CavalierTacticianRules.RecipientRefusal Refusal(UnitEntityData caster, UnitEntityData unit)
         {
             var state = unit.Descriptor.State;
-            var range = unit.IsUnitInRange(caster.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters, false);
+            var range = unit.View != null && unit.IsUnitInRange(caster.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters, false);
             var sight = range && GameHelper.CheckLOS(caster.Position, unit.Position);
             var hidden = caster.Descriptor.State.HasCondition(UnitCondition.Invisible) && !state.HasCondition(UnitCondition.SeeInvisibility);
-            return CavalierTacticianRules.Recipient(ReferenceEquals(unit, caster), unit.IsEnemy(caster), state.IsConscious && !state.IsDead, range,
+            return CavalierTacticianRules.Recipient(ReferenceEquals(unit, caster), !unit.IsAlly(caster), state.IsConscious && !state.IsDead, range,
                 state.HasCondition(UnitCondition.Blindness), hidden, sight);
         }
 
-        // Delivery of one paid cast: the caster's previous share ends (and only then), and each eligible ally receives one new buff.
+        // Delivery of one paid cast. The recipients are decided first; then the caster's previous share ends (and only then); then each
+        // recipient receives one new buff.
         internal static void Share(MechanicsContext context, UnitEntityData caster, BlueprintFeature feat, BlueprintBuff share)
         {
             if (caster == null || share == null || !MayShare(caster.Descriptor, feat))
@@ -77,59 +79,79 @@ namespace KingmakerMountedCombat.Integration
             var level = Level(caster.Descriptor);
             var rounds = CavalierTacticianRules.DurationRounds(level);
             var units = Game.Instance.State.Units.ToArray();
-            var replaced = 0;
-            foreach (var unit in units)
-                foreach (var buff in SharesFrom(unit, caster).ToArray()) { buff.Remove(); replaced++; }
-            var recipients = new List<string>();
+            var chosen = new List<UnitEntityData>();
             var refused = new List<string>();
             foreach (var unit in units)
             {
                 if (unit?.Descriptor == null || !unit.IsInGame) continue;
-                var why = Refusal(caster, unit);
-                if (why == CavalierTacticianRules.RecipientRefusal.None)
-                {
-                    var applied = unit.Descriptor.AddBuff(share, context, new Rounds(rounds).Seconds);
-                    recipients.Add(unit.UniqueId + (applied == null ? "(native refused)" : ""));
-                }
-                else if (why != CavalierTacticianRules.RecipientRefusal.Hostile && why != CavalierTacticianRules.RecipientRefusal.Caster &&
-                    unit.DistanceTo(caster) < 2 * CavalierTacticianRules.ShareRangeFeet.Feet().Meters) refused.Add(unit.UniqueId + ":" + why);
+                CavalierTacticianRules.RecipientRefusal why;
+                try { why = Refusal(caster, unit); }
+                catch (Exception error) { refused.Add(unit.UniqueId + ":fault " + error.GetType().Name); continue; }
+                if (why == CavalierTacticianRules.RecipientRefusal.None) chosen.Add(unit);
+                else if (why != CavalierTacticianRules.RecipientRefusal.Hostile && why != CavalierTacticianRules.RecipientRefusal.Caster) refused.Add(unit.UniqueId + ":" + why);
+            }
+            var replaced = 0;
+            foreach (var unit in units)
+                foreach (var buff in SharesFrom(unit, caster).ToArray()) { buff.Remove(); replaced++; }
+            var recipients = new List<string>();
+            foreach (var unit in chosen)
+            {
+                var applied = unit.Descriptor.AddBuff(share, context, new Rounds(rounds).Seconds);
+                recipients.Add(unit.UniqueId + (applied == null ? "(native refused)" : ""));
             }
             Report("cast " + feat.name + " by " + caster.UniqueId + " L" + level + " rounds=" + rounds + " replaced=" + replaced +
-                " recipients=[" + string.Join(",", recipients) + "] refusedNearby=[" + string.Join(",", refused) + "]");
+                " recipients=[" + string.Join(",", recipients) + "] refused=[" + string.Join(",", refused) + "]");
         }
 
         internal static IEnumerable<Buff> SharesFrom(UnitEntityData unit, UnitEntityData caster)
         {
             if (unit?.Descriptor == null) yield break;
             foreach (var fact in unit.Descriptor.Buffs.RawFacts)
-                if (fact is Buff buff && buff.Active && buff.SelectComponents<CavalierTacticianShare>().Any() && ReferenceEquals(buff.Context?.MaybeCaster, caster))
+                if (fact is Buff buff && buff.Active && buff.SelectComponents<CavalierTacticianShare>().Any() && (caster == null || ReferenceEquals(buff.Context?.MaybeCaster, caster)))
                     yield return buff;
         }
 
-        // C03A-1 level loss: a caster whose pick is gone keeps no share of it on anyone.
-        internal static void RevokeUnearned(UnitEntityData caster)
+        // C03A-1 level loss: after any level change or respec, a share whose caster is gone or no longer earns the feat ends everywhere.
+        internal static void RevokeUnearned()
         {
-            if (caster?.Descriptor == null || Graph == null) return;
+            if (Graph == null || Game.Instance?.State?.Units == null) return;
             foreach (var unit in Game.Instance.State.Units.ToArray())
-                foreach (var buff in SharesFrom(unit, caster).ToArray())
+                foreach (var buff in SharesFrom(unit, null).ToArray())
                 {
                     var feat = buff.SelectComponents<CavalierTacticianShare>().First().Feat;
-                    if (!MayShare(caster.Descriptor, feat)) { Report("revoked " + feat.name + " from " + unit.UniqueId + " (caster " + caster.UniqueId + " no longer earns it)"); buff.Remove(); }
+                    var caster = buff.Context?.MaybeCaster;
+                    if (caster == null || caster.Destroyed || caster.Descriptor == null || !MayShare(caster.Descriptor, feat))
+                    {
+                        Report("revoked " + feat?.name + " from " + unit.UniqueId + " (caster " + caster?.UniqueId + " no longer earns it)");
+                        buff.Remove();
+                    }
                 }
         }
 
         // Level-up isolation. A temporary fact must never be seen by a permanent choice: suspended on the real unit while the native
-        // controller applies or checks its actions, and removed from each preview copy.
-        private sealed class Depth { internal int Value; }
+        // controller applies or checks its actions (or a respec copies loose features), and removed from each preview copy. Every
+        // suspension is synchronous within one frame; one left over from a throw (Harmony12 has no finalizer) is stale and repaired.
+        private sealed class Depth { internal int Value; internal int Frame; }
         private static readonly ConditionalWeakTable<UnitDescriptor, Depth> suspended = new ConditionalWeakTable<UnitDescriptor, Depth>();
         [ThreadStatic] internal static bool Mutating;
 
-        internal static bool IsSuspended(UnitDescriptor unit) => unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0;
+        internal static bool IsSuspended(UnitDescriptor unit) =>
+            unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == UnityEngine.Time.frameCount;
+
+        internal static void Repair(UnitDescriptor unit)
+        {
+            if (unit == null || !suspended.TryGetValue(unit, out var depth) || depth.Value == 0 || depth.Frame == UnityEngine.Time.frameCount) return;
+            depth.Value = 0;
+            Report("repaired a stale level-up suspension on " + unit.Unit?.UniqueId);
+            foreach (var holder in Holders(unit, null)) if (holder.IsSuspended) holder.ResumeHolder();
+        }
 
         internal static void Suspend(UnitDescriptor unit)
         {
             if (unit == null) return;
+            Repair(unit);
             var depth = suspended.GetOrCreateValue(unit);
+            depth.Frame = UnityEngine.Time.frameCount;
             if (depth.Value++ > 0) return;
             foreach (var holder in Holders(unit, null)) holder.SuspendCarrier();
         }
@@ -146,6 +168,14 @@ namespace KingmakerMountedCombat.Integration
         {
             if (preview == null) return;
             foreach (var holder in Holders(preview, null)) holder.Strip();
+        }
+
+        // The native collection returned an existing teamwork fact to some other grant: that grant owns it from now on.
+        internal static void Adopted(FeatureCollection collection, Fact result)
+        {
+            var feats = Graph?.TeamworkFeats;
+            if (Mutating || result == null || feats == null || Array.IndexOf(feats, result.Blueprint as BlueprintFeature) < 0) return;
+            foreach (var holder in Holders(collection.Owner, (BlueprintFeature)result.Blueprint)) holder.AdoptedBy(result);
         }
 
         internal static IEnumerable<CavalierTacticianShare> Holders(UnitDescriptor unit, BlueprintFeature feat)
@@ -179,7 +209,11 @@ namespace KingmakerMountedCombat.Integration
 
         private IEnumerable<ITacticianHolder<Fact>> Peers => CavalierTacticianService.Holders(Owner, Feat).Where(other => !ReferenceEquals(other, this));
 
-        public override void OnFactActivate() => CavalierTacticianHolders.Acquire<Fact>(this, this, CavalierTacticianService.IsSuspended(Owner));
+        public override void OnFactActivate()
+        {
+            if (ReferenceEquals(Feat, null)) return;
+            CavalierTacticianHolders.Acquire<Fact>(this, this, CavalierTacticianService.IsSuspended(Owner));
+        }
 
         public override void OnFactDeactivate() => CavalierTacticianHolders.Release<Fact>(this, this, Peers);
 
@@ -187,7 +221,7 @@ namespace KingmakerMountedCombat.Integration
         // Commit turns the unit back on.
         public override void OnTurnOn()
         {
-            if (m_Suspended && !CavalierTacticianService.IsSuspended(Owner)) ResumeHolder();
+            if (m_Suspended && !ReferenceEquals(Feat, null) && !CavalierTacticianService.IsSuspended(Owner)) ResumeHolder();
         }
 
         public override void PostLoad()
@@ -196,13 +230,15 @@ namespace KingmakerMountedCombat.Integration
             if (m_Created != null && !Owner.Progression.Features.HasFact(m_Created)) m_Created = null;
         }
 
+        internal bool IsSuspended => m_Suspended;
+        internal void AdoptedBy(Fact fact) => CavalierTacticianHolders.Adopted<Fact>(this, fact);
         internal void SuspendCarrier() => CavalierTacticianHolders.Suspend<Fact>(this, this);
         internal void ResumeHolder() => CavalierTacticianHolders.Resume<Fact>(this, this, Peers);
         internal void Strip() => CavalierTacticianHolders.Suspend<Fact>(this, this);
 
         public void HandleUnitLostFact(Fact fact)
         {
-            if (CavalierTacticianService.Mutating || fact == null || !ReferenceEquals(fact.Blueprint, Feat)) return;
+            if (CavalierTacticianService.Mutating || fact == null || ReferenceEquals(Feat, null) || !ReferenceEquals(fact.Blueprint, Feat)) return;
             CavalierTacticianHolders.Lost<Fact>(this, this, Peers, fact, CavalierTacticianService.IsSuspended(Owner));
         }
     }

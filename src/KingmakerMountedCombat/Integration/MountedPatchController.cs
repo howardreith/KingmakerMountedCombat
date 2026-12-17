@@ -200,6 +200,13 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.TacticianApplyPrefix), nameof(PatchMethods.TacticianApplyPostfix));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", 0x0600285D, Type.EmptyTypes,
                     null, nameof(PatchMethods.TacticianCommitPostfix));
+                // A companion respec copies every loose feature of the old unit into the new one; a temporary share is not one.
+                PatchExact(typeof(Kingmaker.Player), "RespecCompanion", 0x06000DE7, new[] { typeof(UnitEntityData), typeof(Action) },
+                    nameof(PatchMethods.TacticianRespecPrefix), nameof(PatchMethods.TacticianRespecPostfix));
+                // Another grant that receives a share's existing fact from the native collection owns it from then on.
+                PatchExact(typeof(Kingmaker.UnitLogic.FeatureCollection), "AddFact", 0x06001E3B,
+                    new[] { typeof(Kingmaker.Blueprints.Facts.BlueprintFact), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext) },
+                    null, nameof(PatchMethods.TacticianAddFactPostfix));
                 PatchExact(typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
@@ -1647,6 +1654,7 @@ namespace KingmakerMountedCombat.Integration
             // inside the constructor; a manual one applies it to the real unit in Commit through ApplyLevelup.
             internal static void TacticianLevelUpStartPrefix(Kingmaker.UnitLogic.UnitDescriptor unit, bool autoCommit, out bool __state)
             {
+                Guard(() => CavalierTacticianService.Repair(unit));
                 __state = autoCommit && unit != null;
                 if (__state) Guard(() => CavalierTacticianService.Suspend(unit));
             }
@@ -1655,7 +1663,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (!__state) return;
                 Guard(() => CavalierTacticianService.Resume(unit));
-                Guard(() => CavalierTacticianService.RevokeUnearned(unit.Unit));
+                Guard(CavalierTacticianService.RevokeUnearned);
             }
 
             internal static void TacticianPreviewPostfix(Kingmaker.UnitLogic.UnitDescriptor __result) => Guard(() => CavalierTacticianService.StripPreview(__result));
@@ -1671,8 +1679,14 @@ namespace KingmakerMountedCombat.Integration
                 if (__state) Guard(() => CavalierTacticianService.Resume(unitDescriptor));
             }
 
-            internal static void TacticianCommitPostfix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance) =>
-                Guard(() => CavalierTacticianService.RevokeUnearned(__instance?.Unit?.Unit));
+            internal static void TacticianCommitPostfix() => Guard(CavalierTacticianService.RevokeUnearned);
+
+            internal static void TacticianRespecPrefix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
+
+            internal static void TacticianRespecPostfix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Resume(unit?.Descriptor));
+
+            internal static void TacticianAddFactPostfix(Kingmaker.UnitLogic.FeatureCollection __instance, Kingmaker.Blueprints.Facts.Fact __result) =>
+                Guard(() => CavalierTacticianService.Adopted(__instance, __result));
 
             private static void Guard(Action action)
             {

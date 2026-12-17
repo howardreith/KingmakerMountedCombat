@@ -81,7 +81,9 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature Tactician, GreaterTactician, MasterTactician;
         internal BlueprintFeatureSelection TacticianSelection;
         internal BlueprintAbilityResource TacticianResource;
-        internal BlueprintAbility TacticianAbility, TacticianSwiftAbility, Vanguard;
+        internal BlueprintAbility TacticianAbility, TacticianSwiftAbility;
+        // What the native Vanguard list lacked when the Tactician selection was built (publication refuses while any holds).
+        internal readonly List<string> TacticianProblems = new List<string>();
         internal BlueprintFeature[] TeamworkFeats;
         internal BlueprintBuff[] TacticianShares;
         internal BlueprintAbility[] TacticianVariants;
@@ -538,8 +540,8 @@ namespace KingmakerMountedCombat.Integration
                 Need(CavalierBlueprintIds.Reserved.All(identity => !byId.TryGetValue(identity.Guid, out var held) || !graph.Registered.Any(item => ReferenceEquals(item, held))), "reserved identities stay unregistered");
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
                 var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
-                    graph.AnimalClass, graph.CombatPick, graph.HalflingRace, graph.Vanguard }
-                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat(graph.TeamworkFeats ?? new BlueprintFeature[0]).ToArray();
+                    graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
+                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat((graph.TeamworkFeats ?? new BlueprintFeature[0]).Where(feat => !ReferenceEquals(feat, null))).ToArray();
 
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
@@ -751,6 +753,7 @@ namespace KingmakerMountedCombat.Integration
             }
             catch (Exception exception) { problems.Add("the borrowed blueprints could not be checked (" + exception.Message + ")"); }
             problems.AddRange(CavalierBondBlueprints.Problems(graph));
+            if (byId != null) problems.AddRange(CavalierTacticianBlueprints.Problems(graph, byId));
             return problems;
         }
 

@@ -35,6 +35,8 @@ namespace TacticianModel
         // Native FeatureCollection.RemoveFact(Fact): a rank-1 feature is removed.
         public void NativeRemove(FactObject fact) { Facts.Remove(fact); foreach (var h in Holders.ToArray()) h.OnLost(fact); }
         public bool Has(string feat) { return Facts.Any(f => f.Feat == feat); }
+        // A grant from another source: the native add, then the production AddFact postfix tells each holder of this unit.
+        public FactObject ForeignAdd(string feat, string source) { var fact = NativeAdd(feat, source); foreach (var h in Holders.ToArray()) CavalierTacticianHolders.Adopted(h, fact); return fact; }
         public Holder Share(string feat, string source) { var h = new Holder(this, feat, source); Holders.Add(h); h.Activate(); return h; }
     }
     public sealed class Holder : ITacticianHolder<FactObject>, ITacticianFacts<FactObject>
@@ -166,6 +168,28 @@ $u = New-Object TacticianModel.Unit
 $h = $u.Share('Outflank', 'A'); $foreign = New-Object TacticianModel.NativeCapture($u, 'Outflank'); $foreign.End()
 Check ($u.Has('Outflank') -and $h.Created -ne $null -and $u.Facts.Count -eq 1) 'a foreign capture that ends first cannot take the feat while the share lasts'
 $h.End(); Check (-not $u.Has('Outflank')) 'the share still ends on time after the foreign capture'
+
+# C03A-3 an independent grant arriving during a share (story action, feature or item grant): it adopts the fact and keeps it.
+$u = New-Object TacticianModel.Unit
+$h = $u.Share('Outflank', 'A')
+$story = $u.ForeignAdd('Outflank', 'story')
+Check ($h.Created -eq $null -and $u.Facts.Count -eq 1) 'C03A-3 an independent grant during a share takes ownership of the one fact'
+$h.End()
+Check ($u.Has('Outflank') -and [object]::ReferenceEquals($u.Facts[0], $story)) 'C03A-3 the independent grant during a share survives the share''s end (either order)'
+$u = New-Object TacticianModel.Unit
+$h = $u.Share('Outflank', 'A')
+$story = $u.ForeignAdd('Outflank', 'item'); $u.NativeRemove($story)
+Check ($u.Has('Outflank') -and $h.Created -ne $null) 'C03A-3 an independent grant during a share that ends first: the share recreates its own fact'
+$h.End(); Check (-not $u.Has('Outflank')) 'C03A-3 and the share still ends on time'
+
+# A share that starts while a level-up is in progress waits and creates its fact when the level-up ends.
+$u = New-Object TacticianModel.Unit
+$u.LevelUp = $true
+$h = $u.Share('Outflank', 'A')
+Check (-not $u.Has('Outflank') -and $h.Suspended) 'level-up isolation: a share applied during a level-up creates nothing until it ends'
+$u.LevelUp = $false; $h.Resume()
+Check ($u.Has('Outflank') -and $h.Created -ne $null) 'level-up isolation: the waiting share creates its fact once the level-up ends'
+$h.End()
 
 # Preview copy: stripped, never resumed.
 $u = New-Object TacticianModel.Unit

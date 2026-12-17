@@ -142,6 +142,14 @@ namespace KingmakerMountedCombat.Domain
             if (CavalierTacticianOwnership.RecreateWhenMissing(true, facts.HasFeat(), false)) self.Created = facts.Add();
         }
 
+        // Another grant (a story action, an equipment or feature grant, another mod's share) asked the native collection for the feat
+        // while this holder's fact existed and received that same fact. That grant now owns it: the holder stops carrying it, so its
+        // own end never removes it, and recreates its own fact only if the adopting grant later removes it while the share lasts.
+        internal static void Adopted<T>(ITacticianHolder<T> self, T fact) where T : class
+        {
+            if (fact != null && ReferenceEquals(self.Created, fact)) self.Created = null;
+        }
+
         // A fact of this feat left the recipient while the share lasts (an independent grant that had adopted it ended, or an
         // independent owner was removed). Recreate it unless a level-up is in progress or another holder carries one.
         internal static void Lost<T>(ITacticianHolder<T> self, ITacticianFacts<T> facts, IEnumerable<ITacticianHolder<T>> peers, T lost, bool levelUpSuspended) where T : class
