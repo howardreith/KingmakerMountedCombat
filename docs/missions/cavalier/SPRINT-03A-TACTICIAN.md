@@ -85,7 +85,7 @@ Known limits after R3:
 
 ## Stable-session protection
 
-Every declared Sprint 03 live run carries the 45-minute stable-session protection (the Strike guard): `Get-KmcSprint03StableAttempts` lists the four Tactician run IDs explicitly and case-sensitively, `Get-KmcStrikeSession` stamps any ID in either set, and the launcher compares the stamp at preflight, under the lock and immediately before the game starts. `Test-CavalierChallengeFixture.ps1` checks the exact mapping, a changed and a missing stamp for every Sprint 03 ID, and that an undeclared or differently-cased ID gets no stamp (it is also refused by the runtime protocol).
+Every declared Sprint 03 live run carries the stable-session protection (the Strike guard; 45 minutes as Pro carried it over, lowered to 5 minutes by the owner on 17 December 2026 at about 23:05 UTC): `Get-KmcSprint03StableAttempts` lists the four Tactician run IDs explicitly and case-sensitively, `Get-KmcStrikeSession` stamps any ID in either set, and the launcher compares the stamp at preflight, under the lock and immediately before the game starts. `Test-CavalierChallengeFixture.ps1` checks the exact mapping, a changed and a missing stamp for every Sprint 03 ID, and that an undeclared or differently-cased ID gets no stamp (it is also refused by the runtime protocol).
 
 ## Foundation producer ledger
 
