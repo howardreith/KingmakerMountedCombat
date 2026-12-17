@@ -82,6 +82,21 @@ function Assert-KmcChargeLineage([string]$Consumer,[string]$Producer) {
     }
 }
 
+# The read-only foundation was produced, and its launch completed, under the Sprint 02 ledger; each later sprint has its own
+# ledger (Cavalier Sprint 03, 17 December 2026). Explicit and case-sensitive: only this producer, only its declared ledger, and
+# only when the current ledger holds no entry for it. The single-completed-launch rule is unchanged.
+function Get-KmcCavalierProducerLedger([string]$LabRoot, [string]$ProducerRunId) {
+    $declared = [ordered]@{ 'cav02-foundation-horse-01' = 'cavalier-sprint02-20261214' }
+    if (@($declared.Keys) -cnotcontains $ProducerRunId) { return $null }
+    $budgetId = [string]$declared[$ProducerRunId]
+    $path = Join-Path (Join-Path (Join-Path $LabRoot 'runtime-state') 'workflow-budgets') ($budgetId + '.json')
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    $record = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+    # The lab's own ledger is the authority here (not a redirected test budget root).
+    if ([string]$record.budgetId -cne $budgetId -or [int]$record.schemaVersion -ne 1) { throw 'The declared producer ledger names another budget or schema.' }
+    return $record
+}
+
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId) {
     if ($ChargeCheckpoint) {Assert-KmcChargeLineage $ConsumerRunId $ProducerRunId}
     if ($ChargeCheckpoint -and ($SpentCheckpoint -or $ProducerRunId -cnotin (Get-KmcStrikeAttempts Save))) {throw 'Expected the dedicated charge producer.'}
@@ -106,6 +121,10 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     $selection = $scenario + '/-/launch/' + $ProducerRunId
     $field = { param($Entry, $Name) $p = $Entry.PSObject.Properties[$Name]; if ($null -eq $p) { '' } else { [string]$p.Value } }
     $entries = @(@($BudgetRecord.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection })
+    if ($entries.Count -eq 0) {
+        $producerLedger = Get-KmcCavalierProducerLedger $LabRoot $ProducerRunId
+        if ($null -ne $producerLedger) { $entries = @(@($producerLedger.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection }) }
+    }
     if ($entries.Count -ne 1 -or (& $field $entries[0] 'status') -cne 'completed') {
         throw ('The cold producer launcher did not complete successfully (ledger entries ' + $entries.Count + ', status ' + $(if ($entries.Count -eq 1) { & $field $entries[0] 'status' } else { '-' }) + ').')
     }

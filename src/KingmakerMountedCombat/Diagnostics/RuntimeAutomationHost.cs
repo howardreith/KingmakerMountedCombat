@@ -612,7 +612,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
             // the process exits (the result is already committed as a failure).
             if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
-                request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual")) RetryCavalierWithdrawalAfterCompletion();
+                request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" ||
+                request.Scenario == "cavalier-tactician-share" || request.Scenario == "cavalier-tactician-swift" || request.Scenario == "cavalier-banner-aura")) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;

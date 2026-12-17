@@ -86,6 +86,17 @@ Known limits after R3:
 
 Every declared Sprint 03 live run carries the 45-minute stable-session protection (the Strike guard): `Get-KmcSprint03StableAttempts` lists the four Tactician run IDs explicitly and case-sensitively, `Get-KmcStrikeSession` stamps any ID in either set, and the launcher compares the stamp at preflight, under the lock and immediately before the game starts. `Test-CavalierChallengeFixture.ps1` checks the exact mapping, a changed and a missing stamp for every Sprint 03 ID, and that an undeclared or differently-cased ID gets no stamp (it is also refused by the runtime protocol).
 
+## Foundation producer ledger
+
+The first package-matched WhatIf (`cav03-tactician-share-01`, 19:44 UTC) refused at cold-source admission: the read-only foundation `cav02-foundation-horse-01` completed its launch under the Sprint 02 ledger, and admission looked only in the current ledger. `Get-KmcCavalierProducerLedger` now names that one producer's declared ledger explicitly (case-sensitive), consulted only when the current ledger holds no entry for it; the single-completed-launch rule is unchanged and an entry in the current ledger stays decisive. `Test-CavalierIsolatedCreate.ps1` adds the admitted case and six refusals (failed, duplicate, absent ledger, ledger naming another budget, an undeclared producer, a failed current entry).
+
+## Native attempts
+
+| Ledger row | Run | Candidate | Result | Diagnosis and change |
+| --- | --- | --- | --- | --- |
+| 7 | `cav03-tactician-share-01` WhatIf | `c0429bab`, ZIP `0f4bd7a4...`, DLL `7799f828` | PASS (purity verified) | Earlier WhatIf on `8b49836c` refused at cold-source admission before any ledger entry (foundation ledger, corrected in `c0429bab`). |
+| 8 | `cav03-tactician-share-01` live, batch `tactician1-20261217`, attempt 1 of 2 | same | FAIL at fixture stage 4: "Missing private hire authority"; Mods restored, save protection passed, profile settled | The launcher issues the lab-only publication authorization (needed to hire a Cavalier through the native level-up) only to a fixed scenario list; the Tactician scenarios were missing. Added both (`Test-CavalierIsolatedCreate.ps1` pin updated). The next attempt is a changed experiment. |
+
 ## Offline evidence so far
 
 | Check | Result |
