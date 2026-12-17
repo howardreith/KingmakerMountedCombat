@@ -139,7 +139,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
                 unit.Descriptor.Progression.CharacterLevel != 1 || !unit.Descriptor.Progression.Features.HasFact(graph.BondHorse) || pet == null ||
                 pet.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit) ||
-                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 : ceiling != 20))
+                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :
+                request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != 1 && ceiling != 9 : ceiling != 20))
                 throw new InvalidOperationException("Tactician hire admission");
             tacticianHires.Add(unit, ceiling);
         }

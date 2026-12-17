@@ -1,6 +1,7 @@
 . (Join-Path $PSScriptRoot 'CavalierControlEvidence.ps1')
 
-# Cavalier Sprint 03A Tactician reader (cavalier-tactician-share, cavalier-tactician-swift). The runs read the same
+# Cavalier Sprint 03A Tactician reader (cavalier-tactician-share, cavalier-tactician-swift; the life run, cavalier-tactician-life, has its own
+# reader below). The runs read the same
 # foundation Manual as every combat fixture, branch at fixture step 1 and finish through step 13: no foe, combat,
 # Challenge cast, debit or mark. Every assertion reads the recorded evidence (combatFixture.tactician). Each check
 # runs on its own and every failure is reported together, so a failed action never hides an effect or a cleanup.
@@ -98,7 +99,7 @@ function Get-KmcTacticianVariants($Record) {
 # The mounted-control owners at the finish: the foundation owner and every Tactician hire (each a Cavalier with its own KMC Horse).
 function Get-KmcTacticianControlOwners($Request, $Holder) {
     $t = $Holder.combatFixture.tactician
-    $hires = if ($Request.scenario -ceq 'cavalier-tactician-share') { @($t.hire0[0].id,$t.hire1[0].id) }
+    $hires = if ($Request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-life')) { @($t.hire0[0].id,$t.hire1[0].id) }
         elseif ($Request.scenario -ceq 'cavalier-tactician-swift') { @($t.hire0[0].id) } else { throw 'Not a Tactician scenario.' }
     $ids = @([string]$Holder.owner.id) + @($hires | ForEach-Object { [string]$_ })
     if ($Holder.owner.id -cne $Holder.combatFixture.rider -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or
@@ -416,5 +417,298 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
 
     if (!$share -and !$swift) { $failures.Add('scenario: not a Tactician scenario') }
     if ($failures.Count -ne 0) { throw ('Tactician evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
+    if ($PassThru) { return ,($passed.ToArray()) }
+}
+
+# Cavalier Sprint 03A life reader (cavalier-tactician-life). Every expectation is derived here from recorded native facts, never
+# from the product's own decisions. The native feat (2.1.7b dump, BlueprintFeature CoordinatedDefense
+# 992fd59da1783de49b135ad89142c6d7: no prerequisite, one Kingmaker.Designers.Mechanics.Facts.CoordinatedDefense component,
+# Radius 5, partner fact itself) adds to the holder's RuleCalculateCMD as target, for every unit GameHelper.GetTargetsAround
+# returns around the target (not dead, not untargetable, within radius plus the unit's footprint, in line of sight) that holds
+# the partner fact (or with the target's Solo Tactics), is not hostile to the target and is not the target: 4 when the
+# initiator is larger than the target and than that unit, otherwise at least 2; 0 when there is none. The int radius binds the
+# native float (metre) overload; the run is laid out so the 5-foot reading gives the same bonus, and both readings must agree.
+# A dying unit's buffs without StayOnDeath are removed by the native BuffCollection.Tick.
+$script:KmcTacticianLifeFeat = '992fd59da1783de49b135ad89142c6d7'
+$script:KmcTacticianLifeComponent = 'Kingmaker.Designers.Mechanics.Facts.CoordinatedDefense'
+
+# The bonus the native component gives one measurement row under a radius reading (metres).
+function Get-KmcTacticianLifeBonus($Row, [double]$Radius) {
+    $initiator = Get-KmcTacticianInt $Row.initiatorSize 'initiator size'
+    $target = Get-KmcTacticianInt $Row.targetSize 'target size'
+    if ($Row.soloTactics -isnot [bool] -or $Row.near -isnot [array]) { throw 'Measurement inputs are incomplete.' }
+    $bonus = 0
+    foreach ($u in $Row.near) {
+        foreach ($field in @('los','dead','untargetable','enemy','hasFact')) { if ($u.$field -isnot [bool]) { throw "Neighbour $($u.id) lacks $field." } }
+        if (!(Test-KmcTacticianNumber $u.distance) -or !(Test-KmcTacticianNumber $u.corpulence)) { throw "Neighbour $($u.id) lacks its distance or footprint." }
+        $size = Get-KmcTacticianInt $u.size 'neighbour size'
+        if ([string]$u.id -ceq [string]$Row.target) { throw 'The target is listed as its own neighbour.' }
+        if ($u.dead -or $u.untargetable -or $u.enemy -or !$u.los -or [double]$u.distance -gt $Radius + [double]$u.corpulence) { continue }
+        if (!$u.hasFact -and !$Row.soloTactics) { continue }
+        $bonus = if ($initiator -gt $target -and $initiator -gt $size) { 4 } else { [Math]::Max($bonus, 2) }
+    }
+    return $bonus
+}
+
+# One measurement: the rule ran, both radius readings agree, and the recorded Coordinated Defense source equals the derived bonus
+# (one source from the target's one fact of the feat when it holds it, none otherwise). Returns the derived bonus.
+function Assert-KmcTacticianLifeRow($Row) {
+    $pair = "$($Row.initiator)->$($Row.target)"
+    if ($Row.triggered -isnot [bool] -or !$Row.triggered -or $Row.flatFooted -isnot [bool] -or $Row.targetHasFeat -isnot [bool]) { throw "The rule $pair was not recorded as run." }
+    $metres = Get-KmcTacticianLifeBonus $Row 5.0
+    $feet = Get-KmcTacticianLifeBonus $Row 1.524
+    if ($metres -ne $feet) { throw "Adjacency for $pair is ambiguous ($metres by the metre reading, $feet by the foot reading)." }
+    if ($Row.sources -isnot [array]) { throw "Sources of $pair are not an array." }
+    $sum = 0
+    foreach ($s in $Row.sources) { $sum += Get-KmcTacticianInt $s.bonus 'source bonus' }
+    if ((Get-KmcTacticianInt $Row.additional 'additional bonus') -ne $sum) { throw "The additional bonus of $pair is not the sum of its sources." }
+    $null = Get-KmcTacticianInt $Row.result 'result'
+    $cd = @($Row.sources | Where-Object { [string]$_.fact -ceq $script:KmcTacticianLifeFeat })
+    $facts = @($Row.targetFeatFacts)
+    if ($Row.targetHasFeat) {
+        if ($cd.Count -ne 1 -or (Get-KmcTacticianInt $cd[0].bonus 'feat bonus') -ne $metres) { throw "$pair carries Coordinated Defense $(@($cd | ForEach-Object { $_.bonus }) -join ',') where the native rule gives $metres." }
+        if ($facts.Count -ne 1 -or [long]$cd[0].identity -ne [long]$facts[0]) { throw "The bonus of $pair does not come from the target's one fact of the feat." }
+    }
+    elseif ($cd.Count -ne 0 -or $facts.Count -ne 0) { throw "$pair has a Coordinated Defense source or fact without the feat." }
+    return $metres
+}
+
+function Get-KmcTacticianLifePhase($T, [string]$Name) {
+    $match = @($T.phases | Where-Object { [string]$_.name -ceq $Name })
+    if ($match.Count -ne 1) { throw "Phase $Name is not recorded exactly once." }
+    $p = $match[0]
+    if ($p.guard -isnot [array] -or $p.guard.Count -ne 0 -or $null -ne $p.PSObject.Properties['skipped']) { throw "Phase $Name was skipped by a lasting-effect handler: $(@($p.guard) -join ', ')." }
+    if ($p.rows -isnot [array] -or $p.rows.Count -ne 4) { throw "Phase $Name lacks its four measurements." }
+    return $p
+}
+
+function Get-KmcTacticianLifeRow($Phase, [string]$Initiator, [string]$Target) {
+    $match = @($Phase.rows | Where-Object { [string]$_.initiator -ceq $Initiator -and [string]$_.target -ceq $Target })
+    if ($match.Count -ne 1) { throw "Phase $($Phase.name) lacks $Initiator->$Target." }
+    return $match[0]
+}
+
+function Test-KmcTacticianLifeOwns($Unit) { return @($Unit.picks | Where-Object { ([string]$_).EndsWith(':' + $script:KmcTacticianLifeFeat, [StringComparison]::Ordinal) }).Count -gt 0 }
+
+# No carried fact without its share and no duplicate: a unit with a permanent pick of the feat holds exactly that one fact and
+# carries none; any other unit holds exactly as many facts as carrying shares, at most one.
+function Assert-KmcTacticianLifeHolders($World, [string]$Label) {
+    if ($World -isnot [array] -or $World.Count -eq 0) { throw "$Label is not a snapshot." }
+    foreach ($u in $World) {
+        if ($u.featFacts -isnot [array] -or $u.shares -isnot [array]) { throw "$Label lacks the facts of $($u.id)." }
+        $carriers = Get-KmcTacticianCarriers $u
+        $facts = $u.featFacts.Count
+        if (Test-KmcTacticianLifeOwns $u) { if ($facts -ne 1 -or $carriers -ne 0) { throw "$Label shows the permanent owner $($u.id) with $facts facts and $carriers carriers." } }
+        elseif ($carriers -gt 1 -or $facts -ne $carriers) { throw "$Label shows $($u.id) with $facts facts of the feat and $carriers carrying shares." }
+    }
+}
+
+function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassThru) {
+    $failures = New-Object 'System.Collections.Generic.List[string]'
+    $passed = New-Object 'System.Collections.Generic.List[string]'
+    function Step([string]$Name, [scriptblock]$Body) {
+        try { $null = & $Body; $passed.Add($Name) }
+        catch { $failures.Add($Name + ': ' + $_.Exception.Message) }
+    }
+    $f = $Cold.combatFixture
+    $src = $Request.cavalierCold
+    $t = $f.tactician
+    $cd = $script:KmcTacticianLifeFeat
+    $a = $null; $b = $null; $aHorse = $null; $pickB = $null
+    try { $a = [string]$t.hires.a; $b = [string]$t.hires.b; $aHorse = [string]$t.hires.aHorse } catch { }
+    try { $pickB = ([string]@($t.hire1)[-1].picks[0]).Split(':')[1] } catch { }
+    function Get-Ids { if ([string]::IsNullOrEmpty($a) -or [string]::IsNullOrEmpty($b) -or [string]::IsNullOrEmpty($aHorse)) { throw 'The hire identities are unreadable.' } }
+
+    Step 'identity' {
+        if ($Request.scenario -cne 'cavalier-tactician-life' -or $Request.runId -cnotin @('cav03-tactician-life-01','cav03-tactician-life-02') -or $f.runId -cne $Request.runId -or
+            $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
+            $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
+            $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId) { throw 'Tactician life source, candidate or actor differs.' }
+        $ids = @($f.rider,$f.horse,$f.control)
+        if (@($ids | Select-Object -Unique).Count -ne 3 -or @($ids | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Three distinct native identities required.' }
+    }
+    Step 'no combat' {
+        foreach ($prop in @('foe','beforeCombat','afterCombat','beforeCommand','afterCommand','debits','events','command','markAfterRemoval','checkpoint')) {
+            if ($null -ne $f.PSObject.Properties[$prop]) { throw "Tactician life run recorded Challenge combat evidence ($prop)." }
+        }
+        if (@($f.levels).Count -ne 0) { throw 'The foundation owner was levelled.' }
+        if ((Get-KmcTacticianInt $f.initialChallenge.marks 'initial marks') -ne 0 -or (Get-KmcTacticianInt $f.stage 'stage') -ne 13) { throw 'Tactician life run did not finish through its own step without a mark.' }
+    }
+    Step 'control identity' {
+        if ($f.controlBefore.feature -isnot [bool] -or $f.controlBefore.feature) { throw 'The control holds Challenge.' }
+        if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'Full ordinary control identity changed.' }
+    }
+    Step 'cleanup' {
+        if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0 -or $f.cleanup.pauseRestored -isnot [bool] -or !$f.cleanup.pauseRestored) { throw 'Fixture cleanup faulted or left the pause changed.' }
+    }
+    Step 'restored' {
+        if ($t.aiRestored -isnot [bool] -or !$t.aiRestored -or $t.autoLevelRestored -isnot [bool] -or !$t.autoLevelRestored -or $t.leaseRestores -isnot [array] -or
+            $t.leaseRestores.Count -ne 2 -or @($t.leaseRestores | Where-Object { $_ -isnot [bool] -or !$_ }).Count -ne 0) { throw 'AI (both leases) or auto-level was not restored.' }
+    }
+    Step 'withdrawn exact' { if ($t.withdrawnExact -isnot [bool] -or !$t.withdrawnExact) { throw 'The private publication was not withdrawn exactly.' } }
+    Step 'older checkpoint' {
+        $o = $t.olderCheckpoint
+        if ($o.id -cne $f.rider -or (Get-KmcTacticianInt $o.cavalier 'older Cavalier level') -ne 1 -or $o.tactician -isnot [bool] -or $o.tactician -or
+            $o.picks -isnot [array] -or $o.picks.Count -ne 0 -or (Test-KmcTacticianHasFeat $o $cd)) { throw 'The foundation owner is not an untrained pre-Sprint-03 Cavalier.' }
+    }
+    Step 'life feat' {
+        $n = $t.native
+        if (!([string]$t.feat).StartsWith($cd + '/', [StringComparison]::Ordinal) -or [string]$n.component -cne $script:KmcTacticianLifeComponent -or
+            (Get-KmcTacticianInt $n.radius 'native radius') -ne 5 -or [string]$n.partnerFact -cne $cd -or $n.prerequisites -isnot [array] -or $n.prerequisites.Count -ne 0 -or
+            $n.shareStaysOnDeath -isnot [bool]) { throw 'The shared feat is not the native Coordinated Defense (radius 5, its own partner fact, no prerequisite).' }
+    }
+    Step 'life hires' {
+        $null = Get-Ids
+        if ($t.hire0 -isnot [array] -or $t.hire0.Count -ne 1 -or $t.hire1 -isnot [array] -or $t.hire1.Count -ne 8) { throw 'A has one level record and B eight.' }
+        $r = $t.hire0[0]
+        if ($r.id -cne $a -or (Get-KmcTacticianInt $r.cavalier 'A level') -ne 1 -or $r.picks -isnot [array] -or $r.picks.Count -ne 1 -or [string]$r.picks[0] -cne "1:$cd" -or
+            (Get-KmcTacticianInt $r.pool 'A pool') -ne 1 -or (Get-KmcTacticianInt $r.poolMax 'A pool maximum') -ne 1) { throw 'A is not an L1 Tactician with Coordinated Defense and one use.' }
+        for ($i = 0; $i -lt 8; $i++) {
+            $L = $t.hire1[$i]
+            if ($L.id -cne $b -or (Get-KmcTacticianInt $L.character 'B level') -ne $i + 1 -or (Get-KmcTacticianInt $L.cavalier 'B Cavalier level') -ne $i + 1) { throw 'B level records are out of order.' }
+        }
+        $last = $t.hire1[7]
+        if ($last.picks -isnot [array] -or $last.picks.Count -ne 1 -or [string]$last.picks[0] -cnotmatch '^1:[0-9a-f]{32}$' -or $pickB -ceq $cd -or (Test-KmcTacticianHasFeat $last $cd)) { throw 'B is not untrained in Coordinated Defense at 8.' }
+        $ids = @($f.rider,$f.horse,$f.control,$a,$b,$aHorse,[string]$t.hires.bHorse)
+        if (@($ids | Select-Object -Unique).Count -ne 7 -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Hire identities are not distinct.' }
+    }
+    Step 'life layout' {
+        if ($null -ne $t.layout.PSObject.Properties['fits'] -or $t.layout.distances -isnot [array] -or $t.layout.distances.Count -ne 3) { throw 'The layout did not fit.' }
+    }
+    Step 'life cast action' {
+        $null = Get-Ids
+        $c = $t.cast
+        if ($c.available -isnot [bool] -or !$c.available -or $c.commandAction -cne 'Standard' -or $c.acted -isnot [bool] -or !$c.acted -or $c.finished -isnot [bool] -or !$c.finished -or
+            $c.before.id -cne $a -or (Get-KmcTacticianInt $c.before.pool 'pool before') -ne 1 -or (Get-KmcTacticianInt $c.after.pool 'pool after') -ne 0) { throw 'The paid standard cast did not act and spend its one use.' }
+    }
+    Step 'life recipients' {
+        $null = Get-Ids
+        Assert-KmcTacticianRefusals $t.range $a
+        $derived = Get-KmcTacticianDerived $t.range
+        $actual = Get-KmcTacticianShareSet $t.cast.everyAfter $a
+        if (!(Test-KmcTacticianSameSet $actual $derived)) { throw ('Recipients (' + ($actual -join ',') + ') differ from the derived set (' + ($derived -join ',') + ').') }
+        foreach ($id in @($f.rider,$b,$aHorse)) { if ($derived -cnotcontains $id) { throw "$id is not a derived recipient." } }
+        foreach ($id in @($f.horse,$f.control,[string]$t.hires.bHorse)) { if ($derived -ccontains $id) { throw "$id is a derived recipient." } }
+        Assert-KmcTacticianDurations $t.cast.everyAfter $a 15 18.5 $cd
+        if (@($t.cast.everyBefore | Where-Object { @($_.shares).Count -gt 0 }).Count -ne 0) { throw 'A share existed before the cast.' }
+    }
+    Step 'life adjacency' {
+        $null = Get-Ids
+        $p = Get-KmcTacticianLifePhase $t 'share'
+        foreach ($row in @($p.rows | Where-Object { [string]$_.target -ceq [string]$f.rider })) {
+            $n = @($row.near | Where-Object { [string]$_.id -ceq $a })
+            if ($n.Count -ne 1 -or $n[0].hasFact -isnot [bool] -or !$n[0].hasFact -or $n[0].los -isnot [bool] -or !$n[0].los -or
+                [double]$n[0].distance -gt 1.524 + [double]$n[0].corpulence) { throw 'A, the permanent holder, is not adjacent to the owner under the 5-foot reading.' }
+        }
+    }
+    foreach ($phaseName in @('none','share','after')) {
+        Step "life effect $phaseName" {
+            $p = Get-KmcTacticianLifePhase $t $phaseName
+            foreach ($initiator in @([string]$f.control,[string]$f.horse)) {
+                foreach ($target in @([string]$f.rider,$a)) {
+                    $row = Get-KmcTacticianLifeRow $p $initiator $target
+                    $bonus = Assert-KmcTacticianLifeRow $row
+                    if ($target -ceq [string]$f.rider) {
+                        if ($phaseName -ceq 'share') { if (!$row.targetHasFeat -or $bonus -le 0) { throw "The shared feat gave the owner no bonus against $initiator." } }
+                        elseif ($row.targetHasFeat) { throw "The owner holds the feat in phase $phaseName." }
+                    }
+                    elseif (!$row.targetHasFeat) { throw 'A lost its own feat.' }
+                    elseif ($phaseName -ceq 'share' -and $bonus -le 0) { throw "The owner's shared fact gave A no partner bonus against $initiator." }
+                }
+            }
+        }
+    }
+    Step 'life effect baseline' {
+        $none = Get-KmcTacticianLifePhase $t 'none'
+        foreach ($phaseName in @('share','after')) {
+            $p = Get-KmcTacticianLifePhase $t $phaseName
+            foreach ($row in $p.rows) {
+                $base = Get-KmcTacticianLifeRow $none ([string]$row.initiator) ([string]$row.target)
+                if ($row.flatFooted -ne $base.flatFooted) { continue }
+                if (([long]$row.result - [long]$row.additional) -ne ([long]$base.result - [long]$base.additional)) { throw "The defence of $($row.initiator)->$($row.target) changed apart from its bonus sources in phase $phaseName." }
+                $other = @($row.sources | Where-Object { [string]$_.fact -cne $cd } | ForEach-Object { "$($_.fact)=$($_.bonus)" }) -join '|'
+                $baseOther = @($base.sources | Where-Object { [string]$_.fact -cne $cd } | ForEach-Object { "$($_.fact)=$($_.bonus)" }) -join '|'
+                if ($other -cne $baseOther) { throw "Another bonus source changed on $($row.initiator)->$($row.target) in phase $phaseName." }
+            }
+        }
+    }
+    Step 'life death recipient' {
+        $null = Get-Ids
+        if ([string]$t.death.unit -cne $aHorse) { throw "The dying unit is not A's Horse." }
+        $u = Get-KmcTacticianUnit $t.death.before $aHorse
+        if ($u.dead -isnot [bool] -or $u.dead -or @($u.shares | Where-Object { [string]$_.caster -ceq $a }).Count -ne 1 -or (Get-KmcTacticianCarriers $u) -ne 1 -or @($u.featFacts).Count -ne 1) { throw "A's Horse was not a living carrying recipient before its death." }
+    }
+    Step 'life death native' {
+        $null = Get-Ids
+        $u = Get-KmcTacticianUnit $t.death.after $aHorse
+        if ($u.dead -isnot [bool] -or !$u.dead -or [string]$u.lifeState -cne 'Dead' -or (Get-KmcTacticianInt $t.death.deadAtFrame 'death frame') -lt 1) { throw "A's Horse did not die natively." }
+    }
+    Step 'life death buff rule' {
+        $null = Get-Ids
+        $stay = $t.native.shareStaysOnDeath
+        if ($stay -isnot [bool]) { throw 'The share blueprint StayOnDeath flag is missing.' }
+        $u = Get-KmcTacticianUnit $t.death.after $aHorse
+        if (!$stay) { if (@($u.shares).Count -ne 0 -or @($u.featFacts).Count -ne 0) { throw 'A share without StayOnDeath or its carried fact remained on the dead Horse.' } }
+        elseif (@($u.shares).Count -ne 1 -or (Get-KmcTacticianCarriers $u) -ne 1 -or @($u.featFacts).Count -ne 1) { throw 'A StayOnDeath share was not kept with its one carried fact.' }
+    }
+    Step 'life death no leak' {
+        $null = Get-Ids
+        $before = @((Get-KmcTacticianShareSet $t.death.everyBefore $a) | Where-Object { $_ -cne $aHorse -or $t.native.shareStaysOnDeath })
+        $after = Get-KmcTacticianShareSet $t.death.everyAfter $a
+        if (!(Test-KmcTacticianSameSet $after ([string[]]$before))) { throw 'The death changed the shares of other units.' }
+        Assert-KmcTacticianLifeHolders $t.death.after 'After the death'
+        if ((Get-KmcTacticianSources $t.death.everyAfter) -cne (Get-KmcTacticianSources @($t.death.everyBefore | Where-Object { [string]$_.id -cne $aHorse -or $t.native.shareStaysOnDeath }))) { throw 'A share appeared or vanished elsewhere at the death.' }
+    }
+    Step 'life death caster' {
+        $null = Get-Ids
+        $x = Get-KmcTacticianUnit $t.death.before $a; $y = Get-KmcTacticianUnit $t.death.after $a
+        if ((Get-KmcTacticianFeatEntry $x $cd) -cne (Get-KmcTacticianFeatEntry $y $cd) -or (@($x.feats) -join '|') -cne (@($y.feats) -join '|') -or (@($x.picks) -join '|') -cne (@($y.picks) -join '|')) { throw "The caster's own feats changed at the death." }
+    }
+    Step 'life level-up before' {
+        $null = Get-Ids
+        $u = $t.levelUp.before
+        $s = @($u.shares | Where-Object { [string]$_.caster -ceq $a })
+        if ($u.id -cne $b -or (Get-KmcTacticianInt $u.character 'B level') -ne 8 -or (Get-KmcTacticianInt $u.cavalier 'B Cavalier level') -ne 8 -or (@($u.picks) -join '|') -cne "1:$pickB" -or
+            $s.Count -ne 1 -or $s[0].carries -isnot [bool] -or !$s[0].carries -or !(Test-KmcTacticianNumber $s[0].remaining) -or [double]$s[0].remaining -le 0 -or @($u.featFacts).Count -ne 1) { throw "B was not an L8 untrained recipient carrying A's share." }
+    }
+    Step 'life level-up pick' {
+        $null = Get-Ids
+        if ($null -ne $t.levelUp.PSObject.Properties['fault']) { throw "The level-up faulted: $($t.levelUp.fault)" }
+        if ($t.levelUp.rows -isnot [array] -or $t.levelUp.rows.Count -ne 1 -or (Get-KmcTacticianInt $t.levelUp.rows[0].level 'row level') -ne 9 -or (Get-KmcTacticianInt $t.levelUp.rows[0].classLevel 'row class level') -ne 9) { throw 'B did not gain exactly level 9.' }
+        $u = $t.levelUp.after
+        if ((Get-KmcTacticianInt $u.character 'B level') -ne 9 -or (Get-KmcTacticianInt $u.cavalier 'B Cavalier level') -ne 9 -or $u.greater -isnot [bool] -or !$u.greater -or
+            (@($u.picks | Sort-Object) -join '|') -cne (@("1:$pickB","9:$cd" | Sort-Object) -join '|')) { throw 'B did not take Coordinated Defense permanently at its level-9 Tactician selection.' }
+    }
+    Step 'life level-up fact' {
+        $u = $t.levelUp.after
+        if (@($u.featFacts).Count -ne 1 -or @($u.feats | Where-Object { (Get-KmcTacticianFeatGuid ([string]$_)) -ceq $cd }).Count -ne 1) { throw 'The level-up duplicated or lost the fact of the feat.' }
+    }
+    Step 'life level-up share' {
+        $null = Get-Ids
+        $u = $t.levelUp.after
+        $s = @($u.shares | Where-Object { [string]$_.caster -ceq $a })
+        if ($s.Count -ne 1 -or !(Test-KmcTacticianNumber $s[0].remaining) -or [double]$s[0].remaining -le 0 -or $s[0].carries -isnot [bool] -or $s[0].carries) { throw "A's share did not stay active and stop carrying once B owns the feat." }
+        Assert-KmcTacticianLifeHolders $t.levelUp.world 'After the level-up'
+    }
+    Step 'life expiries' {
+        $previous = $null
+        foreach ($e in @($t.expiries)) {
+            if (!(Test-KmcTacticianNumber $e.gameSeconds) -or ($null -ne $previous -and [double]$e.gameSeconds -le $previous)) { throw 'Expiries are not strictly ordered by game time.' }
+            $previous = [double]$e.gameSeconds
+            Assert-KmcTacticianLifeHolders $e.world 'An expiry snapshot'
+        }
+        if ($t.everyFinal -isnot [array] -or $t.everyFinal.Count -ne 0) { throw 'A share remains somewhere in the area.' }
+    }
+    Step 'life final' {
+        $null = Get-Ids
+        foreach ($u in @($t.final)) { if ($u.shares -isnot [array] -or $u.shares.Count -ne 0) { throw "$($u.id) still holds a share." } }
+        Assert-KmcTacticianLifeHolders $t.final 'The final snapshot'
+        foreach ($id in @([string]$f.rider,$aHorse)) { if (@((Get-KmcTacticianUnit $t.final $id).featFacts).Count -ne 0) { throw "$id kept the temporary feat." } }
+        if ((Get-KmcTacticianFeatEntry (Get-KmcTacticianUnit $t.final $a) $cd) -cne (Get-KmcTacticianFeatEntry (Get-KmcTacticianUnit $t.beforeShare $a) $cd)) { throw 'A lost or replaced its own feat.' }
+        $u = Get-KmcTacticianUnit $t.final $b
+        if ((@($u.featFacts) -join '|') -cne (@($t.levelUp.after.featFacts) -join '|') -or (@($u.picks) -join '|') -cne (@($t.levelUp.after.picks) -join '|')) { throw "B's permanent feat did not outlast the share." }
+    }
+
+    if ($failures.Count -ne 0) { throw ('Tactician life evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     if ($PassThru) { return ,($passed.ToArray()) }
 }

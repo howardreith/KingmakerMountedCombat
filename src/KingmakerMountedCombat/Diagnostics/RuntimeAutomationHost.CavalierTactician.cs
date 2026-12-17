@@ -35,6 +35,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly JObject tactician = new JObject();
         private bool tacticianHoldPause;
         private UnitEntityData[] tacticianHired;
+        private readonly List<Sprint8Build> tacticianBuilds = new List<Sprint8Build>();
 
         private static JObject TacticianFacts(UnitEntityData unit, CavalierClassGraph graph)
         {
@@ -176,8 +177,9 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var i = 0; i < frames; i++) { fixtureStepStarted = elapsedSeconds; yield return null; }
         }
 
-        // Hire one Cavalier through the native one-level hire, as the Demanding overlap does, then level it with the real controller.
-        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, JArray levels, List<UnitEntityData> hired)
+        // Hire one Cavalier through the native one-level hire, as the Demanding overlap does, then level it with the real controller to
+        // reach (at most its admitted ceiling; the life run levels its second hire once more later, through the same builder).
+        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, int reach, JArray levels, List<UnitEntityData> hired)
         {
             var human = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid);
             var build = new Sprint8Build(logger) { Race = human, ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption };
@@ -206,15 +208,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (elapsedSeconds - stepStarted > 30) throw new InvalidOperationException("Tactician hire level step stalled");
                 if (!ChallengePetSettled(unit, pet, petLevels)) { yield return null; continue; }
                 levels.Add(TacticianFacts(unit, graph));
-                if (unit.Descriptor.Progression.CharacterLevel >= ceiling) break;
+                if (unit.Descriptor.Progression.CharacterLevel >= reach) break;
                 CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
                 stepStarted = elapsedSeconds;
                 yield return null;
             }
             hired.Add(unit);
+            tacticianBuilds.Add(build);
         }
 
-        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling)
+        // picks, reach and ceilings (life only): each hire's own Tactician choice (null: the native first legal pick), level reached now
+        // and admitted ceiling. Without them the first hire takes the native first legal pick and the second the same feat.
+        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling, string[] picks = null, int[] reach = null, int[] ceilings = null)
         {
             var service = CavalierClass;
             var classes = BlueprintRoot.Instance.Progression;
@@ -236,7 +241,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var levels = new JArray();
                     tactician["hire" + i] = levels;
-                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), pick, ceiling, levels, hired);
+                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), picks != null ? picks[i] : pick, ceilings != null ? ceilings[i] : ceiling,
+                        reach != null ? reach[i] : ceiling, levels, hired);
                     try { while (step.MoveNext()) yield return null; }
                     finally { (step as IDisposable)?.Dispose(); }
                     // The first hire's native pick; the second takes the same feat through its own selection.
