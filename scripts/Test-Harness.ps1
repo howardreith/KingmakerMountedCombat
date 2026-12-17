@@ -5296,7 +5296,20 @@ try {
         Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('m.Source != null &&', 'true &&'))) 'unguarded armor inventory accepted'
         Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('ReferenceEquals(b.Blueprint,', 'Equals(b.Blueprint,'))) 'nonidentity Charge comparison accepted'
         Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('ChargeBuff)).ToArray()', 'OtherBuff)).ToArray()'))) 'missing stock attack read accepted'
-        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
+        # Restoring a cold Cavalier buff reads one identity constant. Keep all
+        # other surface access and all charging-state writes in their owners.
+        function Test-CavalierChargeRootGuard([string]$Source) {
+            $guard = 'if (buff.Blueprint?.AssetGuid != MountedChargeBuffSurface.RootGuid) return null;'
+            $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
+            return $references.Count -eq 1 -and $references[0].Trim() -ceq $guard
+        }
+        $effects = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierChargeEffects.cs'))
+        Assert-Test (Test-CavalierChargeRootGuard $effects) 'missing exact native Charge root guard'
+        Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('MountedChargeBuffSurface.RootGuid', 'other'))) 'missing root identity accepted'
+        Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('AssetGuid !=', 'AssetGuid =='))) 'inverted root identity accepted'
+        Assert-Test (-not (Test-CavalierChargeRootGuard ($effects + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra root read accepted'
+        Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('RootGuid) return null;', 'RootGuid) return rider;'))) 'wrong fallback accepted'
+        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
             ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 2 -and
             ([regex]::Matches($pathSource, 'IsCharging = true')).Count -eq 1) `
