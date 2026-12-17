@@ -1,0 +1,70 @@
+# Sprint 03A · Tactician, Greater Tactician and Master Tactician
+
+Branch `codex/kmc-cav-03-tactician` starts at main `7ae2de1ed2be9b9c4aaf2281677909ffc67f009e` (the Sprint 02 integration) and targets main. Draft [#99](https://github.com/howardreith/KingmakerMountedCombat/pull/99). Developer: Claude, taking over from Codex on 17 December 2026 under the owner's manual charter workflow. There is no KMC project profile in the installed review controller and `sprint-status --id kmc-cav-03-party` reports no sprint file, so no enrollment exists; review is independent local review. The class stays hidden. No merge, tag, release, version change or installation.
+
+## Sprint 02 integration (Phase 1)
+
+Pro accepted Sprint 02 for integration on 17 December 2026. Main had not advanced from the reviewed `90aab3afde0cc071ea60070942e645e69a3ad5a1`, the repository has no branch rules and does not delete merged heads.
+
+| Step | Identity |
+| --- | --- |
+| Disposable rehearsal of main + #96 A + #98 A | step 1 `bde65765`, step 2 `9becdb69`; final tree `41baff137dd30b7b6b46cf219f22026999033302` |
+| #96 reconciliation merge (parents `92003b1a`, `90aab3af`) | `8fb5e8db54fd35d3717dc0d3b41ef05cf3702f4e`, tree `4de552fa` = rehearsal step 1 |
+| #96 merged into main | `3e97e24d608cc390d4b97338e7d8eaebfbf6bc57` at 17:07:16 UTC |
+| #98 retargeted to main; reconciliation merge (parents `e9b7f502`, `3e97e24d`) | `8beddffe7386107932391bada4926c4f1810cbf4`, tree `41baff13` |
+| #98 merged into main | `7ae2de1ed2be9b9c4aaf2281677909ffc67f009e` at 17:07:53 UTC, tree `41baff137dd30b7b6b46cf219f22026999033302` |
+
+The integrated tree equals the handoff's records overlay tree. Against the reviewed combined rehearsal `ff4053bacd1720a7215f5987086ee1d4d2007f0c` (tree `39f14e81`) it differs only by #98's four records files, and that delta has the same patch identity as `c38e9a1e..e9b7f502`. The only conflicts were the head of CURRENT.md, where #96 and #97 each prepended a section (kept in the rehearsal's order: Cavalier, then Mounted Archery), and its title (the newer Cavalier heading). #96 itself removes two stale `|||||||` lines that main still carried. Project includes: 757 product and 348 test compile entries, all unique. Both the #97 ranged-movement hooks (`TickMovement` and `BeginMovementFrame`) and the Charge AC and attack hooks are present. Ancestors on `origin/main`: `55998bac`, `92003b1a`, `c38e9a1e`, `e9b7f502`, `90aab3af`. Both branches are retained.
+
+Clean integrated checkout `worktrees/kmc-cav-02-integrated-7ae2de1e`:
+
+- Windows Candidate 23/23 in 8.89 minutes (ledger `cavalier-sprint02-20261214` row 337): build, components, source validation, the 16 focused selections of the reviewed combined rehearsal (Cavalier publication, chassis, Challenge fixture, Charge, charge ownership, Sprint 7 admission, isolated create, profile protection, Challenge, casting observer, display, Sprint 4 readers, withdrawal, mounted ranged movement behavior and contracts, six-pair archive), the harness, paired activation, artifact manifest and the Kingmaker assembly contracts. Log SHA-256 `2868403c466e181b5498317ec227989fc50b5d61423ce4cb89f607931a633621`.
+- Release DLL SHA-256 `fe2da7265bd58c670cdf7fc3e114ffd0c9d3ad94e26ae6527986e965065145db`, 10,442,240 bytes (43,520 below 10 MiB), MVID `17fd93e9-f20f-4f73-a6df-87bf4b6ea79b`: byte-identical to the tested combined DLL (the Release build is deterministic). The Combat (28/498), Lifecycle (14/160) and Boundary (13/200) serializer fingerprints matched.
+- Diagnostic package 12/12, ZIP SHA-256 `2d5f8c6cbc576db17c24d362e5d70b4f73f224c788fd27d0dd30655302f83410`; its DLL member is the tested DLL. Imported as row 338 (62 seconds, run outside the tier wrapper).
+- The Sprint 02 ledger closed at row 338 with 573.59 of 690 minutes charged. The remaining time was not carried into Sprint 03. No game run was needed or made.
+
+## Sprint 03 launch
+
+Verified launch 17 December 2026 at 17:25:25 UTC, deadline 19 December 2026 at 05:25:25 UTC (36 elapsed hours). New ledger `cavalier-sprint03-20261217`, created at the policy default and raised once to 420 cumulative minutes with the authority recorded in its `allowanceAdjustments`, shared by 03A, 03B and the combined rehearsal. 30-minute block ceiling and 600-second launch reservation unchanged.
+
+## Contract map
+
+| ID | Production | Focused (offline) | Native |
+| --- | --- | --- | --- |
+| C03A-1 | One `Tactician.Selection` of the twelve native teamwork feats bound at Cavalier 1, 9 and 17 with Tactician, Greater and Master Tactician. Native prerequisites, uniqueness and preview rollback. Variants are visible and castable only for a feat in the caster's own Tactician selection data that it still holds. | Pick table; registration shape and refusals; visibility for an earned pick, a second pick at 9, another selection's copy, a lost pick and a non-Cavalier. | Real level-up selection on a new isolated producer; the action bar shows exactly the earned variants; respec removes the variant and the caster's shares. |
+| C03A-2 | Standard form through 8, swift form from Greater Tactician. Common pool `1 + floor(L/5)` through the native resource formula, spent by the variant. Recipients snapshotted at delivery: allies other than the caster, conscious, not blinded, able to see an invisible caster, within 30 ft by the native footprint helper with line of sight. Duration `3 + floor(L/2)` rounds on a native buff. | Every level's pool, rounds and form; the four pool transitions and the 8 to 9 action change; each recipient refusal. | Action cost and pool before and after; rest; refused cast; swift contention with Challenge; actual recipients and remaining rounds across pause, movement and reload; the 30-ft boundary leaver and entrant. |
+| C03A-3 | One share buff per source. The fact is created only when no source holds the feat; one live holder carries it and hands it on before ending; an independent owner is never adopted or removed. Recasting ends only the caster's own previous share, inside a paid delivery. Level-up isolation (below). | The production holder algorithm against a model of the native collection: untrained and pre-trained allies, two sources in both orders, different feats, an independent pick during a share, respec, a foreign capture, preview strip; the native capture reproduced as the failing baseline. | A real teamwork interaction with prerequisites and combat effect recorded; overlapping sources, expiry, dispel where native rules allow, death, respec and a cold reload. |
+
+## Native contracts and event map (installed Assembly-CSharp 2.1.7b, SHA-256 `3b6450ff...5afb`)
+
+- Teamwork components test the ally with `Descriptor.HasFact(featBlueprint)` or the owner's Solo Tactics flag (`BackToBack`, `OutflankAttackBonus`, `PreciseStrike`, `CoordinatedManeuvers` and the others). A share therefore has to put the feat itself on the recipient.
+- `FeatureCollection.AddFact` returns the existing feature for a held, non-parametrized feat and calls `AddRank`, which does nothing at `Blueprint.Ranks` (1 for every teamwork feat). `RemoveFact(Fact)` of a rank-1 feature removes it. The native share buffs, `AddFacts` and `AddFactsFromCaster` (used by the Vanguard and Tactical Leader Tactician blueprints), store whatever `AddFact` returned and remove it on deactivation: they adopt an ally's own permanent feat and delete it when the share ends, and two shares of one feat collapse into one fact that the first to end removes. Native `ShareFeaturesWithCompanion` has the same removal pattern. The native `AbilityShowIfCasterHasFact` accepts a feat from any source. None of these is used; only the Vanguard variants' list of teamwork feats is read.
+- The twelve native teamwork feats, from the native Vanguard Tactician `00af3b5f43aa7ae4c87bcfe4e129f6e8` (owner's native catalog of 2.1.7b): Outflank, Tandem Trip, Coordinated Defense, Shielded Caster, Coordinated Maneuvers, Volley Fire, Shake It Off, Seize the Moment, Precise Strike, Shield Wall, Back to Back and Allied Spellcaster. Registration resolves each feat through its variant's visibility component and refuses (nothing changed) if a variant is missing from the list, names a non-teamwork or multi-rank feat, or two name one feat. The first game run records the twelve feat identities in the registration log.
+- `LevelUpController`: a manual level-up builds its preview from a JSON copy (`RequestPreview` `0x0600283C`), applies actions to it, and `Commit` (`0x0600285D`) re-applies every action to the real unit through `ApplyLevelup` (`0x0600283A`), which re-checks each action against the real unit and drops an invalid one. An automatic level-up (`.ctor` `0x06002832` with `autoCommit`) applies its plan to the real unit inside the constructor. A live temporary feat would therefore block a permanent pick of the same feat or satisfy a prerequisite. Isolation: temporary facts are removed from each preview copy; on the real unit they are suspended for the duration of `ApplyLevelup` (Commit) or the automatic constructor and then resumed; Harmony12 has no finalizer, so a share also resumes on the unit's native `TurnOn` that follows Commit. After a level change the caster's shares of any pick it no longer earns are removed.
+- `AbilityData.ActionType` is the blueprint's action unless an item, potion, Quicken or a free-action entry applies; the swift form is therefore its own ability. `IAbilityVisibilityProvider` filters variants in the action bar (`MechanicActionBarSlotAbility`, `ActionBarGroupSlot`).
+- `GameHelper.IsUnitInRange(point, radius, checkLOS)` counts a unit when its distance to the point is within the radius plus its own footprint (`Corpulence`), with an optional line-of-sight check; native `AbilityTargetsAround` and area effects use the same footprint rule. The share uses it from the caster's position.
+- Per-fact component state is saved by `Fact.PreSave` from `[JsonProperty]` fields only, with object references preserved by the save settings (`PreserveReferencesHandling.Objects`), as native `AddFacts` relies on. `PostLoad` drops a carried reference whose fact is gone.
+
+## Kingmaker adaptations and decisions
+
+- **See and hear.** Kingmaker has no deafness condition. A recipient must be conscious, not blinded, able to see an invisible caster (See Invisibility) and have native line of sight. No new visibility model.
+- **Recipients.** Allies other than the caster (the caster already holds an earned feat). Pets, mounts and allied companions are ordinary recipients. Snapshot at delivery; later movement changes nothing.
+- **Range.** The native footprint helper from the caster's centre, as native area abilities measure.
+- **Pick exhaustion.** The selection is obligatory, like the order choice. A character who already holds every legal teamwork feat at 9 or 17 is a recorded limit.
+- **Older hidden checkpoints.** A Cavalier saved before Sprint 03 never received the level 1 tier. No migration grants it or chooses a feat for an existing character. Its saved identities still resolve. What it receives at its next level 9 or 17 is checked on an older checkpoint in game and recorded.
+- **Gendarme.** The three tier features and the three selection entries are the removable chain for Sprint 04.
+
+## Capacity
+
+The integrated DLL left 43,520 bytes. Two diagnostic anonymous types with 222 and 212 members (the movement telemetry sample and movement row evidence) were converted to named classes of public object fields in the original order (`b8821363`, DLL 10,276,352 bytes). `Test-DiagnosticRecordShapes.ps1` checks the compiled member names and order against the `fe2da726` anonymous types and the serializer equivalence under both writers' settings. Independent review accepted it with two low findings: the shape gate runs only when selected (it is included in every Sprint 03 Candidate selection) and the serializer check covers value categories rather than the real records (accepted on the contract argument). The Tactician production code adds 38,400 bytes (10,314,752).
+
+## Offline evidence so far
+
+| Check | Result |
+| --- | --- |
+| Components (`KingmakerMountedCombat.Tests.exe`) | 1,677/0, including the bound grants, identities and Tactician rules |
+| `Test-CavalierChassis.ps1` (direct) | 231/0 with the Vanguard and teamwork natives in the synthetic library |
+| `Test-CavalierTactician.ps1` (direct) | 103/0 including 17 compiled registration and visibility checks |
+| `Test-DiagnosticRecordShapes.ps1` (direct) | 12/0 |
+
+These are development runs outside the ledger. Qualification runs through `Test-Tiers.ps1` on the ledger.

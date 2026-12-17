@@ -1,5 +1,11 @@
 # Cavalier current status · 17 December 2026
 
+## Sprint 02 integrated; Sprint 03 in progress · 17 December 2026
+
+**Sprint 02 is on main.** Pro accepted it for integration. #96 merged as `3e97e24d608cc390d4b97338e7d8eaebfbf6bc57` and #98 as `7ae2de1ed2be9b9c4aaf2281677909ffc67f009e` (merge commits; both branches retained). The integrated tree `41baff13` equals the reviewed combined rehearsal plus #98's four records files. The clean integrated checkout passed Windows Candidate 23/23 and the diagnostic package 12/12; its Release DLL `fe2da726` is byte-identical to the tested combined DLL and matched all three serializer fingerprints. Ledger `cavalier-sprint02-20261214` closed at row 338 (573.59 of 690 minutes). No game run. [Integration record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md#sprint-02-integration-phase-1)
+
+**Sprint 03 launched** at 17:25:25 UTC with a 36-hour deadline of 19 December 05:25 UTC and ledger `cavalier-sprint03-20261217` (420 minutes). Developer Claude, manual charter workflow, independent local review. 03A Tactician is in draft [#99](https://github.com/howardreith/KingmakerMountedCombat/pull/99); 03B Banner follows from 03A's reviewed source. The class stays hidden. No merge of Sprint 03, release, version change or installation. The sections below are history.
+
 ## Sprint 02 ready for Pro’s integration decision · 17 December 2026
 
 This update supersedes the earlier hold below. **Save-05, Cold-05 and Ranger-07 all passed raw and final** on draft #98 source `c38e9a1e65ac23220e7953b9a010fac7fc9d9df1`. No conditional slot was used. #96 remains frozen at `92003b1a32bf9749ade3121b15ab751d2a6583f0`. Leave both drafts open for Pro. The class stays hidden. No merge, release, installation or Sprint 03 work.
