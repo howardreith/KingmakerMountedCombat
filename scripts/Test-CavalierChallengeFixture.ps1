@@ -893,8 +893,8 @@ if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stable
     $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
     (Get-KmcStrikeSession 'cav02-strike-save-03') -or
     ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06' -or
-    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-swift-01,cav03-tactician-swift-02,cav03-banner-aura-01,cav03-banner-aura-02' -or
-    (Get-KmcStrikeSession 'cav03-tactician-share-03') -or (Get-KmcStrikeSession 'CAV03-TACTICIAN-SHARE-01') -or
+    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-share-03,cav03-tactician-share-04,cav03-tactician-swift-01,cav03-tactician-swift-02,cav03-banner-aura-01,cav03-banner-aura-02' -or
+    (Get-KmcStrikeSession 'cav03-tactician-share-05') -or (Get-KmcStrikeSession 'CAV03-TACTICIAN-SHARE-01') -or
     (Get-KmcStrikeSession 'cav03-banner-aura-03') -or (Get-KmcStrikeSession 'CAV03-BANNER-AURA-01')) {throw 'Session identity mapping'}
 $checks++
 # Coverage: every run ID the display plan maps to a Sprint 03 Tactician or Banner scenario carries the stable-session guard, and

@@ -92,7 +92,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
             if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02" || run == "cav02-challenge-types-03" || run == "cav02-challenge-types-04" || run == "cav02-challenge-types-05" || run == "cav02-challenge-types-06" || run == "cav02-challenge-types-07";
-            if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02";
+            if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02" || run == "cav03-tactician-share-03" || run == "cav03-tactician-share-04";
             if (scenario == CavalierTacticianSwiftScenario) return run == "cav03-tactician-swift-01" || run == "cav03-tactician-swift-02";
             if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";
             if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";

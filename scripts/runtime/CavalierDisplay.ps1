@@ -61,7 +61,7 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -ceq 'cav02-strike-horse-01') { return 'cavalier-strike-horse' }
     if ($RunId -cin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) { return 'cavalier-challenge-mounted' }
     if ($RunId -cin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) { return 'cavalier-challenge-types' }
-    if ($RunId -cin @('cav03-tactician-share-01','cav03-tactician-share-02')) { return 'cavalier-tactician-share' }
+    if ($RunId -cin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) { return 'cavalier-tactician-share' }
     if ($RunId -cin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) { return 'cavalier-tactician-swift' }
     if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02')) { return 'cavalier-banner-aura' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
