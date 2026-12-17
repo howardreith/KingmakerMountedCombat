@@ -286,7 +286,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var pack = LocalizationManager.CurrentPack;
             if (pack == null || pack.Strings == null) return false;
-            foreach (var entry in CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText).Concat(CavalierChallengeBlueprints.EnglishText).Concat(CavalierTacticianBlueprints.EnglishText))
+            foreach (var entry in CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText).Concat(CavalierChallengeBlueprints.EnglishText).Concat(CavalierTacticianBlueprints.EnglishText).Concat(CavalierBannerBlueprints.EnglishText))
             {
                 if (pack.Strings.TryGetValue(entry.Key, out var current))
                 {

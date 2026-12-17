@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Spells;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Enums;
+using Kingmaker.PubSubSystem;
+using Kingmaker.ResourceLinks;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components.AreaEffects;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Buffs.Components;
+using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.Utility;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Integration
+{
+    internal static class CavalierBannerBlueprints
+    {
+        // Native Aura of Greater Courage buff: its area effect's visual ring is borrowed (a link to the game's own asset).
+        internal const string AuraFxDonorBuffGuid = "ff183ce55a2896e43bb2dd9f5d989119";
+
+        internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "KMC.Cavalier.Banner.Name", "Banner" },
+            { "KMC.Cavalier.Banner.Description", "At 5th level, a conscious cavalier projects his banner, on foot or mounted. Allies within 60 feet who can see it receive a +2 morale bonus on saving throws against fear and a +1 morale bonus on attack rolls made as part of a charge. At 10th level and every five levels thereafter, these bonuses increase by 1. Morale bonuses do not stack." },
+            { "KMC.Cavalier.GreaterBanner.Name", "Greater Banner" },
+            { "KMC.Cavalier.GreaterBanner.Description", "At 14th level, allies within the cavalier's banner also receive a +2 morale bonus on saving throws against charm and compulsion effects." },
+            { "KMC.Cavalier.BannerEffect.Name", "Banner" },
+            { "KMC.Cavalier.BannerEffect.Description", "Morale bonus on saving throws against fear (and, from a greater banner, against charm and compulsion) and on charge attack rolls, while the cavalier's banner is in view." },
+        };
+
+        internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            var icon = graph.Fighter.m_Icon;
+            var effect = host.Create<BlueprintBuff>("CavalierBannerEffectBuff");
+            effect.AssetGuid = CavalierBlueprintIds.Guid("Banner.EffectBuff");
+            effect.Stacking = StackingType.Stack;
+            effect.IsClassFeature = true;
+            effect.FxOnStart = new PrefabLink();
+            effect.FxOnRemove = new PrefabLink();
+            effect.ResourceAssetIds = new string[0];
+            var bonus = host.Create<CavalierBannerBonus>("$KMC_Cavalier_Banner_Bonus");
+            bonus.CavalierClass = graph.Class;
+            effect.ComponentsArray = new BlueprintComponent[] { bonus };
+            CavalierClassBlueprints.Present(effect, "KMC.Cavalier.BannerEffect", icon, host);
+
+            var area = host.Create<BlueprintAbilityAreaEffect>("CavalierBannerArea");
+            area.AssetGuid = CavalierBlueprintIds.Guid("Banner.Area");
+            area.Shape = AreaEffectShape.Cylinder;
+            area.Size = CavalierBannerRules.RangeFeet.Feet();
+            area.AffectEnemies = false;
+            area.AggroEnemies = false;
+            area.SpellResistance = false;
+            area.Fx = BorrowedFx(byId, graph);
+            var member = host.Create<AbilityAreaEffectBuff>("$KMC_Cavalier_Banner_Member");
+            member.Buff = effect;
+            member.Condition = new Kingmaker.ElementsSystem.ConditionsChecker { Conditions = new Kingmaker.ElementsSystem.Condition[0] };
+            area.ComponentsArray = new BlueprintComponent[] { member };
+
+            var aura = host.Create<BlueprintBuff>("CavalierBannerAuraBuff");
+            aura.AssetGuid = CavalierBlueprintIds.Guid("Banner.AuraBuff");
+            aura.Stacking = StackingType.Replace;
+            aura.IsClassFeature = true;
+            aura.FxOnStart = new PrefabLink();
+            aura.FxOnRemove = new PrefabLink();
+            aura.ResourceAssetIds = new string[0];
+            var spawn = host.Create<AddAreaEffect>("$KMC_Cavalier_Banner_Area");
+            spawn.AreaEffect = area;
+            aura.ComponentsArray = new BlueprintComponent[] { spawn };
+            CavalierClassBlueprints.Present(aura, "KMC.Cavalier.Banner", icon, host);
+
+            var feature = host.Create<BlueprintFeature>("CavalierBannerFeature");
+            CavalierClassBlueprints.InitializeFeature(feature, "Banner.Feature", "KMC.Cavalier.Banner", icon, host);
+            var conscious = host.Create<AuraFeatureComponent>("$KMC_Cavalier_Banner_Aura");
+            conscious.Buff = aura;
+            feature.ComponentsArray = new BlueprintComponent[] { conscious };
+            var greater = host.Create<BlueprintFeature>("CavalierGreaterBannerFeature");
+            CavalierClassBlueprints.InitializeFeature(greater, "GreaterBanner.Feature", "KMC.Cavalier.GreaterBanner", icon, host);
+            greater.ComponentsArray = new BlueprintComponent[0];
+
+            graph.Banner = feature; graph.GreaterBanner = greater; graph.BannerAura = aura; graph.BannerArea = area; graph.BannerEffect = effect;
+            graph.Registered.Add(feature); graph.Registered.Add(greater); graph.Registered.Add(aura); graph.Registered.Add(area); graph.Registered.Add(effect);
+        }
+
+        // The Banner contract: the level 5 feature keeps the aura on its conscious owner (native AuraFeatureComponent); the aura spawns the
+        // 60-foot area; the area gives each member one effect buff per source; Greater Banner at 14 carries no logic of its own (the
+        // effect reads the source's level).
+        internal static bool Shape(CavalierClassGraph graph)
+        {
+            var feature = graph.Banner; var greater = graph.GreaterBanner; var aura = graph.BannerAura; var area = graph.BannerArea; var effect = graph.BannerEffect;
+            if (feature == null || greater == null || aura == null || area == null || effect == null) return false;
+            var keep = feature.ComponentsArray.OfType<AuraFeatureComponent>().ToArray();
+            var spawn = aura.ComponentsArray.OfType<AddAreaEffect>().ToArray();
+            var member = area.ComponentsArray.OfType<AbilityAreaEffectBuff>().ToArray();
+            var bonus = effect.ComponentsArray.OfType<CavalierBannerBonus>().ToArray();
+            var levels = graph.Progression.LevelEntries;
+            return feature.ComponentsArray.Length == 1 && keep.Length == 1 && ReferenceEquals(keep[0].Buff, aura) &&
+                aura.ComponentsArray.Length == 1 && spawn.Length == 1 && ReferenceEquals(spawn[0].AreaEffect, area) &&
+                area.Shape == AreaEffectShape.Cylinder && Math.Abs(area.Size.Value - CavalierBannerRules.RangeFeet) < 0.001f && !area.AffectEnemies && !area.AggroEnemies &&
+                area.ComponentsArray.Length == 1 && member.Length == 1 && ReferenceEquals(member[0].Buff, effect) &&
+                effect.Stacking == StackingType.Stack && effect.ComponentsArray.Length == 1 && bonus.Length == 1 && ReferenceEquals(bonus[0].CavalierClass, graph.Class) &&
+                greater.ComponentsArray.Length == 0 &&
+                levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && levels[CavalierBannerRules.BannerLevel - 1].Features.Contains(feature) &&
+                levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && levels[CavalierBannerRules.GreaterBannerLevel - 1].Features.Contains(greater);
+        }
+
+        // A missing donor leaves the ring invisible (the aura still works) and is reported; never a registration refusal.
+        private static PrefabLink BorrowedFx(IDictionary<string, BlueprintScriptableObject> byId, CavalierClassGraph graph)
+        {
+            byId.TryGetValue(AuraFxDonorBuffGuid, out var held);
+            var donor = (held as BlueprintBuff)?.GetComponent<AddAreaEffect>()?.AreaEffect?.Fx;
+            if (donor == null) { graph.Warnings.Add("the native aura " + AuraFxDonorBuffGuid + " has no area ring to borrow; the Banner ring is not drawn"); return new PrefabLink(); }
+            return new PrefabLink { AssetId = donor.AssetId };
+        }
+    }
+
+    // Banner membership is the native 60-foot area around a conscious source (AuraFeatureComponent removes the aura while the source is
+    // unconscious or dead). On each rule the member must still be the source's ally and not blinded. Morale stacking is native: this
+    // adds one morale modifier per rule; the engine applies the highest morale value among all sources once.
+    internal sealed class CavalierBannerBonus : BuffLogic, IInitiatorRulebookHandler<RuleSavingThrow>, IInitiatorRulebookHandler<RuleAttackWithWeapon>
+    {
+        public BlueprintCharacterClass CavalierClass;
+
+        private int SourceLevel(out UnitEntityData source)
+        {
+            source = Context?.MaybeCaster;
+            if (source?.Descriptor == null || !CavalierBannerRules.Benefits(source.Descriptor.State.IsConscious, Owner.Unit.IsAlly(source) || ReferenceEquals(Owner.Unit, source),
+                Owner.State.HasCondition(UnitCondition.Blindness))) return 0;
+            return source.Descriptor.Progression.GetClassLevel(CavalierClass);
+        }
+
+        public void OnEventAboutToTrigger(RuleSavingThrow evt)
+        {
+            var level = SourceLevel(out _);
+            var descriptor = evt.Reason?.Context?.SpellDescriptor ?? SpellDescriptor.None;
+            var value = CavalierBannerRules.SaveBonus(level, (descriptor & SpellDescriptor.Fear) != 0,
+                (descriptor & (SpellDescriptor.Charm | SpellDescriptor.Compulsion)) != 0);
+            if (value <= 0) return;
+            evt.AddTemporaryModifier(evt.Initiator.Stats.SaveWill.AddModifier(value, this, ModifierDescriptor.Morale));
+            evt.AddTemporaryModifier(evt.Initiator.Stats.SaveReflex.AddModifier(value, this, ModifierDescriptor.Morale));
+            evt.AddTemporaryModifier(evt.Initiator.Stats.SaveFortitude.AddModifier(value, this, ModifierDescriptor.Morale));
+        }
+
+        public void OnEventDidTrigger(RuleSavingThrow evt) { }
+
+        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
+        {
+            var level = SourceLevel(out _);
+            var value = CavalierBannerRules.ChargeAttackBonus(level, evt.IsCharge, evt.IsAttackOfOpportunity, level > 0, true);
+            if (value <= 0) return;
+            evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(value, this, ModifierDescriptor.Morale));
+        }
+
+        public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+    }
+}

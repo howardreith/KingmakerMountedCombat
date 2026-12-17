@@ -58,7 +58,8 @@ namespace KingmakerMountedCombat.Domain
         // the base combat picks; everything else keeps its reservation.
         internal static readonly CavalierGrant[] ImplementedGrants =
             { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge, CavalierGrant.CavaliersCharge, CavalierGrant.DemandingChallenge,
-              CavalierGrant.TacticianSelection, CavalierGrant.GreaterTactician, CavalierGrant.MasterTactician };
+              CavalierGrant.TacticianSelection, CavalierGrant.GreaterTactician, CavalierGrant.MasterTactician,
+              CavalierGrant.Banner, CavalierGrant.GreaterBanner };
 
         // A grant the class progression does not hold itself: the mount bond is each order's own level 1 choice, so the order is
         // resolved before the companion.
@@ -68,7 +69,8 @@ namespace KingmakerMountedCombat.Domain
 
         // A grant row the class progression does not bind again: the Challenge feature is granted once at level 1 and each later
         // Challenge row is a use increase the native resource formula derives from the Cavalier class level.
-        internal static bool RealizedThroughResource(CavalierGrant grant, int level) => grant == CavalierGrant.Challenge && level > 1;
+        // Likewise the Banner rows at 10, 15 and 20: the level 5 feature reads the strength from the source's Cavalier level.
+        internal static bool RealizedThroughResource(CavalierGrant grant, int level) => (grant == CavalierGrant.Challenge && level > 1) || (grant == CavalierGrant.Banner && level > 5);
 
         internal static void RequireLevel(int level)
         {

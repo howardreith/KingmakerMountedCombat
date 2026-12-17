@@ -136,7 +136,7 @@ public static class CavalierChassisProbe
         public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
         public BlueprintFeatureSelection StockSelection;
         // Sprint 03A: the native Vanguard Tactician whose twelve variants each name one rank-1 teamwork feat.
-        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
+        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff AuraDonor;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -272,6 +272,13 @@ public static class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
+        // Sprint 03B: the native Aura of Greater Courage buff whose area ring the Banner links.
+        n.AuraDonor = New<BlueprintBuff>("AuraOfGreaterCourageBuff");
+        var donorArea = New<Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect>("AuraOfGreaterCourageArea");
+        donorArea.Fx = new Kingmaker.ResourceLinks.PrefabLink { AssetId = "native-ring-asset" };
+        var donorSpawn = New<Kingmaker.UnitLogic.Buffs.Components.AddAreaEffect>("$DonorSpawn"); donorSpawn.AreaEffect = donorArea;
+        n.AuraDonor.ComponentsArray = new BlueprintComponent[] { donorSpawn };
+        n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints"), "AuraFxDonorBuffGuid"), n.AuraDonor);
         return n;
     }
 
@@ -972,6 +979,53 @@ public static class CavalierChassisProbe
     }
     static Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType UnitCommandType(BlueprintAbility ability) { return ability.ActionType; }
 
+    // Sprint 03B: the Banner chain as registration builds it, the level entries, and the borrowed native ring (present or absent).
+    public static int RunBanner(Assembly product)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Type banner = K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints");
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        var feature = (BlueprintFeature)Get(graph, "Banner");
+        var greater = (BlueprintFeature)Get(graph, "GreaterBanner");
+        var aura = (BlueprintBuff)Get(graph, "BannerAura");
+        var area = (Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect)Get(graph, "BannerArea");
+        var effect = (BlueprintBuff)Get(graph, "BannerEffect");
+        Check(feature.AssetGuid == (string)Invoke(ids, "Guid", "Banner.Feature") && greater.AssetGuid == (string)Invoke(ids, "Guid", "GreaterBanner.Feature") &&
+            aura.AssetGuid == (string)Invoke(ids, "Guid", "Banner.AuraBuff") && area.AssetGuid == (string)Invoke(ids, "Guid", "Banner.Area") &&
+            effect.AssetGuid == (string)Invoke(ids, "Guid", "Banner.EffectBuff"), "C03B-1 every Banner blueprint carries its own stable identity");
+        var keep = feature.ComponentsArray.OfType<AuraFeatureComponent>().Single();
+        var spawn = aura.ComponentsArray.OfType<Kingmaker.UnitLogic.Buffs.Components.AddAreaEffect>().Single();
+        var member = area.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AreaEffects.AbilityAreaEffectBuff>().Single();
+        Check(ReferenceEquals(keep.Buff, aura) && ReferenceEquals(spawn.AreaEffect, area) && ReferenceEquals(member.Buff, effect),
+            "C03B-2 the feature keeps the aura on its conscious owner (native AuraFeatureComponent), the aura spawns the area, the area gives the effect");
+        Check(area.Shape == Kingmaker.UnitLogic.Abilities.Blueprints.AreaEffectShape.Cylinder && Math.Abs(area.Size.Value - 60f) < 0.001f && !area.AffectEnemies && !area.AggroEnemies,
+            "C03B-2 a 60-foot native area that never affects or aggroes enemies (native footprint and line-of-sight membership)");
+        Check(effect.Stacking == StackingType.Stack && ReferenceEquals(effect.ComponentsArray.Single().GetType().GetField("CavalierClass").GetValue(effect.ComponentsArray.Single()), cls),
+            "C03B-2 one member effect per source (two Banners stay separate; native morale applies the higher)");
+        Check(greater.ComponentsArray.Length == 0, "C03B-1 Greater Banner is passive: the effect reads the source's level");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[4].Features.Contains(feature) &&
+            entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && entries[13].Features.Contains(greater) && !entries[3].Features.Contains(feature),
+            "C03B-1 the Banner at 5 (not 4) and Greater Banner at 14, each once");
+        var warnings = (List<string>)Get(graph, "Warnings");
+        Check(area.Fx.AssetId == "native-ring-asset" && !warnings.Any(w => w.Contains((string)Get(banner, "AuraFxDonorBuffGuid"))),
+            "C03B-2 the visible ring links the native aura's own ring asset (a link, not a copy of the asset)");
+        Natives m = NativeLibrary();
+        m.ById.Remove((string)Get(banner, "AuraFxDonorBuffGuid")); m.All.Remove(m.AuraDonor);
+        object noRing = Register(m.ById, m.All);
+        var bareArea = (Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect)Get(noRing, "BannerArea");
+        Check(string.IsNullOrEmpty(bareArea.Fx.AssetId) && ((List<string>)Get(noRing, "Warnings")).Any(w => w.Contains((string)Get(banner, "AuraFxDonorBuffGuid"))),
+            "C03B-2 without the native ring the Banner still registers, draws no ring and reports it");
+        Console.WriteLine("CAVALIER BANNER REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -1085,7 +1139,8 @@ public static class CavalierChassisProbe
         Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
             layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
             layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 8 && i != 11 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 11 && i != 13 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&

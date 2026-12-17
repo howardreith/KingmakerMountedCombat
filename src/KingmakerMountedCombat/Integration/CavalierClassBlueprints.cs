@@ -86,6 +86,10 @@ namespace KingmakerMountedCombat.Integration
         internal readonly List<string> TacticianProblems = new List<string>();
         internal BlueprintFeature[] TeamworkFeats;
         internal BlueprintBuff[] TacticianShares;
+        // Sprint 03B Banner (CavalierBannerBlueprints).
+        internal BlueprintFeature Banner, GreaterBanner;
+        internal BlueprintBuff BannerAura, BannerEffect;
+        internal Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect BannerArea;
         internal BlueprintAbility[] TacticianVariants;
         // Every blueprint this graph registered, in registration order.
         internal readonly List<BlueprintScriptableObject> Registered = new List<BlueprintScriptableObject>();
@@ -308,6 +312,7 @@ namespace KingmakerMountedCombat.Integration
             graph.Progression = progression;
             CavalierChallengeBlueprints.Build(graph, host);
             CavalierTacticianBlueprints.Build(graph, byId, host);
+            CavalierBannerBlueprints.Build(graph, byId, host);
 
             graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
             InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
@@ -437,6 +442,8 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.TacticianSelection: return graph.Tactician;
                 case CavalierGrant.GreaterTactician: return graph.GreaterTactician;
                 case CavalierGrant.MasterTactician: return graph.MasterTactician;
+                case CavalierGrant.Banner: return graph.Banner;
+                case CavalierGrant.GreaterBanner: return graph.GreaterBanner;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
@@ -508,6 +515,7 @@ namespace KingmakerMountedCombat.Integration
                     graph.Charge.IsClassFeature && graph.Charge.Ranks == 1 && graph.Charge.ComponentsArray.Length == 0, "Cavalier's Charge");
                 Need(ChallengeShape(graph), "the Challenge feature, ability, resource and mark");
                 Need(CavalierTacticianBlueprints.Shape(graph), "the Tactician tiers, selection, pool, both forms, variants and share buffs");
+                Need(CavalierBannerBlueprints.Shape(graph), "the Banner feature, aura, 60-foot area and member effect, and Greater Banner");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
                     var entry = graph.Progression.LevelEntries[level - 1];

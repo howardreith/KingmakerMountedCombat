@@ -15,6 +15,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Cavalier level table matches the charter rows for both paths", LevelTableRows);
             runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order, Challenge and Tactician, combat picks at 6/12/18, Demanding Challenge at 12, Greater and Master Tactician at 9 and 17", BoundGrantsAreTheImplementedOnes);
             runner.Run("Cavalier Tactician rules: picks 1/2/3, pool 1 + L/5, 3 + L/2 rounds, standard to swift at 9, recipients and ownership steps", TacticianRules);
+            runner.Run("Cavalier Banner rules: none at 4, +2/+3/+4/+5 fear and +1/+2/+3/+4 charge at 5/10/15/20, +2 charm or compulsion from 14, one morale value per save, charge rolls only", BannerRules);
             runner.Run("Cavalier orders: six, each with its own class skills, Paw halfling only, no pet, one order", OrderRules);
             runner.Run("Cavalier identities are derived, unique and split into active and reserved", IdentitiesAreDerivedAndUnique);
             runner.Run("Cavalier rejects a level outside 1-20", RejectsLevelsOutsideTheTable);
@@ -95,8 +96,10 @@ namespace KingmakerMountedCombat.Tests
                 var expected = new List<CavalierGrant>();
                 if (level == 1) { expected.Add(CavalierGrant.Proficiencies); expected.Add(CavalierGrant.OrderSelection); expected.Add(CavalierGrant.Challenge); expected.Add(CavalierGrant.TacticianSelection); }
                 if (level == 3) expected.Add(CavalierGrant.CavaliersCharge);
+                if (level == 5) expected.Add(CavalierGrant.Banner);
                 if (level == 9) expected.Add(CavalierGrant.GreaterTactician);
                 if (level == 12) expected.Add(CavalierGrant.DemandingChallenge);
+                if (level == 14) expected.Add(CavalierGrant.GreaterBanner);
                 if (level == 17) expected.Add(CavalierGrant.MasterTactician);
                 if (level == 6 || level == 12 || level == 18) expected.Add(CavalierGrant.BaseCombatPick);
                 TestRunner.True(bound.SequenceEqual(expected), "bound grants at " + level + ": " + string.Join(",", bound));
@@ -144,6 +147,26 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(CavalierTacticianFeats.AllShareKeys().All(key => CavalierBlueprintIds.Active.Any(identity => identity.Key == key)), "every share key has an active identity");
         }
 
+        private static void BannerRules()
+        {
+            TestRunner.True(!CavalierBannerRules.HasBanner(4) && CavalierBannerRules.HasBanner(5), "no Banner at 4, Banner at 5");
+            TestRunner.True(new[] { 4, 5, 9, 10, 14, 15, 19, 20 }.Select(CavalierBannerRules.FearBonus).SequenceEqual(new[] { 0, 2, 2, 3, 3, 4, 4, 5 }), "fear +2/+3/+4/+5 at 5/10/15/20");
+            TestRunner.True(new[] { 4, 5, 9, 10, 14, 15, 19, 20 }.Select(CavalierBannerRules.ChargeBonus).SequenceEqual(new[] { 0, 1, 1, 2, 2, 3, 3, 4 }), "charge +1/+2/+3/+4 at 5/10/15/20");
+            TestRunner.True(CavalierBannerRules.CharmCompulsionBonus(13) == 0 && CavalierBannerRules.CharmCompulsionBonus(14) == 2 && CavalierBannerRules.CharmCompulsionBonus(20) == 2, "charm or compulsion +2 from 14, not 13");
+            TestRunner.Equal(3, CavalierBannerRules.SaveBonus(14, true, true), "a fear and compulsion save at 14 takes one morale value (+3), never +5");
+            TestRunner.Equal(2, CavalierBannerRules.SaveBonus(14, false, true), "a compulsion save at 14: +2");
+            TestRunner.Equal(0, CavalierBannerRules.SaveBonus(13, false, true), "a compulsion save at 13: nothing");
+            TestRunner.Equal(0, CavalierBannerRules.SaveBonus(20, false, false), "an unrelated save: nothing");
+            TestRunner.Equal(5, CavalierBannerRules.SaveBonus(20, true, true), "at 20 fear +5 dominates the charm +2");
+            TestRunner.Equal(1, CavalierBannerRules.ChargeAttackBonus(5, true, false, true, true), "a level 5 charge roll: +1");
+            TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(5, false, false, true, true), "an ordinary attack: nothing");
+            TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(5, true, true, true, true), "an attack of opportunity: nothing");
+            TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(5, true, false, false, true), "a non-member: nothing");
+            TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(4, true, false, true, true), "below 5: nothing");
+            TestRunner.True(CavalierBannerRules.Benefits(true, true, false) && !CavalierBannerRules.Benefits(false, true, false) &&
+                !CavalierBannerRules.Benefits(true, false, false) && !CavalierBannerRules.Benefits(true, true, true), "a conscious source, an ally, not blinded");
+        }
+
         private static void OrderRules()
         {
             TestRunner.Equal(6, CavalierProgressionTable.Orders.Distinct().Count(), "six orders");
@@ -172,7 +195,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Guid).Distinct().Count(), "unique GUIDs");
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Key).Distinct().Count(), "unique keys");
             var active = CavalierBlueprintIds.Active.Select(i => i.Key).ToArray();
-            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature", "Tactician.Feature", "Tactician.Selection", "Tactician.Ability", "Tactician.Resource", "GreaterTactician.Feature", "MasterTactician.Feature", "Tactician.SwiftAbility", "Tactician.Outflank.Standard", "Tactician.Outflank.Swift", "Tactician.Outflank.Buff", "Tactician.TandemTrip.Standard", "Tactician.TandemTrip.Swift", "Tactician.TandemTrip.Buff", "Tactician.CoordinatedDefense.Standard", "Tactician.CoordinatedDefense.Swift", "Tactician.CoordinatedDefense.Buff", "Tactician.ShieldedCaster.Standard", "Tactician.ShieldedCaster.Swift", "Tactician.ShieldedCaster.Buff", "Tactician.CoordinatedManeuvers.Standard", "Tactician.CoordinatedManeuvers.Swift", "Tactician.CoordinatedManeuvers.Buff", "Tactician.VolleyFire.Standard", "Tactician.VolleyFire.Swift", "Tactician.VolleyFire.Buff", "Tactician.ShakeItOff.Standard", "Tactician.ShakeItOff.Swift", "Tactician.ShakeItOff.Buff", "Tactician.SiezeTheMoment.Standard", "Tactician.SiezeTheMoment.Swift", "Tactician.SiezeTheMoment.Buff", "Tactician.PreciseStrike.Standard", "Tactician.PreciseStrike.Swift", "Tactician.PreciseStrike.Buff", "Tactician.ShieldWall.Standard", "Tactician.ShieldWall.Swift", "Tactician.ShieldWall.Buff", "Tactician.BackToBack.Standard", "Tactician.BackToBack.Swift", "Tactician.BackToBack.Buff", "Tactician.AlliedSpellcaster.Standard", "Tactician.AlliedSpellcaster.Swift", "Tactician.AlliedSpellcaster.Buff" }), "active set: " + string.Join(",", active));
+            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature", "Tactician.Feature", "Tactician.Selection", "Tactician.Ability", "Tactician.Resource", "GreaterTactician.Feature", "MasterTactician.Feature", "Tactician.SwiftAbility", "Tactician.Outflank.Standard", "Tactician.Outflank.Swift", "Tactician.Outflank.Buff", "Tactician.TandemTrip.Standard", "Tactician.TandemTrip.Swift", "Tactician.TandemTrip.Buff", "Tactician.CoordinatedDefense.Standard", "Tactician.CoordinatedDefense.Swift", "Tactician.CoordinatedDefense.Buff", "Tactician.ShieldedCaster.Standard", "Tactician.ShieldedCaster.Swift", "Tactician.ShieldedCaster.Buff", "Tactician.CoordinatedManeuvers.Standard", "Tactician.CoordinatedManeuvers.Swift", "Tactician.CoordinatedManeuvers.Buff", "Tactician.VolleyFire.Standard", "Tactician.VolleyFire.Swift", "Tactician.VolleyFire.Buff", "Tactician.ShakeItOff.Standard", "Tactician.ShakeItOff.Swift", "Tactician.ShakeItOff.Buff", "Tactician.SiezeTheMoment.Standard", "Tactician.SiezeTheMoment.Swift", "Tactician.SiezeTheMoment.Buff", "Tactician.PreciseStrike.Standard", "Tactician.PreciseStrike.Swift", "Tactician.PreciseStrike.Buff", "Tactician.ShieldWall.Standard", "Tactician.ShieldWall.Swift", "Tactician.ShieldWall.Buff", "Tactician.BackToBack.Standard", "Tactician.BackToBack.Swift", "Tactician.BackToBack.Buff", "Tactician.AlliedSpellcaster.Standard", "Tactician.AlliedSpellcaster.Swift", "Tactician.AlliedSpellcaster.Buff", "Banner.Feature", "GreaterBanner.Feature", "Banner.AuraBuff", "Banner.Area", "Banner.EffectBuff" }), "active set: " + string.Join(",", active));
             TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && !CavalierBlueprintIds.Reserved.Any(i => i.Key == "Charge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
                 CavalierBlueprintIds.Reserved.Count(i => i.Key.StartsWith("Order.", StringComparison.Ordinal) && i.Key.Contains(".Ability")) == 18, "later grants reserved");
             foreach (var order in CavalierProgressionTable.Orders) TestRunner.True(active.Contains(CavalierBlueprintIds.OrderKey(order)), order + " active");
