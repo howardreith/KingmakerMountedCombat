@@ -306,20 +306,48 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                 if ($reg.fresh -or !(Test-KmcManifestJsonInteger $reg.move) -or !$reg.move) {throw 'Wrong hire movement.'}
                 Assert-FixtureChronology 'hire command' @($reg.activeFrame,$reg.moveFinished,$reg.settledFrame)
             } elseif ((Get-RecordedDistance $reg.activeAt $reg.settledAt) -gt .001) {throw 'Unattributed hire movement.'}
-            foreach ($key in 'approach','spawnCheck') {
+            $flanks=$Request.runId -cin (Get-KmcStrikeAttempts Flanks)
+            $phases=@('approach','spawnCheck')
+            if ($flanks) {
+                $phases+='targetCheck'
+                Assert-FixtureFlags $f.strike @('allowed','clicked') $true
+                Assert-FixtureChronology 'Ranger targeting' @($spot.frame,$rg.ready,$f.strike.policyFrame,$f.strike.click)
+                if ($f.strike.policy -cne 'Mounted Charge is available.') {throw 'Ranger policy refusal.'}
+            }
+            foreach ($key in $phases) {
                 $lane=$f.strike.$key
-                $post=$key -ceq 'spawnCheck'
+                $post=$key -cne 'approach'
+                $aim=$key -ceq 'targetCheck'
                 if ($lane.mover -cne $rg.horse -or $lane.rider -cne $rg.rider -or $lane.caster -cne $f.rider -or
                     !(Test-FixtureNumber $lane.radius) -or $lane.radius -le 0 -or $lane.bodies -isnot [array] -or
                     $lane.points -isnot [array] -or $lane.points.Count -lt 1 -or $lane.points.Count -gt 72 -or
                     ($post -and ($lane.target -cne $f.foe.id -or $lane.points.Count -ne 1))) {throw 'Wrong corridor participants.'}
-                Assert-FixtureInteger $lane.frame $spot.frame 'charge corridor frame'
+                Assert-FixtureInteger $lane.frame $(if($aim){$f.strike.policyFrame}else{$spot.frame}) 'charge corridor frame'
+                if ($flanks) {
+                    Assert-FixtureFlags $lane @('horseView','targetView','riderView') $true
+                    Assert-FixtureFlags $lane @('prefab') (!$post)
+                    if ($lane.blueprint -cne $f.foe.blueprint -or $lane.weapon -cne $rg.weapon -or $lane.PSObject.Properties['changed']) {
+                        throw 'Changed Ranger geometry.'
+                    }
+                    foreach ($k in 'reach','targetRadius','radius','minimum','maximum') {
+                        if (!(Test-FixtureNumber $lane.$k) -or !($lane.$k -gt 0) -or
+                            ($k -ne 'maximum' -and $lane.$k -ne $f.strike.approach.$k)) {throw "Missing or changed Ranger $k."}
+                    }
+                    if ($lane.turnSetting -isnot [bool] -or $lane.turnSetting -ne $f.strike.approach.turnSetting -or
+                        !(Test-FixtureNumber $lane.baseRange) -or $lane.baseRange -le 0 -or
+                        (!$lane.turnSetting -and [Math]::Abs($lane.baseRange-3.048) -gt .001) -or
+                        [Math]::Abs($lane.minimum-$lane.radius-$lane.targetRadius-$lane.baseRange) -gt .001) {throw 'Wrong Ranger minimum.'}
+                    if ($post) {
+                        Assert-LanePoint $lane.targetAt
+                        if (!$aim -and (Get-RecordedDistance $lane.targetAt $spot.actual) -gt .001) {throw 'Ranger spawn position differs.'}
+                    }
+                }
                 Assert-LanePoint $lane.origin
                 Assert-LanePoint $lane.casterAt
                 Assert-LanePoint $lane.riderAt
                 $at=if ($post) {$spot.atSpawn} else {$spot.before}
-                $to=if ($post) {$spot.actual} else {$spot.proposed}
-                if ((Get-RecordedDistance $lane.casterAt $at) -gt .001) {throw 'Charge origin differs.'}
+                $to=if ($aim) {$lane.targetAt} elseif ($post) {$spot.actual} else {$spot.proposed}
+                if (!$aim -and (Get-RecordedDistance $lane.casterAt $at) -gt .001) {throw 'Charge origin differs.'}
                 $p=$lane.points[-1]
                 foreach ($v in 'wanted','clamped','point') {Assert-LanePoint $p.$v}
                 foreach ($v in 'range','travel','clearance') {if (!(Test-FixtureNumber $p.$v)) {throw 'Missing clearance.'}}
@@ -341,10 +369,82 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
                     (Get-RecordedDistance $p.point $to) -gt .001 -or (Get-RecordedDistance $chosen $to) -gt .001 -or
                     (Get-RecordedDistance $p.wanted $p.clamped) -gt .3001 -or [Math]::Abs($length-$p.travel) -gt .001 -or
                     [Math]::Abs((Get-RecordedDistance $lane.casterAt $to)-$p.range) -gt .001) {throw 'Charge lane rejected.'}
+                $reasons=@('caster','node','projection','trace','travel','body','clear')
+                if ($flanks) {$reasons+=@('flank','range')}
                 $tally=@{}
                 foreach ($proposal in $lane.points) {
                     $why=$proposal.reason
-                    if ($why -cnotin 'caster','node','projection','trace','travel','body','clear') {throw 'Unknown lane result.'}
+                    if ($why -cnotin $reasons) {throw 'Unknown lane result.'}
+                    if ($flanks) {
+                        foreach ($v in 'point','endpoint','ground') { Assert-LanePoint $proposal.$v }
+                        foreach ($k in 'distance','travel') {if (!(Test-FixtureNumber $proposal.$k)) {throw "Missing proposal $k."}}
+                        foreach ($axis in 0,2) {
+                            if ([Math]::Abs($proposal.ground[$axis]-$proposal.point[$axis]) -gt .001) {throw 'Changed terrain projection.'}
+                        }
+                        $dx=$proposal.point[0]-$lane.origin[0]
+                        $dz=$proposal.point[2]-$lane.origin[2]
+                        if (!$post) {
+                            Assert-LanePoint $proposal.radial
+                            Assert-LanePoint $proposal.wanted
+                            $ring=Get-RecordedDistance $lane.origin $proposal.radial
+                            if ([Math]::Abs($proposal.radial[0]-$proposal.wanted[0]) -gt .001 -or
+                                [Math]::Abs($proposal.radial[2]-$proposal.wanted[2]) -gt .001 -or
+                                [Math]::Abs($proposal.radial[1]-$lane.origin[1]) -gt .001 -or
+                                !(@(7.5,8.0,9.0) | Where-Object {[Math]::Abs($ring-$_) -le .001})) {throw 'Missing arc projection.'}
+                        }
+                        if ([Math]::Abs([Math]::Sqrt($dx*$dx+$dz*$dz)-$proposal.travel) -gt .001 -or $proposal.trace -isnot [bool] -or
+                            [Math]::Abs($proposal.distance-(Get-RecordedDistance $lane.origin $proposal.point)) -gt .001 -or
+                            ($proposal.trace -and (Get-RecordedDistance $proposal.endpoint $proposal.point) -gt .001)) {throw 'Wrong route endpoint.'}
+                        if (!$proposal.trace) {
+                            if ($why -cin 'flank','clear' -or $proposal.PSObject.Properties['flanks']) {throw 'Missing centre line.'}
+                        } else {
+                            $stop=$proposal.travel-$lane.radius-$lane.targetRadius-$lane.reach
+                            $offset=$lane.radius*.8
+                            $step=[Math]::Max($lane.radius*.5,.25)
+                            Assert-LanePoint $proposal.landing
+                            foreach ($k in 'stop','lastAlong','lastOffset') {if (!(Test-FixtureNumber $proposal.$k)) {throw "Missing flank $k."}}
+                            if ($proposal.flanks -isnot [bool] -or !(Test-KmcManifestJsonInteger $proposal.samples) -or
+                                [Math]::Abs($stop-$proposal.stop) -gt .001 -or $proposal.travel -le 0) {throw 'Missing Ranger footprint.'}
+                            foreach ($axis in 0,1,2) {
+                                $expected=$lane.origin[$axis]+($proposal.point[$axis]-$lane.origin[$axis])*[Math]::Max(0.0,$stop)/$proposal.travel
+                                if ([Math]::Abs($proposal.landing[$axis]-$expected) -gt .001) {throw 'Wrong Ranger landing.'}
+                            }
+                            if ($proposal.flanks) {
+                                if ($why -ceq 'flank' -or $proposal.PSObject.Properties['blocked']) {throw 'Blocked clear corridor.'}
+                                if ($stop -gt $lane.radius) {
+                                    # Floating accumulation can place one pre-landing pair exactly on the boundary.
+                                    $last=$lane.radius+($proposal.samples/2-2)*$step
+                                    if ($proposal.samples -lt 4 -or $proposal.samples%2 -or $last -gt $stop+.001 -or $last+$step -lt $stop-.001 -or
+                                        [Math]::Abs($proposal.lastAlong-$stop) -gt .001 -or [Math]::Abs($proposal.lastOffset+$offset) -gt .001) {
+                                        throw 'Incomplete flank sampling.'
+                                    }
+                                } elseif ($proposal.samples -ne 0) {throw 'Unexpected short flank.'}
+                            } else {
+                                $hit=$proposal.blocked
+                                Assert-LanePoint $hit.wanted
+                                Assert-LanePoint $hit.actual
+                                if ($why -ceq 'clear' -or $proposal.samples -lt 1 -or !(Test-FixtureNumber $hit.along) -or
+                                    !(Test-FixtureNumber $hit.offset) -or $hit.along -ne $proposal.lastAlong -or $hit.offset -ne $proposal.lastOffset -or
+                                    $hit.along -gt $stop+.001 -or $hit.along -lt $lane.radius-.001 -or
+                                    [Math]::Abs($hit.offset-$(if ($proposal.samples%2){$offset}else{-$offset})) -gt .001 -or
+                                    [Math]::Pow($hit.actual[0]-$hit.wanted[0],2)+[Math]::Pow($hit.actual[2]-$hit.wanted[2],2) -lt .00249) {
+                                    throw 'Invalid flank obstruction.'
+                                }
+                                $stepAt=$lane.radius+[Math]::Floor(($proposal.samples-1)/2)*$step
+                                $expectedAlong=[Math]::Min([double]$stop,$stepAt)
+                                if ($stop -le $lane.radius -or $stepAt-$step -gt $stop+.001 -or
+                                    [Math]::Abs($expectedAlong-$hit.along) -gt .001) {throw 'Wrong first blocked sample.'}
+                                foreach ($axis in 0,1,2) {
+                                    $center=$lane.origin[$axis]+($proposal.point[$axis]-$lane.origin[$axis])*$hit.along/$proposal.travel
+                                    $side=@((-$dz),0,$dx)[$axis]*$hit.offset/$proposal.travel
+                                    if ([Math]::Abs($hit.wanted[$axis]-$center-$side) -gt .001) {throw 'Wrong blocked flank position.'}
+                                }
+                            }
+                            if ($why -ceq 'clear' -and ($stop -le $lane.radius -or $proposal.distance -lt $lane.minimum -or $proposal.distance -gt $lane.maximum)) {
+                                throw 'Outside Ranger reach.'
+                            }
+                        }
+                    }
                     $tally[$why]++
                 }
                 if ($tally.clear -ne 1 -or $tally.Count -ne @($lane.reasons.PSObject.Properties).Count) {throw 'Corridor tally.'}
@@ -2022,6 +2122,67 @@ function Assert-KmcChargeBoundary($Row,$Source,$Target,$Phase,$WriterId) {
     else { Assert-KmcMountedChallengeCounters $Row.controls ([int](!$mounted)) }
 }
 
+# Caller validates actor, live root, descriptor types and process-local root handle.
+# Only the presence and value of the root's contextual modifier cross processes.
+function Get-KmcChargeContext($Armor) {
+    $context='absent'
+    foreach ($entry in $Armor.entries) {
+        if ($entry[1] -ceq 'f36da144a379d534cad8e21667079066' -and $entry[2] -eq 25) {
+            if ($context -cne 'absent') {throw 'Duplicate contextual charge modifier.'}
+            $context="value/$($entry[3])"
+        }
+    }
+    return $context
+}
+
+function Assert-KmcChargeOrigin($Trace,$Source) {
+    $a=$Trace.activation
+    $loaded=$Trace.loaded
+    $first=$Trace.firstRider
+    $start=$Trace.streakStart
+    $world=$Trace.firstEligible
+    $owner=$Source.ownerId
+    if (!(Test-KmcManifestJsonInteger $Trace.watchFrom) -or $Trace.watchFrom -le 0 -or $Trace.watchFrom -gt $world.frame -or
+        !(Test-KmcManifestJsonInteger $a.through) -or $a.through -ne $loaded.frame -or $a.observed -isnot [bool]) {throw 'Incomplete charge activation window.'}
+    if ($a.observed) {
+        foreach ($key in 'rider','childOwner','parentOwner','childCaster','parentCaster') {
+            if ($a.$key -cne $owner) {throw "Wrong restored context $key."}
+        }
+        if ($a.guard -cne 'accepted' -or $a.stock -isnot [bool] -or $a.stock -or
+            $a.child -cne 'f36da144a379d534cad8e21667079066' -or $a.parent -cne '41015fdb0353c510c32210b0f3c52db9' -or
+            $a.graph -cne $a.parent -or $a.progression -isnot [bool] -or !$a.progression -or
+            !(Test-KmcManifestJsonInteger $a.level) -or $a.level -ne 3 -or $a.active -isnot [bool] -or !$a.active -or
+            !(Test-KmcManifestJsonInteger $a.buff) -or $a.buff -ne $loaded.armor.buff -or
+            !(Test-KmcManifestJsonInteger $a.feature) -or $a.feature -ne $loaded.feature) {throw 'First restored armor decision differs.'}
+    } elseif (@($a.PSObject.Properties).Count -ne 2) {throw 'Absent activation has observations.'}
+    foreach ($key in 'exempt','expired','clean','noPairTurn','noPartner','riderOut','horseOut','noMarks','emptyLedger') {
+        if ($Trace.final.$key -isnot [bool] -or !$Trace.final.$key) {throw "Charge settlement $key differs."}
+    }
+    if (!(Test-KmcManifestJsonInteger $first.frame) -or $first.frame -lt $world.frame -or $first.frame -gt $loaded.frame -or
+        !(Test-KmcManifestJsonInteger $first.ticks) -or $first.ticks -lt $world.ticks -or $first.ticks -gt $loaded.ticks -or
+        $first.rider -cne $owner -or !(Test-KmcManifestJsonInteger $first.end) -or $first.end -ne $loaded.end -or
+        ($first.standard -isnot [double] -and $first.standard -isnot [decimal] -and !(Test-KmcManifestJsonInteger $first.standard)) -or
+        !($first.standard -ge $loaded.standard) -or $first.standard -gt $Trace.archive.standard+.001 -or
+        ($first.frame -lt $start.frame -and ($first.frame -ge $Trace.interrupted -or $first.ticks -gt $start.ticks))) {
+        throw 'Missing or late first rider observation.'
+    }
+    Assert-KmcStrikeArmor $first.armor $owner $loaded.armor.buff 0 $first.frame
+    $context=Get-KmcChargeContext $loaded.armor
+    foreach ($p in $first,$world,$start) {
+        if (!$p.PSObject.Properties['rider'] -or ($p.frame -lt $first.frame -and $null -ne $p.rider) -or
+            ($p.frame -eq $first.frame -and (ConvertTo-Json $p -Compress -Depth 12) -cne (ConvertTo-Json $first -Compress -Depth 12)) -or
+            ($null -ne $p.rider -and (Get-KmcChargeContext $p.armor) -cne $context)) {throw 'Contradictory early charge observation.'}
+    }
+    if ($start.rider -cne $Trace.loadFrames[0].rider -or $Trace.loadFrames[-1].rider -cne $owner) {throw 'Rider at settlement differs.'}
+    foreach ($obs in $Trace.loadFrames) {
+        if (!$obs.PSObject.Properties['rider'] -or
+            ($null -ne $obs.rider -and ($obs.rider -cne $owner -or $obs.frame -lt $first.frame)) -or
+            ($obs.frame -eq $first.frame -and ($obs.rider -cne $owner -or $obs.ticks -ne $first.ticks))) {
+            throw 'Earliest rider differs from settlement samples.'
+        }
+    }
+}
+
 function Assert-KmcChargeSave($Fixture,$Source) {
     $s=$Fixture.strike
     $cp=$Fixture.checkpoint
@@ -2032,6 +2193,8 @@ function Assert-KmcChargeSave($Fixture,$Source) {
             $x.armor.buff -ne $s.handed -or $x.end -ne $s.atSave.end -or $x.faction -cne $s.atSave.faction -or
             $x.targetDamage -ne $s.atSave.targetDamage) { throw 'Saving changed charge participants or root.' }
     }
+    if ($Fixture.runId -cin (Get-KmcStrikeAttempts Stamped) -and
+        (Get-KmcChargeContext $s.atSave.armor) -cne (Get-KmcChargeContext $s.committed.armor)) {throw 'Charge context changed during save.'}
     Assert-KmcChargeArchive $s.archive $s.atSave
     Assert-KmcChargeElapsed $s.atSave $s.archive
     Assert-KmcChargeElapsed $s.archive $s.committed
@@ -2102,6 +2265,8 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
             if ($trace.PSObject.Properties['interrupted'] -or (ConvertTo-Json $earliest -Depth 10 -Compress) -cne (ConvertTo-Json $start -Depth 10 -Compress)) {throw 'Contradictory first load sample.'}
         } elseif (!(Test-KmcManifestJsonInteger $trace.interrupted) -or $trace.interrupted -le $earliest.frame -or $trace.interrupted -ge $start.frame) {throw 'Missing load interruption.'}
     }
+    $origin=$Request.runId -cin (Get-KmcStrikeAttempts Origin)
+    if ($origin) {Assert-KmcChargeOrigin $trace $src}
     Assert-KmcChargeArchive $trace.archive $first
     Assert-KmcChargeElapsed $trace.archive $first
     $prior=$first
@@ -2133,6 +2298,14 @@ function Assert-KmcCavalierChargeCold($Request,$Cold,$Producer=$null) {
     if ($null -eq $Producer) { return }
     $cp=$Producer.checkpoint
     $before=$Producer.strike.atSave
+    if ($origin) {
+        $saved=Get-KmcChargeContext $before.armor
+        foreach ($row in $before,$Producer.strike.committed) {
+            Assert-KmcStrikeArmor $row.armor $src.ownerId $Producer.strike.handed 0 $row.frame
+            if ((Get-KmcChargeContext $row.armor) -cne $saved) {throw 'Wrong saved contextual armor.'}
+        }
+        if ((Get-KmcChargeContext $trace.firstRider.armor) -cne $saved) {throw 'Restored contextual charge armor differs.'}
+    }
     Assert-KmcChargeElapsed $before $first
     if ((ConvertTo-Json $trace.archive -Compress) -cne (ConvertTo-Json $Producer.strike.archive -Compress) -or
         $Producer.runId -cne $src.producerRunId -or $cp.manual.sha256 -cne $trace.input -or

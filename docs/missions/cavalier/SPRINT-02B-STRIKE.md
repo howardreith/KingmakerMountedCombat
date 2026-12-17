@@ -436,3 +436,15 @@ PRO-02B-04 remains accepted at the reader. The matched generation was observed t
 Ledger `cavalier-sprint02-20261214` retained the first 277 entries and all subsequent charges. Through row 321, 31,838.2 s of 36,000 s were charged and 4,161.8 s remained. The work after row 277 cost 4,707.0 s. Charge since row 165 accounts for 16,008.2 s, including 2,870.0 s for native launches. The 25 Charge transactions ended with 13 final passes and 12 final failures. All entries are terminal. The block ceiling remains 30 minutes, with a 600-second launch reservation. The deadline is 17 December 2026 at 19:00 UTC. Restoration was completed independently of the allowance.
 
 Keep #96 frozen and #98 in draft for Pro. No public Cavalier offer, installation, merge, release, tag, version bump or Sprint 03.
+
+## Armor and Ranger verification batch | 17 December 2026
+
+At 13:03:40 UTC the owner extension raised the same cavalier-sprint02-20261214 ledger from 600 to 690 minutes. Rows 1–321 retain 31,838.2 s charged, leaving 9,561.8 s. Blocks remain limited to 30 minutes with 600 s reserved per launch. Deadline 18 December 19:00 UTC. Restoration always finishes.
+
+| Selection | First | Conditional | Input and authority |
+| --- | --- | --- | --- |
+| Charged Cavalier | cav02-strike-save-05 | cav02-strike-save-06 | One fresh foundation load, one new isolated Manual |
+| Matching consumer | cav02-strike-cold-05 | cav02-strike-cold-06 | One fresh copy and load of only the corresponding successful producer on identical bytes, zero writes |
+| Ordinary comparison | cav02-strike-ranger-07 | cav02-strike-ranger-08 | One fresh foundation load, zero writes |
+
+The foundation is cav02-foundation-horse-01 at eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba. Require independent review, standalone and combined gates, matching WhatIf and stable session throughout. Require exact settlement before proceeding. Conditional slots require a diagnosed failure, changed experiment, fresh review and requalification. A failed writer withholds its consumer. A failed cold experiment can require a new writer. Stop each route on success. Earlier saves are ineligible. The historical recovery exceptions cannot apply.

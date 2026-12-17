@@ -62,13 +62,20 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string StrikeColdThirdId = "cav02-strike-cold-03";
         internal const string StrikeSaveFourthId = "cav02-strike-save-04";
         internal const string StrikeColdFourthId = "cav02-strike-cold-04";
+        internal const string StrikeSaveFifthId = "cav02-strike-save-05";
+        internal const string StrikeSaveSixthId = "cav02-strike-save-06";
         internal const string GroundRangerId = "cav02-strike-ranger-06";
         private static string ChargeProducer(string run) =>
             run == StrikeColdId ? StrikeSaveId : run == StrikeColdRetryId ? StrikeSaveRetryId :
-            run == StrikeColdThirdId ? StrikeSaveThirdId : run == StrikeColdFourthId ? StrikeSaveFourthId : null;
+            run == StrikeColdThirdId ? StrikeSaveThirdId : run == StrikeColdFourthId ? StrikeSaveFourthId :
+            run == "cav02-strike-cold-05" ? StrikeSaveFifthId : run == "cav02-strike-cold-06" ? StrikeSaveSixthId : null;
+        internal static bool ObserveOrigin(string run) => ChargeProducer(run) == StrikeSaveFifthId || ChargeProducer(run) == StrikeSaveSixthId;
         internal static bool UnpausedChargeLoad(string run) => run != StrikeColdId && ChargeProducer(run) != null;
-        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId || run == StrikeSaveFourthId;
-        internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05" || run == GroundRangerId;
+        internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId || run == StrikeSaveFourthId ||
+            run == StrikeSaveFifthId || run == StrikeSaveSixthId;
+        internal static bool RangerFlanks(string run) => run == "cav02-strike-ranger-07" || run == "cav02-strike-ranger-08";
+        internal static bool RangerGround(string run) => run == GroundRangerId || RangerFlanks(run);
+        internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05" || RangerGround(run);
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||

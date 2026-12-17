@@ -431,14 +431,22 @@ public static class CavalierChassisProbe
             (string)Invoke(host, "RangerRejection",7.49f,8f,true,true,true,(float)free) == "caster" &&
             (string)Invoke(host, "RangerRejection",8f,6.99f,true,true,true,(float)free) == "travel",
             "C02B blocked start, clear sweep and single-distance exclusions");
-        foreach (string suffix in new[] { "01", "02", "03", "04" })
+        foreach (string suffix in new[] { "05", "06", "07", "08", "09" })
+        {
+            var id = "cav02-strike-ranger-" + suffix;
+            Check((bool)Invoke(request, "RangerGround", id) == (suffix != "05" && suffix != "09") &&
+                (bool)Invoke(request, "RangerFlanks", id) == (suffix == "07" || suffix == "08") &&
+                (bool)Invoke(request, "RangerCorridor", id) == (suffix != "09"), "C02B Ranger screening " + id);
+        }
+        foreach (string suffix in new[] { "01", "02", "03", "04", "05", "06" })
         {
             string save = "cav02-strike-save-" + suffix;
             string cold = "cav02-strike-cold-" + suffix;
             Check((bool)Invoke(request, "ChargeWriter", save) && !(bool)Invoke(request, "ChargeWriter", cold) &&
+                (bool)Invoke(request, "ObserveOrigin", cold) == (suffix == "05" || suffix == "06") &&
                 (bool)Invoke(request, "UnpausedChargeLoad", cold) == (suffix != "01") &&
-                !(bool)Invoke(request, "UnpausedChargeLoad", "cav02-strike-cold-05") &&
-                !(bool)Invoke(request, "ChargeWriter", "cav02-strike-save-05") &&
+                !(bool)Invoke(request, "UnpausedChargeLoad", "cav02-strike-cold-07") &&
+                !(bool)Invoke(request, "ChargeWriter", "cav02-strike-save-07") &&
                 !(bool)Invoke(request, "ChargeWriter", "cav02-challenge-spent-01"),
                 "Only declared charge producers can request the charge checkpoint authority " + suffix);
             const string victim = "c720d987-8286-4ab2-9d18-346802bf7521";
@@ -464,8 +472,8 @@ public static class CavalierChassisProbe
                     return errors.Count == 0;
                 };
                 string valid = JsonConvert.SerializeObject(input);
-                Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-" + suffix, "-05"))) &&
-                    (!reload || new[] { "01", "02", "03", "04", "05" }.Where(id => id != suffix).All(id => !accept(valid.Replace(save, "cav02-strike-save-" + id)))) &&
+                Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-" + suffix, "-07"))) &&
+                    (!reload || new[] { "01", "02", "03", "04", "05", "06", "07" }.Where(id => id != suffix).All(id => !accept(valid.Replace(save, "cav02-strike-save-" + id)))) &&
                     !accept(valid.Replace(input.Scenario, reload ? "cavalier-strike-save" : "cavalier-strike-cold")) &&
                     !accept(valid.Replace(input.CavalierCold.ProducerRunId, "cav02-challenge-spent-01")) &&
                     !accept(valid.Replace(slot, "KMC_CAV_SPENT")) &&
@@ -585,19 +593,23 @@ public static class CavalierChassisProbe
             new[] { "cavalier-strike-rider", "cav02-strike-rider-02", "cav02-strike-rider-03" },
             new[] { "cavalier-strike-stop", "cav02-strike-stop-01", "cav02-strike-stop-02" },
             new[] { "cavalier-strike-pounce", "cav02-strike-pounce-01", "cav02-strike-pounce-02" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-05" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-02", "cav02-strike-save-05" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-03", "cav02-strike-save-05" },
-            new[] { "cavalier-strike-save", "cav02-strike-save-04", "cav02-strike-save-05" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-02", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-03", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-04", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-05", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-06", "cav02-strike-save-07" },
             new[] { "cavalier-strike-miss", "cav02-strike-miss-01", "cav02-strike-miss-02" },
             new[] { "cavalier-strike-dual", "cav02-strike-dual-01", "cav02-strike-dual-02" },
             new[] { "cavalier-strike-company", "cav02-strike-company-01", "cav02-strike-company-02" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-07" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-07" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-03", "cav02-strike-ranger-07" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-04", "cav02-strike-ranger-07" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-05", "cav02-strike-ranger-07" },
-            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-06", "cav02-strike-ranger-07" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-03", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-04", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-05", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-06", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-07", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-08", "cav02-strike-ranger-09" },
             new[] { "cavalier-strike-foot", "cav02-strike-foot-01", "cav02-strike-foot-03" },
             new[] { "cavalier-strike-foot", "cav02-strike-foot-02", "cav02-strike-foot-03" },
             new[] { "cavalier-strike-horse", "cav02-strike-horse-01", "cav02-strike-horse-02" },

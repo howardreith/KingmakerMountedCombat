@@ -186,11 +186,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     e.Phase == NativeMountedAbilityActivationPhase.DispatchCompleted)
                 .Select(e => new JObject { ["frame"] = e.Frame, ["phase"] = e.Phase.ToString(), ["activation"] = e.ActivationId,
                     ["kind"] = e.Kind.ToString(), ["ability"] = e.AbilityGuid, ["accepted"] = e.DispatchAccepted, ["caster"] = e.CasterId, ["target"] = e.TargetId }));
-            ColdAssert((int)chargeCold["loaded"]["stock"] == 0 && StrikeArmor(savedRider) == 0 &&
-                nativeControls.PoisonedExecutionContextCount == 0 && !pairedActivationPresentProvider() && !pairedPartnerContextPresentProvider() &&
-                relationship.World.Registry.FindActive(savedRider) == null && relationship.World.Registry.FindActive(savedHorse) == null &&
-                (int)chargeCold["marks"] == 0 && CavalierChallengeService.Current.Count == 0,
-                "loaded charge armor, expiry and next action");
+            var final = new JObject {
+                ["exempt"] = (int)chargeCold["loaded"]["stock"] == 0, ["expired"] = StrikeArmor(savedRider) == 0,
+                ["clean"] = nativeControls.PoisonedExecutionContextCount == 0,
+                ["noPairTurn"] = !pairedActivationPresentProvider(), ["noPartner"] = !pairedPartnerContextPresentProvider(),
+                ["riderOut"] = relationship.World.Registry.FindActive(savedRider) == null,
+                ["horseOut"] = relationship.World.Registry.FindActive(savedHorse) == null,
+                ["noMarks"] = (int)chargeCold["marks"] == 0, ["emptyLedger"] = CavalierChallengeService.Current.Count == 0
+            };
+            chargeCold["final"] = final;
+            ColdAssert(final.Properties().All(p => (bool)p.Value), "loaded charge armor, expiry and next action");
             FinishCavalierIsolatedCold();
         }
 
@@ -335,10 +340,62 @@ namespace KingmakerMountedCombat.Diagnostics
             return Math.Atan2(dx,dz) + (index%2 == 0 ? 1 : -1) * Math.Acos(cosine);
         }
 
-        private Vector3 RangerLane(UnitEntityData victim)
+        // Same horizontal lane sampler, centre interpolation and navmesh tolerance as
+        // MountedChargeGeometry. Before spawn there is only a prefab, never a moved target.
+        private static bool RangerFootprint(JObject p, Vector3 start, Vector3 end, float radius, float reach)
+        {
+            var line = (end - start).To2D();
+            var total = line.magnitude;
+            var unit = line.normalized;
+            var landing = total - reach;
+            p["landing"] = StrikeXYZ(Vector3.Lerp(start, end, total > 0 ? landing / total : 0f));
+            p["stop"] = landing;
+            int samples = 0;
+            float last = 0f, lateral = 0f;
+            bool Side(Vector3 center, float along, float offset)
+            {
+                var wanted = center + (new Vector2(-unit.y, unit.x) * offset).To3D();
+                var actual = ObstacleAnalyzer.TraceAlongNavmesh(center, wanted);
+                samples++;
+                last = along;
+                lateral = offset;
+                if ((actual.To2D() - wanted.To2D()).sqrMagnitude < .0025f) return true;
+                p["blocked"] = new JObject { ["along"]=along, ["offset"]=offset,
+                    ["wanted"]=StrikeXYZ(wanted), ["actual"]=StrikeXYZ(actual) };
+                return false;
+            }
+            bool clear = MountedChargeLane.Clear(total, reach, radius, (along, offset) => {
+                var center = Vector3.Lerp(start, end, along / total);
+                return Side(center, along, offset) && Side(center, along, -offset);
+            });
+            p["samples"] = samples;
+            p["lastAlong"] = last;
+            p["lastOffset"] = lateral;
+            p["flanks"] = clear;
+            return clear;
+        }
+
+        private Vector3 RangerLane(UnitEntityData victim, bool targeting = false)
         {
             var mover = ChargeHorse;
+            bool screen = RuntimeRequest.RangerFlanks(request.RunId);
+            var name = targeting ? "targetCheck" : victim == null ? "approach" : "spawnCheck";
+            var view = victim?.View;
+            if (screen && victim == null)
+                view = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(KingmakerMountedPairRuntime.MammothBlueprintGuid)?.Prefab?.Load();
+            var weapon = ChargeRider.GetFirstWeapon();
             var start = mover.Position;
+            if (screen)
+            {
+                var check = new JObject { ["frame"]=Time.frameCount, ["origin"]=StrikeXYZ(start), ["horseView"]=mover.View != null,
+                    ["targetView"]=view != null, ["riderView"]=ChargeRider.View != null };
+                strike[name] = check;
+                if (victim != null) check["at"]=StrikeXYZ(victim.Position);
+                if (mover.View == null || view == null || ChargeRider.View == null || weapon?.Blueprint?.IsMelee != true ||
+                    view.Corpulence <= 0 || mover.View.Corpulence <= 0 || weapon.AttackRange.Meters <= 0 ||
+                    (victim != null && victim.Blueprint.AssetGuid != KingmakerMountedPairRuntime.MammothBlueprintGuid))
+                    throw new InvalidOperationException("Ranger geometry input");
+            }
             var caster = fixtureAdmission.Rider.Position;
             var bodies = Game.Instance.State.Units.Where(u => u.IsInGame && u.View != null &&
                 u != ChargeRider && u != mover && u != victim).ToArray();
@@ -355,9 +412,31 @@ namespace KingmakerMountedCombat.Diagnostics
                     .Select(u => u.UniqueId)),
                 ["points"]=points, ["reasons"]=counts
             };
-            strike[victim == null ? "approach" : "spawnCheck"]=lane;
+            strike[name]=lane;
+            if (screen)
+            {
+                lane["horseView"]=mover.View != null;
+                lane["targetView"]=view != null;
+                lane["riderView"]=ChargeRider.View != null;
+                lane["prefab"]=victim == null;
+                lane["blueprint"]=KingmakerMountedPairRuntime.MammothBlueprintGuid;
+                lane["targetRadius"]=view.Corpulence;
+                lane["weapon"]=weapon.Blueprint.AssetGuid;
+                lane["reach"]=weapon.AttackRange.Meters;
+                bool turnSetting = SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue;
+                lane["turnSetting"]=turnSetting;
+                float baseRange = turnSetting ? TurnController.MetersOfFiveFootStep + GameConsts.MinWeaponRange.Meters : 10.Feet().Meters;
+                lane["baseRange"]=baseRange;
+                lane["minimum"]=baseRange + mover.View.Corpulence + view.Corpulence;
+                if (victim != null) lane["targetAt"]=StrikeXYZ(victim.Position);
+                lane["maximum"]=MountedChargeGeometry.MaximumRange(mover);
+                if (victim != null && ((float)strike["approach"]["targetRadius"] != view.Corpulence ||
+                    (float)strike["approach"]["radius"] != mover.View.Corpulence ||
+                    (float)strike["approach"]["reach"] != weapon.AttackRange.Meters))
+                    lane["changed"]=true;
+            }
             if (victim != null) lane["target"]=victim.UniqueId;
-            bool ground = request.RunId == RuntimeRequest.GroundRangerId && victim == null;
+            bool ground = RuntimeRequest.RangerGround(request.RunId) && victim == null;
             var radii = ground ? new[] {8f,7.5f,9f} : new[] {9f,8f,7.5f};
             for (int index=0;index<(victim == null ? 72 : 1);index++)
             {
@@ -372,7 +451,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 bool projected = (near.clampedPosition-wanted).sqrMagnitude <= .09f;
                 var range = Vector3.Distance(caster, point);
                 var travel = ChallengeHorizontalDistance(start, point);
-                bool trace = walk && ObstacleAnalyzer.TraceAlongNavmesh(start,point) == point;
+                var endpoint = walk ? ObstacleAnalyzer.TraceAlongNavmesh(start,point) : start;
+                bool trace = walk && endpoint == point;
                 double minimum = double.MaxValue;
                 string closest = null;
                 foreach (var u in bodies)
@@ -384,7 +464,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 var reason = RangerRejection(range,travel,walk,projected,trace,(float)minimum);
                 float surfaceRange = Vector3.Distance(caster,wanted);
                 if (ground && reason == "clear" && (surfaceRange < 7.5f || surfaceRange > 9f)) reason="caster";
-                counts[reason]=(int?)counts[reason]+1 ?? 1;
                 points.Add(new JObject { ["wanted"]=StrikeXYZ(wanted), ["clamped"]=StrikeXYZ(near.clampedPosition),
                     ["point"]=StrikeXYZ(point), ["range"]=range, ["travel"]=travel, ["walk"]=walk,
                     ["projected"]=projected, ["trace"]=trace, ["clearance"]=minimum, ["nearest"]=closest, ["reason"]=reason });
@@ -393,6 +472,26 @@ namespace KingmakerMountedCombat.Diagnostics
                     points.Last["radial"]=StrikeXYZ(radial);
                     points.Last["surfaceRange"]=surfaceRange;
                 }
+                if (screen)
+                {
+                    var p = (JObject)points.Last;
+                    var distance = Vector3.Distance(start,point);
+                    p["distance"]=distance;
+                    p["endpoint"]=StrikeXYZ(endpoint);
+                    p["ground"]=StrikeXYZ(GeometryUtils.ProjectToGround(point));
+                    float reach = mover.View.Corpulence + view.Corpulence + weapon.AttackRange.Meters;
+                    bool clear = trace && RangerFootprint(p,start,point,mover.View.Corpulence,reach);
+                    if (reason == "clear")
+                    {
+                        if (lane["changed"] != null) reason="geometry";
+                        else if (distance < (float)lane["minimum"] || distance > (float)lane["maximum"] ||
+                            GeometryUtils.MechanicsDistance(start,point) <= reach) reason="range";
+                        else if (travel - reach <= mover.View.Corpulence) reason="range";
+                        else if (!clear) reason="flank";
+                    }
+                    p["reason"]=reason;
+                }
+                counts[reason]=(int?)counts[reason]+1 ?? 1;
                 if (reason == "clear") return point;
             }
             throw new InvalidOperationException("No Ranger corridor");
@@ -987,7 +1086,12 @@ namespace KingmakerMountedCombat.Diagnostics
             strike["beforeAC"] = StrikeArmor(rider);
             strike["feature"] = StrikeId(rider.Descriptor.GetFact(graph.Charge));
             strike["policy"] = ready.Reason;
-            strike["click"] = Time.frameCount;
+            if (RuntimeRequest.RangerFlanks(request.RunId))
+            {
+                strike["policyFrame"] = Time.frameCount;
+                strike["allowed"] = ready.IsAllowed;
+                RangerLane(target, true);
+            }
             if (!ready.IsAllowed || StrikeBuff(rider) != null || turns != CombatController.IsInTurnBasedCombat() ||
                 (turns && (!ReferenceEquals(turn?.Unit, rider) || !Chunk7NativeFixture.ReadyForTurnInput(turn))) ||
                 (!fixtureAdmission.Ranger && fixtureAdmission.LevelGoal >= 3) != ((int)strike["feature"] != 0))
@@ -1030,6 +1134,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if ((bool)strike["self"] || (bool)strike["ally"] || !(bool)strike["foe"] ||
                         combat.HasChargeOwnership || combat.MountedChargeAdmittedCount != admitted)
                         throw new InvalidOperationException("Charge targeting");
+                    strike["click"] = Time.frameCount;
                     try { strike["clicked"] = Sprint5Fixture.Click(nativeControls, rider, charge, target); }
                     finally { game.SelectedAbilityHandler?.DropAbility(); }
                     var shell = combat.OwnedChargeShell;

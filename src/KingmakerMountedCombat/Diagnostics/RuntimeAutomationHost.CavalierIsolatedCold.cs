@@ -33,14 +33,42 @@ namespace KingmakerMountedCombat.Diagnostics
         private double coldStageStarted;
         private int coldStableFrames;
         private readonly JArray chargeLoadFrames = new JArray();
+        private CavalierChargeEffects.ArmorInspection armorProbe;
+
+        private void CloseArmorProbe()
+        {
+            var a = armorProbe;
+            if (a == null) return;
+            armorProbe = null;
+            if (!ReferenceEquals(System.Threading.Interlocked.CompareExchange(ref CavalierChargeEffects.Inspecting, null, a), a))
+                throw new InvalidOperationException("AC observation lost");
+            var receipt = new JObject { ["observed"] = a.Root != null, ["through"] = UnityEngine.Time.frameCount };
+            chargeCold["activation"] = receipt;
+            if (a.Root == null) return;
+            receipt["guard"] = a.Guard;
+            receipt["stock"] = a.Applies;
+            receipt["buff"] = StrikeId(a.Root);
+            receipt["rider"] = a.Rider?.UniqueId;
+            receipt["child"] = (a.Child as Kingmaker.Blueprints.BlueprintScriptableObject)?.AssetGuid;
+            receipt["parent"] = (a.Parent as Kingmaker.Blueprints.BlueprintScriptableObject)?.AssetGuid;
+            receipt["graph"] = (a.Graph as Kingmaker.Blueprints.BlueprintScriptableObject)?.AssetGuid;
+            receipt["progression"] = a.Progression;
+            receipt["level"] = a.Level;
+            receipt["active"] = a.Active;
+            receipt["feature"] = StrikeId(a.Learned);
+            receipt["childOwner"] = a.ChildOwner?.UniqueId;
+            receipt["parentOwner"] = a.ParentOwner?.UniqueId;
+            receipt["childCaster"] = a.ChildCaster?.UniqueId;
+            receipt["parentCaster"] = a.ParentCaster?.UniqueId;
+        }
 
         // IsPaused starts a native Pause mode. It cannot hold a Default-mode observation open.
         // Keep the same 30-frame barrier on corrected experiments and sample the unmodified clock.
         private bool ObserveChargeLoad(Game game)
         {
-            if (coldEvidence["chargeCold"] == null)
+            if (chargeCold["loadFrames"] == null)
             {
-                coldEvidence["chargeCold"] = chargeCold;
+                if (coldEvidence["chargeCold"] == null) coldEvidence["chargeCold"] = chargeCold;
                 chargeCold["loadFrames"] = chargeLoadFrames;
                 chargeCold["producer"] = request.CavalierCold.ProducerRunId;
             }
@@ -70,11 +98,14 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             state["ticks"] = game.TimeController.GameTime.Ticks;
             chargeLoadFrames.Add(state);
-            if (chargeLoadFrames.Count == 1)
+            bool inspect = armorProbe != null;
+            if (chargeLoadFrames.Count == 1 || inspect)
             {
+                var actor = game.Player.PartyCharacters.Select(x => x.Value).SingleOrDefault(u => u?.UniqueId == request.CavalierCold.OwnerId);
+                if (inspect) state["rider"] = actor?.UniqueId;
+                if (chargeLoadFrames.Count != 1 && (actor == null || chargeCold["firstRider"] != null)) return true;
                 var first = new JObject { ["frame"] = frame, ["ticks"] = state["ticks"] };
                 if (chargeCold["firstEligible"] == null) chargeCold["firstEligible"] = first;
-                var actor = game.Player.PartyCharacters.Select(x => x.Value).SingleOrDefault(u => u?.UniqueId == request.CavalierCold.OwnerId);
                 first["rider"] = actor?.UniqueId;
                 if (actor != null)
                 {
@@ -82,8 +113,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     first["end"] = root?.EndTime.Ticks;
                     first["standard"] = actor.CombatState.Cooldown.StandardAction;
                     first["armor"] = StrikeArmorFacts(actor);
+                    if (inspect && chargeCold["firstRider"] == null) chargeCold["firstRider"] = first.DeepClone();
                 }
-                chargeCold["streakStart"] = first.DeepClone();
+                if (chargeLoadFrames.Count == 1) chargeCold["streakStart"] = first.DeepClone();
             }
             return true;
         }
@@ -126,6 +158,15 @@ namespace KingmakerMountedCombat.Diagnostics
                     case 2:
                         if (!CreateMenuIdle(game)) { coldFailures.Add("The idle main menu was lost before the native load."); return; }
                         coldStage = 3; coldStageStarted = elapsedSeconds;
+                        if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId))
+                        {
+                            var a = new CavalierChargeEffects.ArmorInspection();
+                            if (System.Threading.Interlocked.CompareExchange(ref CavalierChargeEffects.Inspecting, a, null) != null)
+                                throw new InvalidOperationException("AC observation occupied");
+                            armorProbe = a;
+                            chargeCold["watchFrom"] = UnityEngine.Time.frameCount;
+                            coldEvidence["chargeCold"] = chargeCold;
+                        }
                         game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -152,6 +193,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
+                        CloseArmorProbe();
                         VerifyColdPair(service, game);
                         if (ChargeReload && coldFailures.Count == 0 && coldPasses == 7)
                         {
@@ -229,6 +271,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierIsolatedCold()
         {
             if (coldFinished) return;
+            try { CloseArmorProbe(); }
+            catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }
             catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
             try { SettleChallengeFixture(); }

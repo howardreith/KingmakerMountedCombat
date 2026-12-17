@@ -175,6 +175,9 @@ public static class CavalierStrikeHooks
         if(change!="restored") { Check(apply(),"cold guard "+change); return; }
         // Fail closed until the exact descriptor and feature are available. These
         // calls exercise the prefix only. They do not schedule another OnTurnOn.
+        var observer=effects.GetField("Inspecting",F);
+        var sample=Activator.CreateInstance(observer.FieldType,true);
+        observer.SetValue(null,sample);
         Set(rider.Descriptor,"Unit",null);
         Check(apply(),"unattached owner");
         Set(rider.Descriptor,"Unit",rider);
@@ -190,6 +193,10 @@ public static class CavalierStrikeHooks
         Set(component,"Descriptor",Enum.ToObject(typeof(AddStatBonus).GetField("Descriptor",F).FieldType,0));
         Check(!apply(),"rehydrated stock armor suppressed");
         Check(!apply(),"same buff reactivates");
+        Check((string)sample.GetType().GetField("Guard",F).GetValue(sample)=="rider" &&
+            (bool)sample.GetType().GetField("Applies",F).GetValue(sample) &&
+            ReferenceEquals(sample.GetType().GetField("Root",F).GetValue(sample),fresh),"later success cannot replace first stock activation");
+        observer.SetValue(null,null);
         var duplicate=Blank<Buff>();
         Set(duplicate,"Owner",rider.Descriptor);
         Set(duplicate,"Blueprint",stock);

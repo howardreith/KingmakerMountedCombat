@@ -59,13 +59,31 @@ namespace KingmakerMountedCombat.Integration
             strike = new CavalierStrike(rider, mount, target, order, generation);
         }
 
-        internal static Fact Source(UnitEntityData unit)
+        // Set only across the isolated verification load. Capture the original, short-circuited
+        // reads once. In particular, never ask a caster reference to resolve for a probe.
+        internal sealed class ArmorInspection
+        {
+            internal Buff Root;
+            internal UnitEntityData Rider, ChildOwner, ParentOwner, ChildCaster, ParentCaster;
+            internal object Child, Parent, Graph;
+            internal Fact Learned;
+            internal int? Level;
+            internal bool? Active, Progression, Applies;
+            internal string Guard;
+            internal UnitEntityData Failed(string name) { Guard = name; Applies = true; return null; }
+        }
+        internal static ArmorInspection Inspecting;
+
+        internal static Fact Source(UnitEntityData unit, ArmorInspection sample = null)
         {
             var graph = CavalierChallengeService.ActiveGraph;
             if (graph == null || ReferenceEquals(graph.Charge, null) || unit?.Descriptor == null) return null;
             var feature = unit.Descriptor.GetFact(graph.Charge);
-            return feature != null && CavalierStrike.Eligible(unit.Descriptor.Progression.GetClassLevel(graph.Class),
-                feature.Active, true) ? feature : null;
+            if (feature == null) return null;
+            int level = unit.Descriptor.Progression.GetClassLevel(graph.Class);
+            bool active = feature.Active;
+            if (sample != null) { sample.Learned = feature; sample.Level = level; sample.Active = active; }
+            return CavalierStrike.Eligible(level, active, true) ? feature : null;
         }
 
         private bool Current()
@@ -106,7 +124,14 @@ namespace KingmakerMountedCombat.Integration
                 if (rider == null) return true;
                 exempt.Add(buff, rider);
             }
-            return CavalierStrike.StockArmorApplies(ReferenceEquals(buff.Owner, rider.Descriptor), true);
+            bool applies = CavalierStrike.StockArmorApplies(ReferenceEquals(buff.Owner, rider.Descriptor), true);
+            var sample = Inspecting;
+            if (ReferenceEquals(sample?.Root, buff) && sample.Applies == null)
+            {
+                sample.Guard = applies ? "owner" : "accepted";
+                sample.Applies = applies;
+            }
+            return applies;
         }
 
         // On a fresh load the original weak keys are gone. Recover only the armor lifetime.
@@ -114,17 +139,43 @@ namespace KingmakerMountedCombat.Integration
         private static UnitEntityData RestoreArmorOwner(Buff buff)
         {
             if (buff.Blueprint?.AssetGuid != MountedChargeBuffSurface.RootGuid) return null;
+            var sample = Inspecting;
+            if (sample != null && System.Threading.Interlocked.CompareExchange(ref sample.Root, buff, null) != null)
+                sample = null;
             var context = buff.Context;
             var origin = context?.ParentContext;
-            if (origin == null || origin.ParentContext != null || issued.TryGetValue(origin, out _) ||
-                !ReferenceEquals(context.AssociatedBlueprint, buff.Blueprint) ||
-                ReferenceEquals(origin.AssociatedBlueprint, null) ||
-                !ReferenceEquals(origin.AssociatedBlueprint, CavalierChallengeService.ActiveGraph?.Charge)) return null;
+            if (origin == null) return sample?.Failed("parent");
+            if (origin.ParentContext != null) return sample?.Failed("nested");
+            if (issued.TryGetValue(origin, out _)) return sample?.Failed("issued");
+            var child = context.AssociatedBlueprint;
+            if (sample != null) sample.Child = child;
+            if (!ReferenceEquals(child, buff.Blueprint)) return sample?.Failed("child");
+            var parent = origin.AssociatedBlueprint;
+            if (sample != null) sample.Parent = parent;
+            if (ReferenceEquals(parent, null)) return sample?.Failed("issuer");
+            var graph = CavalierChallengeService.ActiveGraph?.Charge;
+            if (sample != null) sample.Graph = graph;
+            if (!ReferenceEquals(parent, graph)) return sample?.Failed("graph");
             var rider = buff.Owner?.Unit;
-            if (rider == null || !ReferenceEquals(rider.Descriptor, buff.Owner) || buff.Owner.Progression == null ||
-                !ReferenceEquals(origin.AssociatedBlueprint, Source(rider)?.Blueprint) ||
-                !ReferenceEquals(context.MaybeOwner, rider) || !ReferenceEquals(origin.MaybeOwner, rider) ||
-                !ReferenceEquals(context.MaybeCaster, rider) || !ReferenceEquals(origin.MaybeCaster, rider)) return null;
+            if (sample != null) sample.Rider = rider;
+            if (rider == null) return sample?.Failed("rider");
+            if (!ReferenceEquals(rider.Descriptor, buff.Owner)) return sample?.Failed("descriptor");
+            bool ready = buff.Owner.Progression != null;
+            if (sample != null) sample.Progression = ready;
+            if (!ready) return sample?.Failed("progression");
+            if (!ReferenceEquals(parent, Source(rider, sample)?.Blueprint)) return sample?.Failed("feature");
+            var link = context.MaybeOwner;
+            if (sample != null) sample.ChildOwner = link;
+            if (!ReferenceEquals(link, rider)) return sample?.Failed("childOwner");
+            link = origin.MaybeOwner;
+            if (sample != null) sample.ParentOwner = link;
+            if (!ReferenceEquals(link, rider)) return sample?.Failed("parentOwner");
+            link = context.MaybeCaster;
+            if (sample != null) sample.ChildCaster = link;
+            if (!ReferenceEquals(link, rider)) return sample?.Failed("childCaster");
+            link = origin.MaybeCaster;
+            if (sample != null) sample.ParentCaster = link;
+            if (!ReferenceEquals(link, rider)) return sample?.Failed("parentCaster");
             issued.Add(origin, new object());
             return rider;
         }
