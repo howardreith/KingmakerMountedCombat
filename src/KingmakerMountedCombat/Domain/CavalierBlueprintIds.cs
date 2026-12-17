@@ -10,8 +10,8 @@ namespace KingmakerMountedCombat.Domain
     {
         internal readonly string Key;
         internal readonly string Guid;
-        // Active: registered by this build. Reserved: an identity held for a later Cavalier sprint; never registered, never
-        // offered, but checked at registration so another mod's blueprint cannot occupy it unnoticed.
+        // Active: registered by this build. Reserved: an identity held for a later Cavalier sprint, or retired and never reused;
+        // never registered, never offered, but checked at registration so another mod's blueprint cannot occupy it unnoticed.
         internal readonly bool Active;
 
         internal CavalierBlueprintId(string key, string guid, bool active) { Key = key; Guid = guid; Active = active; }
@@ -77,9 +77,12 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Tactician.CoordinatedManeuvers.Standard", "ab64b00d8f53cd91d59f354fad1cfa66", true),
             new CavalierBlueprintId("Tactician.CoordinatedManeuvers.Swift", "b4a78944510f1774b2809af4b7df48bc", true),
             new CavalierBlueprintId("Tactician.CoordinatedManeuvers.Buff", "177454335270efb2af1bd5008aa9d0e7", true),
-            new CavalierBlueprintId("Tactician.VolleyFire.Standard", "b76c29322f56d272d84e2e653aac81d0", true),
-            new CavalierBlueprintId("Tactician.VolleyFire.Swift", "ee7e1e92aa80c701d952937e1b9ad753", true),
-            new CavalierBlueprintId("Tactician.VolleyFire.Buff", "f23878cd0f3ddd3304409d0a9cf734a7", true),
+            // Retired before any publication (share-02, 2026-12-17): the native Volley Fire is not a teamwork feat (no feature group,
+            // in no TeamworkFeat selection), so the Tactician never shares it. Kept reserved so these identities are never reused;
+            // nothing registers a blueprint under them.
+            new CavalierBlueprintId("Tactician.VolleyFire.Standard", "b76c29322f56d272d84e2e653aac81d0", false),
+            new CavalierBlueprintId("Tactician.VolleyFire.Swift", "ee7e1e92aa80c701d952937e1b9ad753", false),
+            new CavalierBlueprintId("Tactician.VolleyFire.Buff", "f23878cd0f3ddd3304409d0a9cf734a7", false),
             new CavalierBlueprintId("Tactician.ShakeItOff.Standard", "0cf3203cafa7ddf3508d3142c745e265", true),
             new CavalierBlueprintId("Tactician.ShakeItOff.Swift", "27c39c34084ff94c462cee0fa057445f", true),
             new CavalierBlueprintId("Tactician.ShakeItOff.Buff", "2b725dc651ddffaf8a57668d3cfdc435", true),

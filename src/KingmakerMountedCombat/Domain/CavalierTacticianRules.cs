@@ -161,13 +161,15 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
-    // The twelve native Kingmaker teamwork feats, as the native Vanguard Tactician lists them, with the stable key suffix of their
-    // Cavalier share blueprints. Order is the identity table's order.
+    // The eleven native Kingmaker teamwork feats, as the native Vanguard Tactician's variants name them, with the stable key suffix
+    // of their Cavalier share blueprints. Order is the identity table's order. The native Vanguard also lists a Volley
+    // Fire variant, but its feat (VolleyFireFeature c4b555225f565bb40a855c1bfeeff07e) has no feature group, carries an aura and is in
+    // no feat selection; the native TeamworkFeat selections list exactly these eleven. Volley Fire is not part of the Tactician.
     internal static class CavalierTacticianFeats
     {
         internal static readonly string[] Keys =
         {
-            "Outflank", "TandemTrip", "CoordinatedDefense", "ShieldedCaster", "CoordinatedManeuvers", "VolleyFire",
+            "Outflank", "TandemTrip", "CoordinatedDefense", "ShieldedCaster", "CoordinatedManeuvers",
             "ShakeItOff", "SiezeTheMoment", "PreciseStrike", "ShieldWall", "BackToBack", "AlliedSpellcaster"
         };
 
