@@ -1,5 +1,16 @@
 # Cavalier Sprint 02: handoff to Codex (written 2026-12-14 19:05 UTC by Claude, at quota)
 
+## Charge closeout · 17 December 2026
+
+**HOLD integration.** Pro has two outstanding gameplay checks. Ranger-06 failed at the mounted route check before the ordinary charge. Save-04 passed. Cold-04 found a real −2 AC regression on the first eligible frame after loading. The armor correction passed offline qualification. Both authorized Ranger attempts and both writer slots are spent. Cold-03 was withheld after the final Save-03 failure. A new ordinary Ranger experiment and a new matched writer and consumer require separate authorization. No previous Manual can establish behavior on the corrected candidate.
+
+[Contract map and experiments](SPRINT-02B-STRIKE.md#overnight-native-observations--17-december-2026) · [Evidence index](SPRINT-02B-EVIDENCE.json) · [Save-02 recovery](SPRINT-02B-SAVE-02.md)
+
+- Draft #98 source `70b95ab3dab5a11d2be2357f87e3cd6201b4387e`. Latest native source `159319bda3abab73d4bfb82c416ce43e8503df00`. Source and final records belong to separate commits. Draft #96 remains at `92003b1a32bf9749ade3121b15ab751d2a6583f0`.
+- Both recovery incidents were separately authorized, guarded and verified. The original Save-02 and Save-03 final failures stand. The three overnight sessions independently restored settings, installation, profile, caches and protected saves.
+- Across the 25 Charge launches there were 13 final passes and 12 final failures. Ledger `cavalier-sprint02-20261214` through entry 321 charged 31,838.2 of 36,000 seconds. 4,161.8 seconds remain under the 600-minute ceiling. Deadline 17 December 2026 at 19:00 UTC. Remaining time does not authorize another attempt.
+- Keep both PRs in draft for Pro. Cavalier stays hidden. No integration, release, version change, installation, or Sprint 03 start.
+
 ## Charge recovery and bounded continuation · 16 December 2026
 
 **DATA restoration verified. Integration on hold.** [Save-02 recovery](SPRINT-02B-SAVE-02.md) passed both guarded stages and independent verification. The original final FAIL and its ineligible checkpoint stand. No Cold-02. The recovery branch stays separate. Pro accepted qualification and closed the first mounted miss and saved-generation reader issues. The ordinary mounted comparison and post-load armor still need game evidence.

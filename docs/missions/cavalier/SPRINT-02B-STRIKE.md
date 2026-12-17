@@ -340,3 +340,99 @@ The conditional slots remain in the original batch. No successful scenario repea
 
 - **Ranger-06** samples both arcs of the Horse's travel rings against the original Cavalier's distance band. It uses the installed ground projection before checking the navigation node, trace, clearance and caster distance. `GeometryUtils.ProjectToGround` (06001c6a) uses the same ground mask as `UnitEntityView.ForcePlaceAboveGround` (06001848). Their query origins differ, so the post-spawn check remains decisive. The sampler includes horizontal radii of 5.95–7.35 m for a nearly five-metre drop. The full 7.5–9 m three-dimensional range and minimum 7 m travel still apply. No registered actor is teleported.
 - **Save-04 and Cold-04** replace the interrupted session experiment. Use a settled overnight window. For these two IDs and Ranger-06, require 45 minutes without a Windows session transition. Recheck at preflight, under the runtime lock and before launch. Record the session identity and event in the start receipt. This reduces risk without guaranteeing that the session cannot change. Ordinary profile and display restoration rules remain intact. Only the new qualified producer with raw and final PASS and verified settlement may feed its matching fresh consumer. All 30 consecutive clean frames and the first eligible and uninterrupted-start samples remain mandatory.
+
+### Qualification for the overnight attempts
+
+Independent review accepted `159319bda3abab73d4bfb82c416ce43e8503df00` and the detached rehearsal `007e6834a2430f6d3e200b047430f97b5859f469` (tree `6420662bbfe42f9afd6ccc99a3ecd825dcc3dcb8`). The rehearsal’s nine-file change has the exact same modes and blob identities as the delta on #98. The main and #96 inputs, project unions and ordered conflict resolution are unchanged. The steeper slope control tests a 6.65 m horizontal offset on both sides, or about 8.31 m in three dimensions at the observed height difference.
+
+| Windows gate | Standalone | Combined |
+| --- | --- | --- |
+| Candidate with focused tests | 293, 20/20, 433 s | 296, 23/23, 421 s |
+| DLL size and remaining capacity | 10,426,880 B and 58,880 B | 10,435,072 B and 50,688 B |
+| Compiled serialization | 294, 3/3 | 297, 3/3 |
+| Package and DLL byte comparison | 295, 12/12, identical | 298, 12/12, identical |
+| DLL SHA-256 | `f5931d429ed3fb10e588d65142a959ab4e173a7e239e618b9f0540a9b27f5209` | `3dce967fbda0f3373ac15910cef44d97ec52f79c95f9f3b57a8429cb5c39d42b` |
+| ZIP SHA-256 | `06583f6089392155fdabf2f3a10dc237d833f815280e8a9da22347e3b9d50294` | `974df67760456f5a2b5f75a924099682350f10f68a1fb9deba12fe738c5d5232` |
+
+Rows 291 and 292 passed 2,860 and 2,864 scripted checks. The clean Candidate gates include the compiled controls, 14 Charge contract checks, all 172 offline expectations, paired activation and the 2,864-check suite. Combined includes the mounted ranged movement tests and 43 six-pair adapter checks. No combined DLL was launched. Row 299 retained all 22 prior results and rechecked the 15 successful raw fixtures. Foot-01 still fails placement. A successful fixture replay confers no transaction or cold-load credit.
+
+### Overnight native observations · 17 December 2026
+
+The last authorized runs used standalone `159319bda3abab73d4bfb82c416ce43e8503df00`. Gun Chemist returned both windows and Waking Rune had no outstanding reservation. After 45 quiet minutes, each selection had a separate display and identity check, a full package-matched launcher WhatIf (159 and 12 checks, purity PASS) and a guarded live run. All three saw the same console session and event, 1920×1080 physical and 1280×720 logical. Separate monitoring recorded 29, 26 and 23 samples, respectively, with zero observed session or display changes. There was no display adjustment.
+
+Each transaction finished restored. Independent postflight compared original PlayerPrefs and UMM settings, 1,057 Mods files, 95 protected saves and 316 profile and cache entries. Zero accepted cache changes. The foundation and isolated inputs retained their exact SHA-256 values. No game process, authorization or transaction lock remained. Both DATA windows were released after the final settlement. Only offline qualification followed.
+
+#### Ordinary mounted Ranger · PRO-02B-01 open
+
+Ranger-06 (WhatIf 300, launch 301) **FAIL / FAIL**. One foundation load, zero writes. The native field move settled at frame 853. Ranger 4 mounted its own Horse. The 11 original inventory entries remained intact. All six new items were bound to the hire, with three hand, two usable and one armor slot. The 17 entries matched after hand restoration. Rider XP, main XP and money held at 5,000, 0 and 1,841 through the settled setup.
+
+At frame 865, 14 proposals failed the caster distance. The fifteenth matched the actual spawn, including the ground height. Both samples recorded a walkable projected point, straight centerline, 8.000 m horizontal travel, 8.779 m three-dimensional caster distance and 3.504 m minimum body clearance. This resolves the height issue on this run. At frame 1049, `ObserveMountedChargeTarget` returned “The charge line to the target is obstructed.” The `click` field is stamped **before** that refusal guard. No charge click, payment, rider roll or charge armor sample followed. The cleanup receipt records restored hands and selection, both riders unmounted, target and memory removal, and no cleanup errors.
+
+`MountedCombatController.Charge.cs` requires a successful centerline trace **and** `MountedChargeGeometry.FootprintClear` for `StraightRoute` when both views exist. A missing view also clears that flag. The spawn screen measures other bodies and the centerline. It does not trace the two terrain flanks of the Horse through landing. Nor is it the readiness-frame observation 184 frames later. The receipt establishes the policy refusal. It does not isolate an individual failed probe or demonstrate a product defect.
+
+Both slots are spent. A future authorized experiment should screen the same candidate endpoints with the production flank sampler before spawning, using the verified target radius and actual rider reach. Recheck both views, exact positions, centerline endpoint, flank offsets and first obstructed sample at spawn and at readiness. Keep the native policy decisive. The actual stock +2 roll, −2 AC, absence of borrowed bonuses, payment, expiry and cleanup remain required together. Company-01 establishes a different character's isolation during a Cavalier charge.
+
+#### Matched save and cold observation · PRO-02B-03 open
+
+Save-04 (WhatIf 302, launch 303) **PASS / PASS**. The writer loaded the unchanged foundation once in process 51264. The only write was `Manual_2_KMC_CAV_CHARGE.zks`, SHA-256 `10f085511c7faf771e2224652ef5bd75853645d96bb68a7ab2d7ebdb22147b93`. The save and committed frames were 629 and 637. The six cooldowns, pair, rider, Horse, target and game tick agree with the archive. The charge had already been admitted once. Its contextual AC entry was zero and its stock penalty was absent.
+
+Cold-04 (WhatIf 304, launch 305) **FAIL / FAIL** in fresh process 33628. It loaded a fresh copy of exactly that Manual once and saved nothing. Both processes used `159319bda3abab73d4bfb82c416ce43e8503df00`, the same diagnostic ZIP, DLL and MVID `c491922d-2f63-464f-8fde-63b6fad4814c`. The first observation and the start of the uninterrupted 30-frame run coincide. Every frame from 455 through 484 was idle, in Default mode, unpaused, with the main character and area present and no cutscene.
+
+| Boundary | Game ticks | Buff seconds remaining | Stock charge AC | Rider standard / swift seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Producer, committed | 432060180000 | 4.176 | 0 | 4.090195 / 3.981590 |
+| Consumer, first eligible | 432060180000 | 4.176 by deadline | **−2** | 4.090195 / unsampled |
+| Loaded, frame 484 | 432068950000 | 3.299 | **−2** | 3.215752 / 3.107146 |
+| Expired and ready, frame 583 | 432101950000 | expired | 0 | 0 / 0 |
+| Dismounted, frame 584 | 432102280000 | expired | 0 | 0 / 0 |
+
+The deadline stayed at 432101940000. At the saved tick the exact active root supplied both descriptor 0 with −2 and contextual descriptor 25 with 0. Both were still present at frame 484. Waiting did not consume the charge before observation. The returned stock penalty alone is enough to fail the combined end assertion. That assertion short-circuits, so it cannot confirm all its other terms.
+
+The other recorded observations stand separately. The same rider, Horse, hostile living target, pair and generation 1 persisted through mounted expiry and readiness. Target HP and damage held at 256 and 9. The rider's Move and all three Horse cooldowns were zero through readiness. There was no new charge admission. The one accepted Dismount dispatch at frame 583 left the pair unmounted, with 2.966822 seconds of rider Move debt. Challenge was spent at 0/1 with zero marks before and after Dismount. This is evidence of the charge buff and spent resource. It supplies no active Challenge mark reload claim.
+
+#### Diagnosis and correction
+
+The in-process armor association uses a weak key on the exact native buff. The fresh process has new objects. An in-memory inspection of the verified Save-04 copy found the stock Charge blueprint on both the buff context and its direct parent. Both had the same rider descriptor and caster, with no further parent. Neither provided an origin specific to the mounted Cavalier feature. The raw controls show the resulting stock modifier. They did not instrument the precise native reactivation callback.
+
+Source `2e9cf27ad091bd80d05094287d5de427e3cf491a` changes `MountedChargeLease` and `CavalierChargeEffects`. A current qualified rider's native acquisition context now names the existing component-free Cavalier’s Charge feature. The root remains the original stock Charge buff. The installed mechanics context constructor (060021BA) retains its owner, associated blueprint and parent. The existing prefix on `AddStatBonus.OnTurnOn` (0600254E) uses those identities for a rebuilt fact.
+
+- Only the exact unscaled AC −2, descriptor 0, on the stock root is eligible. The immediate parent must be the registered Charge feature and have no further parent. Both owner and caster links must resolve to that same rider. The live source must match, including the class threshold. A live-issued parent cannot bypass the capture check. A restored parent can bind just one root.
+- No new charge command, strike entitlement, movement, payment or expiry timer. The mounted archive schema, general load rules and launcher admissions are unchanged. Old checkpoints have no such proof and deliberately retain stock behavior.
+- Independent review requested an explicit check of the registered graph before progression access and tests of incomplete first calls. The detached probe seeds resolved native references and stubs the feature lookup. It tests unavailable owner, progression and feature, then a bound call, foreign and nested contexts, ordinary and legacy roots, reactivation and duplicate custody. A later prefix call cannot undo an already installed penalty. Availability on the first real activation, the new context's native serialization and the correction's gameplay outcome still require a newly authorized matched pair. No remaining ID permits testing this DLL in game.
+
+### Offline correction and final rehearsal
+
+Independent local review accepted the four-file correction `2e9cf27ad091bd80d05094287d5de427e3cf491a`, final source and tests `70b95ab3dab5a11d2be2357f87e3cd6201b4387e` and detached rehearsal `a49f8b35923fe1ee8a75807863d47a53b12253f9` for offline qualification. The main reference was `90aab3afde0cc071ea60070942e645e69a3ad5a1`, including #97. Draft #96 remained at `92003b1a32bf9749ade3121b15ab751d2a6583f0`. The combined tree `dc4cf78f20af6a922609069d700dc71903580793` contains the #96 records and ordered CURRENT resolution. Both project unions were exact, with 757 product files and 348 test files. The five-file delta from the last native candidate’s rehearsal matches the draft's exact paths, modes and blob identities.
+
+Rows 306–312 cover the correction and detached tests. PowerShell first treated progress output from Git as failure before compilation. The detached checkout was verified separately. Row 307 passed 84 effect checks. A first negative-control wrapper refused the modified draft at 308. The next used the frozen old DLL with the working files verified against their tested copies. The same-root and live-origin cases brought the count to 87 at 310. The reviewed graph and progression guards passed 89 checks at 311. Both 309 and 312 detected the expected failure on the pre-correction DLL. The final source passed the original 14 contracts, four additional origin contracts, 60 surface checks, 2,616 reader mutations and 172 offline Charge expectations.
+
+Row 313 failed the standalone Candidate. One of 287 harness checks rejected the new reference to `MountedChargeBuffSurface.RootGuid` in the armor adapter. The harness-only correction requires exactly one reference in the exact stock root guard. All prior charging-state and buff inventory checks remain. The local extractor failed on a nonliteral test name at 314. Row 315 reproduced the original refusal and passed the corrected block with four controls for a missing, inverted, extra or incorrectly handled comparison.
+
+| Windows Release | Standalone, offline | Combined, offline |
+| --- | --- | --- |
+| Candidate | 316, 20/20, 398 s | 319, 23/23, 404 s |
+| Compiled serialization | 317, all three row 221 baselines matched | 320, all three matched |
+| Diagnostic ZIP | 318, 12/12 and identical DLL | 321, 12/12 and identical DLL |
+| DLL and spare bytes under 10 MiB | 10,427,392 and 58,368 | 10,436,096 and 49,664 |
+| DLL SHA-256 | `dcaaa4e93a500b9085a546990b9a7e26a1c87779406af2aa0a2b18f0d59e3805` | `5e2769aa197ad1556742bb9f13ccff40e214011e7281ad61876be8b09030a948` |
+| ZIP SHA-256 | `e4919aa98cfb15ee72c5348e636f1aa9d454d2758da4317e6c9eb58319df64ff` | `20baebf248c8ba16d83d5f02455b0938e98f7f15e43c28be527a08625718eac9` |
+
+The combined gate included mounted ranged movement, paired activation and six-pair persistence. No corrected candidate was launched. The [evidence index](SPRINT-02B-EVIDENCE.json) binds all 25 native transactions to their own requests, packages, reader blobs, preceding WhatIf and original raw and final receipts. It keeps the two separate recoveries and the offline correction distinct. Private archives, packages, logs and backups remain in the lab.
+
+### Contract disposition at the final source
+
+| Contract | Implementation and automated checks | Native evidence, by ledger row | Remaining limit |
+| --- | --- | --- | --- |
+| C02B-1 | Hidden L3 grant, `MountedChargeLease` and `CavalierChargeEffects`. Charge adapter, native metadata, stock and optional surface, armor component and restored origin controls. | 180/182/184 compare L3 +4 with L2 +2, stock −2 AC and the separate L12 Challenge bystander penalty. 212 is ordinary on-foot. 268 isolates a guest while a Cavalier charges. 303 preserves the exemption at save. 305 shows its loss on reload. | PRO-02B-01 lacks an executed ordinary mounted Ranger comparison. PRO-02B-03 requires a fresh matched pair after the correction. No native result transfers to the new DLL. |
+| C02B-2 | `CavalierStrike`, `CavalierChargeEffects.Contribute` and the paired command bind the first eligible roll. Focused identity, duplicate, cancellation, critical and miss tests. No new attack state on armor recovery. | 191 confirmed a natural 20 once. 195 interrupted before the first roll. 197 retained stock on follow-up. 216 isolated Challenge +12. 253 closed PRO-02B-02 with a missed first roll and stock-only Pounce follow-up. | The full target-switch, pet and intervening opportunity sequences remain focused evidence. A missed attack can show modifier selection without establishing delivered damage. |
+| C02B-3 | Existing charge owner, scheduler, Horse movement and native controls. Admission, cleanup, paired activation, #97 movement and six-pair checks. | 180/191/193 cover real time and both turn orders with one payment, one Horse path and no independent rider movement or extra preparation. 195 retained the cost. 305 shows the original mounted generation through readiness and one new paid Dismount. | The latter is a partial observation in a failed run. The source correction and combined rehearsal have no live coverage. |
+
+PRO-02B-04 remains accepted at the reader. The matched generation was observed through readiness on Cold-04. PRO-02B-05 is addressed in the runtime, attempt mapping and result checks. Cold-04 reached all 30 consecutive clean frames. The older failed producers remain ineligible and no new attempt identifiers were added by the armor correction. Challenge's earlier cold reload tested post-combat spent uses. Active-mark cold behavior remains outside that claim.
+
+### Decision and validation balance
+
+**HOLD integration.** Pro has two outstanding gameplay checks. Ranger-06 failed at the mounted route check before the ordinary charge. Save-04 passed. Cold-04 found a real −2 AC regression on the first eligible frame after loading. The armor correction passed offline qualification. Both authorized Ranger attempts and both writer slots are spent. Cold-03 was withheld after the final Save-03 failure. A new ordinary Ranger experiment and a new matched writer and consumer require separate authorization. No previous Manual can establish behavior on the corrected candidate.
+
+Ledger `cavalier-sprint02-20261214` retained the first 277 entries and all subsequent charges. Through row 321, 31,838.2 s of 36,000 s were charged and 4,161.8 s remained. The work after row 277 cost 4,707.0 s. Charge since row 165 accounts for 16,008.2 s, including 2,870.0 s for native launches. The 25 Charge transactions ended with 13 final passes and 12 final failures. All entries are terminal. The block ceiling remains 30 minutes, with a 600-second launch reservation. The deadline is 17 December 2026 at 19:00 UTC. Restoration was completed independently of the allowance.
+
+Keep #96 frozen and #98 in draft for Pro. No public Cavalier offer, installation, merge, release, tag, version bump or Sprint 03.
