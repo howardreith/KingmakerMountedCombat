@@ -1,0 +1,140 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // Issued only after the native cold-load assertions on the immutable producer. Recheck the
+    // actual launcher, save authority, loaded campaign and reciprocal actors at every provisioning boundary.
+    internal sealed class CavalierCombatFixtureAdmission
+    {
+        private readonly RuntimeRequest request;
+        private readonly IsolatedCampaignColdIsolation isolation;
+        private readonly RuntimeSaveAuthorization saves;
+        private readonly CavalierClassGraph graph;
+        internal readonly UnitEntityData Rider, Horse;
+        internal string RunId => request.RunId;
+        internal UnitEntityData SecondRider { get; private set; }
+        internal UnitEntityData SecondHorse { get; private set; }
+        internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
+        internal int LevelGoal => request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
+            request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
+        internal bool ThresholdSelection => LevelGoal >= 11;
+        internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
+        internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+        internal bool TypedSelection => request.Scenario == RuntimeRequest.CavalierChallengeTypesScenario;
+        internal const string SkeletonUnit = "63276a7a516ffbf4abc8b94d0874200a";
+        internal const string ScarecrowUnit = "19a8d635157d1814fb55fe270e1b5ccc";
+        // The stock unarmed skeleton has no dying interval. Keep the companion's native flag
+        // on the separate secondary target for the unconsciousness and recovery control.
+        internal string TargetBlueprint(bool bystander) =>
+            TypedSelection ? (bystander ? ScarecrowUnit : SkeletonUnit) :
+            LifeSelection && !bystander ? SkeletonUnit : KingmakerMountedPairRuntime.MammothBlueprintGuid;
+        internal bool MountedSelection => request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
+        internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
+        internal string TargetGroupKey(bool bystander)
+        {
+            if (!bystander) return RunId;
+            if (!RulesSelection && !LifeSelection && !OverlapSelection && !MountedSelection && !TypedSelection) throw new InvalidOperationException("This combat selection has no bystander.");
+            return RunId + "-bystander";
+        }
+
+        internal CavalierCombatFixtureAdmission(RuntimeRequest request, IsolatedCampaignColdIsolation isolation,
+            RuntimeSaveAuthorization saves, CavalierClassGraph graph, UnitEntityData rider, UnitEntityData horse)
+        {
+            this.request = request;
+            this.isolation = isolation;
+            this.saves = saves;
+            this.graph = graph;
+            Rider = rider;
+            Horse = horse;
+            AssertLive();
+        }
+
+        internal void AssertLive()
+        {
+            var source = request.CavalierCold;
+            var game = Game.Instance;
+            if (!RuntimeRequest.IsDeclaredCavalierCombat(request.Scenario, RunId) ||
+                source?.ProducerRunId != "cav02-foundation-horse-01" ||
+                source.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba" ||
+                !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
+                !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
+                !(SpentSelection ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
+                    : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
+                isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != 0 ||
+                game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != source.Manual.Area ||
+                game.Player.MainCharacter.Value?.UniqueId != source.MainId || Rider?.UniqueId != source.OwnerId || Horse?.UniqueId != source.PetId ||
+                !Rider.IsInGame || !Horse.IsInGame || Rider.Destroyed || Horse.Destroyed || Rider.ShouldBeDestroyed || Horse.ShouldBeDestroyed ||
+                !ReferenceEquals(Rider.Descriptor.Pet, Horse) || !ReferenceEquals(Horse.Descriptor.Master.Value, Rider) ||
+                Horse.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || Rider.Descriptor.Progression.GetClassLevel(graph.Class) < 1 ||
+                !Rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || !game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, Rider)))
+                throw new InvalidOperationException("Load identity mismatch");
+
+            var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));
+            if (evidence.Name != RunId || evidence.Parent?.Name != "runtime-evidence" || !RuntimeAutomationHost.LockStillHeld(evidence.FullName))
+                throw new InvalidOperationException("Missing transaction lock");
+            var statePath = Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", RunId + ".json");
+            var state = JObject.Parse(File.ReadAllText(statePath));
+            var launch = JObject.Parse(File.ReadAllText(Path.Combine(evidence.FullName, "orchestration.json")));
+            var pinned = JObject.Parse(File.ReadAllText(Path.Combine(evidence.FullName, "runtime-request.json")));
+            var owner = JObject.Parse(File.ReadAllText(Path.Combine(Directory.GetParent(isolation.Authority.Root).FullName, "owner.json")));
+            var operations = owner["declaredOperations"] as JArray;
+            int pid;
+            using (var process = Process.GetCurrentProcess()) pid = process.Id;
+            if ((string)owner["runId"] != RunId || (string)owner["transactionToken"] != request.TransactionToken ||
+                (string)owner["scenario"] != request.Scenario || (string)owner["saveRoot"] != isolation.Authority.Root ||
+                (string)owner["producerRunId"] != source.ProducerRunId || (string)owner["sourceSha256"] != source.Manual.Sha256 ||
+                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
+                SpentSelection && (string)operations[1] != "spent-manual-save" ||
+                (string)state["runId"] != RunId || (string)state["token"] != request.TransactionToken ||
+                (string)state["phase"] != "prepared" || (string)state["mode"] != "no-save-v1" || (string)state["startupSmokeScenario"] != request.Scenario ||
+                (string)launch["runId"] != RunId || (string)launch["scenario"] != request.Scenario || (string)launch["stage"] != "waiting-for-game-result" ||
+                (int?)launch["kingmakerProcessId"] != pid ||
+                (string)pinned["runId"] != RunId || (string)pinned["transactionToken"] != request.TransactionToken ||
+                (string)pinned["commit"] != request.Commit || (string)pinned["dllSha256"] != request.DllSha256 ||
+                (string)pinned["scenario"] != request.Scenario)
+                throw new InvalidOperationException("Process or transaction mismatch");
+        }
+
+        internal void BindSecondPair(Sprint8Build builder, UnitEntityData[] priorParty)
+        {
+            AssertLive();
+            var hired = builder?.Hired;
+            if (!OverlapSelection || SecondRider != null || hired?.Pet == null || priorParty == null ||
+                !priorParty.Contains(Rider) || priorParty.Contains(hired.Unit) || priorParty.Contains(hired.Pet) ||
+                hired.Unit == Rider || hired.Pet == Horse || hired.Progression.CharacterLevel != 1 ||
+                hired.Progression.GetClassLevel(graph.Class) != 1 || !hired.Progression.Features.HasFact(graph.BondHorse))
+                throw new InvalidOperationException("Second pair not native-built");
+            SecondRider = hired.Unit;
+            SecondHorse = hired.Pet;
+            AssertSecondPair();
+        }
+
+        internal void AssertSecondPair()
+        {
+            AssertLive();
+            if (!OverlapSelection || SecondRider == null || SecondHorse == null ||
+                !SecondRider.IsInState || !SecondHorse.IsInState || !SecondRider.IsInGame || !SecondHorse.IsInGame ||
+                SecondRider.Destroyed || SecondHorse.Destroyed || SecondRider.ShouldBeDestroyed || SecondHorse.ShouldBeDestroyed ||
+                !ReferenceEquals(SecondRider.Descriptor.Pet, SecondHorse) || !ReferenceEquals(SecondHorse.Descriptor.Master.Value, SecondRider) ||
+                SecondHorse.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid ||
+                !SecondRider.Descriptor.Progression.Features.HasFact(graph.BondHorse) ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, SecondRider)) ||
+                new[] { Rider.UniqueId, Horse.UniqueId, SecondRider.UniqueId, SecondHorse.UniqueId, request.CavalierCold.MainId }.Distinct().Count() != 5)
+                throw new InvalidOperationException("Second pair binding mismatch");
+        }
+
+        internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
+        {
+            AssertLive();
+            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection || MountedSelection || TypedSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
+        }
+    }
+}

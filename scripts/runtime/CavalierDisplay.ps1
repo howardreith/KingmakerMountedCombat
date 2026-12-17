@@ -1,0 +1,175 @@
+# Physical pixels on the primary display of this launcher session. Screen.Bounds alone is DPI-virtualized.
+function Get-KmcCavalierDisplay {
+    Add-Type -AssemblyName System.Windows.Forms
+    if (-not ('KmcCavalierDisplay' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class KmcCavalierDisplay {
+    [StructLayout(LayoutKind.Explicit, Size=220)]
+    private struct DevMode {
+        [FieldOffset(68)] public ushort Size;
+        [FieldOffset(72)] public uint Fields;
+        [FieldOffset(172)] public uint Width;
+        [FieldOffset(176)] public uint Height;
+    }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string device, int mode, ref DevMode settings);
+    public static string Current(string device) {
+        DevMode dm = new DevMode { Size = 220 };
+        if (!EnumDisplaySettingsW(device, -1, ref dm) || (dm.Fields & 0x180000) != 0x180000)
+            throw new InvalidOperationException("The current primary display mode is unavailable.");
+        return dm.Width + "x" + dm.Height;
+    }
+}
+"@
+    }
+    $screen = [Windows.Forms.Screen]::PrimaryScreen
+    if ($null -eq $screen) { throw 'No primary display in the launcher session.' }
+    return [pscustomobject]@{
+        pixels = [KmcCavalierDisplay]::Current($screen.DeviceName)
+        logicalPixels = '{0}x{1}' -f $screen.Bounds.Width,$screen.Bounds.Height
+        remote = [Windows.Forms.SystemInformation]::TerminalServerSession
+    }
+}
+
+function Test-KmcCavalierFoundationRun([string]$RunId) {
+    return $RunId -cin @('cav02-foundation-horse-01','cav02-foundation-horse-02')
+}
+
+function Get-KmcCavalierPlannedScenario([string]$RunId) {
+    if (Test-KmcCavalierFoundationRun $RunId) { return 'cavalier-isolated-create' }
+    if ($RunId -cin @('cav02-challenge-fixture-01','cav02-challenge-fixture-02')) { return 'cavalier-challenge-fixture' }
+    if ($RunId -cin @('cav02-challenge-reload-01','cav02-challenge-reload-02')) { return 'cavalier-challenge-reload' }
+    if ($RunId -cin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) { return 'cavalier-demanding-eleven' }
+    if ($RunId -cin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) { return 'cavalier-demanding-twelve' }
+    if ($RunId -cin @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04')) { return 'cavalier-demanding-overlap' }
+    if ($RunId -cin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) { return 'cavalier-challenge-mounted' }
+    if ($RunId -cin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) { return 'cavalier-challenge-types' }
+    if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
+    if ($RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) { return 'cavalier-challenge-spent' }
+    if ($RunId -cin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) { return 'cavalier-challenge-rules' }
+    return ''
+}
+
+# Compute this pin at batch declaration from the frozen package. The launcher compares it using its verified manifest.
+function Get-KmcCavalierDisplayPlanHash([string]$RunId, [string]$Scenario, [string]$Commit, [string]$Dll) {
+    if (-not $Scenario -or $Scenario -cne (Get-KmcCavalierPlannedScenario $RunId) -or
+        $Commit -cnotmatch '^[0-9a-f]{40}$' -or $Dll -cnotmatch '^[0-9a-f]{64}$') { throw 'Undeclared Cavalier display selection.' }
+    return Get-KmcTextSha256 ("cavalier-foundation-display-v2|$RunId|$Scenario|$Commit|$Dll|1920x1080-mode-1280x720-logical-console|1920x1200|DWord:1200>1080|Binary:MAA=>OAA=")
+}
+
+function Assert-KmcCavalierDisplayPrefs([string]$Json) {
+    $rows = ConvertFrom-Json -InputObject $Json
+    $expected = [ordered]@{
+        'Screenmanager Resolution Width_h182942802' = 1920
+        'Screenmanager Resolution Height_h2627697771' = 1200
+        'Screenmanager Resolution Use Native_h1405027254' = 1
+        'Screenmanager Fullscreen mode_h3630240806' = 1
+        'ScreenResolution_h2617989511' = 'MAA='
+    }
+    foreach ($name in $expected.Keys) {
+        $matches = @($rows | Where-Object { $_.name -ceq $name })
+        if ($matches.Count -ne 1) { throw "Missing or ambiguous Cavalier display preference $name." }
+        $r = $matches[0]
+        $ok = if ($expected[$name] -is [string]) {
+            $r.kind -ceq 'Binary' -and $r.value -is [string] -and $r.value -ceq $expected[$name]
+        } else {
+            $r.kind -ceq 'DWord' -and ($r.value -is [int] -or $r.value -is [long]) -and $r.value -eq $expected[$name]
+        }
+        if (-not $ok) { throw "Unsupported original Cavalier display preference $name." }
+    }
+}
+
+function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+        throw 'The display admission requires a Cavalier scenario.'
+    }
+    $declared = Get-KmcCavalierPlannedScenario $Request.runId
+    if ($declared -or $PlanHash) {
+        if ((Get-KmcCavalierDisplayPlanHash $Request.runId $Request.scenario $Request.commit $Request.dllSha256) -cne $PlanHash) {
+            throw 'Cavalier display candidate or plan pin differs.'
+        }
+    }
+    Assert-KmcCavalierDisplayPrefs $Prefs
+    if ($Display.pixels -ceq '1920x1200') { return 'matched' }
+    if ($declared -and $Display.pixels -ceq '1920x1080' -and $Display.logicalPixels -ceq '1280x720' -and -not $Display.remote) {
+        return 'observed-console'
+    }
+    throw ("Unsupported Cavalier display at preflight or launch (mode {0}, logical {1}, remote {2})." -f $Display.pixels,$Display.logicalPixels,$Display.remote)
+}
+
+function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$SnapshotPath, [string]$PlanHash) {
+    [void](Assert-KmcRuntimeLockOwner $Lock)
+    Assert-KmcNoGameProcesses
+    Assert-KmcRecoveryLeafNoLinks $SnapshotPath 'Cavalier display snapshot'
+    $saved = Read-KmcPersistenceProfileSnapshot $SnapshotPath
+    $prefs = Get-KmcPersistencePlayerPrefs
+    if ($Lock.RunId -cne $Request.runId -or $Lock.Token -cne $Request.transactionToken -or
+        $saved.runId -cne $Lock.RunId -or $saved.token -cne $Lock.Token -or
+        $Snapshot.runId -cne $saved.runId -or $Snapshot.token -cne $saved.token -or
+        $Snapshot.playerPrefsJson -cne $prefs -or $saved.playerPrefsJson -cne $prefs -or
+        $saved.paramsSha256 -cne $Snapshot.paramsSha256 -or (Get-KmcSha256 $Snapshot.paramsPath) -cne $Snapshot.paramsSha256) {
+        throw 'Cavalier display preflight lost transaction or original settings identity.'
+    }
+    $display = Get-KmcCavalierDisplay
+    return [ordered]@{
+        runId = $Lock.RunId; token = $Lock.Token; scenario = $Request.scenario; commit = $Request.commit; dll = $Request.dllSha256
+        planHash = $PlanHash; snapshotHash = Get-KmcSha256 $SnapshotPath; prefsHash = Get-KmcTextSha256 $prefs
+        mode = Get-KmcCavalierDisplayMode $Request $PlanHash $prefs $display
+        displayPixels = $display.pixels; logicalPixels = $display.logicalPixels; remote = $display.remote
+    }
+}
+
+function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$SnapshotPath, [string]$RequestPath,
+    [string]$RequestHash, [scriptblock]$StartGame) {
+    Assert-KmcRecoveryLeafNoLinks $RequestPath 'Cavalier runtime request'
+    if ((Get-KmcSha256 $RequestPath) -cne $RequestHash) { throw 'Cavalier request changed before launch.' }
+    $request = Read-KmcJson $RequestPath
+    $fresh = New-KmcCavalierDisplayPreflight $Lock $request $Snapshot $SnapshotPath $Preflight.planHash
+    if (($fresh | ConvertTo-Json -Compress) -cne ($Preflight | ConvertTo-Json -Compress)) { throw 'Cavalier display preflight changed before launch.' }
+    if (Test-Path -LiteralPath (Join-Path (Split-Path $RequestPath) 'cavalier-profile-settled.json')) { throw 'Cavalier run already settled.' }
+    if (-not (Get-KmcCavalierPlannedScenario $request.runId)) { & $StartGame; return }
+    $fresh['requestHash'] = $RequestHash
+    $receipt = Join-Path (Split-Path $RequestPath) 'cavalier-display-start.json'
+    Write-KmcJsonCreateNewDurable -Path $receipt -Value $fresh
+    $receiptHash = Get-KmcSha256 $receipt
+    & $StartGame
+    return $receiptHash
+}
+
+# Settlement and recovery verify the launch receipt and both original inputs before admitting either typed change.
+function Read-KmcCavalierConsoleReceipt($Snapshot, [string]$BackupRoot, [string]$ReceiptHash) {
+    if (-not $ReceiptHash) { return $null }
+    $id = [string]$Snapshot.runId
+    if (-not (Get-KmcCavalierPlannedScenario $id)) { throw 'Undeclared Cavalier display restore.' }
+    $root = Join-Path (Get-KmcLabRoot) ('runtime-evidence/' + $id)
+    $receiptPath = Join-Path $root 'cavalier-display-start.json'
+    $requestPath = Join-Path $root 'runtime-request.json'
+    $snapshotPath = Join-Path $BackupRoot ('profile-' + $id + '/snapshot.json')
+    foreach ($path in @($receiptPath,$requestPath,$snapshotPath)) { Assert-KmcRecoveryLeafNoLinks $path 'Cavalier display proof' }
+    if (Test-Path -LiteralPath (Join-Path $root 'cavalier-profile-settled.json')) { throw 'Cavalier profile has already settled.' }
+    $proof = Read-KmcJson $receiptPath
+    $request = Read-KmcJson $requestPath
+    if ((Get-KmcSha256 $receiptPath) -cne $ReceiptHash -or $proof.runId -cne $id -or $proof.token -cne $Snapshot.token -or
+        $proof.requestHash -cne (Get-KmcSha256 $requestPath) -or $proof.snapshotHash -cne (Get-KmcSha256 $snapshotPath) -or
+        $proof.prefsHash -cne (Get-KmcTextSha256 $Snapshot.playerPrefsJson) -or $request.runId -cne $id -or
+        $request.transactionToken -cne $Snapshot.token -or $request.scenario -cne $proof.scenario -or
+        $request.commit -cne $proof.commit -or $request.dllSha256 -cne $proof.dll -or
+        $proof.planHash -cne (Get-KmcCavalierDisplayPlanHash $id $request.scenario $request.commit $request.dllSha256)) {
+        throw 'Cavalier console restore identity differs from its declared launch.'
+    }
+    Assert-KmcCavalierDisplayPrefs $Snapshot.playerPrefsJson
+    if ($proof.mode -ceq 'matched') { return $null }
+    if ($proof.mode -cne 'observed-console' -or $proof.displayPixels -cne '1920x1080' -or $proof.logicalPixels -cne '1280x720' -or
+        $proof.remote -isnot [bool] -or $proof.remote) { throw 'Unknown Cavalier display receipt mode.' }
+    $orchestrationPath = Join-Path $root 'orchestration.json'
+    Assert-KmcRecoveryLeafNoLinks $orchestrationPath 'Cavalier process attribution'
+    $record = Read-KmcJson $orchestrationPath
+    if ($record.runId -cne $id -or $record.scenario -cne $request.scenario -or
+        $null -eq $record.PSObject.Properties['kingmakerProcessId'] -or [int]$record.kingmakerProcessId -le 0 -or
+        $null -eq $record.PSObject.Properties['cavalierDisplayReceiptSha256'] -or $record.cavalierDisplayReceiptSha256 -cne $ReceiptHash) {
+        throw 'Cavalier console restore requires the launcher attribution for this process and receipt.'
+    }
+    return $proof
+}

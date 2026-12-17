@@ -56,6 +56,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private double createStageStarted = -1.0;
         private FileStream createHeldAuthorization;
         private Sprint8Build createBuild;
+        private CavalierCreationProbe createProbe;
         private BlueprintCharacterClass[] createClassesBefore;
         private AutolevelupState? createAutoLevelOriginal;
         private UnitDescriptor createHired;
@@ -257,6 +258,8 @@ namespace KingmakerMountedCombat.Diagnostics
             createBuild = new Sprint8Build(logger) { Race = human, ClassFor = level => graph.Class, Name = "KMC Cavalier", AvoidOption = CreateFaultingForeignOption };
             createBuild.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
             createBuild.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
+            createProbe = new CavalierCreationProbe(() => createBuild.Hired, graph);
+            createProbe.Install();
             createBuild.StartHire();
         }
 
@@ -307,6 +310,20 @@ namespace KingmakerMountedCombat.Diagnostics
             return true;
         }
 
+        private static JObject ObserveChallenge(UnitDescriptor hired, CavalierClassGraph graph)
+        {
+            var resource = graph.ChallengeResource;
+            return new JObject
+            {
+                ["feature"] = graph.Challenge != null && hired.Progression.Features.HasFact(graph.Challenge),
+                ["featureCount"] = hired.Progression.Features.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, graph.Challenge)),
+                ["abilities"] = hired.Abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, graph.ChallengeAbility)),
+                ["resourceMax"] = resource == null ? -1 : resource.GetMaxAmount(hired),
+                ["resourceLeft"] = resource == null ? -1 : hired.Resources.GetResourceAmount(resource),
+                ["marks"] = CavalierChallengeService.Current.Count,
+            };
+        }
+
         private void VerifyCavalierPair(Game game, CavalierClassGraph graph)
         {
             var hired = createHired;
@@ -328,6 +345,10 @@ namespace KingmakerMountedCombat.Diagnostics
             CreateAssert(owner.Value<int>("rank") == 1 && pet != null && pet.Descriptor.Progression.CharacterLevel == 2, "companion rank 1 and a 2 HD Horse");
             // Observed only (compared with the cold reload by the final reader): the bond's copied pet benefits and its saved claims.
             createEvidence["benefits"] = CavalierBenefitObservation.Observe(hired);
+            // Sprint 02A, observed only (the reader checks it; the twelve counted assertions are unchanged): the Challenge grant as the
+            // native game reports it on the created Cavalier 1: the feature once, its ability once, and the resource's native maximum
+            // and current amount (one use at level 1), with no mark open.
+            createEvidence["challenge"] = ObserveChallenge(hired, graph);
             var mainAfter = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = mainAfter };
             CreateAssert(CreateControlUnchanged(createControlBefore, mainAfter) && mainAfter.Value<int>("cavalierLevel") == 0 && !mainAfter.Value<bool>("hasPet"),
@@ -375,26 +396,38 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The one explained control transition, observed directly in cavalier-paladin-ac422b9b-live-1 (the feature appeared on the main
-        // character between the world capture and the finish, before and without any Cavalier effect on it): the separately installed
-        // mod (its blueprint registry: KMG.Summoning.AlignmentMode.Feature) adds its KMG_ExpandedSummoning_AlignmentMode_Feature tens of seconds after load. Admitted only as exactly
-        // that one feature added once, with everything else identical; any other difference still fails the control.
-        internal const string ExplainedControlFeature = "KMG_ExpandedSummoning_AlignmentMode_Feature";
+        // character between the world capture and the finish, before and without any Cavalier effect on it): a separately installed
+        // mod (its blueprint registry: KMG.Summoning.AlignmentMode.Feature) adds this feature tens of seconds after load. Admitted only by
+        // full identity (blueprint guid, rank, source, name), as exactly one added instance where none was present, with every other
+        // feature identity (a multiset, so duplicates count) and every other control property identical. Missing identity data is
+        // never treated as a match: only an exact comparison passes then.
+        internal const string ExplainedControlFeature = CavalierControlContract.ExplainedFeatureName;
+        internal const string ExplainedControlIdentity = CavalierControlContract.ExplainedIdentity;
+
+        internal static string ControlFeatureIdentity(string guid, int rank, string source, string name) => CavalierControlContract.Identity(guid, rank, source, name);
+
+        // The shared contract (CavalierControlContract) on the feature identities and names; every other control property must be equal.
+        internal static bool ControlUnchangedOrExplained(JObject before, JObject after, out bool explained)
+        {
+            explained = false;
+            if (before == null || after == null) return false;
+            if (JToken.DeepEquals(before, after)) return true;
+            var otherBefore = (JObject)before.DeepClone(); var otherAfter = (JObject)after.DeepClone();
+            foreach (var name in new[] { "features", "featureIdentities", "featureCount" }) { otherBefore.Remove(name); otherAfter.Remove(name); }
+            if (!JToken.DeepEquals(otherBefore, otherAfter)) return false;
+            Func<JObject, string, List<string>> list = (o, key) => (o[key] as JArray)?.Select(value => (string)value).ToList();
+            var verdict = CavalierControlContract.Compare(list(before, "featureIdentities"), list(after, "featureIdentities"), list(before, "features"), list(after, "features"),
+                before.Value<int?>("featureCount") ?? -1, after.Value<int?>("featureCount") ?? -2);
+            explained = verdict == CavalierControlContract.Verdict.Explained;
+            return verdict != CavalierControlContract.Verdict.Refused;
+        }
 
         private bool CreateControlUnchanged(JObject before, JObject after)
         {
-            if (before == null || after == null) return false;
-            if (JToken.DeepEquals(before, after)) return true;
-            var beforeNames = (before["features"] as JArray)?.Select(value => (string)value).ToList();
-            var afterNames = (after["features"] as JArray)?.Select(value => (string)value).ToList();
-            if (beforeNames == null || afterNames == null || beforeNames.Contains(ExplainedControlFeature) || afterNames.Count(name => name == ExplainedControlFeature) != 1) return false;
-            afterNames.Remove(ExplainedControlFeature);
-            if (!beforeNames.SequenceEqual(afterNames) || after.Value<int>("featureCount") != before.Value<int>("featureCount") + 1) return false;
-            var adjusted = (JObject)after.DeepClone();
-            adjusted["features"] = new JArray(afterNames);
-            adjusted["featureCount"] = before["featureCount"];
-            if (!JToken.DeepEquals(before, adjusted)) return false;
-            createEvidence["controlExplainedTransition"] = ExplainedControlFeature;
-            return true;
+            bool explained;
+            var unchanged = ControlUnchangedOrExplained(before, after, out explained);
+            if (unchanged && explained) createEvidence["controlExplainedTransition"] = ExplainedControlIdentity;
+            return unchanged;
         }
 
         private JObject CreateControlFacts(UnitDescriptor unit) => new JObject {
@@ -403,6 +436,9 @@ namespace KingmakerMountedCombat.Diagnostics
             ["featureCount"] = unit.Progression.Features.Enumerable.Count(),
             // The names too (attempt 3 saw the count move by one with no way to tell which feature): compared as strictly as the count.
             ["features"] = new JArray(unit.Progression.Features.Enumerable.Select(fact => fact.Blueprint?.name ?? "<null>").OrderBy(name => name, StringComparer.Ordinal)),
+            // Full identities (guid, rank, source, name) for the explained-transition contract.
+            ["featureIdentities"] = new JArray(unit.Progression.Features.Enumerable.Select(fact => ControlFeatureIdentity(fact.Blueprint?.AssetGuid, fact.GetRank(), fact.Source?.AssetGuid, fact.Blueprint?.name))
+                .OrderBy(id => id, StringComparer.Ordinal)),
             ["cavalierLevel"] = CavalierClass?.Graph?.Class == null ? 0 : unit.Progression.GetClassLevel(CavalierClass.Graph.Class),
             ["hasPet"] = unit.Pet != null };
 
@@ -475,6 +511,21 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (createStage < 3) createIsolation?.Authority?.CloseUnusedBootstrapWindow();
             }
             catch (Exception exception) { createFailures.Add("Cavalier isolated create cleanup fault: " + exception.GetType().Name + ": " + exception.Message); }
+            if (createProbe != null)
+            {
+                try
+                {
+                    var observation = createProbe.Capture();
+                    createEvidence["creationTrace"] = observation;
+                    if (observation.Value<string>("finalSnapshotError") != null)
+                        createFailures.Add("Cavalier final creation snapshot failed: " + observation.Value<string>("finalSnapshotError"));
+                    if (observation.Value<string>("observerFault") != null) createFailures.Add(observation.Value<string>("observerFault"));
+                    if (createHired != null) createEvidence["challengeAtFinish"] = ObserveChallenge(createHired, service.Graph);
+                }
+                catch (Exception error) { createFailures.Add("Cavalier creation observation failed: " + error.Message); }
+                try { createProbe.Dispose(); }
+                catch (Exception error) { createFailures.Add("Cavalier creation observer removal failed: " + error.Message); }
+            }
             if (pawEvidence.Count != 0) createEvidence["paw"] = pawEvidence;
             if (paladinEvidence.Count != 0) createEvidence["paladin"] = paladinEvidence;
             // One last bounded observation of the control, whatever stage the run ended at.

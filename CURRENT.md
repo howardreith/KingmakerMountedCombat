@@ -1,3 +1,96 @@
+# CAVALIER: CURRENT STATUS (2026-12-16)
+
+Use the Sprint 02A status first. The development history below preserves earlier decisions.
+
+## Sprint 02A engineering handoff, 16 December 2026
+
+**Types-07 passed in game and at final validation.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) has source H `55998bac3fd65c82667825aef8a6e011fc60d6c7`. The new records-only A is its direct child. One stock throw hit the construct and dealt one unamplified point to the marked skeleton. The same run established the second paid mark, living combat-end expiry, full ordinary control identity, zero remaining uses through 19 and the same 15 HD Horse. The six earlier failures stand. Types-08 was never admitted. No displaced-miss exception was used.
+
+All 30 original pairs remain intact, with eight final passes and 22 failures. Independent restoration passed on entry 164, including installation, settings, profile, caches and protected saves. One isolated load, zero writes and no lock or process remaining. Both DATA windows were released. Waking Rune retains priority.
+
+Ledger `cavalier-sprint02-20261214` through entry 164 has 15,830 s charged, including 3,800 s in launches. All entries settled. The 300-minute limit left 2,170 s before handoff. The deadline remains 16 December 2026 at 19:00 UTC.
+
+See the [contract map](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md), [indexed receipts](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) and [delivery evidence](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#types-delivery-and-control-identity). Pro closed PRO-02A-01 through -05. The new checks address -06 and -07. Active-mark cold load remains unobserved. The cold checkpoint was post-combat with one of two uses and no marks.
+
+Independent local review accepted H, tests, the five working records, C02A-1 through C02A-3 and the complete original PASS pair for the engineering handoff. PRO-02A-06 and -07 are resolved. The reviewer checked all 36 ordinary control features, both payments and the native damage, closure, progression and restoration receipts. The review reconciled 90 core and 202 supporting hashes, 43 WhatIf logs, 28 correction logs, 13 launched package sets plus the offline package, 40 original reader blobs and the full ledger. This was read-only review of source and retained evidence. It did not repeat tests, inspect the live machine or verify the subsequent commit and remote refs.
+
+At 00:15:41 UTC the authorized 300 → 360 minute adjustment preserved all 164 charges and prior adjustments. The cumulative balance at handoff is **5,770 s (96 min 10 s)**. Active-mark cold load, detached revival and direct incoming AC after death remain unobserved.
+
+Keep #96 in draft. Freeze H and its records-only child A. Start `codex/kmc-cav-02-strike` at H with `codex/kmc-cav-02-challenge` at A as the target. Verify the merge base is H. The [event map](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#02b-preparation-before-production-work) and [offline adapter](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#executable-charge-test-adapter) cover 14 contracts and 172 planned cases. Carry them forward to the real charge implementation. Keep the single rider attack separate from the native armor duration. No Charge gameplay credit, integration or release is implied.
+
+## Earlier Sprint 02A Types handback, 15 December 2026
+
+**HOLD for Pro. Both authorized Types attempts failed.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) remains open at source H `9a0c46d6ff2be1a199444ea4a9339677fddd2880` plus the records-only packet A. Types-05 delivered the required secondary point and stopped during withdrawal. Types-06 spent the flask without secondary damage. It independently recorded both withdrawals, living construct mark expiry on `CombatEnded`, and the original Cavalier at L19 with **0 remaining of 7 maximum** and the same 15 HD Horse. The final control identity comparison is missing. No run completed the full route. Neither the earlier splash nor a reader replay fills that gap.
+
+Both transactions restored the original installation, settings, profile, caches and protected saves. Each isolated copy admitted one foundation load and zero writes. Independent checks confirmed process exit, no authorization or lock, and both DATA windows were returned. All 29 original verdict pairs stand, with seven final passes and 22 final failures.
+
+**Ledger `cavalier-sprint02-20261214` through entry 153** has 14,977 s charged against the authorized 16,200 s and 1,223 s (20 min 23 s) left. All entries are terminal. The deadline remains 16 December 2026 at 19:00 UTC. No Types slot remains. The conditional 360-minute ceiling and 02B production have not started.
+
+See the [contract map and decision](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md), [hashes and reader identities](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) and [qualification, receipts and diagnosis](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#final-types-batch). Resolve A with `git log -1 --format=%H -- docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md` on the draft at handback. H is its direct parent. The PR body gives both full identities.
+
+## Earlier Sprint 02A correction closeout, 15 December 2026
+
+**Hold final acceptance.** Draft [#96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) has combined source H `b82648b80c3f8519db8d679524fda7224f666101`. The following records-only commit is A. The active deadline is 16 December 2026 at 19:00 UTC. Ledger cavalier-sprint02-20261214 through entry 142 has 13,279 s charged out of 14,400 s and 1,121 s (18.68 min) left. All 27 launches have settled with seven original final passes and 20 failures. No game or protected build window remains reserved for Cavalier.
+
+Overlap-04 passed through retraining and multiclass. Life-04 and mounted-04 have raw PASS, original final FAIL and corrected gameplay reader PASS. Types-04 proved normal secondary damage and a paid construct mark, then failed before combat exit and L19. H corrects the wrong withdrawal asset and passed offline Candidate 14/14 plus package 12/12. The fix has no game result. No applicable attempt remains. Preserve the older failures and recoveries. No recovery repeat, re-run, merge, release or public class offer.
+
+[Pro acceptance packet](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md) · [Evidence index](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) · [Development record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#final-correction-qualification)
+
+Only after Pro accepts 02A, freeze #96 and start `codex/kmc-cav-02-strike` from the accepted H targeting #96 at A. Preserve the [Charge adapter and event map](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#executable-charge-test-adapter), native shell, ChargeOwner and existing mounted controller. The eligible attack bonus ends at its roll, even on a miss. The armor exemption follows the native buff. No 02B product work has started.
+
+## Earlier Sprint 02A correction declaration
+
+The owner extended the deadline to **16 December 2026 at 19:00 UTC**. [One correction batch](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#owner-correction-batch-declared-15-december-after-entry-112) has bounded attempts for four open routes. Pro closed PRO-02A-01 through -03. The ledger ceiling remains 240 minutes. Keep #96 draft and Cavalier hidden.
+
+## Earlier Sprint 02A handback
+
+Pro accepted recovery at `52fa93de`. Exact state was independently verified at 17:47 UTC. L11-01 stays gameplay PASS and final FAIL. L11-02 and L12-01 passed. Both overlap attempts, life-03, mounted-02 and types-02 failed. All authorized selections have settled. Both DATA windows went back to Gun Chemist after verified restoration. Combined source H `4006c114` passed Windows Candidate 13/13. [Independent review packet and contract map](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md) and [evidence index](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) cover all 20 launches. At row 112, 73.78 of 240 validation minutes remain. No further attempts are authorized. Hold final 02A acceptance and 02B production. Deadline remains 19:00 UTC on 15 December.
+
+## Cavalier development history
+
+- Sprint 01 is closed and integrated: #90, #91 and #92 merged with merge commits into main
+  `32c9b20fb45fea21b8b06b2ca190869d1bd55236` (version 0.2.22), verified in a clean checkout (combined Fast 13/0). Native receipts:
+  `runtime-evidence/cavalier-create-ac9ecd65-live-1`, `cavalier-cold-ac9ecd65-live-1`, `cavalier-paw-328b0a64-live-1`,
+  `cavalier-paladin-closeout-live-2` (all PASS) and the preserved FAIL runs; route and acceptance map:
+  `docs/missions/cavalier/SPRINT-01-NATIVE-ROUTE.md`; control-identity audit: `docs/missions/cavalier/control-identity-audit-20261214.json`.
+  Ledger `cavalier-sprint01-20261212` closed at 177.68 of 240 minutes.
+- Sprint 02A is active on draft PR #96. Sprint 02 resumed at 19:00:55 UTC on 14 December 2026. The fixed deadline
+  for both children is 19:00 UTC on 15 December. The adjusted ledger `cavalier-sprint02-20261214` carries 645 seconds
+  (10.75 minutes) across the six existing entries, with 229.25 of 240 minutes available at adjustment.
+- Pro accepted the frozen Horse diagnostic at `0dd0aeef`. Its first run, `cav02-foundation-horse-01`, passed all 12
+  assertions with one Cavalier 1, one Horse and one Challenge use. Both readers verified the producer Manual. Mods,
+  profile and protected saves settled, and the lane was returned. The earlier missing Horse remains unexplained.
+- Pro requested a legal-command control at `e1f6c6ce`. The R1 and R2 follow-up at `8069da37` passed Fast 7/7,
+  including 29 compiled-adapter checks. The first L5 fixture at `81db0f70` passed Fast 13/13 before a source
+  inspection found a contradictory post-load guard. Pro closed R1/R2 and accepted the corrected fixture at
+  `ed42327e` for bounded qualification. Its Windows qualification and full WhatIf are recorded below.
+  The separate on-foot rules driver covers six refusal commands and eight attack cases. Its synthetic reader passed
+  61 checks. The separate spent-use checkpoint and read-only reload take the same owner through a native save
+  and a fresh process. The fifth L5 selection drives native life transitions and kill attribution on two disposable
+  foes. The expanded reader passed 107 synthetic checks. The first fixture has one preserved live failure. The separate L11 and L12 drivers sample source eligibility at the incoming AC event
+  of eight attack cases each. The third selection covers two native L12 hires, overlapping marks, paid
+  respec and Cavalier 12/Fighter 1. The expanded reader passed 157 synthetic checks. These three selections await native observations. A fourth selection exercises the L5 rider and Horse
+  through native mount, Challenge, hostile-click and dismount controls. The reader now passes 174 synthetic
+  checks. The fifth selection now has drivers for native undead/construct admission, secondary area damage,
+  living-target combat-end cleanup and progression through Cavalier 19. Its combined reader passed 195
+  synthetic checks. The latest reader reconciles the two mounted control clicks with the native ledger,
+  rejects weapon observation faults and verifies the 15-HD Horse at Cavalier 19. It passed 213 synthetic
+  checks. Pro accepted driver `6791c546` and final reader `d9c38f86` for qualification and the declared batches.
+  The first fixture covers spending and marking. The later driver adds the ordinary character's full feature
+  identity check. After the confirmed lane handoff, `ed42327e` compiled. Its Candidate gate stopped on
+  one stale Steam bootstrap test in the shared harness (286 passed, one failed). The three later stages
+  passed separately, including 844 Kingmaker assembly checks. Pro accepted the test-only correction at `71e3e09f`. On the original frozen DLL the corrected Candidate passed 16/16, including the
+  shared harness at 287/287. The validated diagnostic ZIP reproduced the tested DLL and its full WhatIf passed.
+  The separate complete driver at `d9c38f86` failed Windows compilation on the native opportunity target type.
+  The observer fix at `3f6cafd3` and L11 unavailable-swift control at `7c0bc37c` passed their combined
+  Windows Candidate gate 17/17. The 229 fixture-reader checks passed. The validated package matched the
+  tested DLL, and eight full WhatIfs passed. With the separate frozen fixture, nine of ten plans have passed.
+  The spent-use Manual must exist before the cold-reload WhatIf. Pro accepted the checker, opportunity-target fix and L11 control.
+  The first frozen L5 attempt stopped before casting when the effective save menu was open. Both readers verified FAIL and restoration.
+  Correction `83b5653a` observes the paired save policy and checks zero writable entries in combat. Gun Chemist returned both windows after its retest.
+  The corrected Candidate passed 18/18. Its package reproduced the tested DLL and its full WhatIf passed for attempt 2.
+  Pro accepted `83b5653a` for the qualified second L5 attempt. Attempt 2 recorded the act, daily debit and mark but failed on a missing swift setter observation. Both narrow attempts are spent and restoration verified. The call-site observer at `e081b195` passed Candidate 10/10 and package validation. Eight package-matched WhatIfs passed. Pro accepted the observer for the spent-use producer and remaining declared selections. The spent-use producer and cold reload passed, including both command costs, one owned mark, 1/2 uses after reload and exact restoration. Rules, life, mounted and types each failed on the first attempt with restoration verified. Source `97c5440c` groups the diagnostic corrections. The 279 synthetic checks passed and all six prior result pairs retained their verdicts. The first gate stopped at an absent external host helper in an extra historical test. The scoped Candidate on the same DLL passed 11/11, the package 12/12 and all seven matched WhatIfs passed. The [qualification record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#windows-qualification-of-97c5440c) preserves the failed gate. Pro accepted `97c5440c` for execution. Rules-02 passed and life-02 failed at revival, exhausting the original allowance. Both restored exactly. L11-01 reported raw PASS and final FAIL.
+
 # Mounted Archery in real-time combat (2026-12-15, development)
 
 Branch `codex/mounted-archery-real-time` from `32c9b20f`. This extends the [Sprint 5 rule](docs/KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02).
@@ -279,7 +372,6 @@ source H `0db3c378`, draft PR targeting `codex/kmc-cav-01-chassis` (archive A `a
   follows the final independent review. Nothing installed, released or version-bumped (diagnostic packages were built for the guarded
   lab runs only).
 
-||||||| 0db3c378
 # Cavalier Sprint 01A: chassis (2026-12-12, owner launch)
 
 Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassis" then "bond"); the charter is
@@ -297,7 +389,6 @@ Start here for the Cavalier program. Owner launch of Cavalier Sprint 01 ("chassi
   borrowed native blueprints contain gates the offer instead (saved Cavaliers always load). Finalized: this branch is
   frozen; the bond child (`codex/kmc-cav-01-bond`) starts at H.
 
-||||||| 19551933
 # RELEASE 0.2.21 (2026-12-12, OWNER AUTHORIZATION)
 
 Start here. On the travel-encounter change (PR #88, below) the owner relayed Pro's review (diagnostic departure line,

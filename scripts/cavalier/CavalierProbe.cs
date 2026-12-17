@@ -1,3 +1,9 @@
+using System.Globalization;
+using System.Text;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Newtonsoft.Json.Serialization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -20,6 +26,15 @@ using Kingmaker.Localization;
 using Kingmaker.RuleSystem;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Controllers.Combat;
+using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Mechanics;
 
 public static class CavalierChassisProbe
 {
@@ -381,6 +396,418 @@ public static class CavalierChassisProbe
         return feature.ComponentsArray.OfType<Prerequisite>().Where(p => p.Group == Prerequisite.GroupType.All).All(p => p.Check(null, unit, null));
     }
 
+    // Sprint 02A: the Challenge blueprints as the registration builds them. Offline structure only: no unit, combat or spend is observed.
+    static void ChallengeChecks(object graph, BlueprintCharacterClass c, Type blueprints)
+    {
+        Type sampleType = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+ChallengeArmorSamples");
+        object samples = Activator.CreateInstance(sampleType, true);
+        Type ruleType = typeof(Kingmaker.RuleSystem.Rules.RuleCalculateAC);
+        var attacker = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        var victim = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        Func<Kingmaker.RuleSystem.Rules.RuleCalculateAC> samePair = () =>
+            new Kingmaker.RuleSystem.Rules.RuleCalculateAC(attacker, victim, default(AttackType));
+        var rollAc = samePair();
+        var laterAc = samePair();
+        var unrelatedAc = samePair();
+        var primaryThreat = Newtonsoft.Json.Linq.JArray.Parse("[{ 'id':'A', 'engaged':true },{ 'id':'B', 'engaged':true }]");
+        var laterThreat = Newtonsoft.Json.Linq.JArray.Parse("[{ 'id':'A', 'engaged':false },{ 'id':'B', 'engaged':true }]");
+        Check((string)InvokeOn(samples, "Status", rollAc) == "no-matching-ac-callback", "absent AC events distinguished");
+        InvokeOn(samples, "Add", rollAc, primaryThreat);
+        InvokeOn(samples, "Add", laterAc, laterThreat);
+        Check(ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat) &&
+            ReferenceEquals(InvokeOn(samples, "Find", laterAc), laterThreat) &&
+            InvokeOn(samples, "Find", unrelatedAc) == null, "AC samples survive interleaving without supplying an unrelated event");
+        Check(ReferenceEquals(rollAc.Initiator, laterAc.Initiator) && ReferenceEquals(rollAc.Target, laterAc.Target) &&
+            (string)InvokeOn(samples, "Status", unrelatedAc) == "different-ac-reference", "same actor and victim cannot supply missing AC");
+        object rejected = Activator.CreateInstance(sampleType, true);
+        InvokeOn(rejected, "Reject", rollAc, "command-not-active");
+        Check((string)InvokeOn(rejected, "Status", rollAc) == "command-not-active" && InvokeOn(rejected, "Find", rollAc) == null &&
+            (string)InvokeOn(rejected, "Status", laterAc) == "different-rejected-ac-reference",
+            "filtered AC events do not supply threat observations");
+        bool duplicateRefused = false;
+        try { InvokeOn(samples, "Add", rollAc, laterThreat); }
+        catch (InvalidOperationException) { duplicateRefused = true; }
+        Check(duplicateRefused && ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat), "duplicate AC never replaces the original source observation");
+        object last = null;
+        for (int index = 2; index < 32; index++)
+        {
+            last = FormatterServices.GetUninitializedObject(ruleType);
+            InvokeOn(samples, "Add", last, laterThreat);
+        }
+        bool overflowRefused = false;
+        try { InvokeOn(samples, "Add", unrelatedAc, primaryThreat); }
+        catch (InvalidOperationException) { overflowRefused = true; }
+        Check(overflowRefused && ReferenceEquals(InvokeOn(samples, "Find", last), laterThreat) &&
+            ReferenceEquals(InvokeOn(samples, "Find", rollAc), primaryThreat) &&
+            InvokeOn(samples, "Find", unrelatedAc) == null, "32 AC objects retained, 33rd refused without eviction");
+
+        // Exercise the compiled final-control path, including its two distinct failures.
+        var recordControl = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("RecordChallengeControl", F);
+        foreach (var outcome in new[] { "hit", "miss", "changed" })
+        {
+            var beforeControl = Newtonsoft.Json.Linq.JObject.Parse("{'id':'main','features':['armour'],'featureIdentities':['aa|1||armour'],'featureCount':1,'cavalierLevel':0,'hasPet':false}");
+            var afterControl = (Newtonsoft.Json.Linq.JObject)beforeControl.DeepClone();
+            if (outcome == "changed") afterControl["featureIdentities"][0] = "bb|1||armour";
+            var sample = new Newtonsoft.Json.Linq.JObject();
+            sample["controlIdentityBefore"] = beforeControl;
+            string refusal = null;
+            try { recordControl.Invoke(null, new object[] { sample, afterControl, outcome != "hit" }); }
+            catch (TargetInvocationException ex)
+            {
+                if (!(ex.InnerException is InvalidOperationException)) throw;
+                refusal = ex.InnerException.Message;
+            }
+            Check(ReferenceEquals(sample["controlIdentityAfter"], afterControl) &&
+                refusal == (outcome == "hit" ? null : outcome == "miss" ? "No secondary splash after payment" : "Main character identity changed"),
+                "C02A compiled full control snapshot and deferred failure " + outcome);
+        }
+        Check(CavalierReceiptProbe.Fingerprint(kmc) == "28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
+            "Private combat JSON names, types, ordering, null policy and populated bytes match 9a0c46d6");
+        // Build the actual Harmony12 replacements against the two installed
+        // selector loops. Never run a spell or a Unity frame from this detached check.
+        var splash = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+ChallengeSplashObservation");
+        var hook = (Harmony12.HarmonyInstance)splash.GetField("hooks", F).GetValue(null);
+        var hookId = (string)splash.GetField("HookId", F).GetRawConstantValue();
+        var apply = new[] { 0x06008FDC, 0x06008FDD }.Select(t => typeof(UnitEntityData).Module.ResolveMethod(t)).ToArray();
+        try
+        {
+            splash.GetMethod("Install", F).Invoke(null, null);
+            Check(apply.All(m => m.IsStatic && m.Name == "ApplyEffect" &&
+                hook.GetPatchInfo(m).Transpilers.Count(p => p.owner == hookId) == 1) &&
+                hook.GetPatchInfo(apply[0]).Prefixes.Count(p => p.owner == hookId) == 1,
+                "C02A compiled projectile and actual selector enumeration observers");
+        }
+        finally { hook.UnpatchAll(hookId); }
+        Check(apply.All(m => hook.GetPatchInfo(m) == null ||
+            !hook.GetPatchInfo(m).Transpilers.Concat(hook.GetPatchInfo(m).Prefixes).Any(p => p.owner == hookId)),
+            "C02A both delivery loops released");
+
+        MethodInfo declared = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest").GetMethod(
+            "IsDeclaredCavalierCombat", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, string, bool> admits = (scenario, id) => (bool)declared.Invoke(null, new object[] { scenario, id });
+        const string life = "cavalier-challenge-life";
+        const string third = "cav02-challenge-life-03";
+        Check(admits(life, third) && !admits(life, "cav02-challenge-life-05") &&
+            !admits(life, "cav02-challenge-rules-03") && !admits("cavalier-challenge-rules", third) &&
+            !admits("cavalier-challenge-fixture", third) && !admits("cavalier-challenge-fixture", "cav02-challenge-fixture-03"),
+            "PRO-02A-02 historical admission and cross-selection isolation");
+        foreach (var attempt in new[] {
+            new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-03", "cav02-demanding-overlap-05" },
+            new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-04", "cav02-demanding-overlap-05" },
+            new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-05" },
+            new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-04", "cav02-challenge-mounted-05" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-04", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-05", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-06", "cav02-challenge-types-08" },
+            new[] { "cavalier-challenge-types", "cav02-challenge-types-07", "cav02-challenge-types-08" },
+            new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
+        })
+            Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&
+                !admits("cavalier-challenge-rules", attempt[1]) && !admits(attempt[0], "cav02-challenge-rules-01"),
+                "exact compiled correction admission " + attempt[1]);
+
+        BlueprintFeature feature = (BlueprintFeature)Get(graph, "Challenge");
+        BlueprintAbility ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
+        BlueprintAbilityResource resource = (BlueprintAbilityResource)Get(graph, "ChallengeResource");
+        BlueprintBuff mark = (BlueprintBuff)Get(graph, "ChallengeMark");
+        BlueprintFeature demanding = (BlueprintFeature)Get(graph, "DemandingChallenge");
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Func<string, string> guid = key => (string)ids.GetMethod("Guid", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Invoke(null, new object[] { key });
+        Check(feature.AssetGuid == guid("Challenge.Feature") && ability.AssetGuid == guid("Challenge.Ability") && resource.AssetGuid == guid("Challenge.Resource") && mark.AssetGuid == guid("Challenge.Buff"),
+            "C02A-1 the four reserved Challenge identities are the registered feature, ability, resource and mark");
+        MethodInfo shape = blueprints.GetMethod("ChallengeShape", BindingFlags.Static | BindingFlags.NonPublic);
+        Check((bool)shape.Invoke(null, new[] { graph }), "C02A-1 the Challenge shape: L1 feature grants the ability and restores the resource; the ability spends exactly one use; one mark buff per source");
+        Check(ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && ability.Type == AbilityType.Extraordinary && ability.CanTargetEnemies && !ability.CanTargetFriends && !ability.CanTargetSelf,
+            "C02A-1 a swift, extraordinary, enemies-only ability (the engine owns the swift action)");
+        AbilityResourceLogic spend = ability.ComponentsArray.OfType<AbilityResourceLogic>().Single();
+        spend.Amount = 2;
+        bool refusedTwo = !(bool)shape.Invoke(null, new[] { graph });
+        spend.Amount = 1;
+        spend.ResourceCostIncreasingFacts.Add(ability);
+        bool refusedIncrease = !(bool)shape.Invoke(null, new[] { graph });
+        spend.ResourceCostIncreasingFacts.Clear();
+        spend.CostIsCustom = true;
+        bool refusedCustom = !(bool)shape.Invoke(null, new[] { graph });
+        spend.CostIsCustom = false;
+        Check(refusedTwo && refusedIncrease && refusedCustom && (bool)shape.Invoke(null, new[] { graph }),
+            "C02A-1 the shape refuses an ability that would spend two uses, a cost-increasing fact or a custom cost (and accepts it restored)");
+        var markHandler = mark.ComponentsArray.Single(x => x.GetType().Name == "CavalierChallengeMark");
+        var demandingField = markHandler.GetType().GetField("DemandingFeature");
+        Check(demanding.AssetGuid == guid("DemandingChallenge.Feature") && ReferenceEquals(demandingField.GetValue(markHandler), demanding) &&
+            ReferenceEquals(Get(markHandler, "CavalierClass"), c) && markHandler.GetType().GetInterfaces().Any(i => i.IsGenericType &&
+            i.Name == "ITargetRulebookHandler`1" && i.GetGenericArguments()[0].Name == "RuleCalculateAC"),
+            "C02A-3 the actual target mark handles incoming AC and carries its exact level-12 feature and class");
+        demandingField.SetValue(markHandler, feature);
+        bool refusedWrongSource = !(bool)shape.Invoke(null, new[] { graph });
+        demandingField.SetValue(markHandler, demanding);
+        c.Progression.LevelEntries[10].Features.Add(demanding);
+        bool refusedEarly = !(bool)shape.Invoke(null, new[] { graph });
+        c.Progression.LevelEntries[10].Features.Remove(demanding);
+        Check(refusedWrongSource && refusedEarly && (bool)shape.Invoke(null, new[] { graph }),
+            "C02A-3 the built graph refuses an unrelated source or an extra grant at level 11");
+        Check(mark.Stacking == StackingType.Stack, "C02A-1 the mark stacks per source: a second cavalier's mark never replaces the first");
+        FieldInfo amountField = typeof(BlueprintAbilityResource).GetField("m_MaxAmount", F);
+        object amount = amountField.GetValue(resource);
+        Func<string, object> field = name => amount.GetType().GetField(name).GetValue(amount);
+        BlueprintCharacterClass[] classDiv = (BlueprintCharacterClass[])field("ClassDiv");
+        bool formula = (int)field("BaseValue") == 1 && (bool)field("IncreasedByLevelStartPlusDivStep") && !(bool)field("IncreasedByLevel") && !(bool)field("IncreasedByStat") &&
+            (int)field("StartingLevel") == 4 && (int)field("StartingIncrease") == 1 && (int)field("LevelStep") == 3 && (int)field("PerStepIncrease") == 1 &&
+            (int)field("MinClassLevelIncrease") == 0 && (float)field("OtherClassesModifier") == 0f && classDiv.Length == 1 && ReferenceEquals(classDiv[0], c) &&
+            ((BlueprintArchetype[])field("ArchetypesDiv")).Length == 0 && ((BlueprintCharacterClass[])field("Class")).Length == 0 &&
+            !(bool)typeof(BlueprintAbilityResource).GetField("m_UseMax", F).GetValue(resource);
+        Check(formula, "C02A-1 the resource is the native class-level step formula over the Cavalier class alone (1 + max(1 + (L - 4) / 3, 0) from L4), unclamped");
+        Type rules = K("KingmakerMountedCombat.Domain.CavalierChallengeRules");
+        MethodInfo daily = rules.GetMethod("DailyUses", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        bool table = true;
+        for (int level = 1; level <= 20; level++)
+        {
+            int native = (int)field("BaseValue");
+            if ((int)field("StartingLevel") <= level)
+                native += Math.Max((int)field("StartingIncrease") + (int)field("PerStepIncrease") * (level - (int)field("StartingLevel")) / (int)field("LevelStep"), (int)field("MinClassLevelIncrease"));
+            table &= native == (int)daily.Invoke(null, new object[] { level });
+        }
+        Check(table, "C02A-1 that formula read from the built resource yields the charter's daily uses at every level 1-20 (1, 2 at 4, 3 at 7, 7 at 19)");
+        IDictionary<string, string> text = (IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierChallengeBlueprints"), "EnglishText");
+        Check(text.ContainsKey("KMC.Cavalier.Challenge.Name") && text.ContainsKey("KMC.Cavalier.Challenge.Description"), "C02A-1 the Challenge has its own text");
+    }
+
+    // The engine session, entity enumeration and removal queue are process-local substitutes. The compiled
+    // service and the live fact callbacks execute in their normal order on genuine native Buff objects.
+    static GameLogicComponent ChallengeMarkInstance(BlueprintBuff blueprint, UnitEntityData caster, UnitEntityData target)
+    {
+        var context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
+        typeof(MechanicsContext).GetField("m_CasterReference", F).SetValue(context, Ref(caster, caster.UniqueId));
+        var buff = (Buff)FormatterServices.GetUninitializedObject(typeof(Buff));
+        typeof(Buff).GetField("m_Context", F).SetValue(buff, context);
+        typeof(Fact).GetField("Blueprint", F).SetValue(buff, blueprint);
+        typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(buff, new object[] { target.Descriptor });
+        var component = (GameLogicComponent)NewNative(blueprint.ComponentsArray.Single().GetType(), null);
+        component.Fact = buff;
+        SetMember(component, "Owner", target.Descriptor);
+        target.Descriptor.Buffs.RawFacts.Add(buff);
+        return component;
+    }
+
+    // The detached process has no fog renderer, unit groups, turn controller or service caster.
+    // Narrow adapters for those engine reads leave the compiled Challenge target checker, registered
+    // native resource-cost provider and swift cooldown predicate on the accepted path.
+    static UnitEntityData guardCaster, guardFoe;
+    static bool guardVisible;
+    public static bool GuardVisible(Kingmaker.EntitySystem.EntityDataBase __instance, ref bool __result)
+    { __result = ReferenceEquals(__instance, guardFoe) && guardVisible; return false; }
+    public static bool GuardHostile(UnitEntityData __instance, ref bool __result)
+    { __result = ReferenceEquals(__instance, guardCaster); return false; }
+    public static bool GuardPlayer(UnitEntityData __instance, ref bool __result)
+    { __result = ReferenceEquals(__instance, guardCaster); return false; }
+    public static bool GuardRealtime(ref bool __result) { __result = false; return false; }
+    public static bool GuardCastAvailability(AbilityData __instance, ref bool __result)
+    {
+        __result = __instance.Blueprint.AvailabilityProviders.All(provider => provider.IsAvailableFor(__instance));
+        return false;
+    }
+
+    static void GuardEngineRead(Harmony12.HarmonyInstance harmony, MethodInfo method, string adapter)
+    {
+        if (method == null) throw new MissingMethodException(adapter);
+        harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(adapter, F)), null, null);
+    }
+
+    // Execute both installed cooldown writers on detached native objects. Only the diagnostic
+    // frame clock is supplied here. GuardChecks already selected native real-time mode.
+    static void DebitWriterChecks(UnitUseAbility command, BlueprintAbilityResource resource, UnitEntityData caster, UnitEntityData target)
+    {
+        var controllerType = typeof(Kingmaker.Controllers.Units.UnitActionController);
+        var controller = FormatterServices.GetUninitializedObject(controllerType);
+        var realtime = controllerType.GetMethod("UpdateCooldowns", F, null, new[] { typeof(UnitCommand) }, null);
+        var actorWriter = typeof(UnitEntityData).GetMethod("UpdateCooldowns", F, null, new[] { typeof(UnitCommand) }, null);
+        var cooldown = caster.CombatState.Cooldown;
+        var other = (UnitUseAbility)typeof(object).GetMethod("MemberwiseClone", F).Invoke(command, null);
+        var probeType = K("KingmakerMountedCombat.Diagnostics.CavalierChallengeDebitObservation");
+        typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(caster.CombatState, true);
+        var observer = (IDisposable)Activator.CreateInstance(probeType, F, null,
+            new object[] { command, resource, (Func<int>)(() => 91) }, null);
+        var rows = (Newtonsoft.Json.Linq.JArray)Get(observer, "Boundaries");
+        try
+        {
+            cooldown.SwiftAction = 0;
+            realtime.Invoke(controller, new object[] { other });
+            Check(cooldown.SwiftAction > 0 && rows.Count == 0, "C02A an unrelated swift on the same actor writes its own cooldown without producing a Challenge debit");
+            foreach (var writer in new[] { realtime, actorWriter })
+            {
+                cooldown.SwiftAction = 0;
+                int count = rows.Count;
+                writer.Invoke(writer == realtime ? controller : caster, new object[] { command });
+                var row = rows.Last;
+                Check(rows.Count == count + 1 && (string)row["kind"] == "swift" && (string)row["token"] == "0600c3bb" &&
+                    (string)row["writer"] == writer.MetadataToken.ToString("x8") && (float)row["before"] == 0 &&
+                    (float)row["value"] == cooldown.SwiftAction && (float)row["after"] == cooldown.SwiftAction && cooldown.SwiftAction > 0 &&
+                    (int)row["command"] == System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(command) &&
+                    (string)row["actor"] == caster.UniqueId && (string)row["target"] == target.UniqueId && (int)row["frame"] == 91,
+                    "C02A the installed " + writer.DeclaringType.Name + " writer records exactly its original swift setter and returned value");
+            }
+            Check(((Newtonsoft.Json.Linq.JArray)Get(observer, "Errors")).Count == 0, "C02A the attached debit observer reports no boundary faults");
+        }
+        finally { observer.Dispose(); }
+        cooldown.SwiftAction = 0;
+        realtime.Invoke(controller, new object[] { command });
+        Check(cooldown.SwiftAction > 0 && rows.Count == 2, "C02A observer disposal leaves the native swift write active without collecting later commands");
+        cooldown.SwiftAction = 0;
+        typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(caster.CombatState, false);
+    }
+
+    static void GuardChecks(object graph, UnitEntityData caster, UnitEntityData target)
+    {
+        var ability = (BlueprintAbility)Get(graph, "ChallengeAbility");
+        var mark = (BlueprintBuff)Get(graph, "ChallengeMark");
+        var resource = (BlueprintAbilityResource)Get(graph, "ChallengeResource");
+        var cast = (AbilityData)FormatterServices.GetUninitializedObject(typeof(AbilityData));
+        typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, ability);
+        typeof(AbilityData).GetField("Caster", F).SetValue(cast, caster.Descriptor);
+        var cmd = (UnitUseAbility)FormatterServices.GetUninitializedObject(typeof(UnitUseAbility));
+        typeof(UnitUseAbility).GetField("Spell", F).SetValue(cmd, cast);
+        typeof(UnitCommand).GetProperty("Executor", F).GetSetMethod(true).Invoke(cmd, new object[] { caster });
+        typeof(UnitCommand).GetField("<Type>k__BackingField", F).SetValue(cmd, UnitCommand.CommandType.Swift);
+        typeof(UnitCommand).GetProperty("Target", F).GetSetMethod(true).Invoke(cmd, new object[] { new Kingmaker.Utility.TargetWrapper(target) });
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(target, true);
+        var resources = new UnitAbilityResourceCollection(caster.Descriptor);
+        typeof(UnitDescriptor).GetField("Resources", F).SetValue(caster.Descriptor, resources);
+        var entry = new UnitAbilityResource(resource);
+        ((IDictionary)Get(resources, "m_Resources")).Add(resource, entry);
+        SetMember(entry, "Amount", 1);
+        var combat = (UnitCombatState)FormatterServices.GetUninitializedObject(typeof(UnitCombatState));
+        var cooldown = new UnitCombatState.Cooldowns();
+        typeof(UnitCombatState).GetField("Cooldown", F).SetValue(combat, cooldown);
+        typeof(UnitCombatState).GetField("Unit", F).SetValue(combat, caster);
+        typeof(UnitEntityData).GetProperty("CombatState", F).GetSetMethod(true).Invoke(caster, new object[] { combat });
+        var postfix = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F)
+            .GetMethod("CavalierChallengeShouldInterruptPostfix", F);
+        Func<bool, bool> interrupted = native => {
+            var args = new object[] { cmd, native };
+            postfix.Invoke(null, args);
+            return (bool)args[1];
+        };
+        guardCaster = caster; guardFoe = target; guardVisible = true;
+        var patches = Harmony12.HarmonyInstance.Create("probe.cavalier.guard");
+        try
+        {
+            GuardEngineRead(patches, typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("IsVisibleForPlayer", F).GetGetMethod(true), "GuardVisible");
+            GuardEngineRead(patches, typeof(UnitEntityData).GetMethod("IsEnemy", new[] { typeof(UnitEntityData) }), "GuardHostile");
+            GuardEngineRead(patches, typeof(UnitEntityData).GetMethod("CanAttack", new[] { typeof(UnitEntityData) }), "GuardHostile");
+            GuardEngineRead(patches, typeof(UnitEntityData).GetProperty("IsPlayerFaction", F).GetGetMethod(true), "GuardPlayer");
+            GuardEngineRead(patches, typeof(AbilityData).GetProperty("IsAvailableForCast", F).GetGetMethod(true), "GuardCastAvailability");
+            GuardEngineRead(patches, typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "GuardRealtime");
+            Check(!interrupted(false), "C02A-1 postfix admits a legal exact Challenge with a matching executor, visible foe, one use and a ready swift");
+            Check(interrupted(true), "C02A-1 postfix preserves an existing native interruption on the legal Challenge");
+            guardVisible = false;
+            Check(interrupted(false), "C02A-1 losing visibility makes the actual target checker refuse the admitted command");
+            guardVisible = true;
+            var activeMark = ChallengeMarkInstance(mark, caster, target);
+            InvokeOn(activeMark, "OnFactActivate");
+            Check(interrupted(false), "C02A-1 the active native mark prevents a second Challenge at the guard");
+            InvokeOn(activeMark, "OnFactDeactivate");
+            target.Descriptor.Buffs.RawFacts.Remove(activeMark.Fact);
+            SetMember(entry, "Amount", 0);
+            Check(interrupted(false), "C02A-1 zero native uses makes the registered cost provider refuse the same command");
+            SetMember(entry, "Amount", 1);
+            cooldown.SwiftAction = 6f;
+            Check(interrupted(false), "C02A-1 the native swift cooldown refuses the otherwise available command");
+            typeof(UnitCommand).GetProperty("IsActed", F).GetSetMethod(true).Invoke(cmd, new object[] { true });
+            Check(!interrupted(false), "C02A-1 a command already acted keeps its native result despite the spent swift");
+            typeof(UnitCommand).GetProperty("IsActed", F).GetSetMethod(true).Invoke(cmd, new object[] { false });
+            typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, New<BlueprintAbility>("UnrelatedAbility"));
+            Check(!interrupted(false), "C02A-1 an unrelated ability with the same unavailable swift keeps its native result");
+            typeof(AbilityData).GetField("Blueprint", F).SetValue(cast, ability);
+            cooldown.SwiftAction = 0f;
+            Check(!interrupted(false), "C02A-1 removing the invalidations admits the original exact command again");
+            DebitWriterChecks(cmd, resource, caster, target);
+        }
+        finally { patches.UnpatchAll("probe.cavalier.guard"); guardCaster = null; guardFoe = null; }
+    }
+
+    static Func<T> GraphReader<T>(T graph) { return () => graph; }
+
+    public static int RunChallenge(Assembly product)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var blueprint = (BlueprintBuff)Get(graph, "ChallengeMark");
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        ChallengeChecks(graph, cls, K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"));
+        var probeType = K("KingmakerMountedCombat.Diagnostics.CavalierCreationProbe");
+        var probe = Activator.CreateInstance(probeType, F, null, new object[] { new Func<UnitDescriptor>(() => { throw new Exception("final read failed"); }), graph }, null);
+        var active = probeType.GetField("active", F);
+        if (active.GetValue(null) != null) throw new InvalidOperationException("Creation observer already active in detached test");
+        try
+        {
+            active.SetValue(null, probe);
+            Invoke(probeType, "Logged", new Exception("earlier observed exception"));
+            var trace = (Newtonsoft.Json.Linq.JObject)InvokeOn(probe, "Capture");
+            Check((int)trace["exceptionCount"] == 1 && (string)trace["uberExceptions"][0]["exception"] == "System.Exception: earlier observed exception" &&
+                ((string)trace["finalSnapshotError"]).Contains("final read failed"),
+                "creation trace retains the observed exception and the separate failure of the final owner read");
+        }
+        finally { active.SetValue(null, null); }
+        var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        var player = new object();
+        var deferred = new List<Buff>();
+        var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
+        var start = new object[] { new Action<string>(Console.WriteLine), readGraph, new Func<object>(() => player),
+            new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(deferred.Add) };
+        try
+        {
+            Invoke(service, "Start", start);
+            var ledger = Get(service, "Current");
+            var cmdType = typeof(Kingmaker.UnitLogic.Commands.UnitUseAbility);
+            var cmd = FormatterServices.GetUninitializedObject(cmdType);
+            var cast = (Kingmaker.UnitLogic.Abilities.AbilityData)FormatterServices.GetUninitializedObject(typeof(Kingmaker.UnitLogic.Abilities.AbilityData));
+            typeof(Kingmaker.UnitLogic.Abilities.AbilityData).GetField("Blueprint", F).SetValue(cast, Get(graph, "ChallengeAbility"));
+            cmdType.GetField("Spell", F).SetValue(cmd, cast);
+            Check((bool)Invoke(service, "ShouldInterrupt", cmd), "C02A-1 a queued Challenge that lost its executor is rejected before the native Act boundary");
+            typeof(Kingmaker.UnitLogic.Abilities.AbilityData).GetField("Blueprint", F).SetValue(cast, New<BlueprintAbility>("unrelated-ability"));
+            Check(!(bool)Invoke(service, "ShouldInterrupt", cmd), "C02A-1 the same command with an unrelated ability keeps its native result");
+            var caster = Entity(Unit(n.Human, false, cls, 5), "challenge-caster");
+            var target = Entity(Unit(n.Human, false, null, 0), "challenge-target");
+            typeof(UnitDescriptor).GetField("Buffs", F).SetValue(target.Descriptor, new BuffCollection(target.Descriptor));
+            typeof(UnitDescriptor).GetField("State", F).SetValue(target.Descriptor, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+            GuardChecks(graph, caster, target);
+            var first = ChallengeMarkInstance(blueprint, caster, target);
+            InvokeOn(first, "OnFactActivate");
+            var firstBuff = (Buff)first.Fact;
+            Check(firstBuff.IsPermanent && firstBuff.EndTime > TimeSpan.FromDays(2) && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), firstBuff),
+                "C02A-2 the active permanent native buff has no expiry at the two-day boundary");
+            InvokeOn(first, "HandlePartyCombatStateChanged", false);
+            Check(deferred.Count == 1 && ReferenceEquals(firstBuff, deferred[0]) && ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), null),
+                "C02A-2 combat end releases the source and passes its exact buff to the removal queue");
+            var second = ChallengeMarkInstance(blueprint, caster, target);
+            InvokeOn(second, "OnFactActivate");
+            InvokeOn(first, "OnFactDeactivate");
+            Check(ReferenceEquals(InvokeOn(ledger, "SourceOf", caster.UniqueId), second.Fact),
+                "C02A-2 late native deactivation of the first buff preserves the same caster's successor on the same target");
+            InvokeOn(second, "OnAreaBeginUnloading");
+            InvokeOn(second, "OnAreaBeginUnloading");
+            Check((int)Get(ledger, "Count") == 0 && deferred.Count == 2 && ReferenceEquals(deferred[1], second.Fact),
+                "C02A-2 area invalidation closes the successor and queues its native removal once");
+            InvokeOn(second, "OnFactDeactivate");
+            Check((int)Get(ledger, "Count") == 0, "C02A-2 later deactivation leaves the successor closed");
+            Invoke(service, "Stop", blueprint);
+            Check(!(bool)Get(service, "Enabled") && Get(ledger, "ReportHookFault") == null, "C02A-2 stop clears the reporter and closes admission");
+            Invoke(service, "Start", start);
+            Check((bool)Get(service, "Enabled") && (int)Get(Get(service, "Current"), "Count") == 0,
+                "C02A-2 re-enable starts with an empty session");
+        }
+        finally
+        {
+            Invoke(service, "Stop", blueprint);
+        }
+        Console.WriteLine("CAVALIER CHALLENGE ADAPTER PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
     public static int RunChassis(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, int classAssignments, bool updateTouchesClasses)
     {
         kmc = product;
@@ -410,8 +837,9 @@ public static class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies and one order choice; base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); Demanding Challenge at 12 and base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
             orderSelection.Features.SequenceEqual(orderSelection.AllFeatures), "C01A-1 the order menu holds exactly the six order progressions (Paw included), by reference");
@@ -1876,6 +2304,63 @@ public static class CavalierChassisProbe
             Console.WriteLine("LOG " + call.MethodName + ": " + string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray()));
             if (throwOnInfo && call.MethodName == "Info") { loggerThrew = true; return new System.Runtime.Remoting.Messaging.ReturnMessage(new InvalidOperationException("injected report fault"), call); }
             return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+        }
+    }
+}
+
+// Pin the private combat receipts across the storage change. This uses the actual
+// serializer settings and includes null suppression, ordering and populated values.
+public static class CavalierReceiptProbe
+{
+    private static object Sample(Type type, int index)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type == typeof(bool)) return true;
+        if (type == typeof(string)) return "sample-" + index.ToString(CultureInfo.InvariantCulture);
+        if (type == typeof(int)) return index;
+        if (type == typeof(float)) return index + 0.25f;
+        if (type == typeof(long)) return (long)int.MaxValue + index;
+        if (type == typeof(JObject)) return new JObject(new JProperty("id", index));
+        if (type.IsArray || type.IsGenericType)
+        {
+            var element = type.IsArray ? type.GetElementType() : type.GetGenericArguments().Single();
+            var array = Array.CreateInstance(element, 1);
+            array.SetValue(Sample(element, index), 0);
+            return array;
+        }
+        if (!type.IsNestedPrivate) throw new InvalidOperationException(type.FullName);
+        return Activator.CreateInstance(type, true);
+    }
+
+    public static string Fingerprint(Assembly assembly)
+    {
+        var engine = assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeCombatScenarioEngine", true);
+        var settings = (JsonSerializerSettings)engine.GetField("EvidenceJsonSettings",
+            BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        var text = new StringBuilder();
+        int records = 0, members = 0;
+        foreach (var t in engine.GetNestedTypes(BindingFlags.NonPublic)
+            .Where(t => t.IsNestedPrivate && (t.Name.EndsWith("Evidence", StringComparison.Ordinal) ||
+                t.Name == "CombatEvidenceRecord")).OrderBy(t => t.Name, StringComparer.Ordinal))
+        {
+            var c = (JsonObjectContract)settings.ContractResolver.ResolveContract(t);
+            var value = Activator.CreateInstance(t, true);
+            records++;
+            text.Append(t.Name).Append('\n').Append(JsonConvert.SerializeObject(value, settings)).Append('\n');
+            foreach (var member in c.Properties)
+            {
+                if (!member.Readable || !member.Writable || member.Ignored)
+                    throw new InvalidOperationException("Changed JSON contract for " + member.PropertyName);
+                text.Append(member.UnderlyingName).Append(' ').Append(member.PropertyName).Append(' ')
+                    .Append(member.PropertyType.ToString()).Append('\n');
+                member.ValueProvider.SetValue(value, Sample(member.PropertyType, ++members));
+            }
+            text.Append(JsonConvert.SerializeObject(value, settings)).Append('\n');
+        }
+        using (var sha = SHA256.Create())
+        {
+            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(text.ToString()));
+            return records + "/" + members + "/" + BitConverter.ToString(hash).Replace("-", "");
         }
     }
 }

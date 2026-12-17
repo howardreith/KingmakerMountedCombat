@@ -23,6 +23,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool IsIsolatedCampaign => isolatedCampaignOnly;
         private bool isolatedColdOnly;
         internal bool IsIsolatedCampaignCold => isolatedColdOnly;
+        internal bool IsCavalierSpentProducer { get; private set; }
+        private bool spentReserved, spentWriteStarted;
 
         // The cold reload of an isolated campaign's own Manual, in a fresh process and a fresh owned root: one read-only leaf pinned by
         // its hash and carrying the created campaign's real (engine-minted GUID) identity, exactly one load, no writable leaf; the root
@@ -30,6 +32,21 @@ namespace KingmakerMountedCombat.Diagnostics
         // impossible value, so the ordinary rules (identity, hash, read-only, one load) decide everything.
         internal static PersistenceSaveAuthorization ForIsolatedCampaignCold(string authorizedRunRoot, string runId, string fileName, string internalName,
             string area, string sha256, string campaignId, string campaignName)
+        {
+            return CreateColdAuthority(authorizedRunRoot, runId, fileName, internalName, area, sha256, campaignId, campaignName, false);
+        }
+
+        internal static PersistenceSaveAuthorization ForCavalierSpentProducer(string runRoot, string runId, RuntimeSaveDescriptor manual)
+        {
+            if (!RuntimeRequest.IsDeclaredCavalierCombat(RuntimeRequest.CavalierChallengeSpentScenario, runId) ||
+                manual?.FileName != CavalierColdSource.ManualLeaf || manual.InternalName != CavalierColdSource.ManualName)
+                throw new ArgumentException("A Challenge checkpoint needs its declared run and genuine foundation Manual.");
+            return CreateColdAuthority(runRoot, runId, manual.FileName, manual.InternalName, manual.Area, manual.Sha256,
+                manual.GameId, manual.GameName, true);
+        }
+
+        private static PersistenceSaveAuthorization CreateColdAuthority(string authorizedRunRoot, string runId, string fileName,
+            string internalName, string area, string sha256, string campaignId, string campaignName, bool spentProducer)
         {
             if (runId == null || !Regex.IsMatch(runId, "^[A-Za-z0-9._-]{1,120}$")) throw new ArgumentException("An isolated cold reload needs its exact run id.");
             Guid minted;
@@ -47,21 +64,58 @@ namespace KingmakerMountedCombat.Diagnostics
             var held = Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName).ToArray();
             if (held.Length != 1 || held[0] != fileName || Directory.EnumerateFileSystemEntries(areas).Any())
                 throw new ArgumentException("An isolated cold reload's root holds exactly its one copied Manual and an empty area stash.");
+            var input = new PersistenceSaveEntry { FileName = fileName, InternalName = internalName, SaveType = "Manual",
+                Area = area, InitialSha256 = sha256, Writable = false };
             var scope = new PersistenceSaveAuthorization(authorizedRunRoot, campaignId, campaignName, IsolatedCampaignNoBaseline,
-                new[] { new PersistenceSaveEntry { FileName = fileName, InternalName = internalName, SaveType = "Manual", Area = area, InitialSha256 = sha256, Writable = false } },
-                null, null, null, 1);
-            scope.isolatedColdOnly = true;
+                new[] { input }, null, null, spentProducer ? (int?)1 : null, 1);
+            scope.isolatedColdOnly = !spentProducer;
+            scope.IsCavalierSpentProducer = spentProducer;
             return scope;
         }
 
-        internal bool MatchesIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId)
+        internal bool MatchesIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId) =>
+            MatchesIsolatedCampaignColdState(fileName, sha256, campaignId, 0);
+
+        internal bool MatchesLoadedIsolatedCampaignColdPlan(string fileName, string sha256, string campaignId) =>
+            MatchesIsolatedCampaignColdState(fileName, sha256, campaignId, 1);
+
+        private bool MatchesIsolatedCampaignColdState(string fileName, string sha256, string campaignId, int expectedLoads)
         {
             lock (sync)
             {
                 Entry entry;
                 return isolatedColdOnly && !isolatedCampaignOnly && !declaresBootstrap && maximumNativeLoadRequests == 1 && !maximumNativeWriteRequests.HasValue &&
                     entries.Count == 1 && entries.TryGetValue(fileName, out entry) && !entry.Writable && entry.Hash == sha256 && !entry.Bootstrap &&
-                    entry.ForeignGameId == null && gameId == campaignId && admittedNativeLoadRequests == 0 && admittedNativeWriteRequests == 0;
+                    entry.ForeignGameId == null && gameId == campaignId && admittedNativeLoadRequests == expectedLoads && admittedNativeWriteRequests == 0;
+            }
+        }
+
+        internal bool MatchesCavalierSpentInput(string fileName, string sha256, string campaign, int admittedLoads)
+        {
+            lock (sync)
+            {
+                return IsCavalierSpentProducer && !isolatedColdOnly && !isolatedCampaignOnly && !declaresBootstrap &&
+                    maximumNativeLoadRequests == 1 && maximumNativeWriteRequests == 1 && admittedNativeLoadRequests == admittedLoads &&
+                    admittedNativeWriteRequests == 0 && !spentReserved && entries.Count == 1 && gameId == campaign &&
+                    fileName == CavalierColdSource.ManualLeaf && entries.TryGetValue(fileName, out var input) &&
+                    input.Name == CavalierColdSource.ManualName && input.Type == "Manual" && !input.Writable && !input.Writing && input.Hash == sha256;
+            }
+        }
+
+        internal void ReserveCavalierSpentManual(RuntimeSaveDescriptor manual, int nativeNumber)
+        {
+            lock (sync)
+            {
+                if (nativeNumber != 2 || manual == null || !MatchesCavalierSpentInput(manual.FileName, manual.Sha256, manual.GameId, 1))
+                    throw new InvalidOperationException("The Challenge checkpoint requires the single loaded input and native Manual slot two.");
+                var input = entries[manual.FileName];
+                if (input.Area != manual.Area || manual.GameName != gameName || manual.InternalName != input.Name)
+                    throw new InvalidOperationException("The Challenge checkpoint source descriptor changed.");
+                VerifyFile(manual.FileName, input);
+                var output = new Entry { Name = CavalierColdSource.SpentName, Type = "Manual", Area = input.Area, Writable = true };
+                VerifyFile(CavalierColdSource.SpentLeaf, output);
+                entries.Add(CavalierColdSource.SpentLeaf, output);
+                spentReserved = true;
             }
         }
 

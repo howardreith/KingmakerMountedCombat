@@ -53,9 +53,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("A save authority is already active in this process.");
                 var lab = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(request.EvidenceRoot)));
                 var runRoot = Path.Combine(lab, "runtime-staging", "persistence-" + request.RunId);
-                authority = PersistenceSaveAuthorization.ForIsolatedCampaignCold(runRoot, request.RunId, manual.FileName, manual.InternalName, manual.Area,
-                    manual.Sha256, manual.GameId, manual.GameName);
-                if (!authority.MatchesIsolatedCampaignColdPlan(manual.FileName, manual.Sha256, manual.GameId))
+                var checkpoint = request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+                authority = checkpoint ? PersistenceSaveAuthorization.ForCavalierSpentProducer(runRoot, request.RunId, manual)
+                    : PersistenceSaveAuthorization.ForIsolatedCampaignCold(runRoot, request.RunId, manual.FileName, manual.InternalName, manual.Area,
+                        manual.Sha256, manual.GameId, manual.GameName);
+                if (!(checkpoint ? authority.MatchesCavalierSpentInput(manual.FileName, manual.Sha256, manual.GameId, 0)
+                    : authority.MatchesIsolatedCampaignColdPlan(manual.FileName, manual.Sha256, manual.GameId)))
                     throw new InvalidOperationException("The isolated cold reload's authority is not its exact one-load plan.");
                 runtimeLease = runtime.ActivateIsolatedCampaign(authority);
                 var harmony = HarmonyInstance.Create(HarmonyId);

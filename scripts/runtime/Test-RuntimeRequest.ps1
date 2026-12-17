@@ -160,7 +160,7 @@ Assert-KmcChunk7ProgressionSelection $request
 $schemaVersion = [int]$request.schemaVersion
 $commonRequired = @('schemaVersion','runId','scenario','branch','commit','productVersion','dllSha256','dllMvid','transactionToken','evidenceRoot')
 if ($schemaVersion -eq 1) {
-    Assert-KmcExactProperties $request @($commonRequired + @('saveAccessAllowed','saveName') + $(if ([string]$request.scenario -ceq 'cavalier-isolated-cold') { @('cavalierCold') } else { @() })) 'runtime request v1'
+    Assert-KmcExactProperties $request @($commonRequired + @('saveAccessAllowed','saveName') + $(if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent')) { @('cavalierCold') } else { @() })) 'runtime request v1'
 }
 elseif ($schemaVersion -eq 2) {
     $validation=$request.scenario-ceq'persistence-p06-load'
@@ -400,15 +400,36 @@ $permittedEvidence = [IO.Path]::GetFullPath((Join-Path (Get-KmcLabRoot) 'runtime
 if (-not $evidenceRoot.StartsWith($permittedEvidence + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Runtime request evidenceRoot escaped the KMC runtime-evidence root.' }
 
 if ($schemaVersion -eq 1) {
-    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    if (@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold') -cnotcontains [string]$request.scenario) { throw 'Schema-v1 runtime is restricted to mod-load-smoke and the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     if ($request.saveAccessAllowed -ne $false -or $null -ne $request.saveName) { throw 'Schema-v1 runtime request is not an exact no-save request.' }
-    if ([string]$request.scenario -ceq 'cavalier-isolated-cold') {
+    if ([string]$request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent') -and
+        (($request.scenario -ceq 'cavalier-challenge-fixture' -and $request.runId -cnotin @('cav02-challenge-fixture-01','cav02-challenge-fixture-02')) -or
+        ($request.scenario -ceq 'cavalier-demanding-eleven' -and $request.runId -cnotin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) -or
+        ($request.scenario -ceq 'cavalier-demanding-twelve' -and $request.runId -cnotin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) -or
+        ($request.scenario -ceq 'cavalier-demanding-overlap' -and $request.runId -cnotin @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04')) -or
+        ($request.scenario -ceq 'cavalier-challenge-mounted' -and $request.runId -cnotin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) -or
+        ($request.scenario -ceq 'cavalier-challenge-types' -and $request.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) -or
+        ($request.scenario -ceq 'cavalier-challenge-life' -and $request.runId -cnotin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) -or
+        ($request.scenario -ceq 'cavalier-challenge-spent' -and $request.runId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) -or
+        ($request.scenario -ceq 'cavalier-challenge-rules' -and $request.runId -cnotin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) -or
+        $request.cavalierCold.producerRunId -cne 'cav02-foundation-horse-01' -or
+        $request.cavalierCold.manual.sha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba')) {
+        throw 'The combat fixture request does not match the declared run and foundation Manual.'
+    }
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent')) {
         # The cold source, as the product validates it: the declared Manual of a real created campaign and three distinct identities.
         $cold = $request.cavalierCold; $coldGuid = [Guid]::Empty
+        $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
+        if ($spentReload -and ($request.runId -cnotin @('cav02-challenge-reload-01','cav02-challenge-reload-02') -or
+            $cold.producerRunId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02'))) {
+            throw 'Spent-use reload needs its declared run and checkpoint producer.'
+        }
+        $inputLeaf = if ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
+        $inputName = if ($spentReload) { 'KMC_CAV_SPENT' } else { 'KMC_CAV' }
         Assert-KmcExactProperties $cold @('producerRunId','manual','mainId','ownerId','petId') 'Cavalier cold source'
         Assert-KmcExactProperties $cold.manual @('internalName','fileName','sha256','length','lastWriteTimeUtcTicks','gameId','gameName','area') 'Cavalier cold source Manual'
         $coldIds = @([string]$cold.mainId, [string]$cold.ownerId, [string]$cold.petId)
-        if ([string]$cold.producerRunId -cnotmatch '^[A-Za-z0-9._-]{1,120}$' -or [string]$cold.manual.fileName -cne 'Manual_1_KMC_CAV.zks' -or [string]$cold.manual.internalName -cne 'KMC_CAV' -or
+        if ([string]$cold.producerRunId -cnotmatch '^[A-Za-z0-9._-]{1,120}$' -or [string]$cold.manual.fileName -cne $inputLeaf -or [string]$cold.manual.internalName -cne $inputName -or
             [string]$cold.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or -not (Test-KmcManifestJsonInteger $cold.manual.length) -or [long]$cold.manual.length -le 0 -or
             -not [Guid]::TryParse([string]$cold.manual.gameId, [ref]$coldGuid) -or $coldGuid -eq [Guid]::Empty -or [string]::IsNullOrWhiteSpace([string]$cold.manual.gameName) -or
             [string]$cold.manual.area -cnotmatch '^[0-9a-f]{32}$' -or @($coldIds | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or @($coldIds | Sort-Object -Unique).Count -ne 3) {

@@ -36,6 +36,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("engine-shaped spellings of the owned root are admitted and other roots or relative paths are not", EngineShapedSpelling);
             runner.Run("an isolated campaign admits only its exact zero-load plan from an empty owned root", IsolatedCampaignPlan);
             runner.Run("an isolated campaign writes only the one engine-minted campaign and never loads", IsolatedCampaignWrites);
+            runner.Run("a spent Challenge checkpoint loads once and admits one fresh reserved Manual only after native authorization", CavalierSpentCheckpoint);
             runner.Run("an isolated cold reload loads only its one pinned copy of a real campaign, once, and writes nothing", IsolatedCampaignCold);
         }
 
@@ -111,6 +112,55 @@ namespace KingmakerMountedCombat.Tests
             }
         }
 
+        private static void CavalierSpentCheckpoint()
+        {
+            using (var run = new IsolatedRun("cav02-challenge-spent-01"))
+            {
+                var input = new RuntimeSaveDescriptor { GameName = "Native Hero", GameId = Guid.NewGuid().ToString(), Area = Area,
+                    FileName = CavalierColdSource.ManualLeaf, InternalName = CavalierColdSource.ManualName };
+                var inputPath = Path.Combine(run.Root, input.FileName);
+                File.WriteAllText(inputPath, "immutable input");
+                input.Sha256 = Hash(inputPath);
+                var guard = PersistenceSaveAuthorization.ForCavalierSpentProducer(run.RunRoot, run.RunId, input);
+                MustThrow(() => PersistenceSaveAuthorization.ForCavalierSpentProducer(run.RunRoot, "cav02-challenge-fixture-01", input));
+                var load = new RuntimeSaveTarget { GameId = input.GameId, GameName = input.GameName, Area = Area, SaveType = "Manual",
+                    InternalName = input.InternalName, FileName = input.FileName, FullPath = inputPath };
+                var output = new RuntimeSaveTarget { GameId = input.GameId, GameName = input.GameName, Area = Area, SaveType = "Manual",
+                    InternalName = CavalierColdSource.SpentName, FileName = CavalierColdSource.SpentLeaf,
+                    FullPath = Path.Combine(run.Root, CavalierColdSource.SpentLeaf) };
+                TestRunner.True(!guard.MatchesIsolatedCampaignColdPlan(input.FileName, input.Sha256, input.GameId) &&
+                    guard.MatchesCavalierSpentInput(input.FileName, input.Sha256, input.GameId, 0), "Spent authority conflated two distinct cold scopes.");
+                MustThrow(() => guard.ReserveCavalierSpentManual(input, 2));
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) == null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) != null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null, "Checkpoint load-before-reservation contract changed.");
+                MustThrow(() => guard.ReserveCavalierSpentManual(input, 1));
+                guard.ReserveCavalierSpentManual(input, 2);
+                MustThrow(() => guard.ReserveCavalierSpentManual(input, 2));
+                MustThrow(() => guard.BeginWrite(output, run.Root));
+                var reserved = guard.ProjectNewRequest(output, run.Root);
+                TestRunner.True(reserved.FileName == output.FileName && reserved.FullPath == output.FullPath, "Native slot changed in projection.");
+                var wrongSlot = new RuntimeSaveTarget { InternalName = output.InternalName, FileName = "Manual_3_KMC_CAV_SPENT.zks",
+                    FullPath = Path.Combine(run.Root, "Manual_3_KMC_CAV_SPENT.zks"), GameId = input.GameId,
+                    GameName = input.GameName, SaveType = "Manual", Area = Area };
+                MustThrow(() => guard.ProjectNewRequest(wrongSlot, run.Root));
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, load, run.Root) != null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Delete, load, run.Root) != null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) == null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null, "Checkpoint admitted a source mutation or duplicate write.");
+                using (var write = guard.BeginWrite(output, run.Root))
+                {
+                    File.WriteAllText(output.FullPath, "spent output");
+                    write.Complete();
+                }
+                MustThrow(() => guard.BeginWrite(output, run.Root));
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Delete, output, run.Root) != null &&
+                    guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, output, run.Root) != null && Hash(inputPath) == input.Sha256 &&
+                    guard.AdmittedNativeLoadRequests == 1 && guard.AdmittedNativeWriteRequests == 1, "Checkpoint changed its source, output, or count.");
+            }
+        }
+
         private static void IsolatedCampaignCold()
         {
             using (var run = new IsolatedRun("cav-cold-1"))
@@ -126,11 +176,19 @@ namespace KingmakerMountedCombat.Tests
                     "The exact cold plan was not admitted.");
                 TestRunner.True(!guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", new string('9', 64), campaign) &&
                     !guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, Guid.NewGuid().ToString()), "Another hash or campaign matched the cold plan.");
+                TestRunner.True(!guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign),
+                    "The combat fixture was admitted before its native load.");
                 var load = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = campaign, GameName = "Native Hero", Area = Area };
                 var foreign = new RuntimeSaveTarget { FileName = "Manual_1_KMC_CAV.zks", FullPath = path, InternalName = "KMC_CAV", SaveType = "Manual", GameId = Guid.NewGuid().ToString(), GameName = "Native Hero", Area = Area };
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, foreign, run.Root) != null, "A load of another campaign's identity was admitted.");
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, load, run.Root) != null, "A cold reload admitted a write.");
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) == null, "The pinned copy's one load was refused.");
+                TestRunner.True(!guard.MatchesIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign) &&
+                    guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, campaign) &&
+                    !guard.MatchesLoadedIsolatedCampaignColdPlan("another.zks", sha, campaign) &&
+                    !guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", new string('9', 64), campaign) &&
+                    !guard.MatchesLoadedIsolatedCampaignColdPlan("Manual_1_KMC_CAV.zks", sha, Guid.NewGuid().ToString()),
+                    "Post-load fixture admission must require one exact read and zero writes to the same campaign.");
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) != null, "A second load was admitted.");
                 // Misuse: a sentinel or empty campaign, another run's root, a stale stash, an extra file, other bytes.
                 MustThrow(() => cold(PersistenceSaveAuthorization.IsolatedCampaignSentinelPrefix + run.RunId, sha));

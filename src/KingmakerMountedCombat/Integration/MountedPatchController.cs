@@ -189,6 +189,8 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.MountedAttackTargetPrefix));
                 PatchExact(typeof(CombatController), "HandleCombatEnd", 0x06000BE3, Type.EmptyTypes,
                     nameof(PatchMethods.NativeCombatEndPrefix), nameof(PatchMethods.NativeCombatEndPostfix));
+                PatchExact(typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
+                    nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
                 PatchExact(typeof(UnitUseAbility), "OnAction", 0x06002737, Type.EmptyTypes, null,
                     nameof(PatchMethods.NativeAbilityActionPostfix), nameof(PatchMethods.NativeAbilityActionTranspiler));
@@ -1628,6 +1630,11 @@ namespace KingmakerMountedCombat.Integration
                 // This postfix also runs when the prefix above refused the command, which is an admission failure too.
                 try { if (cmd is UnitMoveContiniously) PatchBridge.Owner(cmd.Executor)?.ObserveContinuousDriveRun(cmd); }
                 catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: a command run was not settled", error); }
+            }
+
+            internal static void CavalierChallengeShouldInterruptPostfix(UnitUseAbility __instance, ref bool __result)
+            {
+                if (!__result) __result = CavalierChallengeService.ShouldInterrupt(__instance);
             }
 
             internal static void NativeAbilityInitPostfix(UnitUseAbility __instance)

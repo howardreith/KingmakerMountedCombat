@@ -1,0 +1,1251 @@
+[CmdletBinding()] param()
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierColdSource.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
+
+# Synthetic reader cases. Only the live game can produce qualification evidence.
+$run = 'cav02-challenge-fixture-01'
+$src = [ordered]@{ producerRunId='cav02-foundation-horse-01';ownerId='rider';petId='horse';mainId='main'
+    manual=@{sha256='eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'} }
+$req = [ordered]@{runId=$run;scenario='cavalier-challenge-fixture';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$src}
+function Grant([int]$Max,[int]$Left,[int]$Marks) { [ordered]@{ feature=$true;featureCount=1;abilities=1;resourceMax=$Max;resourceLeft=$Left;marks=$Marks } }
+$before = Grant 2 2 0
+$before += @{ onFoot=$true;turnBased=$false;canTarget=$true;available=$true;visible=$true;swift=0;saveAllowedInCombat=$true
+    combatSaveScope=@{partyInCombat=$true;riderInCombat=$true;targetInCombat=$true;pairedCombatBlocksSave=$false;
+        entries=1;writableEntries=0;admittedLoads=1;admittedWrites=0;saveRequests=0} }
+$after = Grant 2 1 1
+$after += @{ acted=$true;finished=$true;frame=105;caster='rider';markedTarget='target' }
+$control = @{ feature=$false;featureCount=0;abilities=0;resourceMax=0;resourceLeft=0;marks=0 }
+$xp = 0
+$levels = foreach ($level in 2..5) {
+    $prior=$xp
+    $xp += 100 * $level
+    $max = if ($level -le 3) { 1 } else { 2 }
+    @{ level=$level;classLevel=$level;xpBefore=$prior;threshold=$xp;xpAfter=$xp;rate=100;challenge=(Grant $max $max 0)
+        builder=@{nextLevel=$level;mode='LevelUp';class='CavalierClass'} }
+}
+$ordinary = [ordered]@{id='main';blueprint=('a'*32);characterLevel=1;classes=@('fighter:1');featureCount=1;features=@('armour');featureIdentities=@('aa|1||armour');cavalierLevel=0;hasPet=$false}
+$reward = [ordered]@{riderXp=$xp;mainXp=0;money=100;inventory=@('item/2')}
+$boundary = @{ command=500;actor='rider';target='target';frame=103 }
+$f = [ordered]@{runId=$run;candidate=$req.commit;dll=$req.dllSha256;sourceRun=$src.producerRunId;sourceSha256=$src.manual.sha256
+    rider='rider';horse='horse';control='main';initialChallenge=(Grant 1 1 0);controlBefore=$control;controlAfter=$control
+    levels=@($levels);controlIdentityBefore=$ordinary;controlIdentityAfter=$ordinary;foe=@{id='target';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';group="KMC.RuntimeHostile.$run";distance=8;durability=0;hostile=$true;noLoot=$true;noXp=$true}
+    beforeCombat=$reward;afterCombat=$reward;beforeCommand=$before;afterCommand=$after;command=500;dispatchFrame=99;peakSwift=5.8
+    events=@($boundary + @{ actionType='Swift' });debits=@(($boundary + @{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
+        ($boundary + @{kind='resource';token='06001eb1';before=2;amount=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))
+    observerErrors=@();weaponObserverErrors=@();markAfterRemoval=$null;cleanup=@{errors=@();targetRemoved=$true;groupRemoved=$true;factionRemoved=$true;memoryRemoved=$true;brainReleased=$true
+        sleeplessReleased=$true;aiRestored=$true;pairAiRestored=$true;pauseRestored=$true} }
+$sample = ConvertTo-Json -Depth 12 -InputObject @{combatFixture=$f}
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $sample)
+$checks = 1
+$alternateWriter=ConvertFrom-Json $sample
+$alternateWriter.combatFixture.debits[0].writer='0600838f'
+Assert-KmcCavalierCombatFixtureEvidence $req $alternateWriter
+$checks++
+function MustRefuse([scriptblock]$Case,[string]$Name) {
+    try { & $Case | Out-Null } catch { $script:checks++; return }
+    throw "Expected refusal for $Name."
+}
+$mutants = [ordered]@{
+    'another source' = {param($x) $x.sourceRun='another'}
+    'unbound candidate' = {param($x) $x.dll='other'}
+    'same control and owner' = {param($x) $x.control=$x.rider}
+    'reused actor as foe' = {param($x) $x.foe.id=$x.horse}
+    'level skipped' = {param($x) $x.levels[1].builder.nextLevel=4}
+    'other class' = {param($x) $x.levels[2].builder.class='FighterClass'}
+    'foreign control feature identity' = {param($x) $x.controlIdentityAfter.featureIdentities[0]='bb|1||armour'}
+    'wrong daily maximum' = {param($x) $x.levels[2].challenge.resourceMax=1}
+    'unlogged XP' = {param($x) $x.levels[2].xpBefore++}
+    'ordinary control gained ability' = {param($x) $x.controlAfter.abilities++}
+    'unowned group' = {param($x) $x.foe.group='historical'}
+    'XP reward enabled' = {param($x) $x.foe.noXp=$false}
+    'temporary target HP' = {param($x) $x.foe.durability=128}
+    'illegal native target' = {param($x) $x.beforeCommand.canTarget=$false}
+    'paired save menu closed' = {param($x) $x.beforeCommand.saveAllowedInCombat=$false}
+    'party outside combat' = {param($x) $x.beforeCommand.combatSaveScope.partyInCombat=$false}
+    'rider outside combat' = {param($x) $x.beforeCommand.combatSaveScope.riderInCombat=$false}
+    'target outside combat' = {param($x) $x.beforeCommand.combatSaveScope.targetInCombat=$false}
+    'paired combat term blocked' = {param($x) $x.beforeCommand.combatSaveScope.pairedCombatBlocksSave=$true}
+    'extra isolated entry in combat' = {param($x) $x.beforeCommand.combatSaveScope.entries=2}
+    'writable isolated leaf in combat' = {param($x) $x.beforeCommand.combatSaveScope.writableEntries=1}
+    'additional load before cast' = {param($x) $x.beforeCommand.combatSaveScope.admittedLoads=2}
+    'admitted write before cast' = {param($x) $x.beforeCommand.combatSaveScope.admittedWrites=1}
+    'save requested before cast' = {param($x) $x.beforeCommand.combatSaveScope.saveRequests=1}
+    'wrong mount state' = {param($x) $x.beforeCommand.onFoot=$false}
+    'debit missing' = {param($x) $x.debits=@($x.debits[0])}
+    'duplicate swift debit' = {param($x) $x.debits+=@($x.debits[0])}
+    'wrong resource type' = {param($x) $x.debits[1].resource='other'}
+    'double native spend' = {param($x) $x.debits[1].amount=2}
+    'unrelated command' = {param($x) $x.events[0].command=501}
+    'unrelated actor' = {param($x) $x.debits[0].actor=$x.horse}
+    'stale event' = {param($x) $x.debits[1].frame=2}
+    'resource observed but swift setter missed' = {param($x) $x.debits=@($x.debits[1])}
+    'cooldown from unrelated writer' = {param($x) $x.debits[0].writer='0600c3bb'}
+    'setter failed to write proposed cooldown' = {param($x) $x.debits[0].after=0}
+    'cooldown return missing' = {param($x) $x.debits[0].PSObject.Properties.Remove('after')}
+    'wrong setter' = {param($x) $x.debits[0].token='other'}
+    'double acted event' = {param($x) $x.events+=@($x.events[0])}
+    'debit without delivery' = {param($x) $x.afterCommand.markedTarget=$null}
+    'refunded resource' = {param($x) $x.afterCommand.resourceLeft=2}
+    'observation fault' = {param($x) $x.observerErrors=@('failed')}
+    'loot leakage' = {param($x) $x.afterCombat.inventory=@('other')}
+    'residual mark' = {param($x) $x.markAfterRemoval='target'}
+    'false string accepted as flag' = {param($x) $x.cleanup.factionRemoved='false'}
+    'unrestored party AI' = {param($x) $x.cleanup.pairAiRestored=$false}
+}
+foreach ($name in $mutants.Keys) {
+    $copy = ConvertFrom-Json $sample
+    & $mutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+# The original first-run reader required a closed menu. Preserve that verdict on its frozen input.
+$oldRequest=@{} + $req
+$oldRequest.commit='ed42327e2f8d723dd7fe1d25e7216928eb698d7e'
+$oldCold=ConvertFrom-Json $sample
+$oldCold.combatFixture.candidate=$oldRequest.commit
+$oldCold.combatFixture.debits[0].PSObject.Properties.Remove('writer')
+$oldCold.combatFixture.debits[0].PSObject.Properties.Remove('after')
+$oldCold.combatFixture.beforeCommand.PSObject.Properties.Remove('combatSaveScope')
+$oldCold.combatFixture.beforeCommand.saveAllowedInCombat=$false
+Assert-KmcCavalierCombatFixtureEvidence $oldRequest $oldCold
+$checks++
+$oldCold.combatFixture.beforeCommand.saveAllowedInCombat=$true
+MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $oldRequest $oldCold } 'observed open menu on original frozen candidate'
+$producer = [pscustomobject]@{commit='0dd0aeef1c36f1365c45e8652aad9ab119386076';dllSha256='f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f';request=$src}
+Assert-KmcCavalierCombatProducer $producer
+$checks++
+foreach ($key in @('commit','dllSha256')) {
+    $original=$producer.$key
+    $producer.$key='other'
+    MustRefuse { Assert-KmcCavalierCombatProducer $producer } "producer $key"
+    $producer.$key=$original
+}
+foreach ($id in @($run,'cav02-challenge-fixture-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared fixture plan missing.' }
+    $checks++
+    MustRefuse { Get-KmcCavalierDisplayPlanHash $id 'cavalier-isolated-create' $req.commit $req.dllSha256 } 'fixture mislabelled as foundation'
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-foundation-horse-01' $req.scenario $req.commit $req.dllSha256 } 'foundation mislabelled as fixture'
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-fixture-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared fixture run'
+$rulesRun = 'cav02-challenge-rules-01'
+$req.runId = $rulesRun
+$req.scenario = 'cavalier-challenge-rules'
+$rules = ConvertFrom-Json $sample
+$rules.combatFixture.runId = $rulesRun
+$rules.combatFixture.foe.group = "KMC.RuntimeHostile.$rulesRun"
+$rules.combatFixture.foe.durability = 128
+$rules.combatFixture | Add-Member NoteProperty bystander @{id='other';group="KMC.RuntimeHostile.$rulesRun-bystander";durability=128;noLoot=$true;noXp=$true}
+$rules.combatFixture | Add-Member NoteProperty dailyBeforeSetup (Grant 2 1 0)
+$rules.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+$rules.combatFixture | Add-Member NoteProperty restBefore (Grant 2 1 0)
+$rules.combatFixture | Add-Member NoteProperty restAfter (Grant 2 2 0)
+$rules.combatFixture | Add-Member NoteProperty bystanderRemoved $true
+$rules.combatFixture | Add-Member NoteProperty rangedEquipmentRestored $true
+$issued=75
+$refusals = foreach ($name in @('self','friendly','hidden','canceled','duplicate','replacement')) {
+    $marked = $name -cin @('duplicate','replacement')
+    if ($name -eq 'duplicate') { $issued=106 }
+    $issued+=4
+    $subject = switch ($name) { self {'rider'} friendly {'horse'} replacement {'other'} default {'target'} }
+    $grant = Grant 2 $(if($marked){1}else{2}) ([int]$marked)
+    @{case=$name;actor='rider';target=$subject;command=403;frameIssued=$issued;frameEnded=$issued+2;before=$grant;after=$grant
+        canTargetAtIssue=($name -cin @('hidden','canceled'));canTargetAtCheck=($name -ceq 'canceled');visibleAtCheck=($name -cne 'hidden')
+        acted=$false;finished=$true;events=@();debits=@();observerErrors=@();swiftBefore=0;swiftAfter=0}
+}
+$rules.combatFixture | Add-Member NoteProperty refusals @($refusals)
+$attackCases = @(
+    @('own-melee-mark','rider','target',5,0),@('own-opportunity-mark','rider','target',5,0),
+    @('own-melee-bystander','rider','other',0,0),@('own-ranged-mark','rider','target',0,0),
+    @('pet-melee-mark','horse','target',0,0),
+    @('other-attacker-mark','main','target',0,0),@('mark-attacks-caster','target','rider',0,0),@('bystander-attacks-caster','other','rider',0,-2))
+function CompletedOrder($actor,$target,$command,[int]$endFrame) {
+    $state=@{idle=$true;hold=$false;standard=4.5;move=1;swift=2;reactions=0}
+    @{actor=$actor;target=$target;command=$command;frame=$endFrame;stopped=$true
+        before=($state+@{manual=$target;last=$target});after=($state+@{manual=$null;last=$null})}
+}
+$rollFrame=120
+$attacks = foreach ($case in $attackCases) {
+    $rollFrame+=10
+    $damage = @(); $armor = @()
+    if ($case[3]) { $damage = @(@{value=5;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+    if ($case[4]) { $armor = @(@{value=-2;source='9fbfdc4497a6bfc289c20381bf90dd31'}) }
+    $roll = @{actor=$case[1];target=$case[2];roll=333;weaponRule=334;command=444;frame=$rollFrame;opportunity=($case[0] -eq 'own-opportunity-mark')
+        weapon=('a'*32);hit=$false;melee=($case[0] -cne 'own-ranged-mark');ac=19;attackBonus=3;d20=8;damageModifiers=$damage;acBonuses=$armor}
+    $attackRow=@{case=$case[0];actor=$case[1];target=$case[2];command=444;acted=$true;onFoot=$true;reactionsBefore=1;reactionsAfter=0;rolls=@($roll)}
+    if ($case[0] -cnotin @('own-opportunity-mark','mark-attacks-caster','bystander-attacks-caster')) {
+        $attackRow.order=CompletedOrder $case[1] $case[2] 444 ($rollFrame+4)
+    }
+    $attackRow
+}
+$rules.combatFixture | Add-Member NoteProperty attacks @($attacks)
+$rulesSample = ConvertTo-Json -InputObject $rules -Depth 12
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $rulesSample)
+$checks++
+$sameFrame=ConvertFrom-Json $rulesSample
+$sameFrame.combatFixture.attacks[1].rolls[0].frame=$sameFrame.combatFixture.attacks[0].order.frame
+Assert-KmcCavalierCombatFixtureEvidence $req $sameFrame
+$checks++
+$ruleMutants = [ordered]@{
+    'pre-cast refusal after dispatch'={param($x) $x.refusals[3].frameEnded=101}
+    'duplicate before cast ends'={param($x) $x.refusals[4].frameIssued=104}
+    'reversed refusals'={param($x) $x.refusals[2].frameIssued=80}
+    'strike before Challenge'={param($x) $x.attacks[0].rolls[0].frame=102}
+    'strike before replacement refusal ends'={param($x) $x.attacks[0].rolls[0].frame=115}
+    'early reaction'={param($x) $x.attacks[1].rolls[0].frame=133}
+    'stale ranged attack'={param($x) $x.attacks[3].rolls[0].frame=151}
+    'incoming attacks reversed'={param($x) $x.attacks[7].rolls[0].frame=189}
+    'missing incoming frame'={param($x) $x.attacks[6].rolls[0].frame=$null}
+    'fault alongside valid weapon receipts' = {param($x) $x.weaponObserverErrors=@('getter failed')}
+    'wrong rules attempt' = {param($x) $x.runId='cav02-challenge-fixture-01'}
+    'no bystander cleanup' = {param($x) $x.bystanderRemoved=$false}
+    'refusal after debit' = {param($x) $x.refusals[1].debits=@('spent')}
+    'refusal refunded' = {param($x) $x.refusals[1].after.resourceLeft=1}
+    'self legally targetable' = {param($x) $x.refusals[0].canTargetAtIssue=$true}
+    'always hidden' = {param($x) $x.refusals[2].canTargetAtIssue=$false}
+    'duplicate mislabeled' = {param($x) $x.refusals[4].case='replacement'}
+    'combat exit refreshes use' = {param($x) $x.restBefore.resourceLeft=2}
+    'native rest fails to replenish' = {param($x) $x.restAfter.resourceLeft=1}
+    'residual target' = {param($x) $x.attacks[0].order.after.manual='target'}
+    'stop on different actor' = {param($x) $x.attacks[0].order.actor='horse'}
+    'foreign order' = {param($x) $x.attacks[0].order.before.manual='other'}
+    'stopped different command' = {param($x) $x.attacks[0].order.command=2}
+    'interrupted new order' = {param($x) $x.attacks[0].order.before.idle=$false}
+    'refunded attack' = {param($x) $x.attacks[0].order.after.standard=0}
+    'replaced reaction' = {param($x) $x.attacks[2].order.after.reactions=1}
+    'no native opportunity' = {param($x) $x.attacks[1].rolls[0].opportunity=$false}
+    'reaction refunded' = {param($x) $x.attacks[1].reactionsAfter=1}
+    'unrelated roll' = {param($x) $x.attacks[0].rolls[0].command=441}
+    'wrong damage' = {param($x) $x.attacks[0].rolls[0].damageModifiers[0].value=4}
+    'pet inherits rider damage' = {param($x) $x.attacks[4].rolls[0].damageModifiers=$x.attacks[0].rolls[0].damageModifiers}
+    'mark gets attack penalty' = {param($x) $x.attacks[6].rolls[0].acBonuses=$x.attacks[7].rolls[0].acBonuses}
+    'ranged weapon replaced by melee' = {param($x) $x.attacks[3].rolls[0].melee=$true}
+    'ranged lease not restored' = {param($x) $x.rangedEquipmentRestored=$false}
+    'wrong AC source' = {param($x) $x.attacks[7].rolls[0].acBonuses[0].source='other'}
+}
+foreach ($name in $ruleMutants.Keys) {
+    $copy = ConvertFrom-Json $rulesSample
+    & $ruleMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+$req.runId='cav02-challenge-spent-01'
+$req.scenario='cavalier-challenge-spent'
+$src.manual.gameId='campaign'; $src.manual.gameName='campaign name'; $src.manual.area='area'
+$spentCase=ConvertFrom-Json $sample
+$spentCase.combatFixture.runId=$req.runId
+$spentCase.combatFixture.foe.group="KMC.RuntimeHostile.$($req.runId)"
+$spentCase.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+$cp=@{before=(Grant 2 1 0);after=(Grant 2 1 0);saveAllowed=$true;inCombat=$false;nativeNumber=2;inputSha256=$src.manual.sha256
+    requestedFrame=108;completedFrame=120;loads=1;writes=1;callbacks=1;benefits=@()
+    owner=@{id='rider';ownedPets=1;classes=@('CavalierClass:5')};pet=@{id='horse';master='rider';blueprint='4016c7db400ab721ff125aef9e65e202'}
+    manual=@{fileName='Manual_2_KMC_CAV_SPENT.zks';internalName='KMC_CAV_SPENT';gameId='campaign';gameName='campaign name';area='area';sha256=('c'*64);length=2000}}
+$spentCase.combatFixture | Add-Member NoteProperty checkpoint $cp
+$spentSample=ConvertTo-Json -Depth 12 $spentCase
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $spentSample)
+$checks++
+$alternateWriter=ConvertFrom-Json $spentSample
+$alternateWriter.combatFixture.debits[0].writer='0600838f'
+Assert-KmcCavalierCombatFixtureEvidence $req $alternateWriter
+$checks++
+$spentMutants=[ordered]@{
+    'checkpoint outside selection'={param($x) $x.runId='cav02-challenge-rules-01'}
+    'spent use refreshed by save'={param($x) $x.checkpoint.after.resourceLeft=2}
+    'save retains mark'={param($x) $x.checkpoint.before.marks=1}
+    'combat save'={param($x) $x.checkpoint.inCombat=$true}
+    'duplicate callback'={param($x) $x.checkpoint.callbacks=2}
+    'another Manual slot'={param($x) $x.checkpoint.nativeNumber=3}
+    'producer overwritten'={param($x) $x.checkpoint.manual.fileName='Manual_1_KMC_CAV.zks'}
+    'copied input as output'={param($x) $x.checkpoint.manual.sha256=$x.sourceSha256}
+    'unrelated pet'={param($x) $x.checkpoint.pet.master='other'}
+}
+foreach ($name in $spentMutants.Keys) {
+    $copy=ConvertFrom-Json $spentSample
+    & $spentMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-spent-01','cav02-challenge-spent-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared checkpoint plan missing.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-spent-03' $req.scenario $req.commit $req.dllSha256 } 'undeclared checkpoint attempt'
+$reloadReq=@{runId='cav02-challenge-reload-01';scenario='cavalier-challenge-reload';cavalierCold=@{
+    producerRunId='cav02-challenge-spent-01';mainId=$ordinary.id;ownerId=$cp.owner.id;petId=$cp.pet.id;manual=$cp.manual}}
+$reloaded=[ordered]@{owner=$cp.owner;pet=$cp.pet;spentReload=@{challenge=(Grant 2 1 0);inputSha256=$cp.manual.sha256;
+    producerRunId=$reloadReq.cavalierCold.producerRunId;nativeMarks=0;sessionMarks=0;control=$ordinary}}
+$reloadSample=ConvertTo-Json -Depth 12 $reloaded
+$prior=ConvertFrom-Json (ConvertTo-Json -Depth 12 $cp)
+$priorControl=ConvertFrom-Json (ConvertTo-Json -Depth 6 $ordinary)
+Assert-KmcCavalierSpentReload $reloadReq (ConvertFrom-Json $reloadSample) $prior $priorControl
+$checks++
+$reloadMutants=[ordered]@{
+    'fresh use on load'={param($x) $x.spentReload.challenge.resourceLeft=2}
+    'lost second daily slot'={param($x) $x.spentReload.challenge.resourceMax=1}
+    'reloaded mark buff'={param($x) $x.spentReload.nativeMarks=1}
+    'reloaded session mark'={param($x) $x.spentReload.sessionMarks=1}
+    'wrong input digest'={param($x) $x.spentReload.inputSha256='d'*64}
+    'wrong producer kind'={param($x) $x.spentReload.producerRunId='cav02-foundation-horse-01'}
+    'wrong loaded rider'={param($x) $x.owner.id='other'}
+    'lost restored horse'={param($x) $x.pet.master='other'}
+    'changed control identity'={param($x) $x.spentReload.control.featureIdentities[0]='other'}
+}
+foreach ($name in $reloadMutants.Keys) {
+    $copy=ConvertFrom-Json $reloadSample
+    & $reloadMutants[$name] $copy
+    MustRefuse { Assert-KmcCavalierSpentReload $reloadReq $copy $prior $priorControl } $name
+}
+MustRefuse { Get-KmcCavalierColdSource 'unused' $null 'cav02-foundation-horse-01' $cp.manual.sha256 -SpentCheckpoint } 'wrong checkpoint source kind'
+foreach ($id in @('cav02-challenge-reload-01','cav02-challenge-reload-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $reloadReq.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared reload plan missing.' }
+    $checks++
+}
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-challenge-reload-03' $reloadReq.scenario $req.commit $req.dllSha256 } 'undeclared fresh reload'
+$req.runId='cav02-challenge-life-01'
+$req.scenario='cavalier-challenge-life'
+$lifeCase=ConvertFrom-Json $sample
+$lifeCase.combatFixture.runId=$req.runId
+$lifeCase.combatFixture.foe.blueprint='63276a7a516ffbf4abc8b94d0874200a'
+$lifeCase.combatFixture.foe.group="KMC.RuntimeHostile.$($req.runId)"
+$lifeCase.combatFixture | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+function LifeState([string]$id,[int]$hp,[bool]$dead,[bool]$conscious,[int]$frame) { @{id=$id;hp=$hp;dead=$dead;conscious=$conscious;frame=$frame;temporaryHp=0} }
+function LifeDamage($id,$start,$amount,$frame) { @{source='rider';target=$id;rule=807;amount=$amount;before=@{id=$id;hp=$start;frame=$frame};after=@{id=$id;hp=($start-$amount);frame=$frame}} }
+function LifeRefusal($name,$id,$left,[int]$issued) {
+    @{case=$name;target=$id;actor='rider';frameIssued=$issued;frameEnded=$issued+2;before=(Grant 2 $left 0);after=(Grant 2 $left 0);available=($left -gt 0);
+        canTargetAtCheck=$false;targetCheck=$(if($left){'TargetNotConscious'}else{'None'});
+        acted=$false;finished=$true;debits=@();events=@();observerErrors=@();swiftBefore=0;swiftAfter=0}
+}
+$secondEdge=@{command=901;actor='rider';target='other';frame=160}
+$hitRoll=@{command=805;roll=806;actor='rider';target='target';frame=116;hit=$true;melee=$true;opportunity=$false;
+    damageModifiers=@(@{source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable';value=5})}
+$admission=@{hp=10;temporaryHp=0;dead=$false;conscious=$true;pet=$false;hasMaster=$false;immortal=$false;dying=0}
+$lifeEvidence=@{
+    secondaryMemory=$true
+    primaryReady=($admission + @{id='target';blueprint=$lifeCase.combatFixture.foe.blueprint})
+    secondaryReady=($admission + @{id='other';blueprint='e7aa96d15a45238438ae4cfb476f6bb9';constitution=16})
+    secondary=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";durability=0;noLoot=$true;noXp=$true};secondaryRemoved=$true
+    prepareFirst=(LifeDamage 'target' 10 9 110);prepareUnconscious=(LifeDamage 'other' 10 10 139);markedToUnconscious=(LifeDamage 'other' 10 10 170);laterDamage=(LifeDamage 'other' 0 22 186)
+    directDeath=(LifeState 'target' -7 $true $false 120);revived=(LifeState 'target' 10 $false $true 126)
+    revival=@{
+        before=((LifeState 'target' -7 $true $false 120)+@{registered=$true;destroying=$false})
+        resurrections=@((LifeState 'target' 10 $true $false 121))
+        returned=((LifeState 'target' 10 $true $false 121)+@{registered=$true;destroying=$false;finallyDead=$false;inGame=$true})
+        reactivated=$false;transitions=@((LifeState 'target' 10 $false $true 124)+@{previous='Dead'})
+        last=((LifeState 'target' 10 $false $true 126)+@{registered=$true;destroying=$false;finallyDead=$false;inGame=$true;awake=$true;hasView=$true})
+        protected=(LifeState 'target' 10 $false $true 127);released=$true;afterAttack=(LifeState 'target' 10 $false $true 138)
+    }
+    unconsciousBeforeCast=(LifeState 'other' 0 $false $false 140);recovered=(LifeState 'other' 10 $false $true 155)
+    unconsciousMarked=(LifeState 'other' 0 $false $false 175);laterDeath=(LifeState 'other' -22 $true $false 190)
+    weaponAttempts=@(@{acted=$true;command=805;order=(CompletedOrder 'rider' 'target' 805 119);rolls=@($hitRoll);fatalDamage=8;damageRule=921})
+    kills=@(@{attacker='rider';target='target';attributed=$true;roll=806;frame=118})
+    closures=@(@{caster='rider';target='target';reason='TargetDead';frame=118},@{caster='rider';target='other';reason='TargetUnconscious';frame=172})
+    recoveryAttacks=@(@{case='revived-unmarked';command=888;acted=$true;order=(CompletedOrder 'rider' 'target' 888 137);rolls=@(@{frame=133;actor='rider';target='target';command=888;roll=889;weaponRule=890;hit=$true;melee=$true;opportunity=$false;damageModifiers=@();acBonuses=@()})})
+    secondCast=@{command=901;dispatchFrame=158;finishedFrame=164;before=(Grant 2 1 0);after=(Grant 2 0 1);errors=@();
+        events=@($secondEdge + @{actionType='Swift'});debits=@(($secondEdge + @{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
+            ($secondEdge + @{kind='resource';token='06001eb1';amount=1;before=1;resource='41793a4d36279bbceeca0b2d0a3eaa6f'}))}
+    refusals=@((LifeRefusal 'unconscious' 'other' 1 144),(LifeRefusal 'unaffordable' 'target' 0 192))
+    dyingBefore=0;dyingDuring=1;dyingAfter=0;after=(Grant 2 0 0)
+}
+$lifeEvidence.revival.protected.temporaryHp=128
+$lifeCase.combatFixture | Add-Member NoteProperty life $lifeEvidence
+$lifeSample=ConvertTo-Json -Depth 14 $lifeCase
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $lifeSample)
+$checks++
+# Challenge modifiers are observed at RuleAttackRoll, including on an ordinary miss.
+$miss=ConvertFrom-Json $lifeSample
+$miss.combatFixture.life.recoveryAttacks[0].rolls[0].hit=$false
+Assert-KmcCavalierCombatFixtureEvidence $req $miss
+$checks++
+$sameFrame=ConvertFrom-Json $lifeSample
+$sameFrame.combatFixture.life.weaponAttempts[0].order.frame=120
+$sameFrame.combatFixture.life.revived.frame=133
+$sameFrame.combatFixture.life.revival.protected.frame=133
+Assert-KmcCavalierCombatFixtureEvidence $req $sameFrame
+$checks++
+$returnedToEncounter=ConvertFrom-Json $lifeSample
+$returnedToEncounter.combatFixture.life.revival.returned.inGame=$false
+$returnedToEncounter.combatFixture.life.revival.reactivated=$true
+Assert-KmcCavalierCombatFixtureEvidence $req $returnedToEncounter
+$checks++
+$lifeMutants=[ordered]@{
+    'different dead actor'={param($x) $x.revival.before.id='other'}
+    'no native resurrection callback'={param($x) $x.revival.resurrections=@()}
+    'another actor resurrected'={param($x) $x.revival.resurrections[0].id='other'}
+    'earlier resurrection'={param($x) $x.revival.resurrections[0].frame=119}
+    'resurrection did not heal'={param($x) $x.revival.returned.hp=0}
+    'pending destruction'={param($x) $x.revival.returned.destroying=$true}
+    'released from state'={param($x) $x.revival.returned.registered=$false}
+    'reactivated an active actor'={param($x) $x.revival.reactivated=$true}
+    'only a resurrection callback'={param($x) $x.revival.transitions=@()}
+    'transition from unconsciousness'={param($x) $x.revival.transitions[0].previous='Unconscious'}
+    'returned sleeping'={param($x) $x.revival.last.awake=$false}
+    'missing revival view'={param($x) $x.revival.last.hasView=$false}
+    'durability before actual revival'={param($x) $x.revival.last.temporaryHp=128}
+    'attack before protection'={param($x) $x.revival.protected.frame=135}
+    'no protection during control'={param($x) $x.revival.protected.temporaryHp=0}
+    'control killed the target'={param($x) $x.revival.afterAttack.dead=$true}
+    'lease leaked'={param($x) $x.revival.released=$false}
+    'unreleased durability'={param($x) $x.revival.afterAttack.temporaryHp=1}
+    'control lease ends before order'={param($x) $x.revival.afterAttack.frame=136}
+    'preparation before payment'={param($x) $x.prepareFirst.before.frame=104}
+    'premature killing swing'={param($x) $x.prepareFirst.after.frame=117}
+    'second target damaged before recovery attack'={param($x) $x.prepareUnconscious.before.frame=132}
+    'mark closes before stimulus'={param($x) $x.closures[1].frame=169}
+    'later stimulus before unconsciousness'={param($x) $x.laterDamage.before.frame=174}
+    'fatal attack before paid cast'={param($x) $x.weaponAttempts[0].rolls[0].frame=103}
+    'fatal order after death observation'={param($x) $x.weaponAttempts[0].order.frame=145}
+    'early fatal closure'={param($x) $x.closures[0].frame=115}
+    'late death callback'={param($x) $x.kills[0].frame=121}
+    'revival before death'={param($x) $x.revived.frame=119}
+    'attack before revival'={param($x) $x.recoveryAttacks[0].rolls[0].frame=125}
+    'unconscious before recovery order closes'={param($x) $x.unconsciousBeforeCast.frame=136}
+    'refusal after recovery'={param($x) $x.refusals[0].frameEnded=156}
+    'recovery after second cast starts'={param($x) $x.recovered.frame=159}
+    'mark closure after unconscious observation'={param($x) $x.closures[1].frame=176}
+    'death before unconscious observation'={param($x) $x.laterDeath.frame=173}
+    'exhaustion before later death'={param($x) $x.refusals[1].frameIssued=188}
+    'dying primary from first attempt'={param($x) $x.primaryReady.dying=1}
+    'primary companion substituted'={param($x) $x.primaryReady.blueprint=$x.secondaryReady.blueprint}
+    'missing secondary combat memory'={param($x) $x.secondaryMemory=$false}
+    'second actor is a pet'={param($x) $x.secondaryReady.pet=$true}
+    'immortal primary'={param($x) $x.primaryReady.immortal=$true}
+    'changed preparatory balance'={param($x) $x.primaryReady.hp=1}
+    'no nonfatal interval'={param($x) $x.secondaryReady.constitution=0}
+    'unaccounted original dying flag'={param($x) $x.secondaryReady.dying=1}
+    'protected by temporary HP'={param($x) $x.secondary.durability=128}
+    'despawn without death'={param($x) $x.directDeath.dead=$false}
+    'miss credited as kill'={param($x) $x.weaponAttempts[0].rolls[0].hit=$false}
+    'wrong final roll'={param($x) $x.kills[0].roll=310}
+    'wrong killer'={param($x) $x.kills[0].attacker='horse'}
+    'double counted delayed death'={param($x) $x.kills+=@($x.kills[0])}
+    'unconscious classified as death'={param($x) $x.closures[1].reason='TargetDead'}
+    'missing revived attack result'={param($x) $x.recoveryAttacks[0].rolls[0].PSObject.Properties.Remove('hit')}
+    'untyped revived attack result'={param($x) $x.recoveryAttacks[0].rolls[0].hit='true'}
+    'revived attack is ranged'={param($x) $x.recoveryAttacks[0].rolls[0].melee=$false}
+    'revived attack is an opportunity'={param($x) $x.recoveryAttacks[0].rolls[0].opportunity=$true}
+    'revived foe still gains Challenge damage'={param($x) $x.recoveryAttacks[0].rolls[0].damageModifiers=@(@{value=5})}
+    'healed foe still unconscious'={param($x) $x.recovered.conscious=$false}
+    'second cast no native spend'={param($x) $x.secondCast.debits=@()}
+    'second cast wrong use'={param($x) $x.secondCast.debits[1].before=2}
+    'life second cast observed another cooldown returning'={param($x) $x.secondCast.debits[0].after=5}
+    'unconscious paid cost'={param($x) $x.refusals[0].debits=@(@{kind='swift'})}
+    'unaffordable target independently illegal'={param($x) $x.refusals[1].targetCheck='Friendly'}
+    'later death restored use'={param($x) $x.after.resourceLeft=1}
+    'dying lease leaked'={param($x) $x.dyingAfter=1}
+}
+foreach ($name in $lifeMutants.Keys) {
+    $copy=ConvertFrom-Json $lifeSample
+    & $lifeMutants[$name] $copy.combatFixture.life
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Declared life plan missing.' }
+    $checks++
+}
+# Exercise the actual request guard in isolation. Only the no-save combat predicate reads this synthetic request.
+$tokens=$null; $parseErrors=$null
+$requestAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1'),[ref]$tokens,[ref]$parseErrors)
+$guards=@($requestAst.FindAll({param($node)
+    $node -is [Management.Automation.Language.IfStatementAst] -and
+    $node.Clauses[0].Item1.Extent.Text.Contains('cav02-challenge-life-01')
+},$true))
+if ($parseErrors.Count -or $guards.Count -ne 1) {throw 'The actual runtime request admission could not be identified.'}
+$guard=[scriptblock]::Create('param($request) '+$guards[0].Extent.Text)
+$third='cav02-challenge-life-03'
+$thirdReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 10)
+$thirdReq.runId=$third
+$thirdCase=ConvertFrom-Json $lifeSample
+$thirdCase.combatFixture.runId=$third
+$thirdCase.combatFixture.foe.group="KMC.RuntimeHostile.$third"
+$thirdCase.combatFixture.life.secondary.group="KMC.RuntimeHostile.$third-bystander"
+& $guard $thirdReq
+Assert-KmcCavalierCombatFixtureEvidence $thirdReq $thirdCase
+$checks+=2
+$plan=Get-KmcCavalierDisplayPlanHash $third $thirdReq.scenario $thirdReq.commit $thirdReq.dllSha256
+$prefs=ConvertTo-Json -Compress -InputObject @(
+    @{name='Screenmanager Resolution Width_h182942802';kind='DWord';value=1920},
+    @{name='Screenmanager Resolution Height_h2627697771';kind='DWord';value=1200},
+    @{name='Screenmanager Resolution Use Native_h1405027254';kind='DWord';value=1},
+    @{name='Screenmanager Fullscreen mode_h3630240806';kind='DWord';value=1},
+    @{name='ScreenResolution_h2617989511';kind='Binary';value='MAA='})
+$screen=[pscustomobject]@{pixels='1920x1200';logicalPixels='1536x960';remote=$true}
+if ((Get-KmcCavalierDisplayMode $thirdReq $plan $prefs $screen) -cne 'matched') {throw 'Exact third life plan refused.'}
+$checks++
+foreach ($name in @('fifth','rules','fixture','source','archive')) {
+    $bad=ConvertFrom-Json (ConvertTo-Json $thirdReq -Depth 10)
+    switch ($name) {
+        'fifth' { $bad.runId='cav02-challenge-life-05' }
+        'rules' { $bad.scenario='cavalier-challenge-rules' }
+        'fixture' { $bad.scenario='cavalier-challenge-fixture' }
+        'source' { $bad.cavalierCold.producerRunId='cav02-foundation-horse-02' }
+        'archive' { $bad.cavalierCold.manual.sha256='d'*64 }
+    }
+    MustRefuse { & $guard $bad } "life request $name"
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $thirdCase } "life evidence $name"
+    if ($name -cin @('fifth','rules','fixture')) {
+        MustRefuse { Get-KmcCavalierDisplayPlanHash $bad.runId $bad.scenario $bad.commit $bad.dllSha256 } "life plan $name"
+    }
+}
+foreach ($field in @('commit','dllSha256')) {
+    $bad=ConvertFrom-Json (ConvertTo-Json $thirdReq -Depth 10)
+    $bad.$field='d'*$bad.$field.Length
+    MustRefuse { Get-KmcCavalierDisplayMode $bad $plan $prefs $screen } "third life plan foreign $field"
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $thirdCase } "third life evidence foreign $field"
+}
+MustRefuse { Get-KmcCavalierDisplayMode $thirdReq ('0'*64) $prefs $screen } 'mismatched life display plan'
+# Run the actual no-save guard, plan matcher and evidence reader against one identity.
+function Test-CorrectionAdmission($Request,$Receipt,[string]$Id,[string]$Next) {
+    $admitted=ConvertFrom-Json (ConvertTo-Json $Request -Depth 12)
+    $admitted.runId=$Id
+    & $guard $admitted
+    $hash=Get-KmcCavalierDisplayPlanHash $Id $admitted.scenario $admitted.commit $admitted.dllSha256
+    if ((Get-KmcCavalierDisplayMode $admitted $hash $prefs $screen) -cne 'matched') {throw "Incorrect plan for $Id"}
+    Assert-KmcCavalierCombatFixtureEvidence $admitted $Receipt
+    $script:checks+=3
+    MustRefuse { Get-KmcCavalierDisplayMode $admitted ('0'*64) $prefs $screen } "$Id altered display plan"
+    foreach ($fault in @('next','scenario','commit','dllSha256','source','archive')) {
+        $bad=ConvertFrom-Json (ConvertTo-Json $admitted -Depth 12)
+        switch ($fault) {
+            'next' { $bad.runId=$Next }
+            'scenario' { $bad.scenario='cavalier-challenge-rules' }
+            'source' { $bad.cavalierCold.producerRunId='cav02-foundation-horse-02' }
+            'archive' { $bad.cavalierCold.manual.sha256='e'*64 }
+            default { $bad.$fault='d'*$bad.$fault.Length }
+        }
+        if ($fault -cnotin @('commit','dllSha256')) { MustRefuse { & $guard $bad } "$Id request $fault" }
+        if ($fault -cnotin @('source','archive')) {
+            MustRefuse { Get-KmcCavalierDisplayMode $bad $hash $prefs $screen } "$Id display $fault"
+        }
+        # Matching foreign claims on both sides must not bypass the fixed run and source allowlists.
+        $copy=ConvertFrom-Json (ConvertTo-Json $Receipt -Depth 24)
+        if ($fault -ceq 'next') {
+            $copy=ConvertFrom-Json ((ConvertTo-Json $Receipt -Depth 24).Replace($Id,$Next))
+            MustRefuse { Get-KmcCavalierDisplayPlanHash $Next $bad.scenario $bad.commit $bad.dllSha256 } "$Id next plan"
+        }
+        if ($fault -ceq 'source') { $copy.combatFixture.sourceRun=$bad.cavalierCold.producerRunId }
+        if ($fault -ceq 'archive') { $copy.combatFixture.sourceSha256=$bad.cavalierCold.manual.sha256 }
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $bad $copy } "$Id evidence $fault"
+    }
+}
+
+$lifeId='cav02-challenge-life-04'
+$groupCase=ConvertFrom-Json $lifeSample.Replace($req.runId,$lifeId)
+$subject=$groupCase.combatFixture.life
+$subject | Add-Member NoteProperty joined ([pscustomobject]@{oldGroupReleased=$true})
+$subject | Add-Member NoteProperty sharedGroupCleared $true
+$subject | Add-Member NoteProperty primaryMemoryRetained $true
+$groupCase.combatFixture.cleanup | Add-Member NoteProperty peerMemoryRemoved $true
+foreach ($row in @(@($subject.joined,108,$true),@($subject.primaryReady,109,$true),
+    @($subject.revival.before,120,$false),@($subject.revival.returned,121,$false),@($subject.revival.last,126,$true))) {
+    $point,$frame,$active=$row
+    $point | Add-Member -Force -NotePropertyMembers @{originalRegistered=$true;originalGroupDisposed=$false
+        groupFrame=$frame;registeredGroups=1;livingPeer='other';inGame=$active;nativePlaceholder=$false
+        groupId=$groupCase.combatFixture.foe.group;originalGroupSize=(1+[int]$active);exactMembership=$true}
+}
+$subject.revival.reactivated=$true
+Test-CorrectionAdmission $req $groupCase $lifeId 'cav02-challenge-life-05'
+$groupRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$groupRequest.runId=$lifeId
+$attached=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
+$rev=$attached.combatFixture.life.revival
+foreach ($point in @($rev.before,$rev.returned)) {
+    $point | Add-Member -Force -NotePropertyMembers @{inGame=$true;awake=$true;hasView=$true;originalGroupSize=2;frame=120;groupFrame=120}
+}
+$rev.before | Add-Member -Force NoteProperty finallyDead $true
+$rev.resurrections[0].frame=120
+$rev.reactivated=$false
+Assert-KmcCavalierCombatFixtureEvidence $groupRequest $attached
+foreach ($change in @({param($v) $v.before.originalGroupSize=1},{param($v) $v.before.finallyDead=$false},
+    {param($v) $v.returned.groupFrame=121;$v.returned.frame=121},{param($v) $v.before.nativePlaceholder=$true},
+    {param($v) $v.returned.inGame=$false;$v.returned.originalGroupSize=1;$v.reactivated=$true})) {
+    $changed=ConvertFrom-Json (ConvertTo-Json $attached -Depth 16)
+    & $change $changed.combatFixture.life.revival
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $changed } 'inconsistent attached revival'
+}
+$failedPeer=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
+$failedPeer.combatFixture.cleanup.peerMemoryRemoved=$false
+MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $failedPeer } 'peer memory not released'
+$groupMutants=[ordered]@{
+    'old group retained'={param($x) $x.joined.oldGroupReleased=$false}
+    'stale registration'={param($x) $x.primaryReady.groupFrame=122}
+    'living peer changed'={param($x) $x.revival.before.livingPeer='foreign'}
+    'original group disposed'={param($x) $x.revival.before.originalGroupDisposed=$true}
+    'duplicate registration'={param($x) $x.revival.before.registeredGroups=2}
+    'replacement group'={param($x) $x.revival.returned.originalRegistered=$false}
+    'detached subject still in group'={param($x) $x.revival.before.originalGroupSize=2}
+    'foreign member'={param($x) $x.revival.last.exactMembership=$false}
+    'fake return'={param($x) $x.revival.last.nativePlaceholder=$true}
+    'primary memory lost'={param($x) $x.primaryMemoryRetained=$false}
+    'peer not removed'={param($x) $x.sharedGroupCleared=$false}
+}
+foreach ($name in $groupMutants.Keys) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $groupCase -Depth 16)
+    & $groupMutants[$name] $copy.combatFixture.life
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $groupRequest $copy } $name
+}
+
+function New-IndependentCast($Actor,$Target,[int]$Uses,[int]$Id,[int]$Marks=1) {
+    $edge=@{actor=$Actor;target=$Target;command=$Id;frame=$Id+1}
+    return @{command=$Id;dispatchFrame=$Id;finishedFrame=$Id+2;events=@($edge+@{actionType='Swift'});errors=@()
+        before=(Grant 4 $Uses $Marks);after=(Grant 4 ($Uses-1) ($Marks+1));debits=@(
+            ($edge+@{kind='swift';writer='06009120';token='0600c3bb';before=0;value=6;after=6}),
+            ($edge+@{kind='resource';token='06001eb1';resource='41793a4d36279bbceeca0b2d0a3eaa6f';before=$Uses;amount=1}))}
+}
+foreach ($goal in @(11,12)) {
+    $req.runId="cav02-demanding-l$goal-01"
+    $req.scenario=if ($goal -eq 11) { 'cavalier-demanding-eleven' } else { 'cavalier-demanding-twelve' }
+    $highCase=ConvertFrom-Json $sample
+    $hf=$highCase.combatFixture
+    $hf.runId=$req.runId; $hf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $hf.foe.durability=4096
+    $hpXp=0
+    $hf.levels=@(foreach ($n in 2..$goal) {
+        $start=$hpXp; $hpXp+=100*$n; $pool=1+[int][Math]::Floor(($n-1)/3)
+        @{level=$n;classLevel=$n;xpBefore=$start;threshold=$hpXp;xpAfter=$hpXp;rate=100;demanding=($n -ge 12)
+            builder=@{nextLevel=$n;mode='LevelUp';class='CavalierClass'};challenge=(Grant $pool $pool 0)}
+    })
+    $hf.beforeCombat.riderXp=$hpXp; $hf.afterCombat.riderXp=$hpXp
+    $hf.beforeCommand.resourceMax=4; $hf.beforeCommand.resourceLeft=4
+    $hf.afterCommand.resourceMax=4; $hf.afterCommand.resourceLeft=3
+    $hf.debits[1].before=4
+    $mark='70ed298ac35cf7ea1aab9a0f9a3d4816'
+    $inRange=$goal -eq 12
+    $rollFrame=590
+    $cases=@(foreach ($name in @('own-mark','near-ordinary','near-pet','distant-pet','reengage-own','reengaged-pet','incapacitated-pet','recovered-pet')) {
+        $rollFrame+=10
+        $own=$name -cin @('own-mark','reengage-own')
+        $actor=if ($own){'rider'}elseif($name -ceq 'near-ordinary'){'main'}else{'horse'}
+        $awake=$name -cne 'incapacitated-pet'; $near=$name -cne 'distant-pet'
+        $condition=@{id='rider';markedTarget='target';level=$goal;demanding=$inRange;conscious=$awake;capabilityKnown=$true;canAttack=$awake;engaged=$near;enemy=$true;distance=1.3}
+        $mods=@(); $ac=@()
+        if ($own) { $mods=@(@{value=$goal;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+        if (!$own -and $inRange -and $awake -and $near) { $ac=@(@{value=-2;source=$mark;caster='rider'}) }
+        @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=809;order=(CompletedOrder $actor 'target' 809 ($rollFrame+4));rolls=@(@{frame=$rollFrame;actor=$actor;target='target';command=809;
+            roll=810;weaponRule=811;armorRule=812;sourceThreat=@($condition);acBonuses=$ac;damageModifiers=$mods})}
+    })
+    $hf | Add-Member NoteProperty threshold @{level=$goal;demanding=$inRange;markBlueprint=$mark;source='rider';target='target';attacks=$cases;
+        move=@{finished=$true;engaged=$false;actor='rider';command=817;displacement=7.7};difficulty=1;damage=15;deathThreshold=36;
+        beforeDamage=@{frame=655;id='rider';conscious=$true};incapacitated=@{frame=657;id='rider';conscious=$false;dead=$false;damage=16};recovered=@{frame=667;id='rider';conscious=$true;dead=$false}}
+    if ($goal -eq 11) {
+        $hf.threshold.spentSwift=@{actor='rider';target='target';command=576;bound=$true;finished=$true;acted=$false
+            nativeCooldown=$true;interruptAtIssue=$true;available=$true;canTarget=$true;visible=$true;issuedFrame=106;finishedFrame=108
+            before=(Grant 4 3 0);after=(Grant 4 3 0);swiftBefore=5.3;swiftAfter=5.1;events=@();debits=@();observerErrors=@()
+            secondCast=(New-IndependentCast 'rider' 'target' 3 579 0)}
+    }
+    $highSample=ConvertTo-Json -Depth 14 $highCase
+    Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $highSample)
+    $checks++
+    $thresholdMutants=[ordered]@{
+        'pre-cast threshold attack'={param($x) $x.threshold.attacks[0].rolls[0].frame=104}
+        'threshold order still open'={param($x) $x.threshold.attacks[1].order.frame=621}
+        'damage before re-engaged attack ends'={param($x) $x.threshold.beforeDamage.frame=653}
+        'attack before incapacitation'={param($x) $x.threshold.attacks[6].rolls[0].frame=656}
+        'recovery before disabled attack ends'={param($x) $x.threshold.recovered.frame=663}
+        'attack before recovery'={param($x) $x.threshold.attacks[7].rolls[0].frame=666}
+        'early Demanding level'={param($x) $x.levels[9].demanding=$true}
+        'wrong high daily budget'={param($x) $x.beforeCommand.resourceMax=2}
+        'foreign AC event'={param($x) $x.threshold.attacks[1].rolls[0].actor='other'}
+        'own attack takes penalty'={param($x) $x.threshold.attacks[0].rolls[0].acBonuses=@(@{value=-2;source=$mark;caster='rider'})}
+        'lost reach still engaged'={param($x) $x.threshold.attacks[3].rolls[0].sourceThreat[0].engaged=$true}
+        'incapacitated source still conscious'={param($x) $x.threshold.attacks[6].rolls[0].sourceThreat[0].conscious=$true}
+        'no actual movement'={param($x) $x.threshold.move.displacement=0}
+        'mark lost on recovery'={param($x) $x.threshold.attacks[7].rolls[0].sourceThreat[0].markedTarget='other'}
+    }
+    if ($goal -eq 11) { $thresholdMutants['early pet penalty']={param($x) $x.threshold.attacks[2].rolls[0].acBonuses=@(@{value=-2;source=$mark;caster='rider'})} }
+    else { $thresholdMutants['penalty from wrong caster']={param($x) $x.threshold.attacks[2].rolls[0].acBonuses[0].caster='main'} }
+    if ($goal -eq 11) {
+        $thresholdMutants += [ordered]@{
+            'no unavailable-swift observation'={param($x) $x.threshold.spentSwift=$null}
+            'illegal target at refusal'={param($x) $x.threshold.spentSwift.canTarget=$false}
+            'unavailable daily use'={param($x) $x.threshold.spentSwift.available=$false}
+            'interruption predicate admitted'={param($x) $x.threshold.spentSwift.interruptAtIssue=$false}
+            'native command ready'={param($x) $x.threshold.spentSwift.nativeCooldown=$false}
+            'swift had already recovered'={param($x) $x.threshold.spentSwift.swiftAfter=0}
+            'cooldown was increased'={param($x) $x.threshold.spentSwift.swiftAfter=5.6}
+            'cooldown from another spend'={param($x) $x.threshold.spentSwift.swiftBefore=8}
+            'refused command acted'={param($x) $x.threshold.spentSwift.events=@($x.events[0])}
+            'refused command incurred debit'={param($x) $x.threshold.spentSwift.debits=@($x.debits[0])}
+            'refused command consumed use'={param($x) $x.threshold.spentSwift.after.resourceLeft=2}
+            'old mark still present'={param($x) $x.threshold.spentSwift.before.marks=1}
+            'stale attack after swift refusal'={param($x) $x.threshold.attacks[0].rolls[0].frame=120}
+            'swing during replacement cast'={param($x) $x.threshold.attacks[0].rolls[0].frame=580}
+            'refusal predates paid cast'={param($x) $x.threshold.spentSwift.issuedFrame=101}
+            'retry used refused command'={param($x) $x.threshold.spentSwift.secondCast.command=$x.threshold.spentSwift.command}
+            'retry did not pay'={param($x) $x.threshold.spentSwift.secondCast.debits=@()}
+            'retry on different target'={param($x) $x.threshold.spentSwift.secondCast.events[0].target='bystander'}
+        }
+    }
+    foreach ($name in $thresholdMutants.Keys) {
+        $copy=ConvertFrom-Json $highSample
+        & $thresholdMutants[$name] $copy.combatFixture
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } "$goal $name"
+    }
+    if ((Get-KmcCavalierDisplayPlanHash $req.runId $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing threshold plan.' }
+    $checks++
+    MustRefuse { Get-KmcCavalierDisplayPlanHash "cav02-demanding-l$goal-03" $req.scenario $req.commit $req.dllSha256 } 'undeclared threshold attempt'
+}
+$req.runId='cav02-demanding-overlap-02'
+$req.scenario='cavalier-demanding-overlap'
+$overlapSample=ConvertFrom-Json $highSample
+$hf=$overlapSample.combatFixture
+$hf.PSObject.Properties.Remove('threshold')
+$hf.runId=$req.runId
+$hf.foe.group="KMC.RuntimeHostile.$($req.runId)"
+$rollFrame=910
+$cases=@(foreach ($inputRow in @(
+    @('a-alone-own','rider',12,$null),@('a-alone-b-ranged','other-rider',0,'rider'),@('a-alone-pet','horse',0,'rider'),@('a-alone-ordinary','main',0,'rider'),
+    @('both-b','other-rider',12,'rider'),@('both-a','rider',12,'other-rider'),@('both-ordinary','main',0,'other-rider'),
+    @('b-remains-own','other-rider',12,$null),@('b-remains-a','rider',0,'other-rider'),@('b-remains-pet','horse',0,'other-rider'))) {
+    $name,$actor,$ownDamage,$penaltyCaster=$inputRow
+    if ($name -ceq 'b-remains-own') { $rollFrame=1010 }
+    $rollFrame+=10
+    $condition=@{level=12;demanding=$true;conscious=$true;capabilityKnown=$true;canAttack=$true;enemy=$true;distance=2.0}
+    $aMark=if ($name.StartsWith('b-remains-')) { 'other-foe' } else { 'target' }
+    $sourceThreat=@(($condition+@{id='rider';engaged=$true;markedTarget=$aMark}),
+        ($condition+@{id='other-rider';engaged=!$name.StartsWith('a-alone-');markedTarget='target'}))
+    $damage=@(); $ac=@()
+    if ($ownDamage) { $damage=@(@{value=$ownDamage;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+    if ($penaltyCaster) { $ac=@(@{value=-2;source=$mark;caster=$penaltyCaster}) }
+    @{case=$name;actor=$actor;target='target';onFoot=$true;acted=$true;command=994;order=(CompletedOrder $actor 'target' 994 ($rollFrame+4))
+        rolls=@(@{frame=$rollFrame;actor=$actor;target='target';command=994;roll=995;weaponRule=996;armorRule=997;opportunity=$false;melee=($name -cne 'a-alone-b-ranged');
+            sourceThreat=$sourceThreat;sourceThreatStatus='observed';damageModifiers=$damage;acBonuses=$ac})}
+})
+$native=@{installed=$true;complete=$true;originalPetRemoved=$true;petUpdatePending=$false;moneyCreditPending=$false;errors=@();originalPetId='other-horse';reboundPetId=$null
+    nativeRespecEntries=1;nativeRespecExits=1;nativePreviewEntries=1;nativeFinishEntries=1;nativeFinishExits=1;nativeAdvanceCalls=1;nativeRebinds=1
+    nativeStartingGoldCredits=1;nativeMoneyCredits=1;diagnosticMoneyWrites=0;diagnosticXpWrites=0;diagnosticRestCalls=0;diagnosticTimeAdvances=0
+    initialMoney=2300;nativeCost=1000;nativeStartingGold=400;nativeScrollRefund=0;expectedRestCount=4;observedRestEntries=4;observedRestExits=4}
+$events=@('native-respec-selector-opened','native-respec-target-selected','native-respec-preview-opened') | ForEach-Object { @{kind=$_;actorId='other-rider'} }
+$hf | Add-Member NoteProperty overlap @{
+    b='other-rider';bHorse='other-horse';publishedExact=$true;withdrawnExact=$true;autoLevelRestored=$true;otherRemoved=$true;bEquipmentRestored=$true
+    other=@{id='other-foe';group="KMC.RuntimeHostile.$($req.runId)-bystander";noXp=$true;noLoot=$true;durability=4096}
+    bAtHire=@{id='other-rider';classes=@('CavalierClass:1');characterLevel=1;rank=1;ownedPets=1;pet=@{id='other-horse';master='other-rider';blueprint='4016c7db400ab721ff125aef9e65e202'}}
+    hireLevels=@(@{class='CavalierClass';nextLevel=1;mode='CharGen'});bLevels=$hf.levels;bBeforeCombat=(Grant 4 4 0)
+    secondCast=(New-IndependentCast 'other-rider' 'target' 4 910)
+    marks=@{a='rider';b='other-rider';target='target';count=2;aBuff=62;bBuff=64};remainingBuff=64
+    separate=@{secondCast=(New-IndependentCast 'rider' 'other-foe' 3 1010);aTarget='other-foe';bTarget='target'};attacks=$cases
+    respec=@{b='other-rider';previousPet='other-horse';beforeA=(Grant 4 2 0);beforeB=(Grant 4 3 0);afterA=(Grant 4 4 0);afterB=$control
+        levels=@(foreach ($n in 1..12) { @{nextLevel=$n;class='FighterClass';mode=$(if ($n -eq 1){'Respec'}else{'LevelUp'})} })
+        previewFrame=1123;commitFrame=1124
+        firstCommit=@{frame=1124;more=$true;subscribed=$true;original=$true;preview=$false;level=1;uses=3;money=1700;native=$native}
+        cost=1000;moneyBefore=2300;moneyAfter=1700;respecsBefore=2;respecsAfter=3;native=@{nativeRespec=$native;events=@($events)}
+        fighterLevel=12;cavalierLevel=0;hasPet=$false;demanding=$false;resourceOwned=$false
+        multiclass=@{rider='rider';xpBefore=$hpXp;threshold=$hpXp+1300;xpAfter=$hpXp+1300;builder=@{class='FighterClass';mode='LevelUp';nextLevel=13}
+            level=13;cavalierLevel=12;fighterLevel=1;challenge=(Grant 4 4 0)}}}
+$serializedOverlap=ConvertTo-Json -Depth 18 $overlapSample
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedOverlap)
+$checks++
+$overlapMutants=[ordered]@{
+    'retrain before final attack'={param($x) $x.overlap.respec.previewFrame=1005}
+    'same callback commit'={param($x) $x.overlap.respec.previewFrame=1124}
+    'missing first commit'={param($x) $x.overlap.respec.PSObject.Properties.Remove('firstCommit')}
+    'wrong original'={param($x) $x.overlap.respec.firstCommit.original=$false}
+    'wrong initial use'={param($x) $x.overlap.respec.firstCommit.uses=2}
+    'first level skipped'={param($x) $x.overlap.respec.firstCommit.level=2}
+    'preview still bound'={param($x) $x.overlap.respec.firstCommit.preview=$true}
+    'unsubscribed builder'={param($x) $x.overlap.respec.firstCommit.subscribed=$false}
+    'initial rebind missing'={param($x) $x.overlap.respec.firstCommit.native.nativeRebinds=0}
+    'first commit observer fault'={param($x) $x.overlap.respec.firstCommit.native.errors=@('bad credit')}
+    'wrong initial pet'={param($x) $x.overlap.respec.firstCommit.native.originalPetId='horse'}
+    'mismatched rest count'={param($x) $x.overlap.respec.firstCommit.native.observedRestExits=3}
+    'stale first money'={param($x) $x.overlap.respec.firstCommit.money=2300}
+    'incomplete respec'={param($x) $x.overlap.respec|Add-Member NoteProperty incompleteNative @{}}
+    'B paid before A finished'={param($x) $x.overlap.secondCast.dispatchFrame=104}
+    'attack before both marks'={param($x) $x.overlap.attacks[0].rolls[0].frame=911}
+    'threat phases reversed'={param($x) $x.overlap.attacks[4].rolls[0].frame=951}
+    'overlap order ends during retarget'={param($x) $x.overlap.attacks[6].order.frame=1011}
+    'attack before separate mark'={param($x) $x.overlap.attacks[7].rolls[0].frame=1011}
+    'separated samples reverse'={param($x) $x.overlap.attacks[9].rolls[0].frame=1029}
+    'selection changed'={param($x) $x.runId='cav02-demanding-l12-01'}
+    'second publication not withdrawn'={param($x) $x.overlap.withdrawnExact=$false}
+    'first Horse masquerades as second Horse'={param($x) $x.overlap.bHorse='horse'}
+    'second native hire skipped level'={param($x) $x.overlap.bLevels[4].builder.nextLevel=8}
+    'second owner linked to first Horse'={param($x) $x.overlap.bAtHire.pet.master='rider'}
+    'same mark instance twice'={param($x) $x.overlap.marks.bBuff=62}
+    'survivor removed instead'={param($x) $x.overlap.remainingBuff=62}
+    'borrowed daily debit'={param($x) $x.overlap.secondCast.debits[1].actor='rider'}
+    'two casts with same target after separation'={param($x) $x.overlap.separate.aTarget='target'}
+    'wrong distinct target at the AC event'={param($x) $x.overlap.attacks[9].rolls[0].sourceThreat[0].markedTarget='arbitrary'}
+    'B already threatened during ranged control'={param($x) $x.overlap.attacks[1].rolls[0].sourceThreat[1].engaged=$true}
+    'native ranged control claimed as melee'={param($x) $x.overlap.attacks[1].rolls[0].melee=$true}
+    'own buff penalizes B'={param($x) $x.overlap.attacks[4].rolls[0].acBonuses[0].caster='other-rider'}
+    'both modifiers stack'={param($x) $x.overlap.attacks[6].rolls[0].acBonuses+=@($x.overlap.attacks[6].rolls[0].acBonuses[0])}
+    'stale Challenge damage on old mark'={param($x) $x.overlap.attacks[8].rolls[0].damageModifiers=@($x.overlap.attacks[7].rolls[0].damageModifiers[0])}
+    'typed remaining penalty lost'={param($x) $x.overlap.attacks[9].rolls[0].acBonuses=@()}
+    'respec charged twice'={param($x) $x.overlap.respec.moneyAfter=700}
+    'respec did not observe rest'={param($x) $x.overlap.respec.native.nativeRespec.observedRestEntries=3}
+    'respec selected the wrong actor'={param($x) $x.overlap.respec.native.events[1].actorId='rider'}
+    'respec leaves granted resource'={param($x) $x.overlap.respec.resourceOwned=$true}
+    'trainer failed to restore fourth use'={param($x) $x.overlap.respec.afterA.resourceLeft=3}
+    'Fighter level spent restored use'={param($x) $x.overlap.respec.multiclass.challenge.resourceLeft=3}
+    'grants Cavalier thirteen at character thirteen'={param($x) $x.overlap.respec.multiclass.challenge.resourceMax=5}
+}
+foreach ($name in $overlapMutants.Keys) {
+    $copy=ConvertFrom-Json $serializedOverlap
+    & $overlapMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-demanding-overlap-01','cav02-demanding-overlap-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing overlap display plan.' }
+    $checks++
+}
+$overlapId='cav02-demanding-overlap-03'
+$updatedOverlap=$serializedOverlap.Replace($req.runId,$overlapId)
+Test-CorrectionAdmission $req (ConvertFrom-Json $updatedOverlap) $overlapId 'cav02-demanding-overlap-05'
+$updatedReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$updatedReq.runId=$overlapId
+$filtered=ConvertFrom-Json $updatedOverlap
+$filtered.combatFixture.overlap.attacks[3].rolls[0].sourceThreatStatus='different-rejected-ac-reference'
+MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $filtered } 'filtered armor callback'
+foreach ($name in $overlapMutants.Keys) {
+    $copy=ConvertFrom-Json $updatedOverlap
+    & $overlapMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $copy } "$overlapId $name"
+}
+$refundId='cav02-demanding-overlap-04'
+$refundCase=ConvertFrom-Json $updatedOverlap.Replace($overlapId,$refundId)
+$trainer=$refundCase.combatFixture.overlap.respec
+$trainer.moneyAfter=1300
+$trainer.firstCommit.money=1300
+foreach ($probe in @($trainer.firstCommit.native,$trainer.native.nativeRespec)) {
+    $probe.nativeStartingGoldCredits=0
+    $probe.nativeStartingGold=0
+    $probe | Add-Member -NotePropertyMembers @{directRefund=$true;moneyCallsObserved=1
+        moneyCallBoundaries=@(@{frame=1124;amount=0;callbackRefund=0;moneyBefore=2300;callers=@(
+            'MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.GainMoney_Patch3',
+            'MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player+c__DisplayClass171_0.<RespecCompanion>b__0_Patch1')})
+        events=@(@{kind='native-respec-preview';actorId='other-rider';nativeCallbackToken='0600A3B0';frame=1123},
+            @{kind='native-respec-refund-credit';actorId='other-rider';frame=1124;amount=0;moneyBefore=2300;moneyAfter=2300})}
+}
+Test-CorrectionAdmission $req $refundCase $refundId 'cav02-demanding-overlap-05'
+$updatedReq.runId=$refundId
+$refundMutants=[ordered]@{
+    'foreign refund caller'={param($x) $x.overlap.respec.firstCommit.native.moneyCallBoundaries[0].callers[1]='other'}
+    'different refund'={param($x) $x.overlap.respec.native.nativeRespec.moneyCallBoundaries[0].callbackRefund=1}
+    'wrong refund actor'={param($x) $x.overlap.respec.firstCommit.native.events[1].actorId='rider'}
+    'unexpected gold'={param($x) $x.overlap.respec.native.nativeRespec.nativeStartingGoldCredits=1}
+    'duplicate credit'={param($x) $x.overlap.respec.firstCommit.native.moneyCallsObserved=2}
+    'different native callback'={param($x) $x.overlap.respec.firstCommit.native.events[0].nativeCallbackToken='0600A3B1'}
+    'unresolved AC'={param($x) $x.overlap.attacks[3].rolls[0].sourceThreatStatus='miss'}
+}
+$refundSample=ConvertTo-Json $refundCase -Depth 20
+foreach ($group in @($overlapMutants,$refundMutants)) {
+    foreach ($name in $group.Keys) {
+        $copy=ConvertFrom-Json $refundSample
+        & $group[$name] $copy.combatFixture
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $updatedReq $copy } "$refundId $name"
+    }
+}
+$legacy=ConvertFrom-Json $serializedOverlap.Replace($req.runId,'cav02-demanding-overlap-01')
+$legacy.combatFixture.overlap.respec.PSObject.Properties.Remove('firstCommit')
+$updatedReq.runId=$legacy.combatFixture.runId
+Assert-KmcCavalierCombatFixtureEvidence $updatedReq $legacy
+$checks++
+MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-demanding-l12-01' $req.scenario $req.commit $req.dllSha256 } 'single-caster selection used for overlap'
+$req.runId='cav02-challenge-mounted-01'
+$req.scenario='cavalier-challenge-mounted'
+$mountedSample=ConvertFrom-Json $sample
+$mf=$mountedSample.combatFixture
+$mf.runId=$req.runId; $mf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $mf.foe.durability=128
+$mf.beforeCommand.onFoot=$false
+$pair=@{id='01234567-89ab-cdef-9876-543210abcdef';rider='rider';horse='horse';riderKey='rider';horseKey='horse';generation=31;state='Mounted'}
+$rollFrame=106
+$mountedRows=@(foreach ($expected in @(@('rider-mark','rider','target','RiderMelee',5,0),
+    @('horse-mark','horse','target','MountPrimaryNatural',0,0),@('rider-other','rider','other','RiderMelee',0,0),
+    @('horse-other','horse','other','MountPrimaryNatural',0,0),
+    @('mark-rider','target','rider','',0,0),@('other-rider','other','rider','',0,-2))) {
+    $name,$actor,$target,$action,$damage,$armor=$expected
+    $rollFrame+=3
+    $dm=@(); $ac=@()
+    if ($damage) { $dm=@(@{value=$damage;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'}) }
+    if ($armor) { $ac=@(@{value=$armor;source='9fbfdc4497a6bfc289c20381bf90dd31'}) }
+    $roll=@{actor=$actor;target=$target;weapon=('e'*32);weaponRule=$rollFrame+10;armorRule=$rollFrame+20;frame=$rollFrame;d20=12;
+        hit=$true;command=$rollFrame+30;roll=$rollFrame+40;melee=$true;opportunity=$false;mountedPair=$pair;damageModifiers=$dm;acBonuses=$ac}
+    $row=@{case=$name;actor=$actor;target=$target;onFoot=$false;acted=$true;command=$roll.command;rolls=@($roll)}
+    if ($action) { $row+=@{action=$action;lastRoll=$roll.roll} }
+    $row
+})
+function OrderCounts($n) { @{orders=$n;rider=$n;horse=$n;duplicates=0} }
+$mf | Add-Member NoteProperty mounted @{
+    unsettledShell=$false;unsettledTransition=$false;retiredHelpers=$false
+    markedOrder=@{principal='rider';target='target';clickFrame=108;stopFrame=112;settledFrame=113;before=(OrderCounts 0);after=(OrderCounts 1)}
+    otherOrder=@{principal='rider';target='other';clickFrame=114;stopFrame=118;settledFrame=119;before=(OrderCounts 1);after=(OrderCounts 2)}
+    mountAbility='f053faad986631688defa003cd7bda0e';dismountAbility='3af2b81f4d72bbb30501fa730fcdf36e';challengeAbility='baafaf605cf7ae6d09d4f054690406c5'
+    selectionBefore=@('main');selectionAfter=@('main');atMount=$pair;atCast=$pair;atDelivery=$pair;beforeDismount=$pair;castCommand=500
+    mountFrame=30;mountedFrame=40;dismountFrame=150;dismountedFrame=160;dismounted=$true;attacks=$mountedRows;otherRemoved=$true
+    other=@{id='other';group="KMC.RuntimeHostile.$($req.runId)-bystander";noXp=$true;noLoot=$true;durability=128}}
+function MountedCounters([int]$Count) { @{requests=$Count;accepted=$Count;shells=$Count;bindings=$Count;refused=0;rejected=0} }
+$mf.mounted.controlsBeforeMount = MountedCounters 0
+$mf.mounted.controlsAfterMount = MountedCounters 1
+$mf.mounted.controlsBeforeDismount = MountedCounters 1
+$mf.mounted.controlsAfterDismount = MountedCounters 2
+$mf.mounted.controlEvents = @(foreach ($i in 0..3) {
+    $mount = $i -lt 2
+    $delivery = $i % 2 -eq 1
+    @{sequence=$i+1;activation=$(if ($mount) { 2 } else { 4 });caster='rider'
+        kind=$(if ($mount) { 'MountCompanion' } else { 'Dismount' });target=$(if ($mount) { 'horse' } else { 'rider' })
+        frame=$(if ($mount) { 30+$i } else { 150+$i });phase=$(if ($delivery) { 'DispatchCompleted' } else { 'CastRequested' })
+        ability=$(if ($mount) { $mf.mounted.mountAbility } else { $mf.mounted.dismountAbility });accepted=$(if ($delivery) { $true } else { $null }) }
+})
+$serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedMounted)
+$checks++
+$finalControls = [pscustomobject]@{registeredRelationshipShellCount=2;relationshipProcessBindingCount=2;nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
+Assert-KmcMountedChallengeFinalControls $finalControls
+$checks++
+foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {
+    $finalControls.$field++
+    MustRefuse { Assert-KmcMountedChallengeFinalControls $finalControls } "unaccounted final $field"
+    $finalControls.$field--
+}
+foreach ($field in @('registeredRelationshipShellCount','relationshipProcessBindingCount')) {
+    foreach ($invalid in @(0,1,'2',$false,$null)) {
+        $finalControls.$field=$invalid
+        MustRefuse { Assert-KmcMountedChallengeFinalControls $finalControls } "invalid final $field"
+    }
+    $finalControls.$field=2
+    $absent=ConvertFrom-Json (ConvertTo-Json $finalControls -Depth 18)
+    $absent.PSObject.Properties.Remove($field)
+    MustRefuse { Assert-KmcMountedChallengeFinalControls $absent } "missing final $field"
+}
+$mountedMutants=[ordered]@{
+    'registry misidentifies the rider'={param($x) $x.mounted.atMount.riderKey='horse'}
+    'retired attack surface'={param($x) $x.mounted.retiredHelpers=$true}
+    'unsettled native process'={param($x) $x.mounted.unsettledShell=$true}
+    'incorrectly reset shell total'={param($x) $x.mounted.controlsAfterDismount.shells=0}
+    'missed process binding'={param($x) $x.mounted.controlsAfterMount.bindings=0}
+    'separate Horse click'={param($x) $x.mounted.markedOrder.principal='horse'}
+    'unrelated mounted dispatch'={param($x) $x.mounted.markedOrder.after.rider=2}
+    'missing follow-through'={param($x) $x.mounted.markedOrder.after.horse=0}
+    'duplicate dispatch'={param($x) $x.mounted.otherOrder.after.duplicates=1}
+    'reused pair command'={param($x) $x.mounted.attacks[1].command=$x.mounted.attacks[0].command}
+    'stopped before Horse rolled'={param($x) $x.mounted.markedOrder.stopFrame=110}
+    'cast before mount'={param($x) $x.mounted.controlsBeforeMount.requests=1}
+    'mount without dispatch'={param($x) $x.mounted.controlsAfterMount.accepted=0}
+    'unexpected control during ordinary combat'={param($x) $x.mounted.controlsBeforeDismount.requests=2}
+    'dismount refused'={param($x) $x.mounted.controlsAfterDismount.refused=1}
+    'out of order delivery'={param($x) $x.mounted.controlEvents[1].sequence=1}
+    'wrong delivered ability'={param($x) $x.mounted.controlEvents[1].ability=$x.mounted.dismountAbility}
+    'wrong dismount target'={param($x) $x.mounted.controlEvents[2].target='horse'}
+    'post-settlement request'={param($x) $x.mounted.controlEvents[2].frame=161}
+    'missing accepted delivery'={param($x) $x.mounted.controlEvents[3].accepted=$false}
+    'synthetic cast acceptance'={param($x) $x.mounted.controlEvents[0].accepted=$true}
+    'cast remained on foot'={param($x) $x.beforeCommand.onFoot=$true}
+    'wrong initiative mode'={param($x) $x.beforeCommand.turnBased=$true}
+    'cast bound to different command'={param($x) $x.mounted.castCommand=32}
+    'rider generation changed after click'={param($x) $x.mounted.atDelivery.generation=32}
+    'Horse uses riders native action'={param($x) $x.mounted.attacks[1].action='RiderMelee'}
+    'wrong rider at incoming AC event'={param($x) $x.mounted.attacks[5].rolls[0].mountedPair.rider='main'}
+    'old pair reused'={param($x) $x.mounted.attacks[0].rolls[0].mountedPair.state='Unmounted'}
+    'pet gains riders own damage'={param($x) $x.mounted.attacks[1].rolls[0].damageModifiers=$x.mounted.attacks[0].rolls[0].damageModifiers}
+    'no native mounted attack'={param($x) $x.mounted.attacks[2].rolls=@()}
+    'rider receives AC penalty from mark'={param($x) $x.mounted.attacks[4].rolls[0].acBonuses=$x.mounted.attacks[5].rolls[0].acBonuses}
+    'weapon result belongs to another command'={param($x) $x.mounted.attacks[0].lastRoll=1234}
+    'no native dismount'={param($x) $x.mounted.dismounted=$false}
+    'selection restoration wrong'={param($x) $x.mounted.selectionAfter=@('horse')}
+}
+foreach ($name in $mountedMutants.Keys) {
+    $copy=ConvertFrom-Json $serializedMounted
+    & $mountedMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-mounted-01','cav02-challenge-mounted-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing mounted plan.' }
+    $checks++
+}
+$newId='cav02-challenge-mounted-03'
+$correction=ConvertFrom-Json $serializedMounted.Replace($req.runId,$newId)
+$correction.combatFixture.mounted | Add-Member NoteProperty returnRoute @{target='other';frame=113;checkedFrame=114
+    firstDisplacement=3.1;separation=7.1;reach=3.15;bodyRadius=1.65;endpointDistance=2.8;clearSteps=6;connected=$true}
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-mounted-05'
+$mountReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$mountReq.runId=$newId
+foreach ($fault in @(@('target','target'),@('frame',112),@('connected',$false),@('clearSteps',0),
+    @('endpointDistance',3.3),@('bodyRadius',2.9),@('checkedFrame',113))) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $correction -Depth 16)
+    $copy.combatFixture.mounted.returnRoute.($fault[0])=$fault[1]
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $mountReq $copy } "invalid mounted endpoint $($fault[0])"
+}
+$returnId='cav02-challenge-mounted-04'
+$reroute=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20).Replace($newId,$returnId)
+$reroute.combatFixture.mounted.markedOrder | Add-Member NoteProperty travelSamples @(@(1,2,3,108),@(1,2,6.1,110))
+$reroute.combatFixture.mounted.returnRoute | Add-Member -NotePropertyMembers @{sweptClear=$true;basis='radial';travel=2.6;candidates=3}
+Test-CorrectionAdmission $req $reroute $returnId 'cav02-challenge-mounted-05'
+$mountReq.runId=$returnId
+foreach ($edit in @({param($x) $x.returnRoute.sweptClear=$false},{param($x) $x.markedOrder.travelSamples[1][3]=115},
+    {param($x) $x.returnRoute.basis='unknown'},{param($x) $x.returnRoute.candidates=0},
+    {param($x) $x.returnRoute.connected=$false},{param($x) $x.returnRoute.endpointDistance=3.2})) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $reroute -Depth 20)
+    & $edit $copy.combatFixture.mounted
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $mountReq $copy } 'invalid mounted corridor'
+}
+$req.runId='cav02-challenge-types-01'
+$req.scenario='cavalier-challenge-types'
+$typeCase=ConvertFrom-Json $sample
+$tf=$typeCase.combatFixture
+foreach ($level in $tf.levels) { $level.challenge.resourceLeft=1 }
+$tf | Add-Member NoteProperty dailyBeforeSetup (Grant 2 $tf.levels[-1].challenge.resourceLeft 0)
+$tf | Add-Member NoteProperty dailyAfterSetup (Grant 2 2 0)
+$tf.runId=$req.runId; $tf.foe.group="KMC.RuntimeHostile.$($req.runId)"; $tf.foe.blueprint='63276a7a516ffbf4abc8b94d0874200a'
+$shared=@{level=1;hasFact=$true;conscious=$true;hostile=$true;noLoot=$true;noXp=$true;durability=0;hp=25}
+$skeleton=$shared+@{id='target';blueprint=$tf.foe.blueprint;class='19a2d9e58d916d04db4cd7ad2c7a3ee2';fact='734a29b693e9ec346ba2951b27987e33'
+    weapon='118fdd03e569a66459ab01a20af6811a';group=$tf.foe.group;undead=$true}
+$construct=$shared+@{id='construct';blueprint='19a8d635157d1814fb55fe270e1b5ccc';class='fd66bdea5c33e5f458e929022322e6bf';fact='fd389783027d63343b4a5634bd81645f'
+    weapon='10687d9b0cc29d54cb86a06c07f1400e';group=$tf.foe.group+'-bystander';undead=$false}
+$flask='fd56596e273d1ff49a8c29cc9802ae6e'; $spell='ccecb2d7053d7d149bb1f295f54d1f30'
+$ev=@{caseId='marked-splash';actor='rider';frame=112}
+$flaskUse=@{blueprint=$spell;sourceItem=420}
+$equipped=@{exactSlot=$true;exactInventoryResident=$true;exactRiderCollection=$true;item=420}
+$rawSlots=@(@{slot=55;item=0},@{slot=56;item=22})
+$second=New-IndependentCast 'rider' 'construct' 1 130
+$second.before=Grant 2 1 0; $second.after=Grant 2 0 1
+$xp=$tf.afterCombat.riderXp
+$terminalLevels=@(foreach ($n in 6..19) {
+    $beforeXp=$xp; $xp+=$n*100; $max=1+[int][Math]::Floor(($n-1)/3)
+    @{level=$n;classLevel=$n;xpBefore=$beforeXp;threshold=$xp;xpAfter=$xp;rate=100;demanding=($n -ge 12);
+        builder=@{class='CavalierClass';mode='LevelUp';nextLevel=$n};challenge=(Grant $max 0 0)}
+})
+$tf | Add-Member NoteProperty types @{
+    undead=$skeleton;construct=$construct;traceComplete=$true;otherRemoved=$true;livingConstruct=$true
+    item=@{blueprint=$flask;rider='rider';requestedCount=2;quickSlotsBefore=$rawSlots;quickSlotsAfter=$rawSlots;ownedItemReleased=$true
+        noOwnedItemResident=$true;slotOriginallyEmpty=$true;slotRestored=$true;disposed=$true;stacked=($equipped+@{count=2});beforeCleanup=($equipped+@{count=1})}
+    area=@{actor='rider';main='construct';nativeSelector='Kingmaker.UnitLogic.Abilities.Components.AbilityTargetsAround';radius=1.524;distance=1.3
+        selectionBefore=@('main','rider');selectionAfter=@('main','rider');resolved='construct'
+        shell=@{executor='rider';identity=83;process=85;spell=$flaskUse;started=$true;acted=$true;finished=$true;processEnded=$true;ignoreCooldown=$false}
+        startFrame=110;endFrame=120;command=83;item=420;process=85;context=86;acted=$true;before=2;after=1;hpBefore=25;hpAfter=24;otherUnitsInArea=0
+        events=@(($ev+@{kind='action-before';identity=83;shell=@{spell=$flaskUse}}),
+            ($ev+@{kind='cast-after';target='construct';ability=$flaskUse;process=85;context=86;spellFailed=$false;arcaneFailed=$false}),
+            ($ev+@{kind='item-spend-before';identity=420;blueprint=$flask;count=2}),($ev+@{kind='item-spend-after';identity=420;blueprint=$flask;count=1;result=$true}))
+        errors=@();damage=@(@{actor='rider';victim='target';main='construct';spell=$spell;marked='target';challengeModifiers=@();rule=751;frame=114
+            weaponAttack=$false;fake=$false;item=420;context=86;beforeDifficulty=1;damage=1})}
+    secondCast=$second;closures=@(@{caster='rider';target='target';reason='Invalidated';frame=121},@{caster='rider';target='construct';reason='CombatEnded';frame=140})
+    withdrawFrame=136;endFrame=142;afterCombatEnd=(Grant 2 0 0);terminalLevels=$terminalLevels;final=(Grant 7 0 0)
+    finalOwner=@{id='rider';characterLevel=19;classes=@('CavalierClass:19');rank=19;ownedPets=1
+        pet=@{id='horse';master='rider';blueprint='4016c7db400ab721ff125aef9e65e202';characterLevel=15;classLevel=15;canLevelUp=$false}}}
+$serializedTypes=ConvertTo-Json -Depth 18 $typeCase
+Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedTypes)
+$checks++
+$typeMutants=[ordered]@{
+    'setup discontinuity'={param($x) $x.dailyBeforeSetup.resourceLeft=0}
+    'setup missing use'={param($x) $x.dailyAfterSetup.resourceLeft=1}
+    'first cast started short'={param($x) $x.beforeCommand.resourceLeft=1; $x.debits[1].before=1; $x.afterCommand.resourceLeft=0}
+    'second cast reused first'={param($x) $x.types.secondCast.command=$x.command; foreach ($e in $x.types.secondCast.events+$x.types.secondCast.debits){$e.command=$x.command}}
+    'replenished between casts'={param($x) $x.types.secondCast.before.resourceLeft=2}
+    'level twelve silently refreshed'={param($x) $x.types.terminalLevels[6].challenge.resourceLeft=4}
+    'refill only at final'={param($x) $x.types.final.resourceLeft=7}
+    'item click selected skeleton'={param($x) $x.types.area.resolved='target'}
+    'item control changed selection'={param($x) $x.types.area.selectionAfter=@('rider')}
+    'unexecuted flask shell'={param($x) $x.types.area.shell.acted=$false}
+    'flask process still active'={param($x) $x.types.area.shell.processEnded=$false}
+    'unrelated flask command'={param($x) $x.types.area.shell.identity=21}
+    'flask bypassed cooldown'={param($x) $x.types.area.shell.ignoreCooldown=$true}
+    'mammoth named skeleton'={param($x) $x.foe.blueprint='e7aa96d15a45238438ae4cfb476f6bb9'}
+    'construct missing native type'={param($x) $x.types.construct.hasFact=$false}
+    'typed target uses different natural weapon'={param($x) $x.types.undead.weapon=$x.types.construct.weapon}
+    'terminal Horse did not finish its granted native levels'={param($x) $x.types.finalOwner.pet.classLevel=12}
+    'terminal Horse has an outstanding level'={param($x) $x.types.finalOwner.pet.canLevelUp=$true}
+    'terminal Horse lost its actual master'={param($x) $x.types.finalOwner.pet.master='main'}
+    'native level nineteen capped at six'={param($x) $x.types.terminalLevels[13].challenge.resourceMax=6}
+    'unrelated actor inside splash'={param($x) $x.types.area.otherUnitsInArea=1}
+    'native cast targeted marked creature directly'={param($x) $x.types.area.events[1].target='target'}
+    'item spend repeated'={param($x) $x.types.area.events+=@($x.types.area.events[3])}
+    'spent a different flask'={param($x) $x.types.area.events[2].identity=77}
+    'marked splash has a weapon source'={param($x) $x.types.area.damage[0].weaponAttack=$true}
+    'area from wrong process'={param($x) $x.types.area.damage[0].context=88}
+    'marked splash gains five'={param($x) $x.types.area.damage[0].beforeDifficulty=6}
+    'splash mark lost'={param($x) $x.types.area.damage[0].marked='construct'}
+    'flask remains in quick slot'={param($x) $x.types.item.quickSlotsAfter[0].item=420}
+    'removal masquerades as combat end'={param($x) $x.types.closures[1].reason='Invalidated'}
+    'independent cast lacks the native writer'={param($x) $x.types.secondCast.debits[0].PSObject.Properties.Remove('writer')}
+    'second cast charged the first creature'={param($x) $x.types.secondCast.debits[0].target='target'}
+    'combat end manufactured a daily use'={param($x) $x.types.afterCombatEnd.resourceLeft=1}
+    'wrong end order'={param($x) $x.types.withdrawFrame=143}
+}
+foreach ($name in $typeMutants.Keys) {
+    $copy=ConvertFrom-Json $serializedTypes
+    & $typeMutants[$name] $copy.combatFixture
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $req $copy } $name
+}
+foreach ($id in @('cav02-challenge-types-01','cav02-challenge-types-02')) {
+    if ((Get-KmcCavalierDisplayPlanHash $id $req.scenario $req.commit $req.dllSha256) -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing typed encounter plan.' }
+    $checks++
+}
+$newId='cav02-challenge-types-03'
+$correction=ConvertFrom-Json $serializedTypes.Replace($req.runId,$newId)
+$correction.combatFixture.types | Add-Member NoteProperty readiness @(109,110)
+$trace=$correction.combatFixture.types.area
+$edge=@{actor='rider';target='construct';command=83;exact=$true;item=420;distance=6.1;handsBusy=$false;canAct=$true;animation=0}
+$trace | Add-Member NoteProperty boundaries @(($edge+@{frame=110;acted=$false;finished=$false;itemCount=2}),
+    ($edge+@{frame=120;acted=$true;finished=$true;itemCount=1;process=85;processEnded=$true;result='Success'}))
+$trace | Add-Member NoteProperty endEvents @(($edge+@{frame=118;acted=$true;process=85;result='Success'}))
+Test-CorrectionAdmission $req $correction $newId 'cav02-challenge-types-08'
+$typeReq=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+$typeReq.runId=$newId
+$typedEdges=[ordered]@{
+    'no consecutive update'={param($x) $x.readiness[0]=110}
+    'borrowed call'={param($x) $x.area.endEvents[0].command=84}
+    'different actor'={param($x) $x.area.boundaries[0].actor='other'}
+    'wrong item'={param($x) $x.area.boundaries[1].item=99}
+    'missing process'={param($x) $x.area.boundaries[1].process=0}
+    'interrupted'={param($x) $x.area.endEvents[0].result='Interrupt'}
+    'no payment'={param($x) $x.area.boundaries[1].itemCount=2}
+}
+foreach ($name in $typedEdges.Keys) {
+    $copy=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20)
+    & $typedEdges[$name] $copy.combatFixture.types
+    MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } $name
+}
+$areaId='cav02-challenge-types-04'
+$isolated=ConvertFrom-Json (ConvertTo-Json $correction -Depth 20).Replace($newId,$areaId)
+$isolated.combatFixture.types | Add-Member NoteProperty itemSettledFrame 120
+$isolated.combatFixture.types | Add-Member NoteProperty projectedBodies 1.1
+$two=@{count=2;targets=@('target','construct');bodyRadius=1.1;horizontal=1.3}
+$isolated.combatFixture.types.area | Add-Member -NotePropertyMembers @{beforeSelector=($two+@{frame=110});afterSelector=($two+@{frame=120})}
+Test-CorrectionAdmission $req $isolated $areaId 'cav02-challenge-types-08'
+$withdrawId='cav02-challenge-types-05'
+$withdrawn=ConvertFrom-Json (ConvertTo-Json $isolated -Depth 20).Replace($areaId,$withdrawId)
+$modern=$withdrawn.combatFixture.types
+$modern | Add-Member -NotePropertyMembers @{combatBetween=$true;markedBetween='construct'}
+$modern | Add-Member NoteProperty withdrawals @(foreach ($unit in $modern.undead,$modern.construct) {
+    @{frame=136;rider='rider';target=$unit.id;group=$unit.group;faction='6e3318c9f3f1b044c8e72823ba2f9000'
+      memoryRemoved=$true;conscious=$true;registered=$true;hostile=$false}
+})
+Test-CorrectionAdmission $req $withdrawn $withdrawId 'cav02-challenge-types-08'
+$refreshId='cav02-challenge-types-06'
+$refreshed=ConvertFrom-Json (ConvertTo-Json $withdrawn -Depth 20).Replace($withdrawId,$refreshId)
+foreach ($row in $refreshed.combatFixture.types.withdrawals) {
+    $row | Add-Member -NotePropertyMembers @{unitAttacksPlayer=$false;cachedPlayer=$true;immediateHostile=$true;observedFrame=142;cachedCount=0}
+}
+Test-CorrectionAdmission $req $refreshed $refreshId 'cav02-challenge-types-08'
+$deliveryId='cav02-challenge-types-07'
+$delivered=ConvertFrom-Json (ConvertTo-Json $refreshed -Depth 20).Replace($refreshId,$deliveryId)
+$flaskArea=$delivered.combatFixture.types.area
+$flaskArea | Add-Member NoteProperty delivery ([pscustomobject]@{
+    actor='rider';target='construct';item=420;process=85;context=86;command=83
+    roll=906;projectile=908;d20=14;hit=$true;result='Hit';branch='hit';unit='construct';missTarget=$false
+    aim=@(10,0,20);impact=@(10,0,20);eye=@(10,1,20);center=@(10,1,20)
+    rollFrame=112;frame=114;selectFrame=114;completedFrame=114
+    recipients=@(@{target='target';frame=114},@{target='construct';frame=114})
+})
+$primary=ConvertFrom-Json (ConvertTo-Json $flaskArea.damage[0])
+$primary.rule=752; $primary.victim='construct'; $primary.damage=4; $primary.beforeDifficulty=4
+$flaskArea.damage+=@($primary)
+$flaskArea.shell | Add-Member NoteProperty result 'Success'
+foreach ($damage in $flaskArea.damage) {
+    $flaskArea.events+=@([pscustomobject]@{caseId='marked-splash';kind='damage';sourceAbility=$spell;frame=114
+        actor='rider';identity=$damage.rule;target=$damage.victim;damage=$damage.damage})
+}
+Test-CorrectionAdmission $req $delivered $deliveryId 'cav02-challenge-types-08'
+$mixed=ConvertFrom-Json (ConvertTo-Json $refreshed -Depth 20)
+$mixed.combatFixture.types.withdrawals[1].cachedPlayer=$false
+$typeReq.runId=$refreshId
+Assert-KmcCavalierCombatFixtureEvidence $typeReq $mixed
+$checks++
+$refreshFaults=@(
+    {param($x) $x.withdrawals[0].unitAttacksPlayer=$true},{param($x) $x.withdrawals[1].cachedPlayer='false'},
+    {param($x) $x.withdrawals[0].immediateHostile='true'},{param($x) $x.withdrawals[0].cachedCount=1},
+    {param($x) $x.withdrawals[1].observedFrame=141},{param($x) $x.withdrawals[0].PSObject.Properties.Remove('cachedCount')},
+    {param($x) $x.endFrame=136; $x.closures[1].frame=136; foreach ($w in $x.withdrawals) { $w.observedFrame=136 }})
+$withdrawalFaults=@(
+    {param($x) $x.combatBetween=$false},{param($x) $x.markedBetween='target'},{param($x) $x.markedBetween=$null},
+    {param($x) $x.withdrawals=@()},{param($x) $x.withdrawals[0].target='construct'},
+    {param($x) $x.withdrawals[1].group=$x.undead.group},{param($x) $x.withdrawals[1].rider='main'},
+    {param($x) $x.withdrawals[1].frame=141},{param($x) $x.withdrawals[0].faction='wrong'},
+    {param($x) $x.withdrawals[0].memoryRemoved=$false},{param($x) $x.withdrawals[1].conscious=$false},
+    {param($x) $x.withdrawals[1].registered=$false},{param($x) $x.withdrawals[0].hostile=$true})
+$selectorFaults=@(
+    {param($x) $x.area.PSObject.Properties.Remove('beforeSelector')},{param($x) $x.area.PSObject.Properties.Remove('afterSelector')},
+    {param($x) $x.projectedBodies=1.4},{param($x) $x.area.beforeSelector.targets[0]='other'},{param($x) $x.area.afterSelector.count=3},
+    {param($x) $x.area.beforeSelector.horizontal=1},{param($x) $x.area.afterSelector.frame=119},
+    {param($x) $x | Add-Member NoteProperty missingSplash $true},{param($x) $x.itemSettledFrame=122},
+    {param($x) $x.area.damage=@()},{param($x) $x.area.endEvents[0].result='Interrupt'},
+    {param($x) $x.item.slotRestored=$false},{param($x) $x.area.boundaries[1].finished=$false},
+    {param($x) $x.area.boundaries=@()},{param($x) $x.area.boundaries[1].frame=109})
+$deliveryFaults=@(
+    {param($x) $x.area.events[2].frame=113},{param($x) $x.area.events[3].frame=115},
+    {param($x) $x.area.shell.result='Interrupt'},{param($x) $x.area.hpBefore=0},
+    {param($x) $x.area.events+=@($x.area.events[4])},{param($x) $x.area.events=$x.area.events[0..4]},
+    {param($x) $x.area.events[4].identity=22},{param($x) $x.area.events[4].frame=115},
+    {param($x) $x.area.events[4].damage=4},{param($x) $x.area.events[4].target='construct'},
+    {param($x) $x.area.PSObject.Properties.Remove('delivery')},
+    {param($x) $x.area.delivery.roll=0},{param($x) $x.area.delivery.d20='14'},
+    {param($x) $x.area.delivery.projectile=0},{param($x) $x.area.delivery.hit='true'},
+    {param($x) $x.area.delivery.result='Miss'},{param($x) $x.area.delivery.branch='miss'},
+    {param($x) $x.area.delivery.actor='main'},{param($x) $x.area.delivery.target='target'},
+    {param($x) $x.area.delivery.item=442},{param($x) $x.area.delivery.command=82},
+    {param($x) $x.area.delivery.process=82},{param($x) $x.area.delivery.context=82},
+    {param($x) $x.area.delivery.rollFrame=115},{param($x) $x.area.delivery.completedFrame=115},
+    {param($x) $x.area.delivery.PSObject.Properties.Remove('completedFrame')},
+    {param($x) $x.area.delivery.impact[2]=0},{param($x) $x.area.delivery.center[0]=1},
+    {param($x) $x.area.delivery.recipients[1].target='main'},
+    {param($x) $x.area.delivery.recipients[0].target='construct'},
+    {param($x) $x.area.delivery.recipients[0].frame=119},
+    {param($x) $x.area.delivery.recipients=@()},{param($x) $x.area.damage[1].context=81},
+    {param($x) $x.area.damage[1].frame=111},{param($x) $x.area.damage[1].actor='other'})
+foreach ($receipt in $isolated,$withdrawn,$refreshed,$delivered) {
+    $typeReq.runId=$receipt.combatFixture.runId
+    $json=ConvertTo-Json $receipt -Depth 20
+    foreach ($name in $typeMutants.Keys) {
+        $copy=ConvertFrom-Json $json
+        & $typeMutants[$name] $copy.combatFixture
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $name"
+    }
+    $edits=$selectorFaults+@($typedEdges.Values)
+    if ($typeReq.runId -cin @($withdrawId,$refreshId,$deliveryId)) { $edits+=$withdrawalFaults }
+    if ($typeReq.runId -cin @($refreshId,$deliveryId)) { $edits+=$refreshFaults }
+    if ($typeReq.runId -ceq $deliveryId) { $edits+=$deliveryFaults }
+    foreach ($edit in $edits) {
+        $copy=ConvertFrom-Json $json
+        & $edit $copy.combatFixture.types
+        MustRefuse { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } "$($typeReq.runId) $edit"
+    }
+}
+# Even an independently proven miss must raise a failure. Only the fully checked
+# receipt reaches the final rejection. All incomplete variations must fail earlier.
+$miss=ConvertFrom-Json (ConvertTo-Json $delivered -Depth 20)
+$miss.combatFixture.types | Add-Member NoteProperty missingSplash $true
+$a=$miss.combatFixture.types.area
+$a.damage=@($a.damage[1]);$a.damage[0].damage=1;$a.damage[0].beforeDifficulty=1;$a.hpAfter=$a.hpBefore
+$a.events=$a.events[0,1,2,3,5]; $a.events[4].damage=1
+$v=$a.delivery
+$v.recipients=@($v.recipients[1]);$v.result='Miss';$v.hit=$false;$v.branch='miss';$v.d20=3
+$v.missTarget=$true;$v.unit=$null;$v.impact=@(10.8,0,20);$v.center=@(10.8,0,20)
+$missJson=ConvertTo-Json $miss -Depth 20
+$expected='Displaced flask miss. All independent controls verified. Types remains FAIL.'
+foreach ($old in @((ConvertFrom-Json $serializedTypes),$correction,$isolated,$withdrawn,$refreshed)) {
+    $prior=ConvertFrom-Json (ConvertTo-Json $old -Depth 20)
+    $prior.combatFixture.types | Add-Member NoteProperty missingSplash $true
+    $typeReq.runId=$prior.combatFixture.runId
+    $reason=$null
+    try { Assert-KmcCavalierCombatFixtureEvidence $typeReq $prior } catch { $reason=$_.Exception.Message }
+    if ($reason -cne 'Historical evidence cannot establish a displaced miss.') { throw "Unexpected historical classification $reason" }
+    $checks++
+}
+$typeReq.runId=$deliveryId
+$untouched={param($x)}
+foreach ($edit in @(
+    $untouched,
+    {param($x) $x.types.area.events+=@($delivered.combatFixture.types.area.events[4])},
+    {param($x) $x.types.area.hpBefore='25'; $x.types.area.hpAfter=25},
+    {param($x) $x.types.area.events[3].frame=116},
+    {param($x) $x.PSObject.Properties.Remove('controlIdentityAfter')},
+    {param($x) $x.controlIdentityAfter.featureIdentities[0]='other'},
+    {param($x) $x.types.area.delivery.impact=$x.types.area.delivery.aim;$x.types.area.delivery.center=$x.types.area.delivery.aim},
+    {param($x) $x.types.area.delivery.recipients+=@(@{target='target';frame=114})},
+    {param($x) $x.types.area.delivery.missTarget=$false},
+    {param($x) $x.types.area.delivery.result='Concealment'},
+    {param($x) $x.types.withdrawals[0].hostile=$true},
+    {param($x) $x.types.finalOwner.pet.master='other'},
+    {param($x) $x.types.terminalLevels[7].challenge.resourceLeft=1},
+    {param($x) $x.types.final.resourceLeft=1},
+    {param($x) $x.types.closures[1].reason='Invalidated'},
+    {param($x) $x.cleanup.factionRemoved=$false},
+    {param($x) $x.types.PSObject.Properties.Remove('missingSplash')})) {
+    $copy=ConvertFrom-Json $missJson
+    & $edit $copy.combatFixture
+    $reason=$null
+    try { Assert-KmcCavalierCombatFixtureEvidence $typeReq $copy } catch { $reason=$_.Exception.Message }
+    if (!$reason -or (($reason -ceq $expected) -ne [object]::ReferenceEquals($edit,$untouched))) {
+        throw "Displaced miss rejection differs for $edit -- $reason"
+    }
+    $checks++
+}
+Write-Host "PASS Cavalier combat fixture reader and selection checks $checks"

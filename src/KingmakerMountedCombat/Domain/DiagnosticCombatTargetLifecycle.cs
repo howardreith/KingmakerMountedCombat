@@ -21,8 +21,12 @@ namespace KingmakerMountedCombat.Domain
 
         public bool BeginCreate(string targetId, bool exactWorkingAuthorized)
         {
-            if (!exactWorkingAuthorized ||
-                string.IsNullOrWhiteSpace(targetId) ||
+            return exactWorkingAuthorized && BeginAdmittedCreate(targetId);
+        }
+
+        internal bool BeginAdmittedCreate(string targetId)
+        {
+            if (string.IsNullOrWhiteSpace(targetId) ||
                 (State != DiagnosticCombatTargetState.Absent && State != DiagnosticCombatTargetState.Removed))
             {
                 return false;

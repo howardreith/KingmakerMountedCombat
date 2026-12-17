@@ -59,8 +59,17 @@ namespace KingmakerMountedCombat.Diagnostics
         private int petUpdates, outsideFinishRestEntries, outsideFinishRestExits;
 
 
-        internal NativeProgressionRespecProbe(UnitEntityData original, RespecCompanion action, Action assertScope)
+        // Only the fourth overlap experiment uses the observed refund-only callback.
+        private readonly bool requireDirectRefund;
+        private bool directRefund;
+        private bool GoldAccounted => requireDirectRefund
+            ? directRefund && startingGoldCredits == 0 && startingGoldAmount == 0 && moneyCallsObserved == 1
+            : startingGoldCredits == 1;
+
+        internal NativeProgressionRespecProbe(UnitEntityData original, RespecCompanion action, Action assertScope,
+            bool requireDirectRefund = false)
         {
+            this.requireDirectRefund = requireDirectRefund;
             this.original = original ?? throw new ArgumentNullException(nameof(original));
             this.action = action ?? throw new ArgumentNullException(nameof(action));
             this.assertScope = assertScope ?? throw new ArgumentNullException(nameof(assertScope));
@@ -96,7 +105,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool InSynchronousCallback => callbackFrame == Time.frameCount &&
             (insideRespec || insideFinish || creditPending || petUpdateSource != null);
         internal bool Complete => installed && errors.Count == 0 && entries == 1 && exits == 1 && previews == 1 &&
-            startingGoldCredits == 1 && moneyCredits == 1 && !creditPending && finishes == 1 && finishExits == 1 && advances == 1 && rebinds == 1 &&
+            GoldAccounted && moneyCredits == 1 && !creditPending && finishes == 1 && finishExits == 1 && advances == 1 && rebinds == 1 &&
             petUpdateSource == null && outsideFinishRestEntries == outsideFinishRestExits &&
             restEntered.SetEquals(expectedRest) && restExited.SetEquals(expectedRest);
         internal UnitEntityData Preview => preview;
@@ -256,7 +265,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ["nativeMoneyCredits"] = moneyCredits, ["moneyCreditPending"] = creditPending,
             ["nativeStartingGold"] = startingGoldAmount, ["nativeStartingGoldCredits"] = startingGoldCredits,
             ["creditBoundary"] = creditBoundary?.DeepClone(),
-            ["moneyCallsObserved"] = moneyCallsObserved, ["moneyCallBoundaries"] = moneyCallBoundaries.DeepClone(),
+            ["directRefund"] = directRefund, ["moneyCallsObserved"] = moneyCallsObserved, ["moneyCallBoundaries"] = moneyCallBoundaries.DeepClone(),
             ["petCallBoundaries"] = petCallBoundaries.DeepClone(), ["petCallBoundaryErrors"] = petCallBoundaryErrors.DeepClone(),
             ["diagnosticMoneyWrites"] = 0, ["diagnosticXpWrites"] = 0, ["diagnosticRestCalls"] = 0, ["diagnosticTimeAdvances"] = 0 };
         private void Patch(Type type, string name, int token, Type[] parameters, string before, string after)
@@ -377,6 +386,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         onSuccess.Method.Module.ModuleVersionId == typeof(Player).Module.ModuleVersionId &&
                         onSuccess.Method.DeclaringType?.DeclaringType == typeof(Player),
                         "Native respec builder did not originate from the observed native Player callback.");
+                    if (p.requireDirectRefund)
+                        Require(onSuccess.Method.MetadataToken == 0x0600A3B0,
+                            "Unexpected native retrain callback for the direct refund.");
                     p.previews++; p.preview = unit.Unit; p.previewDescriptor = unit; p.nativeBuilder = __instance;
                     p.Record("native-respec-preview", new JObject { ["previewObject"] = Id(p.preview), ["descriptorObject"] = Id(unit),
                         ["nativeCallbackToken"] = onSuccess.Method.MetadataToken.ToString("X8") });
@@ -407,7 +419,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         ["outsideFinishRestEntries"] = p.outsideFinishRestEntries,
                         ["outsideFinishRestExits"] = p.outsideFinishRestExits });
                     Require(ReferenceEquals(__instance, p.action) && p.entries == 1 && p.previews == 1 &&
-                        p.startingGoldCredits == 1 && p.moneyCredits == 1 && !p.creditPending && p.finishes == 0 &&
+                        p.GoldAccounted && p.moneyCredits == 1 && !p.creditPending && p.finishes == 0 &&
                         !__instance.ForFree && player.RespecsUsed == p.initialUses && player.GetRespecCost() == p.initialCost &&
                         player.Money == checked(p.initialMoney + p.startingGoldAmount + p.creditAmount),
                         "Native respec finish lost its exact action or observed native starting gold and scroll refund.");
@@ -452,7 +464,22 @@ namespace KingmakerMountedCombat.Diagnostics
                     Require(playerExact && p.entries == 1 && p.exits == 1 && p.finishes == 0 &&
                         builderExact && respecMode && !p.creditPending && amount >= 0,
                         "Native respec credit is outside the exact observed builder callback.");
-                    if (p.startingGoldCredits == 0)
+                    if (p.requireDirectRefund)
+                    {
+                        // Check the actual adjacent installed frames, not an amount, substring or
+                        // arbitrary ancestor. A second call or different wrapper fails closed.
+                        var callers = (JArray)p.moneyCallBoundaries[0]["callers"];
+                        const string gain = "MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player.GainMoney_Patch3";
+                        const string refund = "MonoMod.Utils.DynamicMethodDefinition.Kingmaker.Player+c__DisplayClass171_0.<RespecCompanion>b__0_Patch1";
+                        var sites = Enumerable.Range(0, callers.Count).Where(i => (string)callers[i] == gain).ToArray();
+                        Require(p.moneyCallsObserved == 1 && p.moneyCredits == 0 && p.startingGoldCredits == 0 &&
+                            sites.Length == 1 && sites[0] + 1 < callers.Count && (string)callers[sites[0] + 1] == refund &&
+                            __instance.Money == p.initialMoney && amount == callbackRefund,
+                            "The sole credit is not the pinned Player retrain callback's exact scroll refund.");
+                        p.directRefund = true;
+                        p.moneyCredits++; p.creditAmount = amount; p.pendingMoneyKind = "refund";
+                    }
+                    else if (p.startingGoldCredits == 0)
                     {
                         var selectedClass = p.previewDescriptor.Progression.GetMaxClass();
                         var classData = selectedClass == null ? null : p.previewDescriptor.Progression.GetClassData(selectedClass);

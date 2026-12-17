@@ -611,7 +611,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
             // the process exits (the result is already committed as a failure).
-            if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario))) RetryCavalierWithdrawalAfterCompletion();
+            if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
+                request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;
@@ -1524,6 +1525,8 @@ namespace KingmakerMountedCombat.Diagnostics
             finalizeF1Timing?.Dispose();
             if (disposed) return;
             RequireWorkingObserverReleasedForDispose();
+            createProbe?.Dispose();
+            SettleChallengeFixture();
             if (IsChunk7NativeFamily && !chunk7Completion.Settled)
             {
                 BeginChunk7Completion("FAIL", new[] { "Chunk 7 host disposal requested before proven native cleanup." });

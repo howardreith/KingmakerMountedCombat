@@ -218,6 +218,26 @@ namespace KingmakerMountedCombat.Diagnostics
             bool exactWorkingAuthorized,
             bool requireDurabilityLease, bool persistenceFixture = false, UnitEntityData[] otherPairActors = null)
         {
+            return SpawnCore(rider, mount, position, runId, exactWorkingAuthorized, requireDurabilityLease, persistenceFixture, otherPairActors, null);
+        }
+
+        internal UnitEntityData SpawnForCavalier(CavalierCombatFixtureAdmission admission, Vector3 position, bool bystander = false)
+        {
+            if (admission == null) throw new ArgumentNullException(nameof(admission));
+            UnitEntityData[] otherPair = null;
+            if (admission.OverlapSelection)
+            {
+                admission.AssertSecondPair();
+                otherPair = new[] { admission.SecondRider, admission.SecondHorse };
+            }
+            return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false,
+                admission.RulesSelection || admission.ThresholdSelection || admission.MountedSelection, false, otherPair, admission);
+        }
+
+        private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,
+            bool exactWorkingAuthorized, bool requireDurabilityLease, bool persistenceFixture, UnitEntityData[] otherPairActors,
+            CavalierCombatFixtureAdmission cavalier)
+        {
             ThrowIfDisposed();
             var mountGuid = mount?.Blueprint?.AssetGuid;
             if (rider == null || !rider.IsInState || mount == null || !mount.IsInState ||
@@ -228,7 +248,10 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 throw new InvalidOperationException("Diagnostic target requires an exact live KMC rider/animal pair and run ID.");
             }
-            if (!lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized))
+            var began = cavalier == null
+                ? lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized)
+                : cavalier.BeginTarget(lifecycle, runId);
+            if (!began)
             {
                 throw new InvalidOperationException("Diagnostic target lifecycle rejected creation or Working authorization.");
             }
@@ -249,10 +272,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Loaded-area target creation services are unavailable.");
                 }
 
-                var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(KingmakerMountedPairRuntime.MammothBlueprintGuid);
-                if (blueprint == null || !string.Equals(blueprint.AssetGuid, KingmakerMountedPairRuntime.MammothBlueprintGuid, StringComparison.Ordinal))
+                var blueprintId = cavalier == null ? KingmakerMountedPairRuntime.MammothBlueprintGuid : cavalier.TargetBlueprint(runId != cavalier.RunId);
+                var blueprint = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(blueprintId);
+                if (blueprint == null || !string.Equals(blueprint.AssetGuid, blueprintId, StringComparison.Ordinal))
                 {
-                    throw new InvalidOperationException("Exact stock Mammoth source blueprint is unavailable.");
+                    throw new InvalidOperationException("Exact stock target source blueprint is unavailable.");
                 }
 
                 var proposedRuntimeGroupId = RuntimeGroupPrefix + runId;
@@ -274,7 +298,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     blueprintPrimary.IsRanged ||
                     string.IsNullOrWhiteSpace(blueprintPrimary.AssetGuid))
                 {
-                    throw new InvalidOperationException("Exact stock Mammoth empty-hand natural-weapon source is unavailable.");
+                    throw new InvalidOperationException("Exact stock target empty-hand natural-weapon source is unavailable.");
                 }
                 BlueprintEmptyHandWeaponBlueprintId = blueprintPrimary.AssetGuid;
 
@@ -306,7 +330,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.EntityCreator.Tick();
                 if (target == null || !target.IsInState || target.View == null || target.View.AgentASP == null)
                 {
-                    throw new InvalidOperationException("Diagnostic Mammoth target did not enter the exact loaded state.");
+                    throw new InvalidOperationException("Diagnostic target did not enter the exact loaded state.");
                 }
                 LifeImmediatelyAfterCreation = DiagnosticTargetLifeSnapshot.Capture(target);
                 LastObservedLife = LifeImmediatelyAfterCreation;
@@ -421,7 +445,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 LifeAtActivation = DiagnosticTargetLifeSnapshot.Capture(target);
                 LastObservedLife = LifeAtActivation;
 
-                logger.Info("Created runtime-only diagnostic Mammoth target " + target.UniqueId + ".");
+                logger.Info("Created runtime-only diagnostic target " + target.UniqueId + " from " + blueprintId + ".");
                 return target;
             }
             catch (Exception exception)
@@ -876,6 +900,221 @@ namespace KingmakerMountedCombat.Diagnostics
             return TargetDurabilityLeaseReleased;
         }
 
+        private DiagnosticCombatTargetService lifePeer;
+        // Only the primary writes or removes the shared group-to-rider memory.
+        private DiagnosticCombatTargetService lifeMemoryOwner;
+
+        private bool SharesLifeMemory()
+        {
+            var owner = lifeMemoryOwner;
+            return owner != null && ReferenceEquals(owner.lifePeer, this) &&
+                owner.combatMemoryQueued && !owner.combatMemoryRemoved &&
+                ReferenceEquals(owner.combatMemoryObserver, combatMemoryObserver) &&
+                ReferenceEquals(owner.combatMemoryObserverGroup, combatMemoryObserverGroup) &&
+                ReferenceEquals(owner.combatMemoryTargetGroup, combatMemoryTargetGroup) &&
+                ReferenceEquals(owner.runtimeGroup, combatMemoryTargetGroup);
+        }
+
+        // An empty native group retires on the next controller tick. Move only our already
+        // admitted living bystander to the primary group, before giving it a memory lease.
+        // Each service still destroys its own entity and faction. Only the primary owns
+        // the shared group, and the fixture destroys the bystander first on every exit.
+        internal void JoinLifeGroup(CavalierCombatFixtureAdmission admission, DiagnosticCombatTargetService peer,
+            Newtonsoft.Json.Linq.JObject receipt)
+        {
+            AssertLifeIdentity(admission, target);
+            var other = peer?.target;
+            var registry = Game.Instance.UnitGroupsController.Groups;
+            bool OwnsSingleton(DiagnosticCombatTargetService owner) =>
+                owner.target.IsInGame && owner.target.IsInState && owner.target.Descriptor.State.IsConscious &&
+                owner.runtimeGroup != null && !owner.runtimeGroup.Disposed && !owner.runtimeGroup.IsPlayerParty &&
+                owner.runtimeGroup.Id == owner.runtimeGroupId && owner.target.GroupId == owner.runtimeGroupId &&
+                registry.Single(g => g != null && g.Id == owner.runtimeGroupId) == owner.runtimeGroup &&
+                ReferenceEquals(ReadLifeGroup(owner.target), owner.runtimeGroup) && owner.runtimeGroup.Count == 1 &&
+                ReferenceEquals(owner.runtimeGroup[0], owner.target);
+            if (admission.RunId != "cav02-challenge-life-04" || lifePeer != null || other == null ||
+                ReferenceEquals(other, target) || other.IsPlayerFaction || other.Descriptor.IsPet || other.Descriptor.Master.Value != null ||
+                other.Blueprint.AssetGuid != admission.TargetBlueprint(true) || peer.runtimeFaction == null ||
+                peer.borrowedNativeFaction || other.Faction != peer.runtimeFaction || peer.combatMemoryQueued ||
+                peer.CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(true) ||
+                peer.runtimeGroupId != peer.CreatedRuntimeGroupId || !OwnsSingleton(this) || !OwnsSingleton(peer))
+                throw new InvalidOperationException("Life grouping requires two owned registered singleton groups.");
+            var old = peer.runtimeGroup;
+            other.GroupId = runtimeGroupId;
+            if (!ReferenceEquals(other.Group, runtimeGroup) || !old.Empty() || !peer.ReleaseRuntimeGroup() ||
+                !old.Disposed || registry.Any(g => g != null && g.Id == peer.CreatedRuntimeGroupId))
+                throw new InvalidOperationException("The living control did not release its original group.");
+            lifePeer = peer;
+            peer.lifeMemoryOwner = this;
+            if (!RefreshBidirectionalCombatMemoryLease())
+                throw new InvalidOperationException("Primary memory is unavailable for the shared encounter.");
+            receipt["oldGroupReleased"] = true;
+            ObserveLifeGroup(admission, target, receipt);
+        }
+
+        internal bool ConfirmLifePeerRemoved(CavalierCombatFixtureAdmission admission, DiagnosticCombatTargetService peer)
+        {
+            AssertLifeIdentity(admission, target);
+            if (!ReferenceEquals(lifePeer, peer) || !peer.TargetEntityRemoved || !peer.RuntimeGroupRemoved ||
+                !peer.CombatMemoryRemoved || !peer.RuntimeFactionRemoved || runtimeGroup.Disposed ||
+                !ReferenceEquals(ReadLifeGroup(target), runtimeGroup) || runtimeGroup.Count != 1 ||
+                !ReferenceEquals(runtimeGroup[0], target) ||
+                !ReferenceEquals(Game.Instance.UnitGroupsController.Groups.Single(g => g != null && g.Id == runtimeGroupId), runtimeGroup))
+                throw new InvalidOperationException("The primary did not regain its exclusive registered group.");
+            if (!ReferenceEquals(peer.lifeMemoryOwner, this) || !combatMemoryQueued || combatMemoryRemoved ||
+                !PlayerGroupMemoryContainsTarget || !TargetGroupMemoryContainsRider ||
+                !RefreshBidirectionalCombatMemoryLease())
+                throw new InvalidOperationException("Peer cleanup did not preserve the primary combat memory.");
+            peer.lifeMemoryOwner = null;
+            lifePeer = null;
+            return true;
+        }
+
+        // Unlike UnitEntityData.Group this read cannot create or join a group.
+        private static UnitGroup ReadLifeGroup(UnitEntityData subject)
+        {
+            var field = typeof(UnitEntityData).GetField("m_Group", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null || field.MetadataToken != 0x040054B6 || field.FieldType != typeof(UnitGroup) ||
+                field.Module.ModuleVersionId != new Guid("07fa1e4d-8618-41b3-9b8d-faa17d3b26f7"))
+                throw new InvalidOperationException("The installed group association changed.");
+            return (UnitGroup)field.GetValue(subject);
+        }
+
+        internal void ObserveLifeGroup(CavalierCombatFixtureAdmission admission, UnitEntityData subject,
+            Newtonsoft.Json.Linq.JObject snapshot)
+        {
+            void Require(bool condition, string name)
+            {
+                if (condition) return;
+                snapshot["failedPredicate"] = name;
+                throw new InvalidOperationException("Life group observation failed: " + name);
+            }
+            var groups = Game.Instance.UnitGroupsController.Groups.Where(g => g != null && g.Id == runtimeGroupId).ToArray();
+            bool registered = groups.Length == 1 && ReferenceEquals(groups[0], runtimeGroup);
+            snapshot["groupId"] = runtimeGroupId;
+            snapshot["groupFrame"] = UnityEngine.Time.frameCount;
+            snapshot["originalGroupDisposed"] = runtimeGroup == null || runtimeGroup.Disposed;
+            snapshot["registeredGroups"] = groups.Length;
+            snapshot["originalRegistered"] = registered;
+            Require(runtimeGroup != null && !runtimeGroup.Disposed, "retired");
+            Require(registered, "missing-ambiguous-or-replaced");
+            snapshot["originalGroupSize"] = runtimeGroup.Count;
+            AssertLifeIdentity(admission, subject);
+            var other = lifePeer?.target;
+            Require(other != null && other.IsInGame && other.IsInState && !other.Destroyed &&
+                other.Descriptor.State.IsConscious && other.Faction == lifePeer.runtimeFaction &&
+                other.GroupId == runtimeGroupId && ReferenceEquals(ReadLifeGroup(other), runtimeGroup), "living-peer-binding");
+            snapshot["livingPeer"] = other.UniqueId;
+            snapshot["inGame"] = subject.IsInGame;
+            var link = ReadLifeGroup(subject);
+            snapshot["nativePlaceholder"] = link != null && link.IsFake;
+            Require(runtimeGroup.Count == (subject.IsInGame ? 2 : 1), "member-count");
+            Require(Enumerable.Range(0, runtimeGroup.Count).Count(i => ReferenceEquals(runtimeGroup[i], other)) == 1,
+                "living-peer-membership");
+            if (subject.IsInGame)
+            {
+                Require(ReferenceEquals(link, runtimeGroup), "active-binding");
+                Require(ReferenceEquals(runtimeGroup[0], subject) || ReferenceEquals(runtimeGroup[1], subject), "active-membership");
+            }
+            else Require(link == null || link.IsFake && !link.Disposed && link.Count == 1 && ReferenceEquals(link[0], subject),
+                "detached-binding");
+            snapshot["exactMembership"] = true;
+        }
+
+        private void AssertLifeIdentity(CavalierCombatFixtureAdmission admission, UnitEntityData subject)
+        {
+            admission.AssertLive();
+            var failure = !admission.LifeSelection || subject == null || !ReferenceEquals(subject, target) ? "subject" :
+                subject.Destroyed || subject.ShouldBeDestroyed || subject.ShouldFadeOutViewAndDestroy ? "destroying" :
+                !subject.IsInState ? "unregistered-entity" :
+                subject.Blueprint.AssetGuid != admission.TargetBlueprint(false) ? "blueprint" :
+                subject.Descriptor.IsPet || subject.Descriptor.Master.Value != null || subject.IsPlayerFaction ? "ownership" :
+                borrowedNativeFaction || runtimeFaction == null || subject.Faction != runtimeFaction ? "faction" :
+                runtimeGroup == null || runtimeGroup.IsPlayerParty || runtimeGroup.Id != runtimeGroupId ||
+                runtimeGroupId != CreatedRuntimeGroupId || subject.GroupId != runtimeGroupId ||
+                CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(false) ? "group-identity" :
+                !ReferenceEquals(combatMemoryTargetGroup, runtimeGroup) || !ReferenceEquals(combatMemoryObserver, admission.Rider) ||
+                !ReferenceEquals(combatMemoryTarget, subject) ? "memory-owner" : null;
+            if (failure != null) throw new InvalidOperationException("Life identity failed: " + failure);
+        }
+
+        internal void BeginRevivedAttack(CavalierCombatFixtureAdmission admission, UnitEntityData subject)
+        {
+            ObserveLifeGroup(admission, subject, new Newtonsoft.Json.Linq.JObject());
+            if (!subject.IsInGame) throw new InvalidOperationException("Recovery attack requires native re-entry.");
+            if (!subject.IsInGame || !subject.IsAwake || subject.View == null || !subject.Descriptor.State.IsConscious ||
+                subject.HPLeft <= 0 || subject.Descriptor.State.IsFinallyDead || !ValidateTargetBrainLeaseActive(subject) ||
+                targetDurabilityLeaseRequired || targetDurabilityModifier != null || !TargetDurabilityLeaseReleased ||
+                !RefreshBidirectionalCombatMemoryLease())
+                throw new InvalidOperationException("The revived foe did not return to the isolated encounter.");
+            AcquireTargetDurabilityLease(subject, true);
+        }
+
+        internal bool EndRevivedAttack(UnitEntityData subject) =>
+            ReferenceEquals(subject, target) && targetDurabilityLeaseRequired && ReleaseTargetDurabilityLease(subject);
+
+        // The last owned opponent withdraws. Let the native party combat controller decide when combat ends.
+        internal void WithdrawTypedOpponent(CavalierCombatFixtureAdmission admission, bool bystander,
+            Newtonsoft.Json.Linq.JArray rows)
+        {
+            admission.AssertLive();
+            // The installed TrueNeutrals object is a BlueprintFaction. Resolve the
+            // untyped asset first so a changed asset kind fails before memory release.
+            const string withdrawalFaction = "6e3318c9f3f1b044c8e72823ba2f9000";
+            var neutral = ResourcesLibrary.TryGetBlueprint(withdrawalFaction) as BlueprintFaction;
+            if (neutral == null || neutral.AssetGuid != withdrawalFaction || !neutral.Neutral ||
+                neutral.AlwaysEnemy || neutral.IsDirectlyControllable || neutral.AttackFactions == null ||
+                neutral.AttackFactions.Length != 0 || neutral == Game.Instance.BlueprintRoot.PlayerFaction)
+                throw new InvalidOperationException("Invalid withdrawal faction");
+            if (!admission.TypedSelection || target == null || target.Blueprint.AssetGuid != admission.TargetBlueprint(bystander) ||
+                !OwnsWithdrawalGroup() || !ReferenceEquals(combatMemoryTargetGroup, runtimeGroup) ||
+                !ReferenceEquals(combatMemoryObserverGroup, admission.Rider.Group) ||
+                CreatedRuntimeGroupId != RuntimeGroupPrefix + admission.TargetGroupKey(bystander) || borrowedNativeFaction ||
+                runtimeFaction == null || target.Faction != runtimeFaction || !target.Commands.Empty || !ValidateTargetBrainLeaseActive(target) ||
+                !ReferenceEquals(combatMemoryObserver, admission.Rider) || !ReferenceEquals(combatMemoryTarget, target) || !RemoveCombatMemory())
+                throw new InvalidOperationException("The withdrawing combatant is not the isolated opponent and its owned memory lease.");
+            var row = new Newtonsoft.Json.Linq.JObject
+            {
+                ["frame"] = Time.frameCount, ["rider"] = admission.Rider.UniqueId, ["target"] = target.UniqueId,
+                ["group"] = CreatedRuntimeGroupId, ["memoryRemoved"] = combatMemoryRemoved
+            };
+            rows.Add(row);
+            target.Descriptor.SwitchFactions(neutral, true);
+            var player = Game.Instance.BlueprintRoot.PlayerFaction;
+            row["faction"] = target.Faction.AssetGuid;
+            row["unitAttacksPlayer"] = target.AttackFactions.Contains(player);
+            row["cachedPlayer"] = runtimeGroup.AttackFactions.Contains(player);
+            row["immediateHostile"] = target.IsEnemy(admission.Rider) || admission.Rider.IsEnemy(target);
+            if (!ReferenceEquals(target.Faction, neutral) || (bool)row["unitAttacksPlayer"] ||
+                target.IsDirectlyControllable || !target.IsInState || !target.Descriptor.State.IsConscious)
+                throw new InvalidOperationException("Failed typed faction switch");
+        }
+
+        private bool OwnsWithdrawalGroup() =>
+            runtimeGroup != null && !runtimeGroup.Disposed && !runtimeGroup.IsPlayerParty &&
+            runtimeGroupId == CreatedRuntimeGroupId && runtimeGroup.Id == runtimeGroupId && target.GroupId == runtimeGroupId &&
+            ReferenceEquals(ReadLifeGroup(target), runtimeGroup) && runtimeGroup.Count == 1 && ReferenceEquals(runtimeGroup[0], target) &&
+            ReferenceEquals(Game.Instance.UnitGroupsController.Groups.Single(g => g != null && g.Id == runtimeGroupId), runtimeGroup);
+
+        // SwitchFactions updates the unit now. UnitGroupsController.Tick refreshes
+        // the attack list used by IsEnemy later. Observe both without driving either.
+        internal bool ObserveWithdrawal(CavalierCombatFixtureAdmission admission, UnitEntityData subject,
+            Newtonsoft.Json.Linq.JToken row)
+        {
+            if (!ReferenceEquals(subject, target) || !OwnsWithdrawalGroup() || target.UniqueId != (string)row["target"] ||
+                target.Faction.AssetGuid != (string)row["faction"] || target.IsDirectlyControllable ||
+                target.AttackFactions.Contains(Game.Instance.BlueprintRoot.PlayerFaction) || !combatMemoryRemoved)
+                throw new InvalidOperationException("Withdrawal custody changed");
+            row["observedFrame"] = Time.frameCount;
+            row["registered"] = target.IsInState && target.IsInGame;
+            row["conscious"] = target.Descriptor.State.IsConscious;
+            row["cachedCount"] = runtimeGroup.AttackFactions.Count;
+            row["hostile"] = target.IsEnemy(admission.Rider) || admission.Rider.IsEnemy(target);
+            if (!(bool)row["registered"] || !(bool)row["conscious"])
+                throw new InvalidOperationException("Withdrawal lost living opponent");
+            return (int)row["cachedCount"] == 0 && !(bool)row["hostile"];
+        }
+
         private bool RemoveCombatMemory()
         {
             if (combatMemoryRemoved)
@@ -889,9 +1128,11 @@ namespace KingmakerMountedCombat.Diagnostics
             }
 
             combatMemoryObserverGroup.Memory.Remove(combatMemoryTarget);
-            combatMemoryTargetGroup.Memory.Remove(combatMemoryObserver);
+            // A failed peer queue follows this same path. Never remove the primary's
+            // reverse edge here. Its owner releases and verifies it after peer teardown.
+            if (lifeMemoryOwner == null) combatMemoryTargetGroup.Memory.Remove(combatMemoryObserver);
             combatMemoryRemoved = !combatMemoryObserverGroup.Memory.Contains(combatMemoryTarget) &&
-                !combatMemoryTargetGroup.Memory.Contains(combatMemoryObserver);
+                (lifeMemoryOwner != null || !combatMemoryTargetGroup.Memory.Contains(combatMemoryObserver));
             if (combatMemoryRemoved)
             {
                 combatMemoryObserver = null;
@@ -926,6 +1167,16 @@ namespace KingmakerMountedCombat.Diagnostics
             }
 
             var observedTarget = combatMemoryObserverGroup.Memory.Add(combatMemoryTarget);
+            if (lifeMemoryOwner != null)
+            {
+                if (observedTarget == null || !SharesLifeMemory() || !combatMemoryTargetGroup.Memory.Contains(combatMemoryObserver))
+                {
+                    LastCombatMemoryLeaseFailure = "life peer lacks a primary-owned reverse edge";
+                    return false;
+                }
+                observedTarget.LastDetectTime = game.TimeController.GameTime;
+                return PlayerGroupMemoryContainsTarget && TargetGroupMemoryContainsRider;
+            }
             var observedRider = combatMemoryTargetGroup.Memory.Add(combatMemoryObserver);
             if (observedTarget == null || observedRider == null)
             {

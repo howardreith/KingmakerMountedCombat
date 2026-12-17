@@ -139,6 +139,7 @@ namespace KingmakerMountedCombat
                 // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
                 // Sprint 4 ordinary-control rows never select them.
                 nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&
+                    runtimeAutomation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint6FeatScenario(runtimeAutomation.Request.Scenario) &&
@@ -231,6 +232,7 @@ namespace KingmakerMountedCombat
         // The rest of the enable and successful-disable bodies, unchanged, run by ServiceLifecycleSequence after the repair action starts or stops.
         private void EnableRemainingServices()
         {
+            CavalierChallengeService.Start(message => logger.Warning(message), () => cavalierClass.Graph);
             mountedCombatDefense.Enabled = true;
             mountedRangedMovement.Enabled = true;
             mountedShield.Enable();
@@ -310,6 +312,7 @@ namespace KingmakerMountedCombat
             {
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
+                CavalierChallengeService.Stop(root.cavalierClass.Graph?.ChallengeMark);
                 root.horseCompanion.OnServicesStopped();
             }
             public void DisableServices() => root.DisableRemainingServices();
@@ -516,6 +519,7 @@ namespace KingmakerMountedCombat
             explorationObserver.Reset();
             Integration.MountedNativeRunScope.Reset();
             Integration.NativeCommandTerminalBranches.Reset();
+            CavalierChallengeService.Stop(cavalierClass.Graph?.ChallengeMark);
             mountedCombatDefense.Dispose();
             mountedRangedMovement.Dispose();
             mountedShield.Dispose();

@@ -121,8 +121,13 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
         "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/runtime/CavalierDisplay.ps1",
+        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1",
+        "scripts/Test-CavalierDisplay.ps1",
         "src/KingmakerMountedCombat/Diagnostics/BuilderFallbackChoice.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierBenefitObservation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierControlContract.cs",
+        "tests/CavalierControlContractTests.cs",
         "tests/BuilderFallbackChoiceTests.cs",
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
@@ -136,6 +141,7 @@
         "Test-CavalierBond.ps1",
         "Test-CavalierPublicationScenario.ps1",
         "Test-CavalierPublicationProfileProtection.ps1",
+        "Test-CavalierDisplay.ps1",
         "Test-CavalierProfileRecoveryEntry.ps1",
         "Test-CavalierIsolatedCreate.ps1"
       ],
@@ -148,6 +154,79 @@
       ],
       "safetyChecks": [
         "the class is offered only through CavalierClassService's private exact lease; registration never writes the native class list"
+      ]
+    },
+    {
+      "id": "cavalier-challenge",
+      "title": "Cavalier Challenge and Demanding Challenge (Sprint 02A)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierChallengeRules.cs",
+        "src/KingmakerMountedCombat/CompositionRoot.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierChallengeLedger.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierProgressionTable.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierClassBlueprints.cs",
+        "tests/CavalierProgressionTableTests.cs",
+        "scripts/cavalier/CavalierProbe.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierChallengeBlueprints.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierCreationProbe.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierChallengeComponents.cs",
+        "src/KingmakerMountedCombat/Domain/DiagnosticCombatTargetLifecycle.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.cs",
+        "tests/PersistenceSaveAuthorizationTests.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
+        "src/KingmakerMountedCombat/Diagnostics/NativeCastingItemLease.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierChallengeDebitObservation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeFixture.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeMounted.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeTypes.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeRules.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeLife.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierDemandingChallenge.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierDemandingOverlap.cs",
+        "src/KingmakerMountedCombat/Diagnostics/DiagnosticCombatTargetService.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs",
+        "src/KingmakerMountedCombat/KingmakerMountedCombat.csproj",
+        "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/runtime/CavalierCombatFixture.ps1",
+        "scripts/runtime/CavalierControlEvidence.ps1",
+        "scripts/runtime/CavalierDisplay.ps1",
+        "scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1",
+        "scripts/runtime/PersistenceProfileProtection.ps1",
+        "scripts/runtime/Recover-KmcPersistenceProfile.ps1",
+        "scripts/runtime/RuntimeHarness.Common.ps1",
+        "scripts/runtime/Test-RuntimeGameResult.ps1",
+        "scripts/runtime/Test-RuntimeRequest.ps1",
+        "scripts/runtime/Test-RuntimeResult.ps1",
+        "scripts/Test-CavalierChallengeFixture.ps1",
+        "scripts/Test-CavalierWithdrawalContracts.ps1",
+        "scripts/Test-CavalierChallenge.ps1"
+      ],
+      "focusedTests": [
+        "Test-CastingItemObserver.ps1",
+        "Test-CavalierChallengeFixture.ps1",
+        "Test-CavalierWithdrawalContracts.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-PairedActivationContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-isolated-create produced the verified L1 Horse and Challenge Manual. cavalier-challenge-fixture reads its isolated copy for native L5 expenditure and target cleanup. Types qualification requires the Windows lab with the pinned Kingmaker assets."
+      ],
+      "neighbors": [
+        "HorseCompanionBlueprintService.DivineMount.cs (the Celestial Smite swift-ability, resource and buff pattern)",
+        "MountedCombatController.cs swift-command accounting"
+      ],
+      "safetyChecks": [
+        "the engine owns every action budget and resource: the rules never spend, refund or synthesize",
+        "the class stays hidden in ordinary play"
       ]
     }
   ]

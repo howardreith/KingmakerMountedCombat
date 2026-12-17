@@ -57,13 +57,17 @@ namespace KingmakerMountedCombat.Domain
         // The grants implemented so far. Sprint 01: proficiencies, the order choice, the mount bond (through the order) and
         // the base combat picks; everything else keeps its reservation.
         internal static readonly CavalierGrant[] ImplementedGrants =
-            { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick };
+            { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge, CavalierGrant.DemandingChallenge };
 
         // A grant the class progression does not hold itself: the mount bond is each order's own level 1 choice, so the order is
         // resolved before the companion.
         internal static bool RealizedThroughOrder(CavalierGrant grant) => grant == CavalierGrant.MountBond;
 
         internal static bool IsImplemented(CavalierGrant grant) => Array.IndexOf(ImplementedGrants, grant) >= 0;
+
+        // A grant row the class progression does not bind again: the Challenge feature is granted once at level 1 and each later
+        // Challenge row is a use increase the native resource formula derives from the Cavalier class level.
+        internal static bool RealizedThroughResource(CavalierGrant grant, int level) => grant == CavalierGrant.Challenge && level > 1;
 
         internal static void RequireLevel(int level)
         {
@@ -128,7 +132,7 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // Only the implemented grants of the base path: what the class progression binds at this level.
-        internal static IReadOnlyList<CavalierGrant> BoundGrants(int level) => Grants(CavalierPath.Base, level).Where(grant => IsImplemented(grant) && !RealizedThroughOrder(grant)).ToArray();
+        internal static IReadOnlyList<CavalierGrant> BoundGrants(int level) => Grants(CavalierPath.Base, level).Where(grant => IsImplemented(grant) && !RealizedThroughOrder(grant) && !RealizedThroughResource(grant, level)).ToArray();
     }
 
     // Order of the Paw is the one order with an entry rule: the native halfling race, decided by the stable race fact (a

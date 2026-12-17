@@ -79,14 +79,20 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // One level of the open native chain. False once the chain has ended (no more experience for a level).
-        internal bool CommitBuilderLevel()
+        internal bool CommitBuilderLevel() => CommitBuilderLevel(null);
+
+        // The overlap retrain owns a specific generation of the global builder. Filling choices
+        // can dispatch callbacks, so check that lease again immediately before the native commit.
+        internal bool CommitBuilderLevel(Action assertBuilder)
         {
+            assertBuilder?.Invoke();
             var controller = Builder.LevelUpController;
             if (controller == null || Builder.Unit == null) return false;
             var record = new JObject { ["mode"] = controller.State.Mode.ToString(), ["nextLevel"] = controller.State.NextLevel };
             InProgressLevel = record;
             Fill(controller, record);
             if (!controller.State.IsComplete()) throw new InvalidOperationException("The native level was not complete at " + controller.State.NextLevel + ": " + record);
+            assertBuilder?.Invoke();
             Builder.Commit();
             Finish(record);
             InProgressLevel = null;

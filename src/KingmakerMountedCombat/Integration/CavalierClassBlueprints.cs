@@ -15,6 +15,10 @@ using Kingmaker.RuleSystem;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Class.LevelUp;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.Designers.Mechanics.Facts;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -67,6 +71,11 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintProgression BondProgression;
         internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
+        internal BlueprintFeature Challenge;
+        internal BlueprintFeature DemandingChallenge;
+        internal BlueprintAbility ChallengeAbility;
+        internal BlueprintAbilityResource ChallengeResource;
+        internal BlueprintBuff ChallengeMark;
         // Every blueprint this graph registered, in registration order.
         internal readonly List<BlueprintScriptableObject> Registered = new List<BlueprintScriptableObject>();
         // The native blueprints the graph borrows, as observed ("role=guid/name"), for the record.
@@ -286,6 +295,7 @@ namespace KingmakerMountedCombat.Integration
             var progression = host.Create<BlueprintProgression>("CavalierProgression");
             graph.Class = characterClass;
             graph.Progression = progression;
+            CavalierChallengeBlueprints.Build(graph, host);
 
             graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
             InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
@@ -409,6 +419,8 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.Proficiencies: return graph.Proficiencies;
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
                 case CavalierGrant.BaseCombatPick: return graph.CombatPick;
+                case CavalierGrant.Challenge: return graph.Challenge;
+                case CavalierGrant.DemandingChallenge: return graph.DemandingChallenge;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
@@ -427,6 +439,14 @@ namespace KingmakerMountedCombat.Integration
             DisplayNameField.SetValue(feature, host.Text(textKey + ".Name"));
             DescriptionField.SetValue(feature, host.Text(textKey + ".Description"));
             IconField.SetValue(feature, icon);
+        }
+
+        // Name, description and icon of a Cavalier fact that is not a feature (the Challenge ability and mark).
+        internal static void Present(BlueprintUnitFact fact, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
+        {
+            DisplayNameField.SetValue(fact, host.Text(textKey + ".Name"));
+            DescriptionField.SetValue(fact, host.Text(textKey + ".Description"));
+            IconField.SetValue(fact, icon);
         }
 
         // The graph's own contract, checked before the first write and again against the library after the last.
@@ -452,6 +472,7 @@ namespace KingmakerMountedCombat.Integration
                 Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 && grantedFacts.Length == 1 && grantedFacts[0].Facts != null &&
                     grantedFacts[0].Facts.Length == 6 && grantedFacts[0].Facts.Zip(graph.ProficiencyDonors, ReferenceEquals).All(same => same), "proficiencies grant exactly the six donors");
                 Need(graph.Progression.LevelEntries.Length == CavalierProgressionTable.MaximumLevel, "twenty level entries");
+                Need(ChallengeShape(graph), "the Challenge feature, ability, resource and mark");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
                     var entry = graph.Progression.LevelEntries[level - 1];
@@ -498,6 +519,39 @@ namespace KingmakerMountedCombat.Integration
 
         // The active identities this graph registers: all of them, except the bond's Riding Dog when the KMC Riding Dog is missing
         // (the class then registers without it and is not offered).
+        // The Challenge contract: the level 1 feature grants the swift ability and restores the resource; the ability spends exactly
+        // one use through the native resource logic; the mark is one buff per source; the resource is derived from the Cavalier level.
+        internal static bool ChallengeShape(CavalierClassGraph graph)
+        {
+            var feature = graph.Challenge;
+            var ability = graph.ChallengeAbility;
+            var resource = graph.ChallengeResource;
+            var mark = graph.ChallengeMark;
+            var demanding = graph.DemandingChallenge;
+            if (feature == null || ability == null || resource == null || mark == null || demanding == null) return false;
+            var markHandlers = (mark.ComponentsArray ?? new BlueprintComponent[0]).OfType<CavalierChallengeMark>().ToArray();
+            var components = feature.ComponentsArray ?? new BlueprintComponent[0];
+            var facts = components.OfType<AddFacts>().ToArray();
+            var restores = components.OfType<AddAbilityResources>().ToArray();
+            var bonuses = components.OfType<CavalierChallengeBonus>().ToArray();
+            var logic = (ability.ComponentsArray ?? new BlueprintComponent[0]).OfType<CavalierChallengeLogic>().ToArray();
+            var spends = (ability.ComponentsArray ?? new BlueprintComponent[0]).OfType<AbilityResourceLogic>().ToArray();
+            return components.Length == 3 && facts.Length == 1 && facts[0].Facts.Length == 1 && ReferenceEquals(facts[0].Facts[0], ability) &&
+                restores.Length == 1 && ReferenceEquals(restores[0].Resource, resource) && restores[0].RestoreAmount &&
+                bonuses.Length == 1 && ReferenceEquals(bonuses[0].Mark, mark) && ReferenceEquals(bonuses[0].CavalierClass, graph.Class) &&
+                ability.ComponentsArray.Length == 2 && logic.Length == 1 && ReferenceEquals(logic[0].Mark, mark) &&
+                spends.Length == 1 && ReferenceEquals(spends[0].RequiredResource, resource) && spends[0].IsSpendResource && spends[0].Amount == 1 &&
+                !spends[0].CostIsCustom && (spends[0].ResourceCostIncreasingFacts == null || spends[0].ResourceCostIncreasingFacts.Count == 0) &&
+                ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends &&
+                !ability.CanTargetSelf && !ability.CanTargetPoint && mark.Stacking == StackingType.Stack &&
+                markHandlers.Length == 1 && ReferenceEquals(markHandlers[0].DemandingFeature, demanding) &&
+                ReferenceEquals(markHandlers[0].CavalierClass, graph.Class) && demanding.AssetGuid == CavalierBlueprintIds.Guid("DemandingChallenge.Feature") &&
+                graph.Progression.LevelEntries.All(entry => entry.Features.Count(item => ReferenceEquals(item, demanding)) == (entry.Level == 12 ? 1 : 0)) &&
+                Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).Count(level =>
+                    graph.Progression.LevelEntries[level - 1].Features.Any(item => ReferenceEquals(item, feature))) == 1 &&
+                graph.Progression.LevelEntries[0].Features.Any(item => ReferenceEquals(item, feature));
+        }
+
         internal static IEnumerable<string> ExpectedActive(CavalierClassGraph graph)
         {
             var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
@@ -680,7 +734,7 @@ namespace KingmakerMountedCombat.Integration
 
         private static T[] Clone<T>(T[] value) => value == null ? new T[0] : (T[])value.Clone();
 
-        private static FieldInfo ResolveField(Type declaringType, string name, int token, Type fieldType)
+        internal static FieldInfo ResolveField(Type declaringType, string name, int token, Type fieldType)
         {
             var field = declaringType.GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
             if (field == null || field.MetadataToken != token || field.FieldType != fieldType)

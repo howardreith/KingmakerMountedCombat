@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$ProductDll = '')
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$ProductDll = '', [switch]$ChallengeOnly)
 # Cavalier Sprint 01 chassis gate (charter 01A, C01A-1 to C01A-3). The compiled product's own CavalierClassBlueprints.Register
 # and CavalierClassService run on genuine Kingmaker 2.1.7b objects created without the engine: the native class, stat
 # progression, proficiency, selection, race, prerequisite and fact types of the installed Assembly-CSharp. Only the engine
@@ -30,6 +30,12 @@ $script:resolving = @{}
 $game = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Assembly-CSharp.dll'))
 $kmc = [Reflection.Assembly]::LoadFile($dll)
 
+Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), (Join-Path $managed 'UnityModManager/0Harmony12.dll'), (Join-Path $managed 'UnityModManager/0Harmony.dll'), 'System.Runtime.Serialization', 'System.Core')
+if ($ChallengeOnly) {
+    try { exit ([CavalierChassisProbe]::RunChallenge($kmc)) }
+    catch { Write-Output $_.Exception.ToString(); exit 1 }
+}
+
 # Source facts the compiled probe cannot see: the class list has one writer, and no ordinary path calls the private publication.
 $sourceRoot = Join-Path $repoRoot 'src\KingmakerMountedCombat'
 $writers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match 'CharacterClasses\s*=(?!=)' } | ForEach-Object { $_.Name })
@@ -38,10 +44,9 @@ $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
 $classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*(\[[^\]]*\]\s*)?=(?!=)|CharacterClasses\s*\.\s*SetValue') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierDemandingOverlap.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
-Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), 'System.Runtime.Serialization', 'System.Core')
 
 # The one diagnostic caller: the lab-only Cavalier publication scenarios, dispatched only from the host's schema-v1 no-save
 # branch for their own scenario names (a guarded runtime request), and bound only when a runtime request exists.
@@ -82,6 +87,16 @@ if (Test-Path -LiteralPath $paladinFile) {
         [regex]::Matches($hostText + $createText, 'UpdateCavalierPaladin\(').Count -ne 1) {
         $publicationCallers += 'MISSING: the Paladin stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
+}
+# A second native hire is available only in the declared two-caster combat selection.
+$overlapText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs'))
+$fixtureText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierChallengeFixture.cs'))
+if ([regex]::Matches($overlapText, 'PublishPrivately\(').Count -ne 1 -or
+    $overlapText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var error, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
+    $overlapText -notmatch 'WithdrawCreatePublication\(service\);\s*if \(withdrawn\) authorization\.Dispose\(\); else cavalierHeldAuthorization = authorization;' -or
+    [regex]::Matches($fixtureText, 'PrepareDemandingSecondPair\(').Count -ne 1 -or
+    $fixtureText -notmatch 'if \(fixtureAdmission\.OverlapSelection && !overlapPrepared\)\s*\{\s*challengeRulesSequence = PrepareDemandingSecondPair\(game, graph\);') {
+    $publicationCallers += 'MISSING: the second Cavalier hire is not bounded by its overlap selection and held publication authorization'
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
 # (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.

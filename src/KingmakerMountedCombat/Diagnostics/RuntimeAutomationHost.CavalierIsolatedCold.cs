@@ -22,7 +22,8 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         internal static bool IsCavalierIsolatedColdScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedColdScenario(scenario);
-        private const int ColdExpectedAssertions = 7;
+        private bool SpentReload => request.Scenario == RuntimeRequest.CavalierChallengeReloadScenario;
+        private int ColdExpectedAssertions => SpentReload ? 8 : 7;
         private int coldStage;
         private IsolatedCampaignColdIsolation coldIsolation;
         private readonly JObject coldEvidence = new JObject();
@@ -87,7 +88,15 @@ namespace KingmakerMountedCombat.Diagnostics
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
                         VerifyColdPair(service, game);
+                        if (RuntimeRequest.IsCavalierCombatScenario(request.Scenario) && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
+                        {
+                            StartChallengeFixture(game, service.Graph);
+                            return;
+                        }
                         FinishCavalierIsolatedCold();
+                        return;
+                    case 4:
+                        UpdateChallengeFixture(game, service.Graph);
                         return;
                 }
             }
@@ -110,8 +119,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var orders = progression == null ? new string[0] : graph.Orders.Where(pair => progression.Features.HasFact(pair.Value)).Select(pair => pair.Key.ToString()).ToArray();
             var religion = owner?.Descriptor.Stats.GetStat(StatType.SkillLoreReligion) as ModifiableValueSkill;
             coldEvidence["orders"] = new JArray(orders);
-            ColdAssert(progression != null && progression.CharacterLevel == 1 && progression.GetClassLevel(graph.Class) == 1 && progression.Classes.Count == 1 &&
-                progression.Race?.RaceId == Kingmaker.Blueprints.Race.Human, "the saved owner reloads as a human with exactly Cavalier 1");
+            var level = SpentReload ? 5 : 1;
+            ColdAssert(progression != null && progression.CharacterLevel == level && progression.GetClassLevel(graph.Class) == level && progression.Classes.Count == 1 &&
+                progression.Race?.RaceId == Kingmaker.Blueprints.Race.Human, "the saved owner reloads as a human with exactly Cavalier " + level);
             ColdAssert(orders.Length == 1 && orders[0] == CavalierOrder.Sword.ToString() && religion != null && (bool)religion.ClassSkill && progression.Features.HasFact(graph.BondHorse),
                 "the saved owner keeps exactly the Order of the Sword, its class skill and the Horse bond");
             var pet = owner?.Descriptor.Pet;
@@ -119,8 +129,24 @@ namespace KingmakerMountedCombat.Diagnostics
             // Observed only (the final reader compares it with the producer's observation before the save).
             coldEvidence["benefits"] = owner == null ? new JArray() : CavalierBenefitObservation.Observe(owner.Descriptor);
             ColdAssert(pet != null && pet.UniqueId == source.PetId && pet.Blueprint == horseCompanion.HorseUnit && pet.Descriptor.Master.Value == owner &&
-                facts.Value<int>("ownedPets") == 1 && facts.Value<int>("rank") == 1 && pet.Descriptor.Progression.CharacterLevel == 2,
-                "the same one KMC Horse reloads with its master, rank 1 and 2 HD");
+                facts.Value<int>("ownedPets") == 1 && facts.Value<int>("rank") == level &&
+                (SpentReload ? pet.Descriptor.Progression.CharacterLevel > 2 : pet.Descriptor.Progression.CharacterLevel == 2),
+                "the same one KMC Horse reloads with its own master and native progression");
+            if (SpentReload)
+            {
+                var after = owner == null ? null : ObserveChallenge(owner.Descriptor, graph);
+                var nativeMarks = units.Where(u => u?.Descriptor != null).Sum(u => u.Descriptor.Buffs.Enumerable.Count(b => ReferenceEquals(b.Blueprint, graph.ChallengeMark)));
+                coldEvidence["spentReload"] = new JObject { ["challenge"] = after, ["nativeMarks"] = nativeMarks,
+                    ["sessionMarks"] = CavalierChallengeService.Current.Count,
+                    ["control"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor),
+                    ["inputSha256"] = CreateHash(coldIsolation.Source.FolderName), ["producerRunId"] = source.ProducerRunId };
+                ColdAssert(after != null && (bool)after["feature"] && (int)after["featureCount"] == 1 &&
+                    (int)after["abilities"] == 1 && (int)after["resourceMax"] == 2 && (int)after["resourceLeft"] == 1 &&
+                    (int)after["marks"] == 0 && CavalierChallengeService.Current.Count == 0 &&
+                    nativeMarks == 0 &&
+                    (string)coldEvidence["spentReload"]["inputSha256"] == source.Manual.Sha256,
+                    "the same spent use reloads from the pinned checkpoint, without an active mark or session entry");
+            }
             ColdAssert(!service.PrivatelyPublished && !BlueprintRoot.Instance.Progression.CharacterClasses.Contains(graph.Class),
                 "the Cavalier stays hidden after the reload (nothing published, not in the native class list)");
             ColdAssert(coldIsolation.Authority.AdmittedNativeLoadRequests == 1 && coldIsolation.Authority.AdmittedNativeWriteRequests == 0,
@@ -130,6 +156,10 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierIsolatedCold()
         {
             if (coldFinished) return;
+            try { if (WaitForChallengeTargetCleanup()) return; }
+            catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
+            try { SettleChallengeFixture(); }
+            catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();
             coldEvidence["assertionPassCount"] = coldPasses;

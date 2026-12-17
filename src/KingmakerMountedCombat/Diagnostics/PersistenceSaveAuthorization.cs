@@ -690,6 +690,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             lock (sync)
             {
+                if (IsCavalierSpentProducer && (!spentReserved || admittedNativeLoadRequests != 1 || admittedNativeWriteRequests != 0 ||
+                    predicted?.InternalName != CavalierColdSource.SpentName || predicted.FileName != CavalierColdSource.SpentLeaf || predicted.SaveType != "Manual"))
+                    throw new InvalidOperationException("The Checkpoint Manual needs the reserved native slot before projection.");
                 if (!SmallFixtureUnchanged() || smallFixtureRequest != null &&
                     (smallFixtureReservations != 1 || admittedNativeLoadRequests != 1))
                     throw new InvalidOperationException("F09 projection requires its unchanged loaded request and native Manual reservation.");
@@ -778,6 +781,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (acquiredManualRequest != null && operation == RuntimeSaveOperation.Write &&
                     (acquiredManualReservations != 1 || admittedNativeLoadRequests != 1))
                     return "Acquired Manual write requires its exact reservation and admitted cold load.";
+                if (IsCavalierSpentProducer && (operation == RuntimeSaveOperation.Delete ||
+                    operation == RuntimeSaveOperation.Load && target?.FileName != CavalierColdSource.ManualLeaf ||
+                    operation == RuntimeSaveOperation.Write && (!spentReserved || admittedNativeLoadRequests != 1 ||
+                        target?.FileName != CavalierColdSource.SpentLeaf || entries[CavalierColdSource.SpentLeaf].Hash != null)))
+                    return "The Challenge checkpoint permits one distinct Manual after its source load and reservation.";
                 if (Observed(observedRoot) != Root) return "Observed save root differs from the isolated run root.";
                 RequireDirectory(Root);
                 if (target == null || string.IsNullOrEmpty(target.FileName) ||
@@ -837,6 +845,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             lock (sync)
             {
+                if (IsCavalierSpentProducer && (admittedNativeWriteRequests != 1 || spentWriteStarted))
+                    throw new InvalidOperationException("The Challenge Manual storage needs its one unused native write admission.");
                 if (acquiredManualRequest != null && admittedNativeWriteRequests != 1)
                     throw new InvalidOperationException("Acquired Manual storage requires its exact native write admission.");
                 var assistedRejection = AssistedWriteLeaseAdmission(target);
@@ -852,6 +862,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (entry.AdmissionArea != null && target?.Area != entry.Area)
                     throw new InvalidOperationException("A transfer-admitted leaf must commit in its declared area: " + target?.FileName + ".");
                 entry.Writing = true;
+                if (IsCavalierSpentProducer) spentWriteStarted = true;
                 return new WriteLease(this, target.FileName, entry.Hash);
             }
         }

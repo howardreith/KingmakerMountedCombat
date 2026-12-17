@@ -1,5 +1,9 @@
 # Cavalier Sprint 01: the isolated level-up and cold-reload route (design)
 
+**Closed (2026-12-14):** Sprint 01 is integrated at main `32c9b20fb45fea21b8b06b2ca190869d1bd55236` (ledger closed at 177.68 of
+240 minutes). This document is the Sprint 01 record; current work is Sprint 02A (`docs/missions/cavalier/SPRINT-02-CHALLENGE.md`).
+The control-identity audit of the retained runs is `docs/missions/cavalier/control-identity-audit-20261214.json`.
+
 Status (2026-12-14): the zero-input-save isolation, the create and cold scenarios are implemented and independently reviewed; three
 native create attempts ran (all FAIL, each restored exactly; the third through a reviewed guarded recovery). Attempt 3 observed the
 human Cavalier 1 of the Sword with its skill and one 2 HD KMC Horse at rank 1 in the native builder; its control check failed. The

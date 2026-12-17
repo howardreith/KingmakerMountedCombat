@@ -1,9 +1,14 @@
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'CavalierDisplay.ps1')
 
 # Read-only protection for native caches/settings outside the already guarded
 # Saves/Mods trees. Never restores stale data over a possibly newer human profile.
+function Open-KmcPersistencePreferenceKey([bool]$Writable) {
+    return [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$Writable)
+}
+
 function Get-KmcPersistencePlayerPrefs {
-    $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$false)
+    $key=Open-KmcPersistencePreferenceKey $false
     try {
         if($null-eq$key){return 'null'}
         $items=@(foreach($name in @($key.GetValueNames()|Sort-Object)){
@@ -284,13 +289,17 @@ function Test-KmcObservedPreparationResetPreference {
 # Only these runs, names, kinds and exact values; every other run keeps the original contract.
 function Test-KmcObservedDisplayResetPreference {
     param([string]$RunId,$Before,$After)
-    if($RunId-cnotin@('cavalier-create-a7dcbad7-live-1','cavalier-paladin-ac422b9b-live-1','cavalier-paladin-closeout-live-2')-or
-        $null-eq$Before-or$null-eq$After-or$After.name-cne$Before.name-or$After.kind-cne$Before.kind){return $false}
+    if($RunId-cnotin@('cavalier-create-a7dcbad7-live-1','cavalier-paladin-ac422b9b-live-1','cavalier-paladin-closeout-live-2')){return $false}
+    return Test-KmcExactDisplayPreferenceChange $Before $After
+}
+
+function Test-KmcExactDisplayPreferenceChange($Before,$After) {
+    if($null-eq$Before-or$null-eq$After-or$After.name-cne$Before.name-or$After.kind-cne$Before.kind){return $false}
     if($Before.name-ceq'Screenmanager Resolution Height_h2627697771'){
         return $Before.kind-ceq'DWord'-and($Before.value-is[int]-or$Before.value-is[long])-and($After.value-is[int]-or$After.value-is[long])-and[long]$Before.value-eq1200-and[long]$After.value-eq1080
     }
     if($Before.name-ceq'ScreenResolution_h2617989511'){
-        return $Before.kind-ceq'Binary'-and[string]$Before.value-ceq'MAA='-and[string]$After.value-ceq'OAA='
+        return $Before.kind-ceq'Binary'-and$Before.value-is[string]-and$After.value-is[string]-and$Before.value-ceq'MAA='-and$After.value-ceq'OAA='
     }
     return $false
 }
@@ -316,17 +325,22 @@ function Assert-KmcObservedPreparationTimeoutRecord {
 }
 
 function Get-KmcPersistencePreferenceChanges {
-    param([string]$BeforeJson,[string]$AfterJson,[string]$ObservedResetRunId)
+    param([string]$BeforeJson,[string]$AfterJson,[string]$ObservedResetRunId,$ConsoleReceipt)
     $before=ConvertFrom-Json -InputObject $BeforeJson
     $after=ConvertFrom-Json -InputObject $AfterJson
     if(@($before).Count-ne@($after).Count){throw 'PlayerPrefs key set changed; automatic restoration refused.'}
+    $declaredConsole = $null -ne $ConsoleReceipt -and $ConsoleReceipt.runId -ceq $ObservedResetRunId -and
+        $ConsoleReceipt.mode -ceq 'observed-console' -and (Get-KmcCavalierPlannedScenario $ObservedResetRunId)
+    $displayChanges = 0
     foreach($old in $before){
         $matches=@($after|Where-Object {$_.name-ceq$old.name})
         if($matches.Count-ne1){throw 'PlayerPrefs key identity is ambiguous.'}
         $new=$matches[0]
         if(($old|ConvertTo-Json -Depth 8 -Compress)-ceq($new|ConvertTo-Json -Depth 8 -Compress)){continue}
         $ownedReset=Test-KmcObservedPreparationResetPreference $ObservedResetRunId $old $new
-        if(Test-KmcObservedDisplayResetPreference $ObservedResetRunId $old $new){
+        if((Test-KmcObservedDisplayResetPreference $ObservedResetRunId $old $new) -or
+            ($declaredConsole -and (Test-KmcExactDisplayPreferenceChange $old $new))){
+            $displayChanges++
             if($old.kind-ceq'DWord'){[pscustomobject]@{name=[string]$old.name;before=[long]$old.value;after=[long]$new.value;kind='DWord'};continue}
             $ownedReset=$true
         }
@@ -338,6 +352,7 @@ function Get-KmcPersistencePreferenceChanges {
         [void][Convert]::FromBase64String([string]$new.value)
         [pscustomobject]@{name=[string]$old.name;before=[string]$old.value;after=[string]$new.value}
     }
+    if ($declaredConsole -and $displayChanges -eq 1) { throw 'Incomplete Cavalier console display rewrite.' }
 }
 
 function Assert-KmcNativeUmmStartupDelta {
@@ -475,7 +490,7 @@ function Assert-KmcCompletedTransactionRecovery {
     # is admitted without a save receipt; a save receipt present for it is ambiguous and refused. Every other run keeps both receipts.
     $parts=@(@('Mods',(Get-KmcTransactionStatePath $StateRoot $RunId)),@('save',(Get-KmcSaveTransactionStatePath $StateRoot $RunId)))
     $cavalierNoSave=[string]$combined.mode-ceq'no-save-v1'-and$null-ne$combined.PSObject.Properties['startupSmokeScenario']-and
-        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-isolated-cold')
+        [string]$combined.startupSmokeScenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold')
     if($cavalierNoSave){
         if(Test-Path -LiteralPath $parts[1][1]){throw 'Post-transaction profile recovery found a save transaction for a no-save Cavalier publication run.'}
         if($null-eq$combined.PSObject.Properties['saveInventoryDigestBefore']-or[string]$combined.saveInventoryDigestBefore-cnotmatch'^[0-9a-f]{64}$'-or
@@ -500,10 +515,71 @@ function Assert-KmcCompletedTransactionRecovery {
     return $combined
 }
 
+# Only the failed L11 attempt changed from the matched remote display to the console
+# during play. Never authorize the single height delta in ordinary settlement. Both
+# post-transaction preflight and the held recovery must see the same immutable evidence.
+function Assert-KmcCavalierL11Recovery($Snapshot, [string]$CurrentPrefs, [string]$ReceiptHash) {
+    $id='cav02-demanding-l11-01'
+    $lab=Get-KmcLabRoot
+    $root=Join-Path $lab ('runtime-evidence/'+$id)
+    if ($Snapshot.runId -cne $id -or $ReceiptHash -cne 'f58255825e68b306d0ca989bc4d13adc6025c17c10c6fc32d008248befe73f53' -or
+        (Get-KmcTextSha256 $Snapshot.playerPrefsJson) -cne '819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05' -or
+        (Get-KmcTextSha256 $CurrentPrefs) -cne 'f451283536f85250150817472ae1fc8aa43cf9630c41782f068dfc59ce70cb07' -or
+        $Snapshot.paramsSha256 -cne 'd5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a' -or
+        (Get-KmcSha256 $Snapshot.paramsPath) -cne 'c92d8a52f615560f2a6b4714b1473c752c032267489a8101edf09a55c9e985aa') {
+        throw 'L11 recovery requires the exact recorded settings and launch receipt.'
+    }
+    # The ordinary receipt reader has already checked plan, request, token and snapshot.
+    $pins=[ordered]@{
+        'orchestration.json'='eff27767c5942dee1f0d88f226f880e86fd935ab40ad36ad46346525ff35402a'
+        'runtime-game-result.json'='7b7889d0d364e52e7d020e07e01026d88a25076738565e2970873364fe468c86'
+        'runtime-result.json'='cb05384bacd42e0728fc23337b6fff63c44c14689db260157d774ad51a5876c4'
+        'isolated-campaign-root.json'='54b5368e3468861c4dacc0b933e7046e103d3cc72753332f9e6e22d87f8456d3'
+        'profile-cache-changes.json'='663df6ccab05897dbdb1341e797a4c19c106a3e82477434a0b98ed3abac62c26'
+    }
+    foreach ($name in $pins.Keys) {
+        $path=Join-Path $root $name
+        Assert-KmcRecoveryLeafNoLinks $path 'L11 recovery proof'
+        if ((Get-KmcSha256 $path) -cne $pins[$name]) { throw "L11 recovery evidence changed: $name." }
+    }
+    $record=Read-KmcJson (Join-Path $root 'orchestration.json')
+    if ($record.runId -cne $id -or $record.stage -cne 'restoration-blocked' -or $record.kingmakerProcessId -ne 19820 -or
+        $record.cavalierDisplayReceiptSha256 -cne $ReceiptHash) { throw 'L11 process attribution differs.' }
+}
+
+function Get-KmcStartupPreferenceChanges($Snapshot,$BackupRoot,$Prefs,$ReceiptHash,[bool]$PostTransaction) {
+    $console=Read-KmcCavalierConsoleReceipt $Snapshot $BackupRoot $ReceiptHash
+    if ($PostTransaction -and $Snapshot.runId -ceq 'cav02-demanding-l11-01') {
+        if ($null -ne $console) { throw 'L11 did not start in console mode.' }
+        Assert-KmcCavalierL11Recovery $Snapshot $Prefs $ReceiptHash
+        # Both complete preference images are pinned. Verify the three deltas, including
+        # the original DWord kind, without changing the ordinary paired-display policy.
+        $before=ConvertFrom-Json $Snapshot.playerPrefsJson
+        $after=ConvertFrom-Json $Prefs
+        $changes=@(foreach ($old in $before) {
+            $matches=@($after | Where-Object name -ceq $old.name)
+            if ($matches.Count -ne 1) { throw 'L11 preference identity differs.' }
+            $new=$matches[0]
+            if (($old | ConvertTo-Json -Depth 8 -Compress) -ceq ($new | ConvertTo-Json -Depth 8 -Compress)) { continue }
+            if ($old.name -ceq 'Screenmanager Resolution Height_h2627697771' -and (Test-KmcExactDisplayPreferenceChange $old $new)) {
+                [pscustomobject]@{name=$old.name;kind='DWord';before=$old.value;after=$new.value}
+            } elseif ($old.name -cin @('unity.player_session_count_h922449978','unity.player_sessionid_h1351336811') -and
+                      $old.kind -ceq 'Binary' -and $new.kind -ceq 'Binary') {
+                [void][Convert]::FromBase64String($old.value)
+                [void][Convert]::FromBase64String($new.value)
+                [pscustomobject]@{name=$old.name;before=$old.value;after=$new.value}
+            } else { throw 'Unexpected L11 preference delta.' }
+        })
+        if ($changes.Count -ne 3 -or $before.Count -ne 66 -or $after.Count -ne 66) { throw 'Incomplete L11 recovery delta.' }
+        return $changes
+    }
+    Get-KmcPersistencePreferenceChanges -BeforeJson $Snapshot.playerPrefsJson -AfterJson $Prefs -ObservedResetRunId $Snapshot.runId -ConsoleReceipt $console
+}
+
 function Restore-KmcPersistenceStartupSettings {
     [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='High')]
     param($Lock,$Snapshot,[string]$BackupRoot,[string]$ExpectedCurrentParamsSha256,[string]$ExpectedCurrentPrefsSha256,[switch]$RemovalObserver,[switch]$BaseGameOnly,
-        [string]$RecoveredTransactionToken)
+        [string]$RecoveredTransactionToken,[string]$CavalierDisplayReceiptSha256)
     [void](Assert-KmcRuntimeLockOwner $Lock);Assert-KmcNoGameProcesses
     # A post-transaction profile recovery holds its own fresh 'profile-recovery' lock for the run; the snapshot then binds to the
     # completed transaction's token (Assert-KmcCompletedTransactionRecovery) instead of the lock's.
@@ -544,7 +620,7 @@ function Restore-KmcPersistenceStartupSettings {
     # or the recovery tool's own pre-check (settled-empty admission) decides it.
     $createdAnalytics=@(Get-KmcPersistenceProfileRecoveryDelta $Snapshot $profile -EmptyNewLeaf Defer)
     Assert-KmcObservedPreparationTimeoutRecord $Snapshot.runId
-    $changes=@(Get-KmcPersistencePreferenceChanges -BeforeJson $Snapshot.playerPrefsJson -AfterJson $prefs -ObservedResetRunId $Snapshot.runId)
+    $changes=@(Get-KmcStartupPreferenceChanges $Snapshot $BackupRoot $prefs $CavalierDisplayReceiptSha256 $postTransaction)
     $restoreParams=$paramsHash-cne$Snapshot.paramsSha256
     if($restoreParams){
         if($RemovalObserver){Assert-KmcNativeUmmStartupDelta -Before ([IO.File]::ReadAllText($saved)) -After ([IO.File]::ReadAllText($expectedParams)) -RemovalObserver -StagedModIds (Get-KmcRunStagedModIds ([string]$Lock.RunId))}
@@ -576,7 +652,7 @@ function Restore-KmcPersistenceStartupSettings {
         [IO.File]::SetLastWriteTimeUtc($expectedParams,[IO.File]::GetLastWriteTimeUtc($saved))
     }
     if($changes.Count-ne0){
-        $key=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Owlcat Games\Pathfinder Kingmaker',$true)
+        $key=Open-KmcPersistencePreferenceKey $true
         try{
             if($null-eq$key){throw 'Exact PlayerPrefs key disappeared.'}
             Set-KmcPersistencePreferenceChanges $key $changes
