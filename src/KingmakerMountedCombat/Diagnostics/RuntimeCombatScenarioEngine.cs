@@ -2910,34 +2910,34 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatAdmissionEvidence
         {
-            public bool ArmedThroughPlayerFacingCombatController { get; set; }
-            public bool OverlayActivationWorldClickSuppressed { get; set; }
-            public bool ArmedActionRetainedAfterOverlayClick { get; set; }
-            public bool DirectClickedUnitView { get; set; }
-            public string Feedback { get; set; }
-            public string[] RejectionCodes { get; set; }
+            public bool ArmedThroughPlayerFacingCombatController;
+            public bool OverlayActivationWorldClickSuppressed;
+            public bool ArmedActionRetainedAfterOverlayClick;
+            public bool DirectClickedUnitView;
+            public string Feedback;
+            public string[] RejectionCodes;
         }
 
         private sealed class CombatGroundMovementEvidence
         {
-            public bool Requested { get; set; }
-            public PositionEvidence Destination { get; set; }
-            public string Result { get; set; }
-            public int DriveCount { get; set; }
-            public string ExecutorId { get; set; }
-            public bool ExecutorIsExactMount { get; set; }
-            public bool UsedRiderTurnAdapter { get; set; }
-            public bool SlotRestored { get; set; }
-            public float RiderMoveBefore { get; set; }
-            public float RiderMoveAfter { get; set; }
-            public float MountMoveBefore { get; set; }
-            public float MountMoveAfter { get; set; }
-            public float RiderDisplacement { get; set; }
-            public float MountDisplacement { get; set; }
-            public float TargetDisplacement { get; set; }
-            public bool PairRetained { get; set; }
-            public bool SelectionRetained { get; set; }
-            public bool PoseHealthy { get; set; }
+            public bool Requested;
+            public PositionEvidence Destination;
+            public string Result;
+            public int DriveCount;
+            public string ExecutorId;
+            public bool ExecutorIsExactMount;
+            public bool UsedRiderTurnAdapter;
+            public bool SlotRestored;
+            public float RiderMoveBefore;
+            public float RiderMoveAfter;
+            public float MountMoveBefore;
+            public float MountMoveAfter;
+            public float RiderDisplacement;
+            public float MountDisplacement;
+            public float TargetDisplacement;
+            public bool PairRetained;
+            public bool SelectionRetained;
+            public bool PoseHealthy;
         }
 
         private void CaptureInitialReachEvidence()
@@ -3055,55 +3055,55 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatReachEvidence
         {
-            public string RiderWeaponBlueprintId { get; set; }
-            public string MountWeaponBlueprintId { get; set; }
-            public float RiderWeaponRange { get; set; }
-            public float MountWeaponRange { get; set; }
-            public float MountCorpulence { get; set; }
-            public float TargetCorpulence { get; set; }
-            public float RiderStoppingRadius { get; set; }
-            public float MountStoppingRadius { get; set; }
-            public float InitialDistance { get; set; }
-            public float RiderProbeRadiusAtInitial { get; set; }
-            public float MountProbeRadiusAtInitial { get; set; }
-            public bool RiderOutsideAtInitial { get; set; }
-            public bool MountOutsideAtInitial { get; set; }
-            public float DispatchDistance { get; set; }
-            public bool RiderWithinAtDispatch { get; set; }
-            public bool MountWithinAtDispatch { get; set; }
-            public bool RiderCanAttackTarget { get; set; }
-            public bool MountCanAttackTarget { get; set; }
-            public bool TargetCanAttackRider { get; set; }
-            public bool TargetCanAttackMount { get; set; }
-            public bool InputsUnchangedAtDispatch { get; set; }
-            public bool ActionRadiusMatches { get; set; }
+            public string RiderWeaponBlueprintId;
+            public string MountWeaponBlueprintId;
+            public float RiderWeaponRange;
+            public float MountWeaponRange;
+            public float MountCorpulence;
+            public float TargetCorpulence;
+            public float RiderStoppingRadius;
+            public float MountStoppingRadius;
+            public float InitialDistance;
+            public float RiderProbeRadiusAtInitial;
+            public float MountProbeRadiusAtInitial;
+            public bool RiderOutsideAtInitial;
+            public bool MountOutsideAtInitial;
+            public float DispatchDistance;
+            public bool RiderWithinAtDispatch;
+            public bool MountWithinAtDispatch;
+            public bool RiderCanAttackTarget;
+            public bool MountCanAttackTarget;
+            public bool TargetCanAttackRider;
+            public bool TargetCanAttackMount;
+            public bool InputsUnchangedAtDispatch;
+            public bool ActionRadiusMatches;
         }
 
         private sealed class CombatEntryEvidence
         {
-            public bool MemoryQueued { get; set; }
-            public bool PlayerGroupMemoryContainsTarget { get; set; }
-            public bool TargetGroupMemoryContainsRider { get; set; }
-            public bool RiderInCombat { get; set; }
-            public bool MountInCombat { get; set; }
-            public bool TargetInCombat { get; set; }
-            public bool PlayerInCombat { get; set; }
-            public bool RiderPrepared { get; set; }
-            public bool RiderAwake { get; set; }
-            public bool TargetAwake { get; set; }
-            public bool DefaultGameMode { get; set; }
-            public float RiderInitiative { get; set; }
-            public string ActionActorId { get; set; }
-            public bool ActionActorPrepared { get; set; }
-            public bool ActionActorCanActInCombat { get; set; }
+            public bool MemoryQueued;
+            public bool PlayerGroupMemoryContainsTarget;
+            public bool TargetGroupMemoryContainsRider;
+            public bool RiderInCombat;
+            public bool MountInCombat;
+            public bool TargetInCombat;
+            public bool PlayerInCombat;
+            public bool RiderPrepared;
+            public bool RiderAwake;
+            public bool TargetAwake;
+            public bool DefaultGameMode;
+            public float RiderInitiative;
+            public string ActionActorId;
+            public bool ActionActorPrepared;
+            public bool ActionActorCanActInCombat;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? ActionActorSharedTurnAdmitted { get; set; }
+            public bool? ActionActorSharedTurnAdmitted;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? ActionActorActionable { get; set; }
-            public float ActionActorInitiative { get; set; }
-            public float GameDeltaTime { get; set; }
-            public bool MemoryRemovedAtCleanup { get; set; }
-            public NativeCombatJoinEvidence NativeJoin { get; set; }
+            public bool? ActionActorActionable;
+            public float ActionActorInitiative;
+            public float GameDeltaTime;
+            public bool MemoryRemovedAtCleanup;
+            public NativeCombatJoinEvidence NativeJoin;
 
             public static CombatEntryEvidence From(
                 DiagnosticCombatEntryReadinessSnapshot readiness,
@@ -3145,24 +3145,24 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class NativeCombatJoinEvidence
         {
-            public bool RiderInGame { get; set; }
-            public bool MountInGame { get; set; }
-            public bool TargetInGame { get; set; }
-            public bool RiderConscious { get; set; }
-            public bool MountConscious { get; set; }
-            public bool TargetConscious { get; set; }
-            public bool RiderIgnoredByCombat { get; set; }
-            public bool MountIgnoredByCombat { get; set; }
-            public bool TargetIgnoredByCombat { get; set; }
-            public bool PlayerGroupContainsRider { get; set; }
-            public bool PlayerGroupContainsMount { get; set; }
-            public bool TargetGroupContainsTarget { get; set; }
-            public bool PlayerGroupEnemiesContainsTarget { get; set; }
-            public bool TargetGroupEnemiesContainsRider { get; set; }
-            public bool RiderNotInFogOfWar { get; set; }
-            public bool TargetNotInFogOfWar { get; set; }
-            public bool RiderNotInStealthAmbush { get; set; }
-            public bool TargetNotInStealthAmbush { get; set; }
+            public bool RiderInGame;
+            public bool MountInGame;
+            public bool TargetInGame;
+            public bool RiderConscious;
+            public bool MountConscious;
+            public bool TargetConscious;
+            public bool RiderIgnoredByCombat;
+            public bool MountIgnoredByCombat;
+            public bool TargetIgnoredByCombat;
+            public bool PlayerGroupContainsRider;
+            public bool PlayerGroupContainsMount;
+            public bool TargetGroupContainsTarget;
+            public bool PlayerGroupEnemiesContainsTarget;
+            public bool TargetGroupEnemiesContainsRider;
+            public bool RiderNotInFogOfWar;
+            public bool TargetNotInFogOfWar;
+            public bool RiderNotInStealthAmbush;
+            public bool TargetNotInStealthAmbush;
 
             public static NativeCombatJoinEvidence From(DiagnosticNativeCombatJoinReadinessSnapshot value)
             {
@@ -3192,18 +3192,18 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatDispatchEvidence
         {
-            public bool OriginalPaused { get; set; }
-            public bool UnpausedForRealTime { get; set; }
-            public bool PausedAtClick { get; set; }
-            public bool ActionActorCanActInCombat { get; set; }
+            public bool OriginalPaused;
+            public bool UnpausedForRealTime;
+            public bool PausedAtClick;
+            public bool ActionActorCanActInCombat;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? ActionActorSharedTurnAdmitted { get; set; }
+            public bool? ActionActorSharedTurnAdmitted;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? ActionActorCanDispatch { get; set; }
-            public bool ActionActorHandsBusy { get; set; }
-            public bool EquipmentControllerAvailable { get; set; }
-            public bool EquipmentUpdateScheduled { get; set; }
-            public bool PauseRestored { get; set; }
+            public bool? ActionActorCanDispatch;
+            public bool ActionActorHandsBusy;
+            public bool EquipmentControllerAvailable;
+            public bool EquipmentUpdateScheduled;
+            public bool PauseRestored;
 
             public static CombatDispatchEvidence From(
                 bool originalPaused,
@@ -3235,89 +3235,89 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatResourceEvidence
         {
-            public float RiderStandardBefore { get; set; }
-            public float RiderStandardAfter { get; set; }
-            public float RiderMoveBefore { get; set; }
-            public float RiderMoveAfter { get; set; }
-            public float MountStandardBefore { get; set; }
-            public float MountStandardAfter { get; set; }
-            public float MountMoveBefore { get; set; }
-            public float MountMoveAfter { get; set; }
+            public float RiderStandardBefore;
+            public float RiderStandardAfter;
+            public float RiderMoveBefore;
+            public float RiderMoveAfter;
+            public float MountStandardBefore;
+            public float MountStandardAfter;
+            public float MountMoveBefore;
+            public float MountMoveAfter;
         }
 
         private sealed class TurnBasedCombatEvidence
         {
-            public bool Requested { get; set; }
-            public bool OriginalEnabled { get; set; }
-            public bool TemporaryEnabled { get; set; }
-            public bool OriginalRawCacheHadValue { get; set; }
-            public bool EnabledAtMount { get; set; }
-            public bool PairMountedBeforeEnable { get; set; }
-            public bool PairRetainedAfterEnable { get; set; }
-            public bool PairRetainedAfterRealtimeRestore { get; set; }
+            public bool Requested;
+            public bool OriginalEnabled;
+            public bool TemporaryEnabled;
+            public bool OriginalRawCacheHadValue;
+            public bool EnabledAtMount;
+            public bool PairMountedBeforeEnable;
+            public bool PairRetainedAfterEnable;
+            public bool PairRetainedAfterRealtimeRestore;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string PresentationAfterEnable { get; set; }
+            public string PresentationAfterEnable;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string PresentationAfterRealtimeRestore { get; set; }
-            public bool ControllerInitialized { get; set; }
-            public bool RosterContainsRider { get; set; }
-            public bool RosterContainsMount { get; set; }
-            public bool RosterContainsTarget { get; set; }
+            public string PresentationAfterRealtimeRestore;
+            public bool ControllerInitialized;
+            public bool RosterContainsRider;
+            public bool RosterContainsMount;
+            public bool RosterContainsTarget;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string PresentationDuringMammothTurn { get; set; }
+            public string PresentationDuringMammothTurn;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string PresentationAfterNativeMammothGroundInput { get; set; }
-            public bool NativeMammothTurnStarted { get; set; }
-            public bool NativeMammothTurnUiObserved { get; set; }
-            public bool NativeMammothGroundInputStarted { get; set; }
-            public bool NativeMammothGroundInputCompleted { get; set; }
-            public bool NativeMammothGroundSelectionRetained { get; set; }
-            public bool NativeMammothGroundUiObservedAfterInput { get; set; }
-            public bool NativeMammothGroundCommandFinished { get; set; }
-            public string NativeMammothGroundCommandResult { get; set; }
-            public string NativeMammothGroundRawMoveSlotState { get; set; }
-            public string NativeMammothGroundInterruptSource { get; set; }
-            public string NativeMammothPhysicalPointerQualification { get; set; }
-            public bool NativeMammothGroundEnoughCloseAtTerminal { get; set; }
-            public bool NativeMammothGroundAgentReallyMovingAtTerminal { get; set; }
-            public bool NativeMammothGroundAgentWantsToMoveAtTerminal { get; set; }
-            public float MammothNativeGroundDisplacement { get; set; }
-            public float MammothNativeGroundRemainingDistance { get; set; }
-            public float MammothNativeMoveBefore { get; set; }
-            public float MammothNativeMoveAfter { get; set; }
-            public float RiderMoveBeforeMammothNativeGroundInput { get; set; }
-            public float RiderMoveAfterMammothNativeGroundInput { get; set; }
-            public string ExpectedTurnActor { get; set; }
-            public bool NativeActionActorTurnStarted { get; set; }
-            public string CurrentTurnUnitIdAtDispatch { get; set; }
-            public bool CurrentTurnActingAtDispatch { get; set; }
-            public int RoundNumberAtDispatch { get; set; }
-            public string CurrentTurnUnitIdAtOutcome { get; set; }
-            public bool CurrentTurnActingAtOutcome { get; set; }
-            public bool ActionActorTurnEndedAfterCommand { get; set; }
+            public string PresentationAfterNativeMammothGroundInput;
+            public bool NativeMammothTurnStarted;
+            public bool NativeMammothTurnUiObserved;
+            public bool NativeMammothGroundInputStarted;
+            public bool NativeMammothGroundInputCompleted;
+            public bool NativeMammothGroundSelectionRetained;
+            public bool NativeMammothGroundUiObservedAfterInput;
+            public bool NativeMammothGroundCommandFinished;
+            public string NativeMammothGroundCommandResult;
+            public string NativeMammothGroundRawMoveSlotState;
+            public string NativeMammothGroundInterruptSource;
+            public string NativeMammothPhysicalPointerQualification;
+            public bool NativeMammothGroundEnoughCloseAtTerminal;
+            public bool NativeMammothGroundAgentReallyMovingAtTerminal;
+            public bool NativeMammothGroundAgentWantsToMoveAtTerminal;
+            public float MammothNativeGroundDisplacement;
+            public float MammothNativeGroundRemainingDistance;
+            public float MammothNativeMoveBefore;
+            public float MammothNativeMoveAfter;
+            public float RiderMoveBeforeMammothNativeGroundInput;
+            public float RiderMoveAfterMammothNativeGroundInput;
+            public string ExpectedTurnActor;
+            public bool NativeActionActorTurnStarted;
+            public string CurrentTurnUnitIdAtDispatch;
+            public bool CurrentTurnActingAtDispatch;
+            public int RoundNumberAtDispatch;
+            public string CurrentTurnUnitIdAtOutcome;
+            public bool CurrentTurnActingAtOutcome;
+            public bool ActionActorTurnEndedAfterCommand;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? UnifiedMountedTurn { get; set; }
+            public bool? UnifiedMountedTurn;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string ExpectedTurnPrincipal { get; set; }
+            public string ExpectedTurnPrincipal;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string ExpectedActionActor { get; set; }
+            public string ExpectedActionActor;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? NativeTurnPrincipalStarted { get; set; }
+            public bool? NativeTurnPrincipalStarted;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? ActionActorSharedTurnAdmitted { get; set; }
-            public bool RestoreDeliveryCompleted { get; set; }
-            public bool ModeRestored { get; set; }
-            public bool PersistedValueUnchanged { get; set; }
-            public int MountAiLeaseReassertionArmedCount { get; set; }
-            public int MountAiLeaseReassertionAttemptCount { get; set; }
-            public int MountAiLeaseReassertionMutationCount { get; set; }
-            public int MountAiLeaseReassertionSuccessCount { get; set; }
-            public string MountAiLeaseReassertionResult { get; set; }
-            public int RiderUiLeaseRestoreArmedCount { get; set; }
-            public int RiderUiLeaseRestoreAttemptCount { get; set; }
-            public int RiderUiLeaseRestoreMutationCount { get; set; }
-            public int RiderUiLeaseRestoreSuccessCount { get; set; }
-            public string RiderUiLeaseRestoreResult { get; set; }
+            public bool? ActionActorSharedTurnAdmitted;
+            public bool RestoreDeliveryCompleted;
+            public bool ModeRestored;
+            public bool PersistedValueUnchanged;
+            public int MountAiLeaseReassertionArmedCount;
+            public int MountAiLeaseReassertionAttemptCount;
+            public int MountAiLeaseReassertionMutationCount;
+            public int MountAiLeaseReassertionSuccessCount;
+            public string MountAiLeaseReassertionResult;
+            public int RiderUiLeaseRestoreArmedCount;
+            public int RiderUiLeaseRestoreAttemptCount;
+            public int RiderUiLeaseRestoreMutationCount;
+            public int RiderUiLeaseRestoreSuccessCount;
+            public string RiderUiLeaseRestoreResult;
 
             public static TurnBasedCombatEvidence Capture(
                 bool originalEnabled,
@@ -3527,56 +3527,56 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatPairedSchedulerEvidence
         {
-            public bool Enabled { get; set; }
-            public bool ActiveLeaseAtOutcome { get; set; }
-            public string StateAtOutcome { get; set; }
-            public bool ActiveLeaseAfterCleanup { get; set; }
-            public string StateAfterCleanup { get; set; }
-            public string RiderId { get; set; }
-            public string MountId { get; set; }
-            public long RelationshipGeneration { get; set; }
-            public string TurnIdentity { get; set; }
-            public int TurnRound { get; set; }
-            public string CommandIdentity { get; set; }
-            public string CommandType { get; set; }
-            public string ActionOrigin { get; set; }
-            public string TargetId { get; set; }
-            public string WeaponBlueprintId { get; set; }
-            public string ExpectedResourceOwnerId { get; set; }
-            public string ExpectedRuleInitiatorId { get; set; }
-            public int CreationFrame { get; set; }
-            public int AdmissionFrame { get; set; }
-            public int FirstGrantFrame { get; set; }
-            public int LastDrivenFrame { get; set; }
-            public int StartObservedFrame { get; set; }
-            public int DriveCount { get; set; }
-            public int StartObservationCount { get; set; }
-            public int TerminalObservationCount { get; set; }
-            public int InterruptCount { get; set; }
-            public int ResourceChargeObservationCount { get; set; }
-            public int DuplicateFrameDriveCount { get; set; }
-            public int CleanupCount { get; set; }
-            public int ForeignCommandAdoptionCount { get; set; }
-            public bool RiderRemainedCurrent { get; set; }
-            public bool ExactExecutorRetained { get; set; }
-            public bool ExactSlotRetained { get; set; }
-            public bool MountStandardAvailableBefore { get; set; }
-            public bool MountStandardAvailableAfter { get; set; }
-            public bool RiderStandardAvailableBefore { get; set; }
-            public bool RiderStandardAvailableAfter { get; set; }
-            public float MountStandardCooldownBefore { get; set; }
-            public float MountStandardCooldownAfter { get; set; }
-            public float RiderStandardCooldownBefore { get; set; }
-            public float RiderStandardCooldownAfter { get; set; }
-            public string TerminalResult { get; set; }
-            public string FirstObservedTurnStatus { get; set; }
-            public string LastObservedTurnStatus { get; set; }
-            public bool PreparingObserved { get; set; }
-            public bool ActingObserved { get; set; }
-            public bool EndingObserved { get; set; }
-            public string LastRejection { get; set; }
-            public string CleanupReason { get; set; }
-            public string FaultReason { get; set; }
+            public bool Enabled;
+            public bool ActiveLeaseAtOutcome;
+            public string StateAtOutcome;
+            public bool ActiveLeaseAfterCleanup;
+            public string StateAfterCleanup;
+            public string RiderId;
+            public string MountId;
+            public long RelationshipGeneration;
+            public string TurnIdentity;
+            public int TurnRound;
+            public string CommandIdentity;
+            public string CommandType;
+            public string ActionOrigin;
+            public string TargetId;
+            public string WeaponBlueprintId;
+            public string ExpectedResourceOwnerId;
+            public string ExpectedRuleInitiatorId;
+            public int CreationFrame;
+            public int AdmissionFrame;
+            public int FirstGrantFrame;
+            public int LastDrivenFrame;
+            public int StartObservedFrame;
+            public int DriveCount;
+            public int StartObservationCount;
+            public int TerminalObservationCount;
+            public int InterruptCount;
+            public int ResourceChargeObservationCount;
+            public int DuplicateFrameDriveCount;
+            public int CleanupCount;
+            public int ForeignCommandAdoptionCount;
+            public bool RiderRemainedCurrent;
+            public bool ExactExecutorRetained;
+            public bool ExactSlotRetained;
+            public bool MountStandardAvailableBefore;
+            public bool MountStandardAvailableAfter;
+            public bool RiderStandardAvailableBefore;
+            public bool RiderStandardAvailableAfter;
+            public float MountStandardCooldownBefore;
+            public float MountStandardCooldownAfter;
+            public float RiderStandardCooldownBefore;
+            public float RiderStandardCooldownAfter;
+            public string TerminalResult;
+            public string FirstObservedTurnStatus;
+            public string LastObservedTurnStatus;
+            public bool PreparingObserved;
+            public bool ActingObserved;
+            public bool EndingObserved;
+            public string LastRejection;
+            public string CleanupReason;
+            public string FaultReason;
 
             public static CombatPairedSchedulerEvidence From(
                 MountedPairCommandSchedulerSnapshot atOutcome,
@@ -3646,28 +3646,28 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatCommandEvidence
         {
-            public string Action { get; set; }
-            public string ActorId { get; set; }
-            public string CommandOwnerId { get; set; }
-            public string ResourceOwnerId { get; set; }
-            public string TargetId { get; set; }
-            public string Result { get; set; }
-            public int ChildAttackStartCount { get; set; }
-            public int RepathCount { get; set; }
-            public bool RiderStandardCharged { get; set; }
-            public bool ActionStandardCharged { get; set; }
-            public bool NativeAttackRuleObserved { get; set; }
-            public string AttackWeaponBlueprintId { get; set; }
-            public bool AttackWeaponIsNatural { get; set; }
-            public bool AttackWeaponIsRanged { get; set; }
-            public string AttackWeaponSlot { get; set; }
-            public string TerminalReason { get; set; }
-            public bool PairRangeSatisfiedAtStart { get; set; }
-            public float PairDistanceAtStart { get; set; }
-            public float PairApproachRadiusAtStart { get; set; }
-            public float NativeExecutorDistanceAtStart { get; set; }
-            public float NativeAdmissionRadiusAtStart { get; set; }
-            public bool NativeAdmissionAdjusted { get; set; }
+            public string Action;
+            public string ActorId;
+            public string CommandOwnerId;
+            public string ResourceOwnerId;
+            public string TargetId;
+            public string Result;
+            public int ChildAttackStartCount;
+            public int RepathCount;
+            public bool RiderStandardCharged;
+            public bool ActionStandardCharged;
+            public bool NativeAttackRuleObserved;
+            public string AttackWeaponBlueprintId;
+            public bool AttackWeaponIsNatural;
+            public bool AttackWeaponIsRanged;
+            public string AttackWeaponSlot;
+            public string TerminalReason;
+            public bool PairRangeSatisfiedAtStart;
+            public float PairDistanceAtStart;
+            public float PairApproachRadiusAtStart;
+            public float NativeExecutorDistanceAtStart;
+            public float NativeAdmissionRadiusAtStart;
+            public bool NativeAdmissionAdjusted;
 
             public static CombatCommandEvidence From(MountedPairAttackOutcome value)
             {
@@ -3709,17 +3709,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatRuleEvidence
         {
-            public int? ForcedD20 { get; set; }
-            public int ForcedD20Count { get; set; }
-            public int AttackRuleCount { get; set; }
-            public int AttackRollCount { get; set; }
-            public int DamageRuleCount { get; set; }
-            public int UnexpectedPairAttackCount { get; set; }
-            public int TotalDamage { get; set; }
-            public string LastInitiatorId { get; set; }
-            public string LastTargetId { get; set; }
-            public string LastAttackResult { get; set; }
-            public bool? LastAttackHit { get; set; }
+            public int? ForcedD20;
+            public int ForcedD20Count;
+            public int AttackRuleCount;
+            public int AttackRollCount;
+            public int DamageRuleCount;
+            public int UnexpectedPairAttackCount;
+            public int TotalDamage;
+            public string LastInitiatorId;
+            public string LastTargetId;
+            public string LastAttackResult;
+            public bool? LastAttackHit;
 
             public static CombatRuleEvidence From(MountedCombatRuleProbe value)
             {
@@ -3742,55 +3742,55 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatMovementEvidence
         {
-            public string AuthoritativeMover { get; set; }
-            public int RepathCount { get; set; }
-            public float RiderDisplacementAtOutcome { get; set; }
-            public float MountDisplacementAtOutcome { get; set; }
-            public float TargetDisplacementAtOutcome { get; set; }
-            public bool? RiderStockAgentEnabledAtEnd { get; set; }
-            public bool? MountStockAgentEnabledAtEnd { get; set; }
-            public bool? RiderAvoidanceDisabledAtEnd { get; set; }
-            public bool? MountAvoidanceDisabledAtEnd { get; set; }
+            public string AuthoritativeMover;
+            public int RepathCount;
+            public float RiderDisplacementAtOutcome;
+            public float MountDisplacementAtOutcome;
+            public float TargetDisplacementAtOutcome;
+            public bool? RiderStockAgentEnabledAtEnd;
+            public bool? MountStockAgentEnabledAtEnd;
+            public bool? RiderAvoidanceDisabledAtEnd;
+            public bool? MountAvoidanceDisabledAtEnd;
         }
 
         private sealed class CombatMovementToAttackEvidence
         {
-            public float RequestedTargetDistance { get; set; }
-            public bool ApproachRequiredAtStart { get; set; }
-            public int DelegatedMoveStartCount { get; set; }
-            public int DelegatedMoveTickCount { get; set; }
-            public string DelegatedMoveExecutorId { get; set; }
-            public bool DelegatedMoveExecutorIsExactMount { get; set; }
-            public bool WrapperCommandRetainedThroughoutApproach { get; set; }
-            public bool DelegatedMoveNeverQueuedOnMount { get; set; }
-            public bool DelegatedMoveOwnedByMountMoveSlot { get; set; }
-            public bool MountMoveSlotUnreplacedThroughoutApproach { get; set; }
-            public bool MountQueueEmptyThroughoutApproach { get; set; }
-            public bool DelegatedMoveFinishedSuccessfully { get; set; }
+            public float RequestedTargetDistance;
+            public bool ApproachRequiredAtStart;
+            public int DelegatedMoveStartCount;
+            public int DelegatedMoveTickCount;
+            public string DelegatedMoveExecutorId;
+            public bool DelegatedMoveExecutorIsExactMount;
+            public bool WrapperCommandRetainedThroughoutApproach;
+            public bool DelegatedMoveNeverQueuedOnMount;
+            public bool DelegatedMoveOwnedByMountMoveSlot;
+            public bool MountMoveSlotUnreplacedThroughoutApproach;
+            public bool MountQueueEmptyThroughoutApproach;
+            public bool DelegatedMoveFinishedSuccessfully;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? DelegatedMoveStoppedAtLegalRange { get; set; }
+            public bool? DelegatedMoveStoppedAtLegalRange;
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string DelegatedMoveResultBeforeLegalRangeStop { get; set; }
+            public string DelegatedMoveResultBeforeLegalRangeStop;
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public float? DelegatedMovePairDistanceAtLegalRangeStop { get; set; }
-            public bool MountMoveSlotRestoredAfterApproach { get; set; }
-            public bool DelegatedMoveDrivenByStockController { get; set; }
-            public bool DelegatedMoveDrivenByRiderTurnAdapter { get; set; }
-            public int DelegatedMoveProgressObservationCount { get; set; }
-            public bool RiderStockAgentSuppressedThroughoutApproach { get; set; }
-            public bool MountStockAgentAuthoritativeThroughoutApproach { get; set; }
-            public bool PoseHealthyThroughoutApproach { get; set; }
-            public int CommandObservationCount { get; set; }
-            public int RuntimeObservationCount { get; set; }
-            public bool SelectionRetainedDuringApproach { get; set; }
-            public bool UiCoherentDuringApproach { get; set; }
-            public float InitialPairDistance { get; set; }
-            public float PairDistanceAtAttackStart { get; set; }
-            public float RiderDisplacementAtAttackStart { get; set; }
-            public float MountDisplacementAtAttackStart { get; set; }
-            public float TargetDisplacementAtAttackStart { get; set; }
+            public float? DelegatedMovePairDistanceAtLegalRangeStop;
+            public bool MountMoveSlotRestoredAfterApproach;
+            public bool DelegatedMoveDrivenByStockController;
+            public bool DelegatedMoveDrivenByRiderTurnAdapter;
+            public int DelegatedMoveProgressObservationCount;
+            public bool RiderStockAgentSuppressedThroughoutApproach;
+            public bool MountStockAgentAuthoritativeThroughoutApproach;
+            public bool PoseHealthyThroughoutApproach;
+            public int CommandObservationCount;
+            public int RuntimeObservationCount;
+            public bool SelectionRetainedDuringApproach;
+            public bool UiCoherentDuringApproach;
+            public float InitialPairDistance;
+            public float PairDistanceAtAttackStart;
+            public float RiderDisplacementAtAttackStart;
+            public float MountDisplacementAtAttackStart;
+            public float TargetDisplacementAtAttackStart;
 
             public static CombatMovementToAttackEvidence From(
                 MountedPairAttackOutcome value,
@@ -3845,62 +3845,62 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatCommandTerminationEvidence
         {
-            public string Kind { get; set; }
-            public string Trigger { get; set; }
-            public bool Delivered { get; set; }
-            public bool RepeatedIdempotently { get; set; }
-            public bool WrapperPresentBefore { get; set; }
-            public bool DelegatedMovePresentBefore { get; set; }
-            public bool RiderQueueEmptyBefore { get; set; }
-            public bool MountQueueEmptyBefore { get; set; }
-            public bool ChildAttackNotStartedBefore { get; set; }
-            public float PairDistanceAtTrigger { get; set; }
-            public float RiderDisplacementAtTrigger { get; set; }
-            public float MountDisplacementAtTrigger { get; set; }
-            public float TargetDisplacementAtTrigger { get; set; }
-            public bool WrapperAbsentAfter { get; set; }
-            public bool DelegatedMoveAbsentAfter { get; set; }
-            public bool RiderQueueEmptyAfter { get; set; }
-            public bool MountQueueEmptyAfter { get; set; }
-            public bool MountAgentStoppedAfter { get; set; }
-            public bool ActiveCommandClearedAfter { get; set; }
-            public bool RelationshipPreservedAfter { get; set; }
-            public bool SelectionRetainedAfter { get; set; }
-            public bool UiCoherentAfter { get; set; }
+            public string Kind;
+            public string Trigger;
+            public bool Delivered;
+            public bool RepeatedIdempotently;
+            public bool WrapperPresentBefore;
+            public bool DelegatedMovePresentBefore;
+            public bool RiderQueueEmptyBefore;
+            public bool MountQueueEmptyBefore;
+            public bool ChildAttackNotStartedBefore;
+            public float PairDistanceAtTrigger;
+            public float RiderDisplacementAtTrigger;
+            public float MountDisplacementAtTrigger;
+            public float TargetDisplacementAtTrigger;
+            public bool WrapperAbsentAfter;
+            public bool DelegatedMoveAbsentAfter;
+            public bool RiderQueueEmptyAfter;
+            public bool MountQueueEmptyAfter;
+            public bool MountAgentStoppedAfter;
+            public bool ActiveCommandClearedAfter;
+            public bool RelationshipPreservedAfter;
+            public bool SelectionRetainedAfter;
+            public bool UiCoherentAfter;
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public int? LifecycleDeliveryCount { get; set; }
+            public int? LifecycleDeliveryCount;
 
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public bool? LifecycleDeliveriesExact { get; set; }
+            public bool? LifecycleDeliveriesExact;
         }
 
         private sealed class CombatTargetProvisioningEvidence
         {
-            public string TargetBlueprintId { get; set; }
-            public string RuntimeGroupId { get; set; }
-            public string BlueprintEmptyHandWeaponBlueprintId { get; set; }
-            public string TargetNativeSingleAttackWeaponBlueprintId { get; set; }
-            public string TargetNativeSingleAttackSlot { get; set; }
-            public int TargetPrimaryMainAttacks { get; set; }
-            public int TargetSecondaryMainAttacks { get; set; }
-            public int AdditionalLimbCountBefore { get; set; }
-            public int AdditionalLimbCountAfter { get; set; }
-            public bool NoWeaponProvisioningMutation { get; set; }
-            public bool TargetPrimaryHandHasItem { get; set; }
-            public bool TargetWeaponUsesEmptyHandFallback { get; set; }
-            public bool TargetNativeSingleAttackWeaponIsNatural { get; set; }
-            public bool TargetNativeSingleAttackWeaponIsMelee { get; set; }
-            public bool NoLoot { get; set; }
-            public bool RawAiDisabled { get; set; }
-            public bool SleeplessBefore { get; set; }
-            public bool SleeplessLeaseAcquired { get; set; }
-            public int TemporaryHitPointsBefore { get; set; }
-            public int TemporaryHitPointsAfterProvisioning { get; set; }
-            public int DurabilityLeaseAmount { get; set; }
-            public bool DurabilityLeaseAcquired { get; set; }
-            public bool BidirectionalHostility { get; set; }
-            public bool NoExperienceReward { get; set; }
+            public string TargetBlueprintId;
+            public string RuntimeGroupId;
+            public string BlueprintEmptyHandWeaponBlueprintId;
+            public string TargetNativeSingleAttackWeaponBlueprintId;
+            public string TargetNativeSingleAttackSlot;
+            public int TargetPrimaryMainAttacks;
+            public int TargetSecondaryMainAttacks;
+            public int AdditionalLimbCountBefore;
+            public int AdditionalLimbCountAfter;
+            public bool NoWeaponProvisioningMutation;
+            public bool TargetPrimaryHandHasItem;
+            public bool TargetWeaponUsesEmptyHandFallback;
+            public bool TargetNativeSingleAttackWeaponIsNatural;
+            public bool TargetNativeSingleAttackWeaponIsMelee;
+            public bool NoLoot;
+            public bool RawAiDisabled;
+            public bool SleeplessBefore;
+            public bool SleeplessLeaseAcquired;
+            public int TemporaryHitPointsBefore;
+            public int TemporaryHitPointsAfterProvisioning;
+            public int DurabilityLeaseAmount;
+            public bool DurabilityLeaseAcquired;
+            public bool BidirectionalHostility;
+            public bool NoExperienceReward;
 
             public static CombatTargetProvisioningEvidence From(
                 DiagnosticCombatTargetService service,
@@ -3938,15 +3938,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetBrainLeaseEvidence
         {
-            public bool BrainActiveBefore { get; set; }
-            public bool LeaseAcquired { get; set; }
-            public bool EffectiveAiEnabledDuring { get; set; }
-            public int ValidationCount { get; set; }
-            public bool ViolationObserved { get; set; }
-            public bool SuppressedAtClick { get; set; }
-            public bool SuppressedAtOutcome { get; set; }
-            public bool BrainActiveAfterRelease { get; set; }
-            public bool LeaseReleased { get; set; }
+            public bool BrainActiveBefore;
+            public bool LeaseAcquired;
+            public bool EffectiveAiEnabledDuring;
+            public int ValidationCount;
+            public bool ViolationObserved;
+            public bool SuppressedAtClick;
+            public bool SuppressedAtOutcome;
+            public bool BrainActiveAfterRelease;
+            public bool LeaseReleased;
 
             public static CombatTargetBrainLeaseEvidence From(DiagnosticCombatTargetService service)
             {
@@ -3967,11 +3967,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetLifeEvidence
         {
-            public CombatTargetLifeSnapshotEvidence ImmediatelyAfterCreation { get; set; }
-            public CombatTargetLifeSnapshotEvidence AtActivation { get; set; }
-            public CombatTargetLifeSnapshotEvidence LastObserved { get; set; }
-            public int TransitionCount { get; set; }
-            public CombatTargetLifeTransitionEvidence FirstTransition { get; set; }
+            public CombatTargetLifeSnapshotEvidence ImmediatelyAfterCreation;
+            public CombatTargetLifeSnapshotEvidence AtActivation;
+            public CombatTargetLifeSnapshotEvidence LastObserved;
+            public int TransitionCount;
+            public CombatTargetLifeTransitionEvidence FirstTransition;
 
             public static CombatTargetLifeEvidence From(DiagnosticCombatTargetService service)
             {
@@ -3989,17 +3989,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetLifeSnapshotEvidence
         {
-            public bool Observed { get; set; }
-            public string LifeState { get; set; }
-            public bool Conscious { get; set; }
-            public bool Dead { get; set; }
-            public bool FinallyDead { get; set; }
-            public int Damage { get; set; }
-            public int NonLethalDamage { get; set; }
-            public int HitPoints { get; set; }
-            public int Constitution { get; set; }
-            public bool ForceKill { get; set; }
-            public bool MarkedForDeath { get; set; }
+            public bool Observed;
+            public string LifeState;
+            public bool Conscious;
+            public bool Dead;
+            public bool FinallyDead;
+            public int Damage;
+            public int NonLethalDamage;
+            public int HitPoints;
+            public int Constitution;
+            public bool ForceKill;
+            public bool MarkedForDeath;
 
             public static CombatTargetLifeSnapshotEvidence From(DiagnosticTargetLifeSnapshot value)
             {
@@ -4022,10 +4022,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetLifeTransitionEvidence
         {
-            public bool Observed { get; set; }
-            public string PreviousLifeState { get; set; }
-            public string CurrentLifeState { get; set; }
-            public CombatTargetLifeSnapshotEvidence Snapshot { get; set; }
+            public bool Observed;
+            public string PreviousLifeState;
+            public string CurrentLifeState;
+            public CombatTargetLifeSnapshotEvidence Snapshot;
 
             public static CombatTargetLifeTransitionEvidence From(DiagnosticTargetLifeTransition value)
             {
@@ -4041,13 +4041,13 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetIncomingRulesEvidence
         {
-            public bool DispatchMarkerSet { get; set; }
-            public int AttackRuleCount { get; set; }
-            public int DamageRuleCount { get; set; }
-            public int PreDispatchAttackRuleCount { get; set; }
-            public int PreDispatchDamageRuleCount { get; set; }
-            public CombatTargetIncomingAttackEvidence FirstAttack { get; set; }
-            public CombatTargetIncomingDamageEvidence FirstDamage { get; set; }
+            public bool DispatchMarkerSet;
+            public int AttackRuleCount;
+            public int DamageRuleCount;
+            public int PreDispatchAttackRuleCount;
+            public int PreDispatchDamageRuleCount;
+            public CombatTargetIncomingAttackEvidence FirstAttack;
+            public CombatTargetIncomingDamageEvidence FirstDamage;
 
             public static CombatTargetIncomingRulesEvidence From(DiagnosticCombatTargetService service)
             {
@@ -4066,16 +4066,16 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatNonPairPartyAiLeaseEvidence
         {
-            public bool Acquired { get; set; }
-            public string GroupId { get; set; }
-            public bool GroupIsPlayerParty { get; set; }
-            public bool RiderSharesGroup { get; set; }
-            public bool MountSharesGroup { get; set; }
-            public int MemberCount { get; set; }
-            public bool ActiveValidationPassed { get; set; }
-            public bool Restored { get; set; }
-            public string LastError { get; set; }
-            public IReadOnlyList<CombatNonPairPartyAiMemberEvidence> Members { get; set; }
+            public bool Acquired;
+            public string GroupId;
+            public bool GroupIsPlayerParty;
+            public bool RiderSharesGroup;
+            public bool MountSharesGroup;
+            public int MemberCount;
+            public bool ActiveValidationPassed;
+            public bool Restored;
+            public string LastError;
+            public IReadOnlyList<CombatNonPairPartyAiMemberEvidence> Members;
 
             public static CombatNonPairPartyAiLeaseEvidence From(DiagnosticCombatTargetService service)
             {
@@ -4106,19 +4106,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatNonPairPartyAiMemberEvidence
         {
-            public string UnitId { get; set; }
-            public string BlueprintId { get; set; }
-            public bool DirectlyControllable { get; set; }
-            public bool InState { get; set; }
-            public bool CommandsEmptyBefore { get; set; }
-            public bool RawAiBefore { get; set; }
-            public bool EffectiveAiBefore { get; set; }
-            public bool CommandsEmptyDuring { get; set; }
-            public bool RawAiDuring { get; set; }
-            public bool EffectiveAiDuring { get; set; }
-            public bool CommandsEmptyAfter { get; set; }
-            public bool RawAiAfter { get; set; }
-            public bool EffectiveAiAfter { get; set; }
+            public string UnitId;
+            public string BlueprintId;
+            public bool DirectlyControllable;
+            public bool InState;
+            public bool CommandsEmptyBefore;
+            public bool RawAiBefore;
+            public bool EffectiveAiBefore;
+            public bool CommandsEmptyDuring;
+            public bool RawAiDuring;
+            public bool EffectiveAiDuring;
+            public bool CommandsEmptyAfter;
+            public bool RawAiAfter;
+            public bool EffectiveAiAfter;
 
             public static CombatNonPairPartyAiMemberEvidence From(
                 ScopedDiagnosticAiLease<UnitEntityData>.State state)
@@ -4144,23 +4144,23 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetIncomingAttackEvidence
         {
-            public bool Observed { get; set; }
-            public bool BeforeExpectedDispatch { get; set; }
-            public string InitiatorId { get; set; }
-            public string InitiatorBlueprintId { get; set; }
-            public bool InitiatorIsPlayerFaction { get; set; }
-            public bool InitiatorIsPlayersEnemy { get; set; }
-            public string InitiatorGroupId { get; set; }
-            public bool InitiatorGroupIsPlayerParty { get; set; }
-            public bool InitiatorSharesRiderGroup { get; set; }
-            public bool InitiatorSharesMountGroup { get; set; }
-            public bool InitiatorDirectlyControllable { get; set; }
-            public bool InitiatorEffectiveAiEnabled { get; set; }
-            public bool InitiatorRawAiEnabled { get; set; }
-            public bool InitiatorCommandsEmpty { get; set; }
-            public string WeaponBlueprintId { get; set; }
-            public bool IsAttackOfOpportunity { get; set; }
-            public bool IsCharge { get; set; }
+            public bool Observed;
+            public bool BeforeExpectedDispatch;
+            public string InitiatorId;
+            public string InitiatorBlueprintId;
+            public bool InitiatorIsPlayerFaction;
+            public bool InitiatorIsPlayersEnemy;
+            public string InitiatorGroupId;
+            public bool InitiatorGroupIsPlayerParty;
+            public bool InitiatorSharesRiderGroup;
+            public bool InitiatorSharesMountGroup;
+            public bool InitiatorDirectlyControllable;
+            public bool InitiatorEffectiveAiEnabled;
+            public bool InitiatorRawAiEnabled;
+            public bool InitiatorCommandsEmpty;
+            public string WeaponBlueprintId;
+            public bool IsAttackOfOpportunity;
+            public bool IsCharge;
 
             public static CombatTargetIncomingAttackEvidence From(DiagnosticIncomingAttackSnapshot value)
             {
@@ -4189,19 +4189,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatTargetIncomingDamageEvidence
         {
-            public bool Observed { get; set; }
-            public bool BeforeExpectedDispatch { get; set; }
-            public string InitiatorId { get; set; }
-            public string InitiatorBlueprintId { get; set; }
-            public bool InitiatorIsPlayerFaction { get; set; }
-            public bool InitiatorIsPlayersEnemy { get; set; }
-            public int Damage { get; set; }
-            public bool IsFake { get; set; }
-            public bool IsDot { get; set; }
-            public bool AttackRollPresent { get; set; }
-            public string WeaponBlueprintId { get; set; }
-            public string SourceAbilityBlueprintId { get; set; }
-            public string SourceAreaBlueprintId { get; set; }
+            public bool Observed;
+            public bool BeforeExpectedDispatch;
+            public string InitiatorId;
+            public string InitiatorBlueprintId;
+            public bool InitiatorIsPlayerFaction;
+            public bool InitiatorIsPlayersEnemy;
+            public int Damage;
+            public bool IsFake;
+            public bool IsDot;
+            public bool AttackRollPresent;
+            public string WeaponBlueprintId;
+            public string SourceAbilityBlueprintId;
+            public string SourceAreaBlueprintId;
 
             public static CombatTargetIncomingDamageEvidence From(DiagnosticIncomingDamageSnapshot value)
             {
@@ -4226,35 +4226,35 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CombatPoseEvidence
         {
-            public string ProfileId { get; set; }
-            public bool HealthyAtOutcome { get; set; }
-            public bool ConfiguredAtEnd { get; set; }
-            public bool AttachmentLeaseAtEnd { get; set; }
-            public bool ResidueAtEnd { get; set; }
+            public string ProfileId;
+            public bool HealthyAtOutcome;
+            public bool ConfiguredAtEnd;
+            public bool AttachmentLeaseAtEnd;
+            public bool ResidueAtEnd;
         }
 
         private sealed class CombatCleanupEvidence
         {
-            public bool TargetRemoved { get; set; }
-            public bool TargetEntityRemoved { get; set; }
-            public bool RuntimeGroupRemoved { get; set; }
-            public bool RuntimeFactionRemoved { get; set; }
-            public bool DurabilityLeaseReleased { get; set; }
-            public bool BrainLeaseReleased { get; set; }
-            public bool SleeplessLeaseReleased { get; set; }
-            public bool NonPairPartyAiLeaseRestored { get; set; }
-            public bool RelationshipClean { get; set; }
-            public bool CombatCleared { get; set; }
-            public string RelationshipState { get; set; }
-            public bool ResidualState { get; set; }
-            public bool PresentationResidual { get; set; }
+            public bool TargetRemoved;
+            public bool TargetEntityRemoved;
+            public bool RuntimeGroupRemoved;
+            public bool RuntimeFactionRemoved;
+            public bool DurabilityLeaseReleased;
+            public bool BrainLeaseReleased;
+            public bool SleeplessLeaseReleased;
+            public bool NonPairPartyAiLeaseRestored;
+            public bool RelationshipClean;
+            public bool CombatCleared;
+            public string RelationshipState;
+            public bool ResidualState;
+            public bool PresentationResidual;
         }
 
         private sealed class PositionEvidence
         {
-            public float X { get; set; }
-            public float Y { get; set; }
-            public float Z { get; set; }
+            public float X;
+            public float Y;
+            public float Z;
 
             public static PositionEvidence From(Vector3 value)
             {

@@ -1,0 +1,4196 @@
+{
+  "ledger": "cavalier-sprint02-20261214",
+  "ceilingMinutes": 690,
+  "through": 336,
+  "totalSeconds": 33819.2,
+  "prior": {
+    "source": "55998bac3fd65c82667825aef8a6e011fc60d6c7",
+    "records": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+    "through": 164,
+    "seconds": 15830
+  },
+  "candidates": {
+    "23b876dd": {
+      "commit": "23b876dd1ca4d735f3fe4722d834690dee7c3a77",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-23b876dd-diagnostic.zip",
+      "zipSha256": "53ec87180bab26a7fd19e1ec0853d4f3f24fbf0f8226b1fdba34ac56f45989f7",
+      "manifestSha256": "5ba9a410a6538123596fbb55cff88f11512571b15f65c31e8f384cf4b9365d4e",
+      "dllSha256": "ab4a589f765ec4409cd8f7936ec049e6797c8a1673e0c326713b7c9c73e92291",
+      "dllBytes": 10478080,
+      "mvid": "37599a3a-65ac-4d30-b197-76bbed66ba80",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "b21288d607c3e18da98e4d4209d2fffe20ad3ca7",
+        "Test-RuntimeResult.ps1": "a03fc3d53246915af333493e3cfc41fa22e69185",
+        "CavalierCombatFixture.ps1": "3748f964535e1dc87ba4d6941f9a88f061ccb880"
+      }
+    },
+    "d90da1ce": {
+      "commit": "d90da1ce6bc9672a63fd4221cb25f93ff1921111",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-d90da1ce-diagnostic.zip",
+      "zipSha256": "26cbf2d7af2ddf1644fc9b6f497a38069ad141510d39f0d92ecd6408f5b5f9db",
+      "manifestSha256": "92168ae74a2f127298a0c9689566b4ea9722ae097f2427450dbef96951a9690f",
+      "dllSha256": "123cac79ea96d7549c100de49e9101fbe04372b7deabbcc40168bd3e26aa1149",
+      "dllBytes": 10483200,
+      "mvid": "13f4d3a2-7ed5-47ce-9a40-dbafeeb05891",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "cecad6fc8dbf7c8d3d04b6f186a7d66910f806c0",
+        "Test-RuntimeResult.ps1": "b2cb3e921c33b9cb4265c3cc75d455a33e1cd271",
+        "CavalierCombatFixture.ps1": "1b1d865575654630e5f9a70716b2df8d2e980eec"
+      }
+    },
+    "714b5c4a": {
+      "commit": "714b5c4ae99e64fe557d7b8f123a916153e7a71c",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-714b5c4a-diagnostic.zip",
+      "zipSha256": "6f3566f1e74261af49d0b18734d72f55d3eda6126f449c76655b0001bbfb7e61",
+      "manifestSha256": "ab15eb6f88dc74f196ce846bc6b18c3e0a224fd40cf9058b75d12298ea06dc57",
+      "dllSha256": "1a1953f92f392c1ca1dace58cea948a7fec0a8f350587a29de06b132225a6074",
+      "dllBytes": 10476032,
+      "mvid": "5125c1fd-f049-4a51-ac29-a264608ad416",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "97abb51d8815c81461b54fdb1ca76d4a90241c2c",
+        "Test-RuntimeResult.ps1": "e64ef7145290c8729cbd2a401c2561368baefc86",
+        "CavalierCombatFixture.ps1": "d1c6cf1347e48c36a8764191b5e026cf3e18c704"
+      }
+    },
+    "341d2562": {
+      "commit": "341d25622a83cb31b680b652d4427b1cf3b40e1f",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-341d2562-diagnostic.zip",
+      "zipSha256": "d05661193eb80867c05e119b4ca86705ebe17e4f106e38443d8aed849f99eec4",
+      "manifestSha256": "a51a8339a976a05c76ef9ce0f249e7d69c5df5ffc543211e548e8d4a07200f36",
+      "dllSha256": "96e0704918e649d6d44814d76125d3d6151f9d176bab380fea6e816e99c93cf3",
+      "dllBytes": 10483200,
+      "mvid": "8b7f261b-39ff-4728-950a-40a07dcd4c34",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "fa724776243953c88e07eb8a4b694e95c801e654",
+        "Test-RuntimeResult.ps1": "ee91995edf89a0e8aea09c28de3d9c9ec96c7eed",
+        "CavalierCombatFixture.ps1": "e6e53b2d0788803ed6c73523d8e3d6b369c2b181"
+      }
+    },
+    "185e724c": {
+      "commit": "185e724c0889e684c2fc9953e2abe3486c76930f",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-185e724c-diagnostic.zip",
+      "zipSha256": "10039eb236805cda79a4cc2151cea7f8ebff3e7a80bda5a53f5dbe41b2dc13db",
+      "manifestSha256": "a56201e6beed8516183f8108d91e79a510b87e329efc5b32a781ebbb102a335a",
+      "dllSha256": "80859aa9b8927f550fbcf86657a310f2d94e2cb49783445400e0392a2b8b4de0",
+      "dllBytes": 10414080,
+      "mvid": "52de4973-4f4c-4912-a506-128b02fa5c53",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+        "CavalierCombatFixture.ps1": "c340d00ce54903c5aec8a0b68d70832df67ba4c2"
+      }
+    },
+    "cce93c6e": {
+      "commit": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-cce93c6e-diagnostic.zip",
+      "zipSha256": "6ed032b30168d6b8713a02c23e41de27d3bd934cf29f790ecabf40bf6fe330db",
+      "manifestSha256": "a1a509d424f808d73aeb0cd946ba73f77c09ff8bd908d439aa6ca26a6f83a685",
+      "dllSha256": "386a656a7251529777491bd06c32a8ac9094417c3cfb2481cc73c5d673a6f758",
+      "dllBytes": 10417152,
+      "mvid": "ebc2fac5-a215-408b-9335-fe43bc94f239",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+        "CavalierCombatFixture.ps1": "96530d55a3b920ad094846c5cf7a2322fd534266"
+      }
+    },
+    "e3fa19c8": {
+      "commit": "e3fa19c8512e22ce9678c4642cb9fb7df6396758",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-e3fa19c8-diagnostic.zip",
+      "zipSha256": "843224ca2d712b7b8aaa943ed1d03c8556e337bbe42a4c0a2f2f94314889b82e",
+      "manifestSha256": "7c3c34b2524e9799b6cf33d21b84e85d690089455ba18e949a93aae89dd13ee4",
+      "dllSha256": "cf37b54a1577cc7f5eed82ee0e67e7d5e53def79e3aa086f9e24aa910f9fda86",
+      "dllBytes": 10418176,
+      "mvid": "d407d789-74a8-409d-9db6-941e9279a87d",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+        "CavalierCombatFixture.ps1": "faa01ec1d3177b9bffcf733e333bf00ce04ef4ba"
+      }
+    },
+    "e2794a05": {
+      "commit": "e2794a05a5d6120bf508817cdc232d1f55bb9d2e",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-e2794a05-diagnostic.zip",
+      "zipSha256": "4966eb3b98ac8a3c01f43e277f0ed04fb3f28f5ad25cead55ffece0563f02122",
+      "manifestSha256": "5f934e4cacc307748a606269b540e1c5454ced9596e9fec62811330654126242",
+      "dllSha256": "10a7e19c7553a96bcf9216222e0e6be505f702389cd4861f5f7bef9ad95f6124",
+      "dllBytes": 10425856,
+      "mvid": "ee3e82fa-dd5b-41cf-bba4-eda1e6209ecc",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+        "CavalierCombatFixture.ps1": "52d765a112003cc36da4047e0de9532f53224456"
+      }
+    },
+    "159319bd": {
+      "commit": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-159319bd-diagnostic.zip",
+      "zipSha256": "06583f6089392155fdabf2f3a10dc237d833f815280e8a9da22347e3b9d50294",
+      "manifestSha256": "23172923f40c4adaae6b41f14879d2f7a5836fdeeb9171e7ea05ea5259caed49",
+      "dllSha256": "f5931d429ed3fb10e588d65142a959ab4e173a7e239e618b9f0540a9b27f5209",
+      "dllBytes": 10426880,
+      "mvid": "c491922d-2f63-464f-8fde-63b6fad4814c",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+        "CavalierCombatFixture.ps1": "ef1b20ff72af637d083b5490b27b87d88517794c"
+      }
+    },
+    "c38e9a1e": {
+      "commit": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-c38e9a1e-diagnostic.zip",
+      "zipSha256": "9317815f5c22c4447eef910e1b1e34a033aac3389af18aee11c5a93fe73baa75",
+      "manifestSha256": "dfb5616f378b02b9528852c5da4c3c8967ae486982c29b11fbea93fa169f41c1",
+      "dllSha256": "13a3ddcc5d600ac77a0d79e23f4ee779f455bff9920e1f419ea2b839aa2a0059",
+      "dllBytes": 10434048,
+      "mvid": "d9dc140c-6dfb-422f-a693-b62aaf0ab9db",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+        "CavalierCombatFixture.ps1": "d4e8ae9dd4104cef84e17cb3b2585b9fdfd65f42"
+      }
+    }
+  },
+  "correctionChecks": [
+    {
+      "row": 165,
+      "entry": "cavalier-sprint02-20261214:20261216T002128242Z:48872:ce682c09",
+      "seconds": 35,
+      "status": "failed",
+      "log": "cav02b-charge-compile-1.log",
+      "logSha256": "882aabe298d9ed98f4e0997bfc2f5042691fa3878d5f332b69f6c76eba8c5f3e",
+      "finding": "Initial Charge build failed on the GetFact extension namespace."
+    },
+    {
+      "row": 166,
+      "entry": "cavalier-sprint02-20261214:20261216T002258815Z:15208:b4792c11",
+      "seconds": 44,
+      "status": "completed",
+      "log": "cav02b-charge-focus-2.log",
+      "logSha256": "f54933e556ea0cd80eed5bf4cc5d4e7f4f1fb3e824498e14c9b31f9f15e8d146",
+      "finding": "Corrected build, chassis and Challenge adapters."
+    },
+    {
+      "row": 167,
+      "entry": "cavalier-sprint02-20261214:20261216T003049491Z:55788:86537823",
+      "seconds": 1,
+      "status": "failed",
+      "log": "cav02b-strike-detached-1.log",
+      "logSha256": "6cffc2314e4392ebfd3e9889f2b27521874b873e45078171752918285637105e",
+      "finding": "Detached test rejected an unhandled IL instruction signature."
+    },
+    {
+      "row": 168,
+      "entry": "cavalier-sprint02-20261214:20261216T003532831Z:27096:9469d017",
+      "seconds": 2,
+      "status": "failed",
+      "log": "cav02b-strike-detached-2.log",
+      "logSha256": "6cffc2314e4392ebfd3e9889f2b27521874b873e45078171752918285637105e",
+      "finding": "Detached scan still rejected nullable construction."
+    },
+    {
+      "row": 169,
+      "entry": "cavalier-sprint02-20261214:20261216T003557486Z:15860:38e936e7",
+      "seconds": 3,
+      "status": "completed",
+      "log": "cav02b-strike-detached-3.log",
+      "logSha256": "406c3fe7dba437907699a315822a868553c4d4430923afc8b9aa4fc3d6cbaa91",
+      "finding": "Corrected detached scan, two stock shapes, real hook probe and 172 offline cases."
+    },
+    {
+      "row": 170,
+      "entry": "cavalier-sprint02-20261214:20261216T004315814Z:29116:a50424d2",
+      "seconds": 73,
+      "status": "completed",
+      "log": "cav02b-driver-1.log",
+      "logSha256": "5e2a4ff7878780880df2fd5057f8c39f505ef0c119fcc331f1ca499809ddd3e7",
+      "finding": "Initial combined build, observer and five admissions. Later source changes required a new gate."
+    },
+    {
+      "row": 171,
+      "entry": "cavalier-sprint02-20261214:20261216T010109239Z:48472:00d358e3",
+      "seconds": 83,
+      "status": "failed",
+      "log": "candidate-ba15866d-1.log",
+      "logSha256": "9c6bf26acdd1b8f413311780f011e553a4321d419108aad15641c98f2dc09d9e",
+      "finding": "Old ownership probe omitted the optional route on a reflection call.",
+      "source": "ba15866d0dbb963307a36e51372c3e0a040c6e90"
+    },
+    {
+      "row": 172,
+      "entry": "cavalier-sprint02-20261214:20261216T010403198Z:51660:f7c7c87b",
+      "seconds": 134,
+      "status": "failed",
+      "log": "cav02b-ownership-1.log",
+      "logSha256": "852a6d5cf9311f0b7e54bd43c29fff01848b8e5d95f4bff976d34423932e08f6",
+      "finding": "Default route fixed. Removed surface method still queried. Six other checks passed."
+    },
+    {
+      "row": 173,
+      "entry": "cavalier-sprint02-20261214:20261216T010622813Z:35660:0fa62734",
+      "seconds": 0,
+      "status": "failed",
+      "log": "cav02b-ownership-2.log",
+      "logSha256": "5df2113958c27e1385a6d92e3b24f0ef0207333c3614cbdb4b78829c31601072",
+      "finding": "Local comparison wrapper stopped on undefined path variable before the check."
+    },
+    {
+      "row": 174,
+      "entry": "cavalier-sprint02-20261214:20261216T010630664Z:61764:0df4670e",
+      "seconds": 1,
+      "status": "completed",
+      "log": "cav02b-ownership-3.log",
+      "logSha256": "94e30c7373681828a1017ebbcf087923e2efd86887744e0e33f365b6bbc7de52",
+      "finding": "176 ownership checks passed with the current graph validator and verified route."
+    },
+    {
+      "row": 175,
+      "entry": "cavalier-sprint02-20261214:20261216T010706238Z:47724:53c9a9b9",
+      "seconds": 392,
+      "status": "failed",
+      "log": "candidate-da5ca9c9-1.log",
+      "logSha256": "789a54faf9fb40426891b44e3992bbe92e4df81572831cc6f5c300cf656efade",
+      "finding": "285/287 harness cases. Exact observer file list and no-handler assumption were stale.",
+      "source": "da5ca9c938546ae7af9db4f91bfc311cac488976"
+    },
+    {
+      "row": 176,
+      "entry": "cavalier-sprint02-20261214:20261216T011518603Z:46012:47440a9a",
+      "seconds": 11,
+      "status": "completed",
+      "log": "cav02b-scope-1.log",
+      "logSha256": "ece2ba6e3bdc095ae6d1f200488bcc43908f38072fc19fce3eea634c09698b5b",
+      "finding": "Two focused cases passed. Only the pinned reference reads and one verified cleanup finally are admitted."
+    },
+    {
+      "row": 177,
+      "entry": "cavalier-sprint02-20261214:20261216T011607083Z:65924:c6bd3974",
+      "seconds": 380,
+      "status": "completed",
+      "log": "candidate-23b876dd-1.log",
+      "logSha256": "352b4792ebb5eab23cc08dd8efba6be7f54dc892acb4d52fbc2ba570b286182c",
+      "finding": "Clean Windows Candidate 20/20, including 13 focused checks and full harness.",
+      "source": "23b876dd1ca4d735f3fe4722d834690dee7c3a77"
+    },
+    {
+      "row": 178,
+      "entry": "cavalier-sprint02-20261214:20261216T012234142Z:49596:b056ba02",
+      "seconds": 47,
+      "status": "completed",
+      "log": "package-23b876dd-qualification-1.log",
+      "logSha256": "b8297e9ebe446d1f83766aa6072cf0a87df6f561433908cb1c28943deb4a8d8f",
+      "finding": "Diagnostic qualification 12/12, member and tested DLL bytes identical.",
+      "source": "23b876dd1ca4d735f3fe4722d834690dee7c3a77"
+    },
+    {
+      "row": 187,
+      "entry": "cavalier-sprint02-20261214:20261216T014402024Z:30748:ea581733",
+      "seconds": 67,
+      "status": "completed",
+      "log": "cav02b-driver-2.log",
+      "logSha256": "ca41f5a373be7c0e367fc567fba9bc0925259641ed94d4343f890287e3a9cf30",
+      "finding": "Second batch focused probes including 1421 synthetic checks, before the refusal attribution addition."
+    },
+    {
+      "row": 188,
+      "entry": "cavalier-sprint02-20261214:20261216T014829876Z:55164:4cd754f2",
+      "seconds": 419,
+      "status": "completed",
+      "log": "candidate-d90da1ce-1.log",
+      "logSha256": "a05734d0dd518cf0fc6ce260bf28c981d26fcd66c3c5dcf633d13bc65a7f9d9a",
+      "finding": "Second clean Windows Candidate 20/20 including 1424 synthetic checks and 66 hook probes.",
+      "source": "d90da1ce6bc9672a63fd4221cb25f93ff1921111"
+    },
+    {
+      "row": 189,
+      "entry": "cavalier-sprint02-20261214:20261216T020205699Z:32:22564ab5",
+      "seconds": 51,
+      "status": "completed",
+      "log": "package-d90da1ce-qualification-1.log",
+      "logSha256": "00e8eb0c379c41100912832b17ac5ce1b13e0f298a5e1d6fc366d064796eb15f",
+      "finding": "Diagnostic qualification 12/12, member and tested DLL bytes identical.",
+      "source": "d90da1ce6bc9672a63fd4221cb25f93ff1921111"
+    },
+    {
+      "row": 198,
+      "entry": "cavalier-sprint02-20261214:20261216T023032078Z:41424:6f6a794c",
+      "seconds": 58,
+      "status": "completed",
+      "log": "cav02b-driver-3.log",
+      "logSha256": "1ea3ff1b94371ba70b8e3320331a24f43191e738a7505d35b8ddcff3b295296f",
+      "finding": "Stock comparison compile, focused class and Charge probes, 1555 reader and admission checks."
+    },
+    {
+      "row": 199,
+      "entry": "cavalier-sprint02-20261214:20261216T023158297Z:30948:59085c39",
+      "seconds": 3,
+      "status": "completed",
+      "log": "cav02b-buff-readers-1.log",
+      "logSha256": "b9fe287f393cd0b7f6453a57171890b4f924b8e1490032eb398ad05d8153f123",
+      "finding": "Native charge buff assets 54/54 and Sprint 7 readers 92/92."
+    },
+    {
+      "row": 200,
+      "entry": "cavalier-sprint02-20261214:20261216T023303559Z:12476:aabe6e51",
+      "seconds": 422,
+      "status": "completed",
+      "log": "candidate-714b5c4a-1.log",
+      "logSha256": "42b7d9e7409016a80f4d1687c79aeb2f10f22127a9fc39baa2146dfb0b524cea",
+      "finding": "Third clean Windows Candidate 20/20, with explicit stock-control admissions and 1555 fixture checks.",
+      "source": "714b5c4ae99e64fe557d7b8f123a916153e7a71c"
+    },
+    {
+      "row": 201,
+      "entry": "cavalier-sprint02-20261214:20261216T024016292Z:40120:b971fec9",
+      "seconds": 48,
+      "status": "completed",
+      "log": "package-714b5c4a-qualification-1.log",
+      "logSha256": "fdf00b9684a30b0271ef41d89c4f4797e9e3fcd02ea8d0c5e81499aa61d952ab",
+      "finding": "Tested DLL compared byte for byte with package, 12/12.",
+      "source": "714b5c4ae99e64fe557d7b8f123a916153e7a71c"
+    },
+    {
+      "row": 206,
+      "entry": "cavalier-sprint02-20261214:20261216T025417477Z:34488:e0d3f078",
+      "seconds": 34,
+      "status": "completed",
+      "log": "cav02b-comparison-readers-1.log",
+      "logSha256": "d6b6750d73aeba1bb6772557bd1d6f691a55ac176716efc6e37837d219d860fe",
+      "finding": "Shared-target comparison scripts in development, 1759 isolated synthetic checks before review corrections."
+    },
+    {
+      "row": 207,
+      "entry": "cavalier-sprint02-20261214:20261216T025642976Z:28800:1be925c9",
+      "seconds": 29,
+      "status": "completed",
+      "log": "cav02b-comparison-compile-1.log",
+      "logSha256": "bdcebd4b8a8d0624f04dcc369218529c673bf5e1d7dd7493bd5605e750f668f9",
+      "finding": "Focused Windows build in development before final source corrections. Margin 3072 bytes."
+    },
+    {
+      "row": 208,
+      "entry": "cavalier-sprint02-20261214:20261216T030005761Z:35468:7f6170e9",
+      "seconds": 146,
+      "status": "failed",
+      "log": "candidate-2a6e7bb5-1.log",
+      "logSha256": "eba8c1bd6d8dde81895edf596dbc949457d816a07ce2e8d3dfe672612727204b",
+      "finding": "Failed 67/68 on Test-CavalierPublicationScenario. The host retry included Dual, the frozen test regex omitted it. No package or launch for this source.",
+      "source": "2a6e7bb55560efbd1536aa4c68018d99828544ce"
+    },
+    {
+      "row": 209,
+      "entry": "cavalier-sprint02-20261214:20261216T030333866Z:36660:0b1fcc0f",
+      "seconds": 397,
+      "status": "completed",
+      "log": "candidate-341d2562-1.log",
+      "logSha256": "e02dee0f8529dfefc4da5a9caaf690e583fc8698b626e420916af4d2af3dbe49",
+      "finding": "Clean Windows Candidate 20/20 at 341d2562 including 1769 fixture and admission checks and 68/68 publication.",
+      "source": "341d25622a83cb31b680b652d4427b1cf3b40e1f"
+    },
+    {
+      "row": 210,
+      "entry": "cavalier-sprint02-20261214:20261216T031021571Z:42636:eed46d69",
+      "seconds": 50,
+      "status": "completed",
+      "log": "package-341d2562-qualification-1.log",
+      "logSha256": "b71e66a664e574351bbc10c07a65070202115d6dfe83c517ce0b514fe520a441",
+      "finding": "Diagnostic qualification 12/12. Tested and packaged DLLs byte identical.",
+      "source": "341d25622a83cb31b680b652d4427b1cf3b40e1f"
+    },
+    {
+      "row": 217,
+      "entry": "cavalier-sprint02-20261214:20261216T032219035Z:27428:0e320acc",
+      "seconds": 3,
+      "status": "completed",
+      "log": "cav02b-replay-341d2562-1.log",
+      "logSha256": "33160963e21f95cf4c1b4e4a4fe326ebd8025c5a87b7f27a74216a4b5ca4a915",
+      "finding": "Final fixture reader on all ten raw successes. Nine PASS, Foot-01 still fails placement. Three incomplete raw failures skipped. No original outcome changed.",
+      "source": "341d25622a83cb31b680b652d4427b1cf3b40e1f"
+    },
+    {
+      "row": 218,
+      "entry": "cavalier-sprint02-20261214:20261216T055826862Z:29396:00d5a011",
+      "seconds": 24,
+      "status": "failed",
+      "log": "cav02b-close-readers-1.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Synthetic Ranger receipt refused an absent pre-hire actor represented by an empty object. See explicit null at 219.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 219,
+      "entry": "cavalier-sprint02-20261214:20261216T055923367Z:32968:a1398e90",
+      "seconds": 35,
+      "status": "completed",
+      "log": "cav02b-close-readers-2.log",
+      "logSha256": "e85453edd1c4ae8aaceecdae60ed610801dc9f80d3be8b7f6b1423eddfc27ebd",
+      "finding": "Synthetic checks passed 1932. No hire waiver."
+    },
+    {
+      "row": 220,
+      "entry": "cavalier-sprint02-20261214:20261216T060114022Z:54092:b90f70c1",
+      "seconds": 30,
+      "status": "completed",
+      "log": "cav02b-close-readers-3.log",
+      "logSha256": "435bc0c98cde7932a30d80f48d00fb42060710796a665ff2224ac5ffceb78b64",
+      "finding": "1942 reader and admission checks passed after restricting the native miss labels and cross-checking the main actor.",
+      "readerBlob": "7ae2c5a997fd5cbd1d14723372b1e55ca50bbada"
+    },
+    {
+      "row": 221,
+      "entry": "cavalier-sprint02-20261214:20261216T060339367Z:53680:c0e67b1e",
+      "seconds": 2,
+      "status": "completed",
+      "log": "cav02b-reference-probe-1.log",
+      "logSha256": "fe6213f8d427b674fe9debee46aace09d16197dc623972eb201003dee5ea3b22",
+      "finding": "Reference DLL only. Preflight pinned 341d2562 bytes before reading three JSON fingerprints. Reference digest was not printed by the probe.",
+      "referenceDllSha256": "96e0704918e649d6d44814d76125d3d6151f9d176bab380fea6e816e99c93cf3"
+    },
+    {
+      "row": 222,
+      "entry": "cavalier-sprint02-20261214:20261216T060404096Z:44608:ca80b7ba",
+      "seconds": 4,
+      "status": "completed",
+      "log": "cav02b-original-replay-1.log",
+      "logSha256": "4b711a221481c2aec9aa6a871852c15aae08f6f54a29414cd3898282ec8c3dfc",
+      "finding": "First replay. All ten complete raw successes matched original final outcomes. No transaction revised.",
+      "readerBlob": "7ae2c5a997fd5cbd1d14723372b1e55ca50bbada"
+    },
+    {
+      "row": 223,
+      "entry": "cavalier-sprint02-20261214:20261216T062223559Z:46472:5fb5e63f",
+      "seconds": 15,
+      "status": "failed",
+      "log": "cav02b-close-readers-4.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Synthetic cold sample rejected Windows PowerShell Decimal as a fractional cooldown.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 224,
+      "entry": "cavalier-sprint02-20261214:20261216T062310351Z:49832:71e2267d",
+      "seconds": 15,
+      "status": "failed",
+      "log": "cav02b-close-readers-5.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Synthetic expiry returned empty objects for absent buff data. Changed the test to explicit null values.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 225,
+      "entry": "cavalier-sprint02-20261214:20261216T062356197Z:46576:0c656f80",
+      "seconds": 15,
+      "status": "failed",
+      "log": "cav02b-close-readers-6.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Duplicate-write negative control exposed a premature return before checkpoint verification. Moved the check ahead of that return.",
+      "logLimit": "Zero-byte log. Failure recorded in terminal and ledger."
+    },
+    {
+      "row": 226,
+      "entry": "cavalier-sprint02-20261214:20261216T062436634Z:34084:9ded0e5e",
+      "seconds": 1.0,
+      "status": "failed",
+      "log": "cav02b-close-analysis-1.log",
+      "logSha256": "608b6fe35e26c54c8a354823cb8038d1cd7857133ad01fdfcd203c512de88a90",
+      "finding": "Analysis harness failed while enumerating MSBuild XML under strict mode. No DLL output."
+    },
+    {
+      "row": 227,
+      "entry": "cavalier-sprint02-20261214:20261216T062455508Z:33972:9f6e14b2",
+      "seconds": 27.0,
+      "status": "completed",
+      "log": "cav02b-close-analysis-2.log",
+      "logSha256": "1b38559ad2d8eba562ba458a59a319428d5410f470fa0735ba4e25a5b7ff2a7f",
+      "finding": "Non-emitting Roslyn source analysis. 755 files and zero errors. Parsed 14 PowerShell scripts."
+    },
+    {
+      "row": 228,
+      "entry": "cavalier-sprint02-20261214:20261216T062514020Z:30108:8204ebc4",
+      "seconds": 29,
+      "status": "completed",
+      "log": "cav02b-close-readers-7.log",
+      "logSha256": "f0de7510d60ff306bbc6c7a65308bb58c12e125585dd663f454c41a9209d5c80",
+      "finding": "2038 synthetic checks passed. The clock and Dismount review still applied."
+    },
+    {
+      "row": 229,
+      "entry": "cavalier-sprint02-20261214:20261216T062832095Z:27376:09fedfd8",
+      "seconds": 68,
+      "status": "completed",
+      "log": "cav02b-checkpoint-neighbors-1.log",
+      "logSha256": "014113807e0c431a5a2e8aeae202d9f7441501e5bf29787b118fd60d9dee1b04",
+      "finding": "Offline tests passed. Publication 68, isolated creation 241 and sandboxed profile protection 46.",
+      "source": "7101d3297d3c3299cb40998879f35f345835d024"
+    },
+    {
+      "row": 230,
+      "entry": "cavalier-sprint02-20261214:20261216T063347357Z:64148:a743b996",
+      "seconds": 26.0,
+      "status": "completed",
+      "log": "cav02b-close-analysis-3.log",
+      "logSha256": "fbf7a980d8bc0603b30cb325f8d432f455643a16640d80c1de8feb50798c7d12",
+      "finding": "Non-emitting analysis of 755 product files and the detached probe after the archive correction. Zero errors. Parsed 14 scripts."
+    },
+    {
+      "row": 231,
+      "entry": "cavalier-sprint02-20261214:20261216T063432797Z:45368:bda0e5ab",
+      "seconds": 27,
+      "status": "completed",
+      "log": "cav02b-close-readers-8.log",
+      "logSha256": "cd5021b05047c7d6c656551fd1ac8400ab76d538c7dafdba8e8436010c8920c6",
+      "finding": "2052 synthetic checks passed including partial refunds, wrong saved actor, premature readiness, extra cost and unpaid next action.",
+      "readerBlob": "cad81b1abf51482d7ab7b2bc293eb9f5d05fb5c9"
+    },
+    {
+      "row": 232,
+      "entry": "cavalier-sprint02-20261214:20261216T063536665Z:38352:7bce7c6a",
+      "seconds": 2,
+      "status": "completed",
+      "log": "cav02b-checkpoint-replay-1.log",
+      "logSha256": "8671656f902188e92c7e15c92bed83853718cf2256105c13ec40b951aa4aca40",
+      "finding": "Updated checkpoint reader verified all ten complete original raw successes. Nine pass, Foot-01 rejected for placement. Three incomplete inputs skipped.",
+      "readerBlob": "cad81b1abf51482d7ab7b2bc293eb9f5d05fb5c9",
+      "source": "2423e9b83e3950860592f88183244923ba914ab9"
+    },
+    {
+      "row": 233,
+      "entry": "cavalier-sprint02-20261214:20261216T063619404Z:13636:0b716d48",
+      "seconds": 33.0,
+      "status": "completed",
+      "log": "cav02b-stack-analysis-1.log",
+      "logSha256": "068af6e7e4b9c89ecc77ddd1e8cbd9cc8519b110e1868cc5fd057bec530db078",
+      "finding": "Disposable union with main and #96 records. Non-emitting analysis of 757 product files and the detached probe found zero errors. Parsed 17 scripts. No DLL measurement.",
+      "localTree": "1dbba5b3b40245f9064116c7b780c26272583174"
+    },
+    {
+      "row": 234,
+      "entry": "cavalier-sprint02-20261214:20261216T134352217Z:36644:354563a8",
+      "seconds": 34,
+      "status": "completed",
+      "source": "1dbba5b3b40245f9064116c7b780c26272583174",
+      "log": "cav02b-stack-size-1.log",
+      "logSha256": "4546a45b017ca88c780ee13414ef3645a53c1cc0f76172fb45af436db4a43b3a",
+      "finding": "Detached Release build of the original rehearsal. 10422784 bytes. SHA-256 d6b625f84f64a52acdedebc22ebe8e71a7e933455064532810359843a595b69e. No live use."
+    },
+    {
+      "row": 235,
+      "entry": "cavalier-sprint02-20261214:20261216T134442444Z:57060:1eb5f0e1",
+      "seconds": 22,
+      "status": "failed",
+      "source": "00d9260d44ed0dffbd01331f21810d596cc35781",
+      "log": "cav02b-close-readers-9.log",
+      "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "finding": "Test-only reproduction on the prior reader. The standalone path accepted generation 41 instead of 31. Failure on stderr only, empty log retained."
+    },
+    {
+      "row": 236,
+      "entry": "cavalier-sprint02-20261214:20261216T134517552Z:39716:4fe4366e",
+      "seconds": 34,
+      "status": "completed",
+      "source": "a1127a6ee7d6391c828c8b0c6eb8b29f9debd57a",
+      "log": "cav02b-close-readers-10.log",
+      "logSha256": "fca3052df6e71c940af3f16550d07970d2eeddf624c969fa8f1697fe437b9957",
+      "finding": "Both cold entry paths reject coordinated generation changes. 2054 synthetic checks."
+    },
+    {
+      "row": 237,
+      "entry": "cavalier-sprint02-20261214:20261216T135025662Z:27336:d61be5bf",
+      "seconds": 619,
+      "status": "failed",
+      "source": "a1127a6ee7d6391c828c8b0c6eb8b29f9debd57a",
+      "log": "candidate-a1127a6e-1.log",
+      "logSha256": "c935ca29a966fa9cca5a10a27829b4bb7b50f7e1dc82a316ef9c1b657c27ab13",
+      "finding": "Candidate stopped at 286 harness passes and one stale three-reference assertion. DLL 10414080 bytes. No package or live use."
+    },
+    {
+      "row": 238,
+      "entry": "cavalier-sprint02-20261214:20261216T140434970Z:45720:1c6094a8",
+      "seconds": 1,
+      "status": "completed",
+      "source": "b1ae4dd6afcec6e2345dad2a8bd4f05447d6af0e",
+      "log": "cav02b-close-harness-pure-1.log",
+      "logSha256": "a01fcdf19f17dd7fdaea6fd9a6a0febea44771f7fe4e371412625cbc25fc4582",
+      "finding": "Ownership assertion on actual source and four mutations, 5/5. No build."
+    },
+    {
+      "row": 239,
+      "entry": "cavalier-sprint02-20261214:20261216T142046864Z:30280:bbe936dc",
+      "seconds": 399,
+      "status": "completed",
+      "source": "b1ae4dd6afcec6e2345dad2a8bd4f05447d6af0e",
+      "log": "candidate-b1ae4dd6-1.log",
+      "logSha256": "e8b5f20c38fb07e0005c23ec2e144392d8cd5caa1f92e664f44f727fb17f90dc",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 240,
+      "entry": "cavalier-sprint02-20261214:20261216T142732522Z:35968:8d2e72b6",
+      "seconds": 1,
+      "status": "completed",
+      "source": "b1ae4dd6afcec6e2345dad2a8bd4f05447d6af0e",
+      "log": "cav02b-fingerprints-b1ae4dd6-1.log",
+      "logSha256": "baa481126b7da9f4f24700a1bdc7a1c2b1f1fdd02ea2dbf2f174c8c446f71334",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 241,
+      "entry": "cavalier-sprint02-20261214:imported:20261216T142737581Z:a0ce6e09",
+      "seconds": 50.2,
+      "status": "completed",
+      "source": "b1ae4dd6afcec6e2345dad2a8bd4f05447d6af0e",
+      "log": "package-b1ae4dd6-qualification-1.log",
+      "logSha256": "849cf19a900cc5d2b1d8b444149e09b92fe624a979be3615415d7f688b497001",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity. Imported 50.2 s using the repository reconciliation script."
+    },
+    {
+      "row": 242,
+      "entry": "cavalier-sprint02-20261214:20261216T144820323Z:32092:0a98caae",
+      "seconds": 423,
+      "status": "failed",
+      "source": "2493eaa03f8081fd71a40910b4c6f930fbdbc920",
+      "log": "candidate-2493eaa0-1.log",
+      "logSha256": "1cb1d1dea9017317e4f05ed7574a8e7eee5751ec170191cb100fccf01a091582",
+      "finding": "Combined harness stopped at stale party-end assertion after all focused checks passed. No package or live use."
+    },
+    {
+      "row": 243,
+      "entry": "cavalier-sprint02-20261214:20261216T145651431Z:38524:0af7a006",
+      "seconds": 1,
+      "status": "completed",
+      "source": "185e724c0889e684c2fc9953e2abe3486c76930f",
+      "log": "cav02b-close-combat-1.log",
+      "logSha256": "f36dd723bb7f6e0501efd3d3c91726c3ab55dee03bb87fc75e546aac3c81adb6",
+      "finding": "Extracted lifecycle contract against draft 5/5 and combined 8/8, including refusal controls."
+    },
+    {
+      "row": 244,
+      "entry": "cavalier-sprint02-20261214:20261216T145812251Z:26464:e8696f4a",
+      "seconds": 426,
+      "status": "completed",
+      "source": "515c8f43f1ee04daec49692de5f7032253dd0932",
+      "log": "candidate-515c8f43-1.log",
+      "logSha256": "5240c017bcde6cc6f0b91f781451e6568c22aa9271c1870ee3e6c3349372078d",
+      "finding": "Combined Windows Release Candidate 23/23 with full harness and focused neighbors."
+    },
+    {
+      "row": 245,
+      "entry": "cavalier-sprint02-20261214:20261216T150526210Z:37808:907705d9",
+      "seconds": 1,
+      "status": "completed",
+      "source": "515c8f43f1ee04daec49692de5f7032253dd0932",
+      "log": "cav02b-fingerprints-515c8f43-1.log",
+      "logSha256": "42c63e20a07b31a7932e92bf6c546edce0092e2a1ed9d81374eb7ef51a308920",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 246,
+      "entry": "cavalier-sprint02-20261214:20261216T150543605Z:42568:906b190e",
+      "seconds": 58,
+      "status": "completed",
+      "source": "515c8f43f1ee04daec49692de5f7032253dd0932",
+      "log": "package-515c8f43-qualification-1.log",
+      "logSha256": "c376f3fa8f554c2156b053ebff79a9aeca3dea97a12e5de64b1c63aab33a68bb",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 247,
+      "entry": "cavalier-sprint02-20261214:20261216T150653028Z:23940:22f49ac4",
+      "seconds": 420,
+      "status": "completed",
+      "source": "185e724c0889e684c2fc9953e2abe3486c76930f",
+      "log": "candidate-185e724c-1.log",
+      "logSha256": "13339b5cc5a9cc2b8ff0bc6da5ae731b995cf34b3388ac50e9664c420fe965c4",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 248,
+      "entry": "cavalier-sprint02-20261214:20261216T151401140Z:47388:b42100e4",
+      "seconds": 1,
+      "status": "completed",
+      "source": "185e724c0889e684c2fc9953e2abe3486c76930f",
+      "log": "cav02b-fingerprints-185e724c-1.log",
+      "logSha256": "b7b8a0434fb8ae8287349abb5bec84ae688178f03a4c14eda0686102dded561e",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 249,
+      "entry": "cavalier-sprint02-20261214:20261216T151413015Z:29960:1d56f099",
+      "seconds": 46,
+      "status": "completed",
+      "source": "185e724c0889e684c2fc9953e2abe3486c76930f",
+      "log": "package-185e724c-qualification-1.log",
+      "logSha256": "b26a175d4ffb6e730451b3f16c74343d54dae1ff7c15b49fc313494b7eee07c9",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 258,
+      "entry": "cavalier-sprint02-20261214:20261216T154326433Z:19480:85ab8cff",
+      "seconds": 37,
+      "status": "completed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "cav02b-close-readers-11.log",
+      "logSha256": "3356001194116c5e4ed1e0d7135ae8a5d2336cf2a627d63866357fbae941ef6f",
+      "finding": "2091 synthetic checks on working Ranger correction, before dual entry-path additions."
+    },
+    {
+      "row": 259,
+      "entry": "cavalier-sprint02-20261214:20261216T154458815Z:51352:62c47d5a",
+      "seconds": 32,
+      "status": "completed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "cav02b-close-readers-12.log",
+      "logSha256": "b368ea8713a139fee25bf97f57da0c67d3ef7623208fd4498995210f64ea8d96",
+      "finding": "2151 synthetic checks. Includes both actual result-reader dispatch blocks, Ranger-04 and Company setup, miss and save identity refusals."
+    },
+    {
+      "row": 260,
+      "entry": "cavalier-sprint02-20261214:20261216T154817288Z:51624:4cf58073",
+      "seconds": 410,
+      "status": "completed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "candidate-cce93c6e-1.log",
+      "logSha256": "f013bfa9c970ce733ddc460b9cabaef44f8e3caa1d49a34e59d091d6ed24bf53",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 261,
+      "entry": "cavalier-sprint02-20261214:20261216T155518277Z:14856:56ed20f0",
+      "seconds": 2,
+      "status": "failed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "cav02b-fingerprints-cce93c6e-1.log",
+      "logSha256": "63b9383c13722418a49e29849e50d999e53c77af6a4d70d6a9daef385ebe9b88",
+      "finding": "Fingerprint match, replay wrapper PSObject conversion failed before inventory verification."
+    },
+    {
+      "row": 262,
+      "entry": "cavalier-sprint02-20261214:20261216T155531634Z:18344:a49f343b",
+      "seconds": 1,
+      "status": "failed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "cav02b-fingerprints-cce93c6e-2.log",
+      "logSha256": "72c5872e7b997e180638ad15ee9e3683a095e661e91fbbabef399f1fe63a7f04",
+      "finding": "Replay array conversion failed. No qualification claim from either failed wrapper."
+    },
+    {
+      "row": 263,
+      "entry": "cavalier-sprint02-20261214:20261216T155555445Z:18648:c5bbd25b",
+      "seconds": 1,
+      "status": "completed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "cav02b-fingerprints-cce93c6e-3.log",
+      "logSha256": "bc6b5ffd6979f36b7d7f15ed34b78bbaf471260b9df6f0749b8997227b378358",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 264,
+      "entry": "cavalier-sprint02-20261214:20261216T155606932Z:29492:0d802f90",
+      "seconds": 47,
+      "status": "completed",
+      "source": "cce93c6ebfaabfc7819cd29e2a31572565ac7d0c",
+      "log": "package-cce93c6e-qualification-1.log",
+      "logSha256": "87a01f877b0ee408ca39625b129f615697171087fa9e795902324e39f15b6438",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 269,
+      "entry": "cavalier-sprint02-20261214:20261216T160513904Z:36508:1201aa23",
+      "seconds": 36,
+      "status": "completed",
+      "source": "e3fa19c8512e22ce9678c4642cb9fb7df6396758",
+      "log": "cav02b-close-readers-13.log",
+      "logSha256": "4ef578b84f5d08dd35d71df354aa605d93458ce156dc0b1d5713c573304af476",
+      "finding": "2307 synthetic checks including both writer/consumer pairs and 30 load-frame controls, before C# probe and loader short-circuit refinement."
+    },
+    {
+      "row": 270,
+      "entry": "cavalier-sprint02-20261214:20261216T161012903Z:27236:4afcc937",
+      "seconds": 407,
+      "status": "completed",
+      "source": "e3fa19c8512e22ce9678c4642cb9fb7df6396758",
+      "log": "candidate-e3fa19c8-1.log",
+      "logSha256": "dbceb79b17ebffdf51292b3df239967c4dc97eb55699d649d46883dc5e3478fb",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 271,
+      "entry": "cavalier-sprint02-20261214:20261216T161707298Z:34904:6cb8cde9",
+      "seconds": 2,
+      "status": "completed",
+      "source": "e3fa19c8512e22ce9678c4642cb9fb7df6396758",
+      "log": "cav02b-fingerprints-e3fa19c8-1.log",
+      "logSha256": "c163e1ef9a2eed57749c5ab3fd8362082b99acb254224b6dbe8381f4e346abe1",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 272,
+      "entry": "cavalier-sprint02-20261214:20261216T161715833Z:61692:8789c313",
+      "seconds": 48,
+      "status": "completed",
+      "source": "e3fa19c8512e22ce9678c4642cb9fb7df6396758",
+      "log": "package-e3fa19c8-qualification-1.log",
+      "logSha256": "1bdd8db8881f6479f0f2d8fb9a38c5d10fd9fbd8a03c08c9b23c7cdd026cda07",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 273,
+      "entry": "cavalier-sprint02-20261214:20261216T161816655Z:60296:2a040996",
+      "seconds": 426,
+      "status": "completed",
+      "source": "9236fcb8e3cf7fc244e08a5e7a5e140c8be9f392",
+      "log": "candidate-9236fcb8-1.log",
+      "logSha256": "b9abd4f272442fdf1cfa9d133f785bb6a75d612f7d4f01b1ab0103fcd4fbcef1",
+      "finding": "Combined Windows Release Candidate 23/23 with full harness and focused neighbors."
+    },
+    {
+      "row": 274,
+      "entry": "cavalier-sprint02-20261214:20261216T162533474Z:28724:555eb095",
+      "seconds": 2,
+      "status": "completed",
+      "source": "9236fcb8e3cf7fc244e08a5e7a5e140c8be9f392",
+      "log": "cav02b-fingerprints-9236fcb8-1.log",
+      "logSha256": "3197e0425f62e0de536b0f328a52b4d7b328bf0cf143944118edb8ba170b0690",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 275,
+      "entry": "cavalier-sprint02-20261214:20261216T162543052Z:53572:c947fbe4",
+      "seconds": 58,
+      "status": "completed",
+      "source": "9236fcb8e3cf7fc244e08a5e7a5e140c8be9f392",
+      "log": "package-9236fcb8-qualification-1.log",
+      "logSha256": "efc1a0da80d407ef2d4c01b8c0b0399288cb403211eec8e990e67f2c262d5a2b",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 278,
+      "entry": "cavalier-sprint02-20261214:20261216T220213687Z:35676:8b630983",
+      "seconds": 46,
+      "status": "completed",
+      "source": "205651336b12a08897c90f4473219642f7452ed6",
+      "log": "cav02b-ranger-cold-readers-1.log",
+      "logSha256": "d227e50a35b63ef39791a5c82861f934fd374d40e613022d637fbe511090dedb",
+      "finding": "2,535 checks on the working tree before changes from independent review. The source identifies the starting revision only."
+    },
+    {
+      "row": 279,
+      "entry": "cavalier-sprint02-20261214:20261216T220615643Z:44904:ced529f1",
+      "seconds": 46,
+      "status": "completed",
+      "source": "e2794a05a5d6120bf508817cdc232d1f55bb9d2e",
+      "log": "cav02b-ranger-cold-readers-2.log",
+      "logSha256": "ae6ce2a28aec3fef4c34437298a3c914a0c621651adcf0890e8b5fb66f03bfc8",
+      "finding": "2,567 checks with the registration, corridor, clock, paired producer and both result-path controls."
+    },
+    {
+      "row": 280,
+      "entry": "cavalier-sprint02-20261214:20261216T221011069Z:43864:2dacc10a",
+      "seconds": 448,
+      "status": "completed",
+      "source": "e2794a05a5d6120bf508817cdc232d1f55bb9d2e",
+      "log": "candidate-e2794a05-1.log",
+      "logSha256": "a685e53fa8720216cf85ab8e46c9fa911c79080b0f3428580c3b2117c0770b60",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 281,
+      "entry": "cavalier-sprint02-20261214:20261216T221745048Z:46572:8d5c581b",
+      "seconds": 2,
+      "status": "completed",
+      "source": "e2794a05a5d6120bf508817cdc232d1f55bb9d2e",
+      "log": "cav02b-fingerprints-e2794a05-1.log",
+      "logSha256": "e5eb725c971c440e153747726fbf572411600e0b4141a7fc8dd43adcd5a4d467",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 282,
+      "entry": "cavalier-sprint02-20261214:20261216T222519597Z:35524:8b527f77",
+      "seconds": 56,
+      "status": "completed",
+      "source": "e2794a05a5d6120bf508817cdc232d1f55bb9d2e",
+      "log": "package-e2794a05-qualification-1.log",
+      "logSha256": "44083cfc4185599a300c1f9beb4d6fe0ca3c8da9ccddab71e8188802cdf72e93",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 283,
+      "entry": "cavalier-sprint02-20261214:20261216T222626216Z:52524:86593b98",
+      "seconds": 426,
+      "status": "completed",
+      "source": "c83e2d6fb68431c3a7082fb9492ddd185c6ba577",
+      "log": "candidate-c83e2d6f-1.log",
+      "logSha256": "1474be4eb6283b243eae0ffaa2a61cf2b072e077c17d73d0aa81ded86fc16ccb",
+      "finding": "Combined Windows Release Candidate 23/23 with full harness and focused neighbors."
+    },
+    {
+      "row": 284,
+      "entry": "cavalier-sprint02-20261214:20261216T223337592Z:27084:c17e5b63",
+      "seconds": 1,
+      "status": "completed",
+      "source": "c83e2d6fb68431c3a7082fb9492ddd185c6ba577",
+      "log": "cav02b-fingerprints-c83e2d6f-1.log",
+      "logSha256": "136b528c5dd39be230bebf9066e50b12438ce948805f62a93c44db560fd7bd22",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 285,
+      "entry": "cavalier-sprint02-20261214:20261216T223345904Z:45248:fbfc737e",
+      "seconds": 57,
+      "status": "completed",
+      "source": "c83e2d6fb68431c3a7082fb9492ddd185c6ba577",
+      "log": "package-c83e2d6f-qualification-1.log",
+      "logSha256": "b35ff09f1b898822e2c6022047b3f9b431b4475ffaf4d1fcad883755ac56b19c",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 286,
+      "entry": "cavalier-sprint02-20261214:20261216T223450447Z:2952:ae0c40b9",
+      "seconds": 3,
+      "status": "completed",
+      "source": "e2794a05a5d6120bf508817cdc232d1f55bb9d2e",
+      "log": "cav02b-history-e2794a05-1.log",
+      "logSha256": "8025d0056ae3f2a82dd28d9e57bd00419110e73b5bd0e10e3d6b191710fdb3dc",
+      "finding": "All 20 historical raw/final pairs and ZIP hashes matched. Replayed 14 raw passes with the fixture reader. Foot-01 still rejected on placement. Save-02 remains final FAIL independently of the raw fixture."
+    },
+    {
+      "row": 291,
+      "entry": "cavalier-sprint02-20261214:20261216T230938879Z:60364:407b29be",
+      "seconds": 48,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-ranger-cold-readers-3.log",
+      "logSha256": "e8feb2d27a5bf3f75d2db4d45fb9310ecb0dde254813b0c42c9609aa758b1583",
+      "finding": "2,860 scripted checks on the earlier working tree before extra steep-slope and session coverage. Source is the resulting revision."
+    },
+    {
+      "row": 292,
+      "entry": "cavalier-sprint02-20261214:20261216T231319020Z:6944:1da2cf42",
+      "seconds": 40,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-ranger-cold-readers-4.log",
+      "logSha256": "6872483f78aaa06dc57333dc668ab6daaea5b21c09fdebbec5a356d4eeee17e0",
+      "finding": "2,864 scripted checks including the measured terrain displacement, projected sample, final IDs, event source and session controls."
+    },
+    {
+      "row": 293,
+      "entry": "cavalier-sprint02-20261214:20261216T232347813Z:41048:818f5306",
+      "seconds": 433,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "candidate-159319bd-1.log",
+      "logSha256": "c26c64e60a6794d986d73d9b2f3e828d30539974735135bd6f6552866e61d421",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 294,
+      "entry": "cavalier-sprint02-20261214:20261216T233108431Z:58644:d9d63597",
+      "seconds": 1,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-fingerprints-159319bd-1.log",
+      "logSha256": "d1093a499103df7f1037771c6099116d1a94fc7d0b343637a7a5eadd1d11474e",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 295,
+      "entry": "cavalier-sprint02-20261214:20261216T233116663Z:63116:8d2860ce",
+      "seconds": 56,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "package-159319bd-qualification-1.log",
+      "logSha256": "211ab206c2658c314d09c74421321569539481c2c706c5cffc47d353cff917a3",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 296,
+      "entry": "cavalier-sprint02-20261214:20261216T233227124Z:60604:fd90297e",
+      "seconds": 421,
+      "status": "completed",
+      "source": "007e6834a2430f6d3e200b047430f97b5859f469",
+      "log": "candidate-007e6834-1.log",
+      "logSha256": "51ef564c3db0c6c6e01db4b339cbeee0281031949021f5bbf88b50d6b852544c",
+      "finding": "Combined Windows Release Candidate 23/23 with full harness and focused neighbors."
+    },
+    {
+      "row": 297,
+      "entry": "cavalier-sprint02-20261214:20261216T233933999Z:60216:d18f60c6",
+      "seconds": 1,
+      "status": "completed",
+      "source": "007e6834a2430f6d3e200b047430f97b5859f469",
+      "log": "cav02b-fingerprints-007e6834-1.log",
+      "logSha256": "54d98349fe5d62675b1bc24e6afbc234ecf9d3ac97861255ebd8fb37ab5595cc",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 298,
+      "entry": "cavalier-sprint02-20261214:20261216T233941432Z:42568:e57d4a9a",
+      "seconds": 58,
+      "status": "completed",
+      "source": "007e6834a2430f6d3e200b047430f97b5859f469",
+      "log": "package-007e6834-qualification-1.log",
+      "logSha256": "bf2b76a7b6f930fbb2713fe3855ebaab7b5027a70be5cba4414b7be594c489f2",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 299,
+      "entry": "cavalier-sprint02-20261214:20261216T234053687Z:48676:0ea1cab1",
+      "seconds": 3,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-history-159319bd-1.log",
+      "logSha256": "8b36a514f36b7f83ec823ab2025074715c618afcb368fd47202646259bad7775",
+      "finding": "20 original receipt pairs and their ZIPs. 14 raw passes replayed, including the placement refusal. Also checked Ranger-05 and Save-03 and reread the successful raw Save-03 fixture. All 22 original verdicts retained."
+    },
+    {
+      "row": 306,
+      "entry": "cavalier-sprint02-20261214:20261217T083114802Z:53080:55e8d96a",
+      "seconds": 3,
+      "status": "failed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-origin-1.log",
+      "logSha256": "e892c4a8506aca8b64797daf9fdd451cf1fcc59a00ef34ed309f4047fcdc412c",
+      "finding": "PowerShell treated Git progress output as an error. Stopped before compilation. Confirmed the new detached checkout independently."
+    },
+    {
+      "row": 307,
+      "entry": "cavalier-sprint02-20261214:20261217T083134459Z:59792:b68b363d",
+      "seconds": 64,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-origin-2.log",
+      "logSha256": "28176cad4de7de933adcaff3f0239863ec43248cf6a9e6444f9b1185cb3a7cdb",
+      "finding": "Working changes against this revision. 84 effect checks plus the new context contracts and 172 expectations. Four working-file hashes in log."
+    },
+    {
+      "row": 308,
+      "entry": "cavalier-sprint02-20261214:20261217T083319065Z:32012:8c36c7cf",
+      "seconds": 0,
+      "status": "failed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-origin-control-1.log",
+      "logSha256": "516965143cc199037a83254b914cee322270705fb7b50d69f05ad111a75bd030",
+      "finding": "Negative-control wrapper rejected the modified draft. No probe ran."
+    },
+    {
+      "row": 309,
+      "entry": "cavalier-sprint02-20261214:20261217T083331957Z:62352:c76cd6bd",
+      "seconds": 1,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-origin-control-2.log",
+      "logSha256": "4777d1b248c12e58ca48529cb3958f62136eb47e284beaaa374c3dc59feb5870",
+      "finding": "Negative control. Matched four working inputs against the build directory and ran the exact prior DLL. Failed the expected cold suppression assertion."
+    },
+    {
+      "row": 310,
+      "entry": "cavalier-sprint02-20261214:20261217T083455956Z:11148:5f7e1867",
+      "seconds": 48,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-origin-3.log",
+      "logSha256": "9fe6d1f2d72c09da13dcaa552b72f2c5838d93eb44f0ae6db1d8f367250d7fb2",
+      "finding": "Working changes after first review. 87 detached effect checks including unbound owner and unavailable feature, 172 expectations."
+    },
+    {
+      "row": 311,
+      "entry": "cavalier-sprint02-20261214:20261217T083611740Z:5172:78e8e185",
+      "seconds": 48,
+      "status": "completed",
+      "source": "2e9cf27ad091bd80d05094287d5de427e3cf491a",
+      "log": "cav02b-origin-4.log",
+      "logSha256": "14775998e48267a28308395a0fbcb3313dfe6d2d35a7ca65fb8730d2d947e2a2",
+      "finding": "Final four file hashes. Exact graph, progression, owner and duplicate origin checks. 89 detached checks, 14 + 4 contracts, 60 surface checks, 172 expectations and 2616 mutations."
+    },
+    {
+      "row": 312,
+      "entry": "cavalier-sprint02-20261214:20261217T083708052Z:35496:564e6f82",
+      "seconds": 1,
+      "status": "completed",
+      "source": "159319bda3abab73d4bfb82c416ce43e8503df00",
+      "log": "cav02b-origin-control-3.log",
+      "logSha256": "55a012996f4760ae4218297b1024b08d7ba0db6613da3e9b5d047ed2058bbe3a",
+      "finding": "Final 2e9cf27a regression detected the precise missing cold suppression on the preserved pre-fix DLL."
+    },
+    {
+      "row": 313,
+      "entry": "cavalier-sprint02-20261214:20261217T083856977Z:20100:c0ddfff2",
+      "seconds": 398,
+      "status": "failed",
+      "source": "2e9cf27ad091bd80d05094287d5de427e3cf491a",
+      "log": "candidate-2e9cf27a-1.log",
+      "logSha256": "50b625e5889b6fcc5ff48934fb99864abd9d5ce42e182fa2cbd80675ce9957a6",
+      "finding": "Candidate stopped on one harness inventory failure. The new exact root identity comparison contains ChargeBuff. No package or native use."
+    },
+    {
+      "row": 314,
+      "entry": "cavalier-sprint02-20261214:20261217T084712818Z:15776:7d39ef6e",
+      "seconds": 1,
+      "status": "failed",
+      "source": "2e9cf27ad091bd80d05094287d5de427e3cf491a",
+      "log": "cav02b-origin-inventory-1.log",
+      "logSha256": "eefbc7d4d4ec5dfe439464c6fabff9f9e90002cda9bbf557b4ceb27d173a538f",
+      "finding": "Standalone test extractor failed on a nonliteral test name before checks. No harness verdict."
+    },
+    {
+      "row": 315,
+      "entry": "cavalier-sprint02-20261214:20261217T084724501Z:13884:c87ee211",
+      "seconds": 7,
+      "status": "completed",
+      "source": "70b95ab3dab5a11d2be2357f87e3cd6201b4387e",
+      "log": "cav02b-origin-inventory-2.log",
+      "logSha256": "98c4c0eddac02eac0682e816c484e732180fe09b11619739b6d66ac459784049",
+      "finding": "Verified the exact former inventory failure followed by the corrected harness block with four negative mutations."
+    },
+    {
+      "row": 316,
+      "entry": "cavalier-sprint02-20261214:20261217T084901411Z:8804:7121ed2b",
+      "seconds": 398,
+      "status": "completed",
+      "source": "70b95ab3dab5a11d2be2357f87e3cd6201b4387e",
+      "log": "candidate-70b95ab3-1.log",
+      "logSha256": "ccd5985908b4014651812828aa347e8cc4aaae130005df8c773ee545856fd912",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 317,
+      "entry": "cavalier-sprint02-20261214:20261217T085544135Z:23584:c8cb0081",
+      "seconds": 2,
+      "status": "completed",
+      "source": "70b95ab3dab5a11d2be2357f87e3cd6201b4387e",
+      "log": "cav02b-fingerprints-70b95ab3-1.log",
+      "logSha256": "1583e56368fe854609fd708a49419ce826ab7c56c3e034b18e8c013a362da012",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 318,
+      "entry": "cavalier-sprint02-20261214:20261217T085549961Z:44428:5f5a7148",
+      "seconds": 46,
+      "status": "completed",
+      "source": "70b95ab3dab5a11d2be2357f87e3cd6201b4387e",
+      "log": "package-70b95ab3-qualification-1.log",
+      "logSha256": "8260e31e2344f6f4aaa7efb9f0dcd683b864abbef45703314cb7ccb2e1f21288",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 319,
+      "entry": "cavalier-sprint02-20261214:20261217T085647292Z:62544:1f9814f4",
+      "seconds": 404,
+      "status": "completed",
+      "source": "a49f8b35923fe1ee8a75807863d47a53b12253f9",
+      "log": "candidate-a49f8b35-1.log",
+      "logSha256": "b486dbf6f2dc9dfa31b3c7113398d235b25231b1587583c4b6e539cc2b6dcbd6",
+      "finding": "Combined Windows Release Candidate 23/23 with full harness and focused neighbors."
+    },
+    {
+      "row": 320,
+      "entry": "cavalier-sprint02-20261214:20261217T090336967Z:63756:b679cbc9",
+      "seconds": 2,
+      "status": "completed",
+      "source": "a49f8b35923fe1ee8a75807863d47a53b12253f9",
+      "log": "cav02b-fingerprints-a49f8b35-1.log",
+      "logSha256": "75b3a0f98da21c63deff031ce7325285e0cf69a116ff8a658c2fe534e417d19e",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 321,
+      "entry": "cavalier-sprint02-20261214:20261217T090347190Z:30488:e5c5b203",
+      "seconds": 46,
+      "status": "completed",
+      "source": "a49f8b35923fe1ee8a75807863d47a53b12253f9",
+      "log": "package-a49f8b35-qualification-1.log",
+      "logSha256": "26e9b1249a7435128c66ffbc6308fa47c819bfddf34a8396088fb41e794455fc",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 322,
+      "entry": "cavalier-sprint02-20261214:20261217T132144558Z:28752:41d48933",
+      "seconds": 45,
+      "status": "failed",
+      "source": "ccf174ac6351235c43f319d0716887b728247e58",
+      "log": "cav02b-armor-flanks-readers-1.log",
+      "logSha256": "7cd567a682a0054a1a01d9ad4bb4aca013a489e2659635d7f3efd114be836ab9",
+      "finding": "Pre-commit working tree, reference denotes baseline. Failed when synthetic Ranger flag shadowed display input."
+    },
+    {
+      "row": 323,
+      "entry": "cavalier-sprint02-20261214:20261217T132241144Z:53728:2a6e6864",
+      "seconds": 62,
+      "status": "completed",
+      "source": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "log": "cav02b-armor-flanks-readers-2.log",
+      "logSha256": "c8d34d3d2f903fc3164c7c395f17a9685c4466bb3203983e38c053804c849ba9",
+      "finding": "3,661 checks after isolating the fixture variable. Includes the actual launch wrapper refusal and both result readers."
+    },
+    {
+      "row": 324,
+      "entry": "cavalier-sprint02-20261214:20261217T132444313Z:46252:e0ccf6a8",
+      "seconds": 462,
+      "status": "completed",
+      "source": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "log": "candidate-c38e9a1e-1.log",
+      "logSha256": "deeda2d71920260266af1c2070969ad9bfd4ad0c56da811154252790181fc58a",
+      "finding": "Standalone Windows Release Candidate 20/20 with full harness and focused neighbors."
+    },
+    {
+      "row": 325,
+      "entry": "cavalier-sprint02-20261214:20261217T133233015Z:44076:c1dd624a",
+      "seconds": 1,
+      "status": "completed",
+      "source": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "log": "cav02b-fingerprints-c38e9a1e-1.log",
+      "logSha256": "f68196207e4c28c9e890f09a464b475c2e54c739d8b613d75426d3517d079b53",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 326,
+      "entry": "cavalier-sprint02-20261214:20261217T133241725Z:26792:e100ca72",
+      "seconds": 58,
+      "status": "completed",
+      "source": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "log": "package-c38e9a1e-qualification-1.log",
+      "logSha256": "588459edbd024781fe3061e550c954f9b9bbab4550867315269be3c796d1bf03",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 327,
+      "entry": "cavalier-sprint02-20261214:20261217T133937907Z:16760:96d5636d",
+      "seconds": 581,
+      "status": "completed",
+      "source": "ff4053bacd1720a7215f5987086ee1d4d2007f0c",
+      "log": "candidate-ff4053ba-1.log",
+      "logSha256": "cc94baedc155cc1e9c254cc4c649b784a3d2cc84630d889f3aaa96419a976a7c",
+      "finding": "Combined Windows Release Candidate 23/23 with full harness and focused neighbors."
+    },
+    {
+      "row": 328,
+      "entry": "cavalier-sprint02-20261214:20261217T134926043Z:3616:a0b30898",
+      "seconds": 2,
+      "status": "completed",
+      "source": "ff4053bacd1720a7215f5987086ee1d4d2007f0c",
+      "log": "cav02b-fingerprints-ff4053ba-1.log",
+      "logSha256": "984bea555428d01b9fc7ac311c1486c0ca9218120256696d677d2356cff91313",
+      "finding": "Compiled serialization matches all three row 221 fingerprints."
+    },
+    {
+      "row": 329,
+      "entry": "cavalier-sprint02-20261214:20261217T134933797Z:36304:1913f90f",
+      "seconds": 75,
+      "status": "completed",
+      "source": "ff4053bacd1720a7215f5987086ee1d4d2007f0c",
+      "log": "package-ff4053ba-qualification-1.log",
+      "logSha256": "3c66fde989157f79bbfcb9b0c84f4adb7be431e53f4797d93c91275355de83dd",
+      "finding": "Diagnostic ZIP 12/12 and exact member identity."
+    },
+    {
+      "row": 330,
+      "entry": "cavalier-sprint02-20261214:20261217T135058688Z:29336:a750f622",
+      "seconds": 4,
+      "status": "completed",
+      "source": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "log": "cav02b-history-c38e9a1e-1.log",
+      "logSha256": "ea06df165bd1e91ca86e7bdd279a4d09f75fd9a71ac381b8f4d80392dc3b0296",
+      "finding": "All 25 prior Charge request, raw, final and package identities rechecked. 16 raw successful fixtures re-evaluated with historical row 203 refusal. Cold-04 retains stock penalty refusal."
+    }
+  ],
+  "whatIf": [
+    {
+      "row": 179,
+      "entry": "cavalier-sprint02-20261214:20261216T012336454Z:42028:251df790",
+      "seconds": 85,
+      "status": "completed",
+      "run": "cav02-strike-base-01",
+      "log": "whatif-strike-23b876dd-base-01.log",
+      "logSha256": "e4afb1849f0a2b07f62cce41aa9903cf77abb29e257d72e2c015e9a23b8318e6",
+      "candidate": "23b876dd",
+      "zipSha256": "53ec87180bab26a7fd19e1ec0853d4f3f24fbf0f8226b1fdba34ac56f45989f7"
+    },
+    {
+      "row": 181,
+      "entry": "cavalier-sprint02-20261214:20261216T012749127Z:60088:6b9861dd",
+      "seconds": 59,
+      "status": "completed",
+      "run": "cav02-strike-low-01",
+      "log": "whatif-strike-23b876dd-low-01.log",
+      "logSha256": "6afe957c6c8581a6090676bd3d4c8959e905ac16baf2f27eb05b89bdcafe33da",
+      "candidate": "23b876dd",
+      "zipSha256": "53ec87180bab26a7fd19e1ec0853d4f3f24fbf0f8226b1fdba34ac56f45989f7"
+    },
+    {
+      "row": 183,
+      "entry": "cavalier-sprint02-20261214:20261216T013113198Z:29844:06ba07e7",
+      "seconds": 69,
+      "status": "completed",
+      "run": "cav02-strike-high-01",
+      "log": "whatif-strike-23b876dd-high-01.log",
+      "logSha256": "55c0e1b7a16a80e1822fbfb4833d9189c5e2f41c2b793eef77af46838a3bd8e0",
+      "candidate": "23b876dd",
+      "zipSha256": "53ec87180bab26a7fd19e1ec0853d4f3f24fbf0f8226b1fdba34ac56f45989f7"
+    },
+    {
+      "row": 185,
+      "entry": "cavalier-sprint02-20261214:20261216T013534087Z:64372:0708244f",
+      "seconds": 94,
+      "status": "completed",
+      "run": "cav02-strike-rider-01",
+      "log": "whatif-strike-23b876dd-rider-01.log",
+      "logSha256": "c61e7938a7b6e46b437e150b5ca23fc45e8d43de0fb7ab09212d9e977d59d9d8",
+      "candidate": "23b876dd",
+      "zipSha256": "53ec87180bab26a7fd19e1ec0853d4f3f24fbf0f8226b1fdba34ac56f45989f7"
+    },
+    {
+      "row": 190,
+      "entry": "cavalier-sprint02-20261214:20261216T020314620Z:31492:cb328903",
+      "seconds": 62,
+      "status": "completed",
+      "run": "cav02-strike-rider-02",
+      "log": "whatif-strike-d90da1ce-rider-02.log",
+      "logSha256": "c336032b3fc416d24b2849af6d022708643672aec0c5a0094c70a61c38be84cd",
+      "candidate": "d90da1ce",
+      "zipSha256": "26cbf2d7af2ddf1644fc9b6f497a38069ad141510d39f0d92ecd6408f5b5f9db"
+    },
+    {
+      "row": 192,
+      "entry": "cavalier-sprint02-20261214:20261216T020850225Z:1636:5656027a",
+      "seconds": 61,
+      "status": "completed",
+      "run": "cav02-strike-horse-01",
+      "log": "whatif-strike-d90da1ce-horse-01.log",
+      "logSha256": "4ae999cd44847a6490969eaa5e7518fad3b2f9ed1bc628cb8194f0479fddf159",
+      "candidate": "d90da1ce",
+      "zipSha256": "26cbf2d7af2ddf1644fc9b6f497a38069ad141510d39f0d92ecd6408f5b5f9db"
+    },
+    {
+      "row": 194,
+      "entry": "cavalier-sprint02-20261214:20261216T021216788Z:53464:130e3fdc",
+      "seconds": 66,
+      "status": "completed",
+      "run": "cav02-strike-stop-01",
+      "log": "whatif-strike-d90da1ce-stop-01.log",
+      "logSha256": "d3d18ca258b2cd5190363c1f179a1cd73bb4af22b9716789a6d2d3ab6e70f3db",
+      "candidate": "d90da1ce",
+      "zipSha256": "26cbf2d7af2ddf1644fc9b6f497a38069ad141510d39f0d92ecd6408f5b5f9db"
+    },
+    {
+      "row": 196,
+      "entry": "cavalier-sprint02-20261214:20261216T021536558Z:48032:8dc2d4a5",
+      "seconds": 64,
+      "status": "completed",
+      "run": "cav02-strike-pounce-01",
+      "log": "whatif-strike-d90da1ce-pounce-01.log",
+      "logSha256": "7fc8ceae62f498fefa6b43afd376c9d928862ed2e903683ac28a224f00fd1201",
+      "candidate": "d90da1ce",
+      "zipSha256": "26cbf2d7af2ddf1644fc9b6f497a38069ad141510d39f0d92ecd6408f5b5f9db"
+    },
+    {
+      "row": 202,
+      "entry": "cavalier-sprint02-20261214:20261216T024122567Z:28732:0210c116",
+      "seconds": 87,
+      "status": "completed",
+      "run": "cav02-strike-foot-01",
+      "log": "whatif-strike-714b5c4a-foot-01.log",
+      "logSha256": "911a008356a94daa397bc5494eaf82191b76b274887ba16201bbe5bd5b3afd57",
+      "candidate": "714b5c4a",
+      "zipSha256": "6f3566f1e74261af49d0b18734d72f55d3eda6126f449c76655b0001bbfb7e61"
+    },
+    {
+      "row": 204,
+      "entry": "cavalier-sprint02-20261214:20261216T024607215Z:57016:432d13cc",
+      "seconds": 69,
+      "status": "completed",
+      "run": "cav02-strike-ranger-01",
+      "log": "whatif-strike-714b5c4a-ranger-01.log",
+      "logSha256": "95998ae77561bf2c64ed4f7a45c46ed676fe812d717c7cd47a0d5544c5c26dad",
+      "candidate": "714b5c4a",
+      "zipSha256": "6f3566f1e74261af49d0b18734d72f55d3eda6126f449c76655b0001bbfb7e61"
+    },
+    {
+      "row": 211,
+      "entry": "cavalier-sprint02-20261214:20261216T031128232Z:21764:0aa5cd2d",
+      "seconds": 67,
+      "status": "completed",
+      "run": "cav02-strike-foot-02",
+      "log": "whatif-strike-341d2562-foot-02.log",
+      "logSha256": "cc4fa61ba78b78e11faa9cf74ee4fab552785dd0a5892ac40146ee5d98898b02",
+      "candidate": "341d2562",
+      "zipSha256": "d05661193eb80867c05e119b4ca86705ebe17e4f106e38443d8aed849f99eec4"
+    },
+    {
+      "row": 213,
+      "entry": "cavalier-sprint02-20261214:20261216T031459088Z:30356:65576ee5",
+      "seconds": 69,
+      "status": "completed",
+      "run": "cav02-strike-ranger-02",
+      "log": "whatif-strike-341d2562-ranger-02.log",
+      "logSha256": "de230ef1e35301d32490987d01871e948587002e6b5c4c7d13994357a17645b9",
+      "candidate": "341d2562",
+      "zipSha256": "d05661193eb80867c05e119b4ca86705ebe17e4f106e38443d8aed849f99eec4"
+    },
+    {
+      "row": 215,
+      "entry": "cavalier-sprint02-20261214:20261216T031832308Z:38272:fff7f7dd",
+      "seconds": 69,
+      "status": "completed",
+      "run": "cav02-strike-dual-01",
+      "log": "whatif-strike-341d2562-dual-01.log",
+      "logSha256": "8da4dea36531311b4e91d17ea542bc95c94019925821cb703eb92a1fb488e985",
+      "candidate": "341d2562",
+      "zipSha256": "d05661193eb80867c05e119b4ca86705ebe17e4f106e38443d8aed849f99eec4"
+    },
+    {
+      "row": 250,
+      "entry": "cavalier-sprint02-20261214:20261216T151539283Z:46296:222dfc4f",
+      "seconds": 242,
+      "status": "completed",
+      "run": "cav02-strike-ranger-03",
+      "log": "whatif-strike-185e724c-ranger-03.log",
+      "logSha256": "5965bfaeaa609c220f9340675d50d07d93b2e92878459274152f982d53967693",
+      "candidate": "185e724c",
+      "zipSha256": "10039eb236805cda79a4cc2151cea7f8ebff3e7a80bda5a53f5dbe41b2dc13db"
+    },
+    {
+      "row": 252,
+      "entry": "cavalier-sprint02-20261214:20261216T152316143Z:58700:28cbc540",
+      "seconds": 82,
+      "status": "completed",
+      "run": "cav02-strike-miss-01",
+      "log": "whatif-strike-185e724c-miss-01.log",
+      "logSha256": "724d5f103c29f992ae89bf2029994c0ab78d8bd3d8cee64548a31842f9238fcc",
+      "candidate": "185e724c",
+      "zipSha256": "10039eb236805cda79a4cc2151cea7f8ebff3e7a80bda5a53f5dbe41b2dc13db"
+    },
+    {
+      "row": 254,
+      "entry": "cavalier-sprint02-20261214:20261216T152746940Z:39148:70a9e62d",
+      "seconds": 84,
+      "status": "completed",
+      "run": "cav02-strike-save-01",
+      "log": "whatif-strike-185e724c-save-01.log",
+      "logSha256": "564ec496af2d5f8375cbd213ee61240194532a8909db2ed92d37552ab07f07fd",
+      "candidate": "185e724c",
+      "zipSha256": "10039eb236805cda79a4cc2151cea7f8ebff3e7a80bda5a53f5dbe41b2dc13db"
+    },
+    {
+      "row": 256,
+      "entry": "cavalier-sprint02-20261214:20261216T153231253Z:32076:5f3775c4",
+      "seconds": 85,
+      "status": "completed",
+      "run": "cav02-strike-cold-01",
+      "log": "whatif-strike-185e724c-cold-01.log",
+      "logSha256": "ecea4e4d94c6472d9ae527d3f870ed32968347dd34d9f74142fd417fada85fbd",
+      "candidate": "185e724c",
+      "zipSha256": "10039eb236805cda79a4cc2151cea7f8ebff3e7a80bda5a53f5dbe41b2dc13db"
+    },
+    {
+      "row": 265,
+      "entry": "cavalier-sprint02-20261214:20261216T155715029Z:49128:a8dfb2c0",
+      "seconds": 64,
+      "status": "completed",
+      "run": "cav02-strike-ranger-04",
+      "log": "whatif-strike-cce93c6e-ranger-04.log",
+      "logSha256": "a36b9868cfad9de8eac4dc6d3a52dbf32000470bcc713b95cd8663fb26dabe01",
+      "candidate": "cce93c6e",
+      "zipSha256": "6ed032b30168d6b8713a02c23e41de27d3bd934cf29f790ecabf40bf6fe330db"
+    },
+    {
+      "row": 267,
+      "entry": "cavalier-sprint02-20261214:20261216T160123786Z:47156:7548fe01",
+      "seconds": 59,
+      "status": "completed",
+      "run": "cav02-strike-company-01",
+      "log": "whatif-strike-cce93c6e-company-01.log",
+      "logSha256": "1c718a3d1a660866f3ebc64803158faa272b2ba6b98428218e6420b9046b2f9c",
+      "candidate": "cce93c6e",
+      "zipSha256": "6ed032b30168d6b8713a02c23e41de27d3bd934cf29f790ecabf40bf6fe330db"
+    },
+    {
+      "row": 276,
+      "entry": "cavalier-sprint02-20261214:20261216T162933454Z:63340:3178473d",
+      "seconds": 70,
+      "status": "completed",
+      "run": "cav02-strike-save-02",
+      "log": "whatif-strike-e3fa19c8-save-02.log",
+      "logSha256": "aabfca9e09f840cad8ad5c05925c2e757b96715c757ba6193d2c4ce0822b883b",
+      "candidate": "e3fa19c8",
+      "zipSha256": "843224ca2d712b7b8aaa943ed1d03c8556e337bbe42a4c0a2f2f94314889b82e"
+    },
+    {
+      "row": 287,
+      "entry": "cavalier-sprint02-20261214:20261216T224909990Z:28652:d80ce16d",
+      "seconds": 117,
+      "status": "completed",
+      "run": "cav02-strike-ranger-05",
+      "log": "whatif-strike-e2794a05-ranger-05.log",
+      "logSha256": "2a5a9f09a79cf09d630b3974317837b78ec78e6dbb72248f60e0b6b98467e6b9",
+      "candidate": "e2794a05",
+      "zipSha256": "4966eb3b98ac8a3c01f43e277f0ed04fb3f28f5ad25cead55ffece0563f02122"
+    },
+    {
+      "row": 289,
+      "entry": "cavalier-sprint02-20261214:20261216T225405162Z:52040:9a6bb95c",
+      "seconds": 76,
+      "status": "completed",
+      "run": "cav02-strike-save-03",
+      "log": "whatif-strike-e2794a05-save-03.log",
+      "logSha256": "4f19a2844c7fbdd632b804eb265ad49d5cfc2235289decf70b7bffa49a5a562e",
+      "candidate": "e2794a05",
+      "zipSha256": "4966eb3b98ac8a3c01f43e277f0ed04fb3f28f5ad25cead55ffece0563f02122"
+    },
+    {
+      "row": 300,
+      "entry": "cavalier-sprint02-20261214:20261217T080640952Z:64000:953f1037",
+      "seconds": 234,
+      "status": "completed",
+      "run": "cav02-strike-ranger-06",
+      "log": "whatif-strike-159319bd-ranger-06.log",
+      "logSha256": "1af71875c621710555c37032d8e90eb8e752a2abee77a173e32e0c54ffd2a03b",
+      "candidate": "159319bd",
+      "zipSha256": "06583f6089392155fdabf2f3a10dc237d833f815280e8a9da22347e3b9d50294"
+    },
+    {
+      "row": 302,
+      "entry": "cavalier-sprint02-20261214:20261217T081622746Z:44320:656de06f",
+      "seconds": 76,
+      "status": "completed",
+      "run": "cav02-strike-save-04",
+      "log": "whatif-strike-159319bd-save-04.log",
+      "logSha256": "47ed049b66378d8a85e0f009d9fe7a369c297a07b6a7789b4ce04c84825c9132",
+      "candidate": "159319bd",
+      "zipSha256": "06583f6089392155fdabf2f3a10dc237d833f815280e8a9da22347e3b9d50294"
+    },
+    {
+      "row": 304,
+      "entry": "cavalier-sprint02-20261214:20261217T082023144Z:29792:ff9dd720",
+      "seconds": 82,
+      "status": "completed",
+      "run": "cav02-strike-cold-04",
+      "log": "whatif-strike-159319bd-cold-04.log",
+      "logSha256": "4a5be0f0d616668e6705c5ad485b12a8bf21a84e451bbdc392f070f884c985d7",
+      "candidate": "159319bd",
+      "zipSha256": "06583f6089392155fdabf2f3a10dc237d833f815280e8a9da22347e3b9d50294"
+    },
+    {
+      "row": 331,
+      "entry": "cavalier-sprint02-20261214:20261217T150300172Z:45292:fa1b0bde",
+      "seconds": 219,
+      "status": "completed",
+      "run": "cav02-strike-save-05",
+      "log": "whatif-strike-c38e9a1e-save-05.log",
+      "logSha256": "8d86667de9bccc425503eea52f8912f7b40dfe40f44b6c3a801006710e34c968",
+      "candidate": "c38e9a1e",
+      "zipSha256": "9317815f5c22c4447eef910e1b1e34a033aac3389af18aee11c5a93fe73baa75"
+    },
+    {
+      "row": 333,
+      "entry": "cavalier-sprint02-20261214:20261217T150926975Z:58012:261bfcf4",
+      "seconds": 81,
+      "status": "completed",
+      "run": "cav02-strike-cold-05",
+      "log": "whatif-strike-c38e9a1e-cold-05.log",
+      "logSha256": "d09457b563d5abd201555be965c19272c72b781f824c20758623382c4e50e064",
+      "candidate": "c38e9a1e",
+      "zipSha256": "9317815f5c22c4447eef910e1b1e34a033aac3389af18aee11c5a93fe73baa75"
+    },
+    {
+      "row": 335,
+      "entry": "cavalier-sprint02-20261214:20261217T152131041Z:49140:a8a5d25c",
+      "seconds": 86,
+      "status": "completed",
+      "run": "cav02-strike-ranger-07",
+      "log": "whatif-strike-c38e9a1e-ranger-07.log",
+      "logSha256": "1f2fe2ec326bf44396f4072657e03a34f97367a0192081bc2b1401890f7e6196",
+      "candidate": "c38e9a1e",
+      "zipSha256": "9317815f5c22c4447eef910e1b1e34a033aac3389af18aee11c5a93fe73baa75"
+    }
+  ],
+  "launches": [
+    {
+      "row": 180,
+      "entry": "cavalier-sprint02-20261214:20261216T012524214Z:22056:6c1834d7",
+      "run": "cav02-strike-base-01",
+      "scenario": "cavalier-strike-base",
+      "seconds": 103,
+      "batch": "cavalier-sprint02-20261214:strike-20261216",
+      "candidate": "23b876dd",
+      "pid": 1928,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 179,
+      "sha256": {
+        "runtime-request": "09cb2e4c14fe1d9fba8c84098a1d290cc6e56abaa0a133ddfef120bbb1717d55",
+        "runtime-game-result": "176b92639f61ff246fef6f4917aad285ee1e07b3c67906dc341c7bb349a1fc9b",
+        "runtime-result": "3ee40728c67a224cbb82843a36e93e2bf4677d0d2937c740fcc3f12c7be956fe",
+        "orchestration": "0103d886361f7c2bbe6a658cddd11e327153fe0dad0392be8ae371c05965420c",
+        "profile-cache-changes": "9df81953343dd00faa813c128a21e7d4bb1951e1648a4a45f862199d0bf5eca4",
+        "cavalier-profile-settled": "63e97f783935648a025eb09901ab5a395b3272b39c33be15f8fbd7b8f7ea5cf4",
+        "cavalier-display-start": "64e461e0c43f026d231dac83bf11d91e032bdda7e4a7e7539b2eb16fd2b6019f",
+        "isolated-campaign-root": "a03f6117feaad547d73fa45c2972d4d25dc4282c5590203f7c3bdc94e12555f7",
+        "restoredTransaction": "02956abf330e3bfac9a794e13599bad60103fa05ec4062459159ccf1cd83ea03",
+        "retainedUnityLog": "4e051eb66f3008df627570ed71d511684057e67dffa2bfc27ff13e97a1ba655b",
+        "profileSnapshot": "cd5f8be2c433cee8b385a1464247eddd63189909e3cc37bdca1e645bff317af4"
+      },
+      "displayPlan": "8a3716aa9e28317ffed072264942d943fee6e33ff93085468e480d745a9b2bb2",
+      "launcherLog": "live-strike-23b876dd-base-01-admitted.log",
+      "launcherLogSha256": "7b8e4697dee6cbb568063fa880f391f415f7c7e5e52e9d9089ebdbe6a78b1b17",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1239,
+          "d20": 14,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 182,
+      "entry": "cavalier-sprint02-20261214:20261216T012853780Z:47028:a9aa5b06",
+      "run": "cav02-strike-low-01",
+      "scenario": "cavalier-strike-low",
+      "seconds": 102,
+      "batch": "cavalier-sprint02-20261214:strike-20261216",
+      "candidate": "23b876dd",
+      "pid": 64440,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 181,
+      "sha256": {
+        "runtime-request": "766371f300f36b39e89aa1c5ea3545acfbf5f0d517661b761f46f46d4c07689c",
+        "runtime-game-result": "5556650f55bf1a16d33681e6bfa2d9b3581f1ea478c1f1c7c4b373d5bacdcf1f",
+        "runtime-result": "3054082dfc4489774ad62b68062754ccf77fea76f3839ad30d235e5125961bd9",
+        "orchestration": "1aebce5357b5b46f86f067c8e01c15aa650a7e1a7b792fe682fc5f2f3fb00298",
+        "profile-cache-changes": "14824ed65b03fe154e441e73d607b8f068c913cad065f00edd9e848d5b4bb7aa",
+        "cavalier-profile-settled": "4ff0146bf91bd207a284313ddb2cda16b7fbdf7998a94cf279131254ce2ad34a",
+        "cavalier-display-start": "6e5034795a0433ca0389f2b917edd30b908f0989d1089684c057c0ea48dcac73",
+        "isolated-campaign-root": "c95c684b2bcbc254d559deec72071dfffe0f71b7be51d0a9499d89e2bd631d19",
+        "restoredTransaction": "383d8dc40177e3163a6d0d7ebc363fde59924bdea9f47788655f4cf395eefd61",
+        "retainedUnityLog": "5d42dbc93d8088ce3b9eeb0aea00f024f439978fdb90fe11d68d99fee598dd97",
+        "profileSnapshot": "48fd18bf888f0a8f417131a86d231f09713b42cdc3be6b94c636ed781dda597d"
+      },
+      "displayPlan": "375613cdd37206b6f73c0a25ccc5f4ba04a8f425efb6091e6284a16b1a402dad",
+      "launcherLog": "live-strike-23b876dd-low-01-admitted.log",
+      "launcherLogSha256": "56d7c7cb79527ff43a29d2cc74d2dca3467271b972d3eef9c7eae0fad2c8848d",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 891,
+          "d20": 7,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 9,
+          "ac": -2,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [],
+          "damageModifiers": [
+            2
+          ]
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 184,
+      "entry": "cavalier-sprint02-20261214:20261216T013232700Z:44552:01810793",
+      "run": "cav02-strike-high-01",
+      "scenario": "cavalier-strike-high",
+      "seconds": 127,
+      "batch": "cavalier-sprint02-20261214:strike-20261216",
+      "candidate": "23b876dd",
+      "pid": 46076,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 183,
+      "sha256": {
+        "runtime-request": "3aa92be96f304c0b0090a9f4bea3838803e27620dd116800400a9bf1948811aa",
+        "runtime-game-result": "18912e084e60e780206d33bfc13ac0b11a98cc3e3e74650612158f3df2211a0a",
+        "runtime-result": "8cd34bc44243a2e7da32b01e3ceae90e41eb5ff7b9a6f7a2109b83865b27f1e9",
+        "orchestration": "e17c3470e5f63764732987215717a2cf56ffea0aa4fb3beb9baceb296002c5f5",
+        "profile-cache-changes": "4c6b8fdf1d911d99d0498b4c2f8b56c4d9ecaf9af3d0d9f77902ca49047a9b16",
+        "cavalier-profile-settled": "419f535dc585b5c2c4546f6c45a38fcc28f876d2b01461ff04202e817366d877",
+        "cavalier-display-start": "91f234a155c933c9bc901b414d0e05b397254a58f22c53367e45d7addd1f4b0b",
+        "isolated-campaign-root": "3cdf778c082b1f3f03ae2666b7004d1fc4114606ded65a8987dd6a9a6e5e7b5c",
+        "restoredTransaction": "cdfc80fb34ddd621fda71229a32b6899533550878adb34fa3d2defddb8144e64",
+        "retainedUnityLog": "eea5faf4dff1cf943509709340d817e31a722807bf5e34ba6857f14f7c3f6681",
+        "profileSnapshot": "91126fc144e890ed2b8018c7582ecf83261cb321a2d9a28a5042b32c0dc99b60"
+      },
+      "displayPlan": "9d58e89ee230eb5fadd31dd278c380a478fa6cadea9dafdcec36b214eb02f452",
+      "launcherLog": "live-strike-23b876dd-high-01-admitted.log",
+      "launcherLogSha256": "05658ea0670ad5060b36cee56902e34a44574c81f177ae803676ca616b7ad5eb",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 976,
+          "d20": 11,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 22,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            12
+          ]
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 186,
+      "entry": "cavalier-sprint02-20261214:20261216T013717388Z:46312:834f9984",
+      "run": "cav02-strike-rider-01",
+      "scenario": "cavalier-strike-rider",
+      "seconds": 151,
+      "batch": "cavalier-sprint02-20261214:strike-20261216",
+      "candidate": "23b876dd",
+      "pid": 39956,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 185,
+      "sha256": {
+        "runtime-request": "94bde3ae0cace846b414ffe5439c6e524f9228f87d43c4c7e512515902152cdd",
+        "runtime-game-result": "3f01ca1b163478508d884258e58897d53b87ca28a754f45c858e4cdd37349e60",
+        "runtime-result": "9eac121c107921589541fdd432a14ad1c6517eaf9dd4095859467c0915803d7d",
+        "orchestration": "42a6c5b8cd4f5fb3f4d0c15930a3d76c478083ed052dccd20210c5b3594543f9",
+        "profile-cache-changes": "1efdc321ab05a2e72a8c0e408808bebaf41299ccbeaeffd6065df0f70dc1557d",
+        "cavalier-profile-settled": "0864e6ef577e0fc921cee9237b7cde9325616430ace564d158e593ff2caf6ca0",
+        "cavalier-display-start": "332a016ed6ab55e9cafcf322072e07ba91f6ff2749ad57f3a4778128d52180e1",
+        "isolated-campaign-root": "41bc423f513f62b2c370acf1733cbb75cd473c7e42dfa9e288d3ccc0e3952c41",
+        "restoredTransaction": "22cc702dbf6f20765ffb9a570668e4d6988d462c9b644fbd763d7f30908b142c",
+        "retainedUnityLog": "875e3b8c314e0a77197e17fdd8b3d6b1e631072939f939db7f0f9732a39385fb",
+        "profileSnapshot": "9f0567073eeca3ef5d2957eb565aadb92f1129bffa47404b2434a18fb2579a3d"
+      },
+      "displayPlan": "f0f14f4b9fde599a50ffd414a7a1c039407553ae7da2061eef08bb1e9e7e7eff",
+      "launcherLog": "live-strike-23b876dd-rider-01-admitted.log",
+      "launcherLogSha256": "9f04466de6cc72a95e6af321c15b95c9950c2962d3dddc5bf93ed866b7d7bfe7",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "fixtureReplay": "SKIP",
+      "limit": "Recursive turn snapshot serialization before charge. Incomplete in-game teardown proof."
+    },
+    {
+      "row": 191,
+      "entry": "cavalier-sprint02-20261214:20261216T020424307Z:35048:9ae16688",
+      "run": "cav02-strike-rider-02",
+      "scenario": "cavalier-strike-rider",
+      "seconds": 96,
+      "batch": "cavalier-sprint02-20261214:strike2-20261216",
+      "candidate": "d90da1ce",
+      "pid": 64320,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 190,
+      "sha256": {
+        "runtime-request": "83590cbbf5ef7f2ee1ff9f24905ed1e0f17973256412ae049c436b16cdaea005",
+        "runtime-game-result": "83a018399dbf59a497304b1756b278037eca31181b044d3ec555bf014fe9596c",
+        "runtime-result": "f162f3b2594a0522674e40e5039106e675025dc8a452f31142f6022ba5e8a879",
+        "orchestration": "d591a9bf403624e5b28d091e997258d06bf99069fc9d8d08f911c88fd62301db",
+        "profile-cache-changes": "3cce50186e298da8dca67c57b599cd37183c6af54e6364ee62e94f60a91b9bc3",
+        "cavalier-profile-settled": "3ede24b08218e3a3a9b1fc2c3549f4f80bc14736214497810cb4d178af125e25",
+        "cavalier-display-start": "ccc81ce0b39247e0e96b6089dce2762ff5bf1cd941c7cbfc51e580b5b10b70c1",
+        "isolated-campaign-root": "91b1cc4484158d3aa049e52a85d64354f0a2ed5e3d1a6496b06ddc475f53e4c7",
+        "restoredTransaction": "3563c02295e1f33f819a12b7896fb1196e4f3629915a349db0bc16a2d5f89ec1",
+        "retainedUnityLog": "a010acdadf6417e46bb2e41edf41f62fc97e4f013826b2fb786dadbdb15c99dc",
+        "profileSnapshot": "9ac7e844c86b267e36e3b7bdcb13f28f08843fc9281e8e0f5424ab23c97ba046"
+      },
+      "displayPlan": "538baf12b275e20018a92a4b27d40494eedb325135fe6b5c216e45b031712c92",
+      "launcherLog": "live-strike-d90da1ce-rider-02-admitted.log",
+      "launcherLogSha256": "1bd61390265422fe66642acb34127966967123638005a50047e59000561ca3e7",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1109,
+          "d20": 20,
+          "hit": true,
+          "confirmed": true,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 193,
+      "entry": "cavalier-sprint02-20261214:20261216T021001177Z:58900:cd10b317",
+      "run": "cav02-strike-horse-01",
+      "scenario": "cavalier-strike-horse",
+      "seconds": 99,
+      "batch": "cavalier-sprint02-20261214:strike2-20261216",
+      "candidate": "d90da1ce",
+      "pid": 49608,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 192,
+      "sha256": {
+        "runtime-request": "32d151eb176e1ba4c2a97d02aaf7f3f75b4ae1c5512cfe6e7ad56b50aad056ab",
+        "runtime-game-result": "30ed27e371248837428548faa4504f8261ebd843f118d9903262ae5b21d851b6",
+        "runtime-result": "4657bb667db503d76684f4dff86c474ac048f1ea423c98f59773dd754506c321",
+        "orchestration": "8ff2da43f3bb9d8887b972547607c9d7050bd1ebc2fcb32b5c7d092a6e0cf494",
+        "profile-cache-changes": "03ca88a33af2c3f2a30080db300be8b0108a3927512ce42564dc725fe861547f",
+        "cavalier-profile-settled": "1a48ea76fdc66f9b27bc6ba7f8fddf8d9fff6ce07c220040cfdd4c7313f6d26e",
+        "cavalier-display-start": "f7ad34323ece3cf200f64911463452796c1c6e3f2087a42e0ccd588207dbed62",
+        "isolated-campaign-root": "2ec36f6b00c9bc6b3314e645ec8d6808addb2661d9cc69412d6a524de88d3668",
+        "restoredTransaction": "011cddcbf24be51e5f088a111302904c0a6ae1ded95b9d10b5c346654d2a47f4",
+        "retainedUnityLog": "48ea9279e1b8e9f08793a7862933a87a637c55798da4638a90d5dd49c1ddb419",
+        "profileSnapshot": "a3e1b1419513f62bb7ffb7d4cc220c6611b62b67b8181a3dafd7282465aa98f8"
+      },
+      "displayPlan": "81d6a1c1b8a45aa5c632f6b4a1d9eec4526298b37c03e80ceda50a54fa324a99",
+      "launcherLog": "live-strike-d90da1ce-horse-01-admitted.log",
+      "launcherLogSha256": "dbca6c7bfb5be5c8f64229c810e74a6bf6e8d2bdcc4979851a480e05b36ee234",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1438,
+          "d20": 4,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 195,
+      "entry": "cavalier-sprint02-20261214:20261216T021327573Z:40340:9bc31c7a",
+      "run": "cav02-strike-stop-01",
+      "scenario": "cavalier-strike-stop",
+      "seconds": 92,
+      "batch": "cavalier-sprint02-20261214:strike2-20261216",
+      "candidate": "d90da1ce",
+      "pid": 26032,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 194,
+      "sha256": {
+        "runtime-request": "5e6c13d0ee7f1a58676fe1e972bda55f17638c776600c9e31906fc92890665dc",
+        "runtime-game-result": "4f92e3d0ae564ae6a0c8fa3173ae8391cb2c09507e3687a9f7c2ddc5647dabd9",
+        "runtime-result": "b4ab757028994242b0f0b872b3ca298791169113864578bc1271a0058f5e8d65",
+        "orchestration": "d04b3f71ac190ed4d0b20aa69a2c512ca298473625cb1ca24c23ea577ab3b5d5",
+        "profile-cache-changes": "5323fc62b62f52bfb9ed7a83f0df6120f588a1334b5314c3bb20f429ed14edd6",
+        "cavalier-profile-settled": "2900052a40ce6ce608262c89fb2abdbc7b2ecdab04399030c91e786e29ec7f2b",
+        "cavalier-display-start": "5b3bb4e60c266ee99db6ed5599117e83e7618f2a52a7cf6a4a554f84069f5c1a",
+        "isolated-campaign-root": "8f4be1483cac23ef75d5ce6d62cf7bb43a08262d7f38eb24cbce3c94d9e34363",
+        "restoredTransaction": "97e576a49942492cd9a69074decd110f23c26e141edaf79bb6faf93173058494",
+        "retainedUnityLog": "4f7c9ca48ab0153e62c28601ebb441affd36dce046a47208a118b38ee9299795",
+        "profileSnapshot": "8617cfe4973024b51b48df6305ae61157cad688f2680d437009dd6264f010204"
+      },
+      "displayPlan": "f49aa9d71828b0ac16636b5d6ffb8c26540f4f9852e81829295405817bbd8a7f",
+      "launcherLog": "live-strike-d90da1ce-stop-01-admitted.log",
+      "launcherLogSha256": "3cafec8aa785d6257fb323914ea27fbac049a3f6d946307d6ff10d0bf00021d1",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 197,
+      "entry": "cavalier-sprint02-20261214:20261216T021646947Z:11892:90908cbf",
+      "run": "cav02-strike-pounce-01",
+      "scenario": "cavalier-strike-pounce",
+      "seconds": 114,
+      "batch": "cavalier-sprint02-20261214:strike2-20261216",
+      "candidate": "d90da1ce",
+      "pid": 36828,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 196,
+      "sha256": {
+        "runtime-request": "afa601d5a0920a18c5ee5f3fe29274c1b7fab378642eacb7732a84c2dc0090d3",
+        "runtime-game-result": "6f7498f7932c9581925fc7390c8491219946561bf886be75b66bd966630ba2eb",
+        "runtime-result": "0afa9747e2ba62c5437d0b5a49d8326ba950570f1b55bca4437e5f4caf19677b",
+        "orchestration": "92ded1e4380b2772d6e97a4fa2b40f8cfa0bac2a1aba0fe322543fb560f948ca",
+        "profile-cache-changes": "d47c2f7c183491e74beaeba9ae8af26fcec79bc37e7a5450f60a2f56fd4a686f",
+        "cavalier-profile-settled": "834ca715d7ed15f053977345e676804e92fe1a04569dae829c5f67fd53194459",
+        "cavalier-display-start": "ed7cc0f307b705002cb351f617e026dadc0412cbd1f0500525e4f856d5b5c3fa",
+        "isolated-campaign-root": "c891665f709f1d2fb9cdd586eb3e6ebfdea2f15064a7fdf3d0fd8adcd3284db7",
+        "restoredTransaction": "546fffb7d86526a8db0b7e1c0176b7706ac76f729f10f0972c05ae8c1507571e",
+        "retainedUnityLog": "fdfe3b02cc62dd53e0d8fb8e7d227c5aed214b0e08750d0cc201d87b5a700048",
+        "profileSnapshot": "70b69d33f5add2b4b4f74573368cd2a7d52a25d88d5796d91c8026774d22151a"
+      },
+      "displayPlan": "0d9b354092ec7b1eb8b038ababff49aa8b45383c6be0702cbe3a469e718c5ef4",
+      "launcherLog": "live-strike-d90da1ce-pounce-01-admitted.log",
+      "launcherLogSha256": "3bcb1e5872abd7ba0f1fa57d9d3d0a9ed816ca500af5296b5dd3a3723d7f8502",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 972,
+          "d20": 18,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 15,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": []
+        },
+        {
+          "frame": 1064,
+          "d20": 3,
+          "hit": false,
+          "confirmed": false,
+          "attackBonus": 8,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [],
+          "damageModifiers": []
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 203,
+      "entry": "cavalier-sprint02-20261214:20261216T024257359Z:36288:ba86e882",
+      "run": "cav02-strike-foot-01",
+      "scenario": "cavalier-strike-foot",
+      "seconds": 97,
+      "batch": "cavalier-sprint02-20261214:strike3-20261216",
+      "candidate": "714b5c4a",
+      "pid": 18688,
+      "game": "PASS",
+      "final": "FAIL",
+      "whatIfRow": 202,
+      "sha256": {
+        "runtime-request": "60e1f78d6011371b7332f19bd138545899d630b361dcb5ef266f9bec1bf22e6d",
+        "runtime-game-result": "d9cf3779e22b38764e013daa90984a6de6c12eb16d5fa6a14698d7cef806eae7",
+        "runtime-result": "e9daf665ee6ba134ac6d45bca1a7acf416f8489f93fbcd62b7a050412e909344",
+        "orchestration": "e17d9eede235982add9d95db13608235cac646156c01f4a78fcc64efe7a94982",
+        "profile-cache-changes": "9a7c85ee3fc8df51e301fbedbbde3f3dc876a718c65c8c2a817c7643a2d525ea",
+        "cavalier-profile-settled": "4ebb602c4abb090523cc95dcc812ecea2c4a79430a233e21f5168bd997a508f4",
+        "cavalier-display-start": "a31534fd3034795b168b00c66132c90dca8a94004d631bfaacc44228b034da0a",
+        "isolated-campaign-root": "d650835ee7db2a0f9e2863bfa8069fdf1c6c2866fb15ed65000b668399b192b2",
+        "restoredTransaction": "d9ddced4546fcfed430657b9c12f2fddb63469be43d9c84b0c59919585a25624",
+        "retainedUnityLog": "72ca90317830168f923400218271418e1c4dda38cddf027493df9042c6380434",
+        "profileSnapshot": "d54772b6532e455f79608f018e0d2bad1349b49f01138fc531a3e7e57ed15a02"
+      },
+      "displayPlan": "71f95ac9884848a0a8f87d51f8b581f5de6c77a7740397ac9047f793098dd296",
+      "launcherLog": "live-strike-714b5c4a-foot-01-admitted.log",
+      "launcherLogSha256": "0bb253762c9a95647e8418b13da091feea2d8c5c50a1837ee70c6db6cc85e291",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1339,
+          "d20": 11,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 10,
+          "ac": -2,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [],
+          "damageModifiers": [
+            3
+          ],
+          "packet": {
+            "frame": 1339,
+            "beforeDifficulty": 11,
+            "damage": 11
+          }
+        }
+      ],
+      "fixtureReplay": "FAIL",
+      "limit": "Placement 10.6483345 m exceeded the 10 m upper bound."
+    },
+    {
+      "row": 205,
+      "entry": "cavalier-sprint02-20261214:20261216T024721921Z:61256:9a0d7ae8",
+      "run": "cav02-strike-ranger-01",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 87,
+      "batch": "cavalier-sprint02-20261214:strike3-20261216",
+      "candidate": "714b5c4a",
+      "pid": 28164,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 204,
+      "sha256": {
+        "runtime-request": "7a678c4c089dd3f7ca7a16657683a73a30645e7c4cc1e7e38176c6345798526d",
+        "runtime-game-result": "40ba3fcd116deb8aefc25ee880802554ca8431ededbf9f18473f74cc4329e35a",
+        "runtime-result": "d78a15b609914b0f3f3d32b4644bc1b88b8ae522bbd8db4f0bf257b8537e55a2",
+        "orchestration": "c639c19356ed35aa094c6747f29c312c2a6397b9f872052acc42457134def309",
+        "profile-cache-changes": "ec0b765afb2520fe20ca3f6f5b0dec8af60f2da15660117906a8fe192c3cea54",
+        "cavalier-profile-settled": "3749ddbae28b1dc81c57b96fcdf105250c96c8ed375a9b349027d4844215d5b0",
+        "cavalier-display-start": "944426c7d0942f33fae09161521fb7f44baba4db765d131ec682229bcef85377",
+        "isolated-campaign-root": "c614a32999c546d91851630c931295c1d906550cb4eb875b2027f6a8227c366c",
+        "restoredTransaction": "e7d968c2f22ceb883a69daae3e65d20d0fa50149eecb04e1f6f3bcf04de58f22",
+        "retainedUnityLog": "1ecfa5d3e9c83b88f788b076e8c3f883607a07ab266f6463c4ea4edae78ff25c",
+        "profileSnapshot": "f6c7323a45fede9c0869d45d57d3e0a921f9f7c9e82e8dba22e51021053ec7aa"
+      },
+      "displayPlan": "08228fec581076e52aad7534da0c294c7711d4d5088a20b6675d5832de823eb2",
+      "launcherLog": "live-strike-714b5c4a-ranger-01-admitted.log",
+      "launcherLogSha256": "7844968c0e5cdff59899d92040d4596ed7adb231add92e41297771cfaaa5145e",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "fixtureReplay": "SKIP",
+      "limit": "Grouped pre-L2 hire check."
+    },
+    {
+      "row": 212,
+      "entry": "cavalier-sprint02-20261214:20261216T031242776Z:48728:b64f3b03",
+      "run": "cav02-strike-foot-02",
+      "scenario": "cavalier-strike-foot",
+      "seconds": 97,
+      "batch": "cavalier-sprint02-20261214:strike4-20261216",
+      "candidate": "341d2562",
+      "pid": 57840,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 211,
+      "sha256": {
+        "runtime-request": "7f177f232658c5b64da99834b200bb62e3d7d5a364d8bd37b054269bd7425216",
+        "runtime-game-result": "0296e546a0ead79d2f014cbab32aa89151288bf286e8fdcffbdca32da8ac32cd",
+        "runtime-result": "18416283f1e7f5f665256db9aff93764b706f458f10bf215921831669a7264cd",
+        "orchestration": "66831ac5de9ea0e7cfda0ad5ecff2adde8444ba527ad0d069434debca7791793",
+        "profile-cache-changes": "0b803848619e10134edee8f3f165c42fec7654ef842acebae5148c863bb247dd",
+        "cavalier-profile-settled": "9137602933ed0e8942dd40081a86a71c74487de61510645ce1c05f5ac6a69f66",
+        "cavalier-display-start": "98d2d9dc0229f68fb4656b954bdd6e3e1902abd13e5571063a0cd848ca93c8ac",
+        "isolated-campaign-root": "24a81c6af6a93b976151903d72f49eadd080c040dd5ea3576b265dedcac2f508",
+        "restoredTransaction": "2775c5ebe037a2198395dbac589fe163488ad01407855afe0a6ff101d39f57c1",
+        "retainedUnityLog": "5b4b2726932f8d3c6fb41fd4ee6ad87b0ee36477340bd0191d4113da9a9e5a09",
+        "profileSnapshot": "20cf6c74c624e5031edc19fdd658e8ce83ea10e5fa47d5cec135837c9d58cdf3"
+      },
+      "displayPlan": "a6071282655c043c87118568833e90fc50b02c33fb2f0b36cd64d592b883576b",
+      "launcherLog": "live-strike-341d2562-foot-02-admitted.log",
+      "launcherLogSha256": "33215b0a68d09f57c23d862dd704cd83310eb2d768101418f1692e21156f81b2",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1350,
+          "d20": 1,
+          "hit": false,
+          "confirmed": false,
+          "attackBonus": 10,
+          "ac": -2,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 214,
+      "entry": "cavalier-sprint02-20261214:20261216T031614818Z:47676:0baa0cef",
+      "run": "cav02-strike-ranger-02",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 86,
+      "batch": "cavalier-sprint02-20261214:strike4-20261216",
+      "candidate": "341d2562",
+      "pid": 64172,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 213,
+      "sha256": {
+        "runtime-request": "ab9bfeff3399a935964b066f76b158a1a86cdc7f7e58f542da1c1fc76eb5a66e",
+        "runtime-game-result": "b9a1308af66fae8c03be057fe44d79cef4b2083abf322516317b2f58d3c84d33",
+        "runtime-result": "2c1c21bdcbfb891def0e942d50314f1163a2cc94346fb4fe59059c735b7e8b81",
+        "orchestration": "ea0b975a031625930ccf69482d14f0c425f9550f802ec8998b80b49fd27a6def",
+        "profile-cache-changes": "e8203f213acd75bca7b7d70e75478d992dfd9e2839d27fc279d037d61a25ae19",
+        "cavalier-profile-settled": "1582d1e8f355343d4e1adcb119171f68d072c0e30395e96ee9a664a350063c51",
+        "cavalier-display-start": "e1f5386e34a6cc48f3112188ee1d4f963019543d3035062bb06e4bf922d2fa0c",
+        "isolated-campaign-root": "319106e32c92296a25343627b2b72211008d045b4a0ce61ac83e664b82e4e065",
+        "restoredTransaction": "22503a624327bb879f15d090362a81979975e18235805c53feb107e0f8cb4e79",
+        "retainedUnityLog": "3e8e3eab5e50d911658b261d4269c941487af2f4e1d9e8624f8be1858ec693d5",
+        "profileSnapshot": "ce1bf654ee42e516f1570fc2c07b52d1140f7680fb284085d6f5b2dac27edbc0"
+      },
+      "displayPlan": "adcb61942d2cd78a34cdba8263c3b5eaf6a50c9890faa078d01348ad8aaef568",
+      "launcherLog": "live-strike-341d2562-ranger-02-admitted.log",
+      "launcherLogSha256": "1a2e20c202484bf43e5a9c0973d3cfeff41f032af777093168570567d191e610",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "fixtureReplay": "SKIP",
+      "limit": "Grouped Ranger collateral check after companion settlement. No ordinary mounted charge."
+    },
+    {
+      "row": 216,
+      "entry": "cavalier-sprint02-20261214:20261216T031947739Z:61444:0ed58f87",
+      "run": "cav02-strike-dual-01",
+      "scenario": "cavalier-strike-dual",
+      "seconds": 111,
+      "batch": "cavalier-sprint02-20261214:strike4-20261216",
+      "candidate": "341d2562",
+      "pid": 23336,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 215,
+      "sha256": {
+        "runtime-request": "38fa666a127080bc3830c77c3a3e1eab99b02bfbf014be7238a3b2b49deb27f4",
+        "runtime-game-result": "960bbc48c75efc3953223aaf0da5d107382bf032d2ca8a7c8bfda93e54b9d2be",
+        "runtime-result": "f1a9b51da58325871966902d2bb8560c256cc8e4650040f1d1d3d176accb8525",
+        "orchestration": "0e76c92607650223b530372104a66bcbb199734eec5ec743357d5acdb3a9a163",
+        "profile-cache-changes": "54f418b9aeab2940b1deeb6bc8d08da48e1c559c6f577c4deebd22d5fe288bd4",
+        "cavalier-profile-settled": "2b446b1a2dd080bb8bef349d3939317c269260eece7124d0490531ef9bf90a40",
+        "cavalier-display-start": "cb0773fe1d85694e3c6f89ec657077bd173f017ac9dc377c2fc2728047918dd5",
+        "isolated-campaign-root": "6fe135c2f0ee92e041c265f8cbfe556715c10076c6df31defa87438365ce2cf1",
+        "restoredTransaction": "d8c1849b07304ef06082aede42f5af3c5e184c3089017a272bb5438b71f00f93",
+        "retainedUnityLog": "ce81857f3a0bfd0cc9c49d1ce0ea3699198d514d0bc6351da7969582179aa702",
+        "profileSnapshot": "bf465b0a82713f8c71856c157e511a5bab8d99b2a2941c7ab8e093350b240215"
+      },
+      "displayPlan": "8339b4bee4290f2e656df04d928e3e8421400d1e3025915ee525b2f50ec884c3",
+      "launcherLog": "live-strike-341d2562-dual-01-admitted.log",
+      "launcherLogSha256": "ccdba757a859e03696153d8fdfcd276fec7c146b9a964d7352b0442293acfedb",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 742,
+          "d20": 2,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 22,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            12
+          ],
+          "packet": {
+            "frame": 742,
+            "beforeDifficulty": 19,
+            "damage": 19
+          }
+        }
+      ],
+      "fixtureReplay": "PASS"
+    },
+    {
+      "row": 251,
+      "entry": "cavalier-sprint02-20261214:20261216T152010998Z:2128:60fdd8df",
+      "run": "cav02-strike-ranger-03",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 136,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "185e724c",
+      "pid": 18168,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 250,
+      "sha256": {
+        "runtime-request": "8afd3393d12d0c98ee3eb19aee41b283dad0af3d4d44ec55f5e474894bd5095f",
+        "runtime-game-result": "23929960ee7679f64c4a1b89ef95a2414a887ed927eab10469aa3311be924d4a",
+        "runtime-result": "c604300889fb9a33536dacd7ce88b9210f0c53308755c81a8351143a65101d13",
+        "orchestration": "311d67052c2e6b1443c8e446dc67ac56bda77b7b8e73d4cf8c15ca9cb5677e47",
+        "profile-cache-changes": "925b25f1a1c16ff3cfbd7f6d7cfc5251b61fdff909511344c21cf7827d092a33",
+        "cavalier-profile-settled": "b798214b9f3fd2f90ba66ef9fec2b5e68701e4b5778b508db89453cb34883e29",
+        "cavalier-display-start": "7bbd6d5e897607fb51a94c28a0e1d705ac90be57eb81b821d24c5c8b196600cf",
+        "isolated-campaign-root": "34f01bd10a65754c2af0565d03e2dc145b745b9a3bbd8858f253253fb28ebbcf",
+        "restoredTransaction": "e947df09294356085bfa2a0c60f8951670475fa110eded154b679974339c1de2",
+        "retainedUnityLog": "07fa7fd2f01a093dbeea80c83e77b192ddd329db8144537550c4433fb1110966",
+        "profileSnapshot": "963e8e0db984edc2446be0ea386f81cac639cf0e5d590ff9246bd75aa9610491"
+      },
+      "displayPlan": "6dcd995bf70149d113d68b9870274489f40bb5752b2b704e323ef02d677a6311",
+      "launcherLog": "live-strike-185e724c-ranger-03-admitted.log",
+      "launcherLogSha256": "53625afe8825858646933d69ecd8486da959426ebdd8baf54c9e32bd23cebe5c",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "limit": "Free hire added six exact items. Failed before mounting. Original eleven and both XP balances preserved.",
+      "errors": [
+        "Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: Ranger collateral"
+      ]
+    },
+    {
+      "row": 253,
+      "entry": "cavalier-sprint02-20261214:20261216T152457474Z:48180:6e902887",
+      "run": "cav02-strike-miss-01",
+      "scenario": "cavalier-strike-miss",
+      "seconds": 120,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "185e724c",
+      "pid": 55840,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 252,
+      "sha256": {
+        "runtime-request": "584ff9ff68a5410ff720c122c6e6bfa9dec862c3f25680456fe5f94b778e25e8",
+        "runtime-game-result": "363fcbeebb17207d38d1fa2f656a887d5f5dc25c4cedde040abc5a0883567379",
+        "runtime-result": "3ebe574a0a648f089e7285d0d0df924c0e66650c70580c2c11743883de98946d",
+        "orchestration": "0ab06f82cf2d9c663b8f07c9b4efc74db2924217653610b93ddd36c5ebfefe35",
+        "profile-cache-changes": "299bb7a7dcdead9ff8c163bad18d2d090a504fcc8420dbfcc136d78983bbd26e",
+        "cavalier-profile-settled": "1e2d03fb4f4487fce7560173b7095141ab4022f49fa8d0e30c45c9fdc868e6d2",
+        "cavalier-display-start": "26c1e35133bce896c5a3dccbca0ebf804b080c18c9315e3b1d9126b34a5da1b3",
+        "isolated-campaign-root": "043bb36aed20107f3416517efd610ca5b4df21bab080a960a71d1fbc2afcb92d",
+        "restoredTransaction": "17a44a50375ab9c65e5e6bcc03dad6e71c2734e6ed91f054d40c79c542902d1c",
+        "retainedUnityLog": "4401179e898919cb19e8963bba183c67217fff2d0ce6de97912d660ba197f516",
+        "profileSnapshot": "01d480ba149514e644469c35d685f79115c4c32e4ae5f44e010f5378ca755108"
+      },
+      "displayPlan": "5ce26859a7bdb5b18e78503fb9154b263a375ad11a70fa3586c741dca109dd8c",
+      "launcherLog": "live-strike-185e724c-miss-01-admitted.log",
+      "launcherLogSha256": "a1279fc9d7272c88393b4522c4aff08796b6b985785fece0385f129a67812b4f",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1256,
+          "d20": 13,
+          "hit": false,
+          "confirmed": false,
+          "attackBonus": 15,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": []
+        },
+        {
+          "frame": 1460,
+          "d20": 5,
+          "hit": false,
+          "confirmed": false,
+          "attackBonus": 8,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [],
+          "damageModifiers": []
+        }
+      ],
+      "independentSettlement": "verified"
+    },
+    {
+      "row": 255,
+      "entry": "cavalier-sprint02-20261214:20261216T152931811Z:22404:cf6c1650",
+      "run": "cav02-strike-save-01",
+      "scenario": "cavalier-strike-save",
+      "seconds": 127,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "185e724c",
+      "pid": 32324,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 254,
+      "sha256": {
+        "runtime-request": "9f98af7da7822b8271752f4e1946a0070430ca897d731f91e9e1b7e7242b7b99",
+        "runtime-game-result": "8e7f386d80335dc4bc170290db00abc0958e624f6b11c603ff589682d6a875af",
+        "runtime-result": "5291fa6c215c0843c27dbb5aa64ba32cb856c7ea94097b40eba86861be36ece7",
+        "orchestration": "5bd9b90967b317b8f99f4d51a2a0ecd0bd78dd7b08b55375e4f8a60503d29e5f",
+        "profile-cache-changes": "fb98a34f553f6788ab08eba2852fe39bf697140ec0e7f064fe0999d3b1d9c806",
+        "cavalier-profile-settled": "e2f364f19fd9b2c42011463c63d2067d865d77f9f46a2713e77004f0f4236574",
+        "cavalier-display-start": "d92aafe7d4b9086c8336a3adaa53f7e4c7267d2a813e7f6a4fc8dd48f94b55dc",
+        "isolated-campaign-root": "482f06a7a9743a69ea5486d25cdb307f4d6faeb66402614641dca286f5fef797",
+        "restoredTransaction": "0aad20209de67f2309a685c7eac7b6bfe528cc17da369e0d5d19204845b61870",
+        "retainedUnityLog": "d3519a6fa4e4d1eae9f4e27ba272c852b85710b0445e2c320d16fd552416bc77",
+        "profileSnapshot": "baceaaf0f3ab654f272ba8491619067e5faf3f52a78b69232b73fd8fac1409d5"
+      },
+      "displayPlan": "e911977ab6eed8b181e82014b4f2c4c0836ad6e0e479d870466fc0021e389868",
+      "launcherLog": "live-strike-185e724c-save-01-admitted.log",
+      "launcherLogSha256": "592e8666163a6fe34bca686e44826ec887c66a97c5aca9d4bd317e76e9a3bb51",
+      "chargeOutput": "dcdffa447d4a791c988a62b97469a6306b29954812a252316c8494da82ea9711",
+      "loads": 1,
+      "writes": 1,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1369,
+          "d20": 13,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "independentSettlement": "verified",
+      "checkpoint": {
+        "atSave": {
+          "generation": 1,
+          "ticks": 432071130000,
+          "standard": 4.10870552,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "f7b985a8-0dc8-4b28-a8f3-93c8cad3a0ac",
+          "stock": 0,
+          "end": 432113080000
+        },
+        "archive": {
+          "generation": 1,
+          "ticks": 432071130000,
+          "standard": 4.10870552,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "f7b985a80dc84b28a8f393c8cad3a0ac"
+        },
+        "committed": {
+          "generation": 1,
+          "ticks": 432071130000,
+          "standard": 4.10870552,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "f7b985a8-0dc8-4b28-a8f3-93c8cad3a0ac",
+          "stock": 0,
+          "end": 432113080000
+        }
+      }
+    },
+    {
+      "row": 257,
+      "entry": "cavalier-sprint02-20261214:20261216T153412686Z:21392:09de6efe",
+      "run": "cav02-strike-cold-01",
+      "scenario": "cavalier-strike-cold",
+      "seconds": 322,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "185e724c",
+      "pid": 34248,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 256,
+      "sha256": {
+        "runtime-request": "cc2dfa7fa4f28ecd8a611ee2295dff70bfeeae5f7d25890b25f2fb370ca977d4",
+        "runtime-game-result": "fb0f10889a6eeff42788acb010e8efe3ecbbec77137bca619d93d81e85eac0e2",
+        "runtime-result": "4e5f2b1f99589dff42e475f23d633d173b8f60cdcf4676a9c8b6b8642b4a527b",
+        "orchestration": "43011c561d9ec9ee667ae41272899ab121febf4aeb2f2e03391d1f606b062be0",
+        "profile-cache-changes": "7da81284e3a7d48f50ac020b476e3fbaee96cfbd1d0fe06cd57316f71e239156",
+        "cavalier-profile-settled": "4a315d73f39b65d815f154f6bd8c5144e391778a7b733838b3c7f5e71aa50581",
+        "cavalier-display-start": "6e4cf884a5317ac14f26ca293b101a908c63cff8d54446ef9573675f03b5c256",
+        "isolated-campaign-root": "c9df783392e9952d2b0610c65908c14f5461ff8ef7190b5c9fcddf26826a6f68",
+        "restoredTransaction": "7548c4e4270aa02cf06095aec32f6f80b7588e3636a6e13a3760031deb8be75f",
+        "retainedUnityLog": "46d24b9a7abb9c7e45695f80aa1319a0bd86d5d8cb21bd2dde81bfdca2f60ef3",
+        "profileSnapshot": "4c5ab3618b385f7cd22aabf2de75f9bee0b1ea1a2518e5f672578465ea083ee0"
+      },
+      "displayPlan": "e068df7d0573deb4c9c8eaf6bc3a0377c9ada6c1766dd640c6533c50d693d141",
+      "launcherLog": "live-strike-185e724c-cold-01-admitted.log",
+      "launcherLogSha256": "043476aeffa198da54279b2debe160bf25cea81cc2bff54df9f1908eb884d6da",
+      "chargeSource": {
+        "run": "cav02-strike-save-01",
+        "manual": "dcdffa447d4a791c988a62b97469a6306b29954812a252316c8494da82ea9711"
+      },
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "limit": "240 s stage 3 wait expired. Restored mounted state recorded. No charge boundary, debt, armor or generation sample.",
+      "errors": [
+        "Game reported FAIL: The native load did not reach a settled ordinary state."
+      ],
+      "cold": {
+        "settledFrames": 0
+      }
+    },
+    {
+      "row": 266,
+      "entry": "cavalier-sprint02-20261214:20261216T155842901Z:32268:879aa684",
+      "run": "cav02-strike-ranger-04",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 84,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "cce93c6e",
+      "pid": 39824,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 265,
+      "sha256": {
+        "runtime-request": "bc8dc42920b4d56b3029c784e90e95a940ea54e25a510721bc94c02dd3af4b52",
+        "runtime-game-result": "a57b2e1defb9c734f6229a231a94a102333b0f1b30d51b338ed1c8b9bc4048df",
+        "runtime-result": "528c388244517e9fd9140c7f67504053b8b55ef2aaee1295bc324354d610fac3",
+        "orchestration": "6840e5f868527d562019afcb124865c5ebb2e57d8cbcd610490de3743750d402",
+        "profile-cache-changes": "b197d9a26021cb83b6e6a2aa61571378816178f48e89f34c825d5f1ff1774971",
+        "cavalier-profile-settled": "dbe66e4ae6a530139230e563bf7bc69b95ea7905934c12b14758ca90cc3a30d0",
+        "cavalier-display-start": "bb61d72b2c22c4d442284eb0048d048b08e091a37ade5c7337b2ae9eb1491657",
+        "isolated-campaign-root": "397fd8e6cf6a71916ce0946da7c490044dfe3c8714f79c0292e83391faa90d8d",
+        "restoredTransaction": "c5760de4591398ee4bc37af40054a28a81b15891bd676b76188f7b2a353ea766",
+        "retainedUnityLog": "6042b0a539729611a80c39c9633f38e44b675bc0be73557f9b566ded56c23a46",
+        "profileSnapshot": "5346b60afe86d8f343adadb3aaf103dfb366988d84d07c2c3a949fa8dd487e52"
+      },
+      "displayPlan": "dd4464ff6ba7e979b2f8893e539a7ca4ce0c951018d6ae11777bc609fcc27e65",
+      "launcherLog": "live-strike-cce93c6e-ranger-04-admitted.log",
+      "launcherLogSha256": "5cf4ddd6d8fc3e8fa32ce863a90c0092ad8043442df5df943180f6fe3804a594",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "limit": "Hire and both pair transitions verified. No admissible corridor. No ordinary mounted charge roll. Ranger attempt cap reached.",
+      "errors": [
+        "Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: No charge corridor"
+      ]
+    },
+    {
+      "row": 268,
+      "entry": "cavalier-sprint02-20261214:20261216T160242194Z:21580:1d326f74",
+      "run": "cav02-strike-company-01",
+      "scenario": "cavalier-strike-company",
+      "seconds": 109,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "cce93c6e",
+      "pid": 58200,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 267,
+      "sha256": {
+        "runtime-request": "ef4a7917fb3c1184c2c597d30a94819ace6109084361cea0e7066e548d043b17",
+        "runtime-game-result": "38c0bc576c9fd1b5b3d140d415a7a92a7c9cc6d53983d0af79c1d0d6b797fe0a",
+        "runtime-result": "30aff1959772c163f4dc13b82a1f25f0db7988d9737f43d8ab18f5041e49f2b4",
+        "orchestration": "f8489dfc65365314468e6173a8ddb47544eed1173791b3aa20c28a93a8750d60",
+        "profile-cache-changes": "4f0a671940b4d5098f6f4ee6a33bf423bd47a51cf31847a30d5af5a60f3e34d5",
+        "cavalier-profile-settled": "9de25dc70d21a91942fb6614c49ac71b9fc3637977e725f1ec4022bb84d7a18f",
+        "cavalier-display-start": "cb454feb7d45448c974bff730aa261da65a5bbad554aeb83273751d60f39a63a",
+        "isolated-campaign-root": "0511c4622844b13d7167ca2fbb598670302b5d27f2411d118c1e573a5a8cf6a3",
+        "restoredTransaction": "c5272d08c916d4f89c592edf4d22206c697d3e26a902f37ed79dddfeedbfb45e",
+        "retainedUnityLog": "06e6b68e62309e98babf3ad9f7856b7c39be33f653aeca3277416ea3a10cb1b5",
+        "profileSnapshot": "2eb123c0bec4b33cc125e14cdae5a6888d4f1d5c41d24c37b335ba3884e3e8da"
+      },
+      "displayPlan": "222442bf08fda5dea8d11b4ba78af5247e502bb2b0388e66d8215400961fcd7f",
+      "launcherLog": "live-strike-cce93c6e-company-01-admitted.log",
+      "launcherLogSha256": "f239baabc4d57bedf634049887ed7d54174bee0d12c2789e9330b5fae38a95cd",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1098,
+          "d20": 8,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "packet": {
+            "frame": 1098,
+            "beforeDifficulty": 9,
+            "damage": 9
+          },
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "independentSettlement": "verified"
+    },
+    {
+      "row": 277,
+      "entry": "cavalier-sprint02-20261214:20261216T163102767Z:61904:7f7a5c6a",
+      "run": "cav02-strike-save-02",
+      "scenario": "cavalier-strike-save",
+      "seconds": 103,
+      "batch": "cavalier-sprint02-20261214:strike5-20261216",
+      "candidate": "e3fa19c8",
+      "pid": 39740,
+      "game": "PASS",
+      "final": "FAIL",
+      "whatIfRow": 276,
+      "sha256": {
+        "runtime-request": "08f22c34e9c9830e4381cac9c45b9cecd7971dec25393997380bdfc23deebdbb",
+        "runtime-game-result": "012fc598bc27ca7a767fddefca3a4a1fe139d76f7e49f1cf39ca8da57900801b",
+        "runtime-result": "2bdfdda4a430e3944c6d91ba3d89711a5b71e388ea8e4a6dcb0b8177f1b1845f",
+        "orchestration": "1cf998f9458c1964053d79dcb9df1e58b6cd018d9ab65e7103a906cca5d9c358",
+        "profile-cache-changes": "aeb310fb029141881b339f4030b35af9e9a69d29ac4ff7c1603bd38924f73a9f",
+        "cavalier-display-start": "bf95fe0a33ff763e8045150af1fd90729ae0b0d5020e079d8f7d6d00a929d84a",
+        "isolated-campaign-root": "5718b6b567aeb98ae096beefd6890b157e7a5303c1280c042b9823fe34c10389",
+        "restoredTransaction": "60327035c69be0c059acd8b5bc5a479d5aa561ddfefc4c5962ec5ba195c27aa6",
+        "retainedUnityLog": "21aaa4537ea4eb7f24780162f73cff7d2b97e2d065116c0ffdf515fed829349e",
+        "profileSnapshot": "6393668a5e9d9e3361c51e4652021c738dd3a4fe7a7b61157485a8c52bedea96"
+      },
+      "displayPlan": "74da00f3f8a830fb718cd703af905c61107c48c113334d4967e52248a2d988dd",
+      "launcherLog": "live-strike-e3fa19c8-save-02-admitted.log",
+      "launcherLogSha256": "4bccdfe849d4a50b69b8eca3b8f45424252b1852fdeea616d924fa41ed74a255",
+      "chargeOutput": "86ecd1effb37a46e2b30930fde50dd2b0a50e64c3c5420b1ef60014dc2a56f06",
+      "loads": 1,
+      "writes": 1,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 720,
+          "d20": 12,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "independentSettlement": "HOLD. Mods, saves and profile files match. PlayerPrefs and UMM settings pending. No cold admission.",
+      "blockedAtExit": {
+        "originalLock": "654d1748464a738c6fdc33a932b99bb200cbeddb7cc28d1ba02bc43bca9cbf93",
+        "profileDigest": "ed82b992ca0e3fdecb8aff3e683b1518ab4f9e3b20476201d7ab3201fecbb676",
+        "originalParams": "d5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a",
+        "currentParams": "40ae47ae0bed1c112c679a7b7f4cb1bab281199fda43cf89d922fa2b36184268",
+        "originalPrefs": "819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05",
+        "currentPrefs": "01cb25d5ce1670f645cc75d3abcc71e3519953c8a60f05a7fd4467d18a3ffdcc",
+        "mods": "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+        "saves": "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+        "profileSettled": false,
+        "saveProtectionPassed": false
+      },
+      "limit": "Raw checkpoint only. Height delta rejected during profile restoration. Final FAIL. No Cold-02.",
+      "errors": [
+        "PlayerPrefs delta is outside the observed native startup changes."
+      ],
+      "checkpoint": {
+        "atSave": {
+          "generation": 1,
+          "ticks": 432056770000,
+          "standard": 4.06456661,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "a2bd3216-923e-4b5b-8caa-d9525e411849",
+          "stock": 0,
+          "end": 432098220000
+        },
+        "archive": {
+          "generation": 1,
+          "ticks": 432056770000,
+          "standard": 4.06456661,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "a2bd3216923e4b5b8caad9525e411849"
+        },
+        "committed": {
+          "generation": 1,
+          "ticks": 432056770000,
+          "standard": 4.06456661,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "a2bd3216-923e-4b5b-8caa-d9525e411849",
+          "stock": 0,
+          "end": 432098220000
+        }
+      }
+    },
+    {
+      "row": 288,
+      "entry": "cavalier-sprint02-20261214:20261216T225144168Z:41484:4e291b31",
+      "run": "cav02-strike-ranger-05",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 97,
+      "batch": "cavalier-sprint02-20261214:strike6-20261216",
+      "candidate": "e2794a05",
+      "pid": 45860,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 287,
+      "sha256": {
+        "runtime-request": "f50c7cf2a7464481f1791feb446928988020e3f21678b0aeac8220ca259887d9",
+        "runtime-game-result": "11fac4454fb8f614eb258e3f8c56b88db005adf91c787cc7fd5fea75c700ec0b",
+        "runtime-result": "6df9c774436bc839fc69e766780188a5d8f10b7b1a3a48fd3faf8360c132f914",
+        "orchestration": "9494a4914f285682ba58e40ec6712d1d1a3f1185c9d39c0d1f5733ad8605938d",
+        "profile-cache-changes": "df759fa54f732e080a0aa7dfe30476fee026b0af39761b2de6183d7221817d7e",
+        "cavalier-profile-settled": "3de246243711c99cdae4876ac7d0e2c1f8475f28d854ec8518f316d80b0bf1ea",
+        "cavalier-display-start": "459587234a566290bbe2cfee0e22f0a507782057639ea3d7f272793ce9c6f373",
+        "isolated-campaign-root": "f6fb50dc33fd4ed754bbe7e6aedc227587377d57fa9cd264d0cbebd0243644e4",
+        "restoredTransaction": "afd4be4a399d70d47596bf834d235f89866cc64d8cc6a35f4144d7240c9d87be",
+        "retainedUnityLog": "6d974971973d62d8430461df94c803871efa3f566a828edaa1e7245303c24e4a",
+        "profileSnapshot": "134f5d3be24c691e4fb72e765e73f0fbc60e3cc652d0a54bd1e4acf4c8e0a69e"
+      },
+      "displayPlan": "f55ff912dead9b2567e862c59e0c0e1bdf4992cd8300b75ce0397f726e8be110",
+      "launcherLog": "live-strike-e2794a05-ranger-05-admitted.log",
+      "launcherLogSha256": "67071fe989faff2f506e1781f48ba4cd135da2b9723dc6bd8eba202032e33de1",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "limit": "Native movement, registration and initial sweep passed. Spawn y dropped from 6.155 to 1.774 m and caster range rose from 7.861 to 9.288 m. Refused before charge.",
+      "errors": [
+        "Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: No Ranger corridor"
+      ],
+      "displayMode": "observed-console"
+    },
+    {
+      "row": 290,
+      "entry": "cavalier-sprint02-20261214:20261216T225532323Z:52184:17d2db6a",
+      "run": "cav02-strike-save-03",
+      "scenario": "cavalier-strike-save",
+      "seconds": 109,
+      "batch": "cavalier-sprint02-20261214:strike6-20261216",
+      "candidate": "e2794a05",
+      "pid": 53948,
+      "game": "PASS",
+      "final": "FAIL",
+      "whatIfRow": 289,
+      "sha256": {
+        "runtime-request": "80763449e47f8bd609d2080d0b04a329cce0a54f030aaec974f1cdf8fe78a392",
+        "runtime-game-result": "2a6192041cf307fa58e22f63058f5cb06cd694ce8d15268f6ac42161d6766f58",
+        "runtime-result": "52f6e53b796e6bffdd7d77dec94de9072a12ed7a1227236cf0a6e035441ca773",
+        "orchestration": "c2cad3fe8c32bb946ed7668e0e4174060affd4b6a7d64e6dac21dd12336dfad8",
+        "profile-cache-changes": "4cb6ba51d146a0859c1d480227f4e45b698c70fe26b66b508a0d40ab647df38f",
+        "cavalier-display-start": "f7476e2cc0f081c0dddcb7f3e6b337e64c47bf6b416046f8d4178192aa0be116",
+        "isolated-campaign-root": "9793587649689d8976e60c9e7fa3beca0143bc06001a663e0c072ad2377aadf7",
+        "restoredTransaction": "759ed21789e4faf6564448f5104b68d404446d7b324657874c65897062276b43",
+        "retainedUnityLog": "31d731f612d0b3964bee6ce8b3d225dcbaf6d1fbc51814d0688e224aef537b29",
+        "profileSnapshot": "3b1a033144a41ed0af1b295c1946e9e9f96f2b21f49fdf461a5080c39aa6ef66"
+      },
+      "displayPlan": "5a8042bec03df56cbc8d31d6c96403fe95781413437722290e0fd466502aee54",
+      "launcherLog": "live-strike-e2794a05-save-03-admitted.log",
+      "launcherLogSha256": "dc2fe0aad9ab90da7b1be9f81b34674b8a6837bd892726840d52687016fd7ea6",
+      "chargeOutput": "259603ab0ecb6c55c0efe48461750960edd3667d9de6c637410001031afd880a",
+      "loads": 1,
+      "writes": 1,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 731,
+          "d20": 6,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "independentSettlement": "blocked at exit, verified separately by guarded recovery",
+      "limit": "Raw PASS. The console-to-remote transition occurred during the transaction. Final FAIL. Ineligible for Cold-03.",
+      "blockedAtExit": true,
+      "errors": [
+        "PlayerPrefs delta is outside the observed native startup changes."
+      ],
+      "checkpoint": {
+        "atSave": {
+          "generation": 1,
+          "ticks": 432077380000,
+          "standard": 4.06787729,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "70aeb9b9-7657-4b32-86aa-66c7ef42b398",
+          "stock": 0,
+          "end": 432119110000
+        },
+        "archive": {
+          "generation": 1,
+          "ticks": 432077380000,
+          "standard": 4.06787729,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "70aeb9b976574b3286aa66c7ef42b398"
+        },
+        "committed": {
+          "generation": 1,
+          "ticks": 432077380000,
+          "standard": 4.06787729,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "70aeb9b9-7657-4b32-86aa-66c7ef42b398",
+          "stock": 0,
+          "end": 432119110000
+        }
+      },
+      "displayMode": "observed-console"
+    },
+    {
+      "row": 301,
+      "entry": "cavalier-sprint02-20261214:20261217T081316342Z:34928:5e9c7979",
+      "run": "cav02-strike-ranger-06",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 111,
+      "batch": "cavalier-sprint02-20261214:strike6-20261216",
+      "candidate": "159319bd",
+      "pid": 50044,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 300,
+      "sha256": {
+        "runtime-request": "dc8817d8c707aa0f8873fd3721ee3e1c2300fcbf9280c03bb19eddf8ef3a53cb",
+        "runtime-game-result": "4cd49d57ba0fe6f82905341efd601478039382c73bbd1cf7cc4f878b465324e3",
+        "runtime-result": "36227fa3bcc60b42d14df6108621a74c5aa12a0c1f3f3dddc736834954be5ea0",
+        "orchestration": "1a878be9bd80e24fe468dce53ba51b46912cb95a575c9dc438a9ee5926bec60f",
+        "profile-cache-changes": "43ade38eaaf0e2ed4ed04fb052acb1d04aa7d8e165c93c594f81185ddbbd90dd",
+        "cavalier-profile-settled": "4e0a9de0881a4b6b8f2e28a890a42f0cfe2a906136e1b23defb25144c698ee09",
+        "cavalier-display-start": "425d35912eb2585f06dd2f2477bbab8a1d5130ec73c8e34fd58b8f93312dca44",
+        "isolated-campaign-root": "b8f44d433591eeb6d103d9ba03f0f9ca048d55df048ef63717ba0751e1e29192",
+        "restoredTransaction": "858f960124495c89b53cf914671db2c40ae06186af1d3b3c7f4039442f0fe1bb",
+        "retainedUnityLog": "76dc79d58f01aa6c95f17acb1a2ad746cfd66f703ba42dc7ebbf194a9e8d7984",
+        "profileSnapshot": "cc5422fd6147f4dfdab69e36e19f4fa4fdafc6286d14202eba1c6bf0301a45ef"
+      },
+      "displayPlan": "e58c6fe02cf2894a3eeb3999f1cfba27d30204635848b0ef63d89afc315a5d96",
+      "launcherLog": "live-strike-159319bd-ranger-06-admitted.log",
+      "launcherLogSha256": "701b63adade0f3785d9003b146b4d12e3c149f09e16b757bcb21c0689f58d3bf",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "sessionStamp": "2/17584/639330888340745919",
+      "errors": [
+        "Game reported FAIL: Cavalier isolated cold fault at stage 4: InvalidOperationException: Charge readiness"
+      ],
+      "displayMode": "observed-console",
+      "monitor": {
+        "log": "watch-cav02-strike-ranger-06.txt",
+        "sha256": "0b11cc2a8554a38420bcfefa1e21b2e1c3d50fa8a5e3195f8a3645f69688175d",
+        "samples": 29,
+        "withGame": 20,
+        "first": "2026-12-17T08:13:28.2038216Z",
+        "last": "2026-12-17T08:15:21.3446083Z",
+        "physical": "1920x1080",
+        "logical": "1280x720",
+        "remote": false
+      },
+      "ranger": {
+        "rejections": {
+          "caster": 14,
+          "clear": 1
+        },
+        "spawnFrame": 865,
+        "spawn": {
+          "wanted": [
+            -16.5344429,
+            1.956163,
+            8.595717
+          ],
+          "clamped": [
+            -16.5344429,
+            1.956163,
+            8.595717
+          ],
+          "point": [
+            -16.5344429,
+            1.956163,
+            8.595717
+          ],
+          "range": 8.779073,
+          "travel": 8.0,
+          "walk": true,
+          "projected": true,
+          "trace": true,
+          "clearance": 3.5040479643838998,
+          "nearest": "725383ea-4bcd-414c-919c-c1a816494daa",
+          "reason": "clear"
+        },
+        "readinessFrame": 1049,
+        "policy": "The charge line to the target is obstructed.",
+        "level": 4,
+        "bothUnmounted": true,
+        "handsRestored": true
+      },
+      "limit": "No charge click or roll. StraightRoute rejected at readiness. The earlier trace and clearance do not establish both flank probes or the later centerline."
+    },
+    {
+      "row": 303,
+      "entry": "cavalier-sprint02-20261214:20261217T081802461Z:53384:9df76bd0",
+      "run": "cav02-strike-save-04",
+      "scenario": "cavalier-strike-save",
+      "seconds": 101,
+      "batch": "cavalier-sprint02-20261214:strike6-20261216",
+      "candidate": "159319bd",
+      "pid": 51264,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 302,
+      "sha256": {
+        "runtime-request": "6ed258206c2f1bced20cb17de047dd95c7dad540bc6ef9d76c866768e2e95785",
+        "runtime-game-result": "a54f4be13f81d42bb971088376ab0ec6bb5278693ec08cfd2ae1c2cff67d1d7a",
+        "runtime-result": "0d945592e9949ffdf17f2e0a5a93f200e5a1b29bb893afefb8c553e36927133f",
+        "orchestration": "6c2b8138f098c328a244c5893384647f0c86b83e2f01c5f58408cf09b7f5d349",
+        "profile-cache-changes": "7fed1479d09d457b01c8328f909207cc8aec4c739231f359f7b2218bc3b5b42d",
+        "cavalier-profile-settled": "69ea30af99140bd673e18d5bb72115d8bdce760c24afc74e02f6cea57bca32de",
+        "cavalier-display-start": "e549887f4e6147a6abee56b0160ce1244c451e7c3c881f34379cef7727140490",
+        "isolated-campaign-root": "4dc59926a5079e4551137149ef4abf4465fa9f7593148a3d7c9daa77d5baffd5",
+        "restoredTransaction": "8170ac5c24f9aa497a63c3d7916e78fd7a69972115a97f61ca01a0154dfc965c",
+        "retainedUnityLog": "057c8cedbad26e4a7c9daf17f1aef160b6c9cb007e890149ad5de5763b00d259",
+        "profileSnapshot": "627f6f02edbd3b34ae20dd98426eb6d73dc6e8785433c774df2a641d4b61220c"
+      },
+      "displayPlan": "de899b605af08bc83697d540f20d6510b28a4d4b282052d23839d03ae7d7c37d",
+      "launcherLog": "live-strike-159319bd-save-04-admitted.log",
+      "launcherLogSha256": "39e1850ffe41affa1e83fdf58b8a4392c9fb15cb6ac9df18d901ce36f7c948b7",
+      "chargeOutput": "10f085511c7faf771e2224652ef5bd75853645d96bb68a7ab2d7ebdb22147b93",
+      "loads": 1,
+      "writes": 1,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 613,
+          "d20": 14,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "independentSettlement": "verified",
+      "sessionStamp": "2/17584/639330888340745919",
+      "checkpoint": {
+        "atSave": {
+          "generation": 1,
+          "ticks": 432060180000,
+          "standard": 4.090195,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300c-d419-4d43-a8bb-35f3bf6ac448",
+          "stock": 0,
+          "end": 432101940000,
+          "frame": 629,
+          "swift": 3.98158956,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 9,
+          "seconds": 4.176,
+          "admitted": 1
+        },
+        "archive": {
+          "generation": 1,
+          "ticks": 432060180000,
+          "standard": 4.090195,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300cd4194d43a8bb35f3bf6ac448",
+          "swift": 3.98158956,
+          "horseSwift": 0.0
+        },
+        "committed": {
+          "generation": 1,
+          "ticks": 432060180000,
+          "standard": 4.090195,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300c-d419-4d43-a8bb-35f3bf6ac448",
+          "stock": 0,
+          "end": 432101940000,
+          "frame": 637,
+          "swift": 3.98158956,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 9,
+          "seconds": 4.176,
+          "admitted": 1
+        }
+      },
+      "displayMode": "observed-console",
+      "monitor": {
+        "log": "watch-cav02-strike-save-04.txt",
+        "sha256": "664b58082be2d13351bbb95a1f46fbf11d46eb5e9aba51d1c1a1e91f78c0481d",
+        "samples": 26,
+        "withGame": 17,
+        "first": "2026-12-17T08:18:14.0588896Z",
+        "last": "2026-12-17T08:19:55.0840828Z",
+        "physical": "1920x1080",
+        "logical": "1280x720",
+        "remote": false
+      }
+    },
+    {
+      "row": 305,
+      "entry": "cavalier-sprint02-20261214:20261217T082157967Z:18396:4d14e6fc",
+      "run": "cav02-strike-cold-04",
+      "scenario": "cavalier-strike-cold",
+      "seconds": 89,
+      "batch": "cavalier-sprint02-20261214:strike6-20261216",
+      "candidate": "159319bd",
+      "pid": 33628,
+      "game": "FAIL",
+      "final": "FAIL",
+      "whatIfRow": 304,
+      "sha256": {
+        "runtime-request": "c9655bbbfc3acf5a6b74c857ed1740a03ca7c4b5f0f31156a652eb71894a832b",
+        "runtime-game-result": "193823301aa82a9ff9c718bf1b496d72cc30fa55289c0bc6150ee448997ff77c",
+        "runtime-result": "df632186e5740b49d00cbd7149c64a7706bb6887c6780f8a031fbd8886bb03d6",
+        "orchestration": "b525c90e5b32967a2d46e7d1dab7761e4fa995ca85392499069288d2848e9d5e",
+        "profile-cache-changes": "8c9d582c062cbe028ecd47453c1412fe6cb1f5421082dc78d7761799c84b0ad4",
+        "cavalier-profile-settled": "29041e39e4cb79f8240c48e93ae12f17131aeacad912a31ccc9fb93d68b4b15b",
+        "cavalier-display-start": "3a02e777b3340878079274bf92b661af49133d01e5ddb8d9113933a58d10d2de",
+        "isolated-campaign-root": "7534684a7ef67fe46b987dc2611a3ad3476a620c413ef6a4fb2edb71547e21de",
+        "restoredTransaction": "533a65bc074e86986f87771df4fd5d00eeb5420ae025983d7e185497022f9e08",
+        "retainedUnityLog": "978150a4e30b9e7428b1d0ef6227f0cfe28eaff2cf2f81df39618717f17a85a5",
+        "profileSnapshot": "d65adf7aa048083c1e5ea5a70f0e2b4d566b98e3b07d2f00a95a624817128d4d"
+      },
+      "displayPlan": "37bda48c4c071ba97cbdbce789ae6b1f1a8f83c4c07c2e20266bd672b6c1f01d",
+      "launcherLog": "live-strike-159319bd-cold-04-admitted.log",
+      "launcherLogSha256": "b28cebc70418a95a48b8bf5f4f26df9ab19d08cefb42b3044f62a23577590d39",
+      "chargeSource": {
+        "run": "cav02-strike-save-04",
+        "manual": "10f085511c7faf771e2224652ef5bd75853645d96bb68a7ab2d7ebdb22147b93"
+      },
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "sessionStamp": "2/17584/639330888340745919",
+      "errors": [
+        "Game reported FAIL: loaded charge armor, expiry and next action"
+      ],
+      "cold": {
+        "archive": {
+          "generation": 1,
+          "ticks": 432060180000,
+          "standard": 4.090195,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300cd4194d43a8bb35f3bf6ac448",
+          "swift": 3.98158956,
+          "horseSwift": 0.0
+        },
+        "loaded": {
+          "frame": 484,
+          "generation": 1,
+          "ticks": 432068950000,
+          "standard": 3.215752,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300c-d419-4d43-a8bb-35f3bf6ac448",
+          "stock": -2,
+          "end": 432101940000,
+          "swift": 3.10714579,
+          "horseSwift": 0.0,
+          "seconds": 3.299,
+          "targetHp": 256,
+          "targetDamage": 9,
+          "admitted": 0,
+          "armorSources": [
+            [
+              0,
+              -2
+            ],
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "expired": {
+          "frame": 583,
+          "generation": 1,
+          "ticks": 432101950000,
+          "standard": 0.0,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300c-d419-4d43-a8bb-35f3bf6ac448",
+          "stock": 0,
+          "end": null,
+          "swift": 0.0,
+          "horseSwift": 0.0,
+          "seconds": null,
+          "targetHp": 256,
+          "targetDamage": 9,
+          "admitted": 0,
+          "armorSources": []
+        },
+        "ready": {
+          "frame": 583,
+          "generation": 1,
+          "ticks": 432101950000,
+          "standard": 0.0,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "4998300c-d419-4d43-a8bb-35f3bf6ac448",
+          "stock": 0,
+          "end": null,
+          "swift": 0.0,
+          "horseSwift": 0.0,
+          "seconds": null,
+          "targetHp": 256,
+          "targetDamage": 9,
+          "admitted": 0,
+          "armorSources": []
+        },
+        "after": {
+          "frame": 584,
+          "generation": null,
+          "ticks": 432102280000,
+          "standard": 0.0,
+          "move": 2.96682215,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": null,
+          "stock": 0,
+          "end": null,
+          "swift": 0.0,
+          "horseSwift": 0.0,
+          "seconds": null,
+          "targetHp": 256,
+          "targetDamage": 9,
+          "admitted": 0,
+          "armorSources": []
+        },
+        "settledFrames": 30,
+        "firstEligible": {
+          "frame": 455,
+          "ticks": 432060180000,
+          "end": 432101940000,
+          "standard": 4.090195,
+          "armorSources": [
+            [
+              0,
+              -2
+            ],
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "streakStart": {
+          "frame": 455,
+          "ticks": 432060180000,
+          "end": 432101940000,
+          "standard": 4.090195,
+          "armorSources": [
+            [
+              0,
+              -2
+            ],
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "challenge": {
+          "feature": true,
+          "featureCount": 1,
+          "abilities": 1,
+          "resourceMax": 1,
+          "resourceLeft": 0,
+          "marks": 0
+        },
+        "dismountFrames": [
+          583,
+          583
+        ]
+      },
+      "displayMode": "observed-console",
+      "monitor": {
+        "log": "watch-cav02-strike-cold-04.txt",
+        "sha256": "69a4ba6b3facc2e630a962572525f77b279f49105ad7e46a97e43b9cd700e58c",
+        "samples": 23,
+        "withGame": 13,
+        "first": "2026-12-17T08:22:09.7321479Z",
+        "last": "2026-12-17T08:23:38.6385685Z",
+        "physical": "1920x1080",
+        "logical": "1280x720",
+        "remote": false
+      },
+      "limit": "Stock descriptor 0 returned at -2 on the same clock as Save-04. 30 frames, natural expiry and paid Dismount observed. Cold armor failed."
+    },
+    {
+      "row": 332,
+      "entry": "cavalier-sprint02-20261214:20261217T150655434Z:63484:d654a6b8",
+      "run": "cav02-strike-save-05",
+      "scenario": "cavalier-strike-save",
+      "seconds": 106,
+      "batch": "cavalier-sprint02-20261214:strike7-20261217",
+      "candidate": "c38e9a1e",
+      "pid": 31756,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 331,
+      "sha256": {
+        "runtime-request": "9a5e1d3e98f22706c5d8dddc8b8052d5844852d38ddca097a79284da5400950f",
+        "runtime-game-result": "1710f63999498b71272bfdaf8038d735b17ab23e370f3eb02113223127ceb7e9",
+        "runtime-result": "3a83617f58df72361d43b62e562424f84463a0e234bd3c4d69c4999a1b990b91",
+        "orchestration": "276392cf76a5b87f1d468fe4b9413660388b8ec7813396bb1d8543ac76d9e3c3",
+        "profile-cache-changes": "41b2b2f7561e40a36d003b8d34a2b1f9db60a1a3714d301421cad5dc8f9191fc",
+        "cavalier-profile-settled": "b942a235e33582be343874a0dcaa7d135e71b073e152c7fda6a18edb17ce999c",
+        "cavalier-display-start": "424f297edb7bc13ea9428bbff778d52c39e72449822ebbf406980a7ddc1d7c10",
+        "isolated-campaign-root": "b1fd10d7c04dbef477dc82338203385b65cbee179c1f1e8970d20c68121f4e3c",
+        "restoredTransaction": "3e835186413ace709e52bead1f4ed97dbef777e70e0106f425995cea26f54be9",
+        "retainedUnityLog": "85b542372a67614961b575696cc8c984a01c805f2383a331775c209d773fd923",
+        "profileSnapshot": "f5da2c9f42b1afe3a927c25f069abba17eea5bc544115301fb09ed6386decfaa"
+      },
+      "displayPlan": "1ffa3050ca55b744e974dc92855f83eb106864ca1c179373b623980fdc9a3168",
+      "launcherLog": "live-strike-c38e9a1e-save-05-admitted.log",
+      "launcherLogSha256": "9bb81d96acba4b1c649dc96cd7d3f3632980ce090728786479d74d7623c9e2ba",
+      "chargeOutput": "cfd5bc72141d899ad6a8c2abf93b00f93604a4273d26dcd3306fc9529ca09eed",
+      "loads": 1,
+      "writes": 1,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1254,
+          "d20": 2,
+          "hit": true,
+          "confirmed": false,
+          "attackBonus": 12,
+          "ac": 0,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [
+            2
+          ],
+          "damageModifiers": [
+            3
+          ]
+        }
+      ],
+      "independentSettlement": "verified",
+      "sessionStamp": "2/17603/639331138329026386",
+      "checkpoint": {
+        "atSave": {
+          "generation": 1,
+          "ticks": 432072060000,
+          "standard": 4.11669827,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c-8e28-48df-8ea3-aa693e9a9cde",
+          "stock": 0,
+          "end": 432114020000,
+          "frame": 1300,
+          "swift": 4.03411436,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 15,
+          "seconds": 4.196,
+          "admitted": 1
+        },
+        "archive": {
+          "generation": 1,
+          "ticks": 432072060000,
+          "standard": 4.11669827,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c8e2848df8ea3aa693e9a9cde",
+          "swift": 4.03411436,
+          "horseSwift": 0.0
+        },
+        "committed": {
+          "generation": 1,
+          "ticks": 432072060000,
+          "standard": 4.11669827,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c-8e28-48df-8ea3-aa693e9a9cde",
+          "stock": 0,
+          "end": 432114020000,
+          "frame": 1306,
+          "swift": 4.03411436,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 15,
+          "seconds": 4.196,
+          "admitted": 1
+        }
+      },
+      "displayMode": "matched",
+      "monitor": {
+        "log": "watch-cav02-strike-save-05.txt",
+        "sha256": "dbc4f9989fe3630b48501c00918fe71456ed4528140cb55cdd68225742ba0d2e",
+        "samples": 27,
+        "withGame": 18,
+        "first": "2026-12-17T15:07:07.9215981Z",
+        "last": "2026-12-17T15:08:52.9258905Z",
+        "physical": "1920x1200",
+        "logical": "1536x960",
+        "remote": true
+      },
+      "context25": [
+        [
+          0
+        ],
+        [
+          0
+        ]
+      ],
+      "challengeAtWrite": {
+        "beforeMarks": 1,
+        "afterMarks": 1,
+        "usesLeft": 0
+      },
+      "inspection": {
+        "sha256Before": "cfd5bc72141d899ad6a8c2abf93b00f93604a4273d26dcd3306fc9529ca09eed",
+        "sha256After": "cfd5bc72141d899ad6a8c2abf93b00f93604a4273d26dcd3306fc9529ca09eed",
+        "stockRoot": "f36da144a379d534cad8e21667079066",
+        "immediateParent": "41015fdb0353c510c32210b0f3c52db9",
+        "activeFeature": true,
+        "exactDescriptor": true,
+        "bothCasters": true,
+        "noAncestor": true,
+        "deadline": 432114020000
+      },
+      "restoration": {
+        "modsDigest": "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+        "modsFiles": 1057,
+        "saveMetadataDigest": "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+        "protectedSaves": 95,
+        "profileDigest": "ed82b992ca0e3fdecb8aff3e683b1518ab4f9e3b20476201d7ab3201fecbb676",
+        "profileEntries": 316,
+        "paramsSha256": "d5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a",
+        "prefsSha256": "819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05",
+        "cacheExceptions": 0,
+        "processExited": true,
+        "noAuthorizationOrLock": true,
+        "recovery": false
+      },
+      "inputSha256": "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"
+    },
+    {
+      "row": 334,
+      "entry": "cavalier-sprint02-20261214:20261217T151103278Z:2188:01c77d9c",
+      "run": "cav02-strike-cold-05",
+      "scenario": "cavalier-strike-cold",
+      "seconds": 86,
+      "batch": "cavalier-sprint02-20261214:strike7-20261217",
+      "candidate": "c38e9a1e",
+      "pid": 35820,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 333,
+      "sha256": {
+        "runtime-request": "fbc590c4daf8203f38fd737d1acb544e290cf7198eaf5ea681b5027137ad41db",
+        "runtime-game-result": "779ecd6fefebc1045e046a248de8760d95797cfd9b721abe74d15951d53b6657",
+        "runtime-result": "c727abf67be061553f8d0218591a4de117937b6501a6526ebaf69bbe087310e0",
+        "orchestration": "ae6a2bb544b7b79adc478122b06d3aa6bafa1d3cdb4bc4cd14c27722b5d5b5c2",
+        "profile-cache-changes": "ee5e1187232e61029e399fd3c5970f900baca4456078af30f663c19f08f44a25",
+        "cavalier-profile-settled": "b49fbf04a60c8b603728c17e3a8278f4efb2927882878c727136fa4f4d11ff6f",
+        "cavalier-display-start": "acdf21f50d6b60960dbe5a76a4b867610c7ad36c6829dda368a432376465de70",
+        "isolated-campaign-root": "9061148bb79c8723fcc91fd81e97e32ce5bfd346e171c40aa7362edbbaf32a33",
+        "restoredTransaction": "8d4b23dedb76d0fdef6f07762a51b1b34b09a83b74657f1a8ce221c85bc3c0fe",
+        "retainedUnityLog": "499563f050a32bec986cd55a1d75335b4ed18997022e54b8545fbc2537ac358d",
+        "profileSnapshot": "2cc75fcecb9fc4763c94c3af5f8ffd781747bf6b4d07867c05504ca33d2b4d75"
+      },
+      "displayPlan": "4314a0ddec879cdd88a3f2ba2d118d4215e53f37ec50ed1486a9942214c0a890",
+      "launcherLog": "live-strike-c38e9a1e-cold-05-admitted.log",
+      "launcherLogSha256": "3aaf5e7b895fad58dfb3a50ccb4e6c622ffdb556ee11f6208dd262b52469013b",
+      "chargeSource": {
+        "run": "cav02-strike-save-05",
+        "manual": "cfd5bc72141d899ad6a8c2abf93b00f93604a4273d26dcd3306fc9529ca09eed"
+      },
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [],
+      "independentSettlement": "verified",
+      "sessionStamp": "2/17603/639331138329026386",
+      "cold": {
+        "archive": {
+          "generation": 1,
+          "ticks": 432072060000,
+          "standard": 4.11669827,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c8e2848df8ea3aa693e9a9cde"
+        },
+        "loaded": {
+          "frame": 556,
+          "generation": 1,
+          "ticks": 432075160000,
+          "standard": 3.8070035,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c-8e28-48df-8ea3-aa693e9a9cde",
+          "stock": 0,
+          "end": 432114020000,
+          "swift": 3.72441959,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 15,
+          "admitted": 0,
+          "rootModifiers": [
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "expired": {
+          "frame": 993,
+          "generation": 1,
+          "ticks": 432114040000,
+          "standard": 0.0,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c-8e28-48df-8ea3-aa693e9a9cde",
+          "stock": 0,
+          "end": null,
+          "swift": 0.0,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 15,
+          "admitted": 0,
+          "rootModifiers": []
+        },
+        "ready": {
+          "frame": 993,
+          "generation": 1,
+          "ticks": 432114040000,
+          "standard": 0.0,
+          "move": 0.0,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": "7f164a1c-8e28-48df-8ea3-aa693e9a9cde",
+          "stock": 0,
+          "end": null,
+          "swift": 0.0,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 15,
+          "admitted": 0,
+          "rootModifiers": []
+        },
+        "after": {
+          "frame": 994,
+          "generation": null,
+          "ticks": 432114190000,
+          "standard": 0.0,
+          "move": 2.985498,
+          "horseStandard": 0.0,
+          "horseMove": 0.0,
+          "pair": null,
+          "stock": 0,
+          "end": null,
+          "swift": 0.0,
+          "horseSwift": 0.0,
+          "targetHp": 256,
+          "targetDamage": 15,
+          "admitted": 0,
+          "rootModifiers": []
+        },
+        "settledFrames": 30,
+        "firstEligible": {
+          "frame": 527,
+          "ticks": 432072060000,
+          "end": 432114020000,
+          "standard": 4.11669827,
+          "rootModifiers": [
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "firstRider": {
+          "frame": 527,
+          "ticks": 432072060000,
+          "end": 432114020000,
+          "standard": 4.11669827,
+          "rootModifiers": [
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "streakStart": {
+          "frame": 527,
+          "ticks": 432072060000,
+          "end": 432114020000,
+          "standard": 4.11669827,
+          "rootModifiers": [
+            [
+              25,
+              0
+            ]
+          ]
+        },
+        "activation": {
+          "observed": true,
+          "through": 556,
+          "guard": "accepted",
+          "stock": false,
+          "child": "f36da144a379d534cad8e21667079066",
+          "parent": "41015fdb0353c510c32210b0f3c52db9",
+          "graph": "41015fdb0353c510c32210b0f3c52db9",
+          "progression": true,
+          "level": 3,
+          "active": true,
+          "ownerAndCasterLinks": true,
+          "sameRestoredRoot": true
+        },
+        "final": {
+          "exempt": true,
+          "expired": true,
+          "clean": true,
+          "noPairTurn": true,
+          "noPartner": true,
+          "riderOut": true,
+          "horseOut": true,
+          "noMarks": true,
+          "emptyLedger": true
+        },
+        "watchFrom": 396,
+        "dismount": {
+          "events": [
+            "CastRequested",
+            "DispatchCompleted"
+          ],
+          "activation": 1,
+          "accepted": true
+        },
+        "marks": 0,
+        "remainingUses": 0
+      },
+      "displayMode": "matched",
+      "monitor": {
+        "log": "watch-cav02-strike-cold-05.txt",
+        "sha256": "bc0cdc727a1c09b38f74215aedec43cf8451dd8f3d6cdc1ba6859dd7e67c4b05",
+        "samples": 23,
+        "withGame": 13,
+        "first": "2026-12-17T15:11:13.2725100Z",
+        "last": "2026-12-17T15:12:42.1138993Z",
+        "physical": "1920x1200",
+        "logical": "1536x960",
+        "remote": true
+      },
+      "restoration": {
+        "modsDigest": "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+        "modsFiles": 1057,
+        "saveMetadataDigest": "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+        "protectedSaves": 95,
+        "profileDigest": "ed82b992ca0e3fdecb8aff3e683b1518ab4f9e3b20476201d7ab3201fecbb676",
+        "profileEntries": 316,
+        "paramsSha256": "d5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a",
+        "prefsSha256": "819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05",
+        "cacheExceptions": 0,
+        "processExited": true,
+        "noAuthorizationOrLock": true,
+        "recovery": false
+      },
+      "inputSha256": "cfd5bc72141d899ad6a8c2abf93b00f93604a4273d26dcd3306fc9529ca09eed"
+    },
+    {
+      "row": 336,
+      "entry": "cavalier-sprint02-20261214:20261217T152312944Z:55576:b6680acd",
+      "run": "cav02-strike-ranger-07",
+      "scenario": "cavalier-strike-ranger",
+      "seconds": 113,
+      "batch": "cavalier-sprint02-20261214:strike7-20261217",
+      "candidate": "c38e9a1e",
+      "pid": 30168,
+      "game": "PASS",
+      "final": "PASS",
+      "whatIfRow": 335,
+      "sha256": {
+        "runtime-request": "322c752e48e1b5536bb5927baadc90472a77cb7eeea86d87e7ec4b29d99d61cc",
+        "runtime-game-result": "c232d9772c6db15a2222f3f468f21f81c36543254d4bc7e268d76ac5b8178a4c",
+        "runtime-result": "62e6c6a4f6bf4d1d739560808b8e065fe2f6fac79ed02fa0ceda84be7731d3f6",
+        "orchestration": "d7b1b70d4a4ad7c040c5a0e164b961ac05ebd0bb9b36d3d83c7f27f0645d472c",
+        "profile-cache-changes": "b5607885c58343b69a6a44146a8e9d4d7b2e52ccef385fb8b4698908566e1fc1",
+        "cavalier-profile-settled": "a9e1a75c02d9ea0d9368bbbbccb0bdfa8c9fa78f8acf4cf93d33cf7ac349ad7c",
+        "cavalier-display-start": "fea8825d6f2f1ec473cc0c36278e2de190605afa485ec52a4d6800ac79f5470e",
+        "isolated-campaign-root": "12cb879d89db6f6db803c37e7573ef0718fb03dfcc18d56ebdf4b6893097f0ca",
+        "restoredTransaction": "03356878a9b79e1059d9a15207481f0c936bae6aac22c568d891ab6d14a3331f",
+        "retainedUnityLog": "837e9f545eb640a3cd5ba73603527de4200d61969a5e1db776c3b2632d3f650e",
+        "profileSnapshot": "d9503c752bac4516a05094da91f575d0211f8c9e6d0555b0df78ebf4132d37b7"
+      },
+      "displayPlan": "a3fe17009d97ae3548368f88f50d6edf761c62e11bb9d045741ac71eda62c432",
+      "launcherLog": "live-strike-c38e9a1e-ranger-07-admitted.log",
+      "launcherLogSha256": "c83939a84cad8aa24247aae9b666262069b4cc79fbcf729cb50f9d22448f7d35",
+      "loads": 1,
+      "writes": 0,
+      "phase": "restored",
+      "rolls": [
+        {
+          "frame": 1210,
+          "d20": 2,
+          "hit": false,
+          "confirmed": false,
+          "attackBonus": 11,
+          "ac": -2,
+          "stockCharge": [
+            2
+          ],
+          "cavalierCharge": [],
+          "damageModifiers": []
+        }
+      ],
+      "independentSettlement": "verified",
+      "sessionStamp": "2/17603/639331138329026386",
+      "displayMode": "matched",
+      "monitor": {
+        "log": "watch-cav02-strike-ranger-07.txt",
+        "sha256": "99c10a3f734f5bb6d741a586254b9e4a1b089f13932ab248cee545365a84640c",
+        "samples": 29,
+        "withGame": 19,
+        "first": "2026-12-17T15:23:24.5049082Z",
+        "last": "2026-12-17T15:25:17.6451615Z",
+        "physical": "1920x1200",
+        "logical": "1536x960",
+        "remote": true
+      },
+      "lanes": {
+        "approach": {
+          "frame": 1068,
+          "reasons": {
+            "caster": 12,
+            "clear": 1
+          },
+          "measurements": {
+            "travel": 8.0,
+            "clearance": 1.2336720383124327,
+            "reason": "clear",
+            "samples": 24,
+            "lastAlong": 5.7904,
+            "lastOffset": -0.719999969,
+            "flanks": true,
+            "distance": 9.272529,
+            "range": 8.995206,
+            "trace": true,
+            "stop": 5.7904
+          },
+          "radius": 0.9,
+          "targetRadius": 0.7,
+          "reach": 0.6096,
+          "minimum": 4.64800024,
+          "maximum": 30.48,
+          "turnSetting": false
+        },
+        "spawnCheck": {
+          "frame": 1068,
+          "reasons": {
+            "clear": 1
+          },
+          "measurements": {
+            "travel": 8.0,
+            "clearance": 1.2336720383124327,
+            "reason": "clear",
+            "samples": 24,
+            "lastAlong": 5.7904,
+            "lastOffset": -0.719999969,
+            "flanks": true,
+            "distance": 9.272529,
+            "range": 8.995206,
+            "trace": true,
+            "stop": 5.7904
+          },
+          "radius": 0.9,
+          "targetRadius": 0.7,
+          "reach": 0.6096,
+          "minimum": 4.64800024,
+          "maximum": 30.48,
+          "turnSetting": false
+        },
+        "targetCheck": {
+          "frame": 1167,
+          "reasons": {
+            "clear": 1
+          },
+          "measurements": {
+            "travel": 8.0,
+            "clearance": 1.2336720383124327,
+            "reason": "clear",
+            "samples": 24,
+            "lastAlong": 5.7904,
+            "lastOffset": -0.719999969,
+            "flanks": true,
+            "distance": 9.272529,
+            "range": 8.995206,
+            "trace": true,
+            "stop": 5.7904
+          },
+          "radius": 0.9,
+          "targetRadius": 0.7,
+          "reach": 0.6096,
+          "minimum": 4.64800024,
+          "maximum": 30.48,
+          "turnSetting": false
+        }
+      },
+      "ordinary": {
+        "policy": "Mounted Charge is available.",
+        "policyFrame": 1167,
+        "allowed": true,
+        "click": 1167,
+        "clicked": true,
+        "expiry": 1366,
+        "terminal": 1227,
+        "beforeAC": 0,
+        "afterAC": -2,
+        "expiredAC": 0,
+        "admissions": 1,
+        "riderMoveCommand": false,
+        "riderPrepares": 0,
+        "horsePrepares": 0,
+        "peakStandard": 5.96,
+        "closed": true,
+        "result": "Success",
+        "feature": 0,
+        "level": 4,
+        "act": 1168,
+        "actions": 1,
+        "originalItems": 11,
+        "hireItems": 6,
+        "money": 1841,
+        "riderXp": 5000,
+        "mainXp": 0,
+        "controlIdentityUnchanged": true,
+        "restoredHands": true,
+        "bothUnmounted": true,
+        "cleanupVerified": true
+      },
+      "restoration": {
+        "modsDigest": "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+        "modsFiles": 1057,
+        "saveMetadataDigest": "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+        "protectedSaves": 95,
+        "profileDigest": "ed82b992ca0e3fdecb8aff3e683b1518ab4f9e3b20476201d7ab3201fecbb676",
+        "profileEntries": 316,
+        "paramsSha256": "d5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a",
+        "prefsSha256": "819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05",
+        "cacheExceptions": 0,
+        "processExited": true,
+        "noAuthorizationOrLock": true,
+        "recovery": false
+      },
+      "inputSha256": "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"
+    }
+  ],
+  "remainingSeconds": 7580.8,
+  "chargeSeconds": 17989.2,
+  "chargeLaunchSeconds": 3175,
+  "foundationSha256": "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba",
+  "source": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+  "fixtureReplay": {
+    "row": 217,
+    "source": "341d25622a83cb31b680b652d4427b1cf3b40e1f",
+    "scope": "Final fixture reader on retained raw successes. No new transaction verdict.",
+    "checked": 10,
+    "differences": 0
+  },
+  "preBuildHandoff": {
+    "sourceForQualification": "2423e9b83e3950860592f88183244923ba914ab9",
+    "sourceReviewed": true,
+    "earlierChargeRecords": "0d99c1b7b6b2237fa87f7d283cb376762d20aa21",
+    "challengeRecords": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+    "main": "90aab3afde0cc071ea60070942e645e69a3ad5a1",
+    "priorCeilingMinutes": 360,
+    "adjustedUtc": "2026-12-16T05:44:05.524622Z",
+    "batch": "cavalier-sprint02-20261214:strike5-20261216",
+    "newLaunches": 0,
+    "compiled": false,
+    "package": null,
+    "whatIf": [],
+    "integration": "HOLD",
+    "rehearsal": {
+      "localCommit": "1dbba5b3b40245f9064116c7b780c26272583174",
+      "tree": "b031af11a92684aa662c3a0e97e92be14ba965b1",
+      "productFiles": 757,
+      "testFiles": 348,
+      "dllBytes": null
+    },
+    "qualificationReaders": {
+      "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+      "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+      "CavalierCombatFixture.ps1": "cad81b1abf51482d7ab7b2bc293eb9f5d05fb5c9",
+      "CavalierColdSource.ps1": "443a1aa3a758a922f4c38d3e1108cbe245bfbc5f"
+    },
+    "replay": {
+      "row": 232,
+      "checked": 10,
+      "differences": 0,
+      "skipped": 3,
+      "readerSha256": "e2cf8e1ae4f3eec7fbadc14f39b52866dbdeec39d7431e3e41e5820973e9bd26"
+    },
+    "through": 233
+  },
+  "save02Recovery": {
+    "run": "cav02-strike-save-02",
+    "patch": "cf267785e1889cd0e3f58179e33ccfeab8c85cdb",
+    "invocation": "862a377f8f899fdde531aca0e2f870f9d46182ef",
+    "review": "Independent local ACCEPT for one exact recovery. Separate local branch only.",
+    "testedCases": 29,
+    "originalLock": "654d1748464a738c6fdc33a932b99bb200cbeddb7cc28d1ba02bc43bca9cbf93",
+    "originalTransaction": "60327035c69be0c059acd8b5bc5a479d5aa561ddfefc4c5962ec5ba195c27aa6",
+    "rewrittenTransaction": "39677371bdc4f729302a3c1f9dc49f03b2cf9f6b436235d38533a9d4b6a5c4cc",
+    "steps": [
+      {
+        "name": "TransactionCheck",
+        "sha256": "160e9635982bd38929d0e7fe2d2d239933b9e0357c1fcd8ab28ba1f4e0aa4b07"
+      },
+      {
+        "name": "TransactionConfirm",
+        "sha256": "32201b931f78df198b33826e7e9084b3682552a600a2088f84fa90fa30e85187"
+      },
+      {
+        "name": "ProfileCheck",
+        "sha256": "8bf65a2e722a551eb1892372486e01608776825fc3ebcdbdfc7b155e965d4d38"
+      },
+      {
+        "name": "ProfileConfirm",
+        "sha256": "0cdb44b156b73c34ccaeec1aa5be6986428b8f23ca0ed30d382b4a17c209d0ed"
+      }
+    ],
+    "receipt": "64798cde74f4d434d89d909a4128209604c69e51c777999df45d929c2f495c3b",
+    "verified": true,
+    "nativeScenarioStatus": "FAIL",
+    "eligibleForCold": false
+  },
+  "save03Recovery": {
+    "run": "cav02-strike-save-03",
+    "patch": "1a1d39a4899c22b14d2e92a63b8c1dcc40251024",
+    "scope": "One owner-authorized recovery. Independent local review accepted exact local-only patch and all four supervised steps.",
+    "testedCases": 32,
+    "preserved": "1f6d515b4e50864592d2ea2b122d9d49d58bc8513514f9182142262b30edb9cb",
+    "originalLock": "37c6c572be7eceb1f8245aaf358a4e04e9196f57111ca9b84e3b17ed8bf21737",
+    "originalTransaction": "759ed21789e4faf6564448f5104b68d404446d7b324657874c65897062276b43",
+    "rewrittenTransaction": "15f73e0c9f88dfc3c95e2db19801759be3113d85ed80bea99df3c2326cc4077c",
+    "displayReceipt": "f7476e2cc0f081c0dddcb7f3e6b337e64c47bf6b416046f8d4178192aa0be116",
+    "originalParams": "d5985a921f303a92cad04b3be03e31977e11886f96ecc5e2ab6d12af3a489e2a",
+    "currentParams": "0078ba89f1aadfd1a164cae7d9fb5e1937d4ebcb9614beb68ff938d898e448ab",
+    "originalPrefs": "819224c99986016f06aeebb837c3f1ef5b3af4bc3124c7f73de7119e0adefe05",
+    "currentPrefs": "a8b819c76f5bab007e5cfc9d7cf9f73d620d7bc0bf9af3c9ebd85457856db43b",
+    "settings": "66 identical names and kinds. Height 1200 to 1080, Use Native 1 to 0, two Unity binary session changes. Only LastUpdateCheck differed in parsed UMM settings. Exact actual intake restored.",
+    "mods": "d3ba94b1426495638984aef7f1cb09b523088af5cc6abb336206b5a23d00befb",
+    "saves": "6a8a8ad183999ba1a62a3a6494026ad6c4a72654524ab8f390b918240aaeda29",
+    "profile": "ed82b992ca0e3fdecb8aff3e683b1518ab4f9e3b20476201d7ab3201fecbb676",
+    "logs": {
+      "TransactionCheck": "23a8f51324440a3b8f495346dab9a1df9f3c753ab3a7fc7c268c8c7c59613740",
+      "TransactionConfirm": "2679852add3806000e72da6dcc827b6595ebfe1f3a1c3dce7f4a96b1e39469e4",
+      "ProfileCheck": "72a58f942867e3b07e63a6b7301011d6965266b98a9820ca4aca99eeeb041467",
+      "ProfileConfirm": "7e34f34b67c3f6aa8db8ec73e63567db2746100dadd6fe5cb4c752a9e4915290"
+    },
+    "receipt": "1ad348e50032e84327c1378446f495663d44f12dd45ad69cc429a56c39d490a0",
+    "recoveredAtUtc": "2026-12-16T23:03:52.3591463+00:00",
+    "independentReread": "Original 1057 Mods files, 95 protected saves, 316 profile and cache entries, settings, no process, authorization or lock. Cold-03 withheld."
+  },
+  "through277": {
+    "sourceForQualification": "e3fa19c8512e22ce9678c4642cb9fb7df6396758",
+    "sourceReviewed": true,
+    "main": "90aab3afde0cc071ea60070942e645e69a3ad5a1",
+    "challengeRecords": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+    "batch": "cavalier-sprint02-20261214:strike5-20261216",
+    "newLaunches": 7,
+    "compiled": true,
+    "package": "KingmakerMountedCombat-0.2.22-cav02-strike-e3fa19c8-diagnostic.zip",
+    "whatIf": [
+      250,
+      252,
+      254,
+      256,
+      265,
+      267,
+      276
+    ],
+    "integration": "HOLD",
+    "rehearsal": {
+      "localCommit": "9236fcb8e3cf7fc244e08a5e7a5e140c8be9f392",
+      "tree": "64d159dbfe772b5ff3849971a0610b8c0b45121a",
+      "productFiles": 757,
+      "testFiles": 348,
+      "package": {
+        "commit": "9236fcb8e3cf7fc244e08a5e7a5e140c8be9f392",
+        "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-9236fcb8-diagnostic.zip",
+        "zipSha256": "d7abc1196e4582d87941366e1f25e00efc97a26f25610c2c62fd401d1f21d541",
+        "manifestSha256": "488796c9ecaa76eb52834c624fe1239626ac9bcb4d49a123b03756e0b31887f0",
+        "dllSha256": "f470ea3818737a02c7a999d67968fca4ba926264c11593f7add7f801d3645897",
+        "dllBytes": 10426880,
+        "mvid": "9a80f9d8-c7f3-4c24-888a-45469b13997c",
+        "readerBlobs": {
+          "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+          "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+          "CavalierCombatFixture.ps1": "faa01ec1d3177b9bffcf733e333bf00ce04ef4ba"
+        }
+      }
+    },
+    "earlierRehearsal": {
+      "commit": "515c8f43f1ee04daec49692de5f7032253dd0932",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-515c8f43-diagnostic.zip",
+      "zipSha256": "7abad26055adfa4624612f501c754952eb53ffc2dcb4c49378f889a3c0fdf300",
+      "manifestSha256": "703608dc056562fba778c88c45e189938501dfad4e98a4728843c0088d25c8dc",
+      "dllSha256": "d6b625f84f64a52acdedebc22ebe8e71a7e933455064532810359843a595b69e",
+      "dllBytes": 10422784,
+      "mvid": "f6077f4b-0d17-42e7-b513-85b2c4b8de8c",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+        "CavalierCombatFixture.ps1": "c340d00ce54903c5aec8a0b68d70832df67ba4c2"
+      }
+    },
+    "earlierStandalone": {
+      "commit": "b1ae4dd6afcec6e2345dad2a8bd4f05447d6af0e",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-b1ae4dd6-diagnostic.zip",
+      "zipSha256": "fe05c2db060c120903c7db654a795904a3e88e3ec74b2ba605ff0b2b2427ead7",
+      "manifestSha256": "46a6089302979b9eefcb3d1945c49b681cbd001a485ae38254a262bfffd4763a",
+      "dllSha256": "80859aa9b8927f550fbcf86657a310f2d94e2cb49783445400e0392a2b8b4de0",
+      "dllBytes": 10414080,
+      "mvid": "52de4973-4f4c-4912-a506-128b02fa5c53",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+        "CavalierCombatFixture.ps1": "c340d00ce54903c5aec8a0b68d70832df67ba4c2"
+      }
+    },
+    "qualificationReaders": {
+      "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+      "Test-RuntimeResult.ps1": "e106c8077ce67bbf6c9badd7770d8234f47c60a7",
+      "CavalierCombatFixture.ps1": "faa01ec1d3177b9bffcf733e333bf00ce04ef4ba"
+    },
+    "fingerprints": [
+      "Combat=28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
+      "Lifecycle=14/160/6AA84AB1F6957C0A50C824313AAD3D6DCF980C99621F5296F25854E2B1268AF4",
+      "Boundary=13/200/EF92CC6C28E84DA114CB7FD459BA2A76EBC3B9A23F1F028800937BC837F08EAB"
+    ],
+    "originalVerdictsRetained": true,
+    "authority": "One changed experiment for Ranger and one matching Save-02 producer solely for Cold-02. No 03 pair. No integration.",
+    "attempts": {
+      "finalPass": 12,
+      "finalFail": 8,
+      "unused": "Cold-02 inadmissible after failed Save-02. No WhatIf or launch."
+    },
+    "incident": "SPRINT-02B-SAVE-02.md",
+    "through": 277
+  },
+  "through321": {
+    "sourceForQualification": "70b95ab3dab5a11d2be2357f87e3cd6201b4387e",
+    "sourceReviewed": true,
+    "main": "90aab3afde0cc071ea60070942e645e69a3ad5a1",
+    "challengeRecords": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+    "challengeSource": "55998bac3fd65c82667825aef8a6e011fc60d6c7",
+    "batch": "cavalier-sprint02-20261214:strike6-20261216",
+    "newLaunches": 5,
+    "compiled": true,
+    "package": "KingmakerMountedCombat-0.2.22-cav02-strike-70b95ab3-diagnostic.zip",
+    "whatIf": [
+      287,
+      289,
+      300,
+      302,
+      304
+    ],
+    "integration": "HOLD",
+    "rehearsals": [
+      {
+        "localCommit": "c83e2d6fb68431c3a7082fb9492ddd185c6ba577",
+        "tree": "6b6b655a1c57cea706070abb80778fe7f6cc2ee4",
+        "productFiles": 757,
+        "testFiles": 348,
+        "package": {
+          "commit": "c83e2d6fb68431c3a7082fb9492ddd185c6ba577",
+          "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-c83e2d6f-diagnostic.zip",
+          "zipSha256": "712231e631a68059cf6795afc7270c687b5a00b469e9e7d624575f2d06a58bd2",
+          "manifestSha256": "3f9fa387e5e1de54e0ddd74043181c29efd2917aa3323f5fe736ef47020d991e",
+          "dllSha256": "1e4868f82d3575594e45032265632f2bc47875153e379671708400828b71d788",
+          "dllBytes": 10434048,
+          "mvid": "eedc805a-558f-40ca-beb8-8d3ba6dc4549",
+          "readerBlobs": {
+            "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+            "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+            "CavalierCombatFixture.ps1": "52d765a112003cc36da4047e0de9532f53224456"
+          }
+        },
+        "native": false
+      },
+      {
+        "localCommit": "007e6834a2430f6d3e200b047430f97b5859f469",
+        "tree": "6420662bbfe42f9afd6ccc99a3ecd825dcc3dcb8",
+        "productFiles": 757,
+        "testFiles": 348,
+        "package": {
+          "commit": "007e6834a2430f6d3e200b047430f97b5859f469",
+          "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-007e6834-diagnostic.zip",
+          "zipSha256": "974df67760456f5a2b5f75a924099682350f10f68a1fb9deba12fe738c5d5232",
+          "manifestSha256": "149162ba24e4c58bcf0e9930158dfbdb111913faafad0af3d9cf0e4915a1e162",
+          "dllSha256": "3dce967fbda0f3373ac15910cef44d97ec52f79c95f9f3b57a8429cb5c39d42b",
+          "dllBytes": 10435072,
+          "mvid": "e59b33d5-781c-47d8-867f-ff41e5a810e2",
+          "readerBlobs": {
+            "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+            "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+            "CavalierCombatFixture.ps1": "ef1b20ff72af637d083b5490b27b87d88517794c"
+          }
+        },
+        "native": false
+      },
+      {
+        "localCommit": "a49f8b35923fe1ee8a75807863d47a53b12253f9",
+        "tree": "dc4cf78f20af6a922609069d700dc71903580793",
+        "productFiles": 757,
+        "testFiles": 348,
+        "package": {
+          "commit": "a49f8b35923fe1ee8a75807863d47a53b12253f9",
+          "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-a49f8b35-diagnostic.zip",
+          "zipSha256": "20baebf248c8ba16d83d5f02455b0938e98f7f15e43c28be527a08625718eac9",
+          "manifestSha256": "cce87f0741c351f9f588f875edd4b568f131ad64e8c02753f5a7448f6a92274c",
+          "dllSha256": "5e2769aa197ad1556742bb9f13ccff40e214011e7281ad61876be8b09030a948",
+          "dllBytes": 10436096,
+          "mvid": "c8848f25-7061-4f51-b861-d0137a9206fa",
+          "readerBlobs": {
+            "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+            "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+            "CavalierCombatFixture.ps1": "ef1b20ff72af637d083b5490b27b87d88517794c"
+          }
+        },
+        "native": false
+      }
+    ],
+    "additionalReaderBlobs": {
+      "e2794a05": {
+        "CavalierStrikeAttempts.ps1": "6c511480a0d623f3063a4afa3e7b379904b1b841",
+        "CavalierColdSource.ps1": "f36ee7b7cc4b8b8f58feed9be1ef402c3289e88a",
+        "CavalierDisplay.ps1": "32b710c024074b5352382711825fb6a603d30dc7"
+      },
+      "159319bd": {
+        "CavalierStrikeAttempts.ps1": "54a0ad39cc2af90e999a744f7b2e1caed8507847",
+        "CavalierColdSource.ps1": "f36ee7b7cc4b8b8f58feed9be1ef402c3289e88a",
+        "CavalierDisplay.ps1": "3603785cfa66303b68a57089bcd9248bc0280374"
+      },
+      "70b95ab3": {
+        "CavalierStrikeAttempts.ps1": "54a0ad39cc2af90e999a744f7b2e1caed8507847",
+        "CavalierColdSource.ps1": "f36ee7b7cc4b8b8f58feed9be1ef402c3289e88a",
+        "CavalierDisplay.ps1": "3603785cfa66303b68a57089bcd9248bc0280374"
+      }
+    },
+    "baselineFingerprints": [
+      "Combat=28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
+      "Lifecycle=14/160/6AA84AB1F6957C0A50C824313AAD3D6DCF980C99621F5296F25854E2B1268AF4",
+      "Boundary=13/200/EF92CC6C28E84DA114CB7FD459BA2A76EBC3B9A23F1F028800937BC837F08EAB"
+    ],
+    "historicalReplay": [
+      286,
+      299
+    ],
+    "originalVerdictsRetained": true,
+    "attempts": {
+      "finalPass": 13,
+      "finalFail": 12,
+      "unused": "Cold-02 and Cold-03 withheld after the corresponding final failures. Neither Manual eligible."
+    },
+    "deadlineUtc": "2026-12-17T19:00:00Z",
+    "through": 321,
+    "preInventoryCorrection": {
+      "product": "2e9cf27ad091bd80d05094287d5de427e3cf491a",
+      "rehearsal": "a9f80ed75bcd36f6bb03785b3e7b60ec3d369cfc",
+      "candidateRow": 313,
+      "package": null,
+      "native": false
+    },
+    "standaloneOffline": {
+      "commit": "70b95ab3dab5a11d2be2357f87e3cd6201b4387e",
+      "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-70b95ab3-diagnostic.zip",
+      "zipSha256": "e4919aa98cfb15ee72c5348e636f1aa9d454d2758da4317e6c9eb58319df64ff",
+      "manifestSha256": "451df558b658b5b7aa4df93acacdadc0e9a4adf6e2df077a51ab2d422375d65e",
+      "dllSha256": "dcaaa4e93a500b9085a546990b9a7e26a1c87779406af2aa0a2b18f0d59e3805",
+      "dllBytes": 10427392,
+      "mvid": "7cb2d723-a875-4b3b-85ca-7f067851fea9",
+      "readerBlobs": {
+        "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+        "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+        "CavalierCombatFixture.ps1": "ef1b20ff72af637d083b5490b27b87d88517794c"
+      }
+    },
+    "latestNativeSource": "159319bda3abab73d4bfb82c416ce43e8503df00",
+    "latestNativeRows": [
+      301,
+      303,
+      305
+    ],
+    "nativeOnCorrection": false,
+    "pro01": "Open. Ranger-06 refused at StraightRoute before click. The later centerline and flanks were not independently recorded.",
+    "pro02": "Closed. Miss-01 retained.",
+    "pro03": "Open. Cold-04 measured the returned stock penalty at the saved tick. The armor-origin correction is qualified offline only.",
+    "pro04": "Reader accepted. Pair and mounted generation 1 matched through readiness at row 305.",
+    "pro05": "Exact attempt mappings, immediate and under-lock pairing, uninterrupted clean frames through 484 on Cold-04."
+  },
+  "closeout": {
+    "sourceForQualification": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+    "sourceReviewed": true,
+    "previousRecords": "ccf174ac6351235c43f319d0716887b728247e58",
+    "main": "90aab3afde0cc071ea60070942e645e69a3ad5a1",
+    "challengeRecords": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+    "challengeSource": "55998bac3fd65c82667825aef8a6e011fc60d6c7",
+    "batch": "cavalier-sprint02-20261214:strike7-20261217",
+    "newLaunches": 3,
+    "compiled": true,
+    "package": "KingmakerMountedCombat-0.2.22-cav02-strike-c38e9a1e-diagnostic.zip",
+    "whatIf": [
+      331,
+      333,
+      335
+    ],
+    "standaloneRows": [
+      324,
+      325,
+      326
+    ],
+    "combinedRows": [
+      327,
+      328,
+      329
+    ],
+    "integration": "Awaiting Pro decision",
+    "rehearsals": [
+      {
+        "localCommit": "ff4053bacd1720a7215f5987086ee1d4d2007f0c",
+        "tree": "39f14e81ac5d31e62bf72c52bbec41c8c1a3ac96",
+        "productFiles": 757,
+        "testFiles": 348,
+        "package": {
+          "commit": "ff4053bacd1720a7215f5987086ee1d4d2007f0c",
+          "archive": "KingmakerMountedCombat-0.2.22-cav02-strike-ff4053ba-diagnostic.zip",
+          "zipSha256": "f34862c8de8dfe245886a3da80d62c8202cecefbb52b0ecb74eb808050fde741",
+          "manifestSha256": "b640ad288e1712dfbd437640b8a650346eebc4df62c2b44d9047530b9bcdab19",
+          "dllSha256": "fe2da7265bd58c670cdf7fc3e114ffd0c9d3ad94e26ae6527986e965065145db",
+          "dllBytes": 10442240,
+          "mvid": "17fd93e9-f20f-4f73-a6df-87bf4b6ea79b",
+          "readerBlobs": {
+            "Test-RuntimeGameResult.ps1": "7d0065fda4b37d92dde8f01fefaeaf86f12fb019",
+            "Test-RuntimeResult.ps1": "10413a6be5c6f17517f0c7ded512de1bb5fa93b5",
+            "CavalierCombatFixture.ps1": "d4e8ae9dd4104cef84e17cb3b2585b9fdfd65f42"
+          }
+        },
+        "native": false
+      }
+    ],
+    "additionalReaderBlobs": {
+      "c38e9a1e": {
+        "CavalierStrikeAttempts.ps1": "4d25dcc927ff306a5f19ff5a3e3480308926483d",
+        "CavalierColdSource.ps1": "f36ee7b7cc4b8b8f58feed9be1ef402c3289e88a",
+        "CavalierDisplay.ps1": "3603785cfa66303b68a57089bcd9248bc0280374",
+        "Test-RuntimeRequest.ps1": "5fe51058f9d95290f2d67d4a2a47b393215fcb93",
+        "Invoke-KingmakerRuntimeScenario.ps1": "c3023ad0b94d1e8ce70867a2ab56cb279f08677c"
+      }
+    },
+    "baselineFingerprints": [
+      "Combat=28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
+      "Lifecycle=14/160/6AA84AB1F6957C0A50C824313AAD3D6DCF980C99621F5296F25854E2B1268AF4",
+      "Boundary=13/200/EF92CC6C28E84DA114CB7FD459BA2A76EBC3B9A23F1F028800937BC837F08EAB"
+    ],
+    "historicalReplay": [
+      330
+    ],
+    "originalVerdictsRetained": true,
+    "attempts": {
+      "finalPass": 16,
+      "finalFail": 12,
+      "unused": "Save-06, Cold-06 and Ranger-08 unused after success. Save-02 and Save-03 never eligible."
+    },
+    "deadlineUtc": "2026-12-18T19:00:00Z",
+    "through": 336,
+    "latestNativeSource": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+    "latestNativeRows": [
+      332,
+      334,
+      336
+    ],
+    "nativeOnCorrection": true,
+    "pro01": "Ranger-07 PASS. Ordinary L4 mounted charge. The miss proves stock and excluded modifiers only.",
+    "pro02": "Miss-01 row 253 preserved.",
+    "pro03": "Matched Save-05 and Cold-05 PASS. First observed stock AC decision suppressed the penalty.",
+    "pro04": "Saved generation 1 through mounted readiness.",
+    "pro05": "Exact pairing and modern controls retained.",
+    "pro06": "Stable stamp across all three runs. Projected terrain and two-flank screening on Ranger-07.",
+    "pro07": "Active rider and eligible graph at first callback, first rider at 527, loaded 556. All nine settlement conditions true.",
+    "pro08": "One descriptor 25 at value zero and no stock penalty at save, commit, first restored rider and loaded boundary.",
+    "independentReview": "ACCEPT for referral to Pro. Source, combined rehearsal, evidence, ledger, restoration and mapping reviewed locally. No material finding."
+  }
+}

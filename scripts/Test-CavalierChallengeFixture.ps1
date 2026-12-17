@@ -886,9 +886,1168 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
         ability=$(if ($mount) { $mf.mounted.mountAbility } else { $mf.mounted.dismountAbility });accepted=$(if ($delivery) { $true } else { $null }) }
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
+$stampTime=[datetime]'2026-12-16T22:56:13Z'
+$stableAt=$stampTime.AddMinutes(45)
+$stamp=Get-KmcStrikeStableStamp 2 17440 $stampTime $stableAt
+if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stableAt) -or
+    $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
+    (Get-KmcStrikeSession 'cav02-strike-save-03') -or
+    ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06') {throw 'Session identity mapping'}
+$checks++
+MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stableAt.AddSeconds(-1)) } 'recent session switch'
+MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddSeconds(-1)) } 'future session switch'
+MustRefuse { Get-KmcStrikeStableStamp 2 0 $stampTime $stableAt } 'absent history'
+MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninteractive session'
+# Isolate the Windows event source. The real display preflight invokes this
+# path twice, so a transition on the same desktop must change the stamp.
+& {
+    $eventStub=[pscustomobject]@{RecordId=17500L;TimeCreated=[datetime]::Now.AddHours(-1)}
+    function Get-WinEvent($FilterHashtable,$MaxEvents,$ErrorAction) {
+        if ($FilterHashtable.LogName -cne 'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational' -or
+            ($FilterHashtable.Id -join ',') -cne '21,23,24,25,39,40' -or $MaxEvents -ne 1 -or $ErrorAction -cne 'Stop') {throw 'Session query differs.'}
+        return $eventStub
+    }
+    # The offline suite may itself run in a service session.
+    if ([Diagnostics.Process]::GetCurrentProcess().SessionId -gt 0) {
+        foreach ($attempt in (Get-KmcStrikeAttempts Stable)) {
+            $initial=Get-KmcStrikeSession $attempt
+            $eventStub.RecordId++
+            if (!$initial -or $initial -ceq (Get-KmcStrikeSession $attempt)) {throw 'Missed session transition.'}
+            $script:checks++
+            # Drive the actual final wrapper with only file and snapshot inputs substituted.
+            & {
+                function Assert-KmcRecoveryLeafNoLinks {}
+                function Get-KmcSha256 {return 'test'}
+                function Read-KmcJson {return @{runId=$attempt}}
+                function New-KmcCavalierDisplayPreflight {return [ordered]@{planHash='plan';sessionStamp=(Get-KmcStrikeSession $attempt)}}
+                $probe=[ordered]@{planHash='plan';sessionStamp=$initial}
+                $marker=@{started=$false}
+                foreach ($stale in 'changed','missing') {
+                    if ($stale -eq 'missing') {$probe.Remove('sessionStamp')}
+                    try { Invoke-KmcCavalierDisplayStart $probe $null $null '' 'request' 'test' {$marker.started=$true} }
+                    catch {
+                        if ($marker.started -or $_.Exception.Message -cne 'Cavalier display preflight changed before launch.') {throw}
+                        $script:checks++
+                        continue
+                    }
+                    throw "Accepted $stale launch session for $attempt"
+                }
+            }
+        }
+    }
+    $eventStub.TimeCreated=[datetime]::Now
+    foreach ($attempt in (Get-KmcStrikeAttempts Stable)) {
+        MustRefuse { Get-KmcStrikeSession $attempt } "session change after display preflight $attempt"
+    }
+    $eventStub=$null
+    foreach ($attempt in (Get-KmcStrikeAttempts Stable)) { MustRefuse { Get-KmcStrikeSession $attempt } "missing session event $attempt" }
+}
+# Charge uses a distinct declaration and stock delivery between mount and dismount.
+foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss','save','saveAgain','saveThird','saveFourth','saveFifth','saveSixth','foot','ranger','dual','company') {
+    $secondCharge=$variant -cin 'saveAgain','saveThird','saveFourth','saveFifth','saveSixth'
+    $kind=if($secondCharge){'save'}else{$variant}
+    $chargeRequest=ConvertFrom-Json (ConvertTo-Json $req -Depth 12)
+    $chargeRequest.scenario="cavalier-strike-$kind"
+    $rid=if ($variant -eq 'saveSixth') {'cav02-strike-save-06'} elseif ($variant -eq 'saveFifth') {'cav02-strike-save-05'} elseif ($variant -eq 'saveFourth') {'cav02-strike-save-04'} elseif ($variant -eq 'saveThird') {'cav02-strike-save-03'} elseif ($secondCharge) {'cav02-strike-save-02'} else {"cav02-strike-$kind-01"}
+    $chargeRequest.runId=$rid
+    $sampleB=ConvertFrom-Json $serializedMounted
+    $b=$sampleB.combatFixture
+    $b.runId=$rid
+    $b.foe.group="KMC.RuntimeHostile.$rid"
+    $lvl=if($kind -in 'pounce','miss'){6}elseif($kind -eq 'low'){2}elseif($kind -in 'high','dual'){12}else{3}
+    $tb=$kind -in 'rider','horse'
+    $left=if($lvl -eq 12){4}elseif($lvl -eq 6){2}else{1}
+    $b.beforeCommand.turnBased=$tb
+    $b.beforeCommand.resourceMax=$left
+    $b.beforeCommand.resourceLeft=$left
+    $b.debits[1].before=$left
+    $b.afterCommand.resourceMax=$left
+    $b.afterCommand.resourceLeft=$left-1
+    $b|Add-Member NoteProperty dailyAfterSetup (Grant $left $left 0)
+    $b.levels=@(foreach ($n in 2..$lvl) {
+        $uses=1+[int][Math]::Floor(($n-1)/3)
+        @{level=$n;classLevel=$n;xpBefore=100*($n-2);threshold=100*($n-1);xpAfter=100*($n-1);rate=100;challenge=(Grant $uses $uses 0)
+            demanding=($n -ge 12);builder=@{mode='LevelUp';class='CavalierClass';nextLevel=$n}}
+    })
+    $b.beforeCombat.riderXp=$b.afterCombat.riderXp=$b.levels[-1].xpAfter
+    $mountB=$b.mounted
+    $mountB.controlsBeforeDismount.requests=$mountB.controlsBeforeDismount.accepted=2
+    $mountB.controlsAfterDismount.requests=$mountB.controlsAfterDismount.accepted=3
+    $ev=$mountB.controlEvents
+    $ev[2].sequence=5; $ev[3].sequence=6
+    $abilityB='d79eaec224a7a832e738eb81baef9d49'
+    $mountB.controlEvents=@($ev[0],$ev[1],
+        @{kind='MountedCharge';phase='CastRequested';sequence=3;activation=3;target='target';caster='rider';ability=$abilityB;frame=108;accepted=$null},
+        @{kind='MountedCharge';phase='DispatchCompleted';sequence=4;activation=3;target='target';caster='rider';ability=$abilityB;frame=109;accepted=$true},
+        $ev[2],$ev[3])
+    $featureB=if($lvl -ge 3){891}else{0}
+    $chargeAC=if($lvl -ge 3){0}else{-2}
+    $bonusB=@()
+    $stockB=@(@{id=808;value=2;blueprint='f36da144a379d534cad8e21667079066'})
+    if ($featureB) {$bonusB+=@{id=$featureB;value=2;blueprint='41015fdb0353c510c32210b0f3c52db9'}}
+    $rollB=@{frame=115;actor='rider';target='target';pair=$pair;order=803;attack=804;last=804;roll=805;buff=808;feature=$featureB
+        ac=$chargeAC;weapon=('e'*32);d20=8;hit=$false;confirmed=$false;melee=$true;opportunity=$false;charge=$true;sources=$bonusB;stock=$stockB}
+    $rollB+=@{attackBonus=13;penalty=0;defense=25;calculatedAC=25;defenseRule=8912;result='Miss';autoHit=$false;autoMiss=$false;adjustment=0
+        calculation=@{innerResult=13;result=13;concealment=0;flanking=0;shootIntoCombat=0;bab=$lvl;trueDeath=$true;playerFaction=$true}}
+    $rollB.damage=@(@{value=$lvl;source='9fbfdc4497a6bfc289c20381bf90dd31';descriptor='UntypedStackable'})
+    $caseB=@{turns=$tb;self=$false;ally=$false;foe=$true;clicked=$true;closed=$true;riderMoveCommand=$false;admissions=1;beforeAC=0;afterAC=$chargeAC;pair=$pair
+        ability=$abilityB;result='Success';peakStandard=5.8;acts=@(@{command=801;actionType='Standard';actor='rider';target='target';frame=109});rolls=@($rollB)
+        click=108;terminal=116;order=803;shell=801;handed=808;feature=$featureB;travel=@(@(108,0,$false),@(112,4.3,$true))
+        allocationComplete=$true;riderPrepares=0;horsePrepares=0;fullRound=$true;shellType='Standard'
+        riderBefore=@{actor='rider';standard=0;move=0;grantSequence=0};riderAfter=@{actor='rider';standard=6;move=3;grantSequence=0}
+        horseBefore=@{actor='horse';standard=0;move=0;grantSequence=0};horseAfter=@{actor='horse';standard=0;move=0;grantSequence=0}
+        ownership=@{rider='rider';mount='horse';target='target';shellIdentity=801;generation=$pair.generation;committed=$true;commandTerminal=$true
+            riderSlotReleased=$true;riderContainerReleased=$true;schedulerAbsent=$true;carrierDrained=$true;leaseDrained=$true;shellTerminal=$true
+            shellContainerReleased=$true;processObserved=$true;manualTargetReleased=$true;admittedTurnBased=$tb;nativeActionFailed=$false;processObservationPending=$false}
+        lease=@{applied=$true;buffApplied=$true;restored=$true;chargingRestoredExactly=$true;speedOverrideRestoredExactly=$true;buffHandedToNative=$true;riderChargingRestoredExactly=$true;riderAgentTouched=$false;forcedPathOutstanding=$false;forcedPathCount=1}}
+    if ($tb) {$mountB|Add-Member NoteProperty dismountReady $true}
+    if ($tb) {$caseB+=@{sameTurn=$true;restored=$true;preferencesSame=$true;modeCacheRestored=$true;endCacheRestored=$true;modeChanged=$true;callbackRestored=$true;turn='rider';riderInit=$(if($kind -eq 'horse'){-28}else{42});horseInit=10}}
+    else {$caseB+=@{expiry=141;expiredAC=0}}
+    if($lvl -eq 12) {
+        $b.foe.durability=4096
+        $caseB+=@{other='other';otherRemoved=$true}
+        $mountB.attacks=@($mountB.attacks[4],$mountB.attacks[5])
+        foreach ($incoming in $mountB.attacks) {
+            $incoming.rolls[0]|Add-Member NoteProperty strikeArmor @{active=$true;buff=808;seconds=2.1;ac=0}
+        }
+    }
+    if ($kind -ceq 'stop') {
+        $caseB.handed=0
+        $caseB.riderAfter.swift=$caseB.horseAfter.swift=0
+        $caseB.refused=@{actor='rider';target='target';ability=$abilityB;allowed=$false;casts=0;events=1;frame=116;code='WrongActionState';reason="Mounted Charge requires the rider's standard action."
+            clicked=$false;shell=$false;rider=$caseB.riderAfter;horse=$caseB.horseAfter;evidence=@{actor='rider';target='target';ability=$abilityB;frame=116}}
+        $mountB.controlsBeforeDismount.refused=$mountB.controlsAfterDismount.refused=1
+        $caseB.result='Interrupt'
+        $caseB.rolls=@()
+        $caseB.lease.buffHandedToNative=$false
+        $caseB.lease.buffOutstanding=$false
+        $caseB+=@{revoked=$true;withoutAttack=$true;stop=@{frame=112;pair=$pair;order=803;buff=808;armed=$true;moving=$true;charging=$true;standard=5.8;ac=0}}
+    }
+    if ($kind -in 'pounce','miss') {
+        $caseB+=@{paid=987;removed=108;unmarked=(Grant 2 1 0)}
+        $rollB.marks=0
+        $rollB.targetMarks=0
+        $rollB.damage=@()
+        $caseB+=@{pounceBefore=0;pounceAtEnd=1;pounceAfter=0;horsePounce=$false;fullAttack=$true;planned=2}
+        $follow=ConvertFrom-Json (ConvertTo-Json $rollB -Depth 13)
+        $follow.frame=116
+        $follow.attack=809
+        $follow.last=809
+        $follow.roll=810
+        $follow.sources=@()
+        $follow.hit=$true
+        $caseB.rolls+=@($follow)
+    }
+    if ($kind -eq 'dual') {
+        $caseB.seconds=3.5
+        $m12=@{a='rider';b='other-rider';target='target';count=2;aBuff=60;bBuff=61;unpaired=$true}
+        $rollB.marks=$m12
+        $b|Add-Member NoteProperty overlap @{
+            b='other-rider';bHorse='other-horse';publishedExact=$true;withdrawnExact=$true;autoLevelRestored=$true;bothUnmounted=$true
+            bAtHire=@{id='other-rider';classes=@('CavalierClass:1');characterLevel=1;rank=1;ownedPets=1;pet=@{id='other-horse';master='other-rider';blueprint='4016c7db400ab721ff125aef9e65e202'}}
+            hireLevels=@(@{class='CavalierClass';nextLevel=1;mode='CharGen'});bLevels=$b.levels;bBeforeCombat=(Grant 4 4 0)
+            secondCast=((New-IndependentCast 'other-rider' 'target' 4 106)+@{unpaired=$true})
+            marks=$m12;atHandoff=$m12
+        }
+        $mountB.PSObject.Properties.Remove('attacks')
+    }
+    if ($kind -in 'foot','ranger','company') {
+        $b.beforeCommand.onFoot=$true
+        $rollB.sources=@()
+        $caseB.afterAC=$rollB.ac=-2
+        $b.mounted.attacks=@()
+        if ($kind -eq 'foot') {
+            $rollB.pair=$null
+            $caseB=@{ability='c78506dd0e14f7c45a599990e4e65038';feature=$featureB;success=$true;unpaired=$true;order=803;orderSettled=$true
+                rolls=@($rollB);acts=$caseB.acts;shell=801;click=108;terminal=116;expiry=141;expiredAC=0;travel=5.0;controls=(MountedCounters 0)}
+            $b.PSObject.Properties.Remove('mounted')
+        } else {
+            $rr='cdf25a22-2620-40ba-ab55-076326eea732'
+            $rh='68679da4-a1df-4d36-b44f-0c81a2f0b58d'
+            $caseB.seconds=3.1
+            $caseB.registration=@{rider=$rr;commit=14;field=15;stages=@(foreach($n in 2..4){
+                @{frame=15+$n;state=$true;active=$true;view=$true;registered=1;rate=100;level=$n-1;next=$n
+                    xp=($n-2)*100;threshold=($n-1)*100;xpAfter=($n-1)*100}
+            })}
+            $caseB.markOwner='rider'
+            $caseB.ranger=@{rider=$rr;horse=$rh;master=$rr;level=4;class='cda0615668a6df14eb36ba19ee881af6'
+                horseBlueprint='4016c7db400ab721ff125aef9e65e202';ordinary=$true;private=$true;autoRestored=$true;unchangedRewards=$true;handsRestored=$true;bothUnmounted=$true;weapon=$rollB.weapon;ready=108
+                levels=@(foreach($j in 1..4){@{nextLevel=$j;class='RangerClass';mode=$(if($j -eq 1){'CharGen'}else{'LevelUp'})}})}
+            if ($kind -eq 'company') {
+                $b.beforeCommand.onFoot=$false
+                $rollB.sources=$bonusB
+                $caseB.afterAC=$rollB.ac=0
+                $caseB.other='other'
+                $caseB.otherRemoved=$true
+                $caseB.ranger.noGrant=$true
+                $by=(ConvertFrom-Json $serializedMounted).combatFixture.mounted.attacks[5]
+                $by.rolls[0]|Add-Member NoteProperty strikeArmor @{active=$true;buff=808;seconds=2.8;ac=0}
+                $guest=@{case='guest-mark';actor=$rr;target='target';acted=$true;command=967;onFoot=$true;order=(CompletedOrder $rr 'target' 967 148)
+                    rolls=@(@{actor=$rr;target='target';weapon=$rollB.weapon;frame=146;command=967;melee=$true;opportunity=$false;guestBonus=0
+                        mountedPair=$pair;damageModifiers=@();acBonuses=@()})}
+                $mountB.attacks=@($by,$guest)
+            } else {
+            $featureB=$caseB.feature=$rollB.feature=0
+            $rollB.damage=@()
+            $caseB.pair=$rollB.pair=$mountB.atMount
+            foreach ($at in @($mountB.atMount,$mountB.atCast,$mountB.atDelivery,$mountB.beforeDismount)) {
+                $at.rider=$rr; $at.horse=$rh; $at.riderKey=$rr.Replace('-',''); $at.horseKey=$rh.Replace('-','')
+            }
+            foreach ($event in $mountB.controlEvents) {
+                $event.caster=$rr
+                if ($event.target -eq 'horse') {$event.target=$rh} elseif ($event.target -eq 'rider') {$event.target=$rr}
+            }
+            $caseB.ownership.rider=$caseB.riderBefore.actor=$caseB.riderAfter.actor=$rollB.actor=$caseB.acts[0].actor=$rr
+            $caseB.ownership.mount=$caseB.horseBefore.actor=$caseB.horseAfter.actor=$rh
+            }
+        }
+    }
+    if ($kind -in 'ranger','company') {
+        $b.beforeCombat.inventory=$b.afterCombat.inventory=@(('a'*32)+'/2')
+        $phases='before','hire','field','level2','level3','level4','settled'
+        $caseB.collateral=@(foreach ($n in 0..6) {
+            @{phase=$phases[$n];frame=@(12,14,15,18,19,20,21)[$n];actor=$(if($n){$rr}else{$null});owner='rider';main='main'
+              levels=@(0,1,1,2,3,4,4)[$n];private=$false;auto=1;rewards=$b.beforeCombat
+              items=@(@{item=78;blueprint='a'*32;count=2;actor=$null;slot=0;type=$null;bound=$false})}
+        })
+    }
+    if ($kind -in 'ranger','company','miss','save') {
+        $entries=@()
+        if ($kind -eq 'ranger') {$entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)}
+        function ArmorSample($frame) {
+            @{actor=$rollB.actor;frame=$frame;buff=808;active=$true;entries=$entries}
+        }
+        $caseB.armor=ArmorSample $caseB.terminal
+        $caseB.expiryArmor=@{actor=$rollB.actor;frame=$caseB.expiry;buff=0;active=$false;entries=@()}
+        $rollB.armor=ArmorSample $rollB.frame
+        if ($kind -eq 'company') {$by.rolls[0].strikeArmor.facts=ArmorSample $by.rolls[0].frame}
+        if ($kind -eq 'miss') {
+            $caseB.defense=@{target='target';frame=108;before=20;during=100;atRelease=100;after=20;modifier=3901;removed=$true;release=117}
+            $rollB.defense=$rollB.calculatedAC=100
+            $rollB.adjustment=3901
+            $follow.hit=$false
+            $follow.defense=$follow.calculatedAC=100
+            $follow.adjustment=3901
+            $follow.penalty=5
+            $follow.attackBonus=$follow.calculation.innerResult=$follow.calculation.result=6
+            $follow|Add-Member NoteProperty armor (ArmorSample $follow.frame)
+        }
+    }
+    if ($kind -eq 'save') {
+        $b.foe.durability=0
+        function ChargeSample($phase,$frame,$ticks) {
+            $writer=$phase -in 'atSave','committed'
+            $live=$writer -or $phase -eq 'loaded'
+            $counts=MountedCounters ([int]($writer -or $phase -eq 'after'))
+            if ($writer) { $counts.requests=$counts.accepted=2 }
+            $def=@{actor='rider';frame=$frame;buff=$(if ($writer){808} elseif ($live){323} else {0});active=$live;entries=@()}
+            @{rider='rider';horse='horse';target='target';group="KMC.RuntimeHostile.$rid";targetBlueprint=$b.foe.blueprint
+              pair=$pair.id;generation=$(if ($phase -eq 'after'){41}else{$pair.generation});feature=$(if ($writer){891}else{755})
+              frame=$frame;ticks=$ticks;controls=$counts;idle=$true;mounted=($phase -ne 'after');combat=$true;alive=$true;hostile=$true
+              targetHp=256;targetDamage=0;faction=('a'*32);admitted=[int]$writer;armor=$def;stock=0
+              end=$(if ($live){150000000}else{$null});seconds=$(if ($live){(150000000-$ticks)/10000000.0}else{$null})
+              root=$(if ($live){'f36da144a379d534cad8e21667079066'}else{$null})
+              standard=[Math]::Max(0.0,(152500000-$ticks)/10000000.0);horseStandard=0;horseMove=0;horseSwift=0
+            swift=[Math]::Max(0.0,(138000000-$ticks)/10000000.0)
+            move=$(if ($phase -eq 'after'){2.9}else{[Math]::Max(0.0,(108000000-$ticks)/10000000.0)})}
+        }
+        $caseB.atSave=ChargeSample 'atSave' 116 100000000
+        $caseB.riderAfter.standard=5.25; $caseB.riderAfter.move=.8; $caseB.riderAfter.swift=3.8
+        $caseB.horseAfter.swift=0
+        $caseB.archive=[ordered]@{rider='rider';horse='horse';pair=$pair.id.Replace('-','');generation=$pair.generation
+            target='target';ticks=100500000;standard=5.2;move=.75;swift=3.75;horseStandard=0;horseMove=0;horseSwift=0}
+        $caseB.committed=ChargeSample 'committed' 119 101000000
+        $snap=ConvertFrom-Json $spentSample
+        $snap=$snap.combatFixture.checkpoint
+        $snap.manual.fileName='Manual_2_KMC_CAV_CHARGE.zks'
+        $snap.manual.internalName='KMC_CAV_CHARGE'
+        $snap.before=$snap.after=Grant 1 0 1
+        $snap.owner.classes=@('CavalierClass:3')
+        $snap.requestedFrame=116; $snap.completedFrame=119; $snap.inCombat=$true
+        $b|Add-Member NoteProperty checkpoint $snap
+    }
+    if ($kind -in 'foot','ranger','dual','company','miss','save') {
+        $caseB.placement=@{caster='rider';target='target';before=@(0,1,0);proposed=@(7.75,1,0);atSpawn=@(0,1,0);actual=@($b.foe.distance,1,0);frame=52}
+    }
+    $b|Add-Member NoteProperty strike $caseB
+    function Set-HireEquipment($Sample,$Id) {
+        $fixture=$Sample.combatFixture
+        $sr=$fixture.strike
+        $fixture.runId=$Id
+        $fixture.foe.group="KMC.RuntimeHostile.$Id"
+        $new=@(
+            '201f6150321e09048bd59e9b7f558cb0/HandSlot'
+            '238ac092fad27144c9514f82917fbec9/HandSlot'
+            'a85d51d0fb905f940b951eec60388bac/HandSlot'
+            'afbe88d27a0eb544583e00fa78ffb2c7/ArmorSlot'
+            'bc93a78d71bef084fa155e529660ed0d/UsableSlot'
+            'd52566ae8cbe8dc4dae977ef51c27d91/UsableSlot'
+        )
+        $added=@(for($n=0;$n -lt $new.Count;$n++) {
+            $asset,$slotType=$new[$n].Split('/')
+            [pscustomobject]@{item=90+$n;blueprint=$asset;count=1;actor=$sr.ranger.rider;slot=130+$n;type=$slotType;bound=$true}
+        })
+        foreach ($step in $sr.collateral[1..6]) {
+            $step.items=@(($step.items+$added)|Sort-Object blueprint)
+            $step.rewards.inventory=@($step.items|ForEach-Object {"$($_.blueprint)/$($_.count)"})
+        }
+        $fixture.beforeCombat.inventory=$fixture.afterCombat.inventory=$sr.collateral[1].rewards.inventory
+        $sr.ranger.PSObject.Properties.Remove('unchangedRewards')
+        $sr.ranger|Add-Member NoteProperty otherRewardsUnchanged $true
+        $sr.ranger|Add-Member NoteProperty restoredItems $sr.collateral[1].items
+    }
+    if ($kind -eq 'company') {
+        $sampleB=ConvertFrom-Json (ConvertTo-Json $sampleB -Depth 22)
+        Set-HireEquipment $sampleB $rid
+        $b=$sampleB.combatFixture
+    }
+    $frozenB=ConvertTo-Json $sampleB -Depth 22
+    if ($kind -in 'rider','ranger','foot') {
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-09"}else{"cav02-strike-$kind-03"})
+        $rid="cav02-strike-$kind-02"
+        $chargeRequest.runId=$rid
+        $b.runId=$rid
+        $b.foe.group="KMC.RuntimeHostile.$rid"
+        $frozenB=ConvertTo-Json $sampleB -Depth 22
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if($kind -eq "ranger"){"cav02-strike-ranger-09"}else{"cav02-strike-$kind-03"})
+        if ($kind -eq 'ranger') {
+            $rid=$chargeRequest.runId=$b.runId='cav02-strike-ranger-03'
+            $b.foe.group="KMC.RuntimeHostile.$rid"
+            $frozenB=ConvertTo-Json $sampleB -Depth 22
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-09'
+            $rid=$chargeRequest.runId='cav02-strike-ranger-04'
+            $sampleB=ConvertFrom-Json $frozenB
+            Set-HireEquipment $sampleB $rid
+            $b=$sampleB.combatFixture
+            $frozenB=ConvertTo-Json $sampleB -Depth 22
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-09'
+        }
+    } else {
+        Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid $(if ($kind -eq "save") {"cav02-strike-save-07"} else {"cav02-strike-$kind-02"})
+    }
+    function Test-StrikeReaders {
+        # Execute the actual fixture dispatch in each result reader with independent receipt copies.
+        foreach ($reader in 'Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1') {
+            $parseErrors=$null
+            $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "runtime/$reader"),[ref]$null,[ref]$parseErrors)
+            $dispatch=@($ast.FindAll({param($node)
+                $node -is [Management.Automation.Language.IfStatementAst] -and
+                $node.Clauses[0].Item1.Extent.Text.StartsWith('$request.scenario -cin') -and
+                $node.Clauses[0].Item2.Extent.Text.Trim().StartsWith('{ Assert-KmcCavalierCombatFixtureEvidence ')
+            },$true))
+            if ($parseErrors.Count -or $dispatch.Count -ne 1) {throw "Expected one fixture dispatch in $reader"}
+            $call=[scriptblock]::Create('param($request,$co,$coldGame) '+$dispatch[0].Extent.Text)
+            $rawReader=$reader -ceq 'Test-RuntimeGameResult.ps1'
+            $badFields=@(
+                {param($x) $x.strike.PSObject.Properties.Remove('placement')},
+                {param($x) $x.strike.rolls[0].PSObject.Properties.Remove('hit')},
+                {param($x) $x.strike.rolls[0].PSObject.Properties.Remove('calculation')},
+                {param($x) $x.strike.rolls[0].PSObject.Properties.Remove('armor')},
+                {param($x) $x.strike.PSObject.Properties.Remove('armor')}
+            )
+            if ($kind -in 'ranger','company') {
+                $badFields+={param($x) $x.strike.PSObject.Properties.Remove('registration')}
+                $badFields+={param($x) $x.strike.ranger.PSObject.Properties.Remove('restoredItems')}
+            }
+            if ($rid -cin (Get-KmcStrikeAttempts Ground)) {
+                $badFields+=@(
+                    {param($x) $x.strike.approach.points[0].PSObject.Properties.Remove('radial')},
+                    {param($x) $x.strike.approach.points[0].radial[0]++},
+                    {param($x) $x.strike.approach.points[0].radial[1]++},
+                    {param($x) $x.strike.approach.points[0].surfaceRange=9.288028},
+                    {param($x) $x.strike.approach.points[0].surfaceRange=8.7},
+                    {param($x) $x.strike.spawnCheck.points[0].range=9.288028}
+                )
+            }
+            if ($rid -cin (Get-KmcStrikeAttempts Corridor)) {
+                $badFields+=@(
+                    {param($x) $x.strike.registration.initialParty=1},
+                    {param($x) $x.strike.registration.initialActive=$true},
+                    {param($x) $x.strike.approach.bodies[1].at[0]--},
+                    {param($x) $x.strike.approach.bodies=$x.strike.approach.bodies[1..2]},
+                    {param($x) $x.strike.approach.bodies[0].party=$false},
+                    {param($x) $x.strike.approach.points[0].range=7.4},
+                    {param($x) $x.strike.approach.points[0].clearance++},
+                    {param($x) $x.strike.spawnCheck.points[0].trace=$false},
+                    {param($x) $x.strike.spawnCheck.bodies[0].at=$x.strike.spawnCheck.origin},
+                    {param($x) $x.strike.spawnCheck.points[0].point[0]++},
+                    {param($x) $x.strike.approach.mover=$x.horse},
+                    {param($x) $x.strike.ranger.otherRewardsUnchanged=$false},
+                    {param($x) $x.strike.registration.stages[1].registered=2},
+                    {param($x) $x.strike.ranger.restoredItems[0].count++}
+                )
+            }
+            if ($rid -cin (Get-KmcStrikeAttempts Flanks)) {
+                $badFields+=@(
+                    {param($x) $x.strike.allowed=$false},
+                    {param($x) $x.strike.policyFrame++},
+                    {param($x) $x.strike.approach.points[0].PSObject.Properties.Remove('samples')},
+                    {param($x) $x.strike.approach.points[0].flanks=$false},
+                    {param($x) $x.strike.approach.points[0].ground[0]++},
+                    {param($x) $x.strike.approach.points[0].lastOffset*=-1},
+                    {param($x) $x.strike.spawnCheck.targetRadius++},
+                    {param($x) $x.strike.spawnCheck.points[0].landing[0]++},
+                    {param($x) $x.strike.spawnCheck.points[0].endpoint[2]++},
+                    {param($x) $x.strike.targetCheck.horseView=$false},
+                    {param($x) $x.strike.targetCheck.targetView=$false},
+                    {param($x) $x.strike.targetCheck.reach++},
+                    {param($x) $x.strike.targetCheck.targetAt[1]++},
+                    {param($x) $x.strike.targetCheck.turnSetting=$true},
+                    {param($x) $x.strike.targetCheck.points[0].samples--},
+                    {param($x) $x.strike.targetCheck.points[0].lastAlong--},
+                    {param($x) $x.strike.targetCheck.points[0] | Add-Member NoteProperty blocked @{along=1;offset=.48}},
+                    {param($x) $x.strike.PSObject.Properties.Remove('targetCheck')}
+                )
+            }
+            if ($kind -eq 'save') {
+                if ($rid -cin (Get-KmcStrikeAttempts Stamped)) {
+                    $badFields+={param($x) $x.strike.committed.armor.entries+=,@(808,$x.strike.committed.root,25,0)}
+                    $badFields+={param($x) $x.strike.atSave.armor.entries+=,@(808,$x.strike.atSave.root,25,2)}
+                }
+                $badFields+={param($x) $x.strike.archive.generation++}
+                $badFields+={param($x) $x.checkpoint.manual.fileName='Manual_1_KMC_CAV.zks'}
+            }
+            foreach ($edit in @($null)+$badFields) {
+                $probe=ConvertFrom-Json $frozenB
+                if ($edit) { & $edit $probe.combatFixture }
+                $raw=$null
+                $final=$null
+                if ($rawReader) { $raw=$probe } else { $final=@{cavalierIsolatedCold=$probe} }
+                if ($edit) { MustRefuse { & $call $chargeRequest $raw $final } "$reader $kind $edit" }
+                else { & $call $chargeRequest $raw $final; $script:checks++ }
+            }
+        }
+    }
+    if ($kind -in 'ranger','company','miss','save') {Test-StrikeReaders}
+    if ($kind -eq 'ranger') {
+        $registeredSample=$frozenB
+        foreach ($corridor in (Get-KmcStrikeAttempts Corridor)) {
+            $frozenB=$registeredSample
+            $rid=$chargeRequest.runId=$corridor
+            $probe=ConvertFrom-Json $frozenB
+            $b=$probe.combatFixture
+            $b.runId=$rid
+            $b.foe.group="KMC.RuntimeHostile.$rid"
+            $s5=$b.strike
+            if ($rid -cin (Get-KmcStrikeAttempts Ground)) {
+                $s5.placement.proposed=@([Math]::Sqrt(60),-.5,0)
+                $s5.placement.actual=@([Math]::Sqrt(60),-.5,0)
+                $b.foe.distance=[Math]::Sqrt(62.25)
+            }
+            $s5.registration|Add-Member NoteProperty hireAt @(0,1,0)
+            $s5.registration|Add-Member NoteProperty initialParty 0
+            $s5.registration|Add-Member NoteProperty initialArea 0
+            $s5.registration|Add-Member NoteProperty initialState $false
+            $s5.registration|Add-Member NoteProperty initialActive $false
+            $s5.registration|Add-Member NoteProperty fresh $true
+            $s5.registration|Add-Member NoteProperty activeFrame 16
+            $s5.registration|Add-Member NoteProperty settledFrame 16
+            $s5.registration|Add-Member NoteProperty activeAt @(0,1,2)
+            $s5.registration|Add-Member NoteProperty settledAt @(0,1,2)
+            $s5.registration|Add-Member NoteProperty initialPlacement @(0,1,2)
+            $s5.registration|Add-Member NoteProperty enteredAt @(0,1,2)
+            $flankAttempt=$rid -cin (Get-KmcStrikeAttempts Flanks)
+            $phases=@('approach','spawnCheck')
+            if ($flankAttempt) {
+                $phases+='targetCheck'
+                $s5|Add-Member NoteProperty policyFrame $s5.click
+                $s5|Add-Member NoteProperty allowed $true
+                $s5|Add-Member NoteProperty policy 'Mounted Charge is available.' -Force
+            }
+            foreach ($key in $phases) {
+                $to=if ($key -eq 'approach') {$s5.placement.proposed} else {$s5.placement.actual}
+                $len=[Math]::Sqrt($to[0]*$to[0]+4)
+                $lane=@{frame=52;mover=$rh;rider=$rr;radius=.6;caster=$b.rider;origin=@(0,1,2);riderAt=@(0,1,2);casterAt=@(0,1,0)
+                    party=@($b.rider,$b.horse,$b.control);reasons=@{clear=1};bodies=@(@{id=$b.control;radius=.4;at=@(-4,1,0);party=$true},@{id=$b.rider;radius=.4;at=@(0,1,0);party=$true},@{id=$b.horse;radius=.6;at=@(-3,1,0);party=$true})
+                    points=@(@{wanted=$to;clamped=$to;point=$to;range=$to[0];travel=$len;walk=$true;projected=$true;trace=$true
+                        clearance=(2*$to[0]/$len-1);nearest=$b.rider;reason='clear'})}
+                if ($key -ne 'approach') {$lane.target=$b.foe.id}
+                if ($flankAttempt) {
+                    if ($key -eq 'targetCheck') {$lane.frame=$s5.click}
+                    $lane.horseView=$lane.targetView=$lane.riderView=$true
+                    $lane.prefab=$key -eq 'approach'
+                    $lane.blueprint=$b.foe.blueprint
+                    $lane.targetRadius=2.0
+                    $lane.weapon=$s5.ranger.weapon
+                    $lane.reach=1.5
+                    $lane.minimum=5.648
+                    $lane.turnSetting=$false
+                    $lane.baseRange=3.048
+                    if ($key -ne 'approach') {$lane.targetAt=$to}
+                    $lane.maximum=20
+                    $row=$lane.points[0]
+                    $row.endpoint=$row.ground=$to
+                    $row.distance=[Math]::Sqrt(66.25)
+                    $row.lastAlong=$row.stop=3.9
+                    $row.lastOffset=-.48
+                    $row.landing=@(($to[0]*3.9/8),(1-1.5*3.9/8),(2-2*3.9/8))
+                    $row.flanks=$true
+                    $row.samples=24
+                }
+                if ($rid -cin (Get-KmcStrikeAttempts Ground)) { $lane.points[0].range=$b.foe.distance }
+                if ($key -eq 'approach' -and $rid -cin (Get-KmcStrikeAttempts Ground)) {
+                    $lane.points[0].radial=@($to[0],1,0)
+                    $lane.points[0].surfaceRange=$b.foe.distance
+                }
+                $s5|Add-Member NoteProperty $key $lane
+            }
+            $frozenB=ConvertTo-Json $probe -Depth 22
+            Test-CorrectionAdmission $chargeRequest (ConvertFrom-Json $frozenB) $rid 'cav02-strike-ranger-09'
+            Test-StrikeReaders
+            if ($flankAttempt) {
+                # The mirrored arc projects down the slope too. A clear centre can lose its first flank.
+                $case=ConvertFrom-Json $frozenB
+                $lane=$case.combatFixture.strike.approach
+                $blocked=(ConvertFrom-Json $frozenB).combatFixture.strike.approach.points[0]
+                foreach ($field in 'point','wanted','clamped','radial','endpoint','ground','landing') { $blocked.$field[0]*=-1 }
+                $blocked.reason='flank'
+                $blocked.flanks=$false
+                $blocked.samples=1
+                $blocked.lastAlong=.6
+                $blocked.lastOffset=.48
+                $blocked|Add-Member NoteProperty blocked @{along=.6;offset=.48;wanted=@(-.461,.8875,1.385);actual=@(-.581,.8875,1.85)}
+                $lane.points=@($blocked,$lane.points[0])
+                $lane.reasons|Add-Member NoteProperty flank 1
+                Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $case
+                $checks++
+                foreach ($reader in 'Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1') {
+                    $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "runtime/$reader"),[ref]$null,[ref]$null)
+                    $dispatch=$ast.Find({param($n) $n -is [Management.Automation.Language.IfStatementAst] -and
+                        $n.Clauses[0].Item2.Extent.Text.Trim().StartsWith('{ Assert-KmcCavalierCombatFixtureEvidence ')},$true)
+                    $call=[scriptblock]::Create('param($request,$co,$coldGame) '+$dispatch.Extent.Text)
+                    function Invoke-FlankDispatch {& $call $chargeRequest $case @{cavalierIsolatedCold=$case}}
+                    Invoke-FlankDispatch
+                    $checks++
+                    $blocked.samples+=2
+                    MustRefuse {Invoke-FlankDispatch} "$reader stale blocked index"
+                    $blocked.samples-=2
+                    $blocked.blocked.wanted[0]++
+                    $blocked.blocked.actual[0]++
+                    MustRefuse {Invoke-FlankDispatch} "$reader translated flank"
+                    $blocked.blocked.wanted[0]--
+                    $blocked.blocked.actual[0]--
+                    $blocked.travel++
+                    MustRefuse {Invoke-FlankDispatch} "$reader rejected travel"
+                    $blocked.travel--
+                    $blocked.radial[1]++
+                    MustRefuse {Invoke-FlankDispatch} "$reader rejected projection"
+                    $blocked.radial[1]--
+                }
+                $blocked.lastOffset*=-1
+                MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $case} 'contradictory rejected side'
+            }
+        }
+    }
+    if ($kind -eq 'save') {
+        $coldReq=@{scenario='cavalier-strike-cold';runId=$rid.Replace('strike-save','strike-cold');commit=$chargeRequest.commit;dllSha256=$chargeRequest.dllSha256
+            cavalierCold=@{producerRunId=$rid;mainId='main';ownerId='rider';petId='horse';chargeTargetId='target';manual=$snap.manual}}
+        $trace=@{archive=$caseB.archive;loaded=(ChargeSample 'loaded' 501 102000000);expired=(ChargeSample 'expired' 611 150000000)
+            ready=(ChargeSample 'ready' 612 152600000);after=(ChargeSample 'after' 617 154000000)
+            challenge=(Grant 1 0 0);afterUses=(Grant 1 0 0);marks=0;producer=$rid;input=$snap.manual.sha256;control=$b.controlIdentityAfter
+            events=@(foreach ($idx in 0,1) {
+                @{frame=612+$idx;activation=1;kind='Dismount';caster='rider';target='rider';ability=$mountB.dismountAbility
+                  phase=@('CastRequested','DispatchCompleted')[$idx];accepted=$(if ($idx){$true}else{$null})}
+            })}
+        if ($secondCharge) {
+            $trace.loadFrames=@(foreach ($num in 472..501) {
+                @{frame=$num;mode='Default';paused=$false;idle=$true;main=$true;area=$true;cutscene=$false}
+            })
+        }
+        if ($coldReq.runId -cin (Get-KmcStrikeAttempts Clock)) {
+            foreach ($obs in $trace.loadFrames) { $obs.ticks=[long](102000000-(501-$obs.frame)*50000) }
+            $trace.firstEligible=@{rider='rider';frame=472;ticks=100550000;end=150000000;standard=5.195;armor=@{actor='rider';frame=472;buff=323;active=$true;entries=@()}}
+            $candidate=@{packageSha256='f'*64;commit='a'*40;dllSha256='b'*64;dllMvid='292c1e9e-3a36-4204-8808-2de48794d299'}
+            $ident=$candidate+@{runId=$rid;scenario='cavalier-strike-save';transactionToken='c'*64}
+            $both=@{token='c'*64;runId=$rid;phase='restored';modsRestored=$true;saveProtectionPassed=$true}
+            $bundle=@{
+                Expected=$candidate;Request=$ident;Game=($ident+@{status='PASS'});Final=($ident+@{status='PASS';modsRestored=$true;saveProtectionPassed=$true})
+                Mods=($both+@{packageSha256=$candidate.packageSha256});Settlement=@{runId=$rid;profileRestoredAndVerified=$true}
+                Combined=($both+@{restoredModsDigest='4'*64;modsDigestBefore='4'*64;restoredSaveInventoryDigest='3'*64;saveInventoryDigestBefore='3'*64;restorationErrors=@()})
+            }
+            Assert-KmcStrikeProducerIdentity @bundle
+            $checks++
+            foreach ($change in 'Request.dllMvid','Game.commit','Game.status','Final.transactionToken','Final.dllSha256','Final.status','Mods.packageSha256','Combined.phase','Settlement.profileRestoredAndVerified') {
+                $part,$field=$change.Split('.')
+                $saved=$bundle[$part][$field]
+                $bundle[$part][$field]='bad'
+                MustRefuse {Assert-KmcStrikeProducerIdentity @bundle} "producer $change"
+                $bundle[$part][$field]=$saved
+            }
+            $originTest=$coldReq.runId -cin (Get-KmcStrikeAttempts Origin)
+            if ($originTest) {
+                foreach ($obs in $trace.loadFrames) { $obs.rider='rider' }
+                $trace.firstRider=$trace.firstEligible
+                $trace.watchFrom=25
+                $trace.activation=@{through=501;observed=$true;guard='accepted';stock=$false;buff=323;rider='rider'
+                    child='f36da144a379d534cad8e21667079066';parent='41015fdb0353c510c32210b0f3c52db9';graph='41015fdb0353c510c32210b0f3c52db9'
+                    childOwner='rider';parentOwner='rider';childCaster='rider';parentCaster='rider'
+                    progression=$true;active=$true;level=3;feature=755}
+                $trace.final=@{exempt=$true;expired=$true;clean=$true;noPairTurn=$true;noPartner=$true;riderOut=$true;horseOut=$true;noMarks=$true;emptyLedger=$true}
+            }
+            $trace.streakStart=$trace.firstEligible
+            $coldReq.dllMvid=$candidate.dllMvid
+            $candidate.commit=$coldReq.commit
+            $candidate.dllSha256=$coldReq.dllSha256
+            foreach ($part in 'Request','Game','Final') {
+                $bundle[$part].commit=$candidate.commit
+                $bundle[$part].dllSha256=$candidate.dllSha256
+            }
+            function Test-ColdDispatch($Reader,$Mutate) {
+                $copy=ConvertFrom-Json (ConvertTo-Json @{owner=$snap.owner;pet=$snap.pet;chargeCold=$trace} -Depth 20)
+                $z=$copy.chargeCold
+                $fixture=(ConvertFrom-Json $frozenB).combatFixture
+                $coldGame=@{cavalierIsolatedCold=$copy}
+                $producerGame=@{cavalierIsolatedCold=@{combatFixture=$fixture}}
+                $request=ConvertFrom-Json (ConvertTo-Json $coldReq -Depth 12)
+                $co=$copy
+                $chargeReload=$true
+                $PackagePath='synthetic.zip'
+                $isFinal=$Reader -eq 'Test-RuntimeResult.ps1'
+                $reached=@{bound=$false}
+                function Get-KmcLabRoot {return 'synthetic'}
+                function Read-KmcJson($Path) {
+                    if ($Path -cne 'synthetic.zip.manifest.json') {throw 'unexpected metadata path'}
+                    return $candidate
+                }
+                function Assert-KmcStrikeProducerPackage($lab,$consumer,$writer,$path,$identity) {
+                    Assert-KmcChargeLineage $consumer $writer
+                    $localBundle=$bundle.Clone()
+                    $localBundle.Expected=$identity
+                    $localBundle.Settlement=$bundle.Settlement.Clone()
+                    if ($Mutate -eq 'unsettled') {$localBundle.Settlement.profileRestoredAndVerified=$false}
+                    Assert-KmcStrikeProducerIdentity @localBundle
+                    $reached.bound=$true
+                }
+                if ($originTest) {
+                    $stockRoot=$z.loaded.root
+                    if ($Mutate -in 'context','lost context','wrong context','duplicate','first penalty','writer mismatch','added context') {
+                        foreach ($row in $z.firstEligible,$z.streakStart,$z.firstRider,$z.loaded) {
+                            $row.armor.entries+=,@(323,$stockRoot,25,3)
+                        }
+                        if ($Mutate -ne 'added context') {
+                            foreach ($row in $fixture.strike.atSave,$fixture.strike.committed) { $row.armor.entries+=,@(808,$stockRoot,25,3) }
+                        }
+                    }
+                    switch ($Mutate) {
+                        'no callback' {$z.activation=[pscustomobject]@{observed=$false;through=501}}
+                        'lost context' {$z.loaded.armor.entries=@()}
+                        'writer mismatch' {$fixture.strike.committed.armor.entries[0][3]++}
+                        'wrong context' {$z.loaded.armor.entries[0][3]++}
+                        'duplicate' {$z.loaded.armor.entries+=,@(323,$stockRoot,25,3)}
+                        'first penalty' {foreach ($row in $z.firstEligible,$z.streakStart,$z.firstRider) {$row.armor.entries+=,@(323,$stockRoot,0,-2)}}
+                        'missing probe' {$z.PSObject.Properties.Remove('activation')}
+                        'wrong owner' {$z.activation.parentOwner='other'}
+                        'changed issuer' {$z.activation.parent=$stockRoot}
+                        'first stock' {$z.activation.stock=$true}
+                        'late probe' {$z.watchFrom=473}
+                        'another buff' {$z.activation.buff++}
+                        'incoherent' {$z.activation.observed=$false}
+                        'pair' {$z.final.noPartner=$false}
+                        'no marks' {$z.final.PSObject.Properties.Remove('noMarks')}
+                        'missing rider' {$z.PSObject.Properties.Remove('firstRider')}
+                        'false first' {$z.loadFrames[0].rider=$null}
+                        'interrupted' {$z.firstRider.frame=$z.firstRider.armor.frame=468; $z.firstRider.ticks=100510000}
+                    }
+                    if ($Mutate -in 'delayed','erased','both missing','late') {
+                        foreach ($point in $z.firstEligible,$z.streakStart) {
+                            $point.rider=$null
+                            foreach ($key in 'end','standard','armor') { $point.PSObject.Properties.Remove($key) }
+                        }
+                        $z.loadFrames[0].rider=$null
+                        if ($Mutate -eq 'both missing') {$z.PSObject.Properties.Remove('firstRider')}
+                        if ($Mutate -in 'delayed','late') {
+                            $num=if ($Mutate -eq 'late') {2}else{1}
+                            $z.firstRider.frame=$z.firstRider.armor.frame=$z.loadFrames[$num].frame
+                            $z.firstRider.ticks=$z.loadFrames[$num].ticks
+                            $z.firstRider.standard=5.195-.005*$num
+                        }
+                    }
+                }
+                switch ($Mutate) {
+                    'missing' {$z.PSObject.Properties.Remove('loadFrames')}
+                    'paused' {$z.loadFrames[0].paused=$true}
+                    'gap' {$z.loadFrames[4].frame++}
+                    'generation' {$z.loaded.generation++;$z.ready.generation++;$z.expired.generation++}
+                    'armor' {$z.loaded.armor.entries+=,@(323,'f36da144a379d534cad8e21667079066',0,-2)}
+                    'mvid' {$request.dllMvid='f'*36}
+                    'wrong producer' {$request.cavalierCold.producerRunId='cav02-strike-save-02'}
+                    'absent rider' {$z.firstEligible.rider=$null}
+                    'interrupted' {
+                        $z.firstEligible.frame=$z.firstEligible.armor.frame=468
+                        $z.firstEligible.ticks=100510000
+                        $z|Add-Member NoteProperty interrupted 470
+                    }
+                    'lost reset' {$z.firstEligible.frame=$z.firstEligible.armor.frame=468}
+                }
+                & $coldDispatch
+                if ($isFinal -and !$reached.bound) {throw 'Package binding not reached.'}
+            }
+            foreach ($reader in 'Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1') {
+                $parseErrors=$null
+                $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "runtime/$reader"),[ref]$null,[ref]$parseErrors)
+                $block=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.IfStatementAst] -and
+                    $n.Clauses[0].Item1.Extent.Text -ceq '$chargeReload' -and $n.Clauses[0].Item2.Extent.Text.Contains('Assert-KmcCavalierChargeCold')},$true))
+                if ($parseErrors.Count -or $block.Count -ne 1) {throw "Cold dispatch in $reader"}
+                $coldDispatch=[scriptblock]::Create($block[0].Extent.Text)
+                if ($originTest) {
+                    foreach ($good in 'delayed','context','no callback') {Test-ColdDispatch $reader $good; $checks++}
+                    foreach ($bad in 'lost context','wrong context','duplicate','first penalty','wrong owner','changed issuer',
+                        'missing probe','first stock','late probe','another buff','incoherent','pair','no marks','missing rider',
+                        'false first','erased','both missing','late') {
+                        MustRefuse { Test-ColdDispatch $reader $bad } "$reader rejected $bad"
+                    }
+                    if ($reader -eq 'Test-RuntimeResult.ps1') {
+                        foreach ($bad in 'writer mismatch','added context') {MustRefuse {Test-ColdDispatch $reader $bad} "$reader $bad"}
+                    }
+                }
+                Test-ColdDispatch $reader 'ordinary'
+                Test-ColdDispatch $reader 'interrupted'
+                $checks+=2
+                foreach ($fault in 'missing','paused','gap','generation','armor','wrong producer','absent rider','lost reset') {
+                    MustRefuse {Test-ColdDispatch $reader $fault} "$reader $fault"
+                }
+                if ($reader -ceq 'Test-RuntimeResult.ps1') {
+                    MustRefuse {Test-ColdDispatch $reader 'mvid'} 'changed package MVID'
+                    MustRefuse {Test-ColdDispatch $reader 'unsettled'} 'lost producer settlement'
+                }
+            }
+        }
+        $loadedCase=ConvertTo-Json @{owner=$snap.owner;pet=$snap.pet;chargeCold=$trace} -Depth 20
+        $frozenSave=(ConvertFrom-Json $frozenB).combatFixture
+        if ($coldReq.runId -cin (Get-KmcStrikeAttempts Clock)) {
+            foreach ($edit in @(
+                {param($z) $z.loadFrames[4].ticks=1}, {param($z) $z.firstEligible.ticks++},
+                {param($z) $z.firstEligible.end++}, {param($z) $z.firstEligible.armor.buff++},
+                {param($z) $z.loadFrames[29].ticks--}, {param($z) $z.producer='cav02-strike-save-02'}
+            )) {
+                $badLoad=ConvertFrom-Json $loadedCase
+                & $edit $badLoad.chargeCold
+                MustRefuse {Assert-KmcCavalierChargeCold $coldReq $badLoad} "first clock raw $edit"
+                MustRefuse {Assert-KmcCavalierChargeCold $coldReq $badLoad $frozenSave} "first clock transaction $edit"
+            }
+        }
+        if ($secondCharge) {
+            foreach ($fault in 'wrong writer','mixed group','missing','pause','mode','gap','early','loader','cutscene','area','main') {
+                $badLoad=ConvertFrom-Json $loadedCase
+                $z=$badLoad.chargeCold
+                switch ($fault) {
+                    'wrong writer' {$z.producer='cav02-strike-save-01'}
+                    'mixed group' {$z.ready.group='KMC.RuntimeHostile.cav02-strike-save-01'}
+                    'missing' {$z.PSObject.Properties.Remove('loadFrames')}
+                    'pause' {$z.loadFrames[1].paused=$true}
+                    'mode' {$z.loadFrames[2].mode='Pause'}
+                    'gap' {$z.loadFrames[5].frame++}
+                    'early' {$z.loadFrames=$z.loadFrames[0..28]}
+                    'loader' {$z.loadFrames[9].idle=$false}
+                    'cutscene' {$z.loadFrames[10].cutscene=$true}
+                    'area' {$z.loadFrames[11].area=$false}
+                    'main' {$z.loadFrames[12].main=$false}
+                }
+                MustRefuse {Assert-KmcCavalierChargeCold $coldReq $badLoad} "raw charge reload $fault"
+                MustRefuse {Assert-KmcCavalierChargeCold $coldReq $badLoad $frozenSave} "transaction reload $fault"
+            }
+        }
+        $coldCopy=ConvertFrom-Json $loadedCase
+        Assert-KmcCavalierChargeCold $coldReq $coldCopy
+        Assert-KmcCavalierChargeCold $coldReq $coldCopy $frozenSave
+        # PRO-02B-04. A consistent but foreign generation is not the imported pair.
+        # Dismount can advance the generation after all three mounted observations.
+        $shifted=ConvertFrom-Json $loadedCase
+        foreach ($edge in 'loaded','expired','ready') { $shifted.chargeCold.$edge.generation=41 }
+        MustRefuse { Assert-KmcCavalierChargeCold $coldReq $shifted } 'replaced generation on standalone cold receipt'
+        MustRefuse { Assert-KmcCavalierChargeCold $coldReq $shifted $frozenSave } 'replaced generation across producer and consumer'
+        $ending=@{scenario=$coldReq.scenario;cavalierIsolatedCold=$coldCopy;nativeCastRequestCount=1;dispatchAcceptedCount=1
+            dispatchRejectedCount=0;registeredRelationshipShellCount=1;relationshipProcessBindingCount=1}
+        Assert-KmcMountedChallengeFinalControls $ending
+        $ending.nativeCastRequestCount++
+        MustRefuse { Assert-KmcMountedChallengeFinalControls $ending } 'extra process control on charge reload'
+        $checks+=3
+        $broken=[ordered]@{
+            'live residual penalty'={param($x) $x.loaded.armor.entries=@(@(323,$x.loaded.root,0,-2),@(323,$x.loaded.root,25,2))}
+            'early expiry'={param($x) $x.expired.ticks--}
+            'stale buff'={param($x) $x.ready.root=$x.loaded.root}
+            'charge replay'={param($x) $x.loaded.admitted++}
+            'different deadline'={param($x) $x.loaded.end+=1000000; $x.loaded.seconds+=.1}
+            'reset debt'={param($x) $x.loaded.standard=6}
+            'partial refund'={param($x) $x.loaded.standard=.01}
+            'stripped move'={param($x) $x.loaded.move=0}
+            'swift refunded'={param($x) $x.loaded.swift=0}
+            'unearned readiness'={param($x) $x.ready.ticks=150100000}
+            'free dismount'={param($x) $x.after.move=0}
+            'extra standard'={param($x) $x.after.standard=1}
+            'spent Horse move'={param($x) $x.after.horseMove=1}
+            'different saved pair'={param($x) $x.archive.pair='e'*32}
+            'early saved clock'={param($x) $x.archive.ticks=90000000}
+            'different readback'={param($x) $x.archive.generation++}
+            'no debt'={param($x) $x.loaded.standard=0}
+            'credited Challenge'={param($x) $x.afterUses.resourceLeft=1}
+            'retained mark'={param($x) $x.marks=1}
+            'ready despite cost'={param($x) $x.ready.move=.1}
+            'foreign feature'={param($x) $x.ready.feature++}
+            'changed target'={param($x) $x.loaded.target='horse'}
+            'wrong bond'={param($x) $x.loaded.horse='other'}
+            'changed generation'={param($x) $x.ready.generation++}
+            'different control'={param($x) $x.control.featureIdentities[0]='other'}
+            'wrong next command'={param($x) $x.events[1].kind='MountedCharge'}
+            'false delivery'={param($x) $x.events[1].accepted=$false}
+            'lost activation'={param($x) $x.events[1].activation++}
+            'failed release'={param($x) $x.after.mounted=$true}
+            'wrong archive'={param($x) $x.input='e'*64}
+            'wrong producer'={param($x) $x.producer='cav02-challenge-spent-01'}
+        }
+        foreach ($key in $broken.Keys) {
+            $x=ConvertFrom-Json $loadedCase
+            & $broken[$key] $x.chargeCold
+            MustRefuse {Assert-KmcCavalierChargeCold $coldReq $x $frozenSave} $key
+        }
+        foreach ($badCheckpoint in @(
+            {param($x) $x.checkpoint.writes++}, {param($x) $x.checkpoint.manual.fileName='Manual_2_KMC_CAV_SPENT.zks'},
+            {param($x) $x.checkpoint.before.marks=0}, {param($x) $x.checkpoint.inCombat=$false},
+            {param($x) $x.strike.committed.armor.buff++}, {param($x) $x.strike.atSave.standard=0},
+            {param($x) $x.strike.committed.faction='b'*32}, {param($x) $x.strike.committed.targetDamage++},
+            {param($x) $x.checkpoint.requestedFrame--}, {param($x) $x.strike.committed.controls.requests++},
+            {param($x) $x.strike.atSave.move=0}, {param($x) $x.strike.archive.standard=.1},
+            {param($x) $x.strike.committed.move=0}, {param($x) $x.strike.archive.ticks=101000001}
+        )) {
+            $x=ConvertFrom-Json $frozenB
+            & $badCheckpoint $x.combatFixture
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $x} "charge checkpoint $badCheckpoint"
+        }
+        $coldHash=Get-KmcCavalierDisplayPlanHash $coldReq.runId $coldReq.scenario $coldReq.commit $coldReq.dllSha256
+        $coldBody=@($requestAst.FindAll({param($node)
+            $node -is [Management.Automation.Language.IfStatementAst] -and
+            $node.Clauses[0].Item1.Extent.Text.Contains("'cavalier-strike-cold'") -and
+            $node.Clauses[0].Item2.Extent.Text.Contains('Invalid durable opponent.')
+        },$true))
+        if ($coldBody.Count -ne 1) {throw 'Cold guard not identified.'}
+        $checkCold=[scriptblock]::Create('param($request) '+$coldBody[0].Extent.Text)
+        $example=ConvertFrom-Json (ConvertTo-Json $coldReq -Depth 12)
+        $example.cavalierCold.manual.gameId='11234567-89ab-cdef-9876-543210abcdef'
+        $example.cavalierCold.manual.area='f'*32
+        $example.cavalierCold.manual|Add-Member NoteProperty lastWriteTimeUtcTicks 0
+        $example.cavalierCold.chargeTargetId='2123456789abcdef9876543210abcdef'
+        & $checkCold $example
+        Assert-KmcChargeLineage $example.runId $example.cavalierCold.producerRunId
+        foreach ($suffix in '01','02','03','04','05','06','07') {
+            $mismatched="cav02-strike-save-$suffix"
+            if ($mismatched -cne $rid) { MustRefuse { Assert-KmcChargeLineage $example.runId $mismatched } "foreign producer $mismatched" }
+        }
+        $otherSave=if ($secondCharge) {'cav02-strike-save-01'} else {'cav02-strike-save-02'}
+        MustRefuse {Assert-KmcChargeLineage $example.runId $otherSave} 'mixed charge attempts'
+        MustRefuse {Assert-KmcChargeLineage 'cav02-strike-cold-07' 'cav02-strike-save-07'} 'foreign charge attempts'
+        if ((Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen) -cne 'matched') {throw 'Cold plan failed.'}
+        $checks+=2
+        foreach ($invalid in @(
+            {param($x) $x.runId='cav02-strike-cold-07'},
+            {param($x) $x.cavalierCold.producerRunId=if ($secondCharge) {'cav02-strike-save-01'} else {'cav02-strike-save-02'} }, {param($x) $x.scenario='cavalier-strike-save'},
+            {param($x) $x.cavalierCold.producerRunId='cav02-challenge-spent-01'}, {param($x) $x.cavalierCold.chargeTargetId=''},
+            {param($x) $x.cavalierCold.ownerId=$x.cavalierCold.chargeTargetId}, {param($x) $x.cavalierCold.manual.internalName='KMC_CAV_SPENT'}
+        )) {
+            $x=ConvertFrom-Json (ConvertTo-Json $example -Depth 12)
+            & $invalid $x
+            MustRefuse {& $checkCold $x} "charge cold admission $invalid"
+        }
+        MustRefuse { Get-KmcCavalierDisplayMode $example ('f'*64) $prefs $screen } 'charge cold wrong plan'
+        MustRefuse { Get-KmcCavalierDisplayPlanHash 'cav02-strike-cold-07' $example.scenario $example.commit $example.dllSha256 } 'undeclared seventh cold attempt'
+        MustRefuse { Get-KmcCavalierColdSource 'unused' $null 'cav02-challenge-spent-01' $snap.manual.sha256 -ChargeCheckpoint } 'charge cannot borrow spent Manual'
+        $example.dllSha256='d'*64
+        MustRefuse { Get-KmcCavalierDisplayMode $example $coldHash $prefs $screen } 'charge cold wrong package'
+    }
+    if ($tb) {
+        $premature=ConvertFrom-Json $frozenB
+        $premature.combatFixture.mounted.dismountReady=$false
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $premature} 'premature dismount'
+    }
+    if ($kind -in 'foot','ranger','dual','company') {
+        foreach ($change in @(
+            {param($x) $x.strike.placement.target='other'}, {param($x) $x.strike.placement.frame=110},
+            {param($x) $x.strike.placement.actual[0]+=1}, {param($x) $x.strike.placement.atSpawn=@(1,1)},
+            {param($x) $x.foe.distance=10.6483345; $x.strike.placement.actual[0]=10.6483345}
+        )) {
+            $badB=ConvertFrom-Json $frozenB
+            & $change $badB.combatFixture
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "$kind placement $change"
+        }
+    }
+    if ($kind -in 'dual','company') {
+        $changes=if ($kind -eq 'dual') {
+            @({param($x) $x.overlap.bHorse='horse'}, {param($x) $x.overlap.bBeforeCombat.resourceLeft=3},
+              {param($x) $x.overlap.bLevels[10].classLevel=11}, {param($x) $x.overlap.bothUnmounted=$false},
+              {param($x) $x.overlap.withdrawnExact=$false}, {param($x) $x.overlap.marks.count=1},
+              {param($x) $x.overlap.secondCast.after.resourceLeft=4}, {param($x) $x.overlap.secondCast.finishedFrame=110},
+              {param($x) $x.overlap.secondCast.unpaired=$false}, {param($x) $x.overlap.marks.unpaired=$false},
+              {param($x) $x.strike.rolls[0].marks.unpaired=$false}, {param($x) $x.overlap.atHandoff.unpaired=$false},
+              {param($x) $x.overlap.atHandoff.bBuff++}, {param($x) $x.strike.rolls[0].marks.aBuff=61},
+              {param($x) $x.overlap.marks.b='rider'}, {param($x) $x.strike.rolls[0].damage[0].value=24})
+        } else {
+            @({param($x) $x.strike.ranger.noGrant=$false}, {param($x) $x.mounted.attacks[1].actor='rider'},
+              {param($x) $x.mounted.attacks[1].onFoot=$false}, {param($x) $x.mounted.attacks[1].rolls[0].guestBonus=1},
+              {param($x) $x.mounted.attacks[1].order.command++}, {param($x) $x.mounted.attacks[1].order.frame=151},
+              {param($x) $x.mounted.attacks[1].order.after.manual='target'}, {param($x) $x.mounted.attacks[1].order.after.standard++},
+              {param($x) $x.mounted.attacks[1].rolls[0].damageModifiers=@(@{value=3})}, {param($x) $x.mounted.attacks[1].rolls[0].frame=120},
+              {param($x) $x.mounted.attacks[0].rolls[0].acBonuses=@()}, {param($x) $x.mounted.attacks[0].rolls[0].strikeArmor.active=$false})
+        }
+        foreach ($change in $changes) {
+            $badB=ConvertFrom-Json $frozenB
+            & $change $badB.combatFixture
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "$kind $change"
+        }
+    }
+    if ($kind -ceq 'high') {
+        $staleB=ConvertFrom-Json $frozenB
+        $staleB.combatFixture.mounted.attacks[1].rolls[0].strikeArmor.active=$false
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $staleB} 'after-expiry bystander'
+    }
+    if ($kind -ceq 'stop') {
+        $noInput=ConvertFrom-Json $frozenB
+        $noInput.combatFixture.strike.refused.events=0
+        $noInput.combatFixture.strike.refused.PSObject.Properties.Remove('evidence')
+        $noInput.combatFixture.mounted.controlsBeforeDismount.refused=0
+        $noInput.combatFixture.mounted.controlsAfterDismount.refused=0
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $noInput} 'no actual spent-input event'
+        foreach ($mutate in @(
+            {param($s) $s.refused.reason='Mounted Charge requires a rider who can act.'}, {param($s) $s.refused.code='NoPath'},
+            {param($s) $s.refused.clicked=$true}, {param($s) $s.refused.events=0}, {param($s) $s.refused.casts=1},
+            {param($s) $s.refused.evidence.actor='horse'}, {param($s) $s.refused.horse.move=1}, {param($s) $s.refused.frame=111},
+            {param($s) $s.revoked=$false}, {param($s) $s.withoutAttack=$false}, {param($s) $s.stop.armed=$false},
+            {param($s) $s.stop.moving=$false}, {param($s) $s.stop.charging=$false}, {param($s) $s.stop.standard=0},
+            {param($s) $s.stop.frame=111}, {param($s) $s.stop.frame=117}, {param($s) $s.stop.order++},
+            {param($s) $s.stop.buff=0}, {param($s) $s.handed=808}, {param($s) $s.lease.buffOutstanding=$true},
+            {param($s) $s.lease.buffHandedToNative=$true}, {param($s) $s.result='Success'}, {param($s) $s.rolls=@($rollB)},
+            {param($s) $s.riderAfter.standard=0}, {param($s) $s.stop.pair.generation++}, {param($s) $s.stop.ac=-2}
+        )) {
+            $badB=ConvertFrom-Json $frozenB
+            & $mutate $badB.combatFixture.strike
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "interrupted charge $mutate"
+        }
+        continue
+    }
+    $positiveB=ConvertFrom-Json $frozenB
+    if ($kind -ne 'miss') {
+        $positiveB.combatFixture.strike.rolls[0].hit=$true
+        $positiveB.combatFixture.strike.rolls[0].result='Hit'
+        $positiveB.combatFixture.strike.rolls[0].d20=15
+    }
+    if ($kind -in 'ranger','foot','dual','company') {
+        $packet=@{actor=$rollB.actor;target='target';roll=805;attack=804;rule=1551;damage=5;beforeDifficulty=5;frame=116}
+        $positiveB.combatFixture.strike.rolls[0]|Add-Member NoteProperty packet $packet
+        $proof=ConvertTo-Json $positiveB -Depth 22
+        foreach ($change in @(
+            {param($roll) $roll.packet.target='other'}, {param($roll) $roll.packet.actor='horse'}, {param($roll) $roll.packet.rule=0},
+            {param($roll) $roll.packet.attack++}, {param($roll) $roll.packet.roll++}, {param($roll) $roll.packet.frame=114},
+            {param($roll) $roll.packet.frame=119}, {param($roll) $roll.hit=$false}, {param($roll) $roll.packet.damage=-2},
+            {param($roll) $roll.PSObject.Properties.Remove('packet')}
+        )) {
+            $badB=ConvertFrom-Json $proof
+            & $change $badB.combatFixture.strike.rolls[0]
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "charge delivery $change"
+        }
+    }
+    Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $positiveB
+    $checks++
+    if ($kind -eq 'foot') {
+        foreach ($mutation in @(
+            {param($s) $s.PSObject.Properties.Remove('order')}, {param($s) $s.order=801}, {param($s) $s.orderSettled=$false},
+            {param($s) $s.unpaired=$false}, {param($s) $s.ability=$abilityB}, {param($s) $s.controls.requests=1},
+            {param($s) $s.travel=0}, {param($s) $s.expiry=110}, {param($s) $s.expiredAC=-2}, {param($s) $s.success=$false},
+            {param($s) $s.rolls[0].ac=0}, {param($s) $s.rolls[0].pair=$pair}, {param($s) $s.rolls[0].actor='horse'},
+            {param($s) $s.rolls[0].charge=$false}, {param($s) $s.feature=0}, {param($s) $s.rolls[0].feature=0},
+            {param($s) $s.acts[0].command++}, {param($s) $s.rolls[0].last++}, {param($s) $s.acts=@()}, {param($s) $s.rolls[0].damage=@()},
+            {param($s) $s.rolls[0].sources=$bonusB}, {param($s) $s.rolls[0].stock[0].value=4}, {param($s) $s.rolls+=@($s.rolls[0])}
+        )) {
+            $badB=ConvertFrom-Json $frozenB
+            & $mutation $badB.combatFixture.strike
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "on-foot $mutation"
+        }
+        continue
+    }
+    $failB=@{
+        'self legal'={param($s) $s.self=$true}
+        'friendly legal'={param($s) $s.ally=$true}
+        'foe illegal'={param($s) $s.foe=$false}
+        'wrong shell'={param($s) $s.shell=44}
+        'borrowed command'={param($s) $s.rolls[0].order=44}
+        'unrelated attack'={param($s) $s.rolls[0].attack=55}
+        'replaced owner'={param($s) $s.pair.generation++}
+        'mount roll'={param($s) $s.rolls[0].actor='horse'}
+        'opportunity'={param($s) $s.rolls[0].opportunity=$true}
+        'two rolls'={param($s) $s.rolls+=@($s.rolls[0])}
+        'wrong stock bonus'={param($s) $s.rolls[0].stock[0].value=4}
+        'duplicate stock entry'={param($s) $s.rolls[0].sources+=@($s.rolls[0].stock[0])}
+        'foreign buff'={param($s) $s.handed=93}
+        'lost AC lifetime'={param($s) $s.afterAC=2}
+        'no payment'={param($s) $s.acts=@()}
+        'refunded'={param($s) $s.riderAfter.standard=0}
+        'horse charged'={param($s) $s.horseAfter.standard=6}
+        'extra preparation'={param($s) $s.horsePrepares=1}
+        'wrong damage'={param($s) $s.rolls[0].damage[0].value++}
+        'unsettled owner'={param($s) $s.ownership.leaseDrained=$false}
+        'two paths'={param($s) $s.lease.forcedPathCount=2}
+        'separate rider movement'={param($s) $s.riderMoveCommand=$true}
+        'no travel'={param($s) $s.travel[1][1]=0}
+        'reversed phases'={param($s) $s.terminal=108}
+    }
+    if ($kind -in 'ranger','company') {
+        $failB+=@{
+            'foreign hire'={param($s) $s.registration.rider='other'}
+            'unsettled party'={param($s) $s.registration.stages[1].registered=0}
+            'unsettled state'={param($s) $s.registration.stages[0].state=$false}
+            'inactive actor'={param($s) $s.registration.stages[0].active=$false}
+            'changed rate'={param($s) $s.registration.stages[2].rate=99}
+            'repeated XP'={param($s) $s.registration.stages[2].xp=0}
+            'same update'={param($s) $s.registration.field=$s.registration.commit}
+            'discontinuous levels'={param($s) $s.registration.stages[1].level=1}
+        }
+    }
+    if ($kind -eq 'ranger') {
+        $facts=@(@{guid='f053faad986631688defa003cd7bda0e';kind='MountCompanion';desired=$true},
+            @{guid='26151090ad4744ea96dbb7e0537a4a7f';kind='MountState';desired=$true})
+        $hold=@{owner=@{id='rider'};combatFixture=$b;controlOwners=@(@{unit='rider';facts=$facts},@{unit=$rr;facts=$facts},@{unit='main';facts=@()})}
+        $ownerProof=ConvertTo-Json $hold -Depth 22
+        if ((@(Get-KmcStrikeControlOwners $chargeRequest (ConvertFrom-Json $ownerProof)) -join '/') -cne "rider/$rr") {throw 'Unexpected owner set'}
+        $checks++
+        foreach ($change in @(
+            {param($h) $h.controlOwners[1].unit='rider'}, {param($h) $h.controlOwners[0].unit=$rr},
+            {param($h) $h.controlOwners[1].unit='other'}, {param($h) $h.controlOwners[0].facts[1].guid='a'*32},
+            {param($h) $h.controlOwners[1].facts[1].desired=$false}, {param($h) $h.controlOwners[0].facts=@()},
+            {param($h) $h.combatFixture.mounted.atMount.rider='other'}, {param($h) $h.combatFixture.runId='cav02-strike-low-01'}
+        )) {
+            $badOwner=ConvertFrom-Json $ownerProof
+            & $change $badOwner
+            MustRefuse {Get-KmcStrikeControlOwners $chargeRequest $badOwner} "Ranger owners $change"
+        }
+        $failB['early charge']={param($s) $s.ranger.ready=112}
+        $failB['wrong damage']={param($s) $s.rolls[0].damage=@(@{value=3})}
+        $failB+=@{
+            'borrowed mark'={param($s) $s.markOwner=$rr}
+            'Ranger level'={param($s) $s.ranger.levels[3].nextLevel=5}
+            'Ranger feature'={param($s) $s.ranger.ordinary=$false}
+            'non-Ranger'={param($s) $s.ranger.class='other'}
+            'wrong master'={param($s) $s.ranger.master='rider'}
+            'wrong pet'={param($s) $s.ranger.horse='horse'}
+            'caster cleanup'={param($s) $s.ranger.bothUnmounted=$false}
+            'changed equipment'={param($s) $s.ranger.handsRestored=$false}
+            'Ranger handoff'={param($s) $s.seconds=0}
+            'Ranger weapon'={param($s) $s.ranger.weapon='x'}
+            'foreign armor exemption'={param($s) $s.rolls[0].ac=0}
+            'foreign bonus'={param($s) $s.rolls[0].sources=@(@{blueprint='41015fdb0353c510c32210b0f3c52db9';value=2;id=45})}
+            'other pair'={param($s) $s.rolls[0].pair.rider='rider'}
+        }
+    }
+    if($tb){$failB['initiative']={param($s) $s.riderInit=$s.horseInit};$failB['settings']={param($s) $s.restored=$false}}
+    else {$failB['expired penalty']={param($s) $s.expiredAC=-2}}
+    if ($featureB) {$failB['wrong feature']={param($s) $s.rolls[0].sources[0].id=31}}
+    if ($kind -in 'pounce','miss') {
+        $failB['wrong damage']={param($s) $s.rolls[0].damage=@(@{value=6})}
+        $failB+=@{
+            'mark survived'={param($s) $s.rolls[0].targetMarks=1}
+            'ledger survived'={param($s) $s.rolls[1].marks=1}
+            'mark repaid'={param($s) $s.unmarked.resourceLeft=2}
+            'lost mark proof'={param($s) $s.paid=0}
+            'inherited contribution'={param($s) $s.rolls[1].sources=$s.rolls[0].sources}
+            'residual Pounce'={param($s) $s.pounceAfter=1}
+            'mount Pounce'={param($s) $s.horsePounce=$true}
+            'not full attack'={param($s) $s.fullAttack=$false}
+            'reused weapon attack'={param($s) $s.rolls[1].attack=$s.rolls[1].last=$s.rolls[0].attack}
+            'reused roll'={param($s) $s.rolls[1].roll=$s.rolls[0].roll}
+            'missing attack'={param($s) $s.rolls=@($s.rolls[0])}
+            'out of order'={param($s) $s.rolls[1].frame=114}
+            'foreign owner follow-up'={param($s) $s.rolls[1].actor='horse'}
+            'missing plan entry'={param($s) $s.planned=1}
+        }
+    }
+    if ($kind -in 'ranger','company','miss') {
+        if ($kind -eq 'miss') {
+            # 06007F2D classifies an unsuccessful AC roll by the contributing defense.
+            foreach ($label in 'DodgeAC','ArmorAC','ShieldAC') {
+                $classified=ConvertFrom-Json $frozenB
+                $classified.combatFixture.strike.rolls[0].result=$label
+                Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $classified
+                $checks++
+            }
+            $adjusted=ConvertFrom-Json $frozenB
+            $actual=$adjusted.combatFixture.strike.rolls[0]
+            $actual.calculation.trueDeath=$false
+            $actual.calculation.innerResult=-2
+            $actual.calculation.concealment=-2
+            $actual.calculation.flanking=2
+            $actual.calculation.bab=6
+            $actual.attackBonus=$actual.calculation.result=4
+            Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $adjusted
+            $checks++
+            $actual.attackBonus=$actual.calculation.result=-2
+            MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $adjusted} 'ignored difficulty floor'
+        }
+        $extraProof=ConvertFrom-Json $frozenB
+        $extraProof.combatFixture.strike.rolls[0].armor.entries+=,@(808,'f36da144a379d534cad8e21667079066',25,2)
+        Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $extraProof
+        $checks++
+        $extraProof.combatFixture.strike.rolls[0].armor.entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $extraProof} 'compensated or duplicated stock AC'
+        $failB+=@{
+            'missing armor'={param($s) $s.PSObject.Properties.Remove('armor')}
+            'wrong buff instance'={param($s) $s.armor.buff++}
+            'wrong armor subject'={param($s) $s.rolls[0].armor.actor='other'}
+            'stock lingers'={param($s) $s.expiryArmor.entries+=,@(808,'f36da144a379d534cad8e21667079066',0,-2)}
+            'defense changed'={param($s) $s.rolls[0].calculatedAC++}
+        }
+        if ($kind -eq 'miss') {
+            $failB+=@{
+                'hit instead of miss'={param($s) $s.rolls[0].hit=$true}
+                'hidden damage'={param($s) $s.rolls[0]|Add-Member NoteProperty packet @{damage=1}}
+                'inverted outcome'={param($s) $s.rolls[0].result='Hit'}
+                'wrong miss class'={param($s) $s.rolls[0].result='Concealment'}
+                'parried'={param($s) $s.rolls[0].result='Parried'}
+                'unknown miss'={param($s) $s.rolls[0].result='Other'}
+                'target too low'={param($s) $s.rolls[0].defense=$s.rolls[0].calculatedAC=12}
+                'automatic result'={param($s) $s.rolls[0].autoMiss=$true}
+                'other adjustment'={param($s) $s.rolls[0].adjustment++}
+                'wrong target'={param($s) $s.defense.target='other'}
+                'early release'={param($s) $s.defense.release=110}
+                'defense retained'={param($s) $s.defense.removed=$false}
+                'incorrect reversal'={param($s) $s.defense.after++}
+                'later bonus'={param($s) $s.rolls[1].sources=$s.rolls[0].sources}
+            }
+        } else {
+            $failB+=@{
+                'missing stage'={param($s) $s.collateral=$s.collateral[0..5]}
+                'foreign main across hire'={param($s) foreach ($row in $s.collateral) {$row.main='other'}}
+                'wrong owner'={param($s) $s.collateral[1].owner='other'}
+                'wrong inventory owner'={param($s) $s.collateral[1].items[0].actor='hire'}
+                'different level'={param($s) $s.collateral[2].levels++}
+                'private class stayed'={param($s) $s.collateral[3].private=$true}
+                'auto changed'={param($s) $s.collateral[4].auto++}
+                'income'={param($s) $s.collateral[5].rewards.money++}
+                'main xp'={param($s) $s.collateral[5].rewards.mainXp++}
+                'owner xp'={param($s) $s.collateral[5].rewards.riderXp++}
+                'changed item count'={param($s) $s.collateral[6].items[0].count++}
+                'replaced item'={param($s) $s.collateral[6].items[0].item++}
+                'unseen equipment'={param($s) $s.ranger.PSObject.Properties.Remove('restoredItems')}
+                'after swap'={param($s) $s.ranger.restoredItems[0].slot++}
+                'pre-hire money'={param($s) $s.collateral[0].rewards.money++}
+                'lost original item'={param($s) $s.collateral[0].items[0].item++}
+                'reused identity'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].item=$c.items[1].item}; $s.ranger.restoredItems=$s.collateral[1].items}
+                'reused slot'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].slot=$c.items[1].slot}; $s.ranger.restoredItems=$s.collateral[1].items}
+                'wrong equipped slot'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].type='UsableSlot'}; $s.ranger.restoredItems=$s.collateral[1].items}
+                'missing starter'={param($s) $s.collateral[1].items=$s.collateral[1].items[1..6]}
+                'wrong starter owner'={param($s) foreach($c in $s.collateral[1..6]){$c.items[0].actor='rider'}; $s.ranger.restoredItems=$s.collateral[1].items}
+            }
+        }
+    }
+    $failB+=@{
+        'total'={param($s) $s.rolls[0].attackBonus++}
+        'missing calculation'={param($s) $s.rolls[0].PSObject.Properties.Remove('calculation')}
+        'inconsistent calculation'={param($s) $s.rolls[0].calculation.flanking++}
+    }
+    foreach($mutation in $failB.GetEnumerator()){
+        $badB=ConvertFrom-Json $frozenB
+        & $mutation.Value $badB.combatFixture.strike
+        MustRefuse {Assert-KmcCavalierCombatFixtureEvidence $chargeRequest $badB} "$kind $($mutation.Key)"
+    }
+}
 Assert-KmcCavalierCombatFixtureEvidence $req (ConvertFrom-Json $serializedMounted)
 $checks++
-$finalControls = [pscustomobject]@{registeredRelationshipShellCount=2;relationshipProcessBindingCount=2;nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
+$finalControls = [pscustomobject]@{scenario='cavalier-challenge-mounted';registeredRelationshipShellCount=2;relationshipProcessBindingCount=2;nativeCastRequestCount=2;dispatchAcceptedCount=2;dispatchRejectedCount=0;cavalierIsolatedCold=(ConvertFrom-Json $serializedMounted)}
 Assert-KmcMountedChallengeFinalControls $finalControls
 $checks++
 foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {

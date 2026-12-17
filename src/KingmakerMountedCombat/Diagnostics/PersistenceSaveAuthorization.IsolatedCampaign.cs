@@ -25,6 +25,38 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool IsIsolatedCampaignCold => isolatedColdOnly;
         internal bool IsCavalierSpentProducer { get; private set; }
         private bool spentReserved, spentWriteStarted;
+        internal bool ChargeCheckpoint { get; private set; }
+        internal string CheckpointName => ChargeCheckpoint ? CavalierColdSource.ChargeName : CavalierColdSource.SpentName;
+        internal string CheckpointLeaf => ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : CavalierColdSource.SpentLeaf;
+
+        internal static PersistenceSaveAuthorization ForChargeCheckpoint(string runRoot, string runId, RuntimeSaveDescriptor input)
+        {
+            if (!RuntimeRequest.ChargeWriter(runId) || input?.FileName != CavalierColdSource.ManualLeaf ||
+                input.InternalName != CavalierColdSource.ManualName ||
+                input.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba")
+                throw new ArgumentException("Charge foundation");
+            var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
+                input.GameId, input.GameName, true);
+            scope.ChargeCheckpoint = true;
+            return scope;
+        }
+
+        internal bool MatchesCompletedCharge(string campaign, string inputHash, string outputHash)
+        {
+            lock (sync)
+            {
+                if (!ChargeCheckpoint || !IsCavalierSpentProducer || !spentReserved || !spentWriteStarted ||
+                    admittedNativeLoadRequests != 1 || admittedNativeWriteRequests != 1 || entries.Count != 2 ||
+                    campaign != gameId || string.IsNullOrEmpty(outputHash)) return false;
+                var source = entries[CavalierColdSource.ManualLeaf];
+                var output = entries[CheckpointLeaf];
+                if (source.Writable || source.Hash != inputHash || output.Hash != outputHash || output.Writing ||
+                    output.Name != CheckpointName || output.Type != "Manual") return false;
+                VerifyFile(CavalierColdSource.ManualLeaf, source);
+                VerifyFile(CheckpointLeaf, output);
+                return true;
+            }
+        }
 
         // The cold reload of an isolated campaign's own Manual, in a fresh process and a fresh owned root: one read-only leaf pinned by
         // its hash and carrying the created campaign's real (engine-minted GUID) identity, exactly one load, no writable leaf; the root
@@ -112,9 +144,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (input.Area != manual.Area || manual.GameName != gameName || manual.InternalName != input.Name)
                     throw new InvalidOperationException("The Challenge checkpoint source descriptor changed.");
                 VerifyFile(manual.FileName, input);
-                var output = new Entry { Name = CavalierColdSource.SpentName, Type = "Manual", Area = input.Area, Writable = true };
-                VerifyFile(CavalierColdSource.SpentLeaf, output);
-                entries.Add(CavalierColdSource.SpentLeaf, output);
+                var output = new Entry { Name = CheckpointName, Type = "Manual", Area = input.Area, Writable = true };
+                VerifyFile(CheckpointLeaf, output);
+                entries.Add(CheckpointLeaf, output);
                 spentReserved = true;
             }
         }

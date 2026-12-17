@@ -331,6 +331,7 @@ namespace KingmakerMountedCombat.Integration
                 }
 
                 OwnChargeManualTarget(rider, target);
+                ArmCavalierStrike(command);
                 LastMountedChargeCommand = command;
                 MountedChargeAdmittedCount++;
                 LastMountedChargeRefusal = null;

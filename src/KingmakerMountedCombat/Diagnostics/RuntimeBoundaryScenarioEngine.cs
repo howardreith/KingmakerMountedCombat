@@ -2333,84 +2333,84 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class BoundaryEvidenceRecord
         {
-            public int SchemaVersion { get; set; }
-            public string ArtifactKind { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Row { get; set; }
-            public string Phase { get; set; }
-            public string UtcTimestamp { get; set; }
-            public string Branch { get; set; }
-            public string Commit { get; set; }
-            public string ProductVersion { get; set; }
-            public string DllSha256 { get; set; }
-            public string DllMvid { get; set; }
-            public long Sequence { get; set; }
-            public int RowIndex { get; set; }
-            public int Frame { get; set; }
-            public bool Executed { get; set; }
-            public bool Suppressed { get; set; }
-            public string RowStatus { get; set; }
-            public int? AssertionPassCount { get; set; }
-            public int? AssertionFailCount { get; set; }
-            public TriggerScopeEvidence TriggerScope { get; set; }
-            public WorkingIdentityEvidence WorkingIdentity { get; set; }
-            public AuthorizationEvidence Authorization { get; set; }
-            public LoadingEvidence Loading { get; set; }
-            public RelationshipEvidence Relationship { get; set; }
-            public BoundaryCleanupEvidence Cleanup { get; set; }
-            public FreshWorldEvidence FreshWorld { get; set; }
-            public NativeLifecycleEvidence NativeLifecycle { get; set; }
-            public NativeModeProbeEvidence NativeMode { get; set; }
-            public ModDisableProbeEvidence ModDisable { get; set; }
+            public int SchemaVersion;
+            public string ArtifactKind;
+            public string RunId;
+            public string Scenario;
+            public string Row;
+            public string Phase;
+            public string UtcTimestamp;
+            public string Branch;
+            public string Commit;
+            public string ProductVersion;
+            public string DllSha256;
+            public string DllMvid;
+            public long Sequence;
+            public int RowIndex;
+            public int Frame;
+            public bool Executed;
+            public bool Suppressed;
+            public string RowStatus;
+            public int? AssertionPassCount;
+            public int? AssertionFailCount;
+            public TriggerScopeEvidence TriggerScope;
+            public WorkingIdentityEvidence WorkingIdentity;
+            public AuthorizationEvidence Authorization;
+            public LoadingEvidence Loading;
+            public RelationshipEvidence Relationship;
+            public BoundaryCleanupEvidence Cleanup;
+            public FreshWorldEvidence FreshWorld;
+            public NativeLifecycleEvidence NativeLifecycle;
+            public NativeModeProbeEvidence NativeMode;
+            public ModDisableProbeEvidence ModDisable;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public JObject PairedConfiguration { get; set; }
-            public IReadOnlyList<string> RecordErrors { get; set; }
+            public JObject PairedConfiguration;
+            public IReadOnlyList<string> RecordErrors;
         }
 
         private sealed class TriggerScopeEvidence
         {
-            public string ExpectedCleanupTrigger { get; set; }
-            public string InvocationPath { get; set; }
-            public bool NativeDeliveryObserved { get; set; }
-            public bool StockSaveRoutineInvoked { get; set; }
-            public bool RealWorkingSaveDispatched { get; set; }
-            public bool RealWorkingLoadDispatched { get; set; }
-            public bool RealAreaReloadDispatched { get; set; }
-            public string ClaimLimit { get; set; }
+            public string ExpectedCleanupTrigger;
+            public string InvocationPath;
+            public bool NativeDeliveryObserved;
+            public bool StockSaveRoutineInvoked;
+            public bool RealWorkingSaveDispatched;
+            public bool RealWorkingLoadDispatched;
+            public bool RealAreaReloadDispatched;
+            public string ClaimLimit;
         }
 
         private sealed class WorkingIdentityEvidence
         {
-            public string InternalName { get; set; }
-            public string FileName { get; set; }
-            public string Path { get; set; }
-            public string GameId { get; set; }
-            public string GameName { get; set; }
-            public string Area { get; set; }
-            public long RequestLength { get; set; }
-            public long RequestLastWriteTimeUtcTicks { get; set; }
-            public string RequestSha256 { get; set; }
-            public long PostInitialLoadLength { get; set; }
-            public long PostInitialLoadLastWriteTimeUtcTicks { get; set; }
-            public string PostInitialLoadSha256 { get; set; }
-            public long? PreDispatchLength { get; set; }
-            public long? PreDispatchLastWriteTimeUtcTicks { get; set; }
-            public string PreDispatchSha256 { get; set; }
-            public long? ObservedLength { get; set; }
-            public long? ObservedLastWriteTimeUtcTicks { get; set; }
-            public string ObservedSha256 { get; set; }
-            public string ObservedSource { get; set; }
-            public bool? MatchesPostInitialLoad { get; set; }
-            public bool? DescriptorVerified { get; set; }
-            public string DescriptorInternalName { get; set; }
-            public string DescriptorFileName { get; set; }
-            public string DescriptorPath { get; set; }
-            public string DescriptorGameId { get; set; }
-            public string DescriptorGameName { get; set; }
-            public string DescriptorArea { get; set; }
-            public string DescriptorSaveType { get; set; }
-            public int? DescriptorCompatibilityVersion { get; set; }
+            public string InternalName;
+            public string FileName;
+            public string Path;
+            public string GameId;
+            public string GameName;
+            public string Area;
+            public long RequestLength;
+            public long RequestLastWriteTimeUtcTicks;
+            public string RequestSha256;
+            public long PostInitialLoadLength;
+            public long PostInitialLoadLastWriteTimeUtcTicks;
+            public string PostInitialLoadSha256;
+            public long? PreDispatchLength;
+            public long? PreDispatchLastWriteTimeUtcTicks;
+            public string PreDispatchSha256;
+            public long? ObservedLength;
+            public long? ObservedLastWriteTimeUtcTicks;
+            public string ObservedSha256;
+            public string ObservedSource;
+            public bool? MatchesPostInitialLoad;
+            public bool? DescriptorVerified;
+            public string DescriptorInternalName;
+            public string DescriptorFileName;
+            public string DescriptorPath;
+            public string DescriptorGameId;
+            public string DescriptorGameName;
+            public string DescriptorArea;
+            public string DescriptorSaveType;
+            public int? DescriptorCompatibilityVersion;
 
             public static WorkingIdentityEvidence Create(
                 RuntimeSaveDescriptor requested,
@@ -2459,14 +2459,14 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class DescriptorIdentityEvidence
         {
-            public string InternalName { get; set; }
-            public string FileName { get; set; }
-            public string Path { get; set; }
-            public string GameId { get; set; }
-            public string GameName { get; set; }
-            public string Area { get; set; }
-            public string SaveType { get; set; }
-            public int CompatibilityVersion { get; set; }
+            public string InternalName;
+            public string FileName;
+            public string Path;
+            public string GameId;
+            public string GameName;
+            public string Area;
+            public string SaveType;
+            public int CompatibilityVersion;
 
             public static DescriptorIdentityEvidence From(SaveInfo descriptor)
             {
@@ -2486,28 +2486,28 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class AuthorizationEvidence
         {
-            public int AuthorizedLoadsBefore { get; set; }
-            public int AuthorizedLoadsAfter { get; set; }
-            public int AuthorizedLoadsDelta { get; set; }
-            public int AuthorizedWritesBefore { get; set; }
-            public int AuthorizedWritesAfter { get; set; }
-            public int AuthorizedWritesDelta { get; set; }
-            public int UnauthorizedLoadsBefore { get; set; }
-            public int UnauthorizedLoadsAfter { get; set; }
-            public int UnauthorizedLoadsDelta { get; set; }
-            public int UnauthorizedWritesBefore { get; set; }
-            public int UnauthorizedWritesAfter { get; set; }
-            public int UnauthorizedWritesDelta { get; set; }
-            public int BaselineLoadsBefore { get; set; }
-            public int BaselineLoadsAfter { get; set; }
-            public int BaselineLoadsDelta { get; set; }
-            public int FatalViolationsBefore { get; set; }
-            public int FatalViolationsAfter { get; set; }
-            public int FatalViolationsDelta { get; set; }
-            public int SuppressedWorkingWritesBefore { get; set; }
-            public int SuppressedWorkingWritesAfter { get; set; }
-            public int SuppressedWorkingWritesDelta { get; set; }
-            public bool OneShotWorkingWriteSuppressionArmed { get; set; }
+            public int AuthorizedLoadsBefore;
+            public int AuthorizedLoadsAfter;
+            public int AuthorizedLoadsDelta;
+            public int AuthorizedWritesBefore;
+            public int AuthorizedWritesAfter;
+            public int AuthorizedWritesDelta;
+            public int UnauthorizedLoadsBefore;
+            public int UnauthorizedLoadsAfter;
+            public int UnauthorizedLoadsDelta;
+            public int UnauthorizedWritesBefore;
+            public int UnauthorizedWritesAfter;
+            public int UnauthorizedWritesDelta;
+            public int BaselineLoadsBefore;
+            public int BaselineLoadsAfter;
+            public int BaselineLoadsDelta;
+            public int FatalViolationsBefore;
+            public int FatalViolationsAfter;
+            public int FatalViolationsDelta;
+            public int SuppressedWorkingWritesBefore;
+            public int SuppressedWorkingWritesAfter;
+            public int SuppressedWorkingWritesDelta;
+            public bool OneShotWorkingWriteSuppressionArmed;
 
             public static AuthorizationEvidence Capture(
                 RuntimeSaveAuthorization authorization,
@@ -2549,40 +2549,40 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class LoadingEvidence
         {
-            public bool Observed { get; set; }
-            public bool StartObserved { get; set; }
-            public bool StopObserved { get; set; }
-            public bool CallbackObserved { get; set; }
+            public bool Observed;
+            public bool StartObserved;
+            public bool StopObserved;
+            public bool CallbackObserved;
         }
 
         private sealed class RelationshipEvidence
         {
-            public string State { get; set; }
-            public string RiderUniqueId { get; set; }
-            public string MountUniqueId { get; set; }
-            public bool OwnerReferencesPresent { get; set; }
-            public bool MovementAgentPresent { get; set; }
-            public bool? RiderStockAgentEnabled { get; set; }
-            public bool? MountStockAgentEnabled { get; set; }
-            public bool? RiderAvoidanceDisabled { get; set; }
-            public bool? MountAvoidanceDisabled { get; set; }
-            public bool? RiderOverridePresent { get; set; }
-            public bool? MountOverridePresent { get; set; }
-            public int? RiderMovementAgentComponentCount { get; set; }
-            public int? MountMovementAgentComponentCount { get; set; }
-            public bool? RiderForbidRotation { get; set; }
-            public bool? MountForbidRotation { get; set; }
-            public bool AttachmentLeaseActive { get; set; }
-            public bool AttachmentRestoreVerified { get; set; }
-            public bool AttachmentResidue { get; set; }
-            public bool RiderParentMatchesAttachment { get; set; }
-            public string AttachmentParent { get; set; }
-            public string SourceAnchor { get; set; }
-            public int KmcAnchorObjectCount { get; set; }
-            public int KmcRiderMovementAgentComponentCount { get; set; }
-            public bool? RiderMoveCommandPresent { get; set; }
-            public bool? MountMoveCommandPresent { get; set; }
-            public string[] SelectedUnitIds { get; set; }
+            public string State;
+            public string RiderUniqueId;
+            public string MountUniqueId;
+            public bool OwnerReferencesPresent;
+            public bool MovementAgentPresent;
+            public bool? RiderStockAgentEnabled;
+            public bool? MountStockAgentEnabled;
+            public bool? RiderAvoidanceDisabled;
+            public bool? MountAvoidanceDisabled;
+            public bool? RiderOverridePresent;
+            public bool? MountOverridePresent;
+            public int? RiderMovementAgentComponentCount;
+            public int? MountMovementAgentComponentCount;
+            public bool? RiderForbidRotation;
+            public bool? MountForbidRotation;
+            public bool AttachmentLeaseActive;
+            public bool AttachmentRestoreVerified;
+            public bool AttachmentResidue;
+            public bool RiderParentMatchesAttachment;
+            public string AttachmentParent;
+            public string SourceAnchor;
+            public int KmcAnchorObjectCount;
+            public int KmcRiderMovementAgentComponentCount;
+            public bool? RiderMoveCommandPresent;
+            public bool? MountMoveCommandPresent;
+            public string[] SelectedUnitIds;
 
             public static RelationshipEvidence Capture(
                 GameMountedRelationshipService relationship,
@@ -2630,9 +2630,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class NativeLifecycleEvidence
         {
-            public long BaselineSequence { get; set; }
-            public int DeliveryCount { get; set; }
-            public IReadOnlyList<NativeDeliveryEvidence> Deliveries { get; set; }
+            public long BaselineSequence;
+            public int DeliveryCount;
+            public IReadOnlyList<NativeDeliveryEvidence> Deliveries;
 
             public static NativeLifecycleEvidence Capture(
                 long baselineSequence,
@@ -2661,29 +2661,29 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class NativeDeliveryEvidence
         {
-            public long Sequence { get; set; }
-            public string Boundary { get; set; }
-            public string Source { get; set; }
+            public long Sequence;
+            public string Boundary;
+            public string Source;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string Detail { get; set; }
-            public string StateBefore { get; set; }
-            public string StateAfter { get; set; }
-            public string CleanupTrigger { get; set; }
-            public bool CleanupAttempted { get; set; }
-            public bool CleanupSucceeded { get; set; }
+            public string Detail;
+            public string StateBefore;
+            public string StateAfter;
+            public string CleanupTrigger;
+            public bool CleanupAttempted;
+            public bool CleanupSucceeded;
         }
 
         private sealed class NativeModeProbeEvidence
         {
-            public bool Executed { get; set; }
-            public bool? OriginalValue { get; set; }
-            public bool? TemporaryValue { get; set; }
-            public bool? OriginalRawCacheHadValue { get; set; }
-            public string PersistedValueBefore { get; set; }
-            public string PersistedValueAfter { get; set; }
-            public bool? TemporaryDeliveryAttempted { get; set; }
-            public bool? RestoreDeliveryCompleted { get; set; }
-            public bool? PersistedValueUnchanged { get; set; }
+            public bool Executed;
+            public bool? OriginalValue;
+            public bool? TemporaryValue;
+            public bool? OriginalRawCacheHadValue;
+            public string PersistedValueBefore;
+            public string PersistedValueAfter;
+            public bool? TemporaryDeliveryAttempted;
+            public bool? RestoreDeliveryCompleted;
+            public bool? PersistedValueUnchanged;
 
             public static NativeModeProbeEvidence Capture(NativeModeTransitionProbe probe)
             {
@@ -2709,16 +2709,16 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class ModDisableProbeEvidence
         {
-            public bool Executed { get; set; }
-            public bool? OverlayPresentBeforeDisable { get; set; }
-            public int? OverlayObjectCountBeforeDisable { get; set; }
-            public bool? DisableCallbackSucceeded { get; set; }
-            public bool? OverlayReferenceAbsentImmediately { get; set; }
-            public bool? OverlayPresentOnDisabledFrame { get; set; }
-            public int? OverlayObjectCountOnDisabledFrame { get; set; }
-            public bool? ReenableCallbackSucceeded { get; set; }
-            public bool? OverlayPresentAfterReenable { get; set; }
-            public int? OverlayObjectCountAfterReenable { get; set; }
+            public bool Executed;
+            public bool? OverlayPresentBeforeDisable;
+            public int? OverlayObjectCountBeforeDisable;
+            public bool? DisableCallbackSucceeded;
+            public bool? OverlayReferenceAbsentImmediately;
+            public bool? OverlayPresentOnDisabledFrame;
+            public int? OverlayObjectCountOnDisabledFrame;
+            public bool? ReenableCallbackSucceeded;
+            public bool? OverlayPresentAfterReenable;
+            public int? OverlayObjectCountAfterReenable;
 
             public static ModDisableProbeEvidence NotExecuted()
             {
@@ -2728,26 +2728,26 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class BoundaryCleanupEvidence
         {
-            public bool Captured { get; set; }
-            public int? CaptureFrame { get; set; }
-            public string ExpectedTrigger { get; set; }
-            public string ActualTrigger { get; set; }
-            public bool? TransitionSucceeded { get; set; }
-            public bool? MovementAuthorityResidual { get; set; }
-            public bool? PresentationResidual { get; set; }
-            public bool? RelationshipUnmounted { get; set; }
-            public bool? OwnerReferencesReleased { get; set; }
-            public bool? MovementAgentReleased { get; set; }
-            public bool? StockAgentsRestored { get; set; }
-            public bool? AvoidanceRestored { get; set; }
-            public bool? OverridesRestored { get; set; }
-            public bool? RiderMovementAgentComponentsRestored { get; set; }
-            public bool? ForbidRotationRestored { get; set; }
-            public bool? AttachmentRestored { get; set; }
-            public bool? SelectionRestored { get; set; }
-            public bool? MoveCommandsRestored { get; set; }
-            public bool? KmcAnchorObjectsAbsent { get; set; }
-            public bool? AllRestored { get; set; }
+            public bool Captured;
+            public int? CaptureFrame;
+            public string ExpectedTrigger;
+            public string ActualTrigger;
+            public bool? TransitionSucceeded;
+            public bool? MovementAuthorityResidual;
+            public bool? PresentationResidual;
+            public bool? RelationshipUnmounted;
+            public bool? OwnerReferencesReleased;
+            public bool? MovementAgentReleased;
+            public bool? StockAgentsRestored;
+            public bool? AvoidanceRestored;
+            public bool? OverridesRestored;
+            public bool? RiderMovementAgentComponentsRestored;
+            public bool? ForbidRotationRestored;
+            public bool? AttachmentRestored;
+            public bool? SelectionRestored;
+            public bool? MoveCommandsRestored;
+            public bool? KmcAnchorObjectsAbsent;
+            public bool? AllRestored;
 
             public static BoundaryCleanupEvidence NotCaptured(CleanupTrigger expected)
             {
@@ -2818,26 +2818,26 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class FreshWorldEvidence
         {
-            public bool Observed { get; set; }
-            public bool? WorldReady { get; set; }
-            public bool? PairResolved { get; set; }
-            public string GameId { get; set; }
-            public string GameName { get; set; }
-            public string Area { get; set; }
-            public bool? GameIdMatches { get; set; }
-            public bool? GameNameMatches { get; set; }
-            public bool? AreaMatches { get; set; }
-            public bool? RelationshipClean { get; set; }
-            public bool? StockAgentsEnabled { get; set; }
-            public bool? AvoidanceOrdinary { get; set; }
-            public bool? OverridesAbsent { get; set; }
-            public bool? RiderMovementAgentComponentsAbsent { get; set; }
-            public bool? ForbidRotationOrdinary { get; set; }
-            public bool? AttachmentResidueAbsent { get; set; }
-            public bool? SelectionRestored { get; set; }
-            public bool? MoveCommandsAbsent { get; set; }
-            public bool? KmcAnchorObjectsAbsent { get; set; }
-            public bool? AllClean { get; set; }
+            public bool Observed;
+            public bool? WorldReady;
+            public bool? PairResolved;
+            public string GameId;
+            public string GameName;
+            public string Area;
+            public bool? GameIdMatches;
+            public bool? GameNameMatches;
+            public bool? AreaMatches;
+            public bool? RelationshipClean;
+            public bool? StockAgentsEnabled;
+            public bool? AvoidanceOrdinary;
+            public bool? OverridesAbsent;
+            public bool? RiderMovementAgentComponentsAbsent;
+            public bool? ForbidRotationOrdinary;
+            public bool? AttachmentResidueAbsent;
+            public bool? SelectionRestored;
+            public bool? MoveCommandsAbsent;
+            public bool? KmcAnchorObjectsAbsent;
+            public bool? AllClean;
 
             public static FreshWorldEvidence NotObserved()
             {

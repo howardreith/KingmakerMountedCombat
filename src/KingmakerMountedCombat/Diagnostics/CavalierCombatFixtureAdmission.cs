@@ -23,10 +23,30 @@ namespace KingmakerMountedCombat.Diagnostics
         internal UnitEntityData SecondRider { get; private set; }
         internal UnitEntityData SecondHorse { get; private set; }
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
-        internal int LevelGoal => request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
+        internal bool Dual => request.Scenario == "cavalier-strike-dual";
+        internal bool Company => request.Scenario == "cavalier-strike-company";
+        internal bool HasRanger => Ranger || Company;
+        internal bool SecondCavalier => OverlapSelection || Dual;
+        internal bool OtherOwner => Dual || HasRanger;
+        internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
+        internal bool Ranger => request.Scenario == "cavalier-strike-ranger";
+        internal bool Miss => request.Scenario == "cavalier-strike-miss";
+        internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce";
+        internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
+        internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
+        internal int LevelGoal => StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
+            request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
+        internal bool ChargeSave => request.Scenario == RuntimeRequest.StrikeSave;
+        private string committedCharge;
+        internal void ConfirmChargeSave(string hash)
+        {
+            if (!ChargeSave || committedCharge != null || string.IsNullOrEmpty(hash)) throw new InvalidOperationException("Charge commit");
+            committedCharge = hash;
+            AssertLive();
+        }
         internal bool SpentSelection => request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
         internal bool TypedSelection => request.Scenario == RuntimeRequest.CavalierChallengeTypesScenario;
         internal const string SkeletonUnit = "63276a7a516ffbf4abc8b94d0874200a";
@@ -36,7 +56,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string TargetBlueprint(bool bystander) =>
             TypedSelection ? (bystander ? ScarecrowUnit : SkeletonUnit) :
             LifeSelection && !bystander ? SkeletonUnit : KingmakerMountedPairRuntime.MammothBlueprintGuid;
-        internal bool MountedSelection => request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
+        internal bool MountedSelection => StrikeSelection || request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
         internal bool RulesSelection => request.Scenario == RuntimeRequest.CavalierChallengeRulesScenario;
         internal string TargetGroupKey(bool bystander)
         {
@@ -66,9 +86,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 source.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba" ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
                 !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
-                !(SpentSelection ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
+                ChargeSave != isolation.Authority.ChargeCheckpoint ||
+                !(ChargeSave && committedCharge != null ? isolation.Authority.MatchesCompletedCharge(source.Manual.GameId, source.Manual.Sha256, committedCharge)
+                    : SpentSelection || ChargeSave ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
                     : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
-                isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != 0 ||
+                isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != (committedCharge != null ? 1 : 0) ||
                 game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != source.Manual.Area ||
                 game.Player.MainCharacter.Value?.UniqueId != source.MainId || Rider?.UniqueId != source.OwnerId || Horse?.UniqueId != source.PetId ||
                 !Rider.IsInGame || !Horse.IsInGame || Rider.Destroyed || Horse.Destroyed || Rider.ShouldBeDestroyed || Horse.ShouldBeDestroyed ||
@@ -91,8 +113,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((string)owner["runId"] != RunId || (string)owner["transactionToken"] != request.TransactionToken ||
                 (string)owner["scenario"] != request.Scenario || (string)owner["saveRoot"] != isolation.Authority.Root ||
                 (string)owner["producerRunId"] != source.ProducerRunId || (string)owner["sourceSha256"] != source.Manual.Sha256 ||
-                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
+                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection || ChargeSave ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
                 SpentSelection && (string)operations[1] != "spent-manual-save" ||
+                ChargeSave && (string)operations[1] != "charge-manual-save" ||
                 (string)state["runId"] != RunId || (string)state["token"] != request.TransactionToken ||
                 (string)state["phase"] != "prepared" || (string)state["mode"] != "no-save-v1" || (string)state["startupSmokeScenario"] != request.Scenario ||
                 (string)launch["runId"] != RunId || (string)launch["scenario"] != request.Scenario || (string)launch["stage"] != "waiting-for-game-result" ||
@@ -107,7 +130,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             AssertLive();
             var hired = builder?.Hired;
-            if (!OverlapSelection || SecondRider != null || hired?.Pet == null || priorParty == null ||
+            if (!SecondCavalier || SecondRider != null || hired?.Pet == null || priorParty == null ||
                 !priorParty.Contains(Rider) || priorParty.Contains(hired.Unit) || priorParty.Contains(hired.Pet) ||
                 hired.Unit == Rider || hired.Pet == Horse || hired.Progression.CharacterLevel != 1 ||
                 hired.Progression.GetClassLevel(graph.Class) != 1 || !hired.Progression.Features.HasFact(graph.BondHorse))
@@ -117,10 +140,39 @@ namespace KingmakerMountedCombat.Diagnostics
             AssertSecondPair();
         }
 
+        internal void BindRanger(Sprint8Build builder, UnitEntityData[] roster)
+        {
+            AssertLive();
+            var unit = builder?.Hired?.Unit;
+            if (!HasRanger || SecondRider != null || roster == null || unit?.Descriptor.Pet == null ||
+                !roster.Contains(Rider) || roster.Contains(unit) || roster.Contains(unit.Descriptor.Pet))
+                throw new InvalidOperationException("Ranger hire custody");
+            SecondRider = unit;
+            SecondHorse = unit.Descriptor.Pet;
+            AssertRanger();
+        }
+
+        internal void AssertRanger()
+        {
+            AssertLive();
+            var r = SecondRider;
+            var h = SecondHorse;
+            if (!HasRanger || r == null || h == null || !r.IsInState || !h.IsInState || !r.IsInGame || !h.IsInGame ||
+                r.Destroyed || h.Destroyed || r.ShouldBeDestroyed || h.ShouldBeDestroyed ||
+                r.Descriptor.Progression.CharacterLevel != 4 ||
+                !r.Descriptor.Progression.Classes.Any(c => c.CharacterClass.AssetGuid == Chunk7OrdinaryBuildDriver.RangerClassGuid && c.Level == 4) ||
+                r.Descriptor.Progression.GetClassLevel(graph.Class) != 0 || r.Descriptor.Progression.Features.HasFact(graph.Charge) ||
+                !ReferenceEquals(r.Descriptor.Pet,h) || !ReferenceEquals(h.Descriptor.Master.Value,r) ||
+                h.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value,r)) ||
+                new[] { Rider.UniqueId, Horse.UniqueId, r.UniqueId, h.UniqueId, request.CavalierCold.MainId }.Distinct().Count() != 5)
+                throw new InvalidOperationException("Ranger pair mismatch");
+        }
+
         internal void AssertSecondPair()
         {
             AssertLive();
-            if (!OverlapSelection || SecondRider == null || SecondHorse == null ||
+            if (!SecondCavalier || SecondRider == null || SecondHorse == null ||
                 !SecondRider.IsInState || !SecondHorse.IsInState || !SecondRider.IsInGame || !SecondHorse.IsInGame ||
                 SecondRider.Destroyed || SecondHorse.Destroyed || SecondRider.ShouldBeDestroyed || SecondHorse.ShouldBeDestroyed ||
                 !ReferenceEquals(SecondRider.Descriptor.Pet, SecondHorse) || !ReferenceEquals(SecondHorse.Descriptor.Master.Value, SecondRider) ||

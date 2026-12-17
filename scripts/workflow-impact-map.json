@@ -183,6 +183,8 @@
         "src/KingmakerMountedCombat/Diagnostics/CavalierChallengeDebitObservation.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeFixture.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeMounted.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierStrike.cs",
+        "src/KingmakerMountedCombat/Diagnostics/NativeActorAllocationTrace.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeTypes.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeRules.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierChallengeLife.cs",
@@ -206,6 +208,15 @@
         "scripts/runtime/Test-RuntimeResult.ps1",
         "scripts/Test-CavalierChallengeFixture.ps1",
         "scripts/Test-CavalierWithdrawalContracts.ps1",
+        "scripts/Test-CavalierStrike.ps1",
+        "scripts/Test-ChargeBuffSurface.ps1",
+        "scripts/cavalier/CavalierStrikeCases.ps1",
+        "scripts/cavalier/CavalierStrikeHooks.cs",
+        "scripts/cavalier/CavalierStrikeProbe.cs",
+        "scripts/cavalier/Test-CavalierStrikeAdapter.ps1",
+        "scripts/cavalier/Test-CavalierStrikeContractMap.ps1",
+        "src/KingmakerMountedCombat/Domain/CavalierStrike.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierChargeEffects.cs",
         "scripts/Test-CavalierChallenge.ps1"
       ],
       "focusedTests": [
@@ -213,12 +224,15 @@
         "Test-CavalierChallengeFixture.ps1",
         "Test-CavalierWithdrawalContracts.ps1",
         "Test-CavalierChallenge.ps1",
+        "Test-CavalierStrike.ps1",
+        "Test-ChargeOwnershipContracts.ps1",
+        "Test-Sprint7ChargeAdmission.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-PairedActivationContracts.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-isolated-create produced the verified L1 Horse and Challenge Manual. cavalier-challenge-fixture reads its isolated copy for native L5 expenditure and target cleanup. Types qualification requires the Windows lab with the pinned Kingmaker assets."
+        "cavalier-isolated-create produced the verified L1 Horse and Challenge Manual. cavalier-challenge-fixture reads its isolated copy for native L5 expenditure and target cleanup. Types qualification requires the Windows lab with the pinned Kingmaker assets. The cavalier-strike scenarios use that same read-only foundation for Charge, including on-foot and multi-owner controls. See SPRINT-02B-STRIKE.md for exact admissions."
       ],
       "neighbors": [
         "HorseCompanionBlueprintService.DivineMount.cs (the Celestial Smite swift-ability, resource and buff pattern)",

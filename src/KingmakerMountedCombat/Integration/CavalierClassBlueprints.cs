@@ -73,6 +73,7 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
+        internal BlueprintFeature Charge;
         internal BlueprintAbility ChallengeAbility;
         internal BlueprintAbilityResource ChallengeResource;
         internal BlueprintBuff ChallengeMark;
@@ -420,6 +421,7 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
                 case CavalierGrant.BaseCombatPick: return graph.CombatPick;
                 case CavalierGrant.Challenge: return graph.Challenge;
+                case CavalierGrant.CavaliersCharge: return graph.Charge;
                 case CavalierGrant.DemandingChallenge: return graph.DemandingChallenge;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
@@ -472,6 +474,8 @@ namespace KingmakerMountedCombat.Integration
                 Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 && grantedFacts.Length == 1 && grantedFacts[0].Facts != null &&
                     grantedFacts[0].Facts.Length == 6 && grantedFacts[0].Facts.Zip(graph.ProficiencyDonors, ReferenceEquals).All(same => same), "proficiencies grant exactly the six donors");
                 Need(graph.Progression.LevelEntries.Length == CavalierProgressionTable.MaximumLevel, "twenty level entries");
+                Need(!ReferenceEquals(graph.Charge, null) && graph.Charge.AssetGuid == CavalierBlueprintIds.Guid("Charge.Feature") &&
+                    graph.Charge.IsClassFeature && graph.Charge.Ranks == 1 && graph.Charge.ComponentsArray.Length == 0, "Cavalier's Charge");
                 Need(ChallengeShape(graph), "the Challenge feature, ability, resource and mark");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {

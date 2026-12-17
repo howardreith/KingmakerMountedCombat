@@ -1666,13 +1666,25 @@ namespace KingmakerMountedCombat.Integration
 
         // Native UnitCommand.Tick runs OnTick (where an unreleased windup is stopped by supersession or perception loss) and returns
         // if the command finished, before it calls OnAction; reaching here is therefore the delivery itself.
+        internal CavalierChargeEffects Strike;
+
         protected override ResultType OnAction()
         {
             strikeDelivered = true;
             deliveredStrikeTargets.Add(attackTarget);
             ObserveHorseStrike();
             PrepareHoofAfterSilentBite();
-            return base.OnAction();
+            // A nested ordinary command cannot borrow the outer charge's delivery scope.
+            var previous = CavalierChargeEffects.Delivering;
+            var first = Strike;
+            Strike = null;
+            CavalierChargeEffects.Delivering = first;
+            try { return base.OnAction(); }
+            finally
+            {
+                CavalierChargeEffects.Delivering = previous;
+                first?.Revoke();
+            }
         }
 
         // Owner playtest of 0.2.16-alpha.7 (PR #73 review): the exact Horse Bite's native animation started no clip, so native acted
@@ -1979,6 +1991,8 @@ namespace KingmakerMountedCombat.Integration
 
         protected override void OnEnded(bool raiseEvent = true)
         {
+            Strike?.Revoke();
+            Strike = null;
             PresentHoofAfterSilentBite();
             // PR-1 review R2-F2: whoever ends this wrapper (the controller included) releases its own native pre-start approach.
             try { StopNativePreStartApproach(); } catch (Exception) { }
@@ -2568,7 +2582,7 @@ namespace KingmakerMountedCombat.Integration
                         return true;
                     }
 
-                    var pending = new MountedChargeLease(rider, mount, attackTarget, logger) { ForeignMoverActive = ForeignPathActive };
+                    var pending = new MountedChargeLease(rider, mount, attackTarget, logger) { ForeignMoverActive = ForeignPathActive, Strike = Strike };
                     try
                     {
                         pending.Apply();

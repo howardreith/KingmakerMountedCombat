@@ -111,6 +111,7 @@ namespace KingmakerMountedCombat.Integration
                 // reserve owners' own animal companions (a UI projection only; see CityCompanionRosterProjection).
                 PatchExact(typeof(Kingmaker.UI.Common.UIUtility), "GetGroup", CityCompanionRosterAdapter.NativeGetGroupToken,
                     new[] { typeof(bool), typeof(bool) }, null, nameof(PatchMethods.CityCompanionRosterPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.FactLogic.AddStatBonus), "OnTurnOn", 0x0600254E, Type.EmptyTypes, nameof(PatchMethods.ApplyChargeArmor));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
@@ -1917,7 +1918,14 @@ namespace KingmakerMountedCombat.Integration
             private static MethodInfo Hook(string name) => typeof(PatchMethods).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
             internal static void MountedCombatDefense(Kingmaker.RuleSystem.Rules.RuleAttackRoll roll) => PatchBridge.Defense?.ResolveAttack(roll);
             internal static IEnumerable<CodeInstruction> MountedCombatDefenseTranspiler(IEnumerable<CodeInstruction> instructions) =>
-                PairedActivationTranspilers.AttackRollResolved(instructions, Hook(nameof(MountedCombatDefense)));
+                PairedActivationTranspilers.AttackRollResolved(
+                    PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
+
+            internal static bool ApplyChargeArmor(Kingmaker.UnitLogic.FactLogic.AddStatBonus __instance) =>
+                CavalierChargeEffects.ApplyStockArmor(__instance);
+
+            internal static void CavalierRoll(Kingmaker.RuleSystem.Rules.RuleCalculateAttackBonus bonus, RuleAttackRoll roll) =>
+                CavalierChargeEffects.Delivering?.Contribute(bonus, roll);
             internal static IEnumerable<CodeInstruction> PairedSelectorTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 PairedActivationTranspilers.Selector(instructions, Hook(nameof(SkipPairedCandidate)));
             internal static IEnumerable<CodeInstruction> PairedEligibilityTranspiler(IEnumerable<CodeInstruction> instructions) =>

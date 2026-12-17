@@ -25,6 +25,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            { "KMC.Cavalier.Charge.Name", "Cavalier's Charge" },
+            { "KMC.Cavalier.Charge.Description", "At 3rd level, when charging while mounted, the cavalier gains a +4 bonus instead of +2 on the first melee attack roll against the charge target and takes no charge penalty to Armor Class." },
             { "KMC.Cavalier.Challenge.Name", "Challenge" },
             { "KMC.Cavalier.Challenge.Description", "Once per day, as a swift action, a cavalier can challenge a foe. The cavalier deals extra damage equal to his cavalier level on melee attacks against the target of his challenge, but takes a -2 penalty to Armor Class against attacks made by anyone other than that target. The challenge lasts until the target is unconscious or dead or the combat ends. A cavalier has one active challenge at a time. At 4th level and every three levels thereafter, he can use this ability one more time per day." },
             { "KMC.Cavalier.Challenge.Duration", "Until the target falls or the combat ends" },
@@ -68,6 +70,10 @@ namespace KingmakerMountedCombat.Integration
             mark.FxOnStart = new PrefabLink();
             mark.FxOnRemove = new PrefabLink();
             mark.ResourceAssetIds = new string[0];
+            graph.Charge = host.Create<BlueprintFeature>("CavalierChargeFeature");
+            CavalierClassBlueprints.InitializeFeature(graph.Charge, "Charge.Feature", "KMC.Cavalier.Charge", icon, host);
+            graph.Charge.ComponentsArray = new BlueprintComponent[0];
+            graph.Registered.Add(graph.Charge);
             var demanding = host.Create<BlueprintFeature>("CavalierDemandingChallengeFeature");
             CavalierClassBlueprints.InitializeFeature(demanding, "DemandingChallenge.Feature", "KMC.Cavalier.DemandingChallenge", icon, host);
             demanding.ComponentsArray = new BlueprintComponent[0];

@@ -397,6 +397,93 @@ public static class CavalierChassisProbe
     }
 
     // Sprint 02A: the Challenge blueprints as the registration builds them. Offline structure only: no unit, combat or spend is observed.
+    static void ChargeArchiveChecks()
+    {
+        Type request = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest");
+        MethodInfo admission = request.GetMethod("ValidateLegacyNoSaveRequest", F);
+        var host = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Check((bool)Invoke(host, "RangerFresh",0,0,false,false) &&
+            !(bool)Invoke(host, "RangerFresh",1,0,false,false) && !(bool)Invoke(host, "RangerFresh",0,1,true,true) &&
+            !(bool)Invoke(host, "RangerFresh",0,0,true,false) && !(bool)Invoke(host, "RangerFresh",0,0,false,true),
+            "Only an unregistered, off-field Ranger can receive initial placement");
+        // Measured Ranger-05 geometry. Its original 7.86 m proposal became
+        // 9.29 m after ground placement. Both mirrored arcs must be sampled.
+        double dx05=1.589653, dz05=5.642203;
+        double left=(double)Invoke(host,"RangerBearing",0,8d,dx05,dz05);
+        double right=(double)Invoke(host,"RangerBearing",1,8d,dx05,dz05);
+        Func<double,double> range = a => Math.Sqrt(Math.Pow(8*Math.Sin(a)-dx05,2)+Math.Pow(8*Math.Cos(a)-dz05,2));
+        double steepLeft=(double)Invoke(host,"RangerBearing",18,8d,dx05,dz05);
+        double steepRight=(double)Invoke(host,"RangerBearing",19,8d,dx05,dz05);
+        Func<double,float> surfaceRange = angle => (float)Math.Sqrt(Math.Pow(range(angle),2)+Math.Pow(6.757164-1.774159,2));
+        Check(Math.Sin(steepLeft)*Math.Sin(steepRight)<0 && Math.Abs(range(steepLeft)-6.65)<.001 && Math.Abs(range(steepRight)-6.65)<.001 &&
+            (string)Invoke(host,"RangerRejection",surfaceRange(left),8f,true,true,true,3f)=="caster" &&
+            (string)Invoke(host,"RangerRejection",surfaceRange(steepLeft),8f,true,true,true,3f)=="clear" &&
+            (string)Invoke(host,"RangerRejection",surfaceRange(steepRight),8f,true,true,true,3f)=="clear",
+            "C02B a five-metre slope retains a mirrored in-range pair at eight metres of travel");
+        Check(Math.Sin(left)*Math.Sin(right)<0 && Math.Abs(range(left)-8.2)<.001 && Math.Abs(range(right)-8.2)<.001 &&
+            (string)Invoke(host,"RangerRejection",7.861317f,9f,true,true,true,3.6385f)=="clear" &&
+            (string)Invoke(host,"RangerRejection",9.288028f,9f,true,true,true,3.6385f)=="caster",
+            "C02B terrain displacement and both independent Ranger arcs");
+        double blocked = (double)Invoke(host, "RangerGap", 8d,0d,-.25d,0d,1d);
+        double free = (double)Invoke(host, "RangerGap", 8d,0d,2d,3d,1d);
+        Check(blocked < 0 && (string)Invoke(host, "RangerRejection",8f,8f,true,true,true,(float)blocked) == "body" &&
+            free == 2 && (string)Invoke(host, "RangerRejection",8f,8f,true,true,true,(float)free) == "clear" &&
+            (string)Invoke(host, "RangerRejection",7.49f,8f,true,true,true,(float)free) == "caster" &&
+            (string)Invoke(host, "RangerRejection",8f,6.99f,true,true,true,(float)free) == "travel",
+            "C02B blocked start, clear sweep and single-distance exclusions");
+        foreach (string suffix in new[] { "05", "06", "07", "08", "09" })
+        {
+            var id = "cav02-strike-ranger-" + suffix;
+            Check((bool)Invoke(request, "RangerGround", id) == (suffix != "05" && suffix != "09") &&
+                (bool)Invoke(request, "RangerFlanks", id) == (suffix == "07" || suffix == "08") &&
+                (bool)Invoke(request, "RangerCorridor", id) == (suffix != "09"), "C02B Ranger screening " + id);
+        }
+        foreach (string suffix in new[] { "01", "02", "03", "04", "05", "06" })
+        {
+            string save = "cav02-strike-save-" + suffix;
+            string cold = "cav02-strike-cold-" + suffix;
+            Check((bool)Invoke(request, "ChargeWriter", save) && !(bool)Invoke(request, "ChargeWriter", cold) &&
+                (bool)Invoke(request, "ObserveOrigin", cold) == (suffix == "05" || suffix == "06") &&
+                (bool)Invoke(request, "UnpausedChargeLoad", cold) == (suffix != "01") &&
+                !(bool)Invoke(request, "UnpausedChargeLoad", "cav02-strike-cold-07") &&
+                !(bool)Invoke(request, "ChargeWriter", "cav02-strike-save-07") &&
+                !(bool)Invoke(request, "ChargeWriter", "cav02-challenge-spent-01"),
+                "Only declared charge producers can request the charge checkpoint authority " + suffix);
+            const string victim = "c720d987-8286-4ab2-9d18-346802bf7521";
+            const string foundation = "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
+            foreach (bool reload in new[] { false, true })
+            {
+                string slot = reload ? "KMC_CAV_CHARGE" : "KMC_CAV";
+                string name = reload ? "Manual_2_" : "Manual_1_";
+                var input = new {
+                    Scenario = reload ? "cavalier-strike-cold" : "cavalier-strike-save",
+                    RunId = reload ? cold : save,
+                    CavalierCold = new {
+                        ProducerRunId = reload ? save : "cav02-foundation-horse-01",
+                        MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = reload ? victim : null,
+                        Manual = new { FileName = name + slot + ".zks", InternalName = slot, Length = 13,
+                            GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522",
+                            Area = new string('f', 32), Sha256 = reload ? new string('d', 64) : foundation }
+                    }
+                };
+                Func<string, bool> accept = json => {
+                    List<string> errors = new List<string>();
+                    admission.Invoke(JsonConvert.DeserializeObject(json, request), new object[] { errors });
+                    return errors.Count == 0;
+                };
+                string valid = JsonConvert.SerializeObject(input);
+                Check(accept(valid) && !accept(valid.Replace(input.RunId, input.RunId.Replace("-" + suffix, "-07"))) &&
+                    (!reload || new[] { "01", "02", "03", "04", "05", "06", "07" }.Where(id => id != suffix).All(id => !accept(valid.Replace(save, "cav02-strike-save-" + id)))) &&
+                    !accept(valid.Replace(input.Scenario, reload ? "cavalier-strike-save" : "cavalier-strike-cold")) &&
+                    !accept(valid.Replace(input.CavalierCold.ProducerRunId, "cav02-challenge-spent-01")) &&
+                    !accept(valid.Replace(slot, "KMC_CAV_SPENT")) &&
+                    (reload ? !accept(valid.Replace(victim, "horse")) && !accept(valid.Replace(victim, Guid.Empty.ToString()))
+                            : !accept(valid.Replace(foundation, new string('a', 64)))),
+                    "C02B compiled scenario, source, target, attempt, slot and archive " + input.RunId);
+            }
+        }
+    }
+
     static void ChallengeChecks(object graph, BlueprintCharacterClass c, Type blueprints)
     {
         Type sampleType = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+ChallengeArmorSamples");
@@ -461,6 +548,10 @@ public static class CavalierChassisProbe
                 refusal == (outcome == "hit" ? null : outcome == "miss" ? "No secondary splash after payment" : "Main character identity changed"),
                 "C02A compiled full control snapshot and deferred failure " + outcome);
         }
+        Check(CavalierReceiptProbe.Fingerprint(kmc, "Lifecycle") == "14/160/6AA84AB1F6957C0A50C824313AAD3D6DCF980C99621F5296F25854E2B1268AF4",
+            "Lifecycle default and populated diagnostic JSON match 341d2562");
+        Check(CavalierReceiptProbe.Fingerprint(kmc, "Boundary") == "13/200/EF92CC6C28E84DA114CB7FD459BA2A76EBC3B9A23F1F028800937BC837F08EAB",
+            "Boundary default and populated diagnostic JSON match 341d2562");
         Check(CavalierReceiptProbe.Fingerprint(kmc) == "28/498/15CE366035C80BBC29293E9CA808B61E4CFD279853B95D7F3A5B4E1D8FBF6059",
             "Private combat JSON names, types, ordering, null policy and populated bytes match 9a0c46d6");
         // Build the actual Harmony12 replacements against the two installed
@@ -482,6 +573,7 @@ public static class CavalierChassisProbe
             !hook.GetPatchInfo(m).Transpilers.Concat(hook.GetPatchInfo(m).Prefixes).Any(p => p.owner == hookId)),
             "C02A both delivery loops released");
 
+        ChargeArchiveChecks();
         MethodInfo declared = K("KingmakerMountedCombat.Diagnostics.RuntimeRequest").GetMethod(
             "IsDeclaredCavalierCombat", BindingFlags.Static | BindingFlags.NonPublic);
         Func<string, string, bool> admits = (scenario, id) => (bool)declared.Invoke(null, new object[] { scenario, id });
@@ -494,6 +586,33 @@ public static class CavalierChassisProbe
         foreach (var attempt in new[] {
             new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-03", "cav02-demanding-overlap-05" },
             new[] { "cavalier-demanding-overlap", "cav02-demanding-overlap-04", "cav02-demanding-overlap-05" },
+            new[] { "cavalier-strike-low", "cav02-strike-low-01", "cav02-strike-low-02" },
+            new[] { "cavalier-strike-base", "cav02-strike-base-01", "cav02-strike-base-02" },
+            new[] { "cavalier-strike-high", "cav02-strike-high-01", "cav02-strike-high-02" },
+            new[] { "cavalier-strike-rider", "cav02-strike-rider-01", "cav02-strike-rider-03" },
+            new[] { "cavalier-strike-rider", "cav02-strike-rider-02", "cav02-strike-rider-03" },
+            new[] { "cavalier-strike-stop", "cav02-strike-stop-01", "cav02-strike-stop-02" },
+            new[] { "cavalier-strike-pounce", "cav02-strike-pounce-01", "cav02-strike-pounce-02" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-01", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-02", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-03", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-04", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-05", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-save", "cav02-strike-save-06", "cav02-strike-save-07" },
+            new[] { "cavalier-strike-miss", "cav02-strike-miss-01", "cav02-strike-miss-02" },
+            new[] { "cavalier-strike-dual", "cav02-strike-dual-01", "cav02-strike-dual-02" },
+            new[] { "cavalier-strike-company", "cav02-strike-company-01", "cav02-strike-company-02" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-01", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-02", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-03", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-04", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-05", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-06", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-07", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-ranger", "cav02-strike-ranger-08", "cav02-strike-ranger-09" },
+            new[] { "cavalier-strike-foot", "cav02-strike-foot-01", "cav02-strike-foot-03" },
+            new[] { "cavalier-strike-foot", "cav02-strike-foot-02", "cav02-strike-foot-03" },
+            new[] { "cavalier-strike-horse", "cav02-strike-horse-01", "cav02-strike-horse-02" },
             new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-03", "cav02-challenge-mounted-05" },
             new[] { "cavalier-challenge-mounted", "cav02-challenge-mounted-04", "cav02-challenge-mounted-05" },
             new[] { "cavalier-challenge-types", "cav02-challenge-types-03", "cav02-challenge-types-08" },
@@ -837,8 +956,8 @@ public static class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); Demanding Challenge at 12 and base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Demanding Challenge at 12 and base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
@@ -2319,6 +2438,7 @@ public static class CavalierReceiptProbe
         if (type == typeof(string)) return "sample-" + index.ToString(CultureInfo.InvariantCulture);
         if (type == typeof(int)) return index;
         if (type == typeof(float)) return index + 0.25f;
+        if (type == typeof(double)) return index + 0.125;
         if (type == typeof(long)) return (long)int.MaxValue + index;
         if (type == typeof(JObject)) return new JObject(new JProperty("id", index));
         if (type.IsArray || type.IsGenericType)
@@ -2332,16 +2452,16 @@ public static class CavalierReceiptProbe
         return Activator.CreateInstance(type, true);
     }
 
-    public static string Fingerprint(Assembly assembly)
+    public static string Fingerprint(Assembly assembly, string kind = "Combat")
     {
-        var engine = assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeCombatScenarioEngine", true);
+        var engine = assembly.GetType("KingmakerMountedCombat.Diagnostics.Runtime" + kind + "ScenarioEngine", true);
         var settings = (JsonSerializerSettings)engine.GetField("EvidenceJsonSettings",
             BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
         var text = new StringBuilder();
         int records = 0, members = 0;
         foreach (var t in engine.GetNestedTypes(BindingFlags.NonPublic)
             .Where(t => t.IsNestedPrivate && (t.Name.EndsWith("Evidence", StringComparison.Ordinal) ||
-                t.Name == "CombatEvidenceRecord")).OrderBy(t => t.Name, StringComparer.Ordinal))
+                t.Name == kind + "EvidenceRecord")).OrderBy(t => t.Name, StringComparer.Ordinal))
         {
             var c = (JsonObjectContract)settings.ContractResolver.ResolveContract(t);
             var value = Activator.CreateInstance(t, true);

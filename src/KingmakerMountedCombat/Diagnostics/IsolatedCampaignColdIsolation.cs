@@ -53,8 +53,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("A save authority is already active in this process.");
                 var lab = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(request.EvidenceRoot)));
                 var runRoot = Path.Combine(lab, "runtime-staging", "persistence-" + request.RunId);
-                var checkpoint = request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
-                authority = checkpoint ? PersistenceSaveAuthorization.ForCavalierSpentProducer(runRoot, request.RunId, manual)
+                var charge = request.Scenario == RuntimeRequest.StrikeSave;
+                var checkpoint = charge || request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+                authority = charge ? PersistenceSaveAuthorization.ForChargeCheckpoint(runRoot, request.RunId, manual)
+                    : checkpoint ? PersistenceSaveAuthorization.ForCavalierSpentProducer(runRoot, request.RunId, manual)
                     : PersistenceSaveAuthorization.ForIsolatedCampaignCold(runRoot, request.RunId, manual.FileName, manual.InternalName, manual.Area,
                         manual.Sha256, manual.GameId, manual.GameName);
                 if (!(checkpoint ? authority.MatchesCavalierSpentInput(manual.FileName, manual.Sha256, manual.GameId, 0)

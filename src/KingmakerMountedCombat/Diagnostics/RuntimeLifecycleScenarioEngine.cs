@@ -1603,74 +1603,74 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class LifecycleEvidenceRecord
         {
-            public int SchemaVersion { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Row { get; set; }
-            public string Phase { get; set; }
-            public string UtcTimestamp { get; set; }
-            public string Branch { get; set; }
-            public string Commit { get; set; }
-            public string ProductVersion { get; set; }
-            public string DllSha256 { get; set; }
-            public string DllMvid { get; set; }
-            public long Sequence { get; set; }
-            public int Frame { get; set; }
-            public string RelationshipState { get; set; }
-            public TriggerScopeEvidence TriggerScope { get; set; }
-            public string RowStatus { get; set; }
-            public int? AssertionPassCount { get; set; }
-            public int? AssertionFailCount { get; set; }
-            public CleanupEvidence Cleanup { get; set; }
-            public bool? PartyCombat { get; set; }
-            public bool? RiderCombat { get; set; }
-            public bool? MountCombat { get; set; }
-            public bool? TurnBased { get; set; }
-            public bool? Paused { get; set; }
-            public string CurrentGameMode { get; set; }
-            public UnitEvidence Rider { get; set; }
-            public UnitEvidence Mount { get; set; }
-            public SelectionEvidence Selection { get; set; }
-            public TransformEvidence Spine { get; set; }
-            public AnchorEvidence Anchor { get; set; }
-            public AttachmentEvidence Attachment { get; set; }
+            public int SchemaVersion;
+            public string RunId;
+            public string Scenario;
+            public string Row;
+            public string Phase;
+            public string UtcTimestamp;
+            public string Branch;
+            public string Commit;
+            public string ProductVersion;
+            public string DllSha256;
+            public string DllMvid;
+            public long Sequence;
+            public int Frame;
+            public string RelationshipState;
+            public TriggerScopeEvidence TriggerScope;
+            public string RowStatus;
+            public int? AssertionPassCount;
+            public int? AssertionFailCount;
+            public CleanupEvidence Cleanup;
+            public bool? PartyCombat;
+            public bool? RiderCombat;
+            public bool? MountCombat;
+            public bool? TurnBased;
+            public bool? Paused;
+            public string CurrentGameMode;
+            public UnitEvidence Rider;
+            public UnitEvidence Mount;
+            public SelectionEvidence Selection;
+            public TransformEvidence Spine;
+            public AnchorEvidence Anchor;
+            public AttachmentEvidence Attachment;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public PoseEvidence Pose { get; set; }
+            public PoseEvidence Pose;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public BoundaryExerciseEvidence BoundaryExercise { get; set; }
+            public BoundaryExerciseEvidence BoundaryExercise;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public ActorLifeTransitionEvidence ActorLifeTransition { get; set; }
-            public IReadOnlyList<string> RecordErrors { get; set; }
+            public ActorLifeTransitionEvidence ActorLifeTransition;
+            public IReadOnlyList<string> RecordErrors;
         }
 
         private sealed class ActorLifeTransitionEvidence
         {
-            public string ActorRole { get; set; }
-            public string ActorId { get; set; }
-            public string MutationProperty { get; set; }
-            public bool MutationIssued { get; set; }
-            public string LifeStateBefore { get; set; }
-            public string LifeStateAfter { get; set; }
-            public bool ConsciousBefore { get; set; }
-            public bool AwakeBefore { get; set; }
-            public bool InAwakeUnitsBefore { get; set; }
-            public bool ConsciousAfter { get; set; }
-            public bool AwakeAfter { get; set; }
-            public bool InAwakeUnitsAfter { get; set; }
-            public bool DeadAfter { get; set; }
-            public bool FinallyDeadAfter { get; set; }
-            public int DamageBefore { get; set; }
-            public int RequestedDamage { get; set; }
-            public int DamageAfter { get; set; }
-            public int DamageImmediatelyAfterMutation { get; set; }
-            public int HitPoints { get; set; }
-            public int Constitution { get; set; }
-            public int NativeDeliveryCount { get; set; }
-            public int NativeLifeObservationCount { get; set; }
-            public string NativeObservedActorId { get; set; }
-            public string NativePreviousLifeState { get; set; }
-            public string NativeCurrentLifeState { get; set; }
-            public bool PostDeliveryRecoveryObserved { get; set; }
+            public string ActorRole;
+            public string ActorId;
+            public string MutationProperty;
+            public bool MutationIssued;
+            public string LifeStateBefore;
+            public string LifeStateAfter;
+            public bool ConsciousBefore;
+            public bool AwakeBefore;
+            public bool InAwakeUnitsBefore;
+            public bool ConsciousAfter;
+            public bool AwakeAfter;
+            public bool InAwakeUnitsAfter;
+            public bool DeadAfter;
+            public bool FinallyDeadAfter;
+            public int DamageBefore;
+            public int RequestedDamage;
+            public int DamageAfter;
+            public int DamageImmediatelyAfterMutation;
+            public int HitPoints;
+            public int Constitution;
+            public int NativeDeliveryCount;
+            public int NativeLifeObservationCount;
+            public string NativeObservedActorId;
+            public string NativePreviousLifeState;
+            public string NativeCurrentLifeState;
+            public bool PostDeliveryRecoveryObserved;
 
             public static ActorLifeTransitionEvidence Before(string actorRole, UnitEntityData actor, int requestedDamage)
             {
@@ -1733,13 +1733,13 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class BoundaryExerciseEvidence
         {
-            public bool Observed { get; set; }
-            public string Row { get; set; }
-            public string ActorRole { get; set; }
-            public string ActorId { get; set; }
-            public string InvocationPath { get; set; }
-            public string RelationshipStateAfterBoundary { get; set; }
-            public IReadOnlyList<BoundaryDeliveryEvidence> Deliveries { get; set; }
+            public bool Observed;
+            public string Row;
+            public string ActorRole;
+            public string ActorId;
+            public string InvocationPath;
+            public string RelationshipStateAfterBoundary;
+            public IReadOnlyList<BoundaryDeliveryEvidence> Deliveries;
 
             public static BoundaryExerciseEvidence Pending(string row)
             {
@@ -1814,17 +1814,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class BoundaryDeliveryEvidence
         {
-            public string Boundary { get; set; }
-            public string Source { get; set; }
+            public string Boundary;
+            public string Source;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public string Detail { get; set; }
-            public string StateBefore { get; set; }
-            public string StateAfter { get; set; }
-            public string CleanupTrigger { get; set; }
-            public bool CleanupAttempted { get; set; }
-            public bool CleanupSucceeded { get; set; }
+            public string Detail;
+            public string StateBefore;
+            public string StateAfter;
+            public string CleanupTrigger;
+            public bool CleanupAttempted;
+            public bool CleanupSucceeded;
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
-            public IReadOnlyList<string> CleanupErrors { get; set; }
+            public IReadOnlyList<string> CleanupErrors;
 
             public static BoundaryDeliveryEvidence From(NativeLifecycleDeliveryRecord record)
             {
@@ -1845,21 +1845,21 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class TriggerScopeEvidence
         {
-            public string ExpectedCleanupTrigger { get; set; }
-            public string InvocationPath { get; set; }
-            public bool NativeDeliveryObserved { get; set; }
-            public string ClaimLimit { get; set; }
+            public string ExpectedCleanupTrigger;
+            public string InvocationPath;
+            public bool NativeDeliveryObserved;
+            public string ClaimLimit;
         }
 
         private sealed class CleanupEvidence
         {
-            public string Trigger { get; set; }
-            public string Result { get; set; }
-            public bool? Succeeded { get; set; }
-            public string State { get; set; }
-            public bool? MovementAuthorityResidual { get; set; }
-            public bool? PresentationResidual { get; set; }
-            public IReadOnlyList<string> Errors { get; set; }
+            public string Trigger;
+            public string Result;
+            public bool? Succeeded;
+            public string State;
+            public bool? MovementAuthorityResidual;
+            public bool? PresentationResidual;
+            public IReadOnlyList<string> Errors;
 
             public static CleanupEvidence From(TransitionResult result)
             {
@@ -1881,98 +1881,98 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class UnitEvidence
         {
-            public string UniqueId { get; set; }
-            public int? SizeOrdinal { get; set; }
-            public bool? InCombat { get; set; }
-            public bool? StockAgentEnabled { get; set; }
-            public bool? AvoidanceDisabled { get; set; }
-            public bool? ForbidRotation { get; set; }
-            public string AgentOverrideType { get; set; }
-            public int? OverrideComponentCount { get; set; }
-            public PositionEvidence EntityPosition { get; set; }
-            public float? EntityRotationDegrees { get; set; }
-            public PositionEvidence ViewPosition { get; set; }
-            public RotationEvidence ViewRotation { get; set; }
-            public string MoveCommandType { get; set; }
-            public PositionEvidence MoveTarget { get; set; }
-            public IReadOnlyList<string> ActiveCommandTypes { get; set; }
-            public bool? Selected { get; set; }
+            public string UniqueId;
+            public int? SizeOrdinal;
+            public bool? InCombat;
+            public bool? StockAgentEnabled;
+            public bool? AvoidanceDisabled;
+            public bool? ForbidRotation;
+            public string AgentOverrideType;
+            public int? OverrideComponentCount;
+            public PositionEvidence EntityPosition;
+            public float? EntityRotationDegrees;
+            public PositionEvidence ViewPosition;
+            public RotationEvidence ViewRotation;
+            public string MoveCommandType;
+            public PositionEvidence MoveTarget;
+            public IReadOnlyList<string> ActiveCommandTypes;
+            public bool? Selected;
         }
 
         private sealed class SelectionEvidence
         {
-            public bool Available { get; set; }
-            public bool? RiderSelected { get; set; }
-            public bool? MountSelected { get; set; }
-            public IReadOnlyList<string> SelectedUnitIds { get; set; }
+            public bool Available;
+            public bool? RiderSelected;
+            public bool? MountSelected;
+            public IReadOnlyList<string> SelectedUnitIds;
         }
 
         private sealed class TransformEvidence
         {
-            public string Name { get; set; }
-            public PositionEvidence WorldPosition { get; set; }
-            public RotationEvidence WorldRotation { get; set; }
+            public string Name;
+            public PositionEvidence WorldPosition;
+            public RotationEvidence WorldRotation;
         }
 
         private sealed class AnchorEvidence
         {
-            public string Name { get; set; }
-            public PositionEvidence ExpectedPosition { get; set; }
-            public RotationEvidence ExpectedRotation { get; set; }
-            public double? CurrentPositionResidualWorldUnits { get; set; }
-            public double? CurrentRotationResidualDegrees { get; set; }
-            public double? PreCorrectionPositionResidualWorldUnits { get; set; }
-            public double? PreCorrectionRotationResidualDegrees { get; set; }
-            public double? PostCorrectionPositionResidualWorldUnits { get; set; }
-            public double? PostCorrectionRotationResidualDegrees { get; set; }
+            public string Name;
+            public PositionEvidence ExpectedPosition;
+            public RotationEvidence ExpectedRotation;
+            public double? CurrentPositionResidualWorldUnits;
+            public double? CurrentRotationResidualDegrees;
+            public double? PreCorrectionPositionResidualWorldUnits;
+            public double? PreCorrectionRotationResidualDegrees;
+            public double? PostCorrectionPositionResidualWorldUnits;
+            public double? PostCorrectionRotationResidualDegrees;
         }
 
         private sealed class AttachmentEvidence
         {
-            public string LeaseContract { get; set; }
-            public bool LeaseActive { get; set; }
-            public bool RestoreVerified { get; set; }
-            public bool Residue { get; set; }
-            public bool RiderParentMatchesAttachment { get; set; }
-            public string CurrentRiderParent { get; set; }
-            public string OriginalRiderParent { get; set; }
-            public bool RiderParentMatchesOriginal { get; set; }
-            public int? CurrentRiderSiblingIndex { get; set; }
-            public int? OriginalRiderSiblingIndex { get; set; }
-            public bool RiderSiblingIndexMatchesOriginal { get; set; }
-            public PositionEvidence CurrentRiderLocalScale { get; set; }
-            public PositionEvidence OriginalRiderLocalScale { get; set; }
-            public bool RiderLocalScaleMatchesOriginal { get; set; }
-            public string AttachmentParent { get; set; }
-            public string SourceAnchor { get; set; }
-            public string RiskState { get; set; }
+            public string LeaseContract;
+            public bool LeaseActive;
+            public bool RestoreVerified;
+            public bool Residue;
+            public bool RiderParentMatchesAttachment;
+            public string CurrentRiderParent;
+            public string OriginalRiderParent;
+            public bool RiderParentMatchesOriginal;
+            public int? CurrentRiderSiblingIndex;
+            public int? OriginalRiderSiblingIndex;
+            public bool RiderSiblingIndexMatchesOriginal;
+            public PositionEvidence CurrentRiderLocalScale;
+            public PositionEvidence OriginalRiderLocalScale;
+            public bool RiderLocalScaleMatchesOriginal;
+            public string AttachmentParent;
+            public string SourceAnchor;
+            public string RiskState;
         }
 
         private sealed class PoseEvidence
         {
-            public string ProfileId { get; set; }
-            public string BoneInventory { get; set; }
-            public bool Configured { get; set; }
-            public bool Healthy { get; set; }
-            public bool FrameApplied { get; set; }
-            public bool BaselineRestoreVerified { get; set; }
-            public int? ComponentCount { get; set; }
-            public int BoneCount { get; set; }
-            public long ApplicationFrameCount { get; set; }
-            public long FootTargetClampCount { get; set; }
-            public double MaximumFootTargetResidualWorldUnits { get; set; }
-            public double MaximumKneeTargetResidualWorldUnits { get; set; }
-            public double MaximumSegmentLengthResidualWorldUnits { get; set; }
-            public double MaximumApplyMicroseconds { get; set; }
-            public double AverageApplyMicroseconds { get; set; }
-            public string Failure { get; set; }
+            public string ProfileId;
+            public string BoneInventory;
+            public bool Configured;
+            public bool Healthy;
+            public bool FrameApplied;
+            public bool BaselineRestoreVerified;
+            public int? ComponentCount;
+            public int BoneCount;
+            public long ApplicationFrameCount;
+            public long FootTargetClampCount;
+            public double MaximumFootTargetResidualWorldUnits;
+            public double MaximumKneeTargetResidualWorldUnits;
+            public double MaximumSegmentLengthResidualWorldUnits;
+            public double MaximumApplyMicroseconds;
+            public double AverageApplyMicroseconds;
+            public string Failure;
         }
 
         private sealed class PositionEvidence
         {
-            public float X { get; set; }
-            public float Y { get; set; }
-            public float Z { get; set; }
+            public float X;
+            public float Y;
+            public float Z;
 
             public static PositionEvidence From(Vector3 value)
             {
@@ -1982,10 +1982,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class RotationEvidence
         {
-            public float X { get; set; }
-            public float Y { get; set; }
-            public float Z { get; set; }
-            public float W { get; set; }
+            public float X;
+            public float Y;
+            public float Z;
+            public float W;
 
             public static RotationEvidence From(Quaternion value)
             {

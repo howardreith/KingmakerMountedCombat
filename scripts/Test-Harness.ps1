@@ -5132,7 +5132,28 @@ try {
         $engineSource = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeLifecycleScenarioEngine.cs')
         Assert-Test ($subscriberSource.Contains('if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted') -and
             -not $subscriberSource.Contains('Cleanup(NativeLifecycleBoundary.CombatStarted')) 'combat start does not retain a valid mounted pair'
-        Assert-Test ($subscriberSource.Contains('else { VisitCombatOwners(owner => owner.Cancel("party combat ended")); Observe(NativeLifecycleBoundary.CombatEnded') -and
+        # The standalone draft predates real-time travel. Require the two additional cleanup steps
+        # when the project includes that feature, independently of what the subscriber calls.
+        $project = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\KingmakerMountedCombat.csproj'))
+        $hasTravel = $project.Contains('<Compile Include="Domain\MountedRealTimeTravel.cs"')
+        Assert-Test ($hasTravel -eq $project.Contains('<Compile Include="Integration\MountedRangedTravelRecord.cs"')) 'inconsistent real-time travel membership'
+        function Test-PartyCombatBoundary([string]$Source, [bool]$Travel) {
+            $begin = 'public void HandlePartyCombatStateChanged(bool inCombat) { if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); } else { '
+            $cleanup = if ($Travel) { 'MountedRangedMovementService.Current?.ResetRealTime(); persistence.ClearPendingRangedTravel(); ' } else { '' }
+            $end = 'VisitCombatOwners(owner => owner.Cancel("party combat ended")); Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)"); } }'
+            return ($Source -replace '\s+', ' ').Contains($begin + $cleanup + $end)
+        }
+        Assert-Test (-not (Test-PartyCombatBoundary $subscriberSource (!$hasTravel))) 'wrong party-end travel contract accepted'
+        Assert-Test (-not (Test-PartyCombatBoundary $subscriberSource.Replace('VisitCombatOwners(owner => owner.Cancel("party combat ended"));','') $hasTravel)) 'missing party-end cancellation accepted'
+        if ($hasTravel) {
+            $reset = 'MountedRangedMovementService.Current?.ResetRealTime();'
+            $clear = 'persistence.ClearPendingRangedTravel();'
+            $flat = $subscriberSource -replace '\s+', ' '
+            Assert-Test (-not (Test-PartyCombatBoundary $flat.Replace($reset,'') $true)) 'missing real-time reset accepted'
+            Assert-Test (-not (Test-PartyCombatBoundary $flat.Replace($clear,'') $true)) 'missing pending travel cleanup accepted'
+            Assert-Test (-not (Test-PartyCombatBoundary $flat.Replace("$reset $clear","$clear $reset") $true)) 'reordered travel cleanup accepted'
+        }
+        Assert-Test ((Test-PartyCombatBoundary $subscriberSource $hasTravel) -and
             $subscriberSource.Contains('service.World.Visit(pair => action(pair.Combat))') -and
             $subscriberSource.Contains('if (errors.Length != 0) throw new AggregateException("Mounted owner boundary did not settle.", errors);')) `
             'combat end does not independently cancel every owner while retaining attachments and failed cleanup'
@@ -5253,7 +5274,42 @@ try {
         # Charging-state writes remain restricted to the lease and the restored path measurement.
         $buffFiles = @($productionFiles | Where-Object { ([regex]::Matches([IO.File]::ReadAllText($_.FullName), 'ChargeBuff')).Count -gt 0 } | ForEach-Object Name)
         $chargingFiles = @($productionFiles | Where-Object { ([regex]::Matches([IO.File]::ReadAllText($_.FullName), 'IsCharging = true')).Count -gt 0 } | ForEach-Object Name | Sort-Object)
-        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
+        # The new receipt observes only the rider's buff, AC and attack source by exact reference.
+        $observer = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierStrike.cs'))
+        function Test-CavalierChargeBuffReads([string]$Source) {
+            # Keep the descriptor-0 sum and the source inventory separate. Both must use stock identity.
+            $reads = @(
+                'actor.Buffs.Enumerable.SingleOrDefault( b => ReferenceEquals(b.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff))'
+                'actor.Stats.AC.Modifiers.Where(m => (int)m.ModDescriptor == 0 && ReferenceEquals(m.Source?.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff)).Sum(m => m.ModValue)'
+                'actor.Stats.AC.Modifiers.Where(m => m.Source != null && (ReferenceEquals(m.Source.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff) ||'
+                'rider.Stats.AdditionalAttackBonus.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, BlueprintRoot.Instance.SystemMechanics.ChargeBuff)).ToArray()'
+            )
+            if (([regex]::Matches($Source,'ChargeBuff')).Count -ne $reads.Count) { return $false }
+            $normalized = $Source -replace '\s+', ' '
+            foreach ($read in $reads) {
+                if (-not $normalized.Contains($read)) { return $false }
+            }
+            return $true
+        }
+        Assert-Test (Test-CavalierChargeBuffReads $observer) 'the Charge observer must only read exact native buff identities'
+        Assert-Test (-not (Test-CavalierChargeBuffReads ($observer + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra Charge observer read accepted'
+        Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('m.Source != null &&', 'true &&'))) 'unguarded armor inventory accepted'
+        Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('ReferenceEquals(b.Blueprint,', 'Equals(b.Blueprint,'))) 'nonidentity Charge comparison accepted'
+        Assert-Test (-not (Test-CavalierChargeBuffReads $observer.Replace('ChargeBuff)).ToArray()', 'OtherBuff)).ToArray()'))) 'missing stock attack read accepted'
+        # Restoring a cold Cavalier buff reads one identity constant. Keep all
+        # other surface access and all charging-state writes in their owners.
+        function Test-CavalierChargeRootGuard([string]$Source) {
+            $guard = 'if (buff.Blueprint?.AssetGuid != MountedChargeBuffSurface.RootGuid) return null;'
+            $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
+            return $references.Count -eq 1 -and $references[0].Trim() -ceq $guard
+        }
+        $effects = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierChargeEffects.cs'))
+        Assert-Test (Test-CavalierChargeRootGuard $effects) 'missing exact native Charge root guard'
+        Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('MountedChargeBuffSurface.RootGuid', 'other'))) 'missing root identity accepted'
+        Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('AssetGuid !=', 'AssetGuid =='))) 'inverted root identity accepted'
+        Assert-Test (-not (Test-CavalierChargeRootGuard ($effects + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra root read accepted'
+        Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('RootGuid) return null;', 'RootGuid) return rider;'))) 'wrong fallback accepted'
+        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
             ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 2 -and
             ([regex]::Matches($pathSource, 'IsCharging = true')).Count -eq 1) `

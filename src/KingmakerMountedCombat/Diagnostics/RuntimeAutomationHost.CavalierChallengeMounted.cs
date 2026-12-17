@@ -25,7 +25,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var owner = mountedChallengeOwner;
             return owner != null && owner.Boundary.State == RelationshipState.Mounted &&
-                relationship.World.Registry.IsActiveOwner(owner, fixtureAdmission.Rider, fixtureAdmission.Horse);
+                relationship.World.Registry.IsActiveOwner(owner, ChargeRider, ChargeHorse);
         }
 
         private JObject CaptureChallengePair()
@@ -50,8 +50,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator MountChallengePair()
         {
             fixtureAdmission.AssertLive();
-            var rider = fixtureAdmission.Rider;
-            var horse = fixtureAdmission.Horse;
+            var rider = ChargeRider;
+            var horse = ChargeHorse;
             var registry = relationship.World.Registry;
             if (Game.Instance.Player.IsInCombat || registry.FindOwner(rider) != null || registry.FindOwner(horse) != null ||
                 nativeControls == null || challengeMountRequested)
@@ -373,9 +373,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // Also reached when a later step faults. Protect dialogs, commands and any replacement pair.
         private bool SettleMountedChallenge()
         {
-            if (challengeSelectionBefore == null) return true;
-            var rider = fixtureAdmission.Rider;
-            var horse = fixtureAdmission.Horse;
+            if (challengeSelectionBefore == null) return RestoreRangerHands();
+            var rider = ChargeRider;
+            var horse = ChargeHorse;
             var registry = relationship.World.Registry;
             if (CavalierDialogShown() || Game.Instance.Player.IsInCombat || rider.IsInCombat || !rider.Commands.Empty || !horse.Commands.Empty) return false;
             var owner = registry.FindOwner(rider);
@@ -386,6 +386,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (owner.Boundary.State == RelationshipState.Mounted && !challengeDismountRequested)
                 {
                     fixtureAdmission.AssertLive();
+                    if (fixtureAdmission.StrikeTurns)
+                    {
+                        var availability = nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider);
+                        if (!availability.IsEnabled)
+                        {
+                            mountedChallenge["waitingDismount"] = availability.Reason;
+                            return false;
+                        }
+                        mountedChallenge["dismountReady"] = true;
+                    }
                     mountedChallenge["beforeDismount"] = CaptureChallengePair();
                     mountedChallenge["controlsBeforeDismount"] = ChallengeControlCounters();
                     mountedChallenge["dismountAbility"] = nativeControls.DismountAbility.AssetGuid;
@@ -406,10 +416,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 pairedActivationPresentProvider() || pairedPartnerContextPresentProvider()) return false;
             var owners = nativeControls.CaptureOwnerObservations();
             var restored = owners.SingleOrDefault(row => row.UnitId == rider.UniqueId);
-            if (restored == null || !restored.Facts.Select(f => f.Kind).OrderBy(kind => kind, StringComparer.Ordinal)
-                .SequenceEqual(new[] { "MountCompanion", "MountState" }) ||
-                restored.Facts.Any(f => !f.Desired || f.Count != 1) ||
-                owners.Any(row => row != restored && (row.Facts.Count != 0 || row.HotbarSlots != 0))) return false;
+            bool Unmounted(NativeMountedControlOwnerObservation row) => row != null &&
+                row.Facts.Select(f => f.Kind).OrderBy(kind => kind, StringComparer.Ordinal).SequenceEqual(new[] { "MountCompanion", "MountState" }) &&
+                row.Facts.All(f => f.Desired && f.Count == 1);
+            var other = fixtureAdmission.Ranger ? fixtureAdmission.Rider : fixtureAdmission.SecondRider;
+            var caster = fixtureAdmission.OtherOwner ? owners.SingleOrDefault(row => row.UnitId == other.UniqueId) : null;
+            if (!Unmounted(restored) || fixtureAdmission.OtherOwner && !Unmounted(caster) ||
+                owners.Any(row => row != restored && row != caster && (row.Facts.Count != 0 || row.HotbarSlots != 0))) return false;
+            if (fixtureAdmission.OtherOwner)
+            {
+                if (registry.FindOwner(other) != null || !RestoreRangerHands()) return false;
+                if (fixtureAdmission.Dual) overlap["bothUnmounted"] = true;
+                else strike["ranger"]["bothUnmounted"] = true;
+            }
             if (challengeSelectionBefore.Any(unit => !unit.IsInState || unit.View == null)) return false;
             SelectionManager.Instance.MultiSelect(challengeSelectionBefore.Select(unit => unit.View), false);
             mountedChallenge["selectionAfter"] = new JArray(SelectionManager.Instance.SelectedUnits.Select(unit => unit.UniqueId));

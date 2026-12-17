@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'CavalierStrikeAttempts.ps1')
 # Physical pixels on the primary display of this launcher session. Screen.Bounds alone is DPI-virtualized.
 function Get-KmcCavalierDisplay {
     Add-Type -AssemblyName System.Windows.Forms
@@ -44,6 +45,20 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) { return 'cavalier-demanding-eleven' }
     if ($RunId -cin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) { return 'cavalier-demanding-twelve' }
     if ($RunId -cin @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04')) { return 'cavalier-demanding-overlap' }
+    if ($RunId -ceq 'cav02-strike-low-01') { return 'cavalier-strike-low' }
+    if ($RunId -ceq 'cav02-strike-base-01') { return 'cavalier-strike-base' }
+    if ($RunId -ceq 'cav02-strike-high-01') { return 'cavalier-strike-high' }
+    if ($RunId -cin @('cav02-strike-rider-01','cav02-strike-rider-02')) { return 'cavalier-strike-rider' }
+    if ($RunId -ceq 'cav02-strike-stop-01') { return 'cavalier-strike-stop' }
+    if ($RunId -ceq 'cav02-strike-pounce-01') { return 'cavalier-strike-pounce' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Save)) { return 'cavalier-strike-save' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Cold)) { return 'cavalier-strike-cold' }
+    if ($RunId -ceq 'cav02-strike-miss-01') { return 'cavalier-strike-miss' }
+    if ($RunId -ceq 'cav02-strike-dual-01') { return 'cavalier-strike-dual' }
+    if ($RunId -ceq 'cav02-strike-company-01') { return 'cavalier-strike-company' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Ranger)) { return 'cavalier-strike-ranger' }
+    if ($RunId -cin @('cav02-strike-foot-01','cav02-strike-foot-02')) { return 'cavalier-strike-foot' }
+    if ($RunId -ceq 'cav02-strike-horse-01') { return 'cavalier-strike-horse' }
     if ($RunId -cin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) { return 'cavalier-challenge-mounted' }
     if ($RunId -cin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) { return 'cavalier-challenge-types' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
@@ -82,7 +97,7 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
     $declared = Get-KmcCavalierPlannedScenario $Request.runId
@@ -99,6 +114,26 @@ function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs,
     throw ("Unsupported Cavalier display at preflight or launch (mode {0}, logical {1}, remote {2})." -f $Display.pixels,$Display.logicalPixels,$Display.remote)
 }
 
+# Only the final overnight Charge experiments. Refuse recent transitions,
+# missing event history and noninteractive sessions before staging. Re-read
+# under the lock. The start wrapper compares the two receipts byte for byte.
+function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed,[datetime]$Now) {
+    if ($Session -le 0 -or $Record -le 0 -or $Changed -le [datetime]::MinValue -or ($Now-$Changed).TotalMinutes -lt 45) {
+        throw 'The overnight Charge session has not settled.'
+    }
+    return "$Session/$Record/$($Changed.Ticks)"
+}
+
+function Get-KmcStrikeSession([string]$RunId) {
+    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable)) { return }
+    $eventRecord=Get-WinEvent -FilterHashtable @{
+        LogName='Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
+        Id=21,23,24,25,39,40
+    } -MaxEvents 1 -ErrorAction Stop
+    Get-KmcStrikeStableStamp ([Diagnostics.Process]::GetCurrentProcess().SessionId) $eventRecord.RecordId `
+        $eventRecord.TimeCreated.ToUniversalTime() ([datetime]::UtcNow)
+}
+
 function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$SnapshotPath, [string]$PlanHash) {
     [void](Assert-KmcRuntimeLockOwner $Lock)
     Assert-KmcNoGameProcesses
@@ -113,12 +148,15 @@ function New-KmcCavalierDisplayPreflight($Lock, $Request, $Snapshot, [string]$Sn
         throw 'Cavalier display preflight lost transaction or original settings identity.'
     }
     $display = Get-KmcCavalierDisplay
-    return [ordered]@{
+    $proof = [ordered]@{
         runId = $Lock.RunId; token = $Lock.Token; scenario = $Request.scenario; commit = $Request.commit; dll = $Request.dllSha256
         planHash = $PlanHash; snapshotHash = Get-KmcSha256 $SnapshotPath; prefsHash = Get-KmcTextSha256 $prefs
         mode = Get-KmcCavalierDisplayMode $Request $PlanHash $prefs $display
         displayPixels = $display.pixels; logicalPixels = $display.logicalPixels; remote = $display.remote
     }
+    $sessionStamp=Get-KmcStrikeSession $Lock.RunId
+    if ($sessionStamp) { $proof['sessionStamp']=$sessionStamp }
+    return $proof
 }
 
 function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$SnapshotPath, [string]$RequestPath,

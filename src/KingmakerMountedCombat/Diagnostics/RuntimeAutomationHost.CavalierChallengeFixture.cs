@@ -80,6 +80,8 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureEvidence["controlIdentityBefore"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
             fixtureEvidence["controlBefore"] = ObserveChallenge(game.Player.MainCharacter.Value.Descriptor, graph);
             fixtureEvidence["levels"] = fixtureLevels;
+            // A mode change can revisit preparation. Reassigning a parented token clones it.
+            if (fixtureAdmission.StrikeSelection) fixtureEvidence.Add("strike", strike);
             fixtureEvidence["weaponObserverErrors"] = challengeRollErrors;
             fixtureEvidence["petLevels"] = fixturePetLevels;
             fixtureBuilder = new Sprint8Build(logger) { ClassFor = level => graph.Class, Race = owner.Descriptor.Progression.Race,
@@ -164,7 +166,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool ChallengePetSettled(UnitEntityData owner, UnitEntityData pet, JArray levels)
         {
-            if (ReferenceEquals(owner, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
+            if (ReferenceEquals(owner, fixtureAdmission.SecondRider))
+            {
+                if (fixtureAdmission.HasRanger) fixtureAdmission.AssertRanger(); else fixtureAdmission.AssertSecondPair();
+                if (!ReferenceEquals(pet, fixtureAdmission.SecondHorse)) throw new InvalidOperationException("Foreign companion");
+            }
             else if (!ReferenceEquals(owner, fixtureAdmission.Rider) || !ReferenceEquals(pet, fixtureAdmission.Horse))
                 throw new InvalidOperationException("Foreign Horse level-up");
             if (!ReferenceEquals(owner.Descriptor.Pet, pet) || !ReferenceEquals(pet.Descriptor.Master.Value, owner))
@@ -209,18 +215,25 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
                     if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
-                    if (fixtureAdmission.MountedSelection && mountedChallengeOwner == null)
+                    if (fixtureAdmission.HasRanger && !rangerPrepared)
                     {
-                        challengeRulesSequence = MountChallengePair();
+                        challengeRulesSequence = PrepareStrikeRanger(game);
                         AdvanceChallengeFixture(12);
                         return;
                     }
-                    if (fixtureAdmission.OverlapSelection && !overlapPrepared)
+                    if (fixtureAdmission.SecondCavalier && !overlapPrepared)
                     {
                         challengeRulesSequence = PrepareDemandingSecondPair(game, graph);
                         AdvanceChallengeFixture(12);
                         return;
                     }
+                    if (fixtureAdmission.MountedSelection && !fixtureAdmission.OnFoot && mountedChallengeOwner == null)
+                    {
+                        challengeRulesSequence = MountChallengePair();
+                        AdvanceChallengeFixture(12);
+                        return;
+                    }
+                    if (fixtureAdmission.StrikeSelection && !PrepareStrike(game)) return;
                     if (fixtureAdmission.RulesSelection || fixtureAdmission.SpentSelection || fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before provisioning");
@@ -235,7 +248,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureBefore = FixtureRewards(game, rider);
                     fixtureEvidence["beforeCombat"] = fixtureBefore;
                     fixtureAdmission.AssertLive();
-                    fixturePair = fixtureAdmission.OverlapSelection
+                    fixturePair = fixtureAdmission.SecondCavalier || fixtureAdmission.HasRanger
                         ? new[] { rider, fixtureAdmission.Horse, fixtureAdmission.SecondRider, fixtureAdmission.SecondHorse }
                         : new[] { rider, fixtureAdmission.Horse };
                     var rawAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -247,11 +260,24 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixturePairAi.Acquire(fixturePair);
                     if (fixtureAdmission.TypedSelection) PrepareCavalierAreaItem();
                     fixtureTargets = new DiagnosticCombatTargetService(logger, fixtureAdmission.ThresholdSelection);
-                    target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(rider));
+                    var proposed = fixtureAdmission.StrikeSelection ? StrikePoint() : ChallengeTargetPoint(rider);
+                    var origin = rider.Position;
+                    target = fixtureTargets.SpawnForCavalier(fixtureAdmission, proposed);
                     fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid,
                         ["group"] = fixtureTargets.CreatedRuntimeGroupId, ["noLoot"] = fixtureTargets.TargetHasNoLoot,
                         ["noXp"] = fixtureTargets.NoExperienceReward, ["durability"] = fixtureTargets.TargetDurabilityLeaseAmount,
                         ["distance"] = Vector3.Distance(rider.Position, target.Position), ["hostile"] = fixtureTargets.BidirectionalHostilityVerified };
+                    if (fixtureAdmission.StrikeSelection)
+                    {
+                        JArray Coordinates(Vector3 v) => new JArray(v.x, v.y, v.z);
+                        strike["placement"] = new JObject { ["caster"] = rider.UniqueId, ["target"] = target.UniqueId,
+                            ["before"] = Coordinates(origin), ["proposed"] = Coordinates(proposed),
+                            ["atSpawn"] = Coordinates(rider.Position), ["actual"] = Coordinates(target.Position),
+                            ["frame"] = Time.frameCount };
+                        if (RuntimeRequest.RangerCorridor(request.RunId)) RangerLane(target);
+                        float actual = Vector3.Distance(rider.Position, target.Position);
+                        if (!(actual >= 7f && actual <= 10f)) throw new InvalidOperationException("Charge target outside 7-10m");
+                    }
                     AdvanceChallengeFixture(2);
                     return;
                 case 2:
@@ -266,22 +292,24 @@ namespace KingmakerMountedCombat.Diagnostics
                         throw new InvalidOperationException("The combat memory lease changed: " + fixtureTargets.LastCombatMemoryLeaseFailure);
                     if (!game.Player.IsInCombat || !rider.IsInCombat || !target.IsInCombat || !rider.Commands.Empty || rider.CombatState.Cooldown.SwiftAction > 0f) return;
                     fixtureAdmission.AssertLive();
+                    if (fixtureAdmission.StrikeTurns && !StrikeRiderTurn()) return;
                     var ability = rider.Descriptor.Abilities.Enumerable.Single(value => ReferenceEquals(value.Blueprint, graph.ChallengeAbility)).Data;
                     var wrapper = new TargetWrapper(target);
                     var before = ObserveChallenge(rider.Descriptor, graph);
                     before["swift"] = rider.CombatState.Cooldown.SwiftAction;
-                    before["onFoot"] = fixtureAdmission.MountedSelection ? !ExactChallengePairActive() : relationship.State == RelationshipState.Unmounted;
+                    var mountedCaster = fixtureAdmission.MountedSelection && !fixtureAdmission.Ranger && !fixtureAdmission.OnFoot;
+                    before["onFoot"] = mountedCaster ? !ExactChallengePairActive() : fixtureAdmission.Ranger ? relationship.World.Registry.FindOwner(rider) == null : relationship.State == RelationshipState.Unmounted;
                     before["turnBased"] = CombatController.IsInTurnBasedCombat();
                     before["visible"] = target.IsVisibleForPlayer;
                     before["canTarget"] = ability.CanTarget(wrapper);
                     before["available"] = ability.IsAvailable;
                     fixtureEvidence["beforeCommand"] = before;
                     CheckChallengeCombatSaveScope(game, rider, target, before);
-                    if ((bool)before["onFoot"] == fixtureAdmission.MountedSelection || (bool)before["turnBased"] || !(bool)before["canTarget"] ||
+                    if ((bool)before["onFoot"] == mountedCaster || (bool)before["turnBased"] != fixtureAdmission.StrikeTurns || !(bool)before["canTarget"] ||
                         !(bool)before["available"] || !(bool)before["visible"] || (int)before["marks"] != 0 ||
                         (int)before["resourceMax"] != CavalierChallengeRules.DailyUses(fixtureAdmission.LevelGoal) || (int)before["resourceLeft"] < 1)
                         throw new InvalidOperationException("Real-time cast not ready");
-                    var command = fixtureAdmission.MountedSelection ? ClickMountedChallenge(graph, target) : new UnitUseAbility(ability, wrapper);
+                    var command = mountedCaster || fixtureAdmission.Ranger ? ClickMountedChallenge(graph, target) : new UnitUseAbility(ability, wrapper);
                     fixtureDebits = new CavalierChallengeDebitObservation(command, graph.ChallengeResource);
                     fixtureEvidence["debits"] = fixtureDebits.Boundaries;
                     fixtureEvidence["observerErrors"] = fixtureDebits.Errors;
@@ -289,7 +317,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureEvidence["command"] = RuntimeHelpers.GetHashCode(command);
                     fixtureEvidence["events"] = fixtureAct.Acts;
                     fixtureEvidence["dispatchFrame"] = Time.frameCount;
-                    if (!fixtureAdmission.MountedSelection) rider.Commands.Run(command);
+                    if (!mountedCaster && !fixtureAdmission.Ranger) rider.Commands.Run(command);
                     AdvanceChallengeFixture(4);
                     return;
                 case 4:
@@ -320,6 +348,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (fixtureAdmission.LifeSelection || fixtureAdmission.ThresholdSelection || fixtureAdmission.MountedSelection || fixtureAdmission.TypedSelection)
                         {
                             challengeRulesSequence = fixtureAdmission.TypedSelection ? ChallengeTargetTypes(graph) :
+                                fixtureAdmission.OnFoot ? FootCharge(graph) :
+                                fixtureAdmission.StrikeSelection ? StrikeOrder(graph) :
                                 fixtureAdmission.MountedSelection ? MountedChallengeAttacks(graph) :
                                 fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :
                                 fixtureAdmission.ThresholdSelection ? ChallengeThreshold(graph) : ChallengeLife(graph);
@@ -359,9 +389,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!JToken.DeepEquals(fixtureBefore, rewards) || (string)fixtureEvidence["markAfterRemoval"] != null ||
                         CavalierChallengeService.Current.Count != 0 || !JToken.DeepEquals(fixtureEvidence["controlBefore"], fixtureEvidence["controlAfter"]))
                         throw new InvalidOperationException("Removal left mark or changed rewards");
-                    if (fixtureAdmission.MountedSelection)
+                    if (fixtureAdmission.MountedSelection && !fixtureAdmission.OnFoot)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat || !rider.Commands.Empty || !fixtureAdmission.Horse.Commands.Empty) return;
+                        ReleaseStrikeMode();
                         challengeRulesSequence = DismountChallengePair();
                         AdvanceChallengeFixture(14);
                         return;
@@ -391,7 +422,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     StartChallengeCheckpoint(game, graph);
                     return;
                 case 10:
-                    PollChallengeCheckpoint(game, graph);
+                    if (PollChallengeCheckpoint(game, graph)) FinishCavalierIsolatedCold();
                     return;
                 case 8:
                     if (game.Player.IsInCombat || rider.IsInCombat || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) return;
@@ -423,7 +454,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || !manager.IsSaveAllowed() ||
                 LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites) return;
             fixtureAdmission.AssertLive();
-            var input = request.CavalierCold.Manual;
             var observed = ObserveChallenge(rider.Descriptor, graph);
             if ((int)observed["resourceLeft"] != 1 || (int)observed["resourceMax"] != 2 || (int)observed["marks"] != 0 ||
                 (int)fixtureEvidence["afterCommand"]["resourceLeft"] != 1 || !fixtureTargets.TargetEntityRemoved ||
@@ -431,9 +461,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Need one use, no mark or foe");
             VerifyChallengeControl(game);
             SettleChallengeFixture();
+            if (fixturePairAi.LastRestoreVerified != true || !fixtureTargets.NonPairPartyAiLeaseRestored)
+                throw new InvalidOperationException("Checkpoint AI");
+            WriteCavalierCheckpoint(game, observed);
+        }
+
+        private void WriteCavalierCheckpoint(Game game, JObject observed)
+        {
+            var rider = fixtureAdmission.Rider;
+            var manager = game.SaveManager;
+            var input = request.CavalierCold.Manual;
+            var authority = coldIsolation.Authority;
             checkpointInput = manager.Take(2).Count() == 1 ? manager.Single() : null;
-            if (fixturePairAi.LastRestoreVerified != true || !fixtureTargets.NonPairPartyAiLeaseRestored ||
-                !manager.AreSavesUpToDate || checkpointInput == null || checkpointInput.Type != SaveInfo.SaveType.Manual ||
+            if (!manager.AreSavesUpToDate || checkpointInput == null || checkpointInput.Type != SaveInfo.SaveType.Manual ||
                 checkpointInput.FileName != input.FileName || checkpointInput.GameId != input.GameId || checkpointInput.GameName != input.GameName ||
                 checkpointInput.FolderName != coldIsolation.Source.FolderName || checkpointInput.Name != input.InternalName ||
                 !checkpointInput.IsActuallySaved || checkpointInput.OperationState != SaveInfo.StateType.None ||
@@ -441,10 +481,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 CreateHash(coldIsolation.Source.FolderName) != input.Sha256 || !manager.IsSaveAllowed())
                 throw new InvalidOperationException("Checkpoint state changed");
             var number = manager.FindUnusedSaveNumber(SaveInfo.SaveType.Manual);
-            var output = manager.CreateNewSave(CavalierColdSource.SpentName);
+            var output = manager.CreateNewSave(authority.CheckpointName);
             if (output == null || output.IsActuallySaved || output.HasFileOnDisk || output.IsAutoLevelupSave ||
                 output.Type != SaveInfo.SaveType.Manual ||
-                output.Name != CavalierColdSource.SpentName || !ReferenceEquals(output.Area, game.CurrentlyLoadedArea))
+                output.Name != authority.CheckpointName || !ReferenceEquals(output.Area, game.CurrentlyLoadedArea))
                 throw new InvalidOperationException("Expected new Manual slot");
             coldIsolation.Authority.ReserveCavalierSpentManual(input, number);
             checkpointDescriptor = output;
@@ -453,17 +493,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["requestedFrame"] = Time.frameCount, ["owner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor),
                 ["pet"] = Sprint8Facts.Pet(horseCompanion, fixtureAdmission.Horse),
                 ["benefits"] = CavalierBenefitObservation.Observe(rider.Descriptor) };
-            AdvanceChallengeFixture(10);
+            if (!fixtureAdmission.ChargeSave) AdvanceChallengeFixture(10);
             game.SaveGame(output, () => checkpointCallbacks++);
         }
 
-        private void PollChallengeCheckpoint(Game game, CavalierClassGraph graph)
+        private bool PollChallengeCheckpoint(Game game, CavalierClassGraph graph)
         {
             if (checkpointCallbacks == 0 || NativePersistenceIsolation.HasPendingWrites || LoadingProcess.Instance.IsLoadingInProcess ||
-                !game.SaveManager.AreSavesUpToDate) return;
+                !game.SaveManager.AreSavesUpToDate) return false;
             var authority = coldIsolation.Authority;
             var saves = game.SaveManager.ToArray();
-            var saved = saves.SingleOrDefault(s => s.FileName == CavalierColdSource.SpentLeaf);
+            var saved = saves.SingleOrDefault(s => s.FileName == authority.CheckpointLeaf);
             var input = request.CavalierCold.Manual;
             var root = authority.Root;
             var completion = persistence.LastCompletedSave;
@@ -471,10 +511,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 completion == null || completion.Sequence != 1 || persistence.CompletedSaveCount != 1 ||
                 !ReferenceEquals(completion.Requested, checkpointDescriptor) || !ReferenceEquals(completion.Written, saved) ||
                 saved == null || completion.Path != saved.FolderName || saved.GameId != input.GameId || saved.GameName != input.GameName ||
-                saved.Name != CavalierColdSource.SpentName || saved.Area?.AssetGuidThreadSafe != input.Area ||
+                saved.Name != authority.CheckpointName || saved.Area?.AssetGuidThreadSafe != input.Area ||
                 saved.Type != SaveInfo.SaveType.Manual || !saved.IsActuallySaved || !saved.HasFileOnDisk ||
                 saved.IsAutoLevelupSave || saved.OperationState != SaveInfo.StateType.None ||
-                saved.FolderName != System.IO.Path.Combine(root, CavalierColdSource.SpentLeaf) ||
+                saved.FolderName != System.IO.Path.Combine(root, authority.CheckpointLeaf) ||
                 !saveAuthorization.IsExactPersistenceScope(authority) || !NativePersistenceIsolation.IsExactAuthority(authority) ||
                 game.SaveManager.SavePath != root || authority.AdmittedNativeWriteRequests != 1 || authority.AdmittedNativeLoadRequests != 1 ||
                 CreateHash(coldIsolation.Source.FolderName) != input.Sha256)
@@ -489,7 +529,8 @@ namespace KingmakerMountedCombat.Diagnostics
             cp["loads"] = authority.AdmittedNativeLoadRequests;
             cp["writes"] = authority.AdmittedNativeWriteRequests;
             cp["completedFrame"] = Time.frameCount;
-            FinishCavalierIsolatedCold();
+            if (fixtureAdmission.ChargeSave) fixtureAdmission.ConfirmChargeSave((string)cp["manual"]["sha256"]);
+            return true;
         }
 
         private void VerifyChallengeControl(Game game)
@@ -519,7 +560,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 challengeRulesSequence = null;
                 try { sequence?.Dispose(); }
                 catch (Exception error) { coldFailures.Add("Challenge command cleanup: " + error); }
+                try { ReleaseStrikeMode(); }
+                catch (Exception error) { coldFailures.Add("Charge mode cleanup: " + error); }
             }
+            // As in normal fixture ticks, let the isolated world advance while a failed
+            // turn-based case is still returning its actors. Never advance a dialog.
+            if (fixtureAdmission?.StrikeTurns == true && !fixtureSettled && !CavalierDialogShown() && Game.Instance.IsPaused)
+                Game.Instance.IsPaused = false;
             if (overlapRetrain != null && !ReleaseOverlapRetrain(abort: true))
             {
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
@@ -547,6 +594,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { release(); }
                 catch (Exception error) { faults.Add(name + ": " + error); }
             }
+            Release("charge mode", ReleaseStrikeMode);
             Release("area item and original slots", ReleaseCavalierAreaItem);
             Release("active rule sequence", () => (challengeRulesSequence as IDisposable)?.Dispose());
             Release("bystander", () => challengeBystander?.Dispose());

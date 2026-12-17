@@ -298,13 +298,35 @@ Check ((Calls $command 'OnAction' $baseOnAction -Count) -eq 1) 'OnAction calls i
 Check (Calls $command 'ObserveHorseStrike' ($kmc.GetType('KingmakerMountedCombat.Domain.HorseStrikeReader', $true).GetMethod('Read'))) 'ObserveHorseStrike reads through HorseStrikeReader'
 # PR-5 review R2-F2: the plan read, the limb proof and the strike line run only inside the contained HorseStrikeObservationStep
 # (lambdas it invokes inside its own guards); ObserveHorseStrike itself never reads PlannedAttack, and OnAction has no handler that
-# could swallow a native failure: its base.OnAction call is unguarded and single.
+# could swallow a native failure: the single base.OnAction call has only the charge cleanup finally.
 $step = (KmcType 'KingmakerMountedCombat.Domain.HorseStrikeObservationStep').GetMethod('Observe')
 $plannedGetter = $unitAttack.GetProperty('PlannedAttack', $any).GetGetMethod($true)
 $exactOnly = { param($Name, $Target) $n = 0; $il = $command.GetMethod($Name, $any + [Reflection.BindingFlags]::DeclaredOnly).GetMethodBody().GetILAsByteArray()
     for ($i = 0; $i -le $il.Length - 5; $i++) { if ($il[$i] -eq 0x28 -or $il[$i] -eq 0x6F) { try { $r = $command.Module.ResolveMethod([BitConverter]::ToInt32($il, $i + 1)) } catch { continue }; if ($r -is [Reflection.MethodInfo] -and $r.IsGenericMethod) { $r = $r.GetGenericMethodDefinition() }; if ($r -eq $Target) { $n++ } } }; $n }
+# One finally restores the outer thread-local delivery and retires the consumed strike.
+# No catch, filter or fault can intercept a failure from the native attack.
+$actionBody = $onAction.GetMethodBody()
+$clauses = $actionBody.ExceptionHandlingClauses
+Check ($clauses.Count -eq 1 -and $clauses[0].Flags -eq [Reflection.ExceptionHandlingClauseOptions]::Finally) 'OnAction must have exactly one finally and no catch'
+$cleanup = $clauses[0]
+$actionIl = $actionBody.GetILAsByteArray()
+$effect = KmcType 'KingmakerMountedCombat.Integration.CavalierChargeEffects'
+$threadSlot = $effect.GetField('Delivering',$any)
+$revokeStrike = $effect.GetMethod('Revoke',$any)
+$restores = 0; $revocations = 0; $baseCalls = 0
+for ($k = 0; $k -le $actionIl.Length - 5; $k++) {
+    $operand = [BitConverter]::ToInt32($actionIl,$k+1)
+    if ($k -ge $cleanup.TryOffset -and $k -lt $cleanup.TryOffset+$cleanup.TryLength -and $actionIl[$k] -eq 0x28) {
+        try { $targetAction = $onAction.Module.ResolveMethod($operand) } catch { continue }
+        if ($targetAction -eq $baseOnAction) { $baseCalls++ }
+    }
+    if ($k -lt $cleanup.HandlerOffset -or $k -ge $cleanup.HandlerOffset+$cleanup.HandlerLength) { continue }
+    if ($actionIl[$k] -eq 0x80 -and $operand -eq $threadSlot.MetadataToken) { $restores++ }
+    if ($actionIl[$k] -in 0x28,0x6f -and $operand -eq $revokeStrike.MetadataToken) { $revocations++ }
+}
 Check ((& $exactOnly 'ObserveHorseStrike' $step) -eq 1 -and (& $exactOnly 'ObserveHorseStrike' $plannedGetter) -eq 0 -and (Calls $command 'ObserveHorseStrike' $plannedGetter) -and
-    $onAction.GetMethodBody().ExceptionHandlingClauses.Count -eq 0) 'PR-5 R2-F2: ObserveHorseStrike hands the plan read, limb proof and strike line to HorseStrikeObservationStep.Observe (one call) and never reads PlannedAttack itself; OnAction swallows nothing'
+    $baseCalls -eq 1 -and $restores -eq 1 -and $revocations -eq 1 -and
+    $actionIl[$cleanup.HandlerOffset+$cleanup.HandlerLength-1] -eq 0xdc) 'PR-5 R2-F2: ObserveHorseStrike hands the plan read, limb proof and strike line to HorseStrikeObservationStep.Observe (one call) and never reads PlannedAttack itself; OnAction swallows nothing'
 # PR-5 review R1-F4: the strike observation uses the same Bite-limb proof, and the terminal fields come from it.
 $isBiteSlot = $adapter.GetMethod('IsHorseBiteSlot', $any)
 $observed = $false; $observedUnreadable = $false

@@ -1,5 +1,55 @@
 # Cavalier Sprint 02: handoff to Codex (written 2026-12-14 19:05 UTC by Claude, at quota)
 
+## Sprint 02 ready for Pro’s integration decision · 17 December 2026
+
+This update supersedes the earlier hold below. **Save-05, Cold-05 and Ranger-07 all passed raw and final** on draft #98 source `c38e9a1e65ac23220e7953b9a010fac7fc9d9df1`. No conditional slot was used. #96 remains frozen at `92003b1a32bf9749ade3121b15ab751d2a6583f0`. Leave both drafts open for Pro. The class stays hidden. No merge, release, installation or Sprint 03 work.
+
+- Cold-05 recognized the exact active L3 origin on the first callback. It excluded the stock −2, preserved descriptor 25 and the paid debt, reached natural expiry and paid once for Dismount. The fresh Manual was inspected read-only. The writer saw one Challenge mark around the write, the settled consumer saw none. Both recorded 0/1 uses.
+- Ranger-07 delivered a stock mounted charge on its own Horse. The miss showed +2 attack, −2 AC and no borrowed modifiers. It supplies no damage-on-hit result.
+- Standalone Candidate 20/20 and combined 23/23 against main `90aab3af` including #97. Both packages 12/12 with identical tested member bytes and all three reference fingerprints matched per build. Combined `ff4053ba` is offline evidence with 43,520 bytes left below the DLL cap.
+- The three protected transactions restored exactly. Both windows were returned. The ledger through row 336 retains all 28 historical and new Charge results, 16 final passes and 12 failures. Charged 33,819.2 of 41,400 seconds, 7,580.8 seconds left, deadline 18 December at 19:00 UTC.
+
+[Verification and contract map](SPRINT-02B-STRIKE.md#contract-map-for-integration-review) · [Evidence and ledger](SPRINT-02B-EVIDENCE.json)
+
+## Charge closeout · 17 December 2026
+
+**HOLD integration.** Pro has two outstanding gameplay checks. Ranger-06 failed at the mounted route check before the ordinary charge. Save-04 passed. Cold-04 found a real −2 AC regression on the first eligible frame after loading. The armor correction passed offline qualification. Both authorized Ranger attempts and both writer slots are spent. Cold-03 was withheld after the final Save-03 failure. A new ordinary Ranger experiment and a new matched writer and consumer require separate authorization. No previous Manual can establish behavior on the corrected candidate.
+
+[Contract map and experiments](SPRINT-02B-STRIKE.md#overnight-native-observations--17-december-2026) · [Evidence index](SPRINT-02B-EVIDENCE.json) · [Save-02 recovery](SPRINT-02B-SAVE-02.md)
+
+- Draft #98 source `70b95ab3dab5a11d2be2357f87e3cd6201b4387e`. Latest native source `159319bda3abab73d4bfb82c416ce43e8503df00`. Source and final records belong to separate commits. Draft #96 remains at `92003b1a32bf9749ade3121b15ab751d2a6583f0`.
+- Both recovery incidents were separately authorized, guarded and verified. The original Save-02 and Save-03 final failures stand. The three overnight sessions independently restored settings, installation, profile, caches and protected saves.
+- Across the 25 Charge launches there were 13 final passes and 12 final failures. Ledger `cavalier-sprint02-20261214` through entry 321 charged 31,838.2 of 36,000 seconds. 4,161.8 seconds remain under the 600-minute ceiling. Deadline 17 December 2026 at 19:00 UTC. Remaining time does not authorize another attempt.
+- Keep both PRs in draft for Pro. Cavalier stays hidden. No integration, release, version change, installation, or Sprint 03 start.
+
+## Charge recovery and bounded continuation · 16 December 2026
+
+**DATA restoration verified. Integration on hold.** [Save-02 recovery](SPRINT-02B-SAVE-02.md) passed both guarded stages and independent verification. The original final FAIL and its ineligible checkpoint stand. No Cold-02. The recovery branch stays separate. Pro accepted qualification and closed the first mounted miss and saved-generation reader issues. The ordinary mounted comparison and post-load armor still need game evidence.
+
+The owner extended the same ledger to 600 minutes through 17 December 2026 at 19:00 UTC. At row 277, 27,131.2 s were charged and 8,868.8 s remained after the recorded adjustment. Keep draft #96 frozen at `92003b1a` and #98 in draft. No Sprint 03. See the [new batch](SPRINT-02B-STRIKE.md#ranger-and-cold-closeout-batch).
+
+### Historical stop at row 277
+
+**Hold protected DATA work and integration.** Save-02 has raw PASS and final FAIL. Kingmaker exited. The Mods, protected saves and profile inventories match the snapshots, but the saved-height change blocked PlayerPrefs and UMM restoration. Keep the lock intact pending authorization for exact guarded recovery. See the [incident and pins](SPRINT-02B-SAVE-02.md). No Cold-02 launch or substitution of Save-01.
+
+[Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) qualified `e3fa19c8512e22ce9678c4642cb9fb7df6396758` and the disposable combined rehearsal `9236fcb8` with main `90aab3af`. Windows Candidate passed 20/20 and 23/23, both packages passed 12/12, and all three compiled fingerprints matched for each. [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) remains frozen at `92003b1a`. [Decision packet](SPRINT-02B-STRIKE.md#qualification-and-native-decision-through-row-277) · [Evidence index](SPRINT-02B-EVIDENCE.json).
+
+Miss-01, Save-01 and Company-01 passed. Ranger-03/04, Cold-01 and Save-02 failed. The Ranger setup worked, but no charge corridor was found. The cold armor observation remains open. Keep 12 final passes and eight failures across Charge. Through row 277, `cavalier-sprint02-20261214` has 1,668.8 of 28,800 seconds left before 19:00 UTC on 16 December. No additional attempt or Sprint 03 start.
+
+### Historical build hold through row 233
+
+**Hold integration.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) now has independently reviewed source `2423e9b83e3950860592f88183244923ba914ab9` for qualification. See the [correction map](SPRINT-02B-STRIKE.md#qualification-handoff-for-2423e9b8) and [evidence index](SPRINT-02B-EVIDENCE.json). The 2,052 synthetic checks passed. Static combined review with main `90aab3af` found no material conflict. Release builds await approval. The combined size, Candidate, package checks and live experiments remain open. No launch or installation change in this pass.
+
+The owner’s later assignment supersedes the row 217 stop below. The same ledger `cavalier-sprint02-20261214` through row 233 has charged 21,399 of 28,800 seconds. **7,401 seconds remain** through 19:00 UTC on 16 December 2026, including the 600-second launch reservation. The five selections are Ranger-03, Miss-01, Company-01 after successful Ranger setup, Save-01 and Cold-01 after a verified producer. No automatic retries. Reacquire both DATA windows before qualification. Keep the earlier nine final passes and four failures. [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) stays frozen at `92003b1a`. Both drafts must be accepted and integrated on origin/main before Sprint 03 can start. Its clock is unstarted.
+
+### Earlier handoff through row 217
+
+**Hold for Pro.** [Draft #98](https://github.com/howardreith/KingmakerMountedCombat/pull/98) implements Cavalier’s Charge at source `341d25622a83cb31b680b652d4427b1cf3b40e1f`. The [Charge record](SPRINT-02B-STRIKE.md#engineering-closeout--16-december-2026) and [evidence index](SPRINT-02B-EVIDENCE.json) preserve nine final passes and four failures. Real-time and both turn orders passed. The ordinary mounted Ranger comparison stopped before combat twice. Company shares that setup and was withheld. A first eligible mounted miss remains unobserved.
+
+Both DATA windows were returned after verified restoration. Ledger `cavalier-sprint02-20261214` through 217 has 554 seconds left of 360 minutes, below the 600-second launch reservation. No further Ranger attempt is authorized. Keep both PRs in draft.
+
+[Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) is frozen at [records A](https://github.com/howardreith/KingmakerMountedCombat/blob/92003b1a32bf9749ade3121b15ab751d2a6583f0/docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md). Types-07 passed in full. The earlier Types failures stand. Charge branches from the accepted source `55998bac`, so use A for the final 02A status. The earlier handbacks below are historical.
+
 Read `AGENTS.md`, `docs/VALIDATION-POLICY.md`, `CURRENT.md`, `docs/missions/cavalier/SPRINT-02-CHALLENGE.md` and the charter
 (`docs/missions/cavalier/Kingmaker-Cavalier-Charter.md`, Sprint 02 / C02A / C02B) first. The charter governs player-visible behavior.
 

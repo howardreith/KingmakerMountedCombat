@@ -259,6 +259,7 @@
     <Compile Include="Diagnostics\CavalierCombatFixtureAdmission.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeFixture.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeMounted.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierStrike.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeTypes.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeRules.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeLife.cs" />
@@ -495,6 +496,7 @@
     <Compile Include="Domain\HorseCompanionProgressionPolicy.cs" />
     <Compile Include="Domain\CavalierChallengeLedger.cs" />
     <Compile Include="Domain\CavalierChallengeRules.cs" />
+    <Compile Include="Domain\CavalierStrike.cs" />
     <Compile Include="Domain\CavalierProgressionTable.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
     <Compile Include="Domain\CavalierBondPolicy.cs" />
@@ -662,6 +664,7 @@
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
     <Compile Include="Integration\CavalierChallengeBlueprints.cs" />
     <Compile Include="Integration\CavalierChallengeComponents.cs" />
+    <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />

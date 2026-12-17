@@ -73,6 +73,7 @@ namespace KingmakerMountedCombat.Integration
         private MountedChargeBuffChildren buffChildren;
         private int buffOwnerThread;
         [ThreadStatic] private static MountedChargeLease acquiringBuffLease;
+        internal CavalierChargeEffects Strike { private get; set; }
         private UnitMovementAgent appliedMountAgent;
         private UnitEntityView appliedMountView;
         private UnitState appliedRiderState;
@@ -358,7 +359,8 @@ namespace KingmakerMountedCombat.Integration
             buffComponentTypes = chargeBuff.ComponentsArray.Select(component => component == null ? "<null>" : component.GetType().FullName).ToArray();
             buffStats = rider.Descriptor.Stats.GetList().ToArray();
             buffOwnerThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
-            buffAcquisitionContext = new MechanicsContext(rider, rider.Descriptor, chargeBuff);
+            buffAcquisitionContext = Strike?.CreateArmorOrigin(rider) ??
+                new MechanicsContext(rider, rider.Descriptor, chargeBuff);
             buffChildren = new MountedChargeBuffChildren(surface, rider, appliedBuffCollection,
                 () => buffOwnership.Fact, () => buffOwnership.Acquiring,
                 () => buffOwnership.ObserveNativeRemoval(buffOwnership.Fact), CaptureBuffResidue);
@@ -407,6 +409,7 @@ namespace KingmakerMountedCombat.Integration
                 ReferenceEquals(buff.Context?.ParentContext, lease.buffAcquisitionContext))
             {
                 lease.buffOwnership.CaptureCreated(buff);
+                lease.Strike?.Capture(buff);
                 lease.buffCondition = new MountedChargeConditionObserver(buff, lease.appliedRiderState);
             }
         }

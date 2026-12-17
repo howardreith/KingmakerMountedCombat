@@ -48,11 +48,11 @@ public static class KmcNativePatchProbe {
    var captured=capture.Invoke(null,values);
    var serialized=(string)serialize.Invoke(null,new[]{captured});
    foreach(var name in new[]{"UnifiedMountedTurn","ExpectedTurnPrincipal","ExpectedActionActor","NativeTurnPrincipalStarted","ActionActorSharedTurnAdmitted"}) {
-    var value=turnEvidence.GetProperty(name).GetValue(captured,null);
+    var value=turnEvidence.GetField(name).GetValue(captured);
     if((value!=null)!=(mode!=2) || serialized.Contains("\""+name+"\":")!=(mode!=2))
      throw new InvalidOperationException("Turn principal evidence was omitted or invented for mode "+mode+": "+name);
    }
-   if(mode!=2 && (bool)turnEvidence.GetProperty("UnifiedMountedTurn").GetValue(captured,null)!=(mode==1))
+   if(mode!=2 && (bool)turnEvidence.GetField("UnifiedMountedTurn").GetValue(captured)!=(mode==1))
     throw new InvalidOperationException("Turn evidence changed the observed legacy configuration.");
   }
   Console.WriteLine("TURN PRINCIPAL EVIDENCE SERIALIZATION PASS=3 FAIL=0; original evidence builder, no game operation");

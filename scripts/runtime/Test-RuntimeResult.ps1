@@ -177,7 +177,7 @@ if ($schemaVersion -eq 1) {
     }
     # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the
     # Manual's bytes being the ones the game recorded.
-    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent') -and [string]$result.status -ceq 'PASS') {
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and [string]$result.status -ceq 'PASS') {
         $coldEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
         $coldGameResult = Join-Path $coldEvidence 'runtime-game-result.json'
         if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
@@ -186,10 +186,11 @@ if ($schemaVersion -eq 1) {
         # The bond's pet benefits and claims reload exactly as the producer observed them before its save.
         $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
         $coldGame = Read-KmcJson $coldGameResult
-        if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
-        if ($request.scenario -ceq 'cavalier-challenge-mounted') { Assert-KmcMountedChallengeFinalControls $coldGame }
-        $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
-        if ($spentReload) {
+        if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
+        if ($request.scenario -cin @('cavalier-challenge-mounted','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-cold','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger')) { Assert-KmcMountedChallengeFinalControls $coldGame }
+        $chargeReload = $request.scenario -ceq 'cavalier-strike-cold'
+    $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
+        if ($spentReload -or $chargeReload) {
             $producerDir=Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $request.cavalierCold.producerRunId
             $producerRequest=Read-KmcJson (Join-Path $producerDir 'runtime-request.json')
             $producerResult=Read-KmcJson (Join-Path $producerDir 'runtime-result.json')
@@ -197,22 +198,33 @@ if ($schemaVersion -eq 1) {
                 $producerResult.status -cne 'PASS' -or $producerResult.gameResultSha256 -cne (Get-KmcSha256 (Join-Path $producerDir 'runtime-game-result.json'))) {
                 throw 'Checkpoint source candidate or preserved result changed.'
             }
-            [void](Get-KmcVerifiedSpentManual (Get-KmcLabRoot) $producerDir $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256 $producerRequest $producerResult $producerGame)
+            [void](Get-KmcVerifiedSpentManual (Get-KmcLabRoot) $producerDir $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$chargeReload)
             $cp=$producerGame.cavalierIsolatedCold.combatFixture.checkpoint
+            if ($chargeReload) {
+            if ($request.runId -cin (Get-KmcStrikeAttempts Clock)) {
+                $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
+                if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
+                    $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
+                Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
+            }
+            Assert-KmcCavalierChargeCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
+        } else {
             Assert-KmcCavalierSpentReload $request $coldGame.cavalierIsolatedCold $cp $producerGame.cavalierIsolatedCold.combatFixture.controlIdentityAfter
         }
-        $before = if ($spentReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        }
+        $before = if ($spentReload -or $chargeReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
         if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
             throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
         }
         $coldRoot = Read-KmcJson (Join-Path $coldEvidence 'isolated-campaign-root.json')
         $expectedColdRun = [IO.Path]::GetFullPath((Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$request.runId)))
         $coldLeaves = @($coldRoot.savedGames)
-        $spentProducer = $request.scenario -ceq 'cavalier-challenge-spent'
-        $expectedInput = if ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
+        $spentProducer = $request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save')
+        $expectedInput = if ($chargeReload) { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
         $inputLeaf = @($coldLeaves | Where-Object name -ceq $expectedInput)
         if ($spentProducer) {
-            $outputLeaf = @($coldLeaves | Where-Object name -ceq 'Manual_2_KMC_CAV_SPENT.zks')
+            $outputName = if ($request.scenario -ceq 'cavalier-strike-save') {'Manual_2_KMC_CAV_CHARGE.zks'} else {'Manual_2_KMC_CAV_SPENT.zks'}
+        $outputLeaf = @($coldLeaves | Where-Object name -ceq $outputName)
             $native = $coldGame.cavalierIsolatedCold.combatFixture.checkpoint.manual
             if ($outputLeaf.Count -ne 1 -or $outputLeaf[0].directory -ne $false -or
                 $outputLeaf[0].length -ne $native.length -or $outputLeaf[0].sha256 -cne $native.sha256) {

@@ -225,13 +225,14 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (admission == null) throw new ArgumentNullException(nameof(admission));
             UnitEntityData[] otherPair = null;
-            if (admission.OverlapSelection)
+            if (admission.SecondCavalier || admission.HasRanger)
             {
-                admission.AssertSecondPair();
+                if (admission.HasRanger) admission.AssertRanger(); else admission.AssertSecondPair();
                 otherPair = new[] { admission.SecondRider, admission.SecondHorse };
             }
             return SpawnCore(admission.Rider, admission.Horse, position, admission.TargetGroupKey(bystander), false,
-                admission.RulesSelection || admission.ThresholdSelection || admission.MountedSelection, false, otherPair, admission);
+                !admission.ChargeSave && (admission.RulesSelection || admission.ThresholdSelection || admission.MountedSelection),
+                admission.ChargeSave, otherPair, admission);
         }
 
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,

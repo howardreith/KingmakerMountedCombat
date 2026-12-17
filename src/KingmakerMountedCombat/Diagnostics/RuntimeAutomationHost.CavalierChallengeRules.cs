@@ -84,6 +84,8 @@ namespace KingmakerMountedCombat.Diagnostics
             internal Func<JObject> CapturePair;
             internal RuleAttackWithWeapon WeaponRule;
             internal RuleAttackRoll LastRoll;
+            internal bool ObserveStrikeBuff;
+            internal bool ObserveGuest;
             internal readonly JArray Rolls = new JArray();
 
             internal ChallengeRollObservation(UnitEntityData actor, UnitEntityData victim, CavalierClassGraph graph, JArray errors, UnitEntityData[] sources = null)
@@ -142,9 +144,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 LastRoll = evt;
                 var ac = evt.ACRule;
                 if (ac == null) throw new InvalidOperationException("Roll has no AC rule.");
+                var charge = ObserveStrikeBuff ? StrikeBuff(victim) : null;
                 var damage = actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
                 var armor = ac.BonusSources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Challenge) || ReferenceEquals(b.Source?.Blueprint, graph.ChallengeMark));
                 Rolls.Add(new JObject { ["frame"] = Time.frameCount, ["roll"] = RuntimeHelpers.GetHashCode(evt),
+                    ["guestBonus"] = !ObserveGuest ? (int?)null : evt.AttackBonusRule.BonusSources.Count(
+                        b => ReferenceEquals(b.Source?.Blueprint, graph.Charge)),
+                    ["strikeArmor"] = !ObserveStrikeBuff ? null : new JObject { ["buff"] = StrikeId(charge),
+                        ["facts"] = StrikeArmorFacts(victim), ["active"] = charge?.Active, ["seconds"] = charge?.TimeLeft.TotalSeconds, ["ac"] = StrikeArmor(victim) },
                     ["weaponRule"] = RuntimeHelpers.GetHashCode(weapon), ["command"] = RuntimeHelpers.GetHashCode(Command),
                     ["actor"] = actor.UniqueId, ["target"] = victim.UniqueId, ["weapon"] = weapon.Weapon.Blueprint.AssetGuid,
                     ["melee"] = weapon.Weapon.Blueprint.IsMelee, ["opportunity"] = weapon.IsAttackOfOpportunity,
@@ -379,7 +386,24 @@ namespace KingmakerMountedCombat.Diagnostics
                 challengeBystander != null && !challengeBystander.NonPairPartyAiLease.BeginDeclaredMemberCommand(actor, ordinaryLimit))) throw new InvalidOperationException("The control attack lease could not open.");
             using (var observer = new ChallengeRollObservation(actor, victim, graph, challengeRollErrors, sources))
             {
-                if (fixtureAdmission.MountedSelection) observer.CapturePair = CaptureChallengePair;
+                bool guest = fixtureAdmission.Company && ReferenceEquals(actor, fixtureAdmission.SecondRider) &&
+                    ReferenceEquals(victim, fixtureTargets.Target) && name == "guest-mark" && !opportunity;
+                if (guest)
+                {
+                    void RequireUnpaired()
+                    {
+                        if (relationship.World.Registry.FindOwner(actor) != null || StrikeBuff(actor) != null ||
+                            CavalierChargeEffects.Source(actor) != null || !ReferenceEquals(fixtureAdmission.Horse.Descriptor.Master.Value, fixtureAdmission.Rider) ||
+                            !ReferenceEquals(CavalierChallengeService.LiveMarkOf(fixtureAdmission.Rider, graph.ChallengeMark), victim))
+                            throw new InvalidOperationException("Unexpected Ranger charge state");
+                    }
+                    RequireUnpaired();
+                    row["onFoot"] = true;
+                    observer.ObserveGuest = true;
+                    observer.CapturePair = () => { RequireUnpaired(); return CaptureChallengePair(); };
+                }
+                else if (fixtureAdmission.MountedSelection) observer.CapturePair = CaptureChallengePair;
+                observer.ObserveStrikeBuff = fixtureAdmission.StrikeSelection && ReferenceEquals(victim, fixtureAdmission.Rider);
                 row["rolls"] = observer.Rolls;
                 if (opportunity)
                 {
@@ -411,7 +435,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     !ChallengeModifiersMatch((JArray)roll["damageModifiers"], damage) || !ChallengeModifiersMatch((JArray)roll["acBonuses"], armor) ||
                     (opportunity && (int)row["reactionsBefore"] - (int)row["reactionsAfter"] != 1))
                     throw new InvalidOperationException("Roll, modifier or reaction mismatch for " + name);
-                if (!opportunity && !fixtureAdmission.MountedSelection && !ReferenceEquals(actor, fixtureTargets.Target) &&
+                if (guest && relationship.World.Registry.FindOwner(actor) != null) throw new InvalidOperationException("Guest changed");
+                if (!opportunity && (guest || !fixtureAdmission.MountedSelection) && !ReferenceEquals(actor, fixtureTargets.Target) &&
                     !ReferenceEquals(actor, challengeBystander?.Target)) EndChallengeOrder(actor, victim, observer.Command, row);
             }
             if (isMain && (challengeBystander != null && !challengeBystander.NonPairPartyAiLease.EndDeclaredMemberCommand(actor) ||
