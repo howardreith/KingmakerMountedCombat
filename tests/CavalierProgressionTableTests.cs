@@ -13,7 +13,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Cavalier BAB and saves follow the charter at every level, +20/+12/+6/+6 at 20", BabAndSavesAtEveryLevel);
             runner.Run("Cavalier B and Challenge uses follow the charter at every boundary", OrderBonusAndChallengeUses);
             runner.Run("Cavalier level table matches the charter rows for both paths", LevelTableRows);
-            runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order and Challenge, combat picks at 6/12/18 and Demanding Challenge at 12", BoundGrantsAreTheImplementedOnes);
+            runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order, Challenge and Tactician, combat picks at 6/12/18, Demanding Challenge at 12, Greater and Master Tactician at 9 and 17", BoundGrantsAreTheImplementedOnes);
+            runner.Run("Cavalier Tactician rules: picks 1/2/3, pool 1 + L/5, 3 + L/2 rounds, standard to swift at 9, recipients and ownership steps", TacticianRules);
             runner.Run("Cavalier orders: six, each with its own class skills, Paw halfling only, no pet, one order", OrderRules);
             runner.Run("Cavalier identities are derived, unique and split into active and reserved", IdentitiesAreDerivedAndUnique);
             runner.Run("Cavalier rejects a level outside 1-20", RejectsLevelsOutsideTheTable);
@@ -92,9 +93,11 @@ namespace KingmakerMountedCombat.Tests
             {
                 var bound = CavalierProgressionTable.BoundGrants(level);
                 var expected = new List<CavalierGrant>();
-                if (level == 1) { expected.Add(CavalierGrant.Proficiencies); expected.Add(CavalierGrant.OrderSelection); expected.Add(CavalierGrant.Challenge); }
+                if (level == 1) { expected.Add(CavalierGrant.Proficiencies); expected.Add(CavalierGrant.OrderSelection); expected.Add(CavalierGrant.Challenge); expected.Add(CavalierGrant.TacticianSelection); }
                 if (level == 3) expected.Add(CavalierGrant.CavaliersCharge);
+                if (level == 9) expected.Add(CavalierGrant.GreaterTactician);
                 if (level == 12) expected.Add(CavalierGrant.DemandingChallenge);
+                if (level == 17) expected.Add(CavalierGrant.MasterTactician);
                 if (level == 6 || level == 12 || level == 18) expected.Add(CavalierGrant.BaseCombatPick);
                 TestRunner.True(bound.SequenceEqual(expected), "bound grants at " + level + ": " + string.Join(",", bound));
             }
@@ -102,6 +105,43 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(CavalierProgressionTable.IsImplemented(CavalierGrant.Challenge) && CavalierProgressionTable.IsImplemented(CavalierGrant.DemandingChallenge), "Sprint 02A binds both Challenge features");
             foreach (var level in new[] { 1, 4, 7, 10, 13, 16, 19 })
                 TestRunner.True(CavalierProgressionTable.BoundGrants(level).Count(grant => grant == CavalierGrant.Challenge) == (level == 1 ? 1 : 0), "the Challenge feature binds at level 1 only; level " + level + " is a resource increase");
+        }
+
+        private static void TacticianRules()
+        {
+            var picks = new[] { 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3 };
+            for (var level = 0; level <= 20; level++) TestRunner.Equal(picks[level], CavalierTacticianRules.EarnedChoices(level), "earned picks at " + level);
+            for (var level = 1; level <= 20; level++)
+            {
+                TestRunner.Equal(1 + level / 5, CavalierTacticianRules.DailyUses(level), "uses at " + level);
+                TestRunner.Equal(CavalierTacticianRules.DailyUses(level), CavalierTacticianRules.NativeResourceAmount(level), "native resource formula at " + level);
+                TestRunner.Equal(3 + level / 2, CavalierTacticianRules.DurationRounds(level), "rounds at " + level);
+                TestRunner.Equal(level >= 9, CavalierTacticianRules.IsSwift(level), "swift at " + level);
+            }
+            TestRunner.True(new[] { 1, 9, 17, 20 }.Select(CavalierTacticianRules.DurationRounds).SequenceEqual(new[] { 3, 7, 11, 13 }), "durations 3/7/11/13 at 1/9/17/20");
+            TestRunner.True(new[] { 1, 9, 17, 20 }.Select(CavalierTacticianRules.DailyUses).SequenceEqual(new[] { 1, 2, 4, 5 }), "uses 1/2/4/5 at 1/9/17/20");
+            TestRunner.True(new[] { 4, 5, 9, 10, 14, 15, 19, 20 }.Select(CavalierTacticianRules.DailyUses).SequenceEqual(new[] { 1, 2, 2, 3, 3, 4, 4, 5 }), "pool transitions 4-5, 9-10, 14-15, 19-20");
+            TestRunner.True(!CavalierTacticianRules.IsSwift(8) && CavalierTacticianRules.IsSwift(9), "standard at 8, swift at 9");
+            TestRunner.Equal(0, CavalierTacticianRules.DailyUses(0), "no pool below level 1");
+            var none = CavalierTacticianRules.RecipientRefusal.None;
+            TestRunner.Equal(none, CavalierTacticianRules.Recipient(false, false, true, true, false, false, true), "a conscious ally in range who sees the caster");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.Caster, CavalierTacticianRules.Recipient(true, false, true, true, false, false, true), "never the caster");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.Hostile, CavalierTacticianRules.Recipient(false, true, true, true, false, false, true), "never a hostile");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.Unconscious, CavalierTacticianRules.Recipient(false, false, false, true, false, false, true), "never an unconscious ally");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.OutOfRange, CavalierTacticianRules.Recipient(false, false, true, false, false, false, true), "never beyond 30 feet");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.CannotSee, CavalierTacticianRules.Recipient(false, false, true, true, true, false, true), "a blinded ally cannot see");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.CannotSee, CavalierTacticianRules.Recipient(false, false, true, true, false, true, true), "an invisible caster is not seen");
+            TestRunner.Equal(CavalierTacticianRules.RecipientRefusal.CannotSee, CavalierTacticianRules.Recipient(false, false, true, true, false, false, false), "no line of sight");
+            TestRunner.True(CavalierTacticianRules.MayShare(true, true) && !CavalierTacticianRules.MayShare(false, true) && !CavalierTacticianRules.MayShare(true, false), "only an earned feat still held may be shared");
+            TestRunner.True(CavalierTacticianOwnership.CreateOnAcquire(false) && !CavalierTacticianOwnership.CreateOnAcquire(true), "create only when no source holds the feat");
+            TestRunner.Equal(CavalierTacticianOwnership.Release.Nothing, CavalierTacticianOwnership.OnRelease(false, false, false), "a non-carrier removes nothing (independent owner kept)");
+            TestRunner.Equal(CavalierTacticianOwnership.Release.Transfer, CavalierTacticianOwnership.OnRelease(true, true, true), "a carrier hands its fact to another active holder");
+            TestRunner.Equal(CavalierTacticianOwnership.Release.Remove, CavalierTacticianOwnership.OnRelease(true, true, false), "the last carrier removes its own fact");
+            TestRunner.Equal(CavalierTacticianOwnership.Release.Nothing, CavalierTacticianOwnership.OnRelease(true, false, false), "a fact already gone is not removed twice");
+            TestRunner.True(CavalierTacticianOwnership.RecreateWhenMissing(true, false, false) && !CavalierTacticianOwnership.RecreateWhenMissing(true, true, false) &&
+                !CavalierTacticianOwnership.RecreateWhenMissing(true, false, true) && !CavalierTacticianOwnership.RecreateWhenMissing(false, false, false), "recreate only for an active, unsuspended holder whose recipient lacks the feat");
+            TestRunner.Equal(12, CavalierTacticianFeats.Keys.Distinct().Count(), "twelve native teamwork feats");
+            TestRunner.True(CavalierTacticianFeats.AllShareKeys().All(key => CavalierBlueprintIds.Active.Any(identity => identity.Key == key)), "every share key has an active identity");
         }
 
         private static void OrderRules()
@@ -132,7 +172,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Guid).Distinct().Count(), "unique GUIDs");
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Key).Distinct().Count(), "unique keys");
             var active = CavalierBlueprintIds.Active.Select(i => i.Key).ToArray();
-            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature" }), "active set: " + string.Join(",", active));
+            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature", "Tactician.Feature", "Tactician.Selection", "Tactician.Ability", "Tactician.Resource", "GreaterTactician.Feature", "MasterTactician.Feature", "Tactician.SwiftAbility", "Tactician.Outflank.Standard", "Tactician.Outflank.Swift", "Tactician.Outflank.Buff", "Tactician.TandemTrip.Standard", "Tactician.TandemTrip.Swift", "Tactician.TandemTrip.Buff", "Tactician.CoordinatedDefense.Standard", "Tactician.CoordinatedDefense.Swift", "Tactician.CoordinatedDefense.Buff", "Tactician.ShieldedCaster.Standard", "Tactician.ShieldedCaster.Swift", "Tactician.ShieldedCaster.Buff", "Tactician.CoordinatedManeuvers.Standard", "Tactician.CoordinatedManeuvers.Swift", "Tactician.CoordinatedManeuvers.Buff", "Tactician.VolleyFire.Standard", "Tactician.VolleyFire.Swift", "Tactician.VolleyFire.Buff", "Tactician.ShakeItOff.Standard", "Tactician.ShakeItOff.Swift", "Tactician.ShakeItOff.Buff", "Tactician.SiezeTheMoment.Standard", "Tactician.SiezeTheMoment.Swift", "Tactician.SiezeTheMoment.Buff", "Tactician.PreciseStrike.Standard", "Tactician.PreciseStrike.Swift", "Tactician.PreciseStrike.Buff", "Tactician.ShieldWall.Standard", "Tactician.ShieldWall.Swift", "Tactician.ShieldWall.Buff", "Tactician.BackToBack.Standard", "Tactician.BackToBack.Swift", "Tactician.BackToBack.Buff", "Tactician.AlliedSpellcaster.Standard", "Tactician.AlliedSpellcaster.Swift", "Tactician.AlliedSpellcaster.Buff" }), "active set: " + string.Join(",", active));
             TestRunner.True(CavalierBlueprintIds.Reserved.Any(i => i.Key == "Archetype.Gendarme") && !CavalierBlueprintIds.Reserved.Any(i => i.Key == "Charge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
                 CavalierBlueprintIds.Reserved.Count(i => i.Key.StartsWith("Order.", StringComparison.Ordinal) && i.Key.Contains(".Ability")) == 18, "later grants reserved");
             foreach (var order in CavalierProgressionTable.Orders) TestRunner.True(active.Contains(CavalierBlueprintIds.OrderKey(order)), order + " active");

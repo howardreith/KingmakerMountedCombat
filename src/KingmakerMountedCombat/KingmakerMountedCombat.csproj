@@ -499,6 +499,7 @@
     <Compile Include="Domain\CavalierStrike.cs" />
     <Compile Include="Domain\CavalierProgressionTable.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
+    <Compile Include="Domain\CavalierTacticianRules.cs" />
     <Compile Include="Domain\CavalierBondPolicy.cs" />
     <Compile Include="Domain\HorseCompanionScenarioDeadlinePolicy.cs" />
     <Compile Include="Domain\IMountedPairRuntime.cs" />
@@ -664,6 +665,8 @@
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
     <Compile Include="Integration\CavalierChallengeBlueprints.cs" />
     <Compile Include="Integration\CavalierChallengeComponents.cs" />
+    <Compile Include="Integration\CavalierTacticianBlueprints.cs" />
+    <Compile Include="Integration\CavalierTacticianComponents.cs" />
     <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />

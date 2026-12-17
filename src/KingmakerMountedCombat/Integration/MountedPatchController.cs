@@ -190,6 +190,16 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.MountedAttackTargetPrefix));
                 PatchExact(typeof(CombatController), "HandleCombatEnd", 0x06000BE3, Type.EmptyTypes,
                     nameof(PatchMethods.NativeCombatEndPrefix), nameof(PatchMethods.NativeCombatEndPostfix));
+                // Cavalier Sprint 03A: a temporary Tactician fact is never seen by a permanent level-up choice. It is removed from each
+                // preview copy and suspended on the real unit while the controller applies (and re-checks) its actions.
+                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), ".ctor", 0x06002832, null,
+                    nameof(PatchMethods.TacticianLevelUpStartPrefix), nameof(PatchMethods.TacticianLevelUpStartPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "RequestPreview", 0x0600283C, Type.EmptyTypes,
+                    null, nameof(PatchMethods.TacticianPreviewPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "ApplyLevelup", 0x0600283A, new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) },
+                    nameof(PatchMethods.TacticianApplyPrefix), nameof(PatchMethods.TacticianApplyPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", 0x0600285D, Type.EmptyTypes,
+                    null, nameof(PatchMethods.TacticianCommitPostfix));
                 PatchExact(typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
@@ -1631,6 +1641,43 @@ namespace KingmakerMountedCombat.Integration
                 // This postfix also runs when the prefix above refused the command, which is an admission failure too.
                 try { if (cmd is UnitMoveContiniously) PatchBridge.Owner(cmd.Executor)?.ObserveContinuousDriveRun(cmd); }
                 catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: a command run was not settled", error); }
+            }
+
+            // Cavalier Sprint 03A level-up isolation (CavalierTacticianService). An automatic level-up applies its plan to the real unit
+            // inside the constructor; a manual one applies it to the real unit in Commit through ApplyLevelup.
+            internal static void TacticianLevelUpStartPrefix(Kingmaker.UnitLogic.UnitDescriptor unit, bool autoCommit, out bool __state)
+            {
+                __state = autoCommit && unit != null;
+                if (__state) Guard(() => CavalierTacticianService.Suspend(unit));
+            }
+
+            internal static void TacticianLevelUpStartPostfix(Kingmaker.UnitLogic.UnitDescriptor unit, bool __state)
+            {
+                if (!__state) return;
+                Guard(() => CavalierTacticianService.Resume(unit));
+                Guard(() => CavalierTacticianService.RevokeUnearned(unit.Unit));
+            }
+
+            internal static void TacticianPreviewPostfix(Kingmaker.UnitLogic.UnitDescriptor __result) => Guard(() => CavalierTacticianService.StripPreview(__result));
+
+            internal static void TacticianApplyPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance, Kingmaker.UnitLogic.UnitDescriptor unitDescriptor, out bool __state)
+            {
+                __state = unitDescriptor != null && ReferenceEquals(unitDescriptor, __instance?.Unit) && !__instance.AutoCommit;
+                if (__state) Guard(() => CavalierTacticianService.Suspend(unitDescriptor));
+            }
+
+            internal static void TacticianApplyPostfix(Kingmaker.UnitLogic.UnitDescriptor unitDescriptor, bool __state)
+            {
+                if (__state) Guard(() => CavalierTacticianService.Resume(unitDescriptor));
+            }
+
+            internal static void TacticianCommitPostfix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance) =>
+                Guard(() => CavalierTacticianService.RevokeUnearned(__instance?.Unit?.Unit));
+
+            private static void Guard(Action action)
+            {
+                try { action(); }
+                catch (Exception error) { CavalierTacticianService.Report("level-up isolation failed: " + error); }
             }
 
             internal static void CavalierChallengeShouldInterruptPostfix(UnitUseAbility __instance, ref bool __result)

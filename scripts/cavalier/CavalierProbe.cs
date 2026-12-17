@@ -135,6 +135,8 @@ public static class CavalierChassisProbe
         // The Mounted Combat companions the bond binds to, and other companions a character may already own.
         public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
         public BlueprintFeatureSelection StockSelection;
+        // Sprint 03A: the native Vanguard Tactician whose twelve variants each name one rank-1 teamwork feat.
+        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -253,6 +255,23 @@ public static class CavalierChassisProbe
         n.Add((string)Get(horseService, "LevelRankGuid"), n.LevelRank); n.Add((string)Get(horseService, "RangerSelectionGuid"), n.StockSelection);
         n.Add("0000000000000000000000000000a003", n.Longsword);
         n.Add("0000000000000000000000000000a004", n.CombatPick.AllFeatures[0]);
+        Type tactician = K("KingmakerMountedCombat.Integration.CavalierTacticianBlueprints");
+        KeyValuePair<string, string>[] vanguardMap = (KeyValuePair<string, string>[])Get(tactician, "VanguardVariants");
+        n.Vanguard = New<BlueprintAbility>("VanguardTacticianBaseAbility");
+        n.VanguardVariants = new BlueprintAbility[vanguardMap.Length]; n.Teamwork = new BlueprintFeature[vanguardMap.Length];
+        for (int i = 0; i < vanguardMap.Length; i++)
+        {
+            BlueprintFeature feat = New<BlueprintFeature>(vanguardMap[i].Value); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat, FeatureGroup.TeamworkFeat }; feat.Ranks = 1;
+            feat.ComponentsArray = new BlueprintComponent[0];
+            BlueprintAbility variant = New<BlueprintAbility>("VanguardTactician" + vanguardMap[i].Value + "Ability");
+            AbilityShowIfCasterHasFact show = New<AbilityShowIfCasterHasFact>("$VanguardShow" + i); show.UnitFact = feat;
+            variant.ComponentsArray = new BlueprintComponent[] { show }; variant.Parent = n.Vanguard;
+            n.VanguardVariants[i] = variant; n.Teamwork[i] = feat;
+            n.Add(vanguardMap[i].Key, variant); n.Add("0000000000000000000000000000b" + (100 + i).ToString("D3"), feat);
+        }
+        AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
+        n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
+        n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
         return n;
     }
 
@@ -846,6 +865,106 @@ public static class CavalierChassisProbe
 
     static Func<T> GraphReader<T>(T graph) { return () => graph; }
 
+    // Sprint 03A: the Tactician blueprints as registration builds them, refusal of malformed native teamwork inputs, and which share
+    // variants and forms a caster sees. Offline: detached units with the native feature collection and selection data, no engine.
+    static UnitDescriptor Picked(UnitDescriptor unit, BlueprintFeatureSelection selection, int level, BlueprintFeature feat)
+    {
+        FieldInfo map = typeof(UnitProgressionData).GetField("m_Selections", F);
+        if (map.GetValue(unit.Progression) == null) map.SetValue(unit.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
+        unit.Progression.AddSelection(selection, level, feat);
+        return unit;
+    }
+
+    public static int RunTactician(Assembly product)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Type keys = K("KingmakerMountedCombat.Domain.CavalierTacticianFeats");
+        string[] featKeys = (string[])Get(keys, "Keys");
+
+        // Malformed native inputs refuse registration and leave the library exactly as it was.
+        Natives m = NativeLibrary(); string before = Snapshot(m);
+        m.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = m.VanguardVariants.Skip(1).ToArray();
+        string why = Refusal(m.ById, m.All);
+        Check(why != null && why.Contains("no longer lists its Outflank variant") && Snapshot(m) == before, "C03A-1 a Vanguard list missing a native variant refuses registration and changes nothing (" + why + ")");
+        m = NativeLibrary(); before = Snapshot(m);
+        m.Teamwork[3].Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat };
+        why = Refusal(m.ById, m.All);
+        Check(why != null && why.Contains("ShieldedCaster variant does not name one rank-1 native teamwork feat") && Snapshot(m) == before, "C03A-1 a variant naming a non-teamwork feat refuses registration and changes nothing");
+        m = NativeLibrary(); before = Snapshot(m);
+        m.VanguardVariants[1].ComponentsArray.OfType<AbilityShowIfCasterHasFact>().Single().UnitFact = m.Teamwork[0];
+        why = Refusal(m.ById, m.All);
+        Check(why != null && why.Contains("same teamwork feat") && Snapshot(m) == before, "C03A-1 two variants naming one feat refuse registration and change nothing");
+        m = NativeLibrary(); before = Snapshot(m);
+        m.Teamwork[5].Ranks = 2;
+        why = Refusal(m.ById, m.All);
+        Check(why != null && why.Contains("VolleyFire") && Snapshot(m) == before, "C03A-3 a teamwork feat with more than one rank (whose shared rank ownership differs) refuses registration");
+
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        var tactician = (BlueprintFeature)Get(graph, "Tactician");
+        var greater = (BlueprintFeature)Get(graph, "GreaterTactician");
+        var master = (BlueprintFeature)Get(graph, "MasterTactician");
+        var selection = (BlueprintFeatureSelection)Get(graph, "TacticianSelection");
+        var standard = (BlueprintAbility)Get(graph, "TacticianAbility");
+        var swift = (BlueprintAbility)Get(graph, "TacticianSwiftAbility");
+        var shares = (BlueprintBuff[])Get(graph, "TacticianShares");
+        var resource = (BlueprintAbilityResource)Get(graph, "TacticianResource");
+        Check(selection.AllFeatures.SequenceEqual(n.Teamwork) && selection.Features.SequenceEqual(n.Teamwork) && selection.Obligatory && !selection.IgnorePrerequisites &&
+            selection.Mode == SelectionMode.Default, "C03A-1 the Tactician selection offers exactly the twelve native teamwork feats, honouring their prerequisites, one pick each");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(new[] { 1, 9, 17 }.All(level => entries[level - 1].Features.Count(f => ReferenceEquals(f, selection)) == 1) &&
+            entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, selection))) == 3 && entries[0].Features.Contains(tactician) &&
+            entries[8].Features.Contains(greater) && entries[16].Features.Contains(master), "C03A-1 picks at 1, 9 and 17 (1, 2 and 3 in total) with Tactician, Greater and Master Tactician");
+        string[] expectedIds = featKeys.SelectMany(k => new[] { "Tactician." + k + ".Standard", "Tactician." + k + ".Swift", "Tactician." + k + ".Buff" }).ToArray();
+        var variants = standard.ComponentsArray.OfType<AbilityVariants>().Single().Variants.Concat(swift.ComponentsArray.OfType<AbilityVariants>().Single().Variants).ToArray();
+        Check(variants.Length == 24 && variants.Select(v => v.AssetGuid).Concat(shares.Select(b => b.AssetGuid)).OrderBy(g => g, StringComparer.Ordinal)
+            .SequenceEqual(expectedIds.Select(k => (string)Invoke(ids, "Guid", k)).OrderBy(g => g, StringComparer.Ordinal)), "C03A-1 every share variant and share buff carries its own stable identity");
+        Check(standard.ActionType == UnitCommandType(standard) && standard.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard &&
+            swift.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && variants.Take(12).All(v => v.ActionType == standard.ActionType) && variants.Skip(12).All(v => v.ActionType == swift.ActionType),
+            "C03A-2 the standard form and its variants are standard actions; the swift form and its variants are swift");
+        Check(shares.All(b => b.Stacking == StackingType.Stack && b.IsClassFeature), "C03A-3 one share buff per source (stacking by source, never replacing another caster's share)");
+        Check(variants.All(v => v.ComponentsArray.OfType<AbilityResourceLogic>().Single().IsSpendResource && ReferenceEquals(v.ComponentsArray.OfType<AbilityResourceLogic>().Single().RequiredResource, resource)),
+            "C03A-2 every variant spends one use of the one common pool");
+
+        var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
+        Invoke(service, "Start", new object[] { new Action<string>(Console.WriteLine), readGraph, new Func<object>(() => null),
+            new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(b => { }) });
+        try
+        {
+            Type earned = K("KingmakerMountedCombat.Integration.CavalierTacticianEarned");
+            Func<BlueprintAbility, UnitEntityData, bool> sees = (variant, caster) => (bool)earned.GetMethod("CorrectCaster").Invoke(variant.ComponentsArray.First(c => c.GetType() == earned), new object[] { caster });
+            Type form = K("KingmakerMountedCombat.Integration.CavalierTacticianForm");
+            Func<bool, UnitDescriptor, bool> inForm = (isSwift, unit) => (bool)form.GetMethod("InForm", F).Invoke(null, new object[] { unit, isSwift, greater });
+            BlueprintFeature outflank = n.Teamwork[0], precise = n.Teamwork[Array.IndexOf(featKeys, "PreciseStrike")];
+            BlueprintAbility stdOutflank = variants[0], swiftOutflank = variants[12], stdPrecise = variants[Array.IndexOf(featKeys, "PreciseStrike")];
+
+            UnitEntityData l1 = Entity(Picked(Unit(n.Human, false, cls, 1, tactician, outflank), selection, 1, outflank), "tactician-l1");
+            Check(sees(stdOutflank, l1) && !sees(stdPrecise, l1), "C03A-1 an L1 Cavalier sees the variant of the feat it earned and no other");
+            Check(inForm(false, l1.Descriptor) && !inForm(true, l1.Descriptor) && !sees(swiftOutflank, l1), "C03A-2 through level 8 only the standard form is offered");
+            UnitEntityData l9 = Entity(Picked(Picked(Unit(n.Human, false, cls, 9, tactician, greater, outflank, precise), selection, 1, outflank), selection, 9, precise), "tactician-l9");
+            Check(sees(swiftOutflank, l9) && !sees(stdOutflank, l9) && inForm(true, l9.Descriptor) && !inForm(false, l9.Descriptor), "C03A-2 from Greater Tactician only the swift form is offered, never both");
+            Check(sees(variants[12 + Array.IndexOf(featKeys, "PreciseStrike")], l9), "C03A-1 the second earned pick (level 9) has its own swift variant");
+            UnitEntityData other = Entity(Picked(Unit(n.Human, false, cls, 1, tactician, outflank), n.CombatPick, 1, outflank), "tactician-other-source");
+            Check(!sees(stdOutflank, other), "C03A-1 a teamwork feat learned through another selection alone confers no share variant");
+            UnitEntityData lost = Entity(Picked(Unit(n.Human, false, cls, 1, tactician), selection, 1, outflank), "tactician-lost-pick");
+            Check(!sees(stdOutflank, lost), "C03A-1 a pick whose feat is gone (level loss or respec) removes its variant");
+            UnitDescriptor plain = Unit(n.Human, false, null, 0, outflank);
+            typeof(UnitProgressionData).GetField("m_Selections", F).SetValue(plain.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
+            UnitEntityData stranger = Entity(plain, "tactician-not-cavalier");
+            Check(!sees(stdOutflank, stranger), "C03A-1 a non-Cavalier holding the feat sees no share variant");
+        }
+        finally { Invoke(service, "Stop", (BlueprintBuff)Get(graph, "ChallengeMark")); }
+        Console.WriteLine("CAVALIER TACTICIAN REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+    static Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType UnitCommandType(BlueprintAbility ability) { return ability.ActionType; }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -956,8 +1075,10 @@ public static class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Demanding Challenge at 12 and base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
+            layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
+            layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 8 && i != 11 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
