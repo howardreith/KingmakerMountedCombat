@@ -20,14 +20,17 @@ using KingmakerMountedCombat.Domain;
 namespace KingmakerMountedCombat.Integration
 {
     // Cavalier Sprint 03A: Tactician, Greater Tactician and Master Tactician (base path only; the Gendarme removes the three tier
-    // features and their selections as one chain). The twelve native teamwork feats are read from the native Vanguard Tactician's
+    // features and their selections as one chain). The eleven native teamwork feats are read from the native Vanguard Tactician's
     // variants, whose visibility component names each feat; nothing else of the Vanguard is used (its AddFactsFromCaster buff adopts
-    // and later removes an ally's own rank-1 feat, and its visibility accepts a feat from any source).
+    // and later removes an ally's own rank-1 feat, and its visibility accepts a feat from any source). The native Vanguard also lists
+    // a twelfth variant, Volley Fire (53f4d8597163db24f8309462aadc4348), whose VolleyFireFeature has no feature group, carries an aura
+    // and is in no feat selection: it is not a teamwork feat, so it is neither read nor offered nor shared.
     internal static class CavalierTacticianBlueprints
     {
         internal const string VanguardBaseGuid = "00af3b5f43aa7ae4c87bcfe4e129f6e8";
 
-        // Native Vanguard Tactician variant -> the Cavalier key of the feat it names (from the owner's native catalog of 2.1.7b).
+        // Native Vanguard Tactician variant -> the Cavalier key of the feat it names (from the owner's native catalog of 2.1.7b), for
+        // the eleven variants whose feats the native TeamworkFeat selections list. The base's Volley Fire variant is deliberately absent.
         internal static readonly KeyValuePair<string, string>[] VanguardVariants =
         {
             new KeyValuePair<string, string>("0adf41991ab5e48488ec808eca3a96bf", "Outflank"),
@@ -35,7 +38,6 @@ namespace KingmakerMountedCombat.Integration
             new KeyValuePair<string, string>("172dae0b4a3ed0a47b0d97578c14c4fc", "CoordinatedDefense"),
             new KeyValuePair<string, string>("32f38862505cc7146b78a7f46df184e5", "ShieldedCaster"),
             new KeyValuePair<string, string>("4cf63310e98bb734685d18576af7cfcd", "CoordinatedManeuvers"),
-            new KeyValuePair<string, string>("53f4d8597163db24f8309462aadc4348", "VolleyFire"),
             new KeyValuePair<string, string>("58d6f54a2b910534eaa58758c8366a63", "ShakeItOff"),
             new KeyValuePair<string, string>("5b572bc6665623b4eb3ac20298aaae26", "SiezeTheMoment"),
             new KeyValuePair<string, string>("a7cb74b3aad7ba04eaba832518009724", "PreciseStrike"),
@@ -174,9 +176,10 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // The twelve native teamwork feats, each read from its native Vanguard Tactician variant's visibility component. A variant that
+        // The eleven native teamwork feats, each read from its native Vanguard Tactician variant's visibility component. A variant that
         // is missing, unlisted or malformed leaves its feat null and records a problem: the class still registers (saves that name it
-        // load), that feat is not offered, and publication is refused while any problem holds.
+        // load), that feat is not offered, and publication is refused while any problem holds. The native base may list further
+        // variants (natively one, Volley Fire, whose feat is not a teamwork feat); they are ignored, never read.
         internal static BlueprintFeature[] Derive(IDictionary<string, BlueprintScriptableObject> byId, List<string> problems)
         {
             var feats = new BlueprintFeature[CavalierTacticianFeats.Keys.Length];
@@ -286,8 +289,9 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The Tactician contract: the level 1 feature grants the standard form and restores the pool; Greater Tactician grants the swift
-        // form; each form lists one variant per native teamwork feat; each variant spends one use, shares its own feat through its own
-        // per-source buff, and is visible only for a feat the caster earned through the Tactician selection.
+        // form; each form lists one variant per native teamwork feat (eleven each, 22 in all, with 11 share buffs), each carrying its
+        // own active identity (never a reserved one such as the retired Volley Fire); each variant spends one use, shares its own feat
+        // through its own per-source buff, and is visible only for a feat the caster earned through the Tactician selection.
         internal static bool Shape(CavalierClassGraph graph)
         {
             var feats = graph.TeamworkFeats;
@@ -321,7 +325,10 @@ namespace KingmakerMountedCombat.Integration
                     var logic = v.ComponentsArray.OfType<CavalierTacticianShareLogic>().ToArray();
                     var spend = v.ComponentsArray.OfType<AbilityResourceLogic>().ToArray();
                     var grant = graph.TacticianShares[i].ComponentsArray.OfType<CavalierTacticianShare>().ToArray();
+                    var key = CavalierTacticianFeats.Keys[i];
                     if (!ReferenceEquals(graph.TacticianVariants[form * feats.Length + i], v) || !ReferenceEquals(v.Parent, parent) || v.ActionType != action ||
+                        v.AssetGuid != CavalierBlueprintIds.Guid(form == 0 ? CavalierTacticianFeats.StandardKey(key) : CavalierTacticianFeats.SwiftKey(key)) ||
+                        graph.TacticianShares[i].AssetGuid != CavalierBlueprintIds.Guid(CavalierTacticianFeats.BuffKey(key)) ||
                         v.ComponentsArray.Length != 3 || earned.Length != 1 || !ReferenceEquals(earned[0].Feat, feats[i]) || earned[0].Swift != (form == 1) ||
                         logic.Length != 1 || !ReferenceEquals(logic[0].Feat, feats[i]) || !ReferenceEquals(logic[0].Share, graph.TacticianShares[i]) ||
                         spend.Length != 1 || !ReferenceEquals(spend[0].RequiredResource, graph.TacticianResource) || !spend[0].IsSpendResource || spend[0].Amount != 1 || spend[0].CostIsCustom ||

@@ -135,8 +135,11 @@ public static class CavalierChassisProbe
         // The Mounted Combat companions the bond binds to, and other companions a character may already own.
         public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
         public BlueprintFeatureSelection StockSelection;
-        // Sprint 03A: the native Vanguard Tactician whose twelve variants each name one rank-1 teamwork feat.
+        // Sprint 03A: the native Vanguard Tactician as 2.1.7b has it: twelve variants, eleven naming one rank-1 teamwork feat each and
+        // the twelfth (Volley Fire) naming VolleyFireFeature, which has no feature group, carries an aura and is in no feat selection.
+        // The native TeamworkFeat selection lists exactly the eleven.
         public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
+        public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -212,6 +215,8 @@ public static class CavalierChassisProbe
         x.Martial.ComponentsArray = x.Martial.ComponentsArray.Concat(extra).ToArray();
     }
 
+    const string VolleyFireVariantGuid = "53f4d8597163db24f8309462aadc4348", VolleyFireFeatureGuid = "c4b555225f565bb40a855c1bfeeff07e";
+    const string TeamworkSelectionGuid = "90b882830b3988446ae681c6596460cc";
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
@@ -258,7 +263,7 @@ public static class CavalierChassisProbe
         Type tactician = K("KingmakerMountedCombat.Integration.CavalierTacticianBlueprints");
         KeyValuePair<string, string>[] vanguardMap = (KeyValuePair<string, string>[])Get(tactician, "VanguardVariants");
         n.Vanguard = New<BlueprintAbility>("VanguardTacticianBaseAbility");
-        n.VanguardVariants = new BlueprintAbility[vanguardMap.Length]; n.Teamwork = new BlueprintFeature[vanguardMap.Length];
+        n.VanguardVariants = new BlueprintAbility[vanguardMap.Length + 1]; n.Teamwork = new BlueprintFeature[vanguardMap.Length];
         for (int i = 0; i < vanguardMap.Length; i++)
         {
             BlueprintFeature feat = New<BlueprintFeature>(vanguardMap[i].Value); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat, FeatureGroup.TeamworkFeat }; feat.Ranks = 1;
@@ -269,6 +274,18 @@ public static class CavalierChassisProbe
             n.VanguardVariants[i] = variant; n.Teamwork[i] = feat;
             n.Add(vanguardMap[i].Key, variant); n.Add("0000000000000000000000000000b" + (100 + i).ToString("D3"), feat);
         }
+        // Volley Fire exactly as native: the base lists its variant (last, as 2.1.7b does), whose visibility names a rank-1 feature
+        // with no group and an aura (the aura's buff is not modeled), in no selection.
+        n.VolleyFire = New<BlueprintFeature>("VolleyFireFeature"); n.VolleyFire.Groups = new FeatureGroup[0]; n.VolleyFire.Ranks = 1;
+        n.VolleyFire.ComponentsArray = new BlueprintComponent[] { New<AuraFeatureComponent>("$VolleyFireAura") };
+        n.VolleyFireVariant = New<BlueprintAbility>("VanguardTacticianVolleyFireAbility");
+        AbilityShowIfCasterHasFact volleyShow = New<AbilityShowIfCasterHasFact>("$VanguardShowVolleyFire"); volleyShow.UnitFact = n.VolleyFire;
+        n.VolleyFireVariant.ComponentsArray = new BlueprintComponent[] { volleyShow }; n.VolleyFireVariant.Parent = n.Vanguard;
+        n.VanguardVariants[vanguardMap.Length] = n.VolleyFireVariant;
+        n.Add(VolleyFireVariantGuid, n.VolleyFireVariant); n.Add(VolleyFireFeatureGuid, n.VolleyFire);
+        n.TeamworkSelection = New<BlueprintFeatureSelection>("TeamworkFeat"); n.TeamworkSelection.Group = FeatureGroup.TeamworkFeat; n.TeamworkSelection.Group2 = FeatureGroup.None;
+        n.TeamworkSelection.AllFeatures = n.Teamwork.ToArray(); n.TeamworkSelection.Features = n.Teamwork.ToArray();
+        n.Add(TeamworkSelectionGuid, n.TeamworkSelection);
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
@@ -899,16 +916,36 @@ public static class CavalierChassisProbe
             BlueprintFeature[] derived = g == null ? null : (BlueprintFeature[])Get(g, "TeamworkFeats");
             BlueprintFeatureSelection pick = g == null ? null : (BlueprintFeatureSelection)Get(g, "TacticianSelection");
             return offer != null && !offer.StartsWith("NOT REGISTERED") && offer.Contains(problem) && derived != null && derived.Count(f => f == null) == 1 &&
-                pick.AllFeatures.Length == 11 ? null : (offer ?? "OFFERED");
+                pick.AllFeatures.Length == 10 ? null : (offer ?? "OFFERED");
         };
         string bad = malformed(m => m.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = m.VanguardVariants.Skip(1).ToArray(), "no longer lists its Outflank variant");
-        Check(bad == null, "C03A-1 a Vanguard list missing a native variant still registers the class, offers eleven feats and refuses publication (" + bad + ")");
+        Check(bad == null, "C03A-1 a Vanguard list missing a native variant still registers the class, offers the other ten feats and refuses publication (" + bad + ")");
         bad = malformed(m => m.Teamwork[3].Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat }, "ShieldedCaster variant does not name one rank-1 native teamwork feat");
         Check(bad == null, "C03A-1 a variant naming a non-teamwork feat leaves that feat unoffered and refuses publication (" + bad + ")");
         bad = malformed(m => m.VanguardVariants[1].ComponentsArray.OfType<AbilityShowIfCasterHasFact>().Single().UnitFact = m.Teamwork[0], "names the same teamwork feat");
         Check(bad == null, "C03A-1 two variants naming one feat leave the duplicate unoffered and refuse publication (" + bad + ")");
-        bad = malformed(m => m.Teamwork[5].Ranks = 2, "VolleyFire variant does not name one rank-1");
+        bad = malformed(m => m.Teamwork[Array.IndexOf(featKeys, "ShakeItOff")].Ranks = 2, "ShakeItOff variant does not name one rank-1");
         Check(bad == null, "C03A-3 a teamwork feat with more than one rank is not offered and refuses publication (" + bad + ")");
+        bad = malformed(m => m.Teamwork[Array.IndexOf(featKeys, "AlliedSpellcaster")].Groups = new FeatureGroup[0], "AlliedSpellcaster variant does not name one rank-1 native teamwork feat");
+        Check(bad == null, "C03A-1 one of the eleven shaped like Volley Fire (no feature group) is not offered and refuses publication (" + bad + ")");
+
+        // The native 2.1.7b shape: the base lists twelve variants and the twelfth names VolleyFireFeature, which is no teamwork feat.
+        // Publication succeeds with exactly the eleven; the Volley Fire variant is never read, offered or shared.
+        Natives shaped = NativeLibrary();
+        AbilityVariants shapedList = shaped.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single();
+        string shapedOffer = OfferRefusal(shaped);
+        object shapedGraph = lastOfferGraph;
+        BlueprintFeature[] shapedFeats = shapedGraph == null ? null : (BlueprintFeature[])Get(shapedGraph, "TeamworkFeats");
+        Check(featKeys.Length == 11 && !featKeys.Contains("VolleyFire") && shapedList.Variants.Length == 12 && ReferenceEquals(shapedList.Variants[11], shaped.VolleyFireVariant) &&
+            shaped.VolleyFire.Groups.Length == 0 && shaped.VolleyFire.Ranks == 1 && shaped.VolleyFire.ComponentsArray.OfType<AuraFeatureComponent>().Count() == 1 &&
+            !shaped.TeamworkSelection.AllFeatures.Contains(shaped.VolleyFire) && shaped.TeamworkSelection.AllFeatures.SequenceEqual(shaped.Teamwork),
+            "C03A-1 the synthetic natives model 2.1.7b: twelve Vanguard variants, Volley Fire's feat ungrouped with an aura and outside the teamwork selection of eleven");
+        Check(shapedOffer == null && shapedFeats != null && shapedFeats.SequenceEqual(shaped.Teamwork),
+            "C03A-1 with the native Volley Fire shape the Tactician publishes with exactly the eleven native teamwork feats (" + (shapedOffer ?? "published") + ")");
+        Natives withoutVolley = NativeLibrary();
+        withoutVolley.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = withoutVolley.VanguardVariants.Take(11).ToArray();
+        string withoutVolleyOffer = OfferRefusal(withoutVolley);
+        Check(withoutVolleyOffer == null, "C03A-1 the Volley Fire variant is never read: a base without it publishes the same eleven (" + (withoutVolleyOffer ?? "published") + ")");
 
         Natives n = NativeLibrary();
         object graph = Register(n.ById, n.All);
@@ -921,22 +958,28 @@ public static class CavalierChassisProbe
         var swift = (BlueprintAbility)Get(graph, "TacticianSwiftAbility");
         var shares = (BlueprintBuff[])Get(graph, "TacticianShares");
         var resource = (BlueprintAbilityResource)Get(graph, "TacticianResource");
-        Check(selection.AllFeatures.SequenceEqual(n.Teamwork) && selection.Features.SequenceEqual(n.Teamwork) && selection.Obligatory && !selection.IgnorePrerequisites &&
-            selection.Mode == SelectionMode.Default, "C03A-1 the Tactician selection offers exactly the twelve native teamwork feats, honouring their prerequisites, one pick each");
+        Check(selection.AllFeatures.SequenceEqual(n.Teamwork) && selection.Features.SequenceEqual(n.Teamwork) && selection.AllFeatures.Length == 11 && selection.Obligatory && !selection.IgnorePrerequisites &&
+            selection.Mode == SelectionMode.Default, "C03A-1 the Tactician selection offers exactly the eleven native teamwork feats, honouring their prerequisites, one pick each");
         LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
         Check(new[] { 1, 9, 17 }.All(level => entries[level - 1].Features.Count(f => ReferenceEquals(f, selection)) == 1) &&
             entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, selection))) == 3 && entries[0].Features.Contains(tactician) &&
             entries[8].Features.Contains(greater) && entries[16].Features.Contains(master), "C03A-1 picks at 1, 9 and 17 (1, 2 and 3 in total) with Tactician, Greater and Master Tactician");
         string[] expectedIds = featKeys.SelectMany(k => new[] { "Tactician." + k + ".Standard", "Tactician." + k + ".Swift", "Tactician." + k + ".Buff" }).ToArray();
         var variants = standard.ComponentsArray.OfType<AbilityVariants>().Single().Variants.Concat(swift.ComponentsArray.OfType<AbilityVariants>().Single().Variants).ToArray();
-        Check(variants.Length == 24 && variants.Select(v => v.AssetGuid).Concat(shares.Select(b => b.AssetGuid)).OrderBy(g => g, StringComparer.Ordinal)
+        Check(variants.Length == 22 && shares.Length == 11 && variants.Select(v => v.AssetGuid).Concat(shares.Select(b => b.AssetGuid)).OrderBy(g => g, StringComparer.Ordinal)
             .SequenceEqual(expectedIds.Select(k => (string)Invoke(ids, "Guid", k)).OrderBy(g => g, StringComparer.Ordinal)), "C03A-1 every share variant and share buff carries its own stable identity");
         Check(standard.ActionType == UnitCommandType(standard) && standard.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard &&
-            swift.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && variants.Take(12).All(v => v.ActionType == standard.ActionType) && variants.Skip(12).All(v => v.ActionType == swift.ActionType),
+            swift.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && variants.Take(11).All(v => v.ActionType == standard.ActionType) && variants.Skip(11).All(v => v.ActionType == swift.ActionType),
             "C03A-2 the standard form and its variants are standard actions; the swift form and its variants are swift");
         Check(shares.All(b => b.Stacking == StackingType.Stack && b.IsClassFeature), "C03A-3 one share buff per source (stacking by source, never replacing another caster's share)");
         Check(variants.All(v => v.ComponentsArray.OfType<AbilityResourceLogic>().Single().IsSpendResource && ReferenceEquals(v.ComponentsArray.OfType<AbilityResourceLogic>().Single().RequiredResource, resource)),
             "C03A-2 every variant spends one use of the one common pool");
+        string[] volleyIds = { "Tactician.VolleyFire.Standard", "Tactician.VolleyFire.Swift", "Tactician.VolleyFire.Buff" };
+        Check(!selection.AllFeatures.Contains(n.VolleyFire) && !selection.Features.Contains(n.VolleyFire) &&
+            variants.All(v => v.ComponentsArray.All(c => !c.GetType().GetFields(F).Any(f => !f.IsStatic && ReferenceEquals(f.GetValue(c), n.VolleyFire)))) &&
+            shares.All(b => b.ComponentsArray.All(c => !c.GetType().GetFields(F).Any(f => !f.IsStatic && ReferenceEquals(f.GetValue(c), n.VolleyFire)))) &&
+            volleyIds.All(k => !Ids(true).Contains((string)Invoke(ids, "Guid", k)) && Ids(false).Contains((string)Invoke(ids, "Guid", k)) && !n.ById.ContainsKey((string)Invoke(ids, "Guid", k))),
+            "C03A-1 Volley Fire is neither offered nor shared: no pick, variant or share buff names it, and its three retired identities stay reserved and unregistered");
 
         var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
         var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
@@ -949,14 +992,14 @@ public static class CavalierChassisProbe
             Type form = K("KingmakerMountedCombat.Integration.CavalierTacticianForm");
             Func<bool, UnitDescriptor, bool> inForm = (isSwift, unit) => (bool)form.GetMethod("InForm", F).Invoke(null, new object[] { unit, isSwift, greater });
             BlueprintFeature outflank = n.Teamwork[0], precise = n.Teamwork[Array.IndexOf(featKeys, "PreciseStrike")];
-            BlueprintAbility stdOutflank = variants[0], swiftOutflank = variants[12], stdPrecise = variants[Array.IndexOf(featKeys, "PreciseStrike")];
+            BlueprintAbility stdOutflank = variants[0], swiftOutflank = variants[featKeys.Length], stdPrecise = variants[Array.IndexOf(featKeys, "PreciseStrike")];
 
             UnitEntityData l1 = Entity(Picked(Unit(n.Human, false, cls, 1, tactician, outflank), selection, 1, outflank), "tactician-l1");
             Check(sees(stdOutflank, l1) && !sees(stdPrecise, l1), "C03A-1 an L1 Cavalier sees the variant of the feat it earned and no other");
             Check(inForm(false, l1.Descriptor) && !inForm(true, l1.Descriptor) && !sees(swiftOutflank, l1), "C03A-2 through level 8 only the standard form is offered");
             UnitEntityData l9 = Entity(Picked(Picked(Unit(n.Human, false, cls, 9, tactician, greater, outflank, precise), selection, 1, outflank), selection, 9, precise), "tactician-l9");
             Check(sees(swiftOutflank, l9) && !sees(stdOutflank, l9) && inForm(true, l9.Descriptor) && !inForm(false, l9.Descriptor), "C03A-2 from Greater Tactician only the swift form is offered, never both");
-            Check(sees(variants[12 + Array.IndexOf(featKeys, "PreciseStrike")], l9), "C03A-1 the second earned pick (level 9) has its own swift variant");
+            Check(sees(variants[featKeys.Length + Array.IndexOf(featKeys, "PreciseStrike")], l9), "C03A-1 the second earned pick (level 9) has its own swift variant");
             UnitEntityData other = Entity(Picked(Unit(n.Human, false, cls, 1, tactician, outflank), n.CombatPick, 1, outflank), "tactician-other-source");
             Check(!sees(stdOutflank, other), "C03A-1 a teamwork feat learned through another selection alone confers no share variant");
             UnitEntityData lost = Entity(Picked(Unit(n.Human, false, cls, 1, tactician), selection, 1, outflank), "tactician-lost-pick");
