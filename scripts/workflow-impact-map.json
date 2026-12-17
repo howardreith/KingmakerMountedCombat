@@ -242,6 +242,29 @@
         "the engine owns every action budget and resource: the rules never spend, refund or synthesize",
         "the class stays hidden in ordinary play"
       ]
+    },
+    {
+      "id": "diagnostic-record-shapes",
+      "title": "Named diagnostic JSON records (Sprint 03 capacity reduction)",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/MovementTelemetryWriter.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeMovementScenarioEngine.cs",
+        "scripts/Test-DiagnosticRecordShapes.ps1"
+      ],
+      "focusedTests": [
+        "Test-DiagnosticRecordShapes.ps1"
+      ],
+      "nativeRoutes": [
+        "none for the record shape: the compiled member order and serializer equivalence are offline contracts; movement scenarios keep their own routes"
+      ],
+      "neighbors": [
+        "Test-Harness.ps1 movement telemetry source checks (Candidate)",
+        "scripts/runtime/RuntimeHarness.Common.ps1 movement evidence readers"
+      ],
+      "safetyChecks": [
+        "the 222- and 212-member records keep the fe2da726 member names and order",
+        "object fields serialize exactly as the former typed anonymous members under the writers' settings"
+      ]
     }
   ]
 }
