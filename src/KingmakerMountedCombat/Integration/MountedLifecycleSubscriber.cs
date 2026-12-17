@@ -49,13 +49,25 @@ namespace KingmakerMountedCombat.Integration
         public void HandleUnitLeaveCombat(UnitEntityData unit)
         {
             var owner = service.ResolveActorOwner(unit);
-            if (owner != null) { owner.CombatOwner.Cancel("unit left combat"); Observe(NativeLifecycleBoundary.CombatEnded, "IUnitCombatHandler.HandleUnitLeaveCombat"); }
+            if (owner != null)
+            {
+                // Either actor can leave and rejoin while the pair is still mounted and the party is fighting.
+                // Movement history follows party combat, just like the movement and attack readers.
+                owner.CombatOwner.Cancel("unit left combat");
+                Observe(NativeLifecycleBoundary.CombatEnded, "IUnitCombatHandler.HandleUnitLeaveCombat");
+            }
         }
 
         public void HandlePartyCombatStateChanged(bool inCombat)
         {
             if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); }
-            else { VisitCombatOwners(owner => owner.Cancel("party combat ended")); Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)"); }
+            else
+            {
+                MountedRangedMovementService.Current?.ResetRealTime();
+                persistence.ClearPendingRangedTravel();
+                VisitCombatOwners(owner => owner.Cancel("party combat ended"));
+                Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)");
+            }
         }
 
         public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState prevLifeState)
@@ -113,6 +125,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void CompleteNativeModeObservation(bool enabled)
         {
+            persistence.ClearPendingRangedTravel();
             VisitCombatOwners(owner => owner.Cancel("real-time/turn-based mode changed"));
             if (service.World != null)
             {

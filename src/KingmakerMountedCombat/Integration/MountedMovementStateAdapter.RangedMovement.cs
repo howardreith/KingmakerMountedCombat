@@ -1,11 +1,14 @@
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
 {
     internal sealed partial class MountedMovementStateAdapter
     {
+        internal static bool IsForcedMovement(UnitMovementAgent agent) => (bool)ForceModeField.GetValue(agent);
+
         // The mounted ranged-movement rule's one reading of a mount's travel. Unlike the diagnostic PeekMovement copy it
         // applies the ordinary allocation lifetime first and refuses an allocation that is not current for the pair's
         // activation (the caller supplies that activation's grant). It never creates, replaces, resets or writes an

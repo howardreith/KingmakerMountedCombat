@@ -6,11 +6,16 @@ using Kingmaker.Blueprints.Facts;
 using TurnBased.Controllers;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Enums;
+using Kingmaker.GameModes;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -26,8 +31,8 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // The mounted ranged-motion rule (Domain MountedRangedMovementPolicy). It applies to every active mounted rider, with
-    // or without Mounted Combat or Mounted Archery: -4 after the mount's second Move of normal travel in its current
-    // allocation, -2 if the rider owns Mounted Archery, in turn-based combat only.
+    // or without Mounted Combat or Mounted Archery. The turn-based allocation and real-time movement window feed
+    // the same per-roll decision. Neither path spends an action or changes a movement counter.
     //
     // The seam: the native RuleAttackRoll.OnTrigger triggers RuleCalculateAC, then exactly one RuleCalculateAttackBonus for
     // the roll, whose OnTrigger triggers RuleCalculateAttackBonusWithoutTarget; a native critical confirmation reuses that
@@ -43,7 +48,9 @@ namespace KingmakerMountedCombat.Integration
         private readonly MountedWorldService world;
         private readonly IModLogger logger;
         private readonly HashSet<string> reportedFailures = new HashSet<string>(StringComparer.Ordinal);
-        private bool disposed;
+        private bool disposed, enabled;
+        private int movementFrame = -1;
+        private readonly MountedBoundedFaultReport movementFault = new MountedBoundedFaultReport();
 
         internal MountedRangedMovementService(HorseCompanionBlueprintService blueprints, MountedWorldService world, IModLogger logger)
         {
@@ -55,10 +62,117 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static MountedRangedMovementService Current { get; private set; }
-        internal bool Enabled { get; set; }
+        internal bool Enabled
+        {
+            get => enabled;
+            set { enabled = value; if (!value) ResetRealTime(); }
+        }
         internal int AppliedCount { get; private set; }
         internal MountedRangedMovementRecord LastRecord { get; private set; }
         internal event Action<MountedRangedMovementRecord> Observed;
+
+        internal void ResetRealTime()
+        {
+            movementFrame = -1;
+            for (var i = 0; i < world.PairCount; i++)
+                world.PairAt(i).Relationship.MountingInstance?.RealTimeTravel.Reset();
+        }
+
+        // UnitMoveController.Tick runs even for a stationary party. Advance the window once per gameplay frame,
+        // before any of the individual movers, so waiting to fire expires old legs even without another move.
+        internal void BeginMovementFrame(MountedPersistenceService persistence)
+        {
+            movementFrame = -1;
+            if (!Enabled || disposed) return;
+            try
+            {
+                var game = Game.Instance;
+                if (game?.Player?.IsInCombat != true || game.IsPaused ||
+                    (game.CurrentMode != GameModeType.Default && game.CurrentMode != GameModeType.Cutscene) ||
+                    CombatController.IsInTurnBasedCombat()) return;
+                var delta = game.TimeController.GameDeltaTime;
+                var frame = Time.frameCount;
+                persistence?.AdvancePendingRangedTravel(frame, delta);
+                for (var i = 0; i < world.PairCount; i++)
+                    world.PairAt(i).Relationship.MountingInstance?.RealTimeTravel.BeginFrame(frame, delta);
+                // Unpaused cutscenes advance game time, but scripted movement earns no travel.
+                if (game.CurrentMode == GameModeType.Default) movementFrame = frame;
+            }
+            catch (Exception error) { ReportMovementFault(error); }
+        }
+
+        internal struct MovementTick
+        {
+            internal MountedRealTimeTravel Travel;
+            internal Vector3 Start;
+        }
+
+        // Observe the physical mount only. Force mode and charging can end inside the tick, so inspect them here.
+        internal MovementTick BeforeMovement(UnitMovementAgent agent)
+        {
+            try
+            {
+                if (movementFrame < 0 || movementFrame != Time.frameCount) return default;
+                var mount = agent.Unit?.EntityData;
+                if (mount == null) return default;
+                // The controller visits every moving creature. Scan the small roster by reference without formatting
+                // an actor ID or allocating an owner query for each one.
+                for (var i = 0; i < world.PairCount; i++)
+                {
+                    var pair = world.PairAt(i).Relationship;
+                    if (pair.State != RelationshipState.Mounted || !ReferenceEquals(pair.Mount, mount)) continue;
+                    if (!ReferenceEquals(mount.View?.MovementAgent, agent) ||
+                        agent.IsCharging || MountedMovementStateAdapter.IsForcedMovement(agent) || ScriptedMovement(pair)) return default;
+                    return new MovementTick { Travel = pair.MountingInstance.RealTimeTravel, Start = agent.transform.position };
+                }
+                return default;
+            }
+            catch (Exception error) { ReportMovementFault(error); return default; }
+        }
+
+        internal void AfterMovement(UnitMovementAgent agent, MovementTick tick)
+        {
+            if (tick.Travel == null) return;
+            try
+            {
+                var end = agent.transform.position;
+                tick.Travel.RecordMovement(Time.frameCount, end.x - tick.Start.x, end.z - tick.Start.z);
+            }
+            catch (Exception error) { ReportMovementFault(error); }
+        }
+
+        private void ReportMovementFault(Exception error) =>
+            movementFault.Report(logger.Exception, "Mounted ranged movement observation", error);
+
+        // A background scene runs in Default mode. Attribute its work to the native command on this actor.
+        // Merely having a scene in progress or a command queued is insufficient.
+        private static bool SceneCommand(UnitCommand command, UnitEntityData actor) =>
+            command.Cutscene && !command.IsFinished && ReferenceEquals(command.Executor, actor) &&
+            !command.CreatedByPlayer && command.AiAction == null && command.GetType().Assembly == typeof(UnitCommand).Assembly;
+
+        private static bool ScriptedMovement(GameMountedRelationshipService pair)
+        {
+            var mount = pair.Mount;
+            var commands = mount.Commands;
+            if (commands == null) return false;
+            // TickApproaching marks the steering command, including approaches outside the Move slot.
+            foreach (var command in commands.Raw)
+            {
+                if (command?.IsMoveUnit != true) continue;
+                if (SceneCommand(command, mount)) return true;
+                // A delegated approach is marked CreatedByPlayer even when a scene ordered the rider's spell.
+                var parent = pair.CombatOwner?.CarriedCommandForMove(command);
+                if (parent != null && SceneCommand(parent, pair.Rider)) return true;
+            }
+            return false;
+        }
+
+        // UnitAttack.OnAction triggers its RuleAttackWithWeapon before advancing to the next planned weapon.
+        // Reactions and independent rolls (e.g. Dead Shot probes) can use the same target and weapon.
+        private static bool ScriptedAttack(RuleAttackRoll roll) =>
+            roll.RuleAttackWithWeapon?.IsAttackOfOpportunity == false && roll.Initiator.Commands?.Standard is UnitAttack attack &&
+            attack.IsStarted && SceneCommand(attack, roll.Initiator) &&
+            ReferenceEquals(attack.TargetUnit, roll.Target) && ReferenceEquals(attack.PlannedAttack?.Weapon, roll.Weapon);
 
         public void OnEventAboutToTrigger(RuleCalculateAttackBonus evt)
         {
@@ -77,6 +191,7 @@ namespace KingmakerMountedCombat.Integration
         public void Dispose()
         {
             if (disposed) return;
+            Enabled = false;
             disposed = true;
             if (ReferenceEquals(Current, this)) Current = null;
             EventBus.Unsubscribe(this);
@@ -103,17 +218,28 @@ namespace KingmakerMountedCombat.Integration
             var turnBased = CombatController.IsInTurnBasedCombat();
             float travel = 0f;
             string allocation = null;
-            var current = turnBased && world.UnifiedTurn.TryReadCurrentMountTravel(mount, rider, out travel, out allocation);
+            bool current;
+            if (turnBased)
+                current = world.UnifiedTurn.TryReadCurrentMountTravel(mount, rider, out travel, out allocation);
+            else
+            {
+                // As with movement orders, party combat suffices. The two actors can join at different times.
+                if (Game.Instance?.Player?.IsInCombat != true || Game.Instance.CurrentMode == GameModeType.Cutscene ||
+                    pair.MountingInstance == null || ScriptedAttack(roll)) return;
+                travel = pair.MountingInstance.RealTimeTravel.NormalTravelSeconds;
+                allocation = "last-6s";
+                current = true;
+            }
             var owns = blueprints.MountedArcheryFeature != null && rider.Descriptor.Progression.Features.HasFact(blueprints.MountedArcheryFeature);
             var facts = new MountedRangedMovementFacts
             {
-                Available = blueprints.IsMountedArcheryAvailable(), TurnBased = turnBased, ActiveRider = true, QualifyingAttack = true,
+                Available = blueprints.IsMountedArcheryAvailable(), ActiveRider = true, QualifyingAttack = true,
                 CurrentAllocation = current, NormalTravelSeconds = travel, OwnsMountedArchery = owns
             };
             int contribution;
             var outcome = MountedRangedMovementPolicy.Evaluate(facts, out contribution);
-            // Real time and an unavailable rule are unchanged native attacks: no record, no line.
-            if (outcome == MountedRangedMovementOutcome.NotTurnBased || outcome == MountedRangedMovementOutcome.Unavailable) return;
+            // Keep ordinary stationary real-time attacks out of the diagnostic log.
+            if (outcome == MountedRangedMovementOutcome.Unavailable || (!turnBased && travel == 0f)) return;
             Fact source = null;
             if (contribution != 0)
             {
@@ -128,7 +254,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 Rider = rider.UniqueId, Mount = mount.UniqueId, Weapon = weapon.name, Allocation = allocation, Outcome = outcome,
                 Contribution = contribution, NormalTravelSeconds = travel, OwnsMountedArchery = owns, Rule = evt,
-                Round = Game.Instance.TurnBasedCombatController?.RoundNumber ?? 0
+                Round = turnBased ? Game.Instance.TurnBasedCombatController?.RoundNumber ?? 0 : 0
             };
             LastRecord = record;
             logger.Info("Mounted ranged movement: rider=" + record.Rider + ";mount=" + record.Mount + ";weapon=" + record.Weapon +

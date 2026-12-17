@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Integration
         // bounded member so the strict schema-3 kmc-mounted-state member and every existing save stay unchanged.
         internal const string RetainedIntentMember = "kmc-retained-intent";
         private const int MaximumRetainedIntentBytes = 4096;
+        internal const string RangedTravelMember = "kmc-ranged-travel";
         private static readonly UTF8Encoding Encoding = new UTF8Encoding(false, true);
         private static readonly Type ZipSaver = typeof(SaveManager).Assembly.GetType(
             "Kingmaker.EntitySystem.Persistence.ZipSaver", true);
@@ -102,7 +103,7 @@ namespace KingmakerMountedCombat.Integration
                 var name = (string)type.GetProperty("FileName").GetValue(entry, null);
                 if (string.IsNullOrEmpty(name)) throw new InvalidDataException("An archive member has no name.");
                 if (!name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && name != MountedSaveData.ArchiveMember &&
-                    name != RetainedIntentMember) continue;
+                    name != RetainedIntentMember && name != RangedTravelMember) continue;
                 var length = (long)type.GetProperty("UncompressedSize").GetValue(entry, null);
                 if (length < 0 || length > MaximumScanMemberBytes)
                     throw new InvalidDataException("Archive member exceeds the scan bound: " + name);
@@ -138,20 +139,31 @@ namespace KingmakerMountedCombat.Integration
             temporary.SetValue(zip, root, null);
         }
 
-        internal static void StageRetainedIntent(ISaver saver, string record)
+        internal static void StageRetainedIntent(ISaver saver, string record) =>
+            StageMember(saver, RetainedIntentMember, MaximumRetainedIntentBytes, record);
+
+        internal static void StageRangedTravel(ISaver saver, string record) =>
+            StageMember(saver, RangedTravelMember, MountedRangedTravelRecord.MaximumBytes, record);
+
+        private static void StageMember(ISaver saver, string member, int limit, string record)
         {
             if (saver == null || saver.GetType() != ZipSaver)
-                throw new InvalidOperationException("Retained mounted intent requires the qualified native archive writer.");
+                throw new InvalidOperationException(member + " requires the qualified native archive writer.");
             if (record == null) throw new ArgumentNullException(nameof(record));
             var bytes = Encoding.GetBytes(record);
-            if (bytes.Length == 0 || bytes.Length > MaximumRetainedIntentBytes)
-                throw new InvalidDataException("Retained mounted intent exceeds its bounded size.");
-            saver.SaveBytes(RetainedIntentMember, bytes);
+            if (bytes.Length == 0 || bytes.Length > limit)
+                throw new InvalidDataException(member + " exceeds its bounded size.");
+            saver.SaveBytes(member, bytes);
         }
 
-        // The retained-intent member text, or null when the save has none. A duplicated, oversized or non-UTF-8
-        // member is refused (the caller then loads the pairs dismounted).
-        internal static string ReadRetainedIntent(ISaver saver)
+        internal static string ReadRetainedIntent(ISaver saver) =>
+            ReadMember(saver, RetainedIntentMember, MaximumRetainedIntentBytes);
+
+        internal static string ReadRangedTravel(ISaver saver) =>
+            ReadMember(saver, RangedTravelMember, MountedRangedTravelRecord.MaximumBytes);
+
+        // Missing optional members are normal. Reject duplicates, oversized members and invalid UTF-8.
+        private static string ReadMember(ISaver saver, string member, int limit)
         {
             if (saver == null || saver.GetType() != ZipSaver) return null;
             var zip = NativeZip.Invoke(saver, null);
@@ -162,16 +174,19 @@ namespace KingmakerMountedCombat.Integration
             foreach (var entry in entries)
             {
                 var type = entry.GetType();
-                if ((string)type.GetProperty("FileName").GetValue(entry, null) != RetainedIntentMember) continue;
+                var name = (string)type.GetProperty("FileName").GetValue(entry, null);
+                if (!string.Equals(name, member, StringComparison.OrdinalIgnoreCase)) continue;
+                // Do not validate the length of one entry and let a case-insensitive lookup return another.
+                if (name != member) throw new InvalidDataException("Ambiguous archive member " + member + ".");
                 matches++;
                 length = (long)type.GetProperty("UncompressedSize").GetValue(entry, null);
             }
             if (matches == 0) return null;
-            if (matches != 1 || length <= 0 || length > MaximumRetainedIntentBytes)
-                throw new InvalidDataException("Retained mounted intent member is duplicated or exceeds its bounded size.");
-            var bytes = saver.ReadBytes(RetainedIntentMember);
+            if (matches != 1 || length <= 0 || length > limit)
+                throw new InvalidDataException(member + " is duplicated or exceeds its bounded size.");
+            var bytes = saver.ReadBytes(member);
             if (bytes == null || bytes.LongLength != length)
-                throw new InvalidDataException("Retained mounted intent member changed while reading.");
+                throw new InvalidDataException(member + " changed while reading.");
             return Encoding.GetString(bytes);
         }
 

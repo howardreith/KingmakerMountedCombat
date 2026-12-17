@@ -50,7 +50,23 @@ Both DATA windows were returned after verified restoration. Ledger `cavalier-spr
 
 [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) is frozen at [records A](https://github.com/howardreith/KingmakerMountedCombat/blob/92003b1a32bf9749ade3121b15ab751d2a6583f0/docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md). Types-07 passed in full. The earlier Types failures stand. Charge branches from the accepted source `55998bac`, so use A for the final 02A status. The earlier handbacks below are historical.
 
-## Final Types handback, 15 December 2026
+## Sprint 02A engineering handoff, 16 December 2026
+
+**Types-07 passed in game and at final validation.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) has source H `55998bac3fd65c82667825aef8a6e011fc60d6c7`. The new records-only A is its direct child. One stock throw hit the construct and dealt one unamplified point to the marked skeleton. The same run established the second paid mark, living combat-end expiry, full ordinary control identity, zero remaining uses through 19 and the same 15 HD Horse. The six earlier failures stand. Types-08 was never admitted. No displaced-miss exception was used.
+
+All 30 original pairs remain intact, with eight final passes and 22 failures. Independent restoration passed on entry 164, including installation, settings, profile, caches and protected saves. One isolated load, zero writes and no lock or process remaining. Both DATA windows were released. Waking Rune retains priority.
+
+Ledger `cavalier-sprint02-20261214` through entry 164 has 15,830 s charged, including 3,800 s in launches. All entries settled. The 300-minute limit left 2,170 s before handoff. The deadline remains 16 December 2026 at 19:00 UTC.
+
+See the [contract map](docs/missions/cavalier/SPRINT-02A-ACCEPTANCE.md), [indexed receipts](docs/missions/cavalier/SPRINT-02A-EVIDENCE.json) and [delivery evidence](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#types-delivery-and-control-identity). Pro closed PRO-02A-01 through -05. The new checks address -06 and -07. Active-mark cold load remains unobserved. The cold checkpoint was post-combat with one of two uses and no marks.
+
+Independent local review accepted H, tests, the five working records, C02A-1 through C02A-3 and the complete original PASS pair for the engineering handoff. PRO-02A-06 and -07 are resolved. The reviewer checked all 36 ordinary control features, both payments and the native damage, closure, progression and restoration receipts. The review reconciled 90 core and 202 supporting hashes, 43 WhatIf logs, 28 correction logs, 13 launched package sets plus the offline package, 40 original reader blobs and the full ledger. This was read-only review of source and retained evidence. It did not repeat tests, inspect the live machine or verify the subsequent commit and remote refs.
+
+At 00:15:41 UTC the authorized 300 → 360 minute adjustment preserved all 164 charges and prior adjustments. The cumulative balance at handoff is **5,770 s (96 min 10 s)**. Active-mark cold load, detached revival and direct incoming AC after death remain unobserved.
+
+Keep #96 in draft. Freeze H and its records-only child A. Start `codex/kmc-cav-02-strike` at H with `codex/kmc-cav-02-challenge` at A as the target. Verify the merge base is H. The [event map](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#02b-preparation-before-production-work) and [offline adapter](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#executable-charge-test-adapter) cover 14 contracts and 172 planned cases. Carry them forward to the real charge implementation. Keep the single rider attack separate from the native armor duration. No Charge gameplay credit, integration or release is implied.
+
+## Earlier Sprint 02A Types handback, 15 December 2026
 
 **HOLD for Pro. Both authorized Types attempts failed.** [Draft #96](https://github.com/howardreith/KingmakerMountedCombat/pull/96) remains open at source H `9a0c46d6ff2be1a199444ea4a9339677fddd2880` plus the records-only packet A. Types-05 delivered the required secondary point and stopped during withdrawal. Types-06 spent the flask without secondary damage. It independently recorded both withdrawals, living construct mark expiry on `CombatEnded`, and the original Cavalier at L19 with **0 remaining of 7 maximum** and the same 15 HD Horse. The final control identity comparison is missing. No run completed the full route. Neither the earlier splash nor a reader replay fills that gap.
 
@@ -122,6 +138,109 @@ Pro accepted recovery at `52fa93de`. Exact state was independently verified at 1
   Correction `83b5653a` observes the paired save policy and checks zero writable entries in combat. Gun Chemist returned both windows after its retest.
   The corrected Candidate passed 18/18. Its package reproduced the tested DLL and its full WhatIf passed for attempt 2.
   Pro accepted `83b5653a` for the qualified second L5 attempt. Attempt 2 recorded the act, daily debit and mark but failed on a missing swift setter observation. Both narrow attempts are spent and restoration verified. The call-site observer at `e081b195` passed Candidate 10/10 and package validation. Eight package-matched WhatIfs passed. Pro accepted the observer for the spent-use producer and remaining declared selections. The spent-use producer and cold reload passed, including both command costs, one owned mark, 1/2 uses after reload and exact restoration. Rules, life, mounted and types each failed on the first attempt with restoration verified. Source `97c5440c` groups the diagnostic corrections. The 279 synthetic checks passed and all six prior result pairs retained their verdicts. The first gate stopped at an absent external host helper in an extra historical test. The scoped Candidate on the same DLL passed 11/11, the package 12/12 and all seven matched WhatIfs passed. The [qualification record](docs/missions/cavalier/SPRINT-02-CHALLENGE.md#windows-qualification-of-97c5440c) preserves the failed gate. Pro accepted `97c5440c` for execution. Rules-02 passed and life-02 failed at revival, exhausting the original allowance. Both restored exactly. L11-01 reported raw PASS and final FAIL.
+
+# Mounted Archery in real-time combat (2026-12-15, development)
+
+Branch `codex/mounted-archery-real-time` from `32c9b20f`. This extends the [Sprint 5 rule](docs/KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02).
+Release 0.2.22 still applies the penalty only in turn-based combat. The new tooltip and both battle-log descriptions
+explain the -4 penalty and the feat's reduction to -2.
+
+Both modes evaluate the rider's actual ranged weapon roll once, after more than 3.25 seconds of normal mount movement.
+Turn-based combat keeps the paired allocation including its endpoint allowance. In real time the mount's round event
+depends on Standard cooldowns, so a mount that keeps moving need not receive it. The mod instead counts travel over
+the preceding six seconds of unpaused combat. `UnitMoveController.Tick` advances that window with GameDeltaTime even
+while stationary. Observers around `UnitMovementAgent.TickMovement(float)` (060018AA) count a frame only when the
+current mount's agent changes horizontal position. Forced movement and charges are excluded before the tick ends.
+No action or movement budget changes. Party combat exit, mode changes, disable and remount start fresh.
+
+## PR 97 scripted spell approaches after 8336117
+
+The mount's move to bring a rider's spell into range is marked `CreatedByPlayer` even for a background scene.
+The real-time movement reader now checks the rider's command when the exact live approach owns that move.
+Player orders, including a replacement move on the same mount, still count. Command routing and flags are unchanged.
+
+- Linux offline, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1` reproduced
+  the incorrect -4 after four seconds of scripted travel on the previous reader (**78/79**, 2.6 s).
+  The fix passed **79/79** (2.3 s). The new tests also caught a blanket exemption for all approaches and
+  an exemption that leaked to a replacement move (8.9 s with both controls).
+- A temporary simulation ran the actual approach tick, move creation and release with simulated native range
+  and motion. **82/82** passed (2.0 s), including 0 after the interrupted script and -4 for the player control.
+- The SDK 10 component runner below also covered carried approaches and door movement, **126/126** (12.7 s).
+  The six-pair adapter passed **43/43** (10.1 s), the header and load simulation **66/66** (7.0 s) and the
+  Linux path-filter copy of `Validate-Source.ps1` **159/159** (40.1 s). `git diff --check` passed.
+  No native encounter with an out-of-range scripted rider spell has been verified.
+
+## PR 97 follow-up on 3ac6c91
+
+- In Default mode a background scene can steer one mount or fire a rider's weapon. The real-time rule now
+  skips a native scripted command driving that mount and the rider's matching scripted attack. Other pairs,
+  player and AI orders, reactions and independent rolls remain eligible. Queued commands do not grant immunity.
+- If combat resumes while a scene delays reattachment, pending movement now ages once per eligible game frame.
+  Loading, pause and the existing combat restoration hold do not count. Only the selected world can advance or
+  clear that history. Party combat exit, mode changes and disabling the mod clear it before reattachment.
+- The optional save entry selects the current mounted owner. A detached pair from an earlier world with the
+  same ID and generation used to make the lookup ambiguous and discard the entire party's movement history.
+  No archive format changes.
+- Linux offline, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1` passed **76/76**
+  (2.0 s) against simulated game objects. Three new cases failed on the previous implementation. The six-pair
+  adapter below passed **43/43** (14.3 s), including two different saved movement intervals, a repeated frame
+  across reattachment and the earlier-world collision. Temporary copies caught **21/21** deliberately introduced
+  movement faults (57.3 s) and **9/9** load faults (14.9 s).
+- With the SDK 10 runners described below, the focused components passed **93/93** (23.3 s) and the in-memory
+  header and load simulation passed **66/66** (8.6 s). The portable path-filter copy of `Validate-Source.ps1`
+  passed **159/159** (50.5 s). `git diff --check` passed. Native validation remains pending.
+
+## PR 97 first review corrections
+
+- Leaving and rejoining combat individually preserves recent travel for the same mounted pair. A repeated party
+  entry notification also keeps it. Party exit clears it. Unpaused cutscenes age the window while scripted
+  movement and rolls remain exempt. Pausing still freezes the window.
+- A real-time combat save with recent movement writes one optional `kmc-ranged-travel` member at the native
+  header. It holds ordered intervals relative to the snapshot, including trips below the threshold. The SHA-256
+  digest covers the exact main archive and all rows. The selected load restores each matching owner only after
+  its attachment succeeds. No native actions, commands or clocks are replayed. The main schema stays at 4.
+  Missing, corrupt, foreign or unsupported history leaves the regular load intact. Encoding over 128 KiB omits
+  history with a diagnostic. Native archive write failures keep the ordinary save failure path.
+- Linux offline review checks, C# 7.3. `pwsh -NoProfile -File scripts/Test-MountedRangedMovementBehavior.ps1`
+  reproduced six failures on `df5b245` (1.3 s) and passed **61/61** here (1.1 s). The new permanent simulation
+  exercises the production callbacks and attack service against stand-ins. It caught **11/11** deliberate faults
+  (12.3 s). The same three focused component groups below passed **92/92** (7.6 s, SDK 10).
+- The extended `chunk7/Test-Chunk7SixPairArchiveAdapter.ps1` source selection and actual methods passed **32/32**
+  (4.7 s). A temporary header, storage and load-selection simulation passed **66/66** (4.9 s), including
+  repeated saves, missing and damaged history, legacy archives, interrupted writes and a throwing diagnostic
+  sink. Both used `dotnet build -c Release -m:1`, the SDK's Newtonsoft.Json and game stand-ins. The storage
+  simulation substituted an in-memory ZIP and omitted the installed-game identity check. No human save touched.
+- The portable path-filter copy of the source validator described below passed **159/159** (24.6 s).
+  `git diff --check` passed.
+
+## Initial offline checks on df5b245
+
+- Linux, .NET 10 SDK, C# 7.3. Temporary runners used `dotnet build -c Release -m:1` and `dotnet` with the component
+  project's source list. Ranged movement, feat contracts and relationships passed **89/89** in 8.3 s. An initial case
+  expected a travel leg to expire 0.125 s too early. The corrected case checks both sides. A second regression
+  reproduced an early penalty at 60 fps (88/89). Rounding only the final sum to microseconds fixed the threshold.
+- Full component sources gave 1,638 passed and 25 failed (9.8 s). Base gave 1,633 passed and the same 25 failed
+  (7.8 s). Failures concern native Windows file operations, save paths, fixture admission and tack symmetry.
+- A separate temporary runner compiled the service, domain, movement readers and extracted production callbacks
+  against simulated game objects. **68/68** passed (4.3 s), including two moving pairs, delayed combat joins, force
+  and charge flags cleared during a tick, pauses, stale agents, feat withdrawal, mode switches and duplicate
+  delivery. Nine deliberate faults were all caught (41.4 s).
+- PowerShell 7.5.4 parsed `Test-MountedRangedMovementContracts.ps1` and compiled its C# 5 probe (1.6 s).
+  `Validate-Source.ps1` gave 158 passed and one failure here (22.1 s) and on base (26.1 s). Its Windows path filter
+  includes diagnostics on Linux. A temporary copy recognizing both separators passed 159/159 (32.7 s).
+  The repository validator is unchanged. `git diff --check` passed.
+
+## Pending verification
+
+Windows Fast with `Test-MountedRangedMovementBehavior.ps1`, `Test-MountedRangedMovementContracts.ps1`,
+`Test-MountedArcheryFeatContract.ps1`, `Test-PersistenceContracts.ps1` and `chunk7/Test-Chunk7SixPairArchiveAdapter.ps1`
+needs the installed game assemblies. No native build, live run, deployment, package or release here. In game, check the
+tooltip and combat breakdown with and without the feat in both modes. In real time, move for four seconds, stop
+and fire immediately, then fire after three idle seconds. Expect one -4 or -2 entry on the first shot and none
+on the second. Repeat with a disposable mid-combat save made just after moving and a cold load before firing.
+Check pause, Charge, an unmounted shooter and a second stationary pair as controls. For a background scene,
+compare a scripted mount with a player-controlled one. For delayed reattachment, let six seconds of unpaused
+combat pass after loading before the rider reattaches. The first ordinary shot should have no penalty.
 
 # Scene remount notice in the battle log (2026-12-13, development)
 

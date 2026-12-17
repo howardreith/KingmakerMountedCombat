@@ -787,6 +787,8 @@ These stay visible as evidence gaps. They create no sprint task and no acceptanc
 - Native acceptance of the released exploration, door, load, pace, cutscene, Mounted Archery and attack-stall
   repairs (0.2.3–0.2.11), as recorded in `CURRENT.md`.
 
-Feature expansion is also out of scope and unchanged: no Cavalier class, barding, enemy mounted AI, borrowed,
-summoned, flying or exotic mounts, full celestial template, Run action, Mythic feat, real-time ranged rule, or
-general removal of KMC content from dependent saves.
+[Real-time mounted archery](CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) was outside the epic.
+The development build after 0.2.22 extends the penalty to real-time combat. In-game verification is pending.
+
+Other exclusions from the epic include the Cavalier class, barding, enemy mounted AI, borrowed, summoned, flying or
+exotic mounts, full celestial template, Run action, Mythic feat and general removal of KMC content from dependent saves.

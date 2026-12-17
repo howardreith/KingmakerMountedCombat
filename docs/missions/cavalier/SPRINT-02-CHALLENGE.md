@@ -1341,3 +1341,52 @@ The incomplete route keeps #96 in draft and Charge at preparation only. No furth
 ### Combined review of the handback
 
 The original independent reviewer accepted the exact two candidate sources before their respective gates. Its session was unavailable after the restart. A separate local reviewer independently compared H to 37ee8508, reviewed the five working records and private evidence, and supported HOLD without a material finding. The reviewer checked both frozen Release DLLs, the package and display pins, the two transaction, profile and cache records, 29 original result pairs and the ledger. The review was read-only and did not rerun the game or inspect live host state. Row 143 lists the adapter path only because its retained log omits the count. The clean gate at 145 records 49. This records review grants no Types success or 02B acceptance.
+
+## Types delivery and control identity
+
+The owner accepted deferred hostility settlement, closed PRO-02A-05 and kept all six previous failures. The starting records `8a2db1bf` directly follow source `9a0c46d6`. The new batch admits only `cav02-challenge-types-07`. A contingency needs a diagnosed failure, a material change, independent review and new qualification. Successful routes stop immediately.
+
+### Diagnostic scope at 55998bac
+
+- The flask observer follows the actual projectile and roll through delivery into both installed ApplyEffect paths. It binds the exact command, execution process, context, caster, target and item. The observer records the selector's actual iteration, including exhaustion, without enumerating it twice. The two original queries still bracket the cast. Primary damage alone establishes neither a miss nor the effect center. The installed projectile and selector contracts are checked in Test-CavalierWithdrawalContracts.ps1. The compiled probe exercises patch installation and disposal.
+- PRO-02A-06 moves the settled missing-secondary refusal past VerifyChallengeControl. A changed ordinary character fails independently. The full fixture reader checks the rest of the route before it can return the specific displaced-miss rejection. Earlier safety failures still terminate immediately.
+- PRO-02A-07 binds setup, both daily debits, combat exit and every no-rest advancement. The sequence is 2 → 1 → 0, then zero throughout L6–19, checked separately from the level-dependent maximum. Tests reject broken continuity, intervening and terminal refills.
+- Independent review required tighter historical admission, payment and terminal chronology, and a one-to-one comparison of delivery damage records. The corrected ten-file change was accepted for qualification and one guarded attempt. No ordinary Challenge, class visibility, display, save or restoration rule changed.
+
+### Verification before launch
+
+Rows 154 and 155 ran the reader suite (1,047 then 1,065 checks in 30 and 24 s). The ten hostility and six delivery metadata checks passed at 156, but the detached serializer setup lacked UnityEngine.CoreModule. Entry 157 used the standard resolver against the preceding DLL. Entry 158 replayed the seven pinned triples with their original packages in 15 s. Overlap-04 remained PASS/PASS and Types-01 through 06 remained FAIL/FAIL. The complete fixture accepted 135 and refused 148 and 152.
+
+Row 159 passed 67 rules and 56 adapter checks, but the first build exceeded the 10 MiB limit by 1,536 bytes. No package or launch followed that build. Converting 52 auto-properties on a private combat receipt to fields saved 8,192 bytes. The reference serialization check compares populated and empty values across 28 types and 498 members. Row 160 passed 67 rules and 57 compiled checks in 33 s. The size guard is unchanged.
+
+At entry 155 the remaining 1,169 s would not cover the previous 573 s gate sequence plus the 600 s launch reservation. The authorized 270 → 300 minute adjustment preserved all 15,031 charged seconds, step history and previous adjustments under the same ledger lock.
+
+### Qualified package and one native observation
+
+Entry 161 ran Test-Tiers Candidate with the Kingmaker assembly target and the Challenge, fixture, casting-item, display, chassis, Sprint 4 reader and withdrawal suites. All 14 stages passed in 366 s. Entry 162 passed 12/12 package checks in 61 s. Entry 163 passed full launcher WhatIf in 165 s. Exact identities follow.
+
+| Input | Identity |
+| --- | --- |
+| Source H | `55998bac3fd65c82667825aef8a6e011fc60d6c7` |
+| ZIP | `KingmakerMountedCombat-0.2.22-cav02-combat-55998bac-diagnostic.zip` |
+| SHA-256 | `f09c3465d57de165b710ae29c140f8941c99e8c2658023dba5e35f9b59dd8016` |
+| Manifest | `7004a2c889cc7071e7d947d250957b2ab2becbb5a0dc166804122860f01defbe` |
+| Tested and packaged DLL | `f1e8205e0dc1f13aa58127e3f8b50a44639894314deb6759bf9083a37b26d6d6` (10,479,104 bytes, 6,656 bytes free) |
+| MVID | `936f4caf-bba9-437d-9d0a-198375b0e28c` |
+| Display plan | `506b50da741f205b3a7acff977a9507dc7cfe70d6742bfb09838343fba5c141b` |
+| Request | `d757305c0ea8852a2e4a50ce1cf760db11e1fc3214a84e6c87d052b795764fd5` |
+| Raw game result | `5d90939997d670a57612b306de1ac34cf581c0d08ce926bde322de1afa0bd569` |
+| Final result | `3a42662fbf5cb4b4513d98976ea15cfc6fd7b1cd5f637d311eb5cef5e2d48558` |
+
+At 00:09 UTC on 16 December, entry 164 admitted one `cav02-challenge-types-07` in batch `delivery-20261215`. Process 34160 completed in a 125 s launcher entry. The game and final result both passed.
+
+- Command −331139072 spent 2 → 1 to mark the skeleton. Flask command −1229528832, item −668670720 and execution process −708497280 produced one payment and an ordinary 18 on the d20 at frame 954. Projectile 1182962688 hit the construct at the intended point (−21.80916, 7.7443285, 18.9982853). At frame 970 the hit selector used the unit eye and yielded the skeleton and construct. Exact context 1456303488 produced damage rules 340188032 and −483815936 respectively. The skeleton fell from 11 to 10 HP, the construct took 6, and neither received a Challenge modifier. The flask slot, selection and command queue settled.
+- The first mark closed at 972. Command −158930176 paid 1 → 0 for the construct. At frame 973 the skeleton withdrew first, with combat and the exact living construct mark still present before the second withdrawal. Both units immediately had the neutral faction but retained transient hostility. The living construct mark closed at 1069 with `CombatEnded`. Frame 1070 found both conscious and registered without cached attacks or hostility. There were zero marks and 0/2 uses.
+- Each no-rest advancement through L19 retained zero uses. Maxima advanced at L7, 10, 13, 16 and 19. Demanding Challenge appeared at 12. The final rider held 0/7 with the same Horse at 15 HD. The ordinary control identities matched in full. Cleanup removed both targets and temporary combat state, restored AI and pause, and recorded no errors.
+- One fresh copy of the pinned foundation Manual admitted one load and no writes. The display stayed matched at 1920 × 1200, logical 1536 × 960. Independent postflight matched all 1,057 Mods files, 95 protected saves, PlayerPrefs, both Params.xml hashes and all 316 profile entries including caches. The staged ZFavoredClass listing was preserved and checked. No game, authorization or transaction lock remained. Both DATA windows were released. No recovery or display exception was used.
+
+Ledger `cavalier-sprint02-20261214` through entry 164 has 15,830 s charged, including 3,800 s in launches. All entries settled. The 300-minute limit left 2,170 s before handoff. The deadline remains 16 December 2026 at 19:00 UTC.
+
+Independent local review accepted H, tests, the five working records, C02A-1 through C02A-3 and the complete original PASS pair for the engineering handoff. PRO-02A-06 and -07 are resolved. The reviewer checked all 36 ordinary control features, both payments and the native damage, closure, progression and restoration receipts. The review reconciled 90 core and 202 supporting hashes, 43 WhatIf logs, 28 correction logs, 13 launched package sets plus the offline package, 40 original reader blobs and the full ledger. This was read-only review of source and retained evidence. It did not repeat tests, inspect the live machine or verify the subsequent commit and remote refs.
+
+At 00:15:41 UTC the authorized 300 → 360 minute adjustment preserved all 164 charges and prior adjustments. The cumulative balance at handoff is **5,770 s (96 min 10 s)**. Active-mark cold load, detached revival and direct incoming AC after death remain unobserved.
