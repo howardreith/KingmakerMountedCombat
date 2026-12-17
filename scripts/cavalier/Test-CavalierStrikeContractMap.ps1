@@ -82,6 +82,14 @@ try {
         ($inner -join ',') -cne '04004AC0,04004ABF') { throw 'Native charge contribution channels changed.' }
     if ($checks -ne 14) { throw 'Charge metadata coverage changed.' }
     Write-Output "PASS $checks charge contracts on the installed engine and current Release DLL."
+    $context=@(Get-ContractOperands $game 0x060021BA 'MechanicsContext..ctor')
+    Assert-ContractOrder 'native context holds owner, origin and direct parent' $context @('04001702','04001701','04001706','04001707')
+    $issue=@(Get-ProductOperands 'CavalierChargeEffects' 'CreateArmorOrigin')
+    Assert-ContractOrder 'eligible source before origin' $issue @('CavalierChargeEffects.Current','Fact.Blueprint','MechanicsContext..ctor')
+    $apply=@(Get-ProductOperands 'MountedChargeLease' 'ApplyChargeBuff')
+    Assert-ContractOrder 'one conditioned parent before native acquisition' $apply @('CavalierChargeEffects.CreateArmorOrigin','MountedChargeLease.buffAcquisitionContext')
+    Assert-OperandCount 'single origin site' $apply 'CavalierChargeEffects.CreateArmorOrigin' 1
+    Write-Output 'PASS 4 additional charge armor origin contracts.'
 } finally {
     $kmc.Dispose()
     $game.Dispose()

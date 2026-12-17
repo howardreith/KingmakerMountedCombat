@@ -11,6 +11,7 @@ using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Mechanics;
 
 public static class CavalierStrikeHooks
 {
@@ -117,6 +118,89 @@ public static class CavalierStrikeHooks
         }
         finally {delivery.SetValue(null,null);}
     }
+    // New objects reproduce a cold fact without a Capture call. Only the native
+    // context links and blueprint identities survive. No association is copied.
+    static MechanicsContext Context(UnitEntityData owner, Kingmaker.Blueprints.BlueprintScriptableObject bp,
+        MechanicsContext parent, UnitEntityData caster)
+    {
+        var context = Blank<MechanicsContext>();
+        Set(context,"AssociatedBlueprint",bp);
+        Set(context,"m_OwnerDescriptor",owner.Descriptor);
+        Set(context,"ParentContext",parent);
+        object reference = default(UnitReference);
+        Set(reference,"m_Unit",caster);
+        Set(context,"m_CasterReference",reference);
+        return context;
+    }
+
+    static Func<T> ReadGraph<T>(object graph) { return () => (T)graph; }
+    static void ColdArmor(string change, object graph)
+    {
+        var rider=Unit();
+        var other=Unit();
+        Set(rider.Descriptor,"Unit",rider);
+        Set(other.Descriptor,"Unit",other);
+        feature=Blank<Kingmaker.UnitLogic.Feature>();
+        var issuer=Blank<Kingmaker.Blueprints.Classes.BlueprintFeature>();
+        Set(feature,"Blueprint",issuer);
+        Set(graph,"Charge",change=="unregistered" ? null : issuer);
+        var progression=Blank(typeof(UnitDescriptor).GetField("Progression",F).FieldType);
+        Set(rider.Descriptor,"Progression",progression);
+        var stock=Blank<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>();
+        Set(stock,"m_AssetGuid",change=="other buff" ? "other" : "f36da144a379d534cad8e21667079066");
+        var origin=Context(change=="foreign parent" ? other : rider,issuer,null,change=="foreign issuer" ? other : rider);
+        switch(change) {
+            case "live":
+                var outstanding=(System.Runtime.CompilerServices.ConditionalWeakTable<MechanicsContext,object>)
+                    effects.GetField("issued",F).GetValue(null);
+                outstanding.Add(origin,new object());
+                break;
+            case "legacy": Set(origin,"AssociatedBlueprint",stock); break;
+            case "other feature": Set(origin,"AssociatedBlueprint",Blank<Kingmaker.Blueprints.Classes.BlueprintFeature>()); break;
+            case "absent": feature=null; break;
+            case "nested": Set(origin,"ParentContext",Blank<MechanicsContext>()); break;
+            case "on foot": origin=null; break;
+        }
+        var child=Context(change=="other owner" ? other : rider,stock,origin,change=="other caster" ? other : rider);
+        if(change=="wrong context") Set(child,"AssociatedBlueprint",issuer);
+        var fresh=Blank<Buff>();
+        Set(fresh,"Blueprint",stock);
+        Set(fresh,"Owner",change=="wrong descriptor" ? other.Descriptor : rider.Descriptor);
+        Set(fresh,"m_Context",child);
+        var component=Blank<AddStatBonus>();
+        component.Fact=fresh;
+        Set(component,"Stat",Kingmaker.EntitySystem.Stats.StatType.AC);
+        Set(component,"Value",-2);
+        Func<bool> apply=()=> (bool)hooks.GetMethod("ApplyChargeArmor",F).Invoke(null,new object[]{component});
+        if(change!="restored") { Check(apply(),"cold guard "+change); return; }
+        // Fail closed until the exact descriptor and feature are available. These
+        // calls exercise the prefix only. They do not schedule another OnTurnOn.
+        Set(rider.Descriptor,"Unit",null);
+        Check(apply(),"unattached owner");
+        Set(rider.Descriptor,"Unit",rider);
+        Set(rider.Descriptor,"Progression",null);
+        Check(apply(),"progression unavailable");
+        Set(rider.Descriptor,"Progression",progression);
+        var learned=feature;
+        feature=null;
+        Check(apply(),"feature unavailable on first activation");
+        feature=learned;
+        Set(component,"Descriptor",Enum.ToObject(typeof(AddStatBonus).GetField("Descriptor",F).FieldType,25));
+        Check(apply(),"contextual AC survives");
+        Set(component,"Descriptor",Enum.ToObject(typeof(AddStatBonus).GetField("Descriptor",F).FieldType,0));
+        Check(!apply(),"rehydrated stock armor suppressed");
+        Check(!apply(),"same buff reactivates");
+        var duplicate=Blank<Buff>();
+        Set(duplicate,"Owner",rider.Descriptor);
+        Set(duplicate,"Blueprint",stock);
+        Set(duplicate,"m_Context",Context(rider,stock,origin,rider));
+        component.Fact=duplicate;
+        Check(apply(),"cannot borrow a used parent");
+        component.Fact=fresh;
+        Set(fresh,"Owner",other.Descriptor);
+        Check(apply(),"binding remains owner-specific");
+        Check(effects.GetField("Delivering",F).GetValue(null)==null,"no restored attack");
+    }
     public static void Run(string dll)
     {
         var kmc=Assembly.LoadFrom(dll);
@@ -150,6 +234,21 @@ public static class CavalierStrikeHooks
             harmony.Patch(effects.GetMethod("Source",F),stub("Learned"),null,null);
             harmony.Patch(typeof(UnitState).GetMethod("get_IsConscious",F),stub("Yes"),null,null);
             harmony.Patch(typeof(BlueprintItemWeapon).GetMethod("get_IsMelee",F),stub("Yes"),null,null);
+            var graph=Blank(kmc.GetType("KingmakerMountedCombat.Integration.CavalierClassGraph",true));
+            var service=kmc.GetType("KingmakerMountedCombat.Integration.CavalierChallengeService",true);
+            var reader=service.GetField("readGraph",F);
+            var enabled=service.GetProperty("Enabled",F);
+            var prior=reader.GetValue(null);
+            var priorEnabled=enabled.GetValue(null,null);
+            try {
+                reader.SetValue(null,typeof(CavalierStrikeHooks).GetMethod("ReadGraph",F).MakeGenericMethod(graph.GetType()).Invoke(null,new[]{graph}));
+                enabled.SetValue(null,true,null);
+                foreach(string change in new[]{"legacy","on foot","absent","unregistered","other feature","other buff","nested",
+                    "foreign parent","foreign issuer","wrong context","other owner","other caster","wrong descriptor","restored","live"}) ColdArmor(change,graph);
+            } finally {
+                enabled.SetValue(null,priorEnabled,null);
+                reader.SetValue(null,prior);
+            }
             foreach(string key in new[]{"eligible","expired","foreign","other","opportunity","replaced","ended","revoked","owner","changed-target","lost","ordinary"}) Trial(pair,key);
         } finally {harmony.UnpatchAll("kmc.test.cavalier.strike");}
         Console.WriteLine("PASS "+passed+" detached charge effect and identity checks, including real patch construction.");

@@ -7,6 +7,7 @@ using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Mechanics;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -42,6 +43,8 @@ namespace KingmakerMountedCombat.Integration
         private Buff root;
         // No reference from a handed-off buff back to a command, controller or old relationship.
         private static readonly ConditionalWeakTable<Buff, UnitEntityData> exempt = new ConditionalWeakTable<Buff, UnitEntityData>();
+        // A live origin must go through Capture. A deserialized origin may bind only one root.
+        private static readonly ConditionalWeakTable<MechanicsContext, object> issued = new ConditionalWeakTable<MechanicsContext, object>();
         [ThreadStatic] internal static CavalierChargeEffects Delivering;
 
         internal CavalierChargeEffects(MountedPairAttackCommand order, UnitEntityData rider, UnitEntityData mount,
@@ -72,6 +75,16 @@ namespace KingmakerMountedCombat.Integration
                 command.Target?.Descriptor.State.IsConscious == true && ReferenceEquals(source, Source(rider)));
         }
 
+        // Native Buff.Context serializes its immediate parent, including the originating blueprint.
+        // Only the admitted owner can issue this feature as the origin of the stock Charge fact.
+        internal MechanicsContext CreateArmorOrigin(UnitEntityData actor)
+        {
+            if (!ReferenceEquals(actor, rider) || root != null || !Current()) return null;
+            var origin = new MechanicsContext(rider, rider.Descriptor, source.Blueprint);
+            issued.Add(origin, new object());
+            return origin;
+        }
+
         // The lease matched the buff collection and unique parent context before activation.
         internal void Capture(Buff buff)
         {
@@ -84,10 +97,36 @@ namespace KingmakerMountedCombat.Integration
         // native fact across deactivation/reactivation and handoff, independently of the strike.
         internal static bool ApplyStockArmor(AddStatBonus component)
         {
-            if (!(component.Fact is Buff buff) || !exempt.TryGetValue(buff, out var rider)) return true;
-            return CavalierStrike.StockArmorApplies(ReferenceEquals(buff.Owner, rider.Descriptor),
-                component.GetType() == typeof(AddStatBonus) && component.Stat == StatType.AC &&
-                component.Value == -2 && (int)component.Descriptor == 0 && !component.ScaleByBasicAttackBonus);
+            if (!(component.Fact is Buff buff) || component.GetType() != typeof(AddStatBonus) ||
+                component.Stat != StatType.AC || component.Value != -2 || (int)component.Descriptor != 0 ||
+                component.ScaleByBasicAttackBonus) return true;
+            if (!exempt.TryGetValue(buff, out var rider))
+            {
+                rider = RestoreArmorOwner(buff);
+                if (rider == null) return true;
+                exempt.Add(buff, rider);
+            }
+            return CavalierStrike.StockArmorApplies(ReferenceEquals(buff.Owner, rider.Descriptor), true);
+        }
+
+        // On a fresh load the original weak keys are gone. Recover only the armor lifetime.
+        // A stock, on-foot or older unmarked buff cannot establish its mounted origin.
+        private static UnitEntityData RestoreArmorOwner(Buff buff)
+        {
+            if (buff.Blueprint?.AssetGuid != MountedChargeBuffSurface.RootGuid) return null;
+            var context = buff.Context;
+            var origin = context?.ParentContext;
+            if (origin == null || origin.ParentContext != null || issued.TryGetValue(origin, out _) ||
+                !ReferenceEquals(context.AssociatedBlueprint, buff.Blueprint) ||
+                ReferenceEquals(origin.AssociatedBlueprint, null) ||
+                !ReferenceEquals(origin.AssociatedBlueprint, CavalierChallengeService.ActiveGraph?.Charge)) return null;
+            var rider = buff.Owner?.Unit;
+            if (rider == null || !ReferenceEquals(rider.Descriptor, buff.Owner) || buff.Owner.Progression == null ||
+                !ReferenceEquals(origin.AssociatedBlueprint, Source(rider)?.Blueprint) ||
+                !ReferenceEquals(context.MaybeOwner, rider) || !ReferenceEquals(origin.MaybeOwner, rider) ||
+                !ReferenceEquals(context.MaybeCaster, rider) || !ReferenceEquals(origin.MaybeCaster, rider)) return null;
+            issued.Add(origin, new object());
+            return rider;
         }
 
         internal void Revoke() => strike.Revoke();

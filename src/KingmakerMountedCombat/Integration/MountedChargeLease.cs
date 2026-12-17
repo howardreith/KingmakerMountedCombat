@@ -359,7 +359,8 @@ namespace KingmakerMountedCombat.Integration
             buffComponentTypes = chargeBuff.ComponentsArray.Select(component => component == null ? "<null>" : component.GetType().FullName).ToArray();
             buffStats = rider.Descriptor.Stats.GetList().ToArray();
             buffOwnerThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
-            buffAcquisitionContext = new MechanicsContext(rider, rider.Descriptor, chargeBuff);
+            buffAcquisitionContext = Strike?.CreateArmorOrigin(rider) ??
+                new MechanicsContext(rider, rider.Descriptor, chargeBuff);
             buffChildren = new MountedChargeBuffChildren(surface, rider, appliedBuffCollection,
                 () => buffOwnership.Fact, () => buffOwnership.Acquiring,
                 () => buffOwnership.ObserveNativeRemoval(buffOwnership.Fact), CaptureBuffResidue);
