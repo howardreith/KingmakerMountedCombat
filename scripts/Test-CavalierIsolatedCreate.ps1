@@ -658,6 +658,28 @@ try {
     Reset-ColdLab; $p = New-ColdProducer
     Check (Refused { Get-KmcCavalierColdSource $lab $p.Ledger $p.RunId ('0' * 64) }) 'cold admission refuses a pin other than the recorded Manual'
     Check (Refused { Get-KmcCavalierColdSource $lab $p.Ledger '..\escape' $p.Sha }) 'cold admission refuses a malformed or escaping producer id'
+    # Sprint 03: the foundation producer's launch is found in its declared Sprint 02 ledger when the current ledger has none.
+    function Write-ProducerLedger($Entries, [string]$BudgetId = 'cavalier-sprint02-20261214') {
+        $dir = Join-Path $lab 'runtime-state\workflow-budgets'; [void][IO.Directory]::CreateDirectory($dir)
+        Write-KmcJsonAtomic (Join-Path $dir 'cavalier-sprint02-20261214.json') ([ordered]@{ budgetId = $BudgetId; entries = @($Entries) })
+    }
+    $foundationEntry = [pscustomobject]@{ kind = 'native'; selection = 'cavalier-isolated-create/-/launch/cav02-foundation-horse-01'; status = 'completed' }
+    $empty = [pscustomobject]@{ entries = @() }
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @($foundationEntry)
+    Check ((Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha).sha256 -ceq $f.Sha) 'cold admission finds the foundation producer''s completed launch in its declared Sprint 02 ledger'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @([pscustomobject]@{ kind = 'native'; selection = $foundationEntry.selection; status = 'failed' })
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses a failed foundation launch in the declared ledger'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @($foundationEntry, $foundationEntry)
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses two foundation launches in the declared ledger'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses when the declared ledger is absent'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @($foundationEntry) 'cavalier-sprint03-20261217'
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses a declared ledger file that names another budget'
+    Reset-ColdLab; $o = New-ColdProducer; Write-ProducerLedger @([pscustomobject]@{ kind = 'native'; selection = ('cavalier-isolated-create/-/launch/' + $o.RunId); status = 'completed' })
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $o.RunId $o.Sha }) 'cold admission never consults another ledger for an undeclared producer'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @($foundationEntry)
+    $failedHere = [pscustomobject]@{ entries = @([pscustomobject]@{ kind = 'native'; selection = $foundationEntry.selection; status = 'failed' }) }
+    Check (Refused { Get-KmcCavalierColdSource $lab $failedHere $f.RunId $f.Sha }) 'an entry in the current ledger is decisive: no fallback past a failed current entry'
     Reset-ColdLab
     # The real launcher: an inadmissible producer refuses before admission, with no ledger entry, evidence, root or copy.
     $probeBudgets = Join-Path $testRoot 'budgets'; [void][IO.Directory]::CreateDirectory($probeBudgets)
