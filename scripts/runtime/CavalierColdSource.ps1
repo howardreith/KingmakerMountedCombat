@@ -92,7 +92,8 @@ function Get-KmcCavalierProducerLedger([string]$LabRoot, [string]$ProducerRunId)
     $path = Join-Path (Join-Path (Join-Path $LabRoot 'runtime-state') 'workflow-budgets') ($budgetId + '.json')
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
     $record = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
-    if ([string]$record.budgetId -cne $budgetId) { throw 'The declared producer ledger names another budget.' }
+    # The lab's own ledger is the authority here (not a redirected test budget root).
+    if ([string]$record.budgetId -cne $budgetId -or [int]$record.schemaVersion -ne 1) { throw 'The declared producer ledger names another budget or schema.' }
     return $record
 }
 

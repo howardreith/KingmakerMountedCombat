@@ -565,7 +565,7 @@ try {
     $launchCall = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Invoke-KmcFinalizeF1GameStart' }, $true)
     Check ($null -ne $rootBlock -and $null -ne $launchCall -and $rootBlock.Extent.StartOffset -lt $launchCall.Extent.StartOffset -and
         $rootBlock.Extent.Text.Contains("throw 'The isolated campaign root already exists; refusing ambiguous ownership.'") -and $rootBlock.Extent.Text.Contains("'Areas'")) 'the launcher makes the run''s own empty root (refusing an existing one) before the game starts'
-    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap') -or (`$Scenario -ceq 'cavalier-strike-dual' -and `$actualRunId -ceq 'cav02-strike-dual-01')){") -and
+    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift') -or (`$Scenario -ceq 'cavalier-strike-dual' -and `$actualRunId -ceq 'cav02-strike-dual-01')){") -and
         $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold')){")) 'the launcher issues the publication authorization for isolated-create and the profile snapshot for both isolated scenarios'
     $inventory = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')-and`$processExited" }, $true)
     Check ($null -ne $inventory -and $inventory.Extent.Text.Contains('isolated-campaign-root.json') -and $inventory.Extent.Text.Contains("@('Auto_1.zks','Manual_1_KMC_CAV.zks')") -and
@@ -661,7 +661,7 @@ try {
     # Sprint 03: the foundation producer's launch is found in its declared Sprint 02 ledger when the current ledger has none.
     function Write-ProducerLedger($Entries, [string]$BudgetId = 'cavalier-sprint02-20261214') {
         $dir = Join-Path $lab 'runtime-state\workflow-budgets'; [void][IO.Directory]::CreateDirectory($dir)
-        Write-KmcJsonAtomic (Join-Path $dir 'cavalier-sprint02-20261214.json') ([ordered]@{ budgetId = $BudgetId; entries = @($Entries) })
+        Write-KmcJsonAtomic (Join-Path $dir 'cavalier-sprint02-20261214.json') ([ordered]@{ schemaVersion = 1; budgetId = $BudgetId; entries = @($Entries) })
     }
     $foundationEntry = [pscustomobject]@{ kind = 'native'; selection = 'cavalier-isolated-create/-/launch/cav02-foundation-horse-01'; status = 'completed' }
     $empty = [pscustomobject]@{ entries = @() }
@@ -677,6 +677,12 @@ try {
     Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses a declared ledger file that names another budget'
     Reset-ColdLab; $o = New-ColdProducer; Write-ProducerLedger @([pscustomobject]@{ kind = 'native'; selection = ('cavalier-isolated-create/-/launch/' + $o.RunId); status = 'completed' })
     Check (Refused { Get-KmcCavalierColdSource $lab $empty $o.RunId $o.Sha }) 'cold admission never consults another ledger for an undeclared producer'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @([pscustomobject]@{ kind = 'native'; selection = 'cavalier-isolated-create/-/whatif/cav02-foundation-horse-01'; status = 'completed' })
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses a WhatIf-only foundation entry in the declared ledger'
+    Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @([pscustomobject]@{ kind = 'tier'; selection = $foundationEntry.selection; status = 'completed' })
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $f.RunId $f.Sha }) 'cold admission refuses a non-native foundation entry in the declared ledger'
+    Reset-ColdLab; $v = New-ColdProducer 'CAV02-FOUNDATION-HORSE-01'; Write-ProducerLedger @([pscustomobject]@{ kind = 'native'; selection = 'cavalier-isolated-create/-/launch/CAV02-FOUNDATION-HORSE-01'; status = 'completed' })
+    Check (Refused { Get-KmcCavalierColdSource $lab $empty $v.RunId $v.Sha }) 'cold admission never falls back for a differently-cased producer id'
     Reset-ColdLab; $f = New-ColdProducer 'cav02-foundation-horse-01'; Write-ProducerLedger @($foundationEntry)
     $failedHere = [pscustomobject]@{ entries = @([pscustomobject]@{ kind = 'native'; selection = $foundationEntry.selection; status = 'failed' }) }
     Check (Refused { Get-KmcCavalierColdSource $lab $failedHere $f.RunId $f.Sha }) 'an entry in the current ledger is decisive: no fallback past a failed current entry'

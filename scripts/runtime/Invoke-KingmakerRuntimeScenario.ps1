@@ -1350,7 +1350,7 @@ try{
     $workflowLaunchStarted=[DateTime]::UtcNow
     # The Cavalier's lab-only publication is authorized only while this launcher runs this transaction: the run's id, token,
     # this launcher's process id and start time, written just before the game starts and deleted as soon as settlement begins.
-    if([string]$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap') -or ($Scenario -ceq 'cavalier-strike-dual' -and $actualRunId -ceq 'cav02-strike-dual-01')){
+    if([string]$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift') -or ($Scenario -ceq 'cavalier-strike-dual' -and $actualRunId -ceq 'cav02-strike-dual-01')){
         # A file left by an earlier run is moved aside (its bytes preserved), never deleted unverified.
         if(Test-Path -LiteralPath $cavalierAuthorizationPath){Move-Item -LiteralPath $cavalierAuthorizationPath -Destination ($cavalierAuthorizationPath+'.preserved-'+$actualRunId) -Force}
         Write-KmcJsonAtomic $cavalierAuthorizationPath ([ordered]@{schemaVersion=1;runId=$actualRunId;token=[string]$lock.Token;launcherProcessId=$PID;launcherStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')})
