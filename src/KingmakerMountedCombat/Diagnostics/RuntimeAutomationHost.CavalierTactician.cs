@@ -88,22 +88,76 @@ namespace KingmakerMountedCombat.Diagnostics
             ["inRange"] = unit.IsUnitInRange(caster.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters, false),
             ["los"] = GameHelper.CheckLOS(caster.Position, unit.Position), ["refusal"] = CavalierTacticianService.Refusal(caster, unit).ToString() };
 
-        // A walkable point at the given horizontal distance, trying the requested bearing first and then 15 others. The native range
-        // actually reached is recorded separately; the readers compare recipients with it, not with these targets.
-        private static Vector3 TacticianPoint(Vector3 origin, Vector3 direction, float meters)
+        // A walkable point whose horizontal distance from the origin lies in [min, max] (with native line of sight when asked), over 48
+        // bearings and five radii of the band (middle first); null when the area has none. The share-03 run (Sprint 03 ledger row 20) found no
+        // point within 0.2 m of an exact boundary distance in the hub, so boundary units take a band and the native range is recorded.
+        // Each band starts at its own bearing and keeps TacticianClearance from every point already chosen, so no two units touch.
+        private const float TacticianClearance = 2f;
+
+        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken)
         {
-            for (var i = 0; i < 16; i++)
+            foreach (var f in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f })
+                for (var k = 0; k < 48; k++)
+                {
+                    var i = (start + k) % 48;
+                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 7.5f, 0f) * Vector3.forward * (min + (max - min) * f));
+                    var delta = nearest.clampedPosition - origin;
+                    delta.y = 0f;
+                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= min && delta.magnitude <= max &&
+                        taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance) &&
+                        (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition))) return nearest.clampedPosition;
+                }
+            return null;
+        }
+
+        // Every point of one layout from one origin, or null if any is missing. Bands are (min, max, line of sight); the far band is open.
+        private static Vector3[] TacticianLayout(Vector3 origin, float[][] bands)
+        {
+            var points = new Vector3[bands.Length];
+            var taken = new List<Vector3> { origin };
+            for (var i = 0; i < bands.Length; i++)
             {
-                var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 22.5f, 0f) * direction * meters);
-                var delta = nearest.clampedPosition - origin;
-                delta.y = 0f;
-                if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - meters) <= 0.2f) return nearest.clampedPosition;
+                var found = TacticianBand(origin, bands[i][0], bands[i][1], bands[i][2] > 0f, i * 7, taken);
+                if (found == null) return null;
+                points[i] = found.Value;
+                taken.Add(found.Value);
             }
-            throw new InvalidOperationException("No walkable point at " + meters + " m");
+            return points;
+        }
+
+        // The first origin (the caster's own position, then walkable points 6, 12 and 18 m around it) from which the whole layout fits;
+        // the origin, the points' distances and the number of origins tried are recorded. Fails before any cast when none fits. An origin
+        // with a conscious ally of the caster outside the observed units within 30 ft plus 8 m is skipped (it could receive a share and
+        // fail the area-wide recipient comparison); the skipped count is recorded.
+        private Vector3[] TacticianPlace(UnitEntityData caster, float[][] bands, string key, UnitEntityData[] observed)
+        {
+            var reach = CavalierTacticianRules.ShareRangeFeet.Feet().Meters + 8f;
+            var bystanders = Game.Instance.State.Units.Where(u => u?.Descriptor != null && !observed.Contains(u) && u.IsAlly(caster) &&
+                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+            var crowded = 0;
+            var origins = new List<Vector3> { caster.Position };
+            foreach (var ring in new[] { 6f, 12f, 18f })
+                for (var i = 0; i < 16; i++)
+                {
+                    var nearest = global::AstarPath.active.GetNearest(caster.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * ring);
+                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
+                }
+            for (var o = 0; o < origins.Count; o++)
+            {
+                if (bystanders.Any(p => Vector3.Distance(p, origins[o]) <= reach)) { crowded++; continue; }
+                var points = TacticianLayout(origins[o], bands);
+                if (points == null) continue;
+                var origin = origins[o];
+                tactician[key] = new JObject { ["originsTried"] = o + 1, ["crowdedOrigins"] = crowded, ["bystanders"] = bystanders.Length, ["origin"] = new JArray(origin.x, origin.y, origin.z),
+                    ["distances"] = new JArray(points.Select(pt => { var d = pt - origin; d.y = 0f; return (object)d.magnitude; }).ToArray()) };
+                return new[] { origin }.Concat(points).ToArray();
+            }
+            tactician[key] = new JObject { ["originsTried"] = origins.Count, ["crowdedOrigins"] = crowded, ["bystanders"] = bystanders.Length, ["fits"] = false };
+            throw new InvalidOperationException("No Tactician layout fits around the caster (" + origins.Count + " origins)");
         }
 
         // Any walkable point at least the given horizontal distance away (for a unit that must simply be out of range).
-        private static Vector3 TacticianFarPoint(Vector3 origin, float atLeast)
+        private static Vector3 TacticianFarPoint(Vector3 origin, float atLeast, params Vector3[] taken)
         {
             for (var extra = 0f; extra <= 12f; extra += 2f)
                 for (var i = 0; i < 16; i++)
@@ -111,7 +165,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (atLeast + extra));
                     var delta = nearest.clampedPosition - origin;
                     delta.y = 0f;
-                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= atLeast) return nearest.clampedPosition;
+                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= atLeast &&
+                        taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
                 }
             throw new InvalidOperationException("No walkable point beyond " + atLeast + " m");
         }
@@ -299,15 +354,21 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 // The 30-foot boundary (9.144 m plus the recipient's footprint, native): the owner's Horse about 1 m inside, the second
                 // hire's Horse about 1 m outside; both cross the boundary immediately after the cast. The main character stays 20 m away.
-                var origin = a.Position;
-                var dir = Quaternion.Euler(0f, 90f, 0f) * Vector3.forward;
                 var limit = CavalierTacticianRules.ShareRangeFeet.Feet().Meters;
-                b.Position = TacticianPoint(origin, dir, 3f);
-                owner.Position = TacticianPoint(origin, -dir, 5f);
-                aHorse.Position = TacticianPoint(origin, Quaternion.Euler(0f, 45f, 0f) * dir, 3f);
-                horse.Position = TacticianPoint(origin, Vector3.forward, limit + horse.View.Corpulence - 1f);
-                bHorse.Position = TacticianPoint(origin, -Vector3.forward, limit + bHorse.View.Corpulence + 1f);
-                main.Position = TacticianFarPoint(origin, limit + main.View.Corpulence + 4f);
+                var hIn = limit + horse.View.Corpulence;
+                var bOut = limit + bHorse.View.Corpulence;
+                // b, owner, a's Horse near and visible in distinct radius bands, each from its own bearing and 2 m clear of the others; the owner's Horse 0.5-1.5 m inside its footprint limit and visible; the second
+                // hire's Horse 0.5-1.5 m outside; then the owner's Horse 2-4 m outside and the second Horse 6.2-7.5 m away, visible (after the cast).
+                var place = TacticianPlace(a, new[] { new[] { 2f, 3f, 1f }, new[] { 4.6f, 6f, 1f }, new[] { 3.2f, 4.4f, 1f }, new[] { hIn - 1.5f, hIn - 0.5f, 1f },
+                    new[] { bOut + 0.5f, bOut + 1.5f, 0f }, new[] { hIn + 2f, hIn + 4f, 0f }, new[] { 6.2f, 7.5f, 1f } }, "layout", all);
+                var origin = place[0];
+                a.Position = origin;
+                b.Position = place[1];
+                owner.Position = place[2];
+                aHorse.Position = place[3];
+                horse.Position = place[4];
+                bHorse.Position = place[5];
+                main.Position = TacticianFarPoint(origin, limit + main.View.Corpulence + 4f, place);
                 var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
                 tactician["beforeShare"] = TacticianWorld(graph, all);
                 tactician["range"] = new JArray(all.Select(u => TacticianRange(a, u)));
@@ -318,8 +379,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 cast["frame"] = Time.frameCount;
                 cast["world"] = TacticianWorld(graph, all);
                 // Movement after the snapshot changes nothing.
-                horse.Position = TacticianPoint(origin, Vector3.forward, limit + horse.View.Corpulence + 3f);
-                bHorse.Position = TacticianPoint(origin, -Vector3.forward, 3f);
+                horse.Position = place[6];
+                bHorse.Position = place[7];
                 settle = TacticianFrames(30); while (settle.MoveNext()) yield return null;
                 tactician["afterMovement"] = TacticianWorld(graph, all);
                 tactician["everyAfterMovement"] = TacticianEveryShare();
@@ -385,8 +446,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var lease = TacticianLease(all);
             try
             {
-                owner.Position = TacticianPoint(a.Position, Vector3.forward, 4f);
-                main.Position = TacticianFarPoint(a.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters + main.View.Corpulence + 4f);
+                var place = TacticianPlace(a, new[] { new[] { 3f, 5f, 1f } }, "layout", all);
+                a.Position = place[0];
+                owner.Position = place[1];
+                main.Position = TacticianFarPoint(a.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters + main.View.Corpulence + 4f, place);
                 var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
                 tactician["range"] = new JArray(all.Select(u => TacticianRange(a, u)));
                 tactician["beforeShare"] = TacticianWorld(graph, all);
