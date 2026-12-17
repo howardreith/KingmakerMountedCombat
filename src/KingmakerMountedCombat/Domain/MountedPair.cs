@@ -23,5 +23,8 @@ namespace KingmakerMountedCombat.Domain
         public string RiderId { get; }
 
         public string MountId { get; }
+
+        // A new attachment starts empty. Only the matching saved attachment can recover recent travel.
+        internal MountedRealTimeTravel RealTimeTravel { get; } = new MountedRealTimeTravel();
     }
 }

@@ -325,6 +325,8 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.FamiliarTeleportPostfix));
                 PatchUnitClick();
                 PatchExact(typeof(UnitMovementAgent), "CanMoveInTurnBased", 0x060018A9, new[] { typeof(float).MakeByRefType() }, nameof(PatchMethods.MountMovementPrefix));
+                PatchExact(typeof(UnitMovementAgent), "TickMovement", 0x060018AA, new[] { typeof(float) },
+                    nameof(PatchMethods.RangedMovementPrefix), nameof(PatchMethods.RangedMovementPostfix));
                 // PR #70 R17-F1/R18-F2 (round 19): the exact carrier's issuance (PathTo 060018A3, the request m_RequestedPath 0400118E) and delivery
                 // (OnPathComplete 060018B9), observed for the issuance/delivery record (MountedCarrierPathObserver); observation only.
                 if (!MountedCarrierPathObserver.RequestedPathContractHolds(0x0400118E))
@@ -1427,6 +1429,8 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void NativeMovementUpdatePrefix()
             {
+                if (PatchBridge.Persistence?.CombatRestorationPending != true)
+                    MountedRangedMovementService.Current?.BeginMovementFrame(PatchBridge.Persistence);
                 if (PatchBridge.World == null) PatchBridge.Service?.BeginNativeMovementUpdate();
                 else PatchBridge.World.Visit(pair => pair.Relationship.BeginNativeMovementUpdate());
             }
@@ -2369,6 +2373,14 @@ namespace KingmakerMountedCombat.Integration
             private static readonly MountedBoundedFaultReport markerFault = new MountedBoundedFaultReport();
             private static void ReportMarkerFault(string message, Exception error) =>
                 markerFault.Report((text, fault) => PatchBridge.Logger?.Exception(text, fault), message, error);
+
+            internal static void RangedMovementPrefix(UnitMovementAgent __instance, out MountedRangedMovementService.MovementTick __state)
+            {
+                __state = MountedRangedMovementService.Current?.BeforeMovement(__instance) ?? default;
+            }
+
+            internal static void RangedMovementPostfix(UnitMovementAgent __instance, MountedRangedMovementService.MovementTick __state) =>
+                MountedRangedMovementService.Current?.AfterMovement(__instance, __state);
 
             internal static bool MountMovementPrefix(
                 UnitMovementAgent __instance,
