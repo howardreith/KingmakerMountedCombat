@@ -35,7 +35,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
         internal bool TacticianSelection => RuntimeRequest.IsCavalierTactician(request.Scenario);
-        internal int LevelGoal => TacticianSelection ? 1 : StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
+        internal bool BannerSelection => RuntimeRequest.IsCavalierBanner(request.Scenario);
+        // The selections that hire fresh Cavaliers and leave the foundation owner at level 1.
+        internal bool HireSelection => TacticianSelection || BannerSelection;
+        internal int LevelGoal => HireSelection ? 1 : StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
             request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
@@ -128,18 +131,19 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Sprint 03A: at most two Cavaliers hired by the Tactician selections through the native one-level hire, each with its own
-        // native Horse; each may be levelled only to its declared ceiling.
+        // native Horse; each may be levelled only to its declared ceiling. Sprint 03B Banner: the same, one hire to 5 and one to 20.
         private readonly System.Collections.Generic.Dictionary<UnitEntityData, int> tacticianHires = new System.Collections.Generic.Dictionary<UnitEntityData, int>();
         internal int TacticianCeiling(UnitEntityData unit) => tacticianHires.TryGetValue(unit, out var ceiling) ? ceiling : 0;
         internal void AdmitTacticianHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling)
         {
             AssertLive();
             var pet = unit?.Descriptor.Pet;
-            if (!TacticianSelection || tacticianHires.Count >= 2 || unit == null || priorParty.Contains(unit) || ReferenceEquals(unit, Rider) ||
+            if (!HireSelection || tacticianHires.Count >= 2 || unit == null || priorParty.Contains(unit) || ReferenceEquals(unit, Rider) ||
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
                 unit.Descriptor.Progression.CharacterLevel != 1 || !unit.Descriptor.Progression.Features.HasFact(graph.BondHorse) || pet == null ||
                 pet.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit) ||
-                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 : ceiling != 20))
+                ceiling < 1 || ceiling > 20 || (BannerSelection ? (ceiling != 5 && ceiling != 20) || tacticianHires.ContainsValue(ceiling) :
+                    request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 : ceiling != 20))
                 throw new InvalidOperationException("Tactician hire admission");
             tacticianHires.Add(unit, ceiling);
         }

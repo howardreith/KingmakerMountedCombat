@@ -122,7 +122,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Hire one Cavalier through the native one-level hire, as the Demanding overlap does, then level it with the real controller.
-        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, JArray levels, List<UnitEntityData> hired)
+        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, JArray levels, List<UnitEntityData> hired,
+            Func<UnitEntityData, JObject> facts)
         {
             var human = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid);
             var build = new Sprint8Build(logger) { Race = human, ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption };
@@ -150,7 +151,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 fixtureStepStarted = elapsedSeconds;
                 if (elapsedSeconds - stepStarted > 30) throw new InvalidOperationException("Tactician hire level step stalled");
                 if (!ChallengePetSettled(unit, pet, petLevels)) { yield return null; continue; }
-                levels.Add(TacticianFacts(unit, graph));
+                levels.Add(facts(unit));
                 if (unit.Descriptor.Progression.CharacterLevel >= ceiling) break;
                 CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
                 stepStarted = elapsedSeconds;
@@ -159,7 +160,13 @@ namespace KingmakerMountedCombat.Diagnostics
             hired.Add(unit);
         }
 
-        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling)
+        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling) =>
+            CavalierHires(game, graph, Enumerable.Repeat(ceiling, count).ToArray(), tactician, "KMC Tactician ", true, unit => TacticianFacts(unit, graph));
+
+        // The guarded private publication, one native hire per ceiling (Tactician and Banner selections), auto-level off; the
+        // publication is withdrawn and auto-level restored in finally, each recorded on the scenario's own evidence object.
+        private IEnumerator CavalierHires(Game game, CavalierClassGraph graph, int[] ceilings, JObject into, string name, bool samePick,
+            Func<UnitEntityData, JObject> facts)
         {
             var service = CavalierClass;
             var classes = BlueprintRoot.Instance.Progression;
@@ -177,15 +184,15 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 string pick = null;
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < ceilings.Length; i++)
                 {
                     var levels = new JArray();
-                    tactician["hire" + i] = levels;
-                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), pick, ceiling, levels, hired);
+                    into["hire" + i] = levels;
+                    var step = HireTactician(game, graph, name + (char)('A' + i), pick, ceilings[i], levels, hired, facts);
                     try { while (step.MoveNext()) yield return null; }
                     finally { (step as IDisposable)?.Dispose(); }
                     // The first hire's native pick; the second takes the same feat through its own selection.
-                    pick = hired[0].Descriptor.Progression.GetSelections(graph.TacticianSelection, 1).Single().AssetGuid;
+                    if (samePick) pick = hired[0].Descriptor.Progression.GetSelections(graph.TacticianSelection, 1).Single().AssetGuid;
                 }
             }
             finally
@@ -195,9 +202,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var withdrawn = WithdrawCreatePublication(service);
                     if (withdrawn) authorization.Dispose(); else cavalierHeldAuthorization = authorization;
-                    tactician["withdrawnExact"] = withdrawn && classes.CharacterClasses.SequenceEqual(original);
-                    tactician["autoLevelRestored"] = SettingsRoot.Instance.AutoLevelup.CurrentValue == auto;
-                    if (!withdrawn || !(bool)tactician["autoLevelRestored"]) throw new InvalidOperationException("Tactician hire visibility or auto-level leak");
+                    into["withdrawnExact"] = withdrawn && classes.CharacterClasses.SequenceEqual(original);
+                    into["autoLevelRestored"] = SettingsRoot.Instance.AutoLevelup.CurrentValue == auto;
+                    if (!withdrawn || !(bool)into["autoLevelRestored"]) throw new InvalidOperationException("Tactician hire visibility or auto-level leak");
                 }
             }
             tacticianHired = hired.ToArray();
