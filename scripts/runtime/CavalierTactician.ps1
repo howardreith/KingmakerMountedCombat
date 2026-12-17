@@ -4,6 +4,7 @@
 # foundation Manual as every combat fixture, branch at fixture step 1 and finish through step 13: no foe, combat,
 # Challenge cast, debit or mark. Every assertion reads the recorded evidence (combatFixture.tactician). Each check
 # runs on its own and every failure is reported together, so a failed action never hides an effect or a cleanup.
+# Recipients are re-derived here from the recorded native facts of each range row, independently of the product's refusal.
 
 $script:KmcTacticianStandardParent = 'f7b00160924a01a3b4abe63e91a3b2d4'
 $script:KmcTacticianSwiftParent = '69cd01dcac2541e62de735eb8ae366b0'
@@ -19,14 +20,50 @@ function Get-KmcTacticianInt($Value, [string]$Label) {
 
 function Get-KmcTacticianFeatGuid([string]$Entry) { return $Entry.Split('/')[0] }
 
-# The ids of the units in a world snapshot holding a share whose caster is $Caster (the caster itself excluded).
+# The ids of the units in a snapshot (a world or an every-unit share list) holding a share whose caster is $Caster.
 function Get-KmcTacticianShareSet($World, [string]$Caster) {
-    if ($World -isnot [array]) { throw 'World snapshot is not an array.' }
+    if ($World -isnot [array]) { throw 'Snapshot is not an array.' }
     $ids = foreach ($unit in $World) {
         if ($unit.shares -isnot [array]) { throw 'Unit shares are not an array.' }
-        if ([string]$unit.id -cne $Caster -and @($unit.shares | Where-Object { [string]$_.caster -ceq $Caster }).Count -gt 0) { [string]$unit.id }
+        if (@($unit.shares | Where-Object { [string]$_.caster -ceq $Caster }).Count -gt 0) { [string]$unit.id }
     }
     return ,([string[]]@($ids | Sort-Object -Unique))
+}
+
+# Per unit, the sorted casters of its shares (the share count and sources, independent of the remaining time).
+function Get-KmcTacticianSources($Every) {
+    if ($Every -isnot [array]) { throw 'Every-unit share list is not an array.' }
+    return ((@($Every | Sort-Object { [string]$_.id } | ForEach-Object { [string]$_.id + '=' + (@($_.shares | ForEach-Object { [string]$_.caster } | Sort-Object) -join ',') })) -join '|')
+}
+
+# Admitted iff not the caster, an ally, conscious, not blind, the caster not hidden from it, in native range and in line of sight.
+function Get-KmcTacticianDerived($Range) {
+    if ($Range -isnot [array] -or $Range.Count -eq 0) { throw 'Range is not a non-empty array.' }
+    $ids = foreach ($row in $Range) {
+        foreach ($field in @('isCaster','ally','conscious','blind','casterHidden','inRange','los')) {
+            if ($row.$field -isnot [bool]) { throw "Range row $($row.id) lacks $field." }
+        }
+        if (!$row.isCaster -and $row.ally -and $row.conscious -and !$row.blind -and !$row.casterHidden -and $row.inRange -and $row.los) { [string]$row.id }
+    }
+    return ,([string[]]@($ids | Sort-Object -Unique))
+}
+
+# The product's refusal is "None" exactly for the derived set, and the range names the caster once.
+function Assert-KmcTacticianRefusals($Range, [string]$Caster) {
+    $derived = Get-KmcTacticianDerived $Range
+    $casterRows = @($Range | Where-Object { $_.isCaster })
+    if ($casterRows.Count -ne 1 -or [string]$casterRows[0].id -cne $Caster) { throw 'Range does not name the caster exactly once.' }
+    $wrong = @($Range | Where-Object { ([string]$_.refusal -ceq 'None') -ne ($derived -ccontains [string]$_.id) } | ForEach-Object { "$($_.id)=$($_.refusal)" })
+    if ($wrong.Count -ne 0) { throw ('Product refusal differs from the derived admission: ' + ($wrong -join ', ')) }
+}
+
+function Assert-KmcTacticianDurations($Every, [string]$Caster, [double]$Low, [double]$High, [string]$Feat) {
+    foreach ($unit in @($Every)) {
+        foreach ($s in @($unit.shares | Where-Object { [string]$_.caster -ceq $Caster })) {
+            if (!(Test-KmcTacticianNumber $s.remaining) -or [double]$s.remaining -lt $Low -or [double]$s.remaining -gt $High -or
+                ($Feat -and [string]$s.feat -cne $Feat)) { throw "Share from $Caster on $($unit.id) is not $Low-$High s of the pick." }
+        }
+    }
 }
 
 function Get-KmcTacticianUnit($World, [string]$Id) {
@@ -45,6 +82,8 @@ function Get-KmcTacticianFeatEntry($Unit, [string]$Guid) {
     if ($match.Count -ne 1) { throw "Unit $($Unit.id) does not list the feat exactly once." }
     return [string]$match[0]
 }
+
+function Get-KmcTacticianCarriers($Unit) { return @($Unit.shares | Where-Object { $_.carries -is [bool] -and $_.carries }).Count }
 
 function Test-KmcTacticianSameSet([string[]]$A, [string[]]$B) {
     return ($A -join '|') -ceq ($B -join '|')
@@ -108,6 +147,9 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
     Step 'cleanup' {
         if ($f.cleanup.errors -isnot [array] -or $f.cleanup.errors.Count -ne 0 -or $f.cleanup.pauseRestored -isnot [bool] -or !$f.cleanup.pauseRestored) { throw 'Fixture cleanup faulted or left the pause changed.' }
     }
+    Step 'restored' {
+        if ($t.aiRestored -isnot [bool] -or !$t.aiRestored -or $t.autoLevelRestored -isnot [bool] -or !$t.autoLevelRestored) { throw 'AI or auto-level was not restored.' }
+    }
     Step 'withdrawn exact' {
         if ($t.withdrawnExact -isnot [bool] -or !$t.withdrawnExact) { throw 'The private publication was not withdrawn exactly.' }
     }
@@ -118,7 +160,13 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
     }
 
     if ($share) {
-        $a = $null; $b = $null; $guid = $null
+        $a = $null; $b = $null; $guid = $null; $castSet = $null; $setB = $null
+        try { $a = [string]$t.hire0[0].id; $b = [string]$t.hire1[0].id; $guid = Get-KmcTacticianFeatGuid ([string]$t.feat) } catch { }
+        try { $castSet = Get-KmcTacticianDerived $t.range } catch { }
+        try { $setB = Get-KmcTacticianDerived $t.second.range } catch { }
+        # The derived recipient sets, guarded: an unreadable range or identity fails each check that needs it.
+        function Get-CastSet { if ($null -eq $castSet -or [string]::IsNullOrEmpty($a) -or [string]::IsNullOrEmpty($guid)) { throw 'The range, hire or feat is unreadable.' }; return ,$castSet }
+        function Get-SetB { if ($null -eq $setB -or [string]::IsNullOrEmpty($b) -or [string]::IsNullOrEmpty($guid)) { throw 'The second range, hire or feat is unreadable.' }; return ,$setB }
         Step 'share hires' {
             foreach ($levels in @($t.hire0,$t.hire1)) {
                 if ($levels -isnot [array] -or $levels.Count -ne 1) { throw 'Each hire has exactly one level record.' }
@@ -138,10 +186,6 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             $ids = @($f.rider,$f.horse,$f.control,[string]$t.hire0[0].id,[string]$t.hire1[0].id)
             if (@($ids | Select-Object -Unique).Count -ne 5 -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Hire identities are not distinct.' }
         }
-        try { $a = [string]$t.hire0[0].id; $b = [string]$t.hire1[0].id; $guid = Get-KmcTacticianFeatGuid ([string]$t.feat) } catch { }
-        $castSet = $null
-        try { $castSet = Get-KmcTacticianShareSet $t.cast.world $a } catch { }
-        function Get-CastSet { if ($null -eq $castSet -or [string]::IsNullOrEmpty($a) -or [string]::IsNullOrEmpty($guid)) { throw 'The cast world, hire or feat is unreadable.' }; return ,$castSet }
         Step 'share cast action' {
             $c = $t.cast
             if ($c.available -isnot [bool] -or !$c.available -or $c.visible -isnot [bool] -or !$c.visible -or $c.commandAction -cne 'Standard' -or
@@ -150,31 +194,28 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             $after = Get-KmcTacticianInt $c.after.pool 'pool after'
             if ($after -ne $before - 1 -or $after -ne 0) { throw 'The cast did not spend exactly its one use.' }
         }
-        Step 'share recipients' {
-            if ($t.range -isnot [array]) { throw 'Range is not an array.' }
-            $world = @($t.cast.world | ForEach-Object { [string]$_.id } | Where-Object { $_ -cne $a } | Sort-Object)
+        Step 'share product refusal' {
+            Assert-KmcTacticianRefusals $t.range $a
+            $world = @($t.cast.world | ForEach-Object { [string]$_.id } | Sort-Object)
             $ranged = @($t.range | ForEach-Object { [string]$_.id } | Sort-Object)
-            if (!(Test-KmcTacticianSameSet $world $ranged)) { throw 'Range does not cover every other unit.' }
-            $admitted = [string[]]@($t.range | Where-Object { [string]$_.refusal -ceq 'None' } | ForEach-Object { [string]$_.id } | Sort-Object -Unique)
-            foreach ($row in @($t.range | Where-Object { [string]$_.refusal -ceq 'None' })) {
-                if ($row.inRange -isnot [bool] -or !$row.inRange) { throw "Admitted $($row.id) is beyond range." }
-            }
-            if ((Get-CastSet).Count -eq 0 -or !(Test-KmcTacticianSameSet (Get-CastSet) $admitted)) { throw 'The recipients differ from the admitted units.' }
+            if (!(Test-KmcTacticianSameSet $world $ranged)) { throw 'Range does not cover every observed unit.' }
+        }
+        Step 'share recipients' {
+            if ((Get-CastSet).Count -eq 0) { throw 'No unit is admitted.' }
+            if (@($t.cast.everyBefore | Where-Object { @($_.shares | Where-Object { [string]$_.caster -ceq $a }).Count -gt 0 }).Count -ne 0) { throw 'A share from the caster existed before the cast.' }
+            $actual = Get-KmcTacticianShareSet $t.cast.everyAfter $a
+            if (!(Test-KmcTacticianSameSet $actual (Get-CastSet))) { throw ('Recipients in the area (' + ($actual -join ',') + ') differ from the derived set (' + ((Get-CastSet) -join ',') + ').') }
         }
         Step 'share duration' {
             $null = Get-CastSet
-            foreach ($unit in @($t.cast.world)) {
-                foreach ($s in @($unit.shares | Where-Object { [string]$_.caster -ceq $a })) {
-                    if (!(Test-KmcTacticianNumber $s.remaining) -or [double]$s.remaining -lt 15 -or [double]$s.remaining -gt 18.5 -or [string]$s.feat -cne $guid) { throw "Share on $($unit.id) is not three rounds of the pick." }
-                }
-            }
+            Assert-KmcTacticianDurations $t.cast.everyAfter $a 15 18.5 $guid
         }
         Step 'share new holders' {
             foreach ($id in (Get-CastSet)) {
                 $prior = Get-KmcTacticianUnit $t.beforeShare $id
                 if (Test-KmcTacticianHasFeat $prior $guid) { continue }
                 $now = Get-KmcTacticianUnit $t.cast.world $id
-                if (!(Test-KmcTacticianHasFeat $now $guid) -or @($now.shares | Where-Object { $_.carries -is [bool] -and $_.carries }).Count -ne 1) { throw "Recipient $id does not carry the feat once." }
+                if (!(Test-KmcTacticianHasFeat $now $guid) -or (Get-KmcTacticianCarriers $now) -ne 1) { throw "Recipient $id does not carry the feat once." }
             }
         }
         Step 'share permanent owner' {
@@ -188,7 +229,8 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             }
         }
         Step 'share movement' {
-            if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $t.afterMovement $a) (Get-CastSet))) { throw 'Movement changed the recipients.' }
+            if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $t.everyAfterMovement $a) (Get-CastSet)) -or
+                !(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $t.afterMovement $a) (Get-KmcTacticianShareSet $t.cast.world $a))) { throw 'Movement changed the recipients.' }
             $left = 0; $entered = 0
             foreach ($row in @($t.range)) {
                 $next = @($t.rangeAfterMovement | Where-Object { [string]$_.id -ceq [string]$row.id })
@@ -199,7 +241,10 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if ($left -lt 1 -or $entered -lt 1) { throw 'No leaver and entrant crossed the boundary.' }
         }
         Step 'share pause' {
-            $before = @($t.pause.before); $after = @($t.pause.after)
+            $p = $t.pause
+            if ($p.held -isnot [bool] -or !$p.held -or !(Test-KmcTacticianNumber $p.gameSecondsBefore) -or !(Test-KmcTacticianNumber $p.gameSecondsAfter) -or
+                [double]$p.gameSecondsAfter -ne [double]$p.gameSecondsBefore) { throw 'Game time passed or the pause was not held.' }
+            $before = @($p.before); $after = @($p.after)
             if ($before.Count -eq 0 -or $before.Count -ne $after.Count) { throw 'Pause snapshots differ in size.' }
             foreach ($unit in $before) {
                 $other = Get-KmcTacticianUnit $after ([string]$unit.id)
@@ -210,30 +255,60 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
         }
         Step 'share refused' {
             $r = $t.refused
-            if ($r.available -isnot [bool] -or $r.available -or $r.acted -isnot [bool] -or $r.acted -or $r.before.id -cne $a -or
-                (Get-KmcTacticianInt $r.after.pool 'refused pool') -ne 0) { throw 'The cast without a use was not refused.' }
-            if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $r.world $a) (Get-CastSet))) { throw 'The refused cast changed the recipients.' }
+            if ($r.available -isnot [bool] -or $r.available -or $r.before.id -cne $a -or $r.finished -isnot [bool]) { throw 'The cast without a use was available.' }
+            if ($r.finished) { if ([string]$r.result -cnotin @('Fail','Interrupt')) { throw "The refused cast finished with $($r.result)." } }
+            else {
+                $flag = $r.PSObject.Properties['interruptedUnfinished']
+                if ($null -eq $flag -or $flag.Value -isnot [bool] -or !$flag.Value) { throw 'An unfinished refused cast was not interrupted.' }
+            }
+            $before = Get-KmcTacticianInt $r.before.pool 'refused pool before'
+            if ($before -ne 0 -or (Get-KmcTacticianInt $r.after.pool 'refused pool after') -ne $before) { throw 'The refused cast changed the pool.' }
+            if ((Get-KmcTacticianSources $r.everyAfter) -cne (Get-KmcTacticianSources $r.everyBefore)) { throw 'The refused cast changed a share somewhere.' }
+            if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $r.everyAfter $a) (Get-CastSet))) { throw 'The earlier share did not stay.' }
         }
-        Step 'share second source' {
+        Step 'share second action' {
             $s = $t.second
-            if ($s.before.id -cne $b -or $s.acted -isnot [bool] -or !$s.acted -or (Get-KmcTacticianInt $s.before.pool 'second pool before') -ne 1 -or
-                (Get-KmcTacticianInt $s.after.pool 'second pool after') -ne 0) { throw 'The second source did not spend its use.' }
-            foreach ($unit in @($s.world)) {
+            if ($s.before.id -cne $b -or $s.acted -isnot [bool] -or !$s.acted -or $s.finished -isnot [bool] -or !$s.finished -or
+                (Get-KmcTacticianInt $s.before.pool 'second pool before') -ne 1 -or (Get-KmcTacticianInt $s.after.pool 'second pool after') -ne 0) { throw 'The second source did not spend its use.' }
+        }
+        Step 'share second refusal' { Assert-KmcTacticianRefusals $t.second.range $b }
+        Step 'share second recipients' {
+            if ((Get-SetB).Count -eq 0) { throw 'No unit is admitted to the second source.' }
+            $actual = Get-KmcTacticianShareSet $t.second.everyAfter $b
+            if (!(Test-KmcTacticianSameSet $actual (Get-SetB))) { throw ('Second recipients (' + ($actual -join ',') + ') differ from the derived set (' + ((Get-SetB) -join ',') + ').') }
+            Assert-KmcTacticianDurations $t.second.everyAfter $b 15 18.5 $guid
+        }
+        Step 'share second keeps first' {
+            if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $t.second.everyAfter $a) (Get-CastSet))) { throw "The second cast changed the first source's recipients." }
+        }
+        Step 'share second world' {
+            foreach ($unit in @($t.second.world)) {
                 if (@($unit.feats | Where-Object { (Get-KmcTacticianFeatGuid ([string]$_)) -ceq $guid }).Count -gt 1) { throw "$($unit.id) holds the feat twice." }
                 $fromA = @($unit.shares | Where-Object { [string]$_.caster -ceq $a }).Count
                 $fromB = @($unit.shares | Where-Object { [string]$_.caster -ceq $b }).Count
-                if ($fromA -gt 0 -and $fromB -gt 0 -and @($unit.shares | Where-Object { $_.carries -is [bool] -and $_.carries }).Count -ne 1) { throw "$($unit.id) has two sources but not exactly one carrier." }
+                if ($fromA -gt 0 -and $fromB -gt 0 -and (Get-KmcTacticianCarriers $unit) -ne 1) { throw "$($unit.id) has two sources but not exactly one carrier." }
             }
         }
         Step 'share expiries' {
-            if ($t.expiries -isnot [array] -or $t.expiries.Count -eq 0) { throw 'No expiry was observed.' }
+            if ($t.expiries -isnot [array] -or $t.expiries.Count -lt 2) { throw 'Fewer than two expiry states were observed.' }
             $previous = $null
             foreach ($e in $t.expiries) {
-                if (!(Test-KmcTacticianNumber $e.gameSeconds) -or ($null -ne $previous -and [double]$e.gameSeconds -lt $previous)) { throw 'Expiries are not ordered by game time.' }
+                if (!(Test-KmcTacticianNumber $e.gameSeconds) -or ($null -ne $previous -and [double]$e.gameSeconds -le $previous)) { throw 'Expiries are not strictly ordered by game time.' }
                 $previous = [double]$e.gameSeconds
+            }
+            $firstGone = @($t.expiries | Where-Object { (Get-KmcTacticianShareSet $_.world $a).Count -eq 0 } | Select-Object -First 1)
+            if ($firstGone.Count -ne 1) { throw "The first source's share never expired." }
+            $world = $firstGone[0].world
+            foreach ($id in (Get-SetB)) {
+                $unit = @($world | Where-Object { [string]$_.id -ceq $id })
+                if ($unit.Count -eq 0) { continue }
+                if (@($unit[0].shares | Where-Object { [string]$_.caster -ceq $b }).Count -eq 0) { throw "The second source's share on $id ended with the first." }
+                if (Test-KmcTacticianHasFeat (Get-KmcTacticianUnit $t.beforeShare $id) $guid) { continue }
+                if (!(Test-KmcTacticianHasFeat $unit[0] $guid) -or (Get-KmcTacticianCarriers $unit[0]) -ne 1) { throw "The carried fact on $id was lost at the first expiry." }
             }
         }
         Step 'share final' {
+            if ($t.everyFinal -isnot [array] -or $t.everyFinal.Count -ne 0) { throw 'A share remains somewhere in the area.' }
             foreach ($unit in @($t.final)) {
                 if ($unit.shares -isnot [array] -or $unit.shares.Count -ne 0) { throw "$($unit.id) still holds a share." }
                 $prior = Get-KmcTacticianUnit $t.beforeShare ([string]$unit.id)
@@ -286,22 +361,49 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
                     @($to.visible | Where-Object { [string]$_ -ceq "$($script:KmcTacticianStandardParent):shown" }).Count -ne 0) { throw 'The standard form did not give way to the swift form.' }
             }
         }
+        $a = $null; $guid = $null; $swiftSet = $null
+        try { $a = [string]$records[19].id } catch { }
+        try { $guid = ([string]@($records[19].picks | Where-Object { ([string]$_).StartsWith('17:', [StringComparison]::Ordinal) })[0]).Split(':')[1] } catch { }
+        try { $swiftSet = Get-KmcTacticianDerived $t.range } catch { }
+        function Get-SwiftSet { if ($null -eq $swiftSet -or [string]::IsNullOrEmpty($a) -or [string]::IsNullOrEmpty($guid)) { throw 'The range, hire or level-17 pick is unreadable.' }; return ,$swiftSet }
+        # The pool before the rest is recorded in the check's own name.
+        $poolBefore = '?'
+        try { $poolBefore = [string](Get-KmcTacticianInt $t.rest.poolBefore 'rest pool before') } catch { }
+        Step "swift rest (pool before $poolBefore)" {
+            if ((Get-KmcTacticianInt $t.rest.poolBefore 'rest pool before') -lt 0 -or (Get-KmcTacticianInt $t.rest.poolAfter 'rest pool after') -ne 5) { throw 'The native rest did not fill the five uses.' }
+        }
         Step 'swift cast' {
-            $c = $t.cast; $a = [string]$records[19].id
+            $c = $t.cast
             if ($c.commandAction -cne 'Swift' -or $c.acted -isnot [bool] -or !$c.acted -or $c.available -isnot [bool] -or !$c.available -or $c.before.id -cne $a) { throw 'The swift cast did not act.' }
             $before = Get-KmcTacticianInt $c.before.pool 'pool before'
             if ($before -ne 5 -or (Get-KmcTacticianInt $c.after.pool 'pool after') -ne $before - 1) { throw 'The swift cast did not spend one of five uses.' }
         }
+        Step 'swift product refusal' { Assert-KmcTacticianRefusals $t.range $a }
+        Step 'swift recipients' {
+            if ((Get-SwiftSet).Count -eq 0) { throw 'No unit is admitted.' }
+            $actual = Get-KmcTacticianShareSet $t.cast.everyAfter $a
+            if (!(Test-KmcTacticianSameSet $actual (Get-SwiftSet))) { throw ('Recipients in the area (' + ($actual -join ',') + ') differ from the derived set (' + ((Get-SwiftSet) -join ',') + ').') }
+            Assert-KmcTacticianDurations $t.cast.everyAfter $a 75 78.5 $guid
+        }
         Step 'swift recipient' {
-            $a = [string]$records[19].id
-            $pick = @($records[19].picks | Where-Object { ([string]$_).StartsWith('17:', [StringComparison]::Ordinal) })
-            if ($pick.Count -ne 1) { throw 'No level-17 pick.' }
-            $guid = ([string]$pick[0]).Split(':')[1]
+            $null = Get-SwiftSet
             $u = $t.cast.recipient
             if ($u.id -cne $f.rider) { throw 'The recipient is not the foundation owner.' }
             $shares = @($u.shares | Where-Object { [string]$_.caster -ceq $a })
             if ($shares.Count -ne 1 -or [string]$shares[0].feat -cne $guid -or !(Test-KmcTacticianNumber $shares[0].remaining) -or
                 [double]$shares[0].remaining -lt 75 -or [double]$shares[0].remaining -gt 78.5 -or !(Test-KmcTacticianHasFeat $u $guid)) { throw 'The recipient does not hold thirteen rounds of the feat.' }
+        }
+        Step 'swift final' {
+            $null = Get-SwiftSet
+            if ($t.everyFinal -isnot [array] -or $t.everyFinal.Count -ne 0) { throw 'A share remains somewhere in the area.' }
+            if (@($t.final).Count -eq 0) { throw 'No final snapshot.' }
+            foreach ($unit in @($t.final)) { if ($unit.shares -isnot [array] -or $unit.shares.Count -ne 0) { throw "$($unit.id) still holds a share." } }
+            if (!(Test-KmcTacticianHasFeat $t.olderCheckpoint $guid) -and (Test-KmcTacticianHasFeat (Get-KmcTacticianUnit $t.final $f.rider) $guid)) { throw 'The untrained recipient kept the feat.' }
+            $previous = $null
+            foreach ($e in @($t.expiries)) {
+                if (!(Test-KmcTacticianNumber $e.gameSeconds) -or ($null -ne $previous -and [double]$e.gameSeconds -le $previous)) { throw 'Expiries are not strictly ordered by game time.' }
+                $previous = [double]$e.gameSeconds
+            }
         }
     }
 

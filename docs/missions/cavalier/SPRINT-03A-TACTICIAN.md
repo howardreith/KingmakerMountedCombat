@@ -65,6 +65,7 @@ The integrated DLL left 43,520 bytes. Two diagnostic anonymous types with 222 an
 | R1 | `b8821363` capacity | Accept with two low findings | Shape gate added to every Sprint 03 Candidate selection; serializer category coverage accepted on the contract argument. |
 | R2 | `b7a13c9b` Tactician | Reject (one high, two medium, five low) | Corrected in `eb2ae054`, below. |
 | R3 | `eb2ae054` corrections | Accept with findings | Residual limits recorded below. |
+| R4 | `d7fb4d85` live driver, registration and reader (pre-live) | Reject (one blocker, two high, four medium, five low); no safety concern | Corrected before any launch: hires admitted by a Tactician-specific admission with their own level ceilings (the shared level and pet helpers refused them); refused-cast reading uses the native command result (native marks a refused command as acted); the main character placed beyond 30 ft and every share expired before the finish; waits bounded by game time; the swift rest recorded; every share in the area recorded and recipients re-derived from native facts; expiry order and carrier transfer checked; held pause; 1 m boundary margins; AI and auto-level restoration recorded. |
 
 R2 findings and corrections (`eb2ae054`):
 

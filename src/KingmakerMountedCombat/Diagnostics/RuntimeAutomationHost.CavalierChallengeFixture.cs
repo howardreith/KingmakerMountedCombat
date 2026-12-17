@@ -137,7 +137,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private void CommitChallengeFixtureLevel(Game game, CavalierClassGraph graph, UnitEntityData actor, Sprint8Build builder, JArray levels)
         {
             fixtureAdmission.AssertLive();
-            if (ReferenceEquals(actor, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
+            var tacticianCeiling = fixtureAdmission.TacticianCeiling(actor);
+            if (tacticianCeiling > 0) fixtureAdmission.AssertTacticianHire(actor, actor.Descriptor.Pet);
+            else if (ReferenceEquals(actor, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
             else if (!ReferenceEquals(actor, fixtureAdmission.Rider)) throw new InvalidOperationException("Foreign level-up subject");
             var unit = actor.Descriptor;
             var progression = unit.Progression;
@@ -148,7 +150,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["rate"] = game.Player.ExperienceRatePercent };
             levels.Add(row);
             var terminalLevels = fixtureAdmission.TypedSelection && fixtureStep == 15 && ReferenceEquals(actor, fixtureAdmission.Rider);
-            var ceiling = terminalLevels ? 19 : fixtureAdmission.LevelGoal;
+            var ceiling = tacticianCeiling > 0 ? tacticianCeiling : terminalLevels ? 19 : fixtureAdmission.LevelGoal;
             if (next < 2 || next > ceiling || game.Player.ExperienceRatePercent != 100 || before > threshold)
                 throw new InvalidOperationException("Ineligible for Cavalier XP");
             if (threshold > before) progression.GainExperience(threshold - before, false);
@@ -166,7 +168,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool ChallengePetSettled(UnitEntityData owner, UnitEntityData pet, JArray levels)
         {
-            if (ReferenceEquals(owner, fixtureAdmission.SecondRider))
+            if (fixtureAdmission.TacticianCeiling(owner) > 0) fixtureAdmission.AssertTacticianHire(owner, pet);
+            else if (ReferenceEquals(owner, fixtureAdmission.SecondRider))
             {
                 if (fixtureAdmission.HasRanger) fixtureAdmission.AssertRanger(); else fixtureAdmission.AssertSecondPair();
                 if (!ReferenceEquals(pet, fixtureAdmission.SecondHorse)) throw new InvalidOperationException("Foreign companion");
@@ -209,7 +212,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var target = fixtureTargets?.Target;
             if (challengeRollErrors.Count != 0) throw new InvalidOperationException("Challenge weapon observation failed: " + challengeRollErrors[0]);
             if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
-            if (!fixtureSettled && game.IsPaused) game.IsPaused = false;
+            if (!fixtureSettled && game.IsPaused && !tacticianHoldPause) game.IsPaused = false;
             switch (fixtureStep)
             {
                 case 1:

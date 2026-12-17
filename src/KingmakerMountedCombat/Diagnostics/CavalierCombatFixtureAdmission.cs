@@ -127,6 +127,30 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Process or transaction mismatch");
         }
 
+        // Sprint 03A: at most two Cavaliers hired by the Tactician selections through the native one-level hire, each with its own
+        // native Horse; each may be levelled only to its declared ceiling.
+        private readonly System.Collections.Generic.Dictionary<UnitEntityData, int> tacticianHires = new System.Collections.Generic.Dictionary<UnitEntityData, int>();
+        internal int TacticianCeiling(UnitEntityData unit) => tacticianHires.TryGetValue(unit, out var ceiling) ? ceiling : 0;
+        internal void AdmitTacticianHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling)
+        {
+            AssertLive();
+            var pet = unit?.Descriptor.Pet;
+            if (!TacticianSelection || tacticianHires.Count >= 2 || unit == null || priorParty.Contains(unit) || ReferenceEquals(unit, Rider) ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
+                unit.Descriptor.Progression.CharacterLevel != 1 || !unit.Descriptor.Progression.Features.HasFact(graph.BondHorse) || pet == null ||
+                pet.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit) ||
+                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 : ceiling != 20))
+                throw new InvalidOperationException("Tactician hire admission");
+            tacticianHires.Add(unit, ceiling);
+        }
+        internal void AssertTacticianHire(UnitEntityData unit, UnitEntityData pet)
+        {
+            AssertLive();
+            if (!tacticianHires.ContainsKey(unit) || !unit.IsInGame || unit.Destroyed || !ReferenceEquals(unit.Descriptor.Pet, pet) ||
+                !ReferenceEquals(pet?.Descriptor.Master.Value, unit) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
+                throw new InvalidOperationException("Tactician hire identity changed");
+        }
+
         internal void BindSecondPair(Sprint8Build builder, UnitEntityData[] priorParty)
         {
             AssertLive();
