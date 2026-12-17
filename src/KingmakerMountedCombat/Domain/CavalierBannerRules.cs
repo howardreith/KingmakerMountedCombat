@@ -27,10 +27,13 @@ namespace KingmakerMountedCombat.Domain
         internal static int CharmCompulsionBonus(int level) { return HasGreaterBanner(level) ? GreaterBannerBonus : 0; }
 
         // One save, one morale bonus: the two Banner terms are both morale, so the native descriptor rule applies the higher once.
-        internal static int SaveBonus(int level, bool fear, bool charmOrCompulsion)
+        internal static int SaveBonus(int level, bool fear, bool charmOrCompulsion) { return SaveBonus(level, fear, charmOrCompulsion, HasGreaterBanner(level)); }
+
+        // The charm/compulsion term follows the source's actual Greater Banner feature (an archetype may remove it).
+        internal static int SaveBonus(int level, bool fear, bool charmOrCompulsion, bool greaterBanner)
         {
             var a = fear ? FearBonus(level) : 0;
-            var b = charmOrCompulsion ? CharmCompulsionBonus(level) : 0;
+            var b = charmOrCompulsion && greaterBanner && HasBanner(level) ? GreaterBannerBonus : 0;
             return a > b ? a : b;
         }
 
@@ -40,8 +43,9 @@ namespace KingmakerMountedCombat.Domain
             return isCharge && !attackOfOpportunity && beneficiary && canSee ? ChargeBonus(level) : 0;
         }
 
-        // C03B-2: a member benefits while it is an ally of a conscious source and can see it (not blinded). Range and line of sight
-        // are the native area's membership.
+        // C03B-2: a member benefits while it is an ally of a conscious source (not unconscious, dead or asleep) and can see it (not
+        // blinded; an invisible source only with See Invisibility). Range and line of sight are the native area's membership.
         internal static bool Benefits(bool sourceConscious, bool ally, bool blind) { return sourceConscious && ally && !blind; }
+        internal static bool Benefits(bool sourceConscious, bool ally, bool blind, bool sourceHidden) { return Benefits(sourceConscious, ally, blind || sourceHidden); }
     }
 }

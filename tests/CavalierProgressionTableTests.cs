@@ -163,6 +163,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(5, true, true, true, true), "an attack of opportunity: nothing");
             TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(5, true, false, false, true), "a non-member: nothing");
             TestRunner.Equal(0, CavalierBannerRules.ChargeAttackBonus(4, true, false, true, true), "below 5: nothing");
+            TestRunner.Equal(0, CavalierBannerRules.SaveBonus(16, false, true, false), "an archetype without Greater Banner at 16: no charm bonus");
+            TestRunner.Equal(4, CavalierBannerRules.SaveBonus(16, true, true, false), "an archetype without Greater Banner at 16: fear still +4");
+            TestRunner.True(!CavalierBannerRules.Benefits(true, true, false, true) && CavalierBannerRules.Benefits(true, true, false, false), "an unseen invisible source gives nothing");
             TestRunner.True(CavalierBannerRules.Benefits(true, true, false) && !CavalierBannerRules.Benefits(false, true, false) &&
                 !CavalierBannerRules.Benefits(true, false, false) && !CavalierBannerRules.Benefits(true, true, true), "a conscious source, an ally, not blinded");
         }

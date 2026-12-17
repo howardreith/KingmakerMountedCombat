@@ -35,6 +35,8 @@ Check ($R::ChargeAttackBonus(5, $true, $false, $true, $true) -eq 1) 'C03B-3 a le
 Check ($R::ChargeAttackBonus(5, $false, $false, $true, $true) -eq 0 -and $R::ChargeAttackBonus(5, $true, $true, $true, $true) -eq 0) 'C03B-3 never an ordinary attack or an attack of opportunity'
 Check ($R::ChargeAttackBonus(5, $true, $false, $false, $true) -eq 0 -and $R::ChargeAttackBonus(5, $true, $false, $true, $false) -eq 0) 'C03B-3 never a non-member or a member who cannot see the banner'
 Check ($R::Benefits($true, $true, $false) -and -not $R::Benefits($false, $true, $false) -and -not $R::Benefits($true, $false, $false) -and -not $R::Benefits($true, $true, $true)) 'C03B-2 a conscious source, an ally, not blinded'
+Check (-not $R::Benefits($true, $true, $false, $true) -and $R::Benefits($true, $true, $false, $false)) 'C03B-2 an invisible source unseen by the member gives nothing'
+Check ($R::SaveBonus(16, $false, $true, $false) -eq 0 -and $R::SaveBonus(16, $false, $true, $true) -eq 2 -and $R::SaveBonus(16, $true, $true, $false) -eq 4) 'C03B-1 the charm/compulsion term follows the actual Greater Banner feature (an archetype may remove it)'
 
 # C03B-2 / C03B-3 under the native morale rule (highest morale modifier counts once).
 function Native([int[]]$morale) { if ($morale.Count -eq 0) { 0 } else { ($morale | Measure-Object -Maximum).Maximum } }

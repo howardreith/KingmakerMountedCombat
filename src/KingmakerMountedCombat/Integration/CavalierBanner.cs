@@ -62,7 +62,9 @@ namespace KingmakerMountedCombat.Integration
             area.Fx = BorrowedFx(byId, graph);
             var member = host.Create<AbilityAreaEffectBuff>("$KMC_Cavalier_Banner_Member");
             member.Buff = effect;
-            member.Condition = new Kingmaker.ElementsSystem.ConditionsChecker { Conditions = new Kingmaker.ElementsSystem.Condition[0] };
+            // Only the source's allies (the source included) receive the member buff; the bonus re-checks per rule.
+            var ally = host.Create<Kingmaker.UnitLogic.Mechanics.Conditions.ContextConditionIsAlly>("$KMC_Cavalier_Banner_Ally");
+            member.Condition = new Kingmaker.ElementsSystem.ConditionsChecker { Conditions = new Kingmaker.ElementsSystem.Condition[] { ally } };
             area.ComponentsArray = new BlueprintComponent[] { member };
 
             var aura = host.Create<BlueprintBuff>("CavalierBannerAuraBuff");
@@ -85,6 +87,7 @@ namespace KingmakerMountedCombat.Integration
             var greater = host.Create<BlueprintFeature>("CavalierGreaterBannerFeature");
             CavalierClassBlueprints.InitializeFeature(greater, "GreaterBanner.Feature", "KMC.Cavalier.GreaterBanner", icon, host);
             greater.ComponentsArray = new BlueprintComponent[0];
+            bonus.GreaterBanner = greater;
 
             graph.Banner = feature; graph.GreaterBanner = greater; graph.BannerAura = aura; graph.BannerArea = area; graph.BannerEffect = effect;
             graph.Registered.Add(feature); graph.Registered.Add(greater); graph.Registered.Add(aura); graph.Registered.Add(area); graph.Registered.Add(effect);
@@ -106,7 +109,9 @@ namespace KingmakerMountedCombat.Integration
                 aura.ComponentsArray.Length == 1 && spawn.Length == 1 && ReferenceEquals(spawn[0].AreaEffect, area) &&
                 area.Shape == AreaEffectShape.Cylinder && Math.Abs(area.Size.Value - CavalierBannerRules.RangeFeet) < 0.001f && !area.AffectEnemies && !area.AggroEnemies &&
                 area.ComponentsArray.Length == 1 && member.Length == 1 && ReferenceEquals(member[0].Buff, effect) &&
+                member[0].Condition?.Conditions?.Length == 1 && member[0].Condition.Conditions[0] is Kingmaker.UnitLogic.Mechanics.Conditions.ContextConditionIsAlly &&
                 effect.Stacking == StackingType.Stack && effect.ComponentsArray.Length == 1 && bonus.Length == 1 && ReferenceEquals(bonus[0].CavalierClass, graph.Class) &&
+                ReferenceEquals(bonus[0].GreaterBanner, greater) &&
                 greater.ComponentsArray.Length == 0 &&
                 levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && levels[CavalierBannerRules.BannerLevel - 1].Features.Contains(feature) &&
                 levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && levels[CavalierBannerRules.GreaterBannerLevel - 1].Features.Contains(greater);
@@ -125,15 +130,20 @@ namespace KingmakerMountedCombat.Integration
     // Banner membership is the native 60-foot area around a conscious source (AuraFeatureComponent removes the aura while the source is
     // unconscious or dead). On each rule the member must still be the source's ally and not blinded. Morale stacking is native: this
     // adds one morale modifier per rule; the engine applies the highest morale value among all sources once.
-    internal sealed class CavalierBannerBonus : BuffLogic, IInitiatorRulebookHandler<RuleSavingThrow>, IInitiatorRulebookHandler<RuleAttackWithWeapon>
+    internal sealed class CavalierBannerBonus : BuffLogic, IInitiatorRulebookHandler<RuleSavingThrow>, IInitiatorRulebookHandler<RuleAttackRoll>
     {
         public BlueprintCharacterClass CavalierClass;
+        public BlueprintFeature GreaterBanner;
 
         private int SourceLevel(out UnitEntityData source)
         {
             source = Context?.MaybeCaster;
-            if (source?.Descriptor == null || !CavalierBannerRules.Benefits(source.Descriptor.State.IsConscious, Owner.Unit.IsAlly(source) || ReferenceEquals(Owner.Unit, source),
-                Owner.State.HasCondition(UnitCondition.Blindness))) return 0;
+            if (source?.Descriptor == null) return 0;
+            var state = source.Descriptor.State;
+            var conscious = state.IsConscious && !state.HasCondition(UnitCondition.Sleeping) && !state.HasCondition(UnitCondition.Unconscious);
+            var self = ReferenceEquals(Owner.Unit, source);
+            var hidden = !self && state.HasCondition(UnitCondition.Invisible) && !Owner.State.HasCondition(UnitCondition.SeeInvisibility);
+            if (!CavalierBannerRules.Benefits(conscious, self || Owner.Unit.IsAlly(source), !self && Owner.State.HasCondition(UnitCondition.Blindness), hidden)) return 0;
             return source.Descriptor.Progression.GetClassLevel(CavalierClass);
         }
 
@@ -141,8 +151,9 @@ namespace KingmakerMountedCombat.Integration
         {
             var level = SourceLevel(out _);
             var descriptor = evt.Reason?.Context?.SpellDescriptor ?? SpellDescriptor.None;
+            var greater = level > 0 && Context.MaybeCaster.Descriptor.Progression.Features.HasFact(GreaterBanner);
             var value = CavalierBannerRules.SaveBonus(level, (descriptor & SpellDescriptor.Fear) != 0,
-                (descriptor & (SpellDescriptor.Charm | SpellDescriptor.Compulsion)) != 0);
+                (descriptor & (SpellDescriptor.Charm | SpellDescriptor.Compulsion)) != 0, greater);
             if (value <= 0) return;
             evt.AddTemporaryModifier(evt.Initiator.Stats.SaveWill.AddModifier(value, this, ModifierDescriptor.Morale));
             evt.AddTemporaryModifier(evt.Initiator.Stats.SaveReflex.AddModifier(value, this, ModifierDescriptor.Morale));
@@ -151,14 +162,18 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventDidTrigger(RuleSavingThrow evt) { }
 
-        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
+        // Scoped to the attack roll itself (its temporary modifier ends with the roll), so an on-hit maneuver of the same attack never
+        // sees it; the charge identity is the native weapon rule's.
+        public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
+            var attack = evt.RuleAttackWithWeapon;
+            if (attack == null) return;
             var level = SourceLevel(out _);
-            var value = CavalierBannerRules.ChargeAttackBonus(level, evt.IsCharge, evt.IsAttackOfOpportunity, level > 0, true);
+            var value = CavalierBannerRules.ChargeAttackBonus(level, attack.IsCharge, attack.IsAttackOfOpportunity, level > 0, true);
             if (value <= 0) return;
             evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(value, this, ModifierDescriptor.Morale));
         }
 
-        public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+        public void OnEventDidTrigger(RuleAttackRoll evt) { }
     }
 }

@@ -1008,7 +1008,10 @@ public static class CavalierChassisProbe
             "C03B-2 a 60-foot native area that never affects or aggroes enemies (native footprint and line-of-sight membership)");
         Check(effect.Stacking == StackingType.Stack && ReferenceEquals(effect.ComponentsArray.Single().GetType().GetField("CavalierClass").GetValue(effect.ComponentsArray.Single()), cls),
             "C03B-2 one member effect per source (two Banners stay separate; native morale applies the higher)");
-        Check(greater.ComponentsArray.Length == 0, "C03B-1 Greater Banner is passive: the effect reads the source's level");
+        Check(greater.ComponentsArray.Length == 0 && ReferenceEquals(effect.ComponentsArray.Single().GetType().GetField("GreaterBanner").GetValue(effect.ComponentsArray.Single()), greater),
+            "C03B-1 Greater Banner is passive: the effect reads the source's level and its actual Greater Banner feature");
+        Check(member.Condition.Conditions.Length == 1 && member.Condition.Conditions[0] is Kingmaker.UnitLogic.Mechanics.Conditions.ContextConditionIsAlly,
+            "C03B-2 only the source's allies (the source included) enter as members; hostiles and neutrals receive no Banner buff");
         LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
         Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[4].Features.Contains(feature) &&
             entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && entries[13].Features.Contains(greater) && !entries[3].Features.Contains(feature),
