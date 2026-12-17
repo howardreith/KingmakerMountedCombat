@@ -215,6 +215,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
                     if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
+                    if (fixtureAdmission.TacticianSelection)
+                    {
+                        if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
+                        challengeRulesSequence = request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) : TacticianSwift(game, graph);
+                        AdvanceChallengeFixture(13);
+                        return;
+                    }
                     if (fixtureAdmission.HasRanger && !rangerPrepared)
                     {
                         challengeRulesSequence = PrepareStrikeRanger(game);

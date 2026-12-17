@@ -58,6 +58,28 @@ Verified launch 17 December 2026 at 17:25:25 UTC, deadline 19 December 2026 at 0
 
 The integrated DLL left 43,520 bytes. Two diagnostic anonymous types with 222 and 212 members (the movement telemetry sample and movement row evidence) were converted to named classes of public object fields in the original order (`b8821363`, DLL 10,276,352 bytes). `Test-DiagnosticRecordShapes.ps1` checks the compiled member names and order against the `fe2da726` anonymous types and the serializer equivalence under both writers' settings. Independent review accepted it with two low findings: the shape gate runs only when selected (it is included in every Sprint 03 Candidate selection) and the serializer check covers value categories rather than the real records (accepted on the contract argument). The Tactician production code adds 38,400 bytes (10,314,752).
 
+## Independent review
+
+| Round | Subject | Verdict | Disposition |
+| --- | --- | --- | --- |
+| R1 | `b8821363` capacity | Accept with two low findings | Shape gate added to every Sprint 03 Candidate selection; serializer category coverage accepted on the contract argument. |
+| R2 | `b7a13c9b` Tactician | Reject (one high, two medium, five low) | Corrected in `eb2ae054`, below. |
+| R3 | `eb2ae054` corrections | Accept with findings | Residual limits recorded below. |
+
+R2 findings and corrections (`eb2ae054`):
+
+- **High.** `Player.RespecCompanion` (`0x06000DE7`) copies every feature of the old unit without a source progression, class, race or item and not a class feature into the new unit. A share's created fact matched, so a respec during a share would have kept the feat for good. The unit's shares are now suspended for the duration of that synchronous call.
+- **Medium.** Another grant that asks the native collection for a feat a share created receives that same fact (a story `AddFact` action, `AddFeatureOnApply`, `AddUnitFeatureEquipment`, another mod's `AddFactsFromCaster`). A postfix on `FeatureCollection.AddFact` (`0x06001E3B`) now hands ownership to that grant: the share stops carrying it and never removes it; if the grant later removes it while the share lasts, the share recreates its own.
+- **Medium.** A suspension left behind by a throw (Harmony12 has no finalizer) could never be cleared. Suspensions are now tagged with the frame; a stale one is repaired at the next level-up start, the next suspension or the share's `TurnOn`.
+- **Low.** Recipients are decided before the previous share ends; only the caster's allies are recipients (not neutral units); a unit without a view is out of range; after every level change or respec, every share whose caster is gone or no longer earns its feat ends (the respec replaces the caster's data in the same unit object); a malformed native Vanguard list no longer refuses registration but leaves that feat unoffered and refuses publication, so saves that name the class load.
+
+Known limits after R3:
+
+- A source that adds a teamwork feat only when it is absent (native `AddTemporaryFeat`, `AddFeatureToCompanion`, `ShareFeaturesWithCompanion`) adds nothing while a share's fact exists, so when the share ends that source lacks the feat until its next activation or `TurnOn`.
+- A holder suspended by a level-up that threw recovers its fact at the next `TurnOn` or suspension of that unit, possibly not before its share expires.
+- If every native teamwork feat were missing, an existing Cavalier's obligatory Tactician selection would have no option; the class is then not offered.
+- Older hidden Cavaliers (above level 1 before Sprint 03) never received the level 1 tier or its pool: at 9 they receive a swift form without uses. Hidden class only; recorded, no migration.
+
 ## Offline evidence so far
 
 | Check | Result |
