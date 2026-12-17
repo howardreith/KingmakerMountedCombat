@@ -102,6 +102,20 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No walkable point at " + meters + " m");
         }
 
+        // Any walkable point at least the given horizontal distance away (for a unit that must simply be out of range).
+        private static Vector3 TacticianFarPoint(Vector3 origin, float atLeast)
+        {
+            for (var extra = 0f; extra <= 12f; extra += 2f)
+                for (var i = 0; i < 16; i++)
+                {
+                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (atLeast + extra));
+                    var delta = nearest.clampedPosition - origin;
+                    delta.y = 0f;
+                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= atLeast) return nearest.clampedPosition;
+                }
+            throw new InvalidOperationException("No walkable point beyond " + atLeast + " m");
+        }
+
         private IEnumerator TacticianFrames(int frames)
         {
             for (var i = 0; i < frames; i++) { fixtureStepStarted = elapsedSeconds; yield return null; }
@@ -224,7 +238,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 graph.TeamworkFeats.Count(f => !ReferenceEquals(f, null) && u.Descriptor.Progression.Features.HasFact(f)) + ":" +
                 u.Descriptor.Buffs.RawFacts.OfType<Buff>().SelectMany(b => b.SelectComponents<CavalierTacticianShare>()).Count(h => h.Carries)));
 
-        // Wait in game time until every share has ended (bounded by the latest end time plus 3 s and 90 real seconds), recording each
+        // Wait in game time until every share has ended (bounded by the latest end time plus 3 s and 150 real seconds), recording each
         // change of the share and fact picture.
         private IEnumerator TacticianExpiries(Game game, CavalierClassGraph graph, UnitEntityData[] all, JArray into)
         {
@@ -233,7 +247,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
             var started = elapsedSeconds;
             var seen = TacticianSignature(all, graph);
-            while (game.TimeController.GameTime.TotalSeconds < end && elapsedSeconds - started < 90)
+            while (game.TimeController.GameTime.TotalSeconds < end && elapsedSeconds - started < 150)
             {
                 fixtureStepStarted = elapsedSeconds;
                 yield return null;
@@ -286,7 +300,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 aHorse.Position = TacticianPoint(origin, Quaternion.Euler(0f, 45f, 0f) * dir, 3f);
                 horse.Position = TacticianPoint(origin, Vector3.forward, limit + horse.View.Corpulence - 1f);
                 bHorse.Position = TacticianPoint(origin, -Vector3.forward, limit + bHorse.View.Corpulence + 1f);
-                main.Position = TacticianPoint(origin, Quaternion.Euler(0f, 135f, 0f) * dir, 20f);
+                main.Position = TacticianFarPoint(origin, limit + main.View.Corpulence + 4f);
                 var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
                 tactician["beforeShare"] = TacticianWorld(graph, all);
                 tactician["range"] = new JArray(all.Select(u => TacticianRange(a, u)));
@@ -365,9 +379,10 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 owner.Position = TacticianPoint(a.Position, Vector3.forward, 4f);
-                main.Position = TacticianPoint(a.Position, -Vector3.forward, 20f);
+                main.Position = TacticianFarPoint(a.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters + main.View.Corpulence + 4f);
                 var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
                 tactician["range"] = new JArray(all.Select(u => TacticianRange(a, u)));
+                tactician["beforeShare"] = TacticianWorld(graph, all);
                 var cast = new JObject();
                 tactician["cast"] = cast;
                 var castStep = TacticianCast(game, a, graph.TacticianVariants[graph.TeamworkFeats.Length + index], graph, cast);

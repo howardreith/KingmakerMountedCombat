@@ -108,7 +108,7 @@ $swiftT = [ordered]@{olderCheckpoint=$older;hire0=@($levels);withdrawnExact=$tru
     range=@((Row 'rider' $true 'None'),(Row 'horse' $true 'None'),(Row 'hireA' $true 'Self' $true),(Row 'hireAHorse' $true 'None'),(Row 'main' $false 'OutOfRange'))
     cast=[ordered]@{available=$true;visible=$true;before=(Unit 'hireA' @() @() 5);everyBefore=@();commandAction='Swift';acted=$true;finished=$true;result='Success'
         after=(Unit 'hireA' @() @() 4);everyAfter=(EveryOf $swiftCastWorld);recipient=$swiftCastWorld[0];world=$swiftCastWorld}
-    expiries=@([ordered]@{frame=1200;gameSeconds=300.0;world=$swiftFinal});final=$swiftFinal;everyFinal=@();aiRestored=$true}
+    expiries=@([ordered]@{frame=1200;gameSeconds=300.0;world=$swiftFinal});final=$swiftFinal;everyFinal=@();aiRestored=$true;beforeShare=$swiftFinal}
 $swiftReq = New-Request 'cavalier-tactician-swift' 'cav03-tactician-swift-01'
 $swiftCold = Copy-Evidence ([ordered]@{owner=@{id='rider'};combatFixture=(New-Fixture 'cav03-tactician-swift-01' $swiftT)})
 
@@ -126,7 +126,8 @@ $swiftReq.runId = 'cav03-tactician-swift-01'; $swiftCold.combatFixture.runId = '
 $interrupted = Copy-Evidence $shareCold
 $interrupted.combatFixture.tactician.refused.finished = $false; $interrupted.combatFixture.tactician.refused.result = 'None'
 $interrupted.combatFixture.tactician.refused | Add-Member interruptedUnfinished $true
-Check ($null -eq (Assert-KmcCavalierTacticianEvidence $shareReq $interrupted)) 'a refused cast that never finished and was interrupted passes (native IsActed is not required to be false)'
+$interruptedFailed = $false; try { $null = Assert-KmcCavalierTacticianEvidence $shareReq $interrupted } catch { $interruptedFailed = $_.Exception.Message -like '*share refused*' }
+Check $interruptedFailed 'a refused cast that never finished and had to be interrupted is inconclusive and fails (review R5)'
 
 function Refuse($Request, $Cold, [scriptblock]$Mutate, [string[]]$Steps, [string]$Name) {
     $copy = Copy-Evidence $Cold
@@ -197,6 +198,7 @@ Refuse $shareReq $shareCold { param($t) (Unit-Of $t.cast.world 'hireB').feats = 
 Refuse $swiftReq $swiftCold { param($t) $t.hire0[8].picks = @($t.hire0[8].picks[0]); $t.hire0[8].visible = @($t.hire0[8].visible | Select-Object -First 3) } @('swift level 9') 'a missing pick at 9'
 Refuse $swiftReq $swiftCold { param($t) $t.hire0[8].visible = @("${std}:shown") + @($t.hire0[8].visible | Select-Object -Skip 1) } @('swift level 9','swift form 8->9') 'both forms shown at 9'
 Refuse $swiftReq $swiftCold { param($t) $t.hire0[4].poolMax = 1 } @('swift level 5','swift pool 4->5') 'the wrong pool at 5'
+Refuse $swiftReq $swiftCold { param($t) $g = $t.hire0[19].picks[2].Split(':')[1]; foreach ($u in @($t.final)) { if ($u.id -ceq 'horse') { $u.feats = @("$g/9") } } } @('swift final') 'a temporary recipient (the Horse) that kept the feat'
 Refuse $swiftReq $swiftCold { param($t) $t.hire0 = @($t.hire0 | Select-Object -First 19) } @('swift records','swift cast','swift recipient') 'a missing level record'
 Refuse $swiftReq $swiftCold { param($t) $t.hire0[16].master = $false } @('swift level 17') 'no Master Tactician at 17'
 Refuse $swiftReq $swiftCold { param($t) $t.rest.poolAfter = 4 } @('swift rest (pool before 1)') 'a rest that left four uses'

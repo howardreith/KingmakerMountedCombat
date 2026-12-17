@@ -256,11 +256,10 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
         Step 'share refused' {
             $r = $t.refused
             if ($r.available -isnot [bool] -or $r.available -or $r.before.id -cne $a -or $r.finished -isnot [bool]) { throw 'The cast without a use was available.' }
-            if ($r.finished) { if ([string]$r.result -cnotin @('Fail','Interrupt')) { throw "The refused cast finished with $($r.result)." } }
-            else {
-                $flag = $r.PSObject.Properties['interruptedUnfinished']
-                if ($null -eq $flag -or $flag.Value -isnot [bool] -or !$flag.Value) { throw 'An unfinished refused cast was not interrupted.' }
-            }
+            # Native: UnitUseAbility.OnAction returns Fail for an unavailable spell and the command finishes. A command that had to be
+            # interrupted shows nothing was spent, not that the game refused it, so it is inconclusive (a failure here).
+            if (!$r.finished) { throw 'The refused cast never finished (interrupted: inconclusive).' }
+            if ([string]$r.result -cne 'Fail') { throw "The refused cast finished with $($r.result), not the native Fail." }
             $before = Get-KmcTacticianInt $r.before.pool 'refused pool before'
             if ($before -ne 0 -or (Get-KmcTacticianInt $r.after.pool 'refused pool after') -ne $before) { throw 'The refused cast changed the pool.' }
             if ((Get-KmcTacticianSources $r.everyAfter) -cne (Get-KmcTacticianSources $r.everyBefore)) { throw 'The refused cast changed a share somewhere.' }
@@ -399,6 +398,14 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if (@($t.final).Count -eq 0) { throw 'No final snapshot.' }
             foreach ($unit in @($t.final)) { if ($unit.shares -isnot [array] -or $unit.shares.Count -ne 0) { throw "$($unit.id) still holds a share." } }
             if (!(Test-KmcTacticianHasFeat $t.olderCheckpoint $guid) -and (Test-KmcTacticianHasFeat (Get-KmcTacticianUnit $t.final $f.rider) $guid)) { throw 'The untrained recipient kept the feat.' }
+            if ($null -eq $t.beforeShare -or @($t.beforeShare).Count -eq 0) { throw 'No pre-cast snapshot.' }
+            $swiftIds = Get-SwiftSet
+            foreach ($id in $swiftIds) {
+                $pre = Get-KmcTacticianUnit $t.beforeShare $id
+                $post = Get-KmcTacticianUnit $t.final $id
+                if ($null -eq $pre -or $null -eq $post) { throw "Recipient $id is missing from the snapshots." }
+                if (!(Test-KmcTacticianHasFeat $pre $guid) -and (Test-KmcTacticianHasFeat $post $guid)) { throw "Recipient $id kept the temporary feat." }
+            }
             $previous = $null
             foreach ($e in @($t.expiries)) {
                 if (!(Test-KmcTacticianNumber $e.gameSeconds) -or ($null -ne $previous -and [double]$e.gameSeconds -le $previous)) { throw 'Expiries are not strictly ordered by game time.' }
