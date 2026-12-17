@@ -423,7 +423,7 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-strike-horse' -and $request.runId -cne 'cav02-strike-horse-01') -or
         ($request.scenario -ceq 'cavalier-challenge-mounted' -and $request.runId -cnotin @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04')) -or
         ($request.scenario -ceq 'cavalier-challenge-types' -and $request.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) -or
-        ($request.scenario -ceq 'cavalier-tactician-share' -and $request.runId -cnotin @('cav03-tactician-share-01','cav03-tactician-share-02')) -or
+        ($request.scenario -ceq 'cavalier-tactician-share' -and $request.runId -cnotin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) -or
         ($request.scenario -ceq 'cavalier-tactician-swift' -and $request.runId -cnotin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) -or
         ($request.scenario -ceq 'cavalier-challenge-life' -and $request.runId -cnotin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) -or
         ($request.scenario -ceq 'cavalier-challenge-spent' -and $request.runId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) -or

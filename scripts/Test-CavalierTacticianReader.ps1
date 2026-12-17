@@ -216,8 +216,8 @@ Refuse $swiftReq $swiftCold { param($t) $t.aiRestored = $false } @('restored') '
 Refuse $shareReq $shareCold { param($t,$f) $t.cast.after.pool = 1; (Unit-Of $t.final 'rider').shares = @($leak); $f.cleanup.pauseRestored = $false } @('share cast action','share final','cleanup') 'three independent failures at once'
 
 # Run IDs and scenarios: only the declared runs, never another selection's.
-$badReq = New-Request 'cavalier-tactician-share' 'cav03-tactician-share-03'
-$copy = Copy-Evidence $shareCold; $copy.combatFixture.runId = 'cav03-tactician-share-03'
+$badReq = New-Request 'cavalier-tactician-share' 'cav03-tactician-share-05'
+$copy = Copy-Evidence $shareCold; $copy.combatFixture.runId = 'cav03-tactician-share-05'
 $m = $null; try { Assert-KmcCavalierTacticianEvidence $badReq $copy } catch { $m = $_.Exception.Message }
 Check ($null -ne $m -and $m.Contains('identity:')) 'refuses an undeclared share run'
 $m = $null; try { Assert-KmcCavalierTacticianEvidence (New-Request 'cavalier-challenge-types' 'cav02-challenge-types-01') $shareCold } catch { $m = $_.Exception.Message }
@@ -228,7 +228,7 @@ Check (((Get-KmcTacticianControlOwners $shareReq $shareCold) -join ',') -ceq 'ri
 Check (((Get-KmcTacticianControlOwners $swiftReq $swiftCold) -join ',') -ceq 'rider,hireA') 'swift control owners are the owner and the hire'
 
 # Registration: the display plan, the request reader and the dispatch keep Tactician out of the Challenge fixture reader.
-foreach ($pair in @(@('cav03-tactician-share-01','cavalier-tactician-share'),@('cav03-tactician-share-02','cavalier-tactician-share'),
+foreach ($pair in @(@('cav03-tactician-share-01','cavalier-tactician-share'),@('cav03-tactician-share-02','cavalier-tactician-share'),@('cav03-tactician-share-03','cavalier-tactician-share'),@('cav03-tactician-share-04','cavalier-tactician-share'),@('cav03-tactician-share-05',''),
         @('cav03-tactician-swift-01','cavalier-tactician-swift'),@('cav03-tactician-swift-02','cavalier-tactician-swift'),@('cav03-tactician-swift-03',''))) {
     Check ((Get-KmcCavalierPlannedScenario $pair[0]) -ceq $pair[1]) "display plan maps $($pair[0]) to '$($pair[1])'"
 }
