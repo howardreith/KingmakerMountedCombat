@@ -127,7 +127,7 @@ function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed
 }
 
 function Get-KmcStrikeSession([string]$RunId) {
-    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable)) { return }
+    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable) -and $RunId -cnotin (Get-KmcSprint03StableAttempts)) { return }
     $eventRecord=Get-WinEvent -FilterHashtable @{
         LogName='Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
         Id=21,23,24,25,39,40

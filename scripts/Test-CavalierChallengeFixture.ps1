@@ -892,7 +892,9 @@ $stamp=Get-KmcStrikeStableStamp 2 17440 $stampTime $stableAt
 if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stableAt) -or
     $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
     (Get-KmcStrikeSession 'cav02-strike-save-03') -or
-    ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06') {throw 'Session identity mapping'}
+    ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06' -or
+    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-swift-01,cav03-tactician-swift-02' -or
+    (Get-KmcStrikeSession 'cav03-tactician-share-03') -or (Get-KmcStrikeSession 'CAV03-TACTICIAN-SHARE-01')) {throw 'Session identity mapping'}
 $checks++
 MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stableAt.AddSeconds(-1)) } 'recent session switch'
 MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddSeconds(-1)) } 'future session switch'
@@ -909,7 +911,7 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
     }
     # The offline suite may itself run in a service session.
     if ([Diagnostics.Process]::GetCurrentProcess().SessionId -gt 0) {
-        foreach ($attempt in (Get-KmcStrikeAttempts Stable)) {
+        foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) {
             $initial=Get-KmcStrikeSession $attempt
             $eventStub.RecordId++
             if (!$initial -or $initial -ceq (Get-KmcStrikeSession $attempt)) {throw 'Missed session transition.'}
@@ -936,11 +938,11 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
         }
     }
     $eventStub.TimeCreated=[datetime]::Now
-    foreach ($attempt in (Get-KmcStrikeAttempts Stable)) {
+    foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) {
         MustRefuse { Get-KmcStrikeSession $attempt } "session change after display preflight $attempt"
     }
     $eventStub=$null
-    foreach ($attempt in (Get-KmcStrikeAttempts Stable)) { MustRefuse { Get-KmcStrikeSession $attempt } "missing session event $attempt" }
+    foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) { MustRefuse { Get-KmcStrikeSession $attempt } "missing session event $attempt" }
 }
 # Charge uses a distinct declaration and stock delivery between mount and dismount.
 foreach ($variant in 'low','base','high','rider','horse','stop','pounce','miss','save','saveAgain','saveThird','saveFourth','saveFifth','saveSixth','foot','ranger','dual','company') {

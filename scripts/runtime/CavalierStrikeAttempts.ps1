@@ -22,6 +22,12 @@ function Get-KmcStrikeAttempts([string]$Kind) {
     }
 }
 
+# Cavalier Sprint 03: every declared live run carries the 45-minute stable-session protection (owner instruction of
+# 17 December 2026). Explicit, case-sensitive IDs; an undeclared or renamed run is never admitted by RuntimeProtocol.
+function Get-KmcSprint03StableAttempts {
+    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-swift-01','cav03-tactician-swift-02')
+}
+
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {
     $index=[array]::IndexOf(@(Get-KmcStrikeAttempts Cold),$Consumer)
     return $index -ge 0 -and $Producer -ceq @(Get-KmcStrikeAttempts Save)[$index]

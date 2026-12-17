@@ -82,6 +82,10 @@ Known limits after R3:
 - If every native teamwork feat were missing, an existing Cavalier's obligatory Tactician selection would have no option; the class is then not offered.
 - Older hidden Cavaliers (above level 1 before Sprint 03) never received the level 1 tier or its pool: at 9 they receive a swift form without uses. Hidden class only; recorded, no migration.
 
+## Stable-session protection
+
+Every declared Sprint 03 live run carries the 45-minute stable-session protection (the Strike guard): `Get-KmcSprint03StableAttempts` lists the four Tactician run IDs explicitly and case-sensitively, `Get-KmcStrikeSession` stamps any ID in either set, and the launcher compares the stamp at preflight, under the lock and immediately before the game starts. `Test-CavalierChallengeFixture.ps1` checks the exact mapping, a changed and a missing stamp for every Sprint 03 ID, and that an undeclared or differently-cased ID gets no stamp (it is also refused by the runtime protocol).
+
 ## Offline evidence so far
 
 | Check | Result |
