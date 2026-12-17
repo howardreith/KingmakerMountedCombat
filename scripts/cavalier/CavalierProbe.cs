@@ -136,7 +136,7 @@ public static class CavalierChassisProbe
         public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
         public BlueprintFeatureSelection StockSelection;
         // Sprint 03A: the native Vanguard Tactician whose twelve variants each name one rank-1 teamwork feat.
-        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff AuraDonor;
+        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -272,13 +272,6 @@ public static class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
-        // Sprint 03B: the native Aura of Greater Courage buff whose area ring the Banner links.
-        n.AuraDonor = New<BlueprintBuff>("AuraOfGreaterCourageBuff");
-        var donorArea = New<Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect>("AuraOfGreaterCourageArea");
-        donorArea.Fx = new Kingmaker.ResourceLinks.PrefabLink { AssetId = "native-ring-asset" };
-        var donorSpawn = New<Kingmaker.UnitLogic.Buffs.Components.AddAreaEffect>("$DonorSpawn"); donorSpawn.AreaEffect = donorArea;
-        n.AuraDonor.ComponentsArray = new BlueprintComponent[] { donorSpawn };
-        n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints"), "AuraFxDonorBuffGuid"), n.AuraDonor);
         return n;
     }
 
@@ -1019,14 +1012,9 @@ public static class CavalierChassisProbe
             entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && entries[13].Features.Contains(greater) && !entries[3].Features.Contains(feature),
             "C03B-1 the Banner at 5 (not 4) and Greater Banner at 14, each once");
         var warnings = (List<string>)Get(graph, "Warnings");
-        Check(area.Fx.AssetId == "native-ring-asset" && !warnings.Any(w => w.Contains((string)Get(banner, "AuraFxDonorBuffGuid"))),
-            "C03B-2 the visible ring links the native aura's own ring asset (a link, not a copy of the asset)");
-        Natives m = NativeLibrary();
-        m.ById.Remove((string)Get(banner, "AuraFxDonorBuffGuid")); m.All.Remove(m.AuraDonor);
-        object noRing = Register(m.ById, m.All);
-        var bareArea = (Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect)Get(noRing, "BannerArea");
-        Check(string.IsNullOrEmpty(bareArea.Fx.AssetId) && ((List<string>)Get(noRing, "Warnings")).Any(w => w.Contains((string)Get(banner, "AuraFxDonorBuffGuid"))),
-            "C03B-2 without the native ring the Banner still registers, draws no ring and reports it");
+        Check(string.IsNullOrEmpty(area.Fx.AssetId) && !warnings.Any(w => w.IndexOf("Banner", StringComparison.Ordinal) >= 0) &&
+            K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints").GetField("AuraFxDonorBuffGuid", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public) == null,
+            "C03B-2 the Banner area draws no ring and borrows no native asset (2.1.7b has no native 60-foot ring; its Aura of Greater Courage area has none)");
         Console.WriteLine("CAVALIER BANNER REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }

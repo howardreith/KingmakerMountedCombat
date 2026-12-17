@@ -24,9 +24,6 @@ namespace KingmakerMountedCombat.Integration
 {
     internal static class CavalierBannerBlueprints
     {
-        // Native Aura of Greater Courage buff: its area effect's visual ring is borrowed (a link to the game's own asset).
-        internal const string AuraFxDonorBuffGuid = "ff183ce55a2896e43bb2dd9f5d989119";
-
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Banner.Name", "Banner" },
@@ -59,7 +56,9 @@ namespace KingmakerMountedCombat.Integration
             area.AffectEnemies = false;
             area.AggroEnemies = false;
             area.SpellResistance = false;
-            area.Fx = BorrowedFx(byId, graph);
+            // No ring is drawn: Kingmaker 2.1.7b has no native 60-foot area ring (its Aura of Greater Courage area has none, and the
+            // native aura rings are 20 or 30 feet, which would misstate the range). Members show the Banner effect's own icon.
+            area.Fx = new PrefabLink();
             var member = host.Create<AbilityAreaEffectBuff>("$KMC_Cavalier_Banner_Member");
             member.Buff = effect;
             // Only the source's allies (the source included) receive the member buff; the bonus re-checks per rule.
@@ -117,14 +116,6 @@ namespace KingmakerMountedCombat.Integration
                 levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && levels[CavalierBannerRules.GreaterBannerLevel - 1].Features.Contains(greater);
         }
 
-        // A missing donor leaves the ring invisible (the aura still works) and is reported; never a registration refusal.
-        private static PrefabLink BorrowedFx(IDictionary<string, BlueprintScriptableObject> byId, CavalierClassGraph graph)
-        {
-            byId.TryGetValue(AuraFxDonorBuffGuid, out var held);
-            var donor = (held as BlueprintBuff)?.GetComponent<AddAreaEffect>()?.AreaEffect?.Fx;
-            if (donor == null) { graph.Warnings.Add("the native aura " + AuraFxDonorBuffGuid + " has no area ring to borrow; the Banner ring is not drawn"); return new PrefabLink(); }
-            return new PrefabLink { AssetId = donor.AssetId };
-        }
     }
 
     // Banner membership is the native 60-foot area around a conscious source (AuraFeatureComponent removes the aura while the source is
