@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ["los"] = GameHelper.CheckLOS(caster.Position, unit.Position), ["refusal"] = CavalierTacticianService.Refusal(caster, unit).ToString() };
 
         // A walkable point whose horizontal distance from the origin lies in [min, max] (with native line of sight when asked), over 48
-        // bearings and five radii of the band (middle first); null when the area has none. The share-03 run (Sprint 03, row 21) found no
+        // bearings and five radii of the band (middle first); null when the area has none. The share-03 run (Sprint 03 ledger row 20) found no
         // point within 0.2 m of an exact boundary distance in the hub, so boundary units take a band and the native range is recorded.
         private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los)
         {
