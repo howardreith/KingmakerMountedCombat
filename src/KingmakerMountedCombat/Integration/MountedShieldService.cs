@@ -251,7 +251,8 @@ namespace KingmakerMountedCombat.Integration
         // armor and shield modifier (CalculateArmorAndShieldBonuses), including a Mounted Shield +3 that a stronger Shield bonus
         // kept from raising the AC, and a touch AC that never held it. The part of KMC's raw value that did not raise the AC this
         // calculation used is given back, so the attack sees exactly the AC it would see without the feat. The sheet, the
-        // ordinary AC and the rider's check are untouched.
+        // ordinary AC and the rider's check are untouched. Every KMC shield modifier on the target is corrected together, once: this
+        // feat's and each adjacent Order of the Lion cavalier's (CavalierLionLiege, present until the rule ends).
         public void OnEventDidTrigger(RuleCalculateAC evt)
         {
             if (disposed || evt?.Target == null || evt.BrilliantEnergy == null) return;
@@ -263,7 +264,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (evt?.Target == null || evt.BrilliantEnergy == null) return 0;
             var ac = evt.Target.Stats.AC;
-            var owned = IdentityModifiers(ac, HorseCompanionBlueprintService.MountedShieldFeatureGuid);
+            var owned = IdentityModifiers(ac, HorseCompanionBlueprintService.MountedShieldFeatureGuid).Concat(ac.Modifiers.Where(CavalierLionLiege.Owns)).ToArray();
             var correction = BrilliantEnergyCorrection(ac.Modifiers, owned, Kingmaker.RuleSystem.AttackTypeExtension.IsTouch(evt.AttackType));
             if (correction <= 0) return 0;
             RuleSetters.TargetAC(evt, evt.TargetAC + correction);

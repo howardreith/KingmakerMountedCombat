@@ -15,18 +15,28 @@ Code: `Domain/CavalierLionRules.cs` (rules), `Integration/CavalierLion.cs` (blue
 - A recast replaces that cavalier's own buff on each unit it reaches. An ally out of the new call's range keeps the earlier one to its end.
 - Two Lions leave two buffs. The higher competence value counts once; a save gets one extra die at most.
 
-**Which saves are against a frightened or panicked effect**
+**Which saves get the second die: failing this save could frighten this recipient now** (review r01, findings 1 and 3)
 - Kingmaker has one condition for both, `UnitCondition.Frightened`; flight is `UnitState.IsPanicked`, derived from it by `UnitFearController`.
-- `SpellDescriptor.Frightened` is on buffs and not on the abilities that inflict them, and `SpellDescriptor.Fear` is also on effects that
-  never frighten (Bane, Doom, Castigate, Weird). Neither descriptor alone answers the question.
-- So a save counts when its context carries `SpellDescriptor.Frightened`, or when the effect's own blueprint
-  (`RuleSavingThrow.Reason.Context.AssociatedBlueprint`) has a save of that type deciding a buff that imposes `UnitCondition.Frightened`
-  (`AddCondition`, `BuffStatusCondition`, or a buff that applies such a buff). The blueprint is read once and remembered.
-- In the 2.1.7b dump this rule was surveyed by script. Counted: Fear, Cause Fear, Scare, Banshee Blast (its Will save, not the Reflex half),
-  Eyebite (Fortitude), Boggard Terrifying Croak, Trollhound Howl, Frightful Moan, Wild Gaze, Briar, the Silverstep sarcophagus, both dragon
-  Frightful Presence areas, Nightmare weapons and the items and features that frighten on a Will save. Not counted: Bane, Doom, Castigate,
-  Agonized Wail, Phantasmal Killer, Weird, Vordakai's aura and the ghaele gaze (shaken), the thanadaemon gaze (cowering).
-- The +C bonus applies to the native Fear descriptor and to every save counted above. Several native frightening effects lack the descriptor.
+- The descriptors cannot answer. `SpellDescriptor.Fear` is also on effects that never frighten (Bane, Doom, Castigate, Weird), and what a
+  failure does can depend on the recipient.
+- So the effect's own blueprint (`RuleSavingThrow.Reason.Context.AssociatedBlueprint`) is read at each save, for this recipient and save type:
+  which save it is, then what its failure applies. A buff counts when it imposes `UnitCondition.Frightened` (`AddCondition`,
+  `BuffStatusCondition`) or applies such a buff at once. A save the frightened buff itself asks for counts too.
+- Native conditions are asked in the effect's own data scope with the recipient as target, as the effect will ask them. No action runs, no
+  save or other rule is triggered.
+- From the 2.1.7b dump, what depends on the recipient: Eyebite (9 Hit Dice), Terrifying Croak and Striking Fear (already shaken), both
+  dragon Frightful Presence areas (4 Hit Dice, else shaken), Cause Fear and Scare (5 Hit Dice, Remove Fear), Wild Gaze (creature type).
+  Always, for any recipient that saves: Fear, Banshee Blast (Will, not its Reflex half), Trollhound Howl, Frightful Moan, Frightening Tune,
+  Nightmare weapons. Briar and the devil apostate frighten by chance and count. Never: Bane, Doom, Castigate, Phantasmal Killer, Weird.
+- Immune recipients get one die: to the condition, or to the buff by `BuffDescriptorImmunity` or `SpecificBuffImmunity`.
+- **The safe answer is no second die.** It is given for a condition that cannot be evaluated (another mod's condition class, one that
+  throws, `ContextConditionIsFlatFooted` because it runs a rule, `ContextConditionFavoredEnemy` because it adds a unit part) unless the
+  remaining conditions decide or both branches frighten; for action types other than the native conditional, saved, saving throw, apply
+  buff and the two random actions; and beyond 64 nested levels or 1024 actions.
+- Each action is read once per save, so a graph that contains itself or shares parts ends. An effect with two live saves of one type cannot
+  be told apart and counts if either frightens. Conditions are asked before the roll, so a change an earlier action of the same effect
+  makes is not seen; no native effect in the dump depends on one.
+- The +C bonus is separate: the native Fear descriptor, or a save that gets the second die (several frightening effects lack the descriptor).
 
 **Native contracts**
 - `RuleCalculateAC` with a temporary `ModifierDescriptor.Dodge` modifier on `Stats.AC`: dodge stacks and is lost when flat-footed.
@@ -35,8 +45,13 @@ Code: `Domain/CavalierLionRules.cs` (rules), `Integration/CavalierLion.cs` (blue
   The save itself runs once. A roll some other effect already rerolls is left to that effect, in either order.
 - The Charisma value travels in `AbilitySharedValue.StatBonus`; `MechanicsContext` copies shared values to the buff's context and saves them.
 
+- Attack log (finding 4): the dodge bonus ends with the armor class rule, before the log reads the stat. When it counted, the component adds
+  its `BonusSource` after the calculation. `RuleCalculateAC.BonusSources` is only the log's list; `AddBonus`, which changes the sum, is not used.
+
 **Offline evidence**: the product's components on the native rulebook, event bus, buffs and stats: boundary, recipients, recast, two Lions,
-expiry, zero and negative Charisma, both orders against another effect's reroll.
+expiry, zero and negative Charisma, both orders against another effect's reroll; the recipient-dependent effects above on both sides of
+their limits in alternating order, each with its bonus, its dice, exactly one save event and unchanged buffs; immunities, unknown
+conditions, cyclic, shared (2^40 paths), very deep and very wide graphs.
 
 **Only the game can show**: the cast, its action and its area display; companions and summons as recipients; real Fear, Cause Fear and
 Frightful Presence saves in the combat log; a save and reload with the buff on.
@@ -79,17 +94,26 @@ line of sight. A rider is measured as its mount, on either side.
 shield adds one Shield modifier that already includes its enhancement (`ItemEntityArmor.RecalculateStats`). Shield bonuses do not count
 against touch attacks and do count when flat-footed.
 
-**Offline evidence**: inside and outside the boundary, a wall, weaker and stronger shields, two Lions, both pair sides, unconscious, dead,
-absent, hostile, retrained, and the native turn off and on.
+**Brilliant Energy** (finding 2): native `RuleCalculateAC.OnTrigger` subtracts the raw sum of all shield modifiers although only the highest
+was added. `MountedShieldService.CorrectBrilliantEnergy` gives the excess back after the calculation. It now takes every KMC shield modifier
+together, Mounted Shield's and each Lion's, in one correction, so the attack sees the armor class it would see without any of them.
+
+**Attack log** (finding 4): the list gets one entry for what the Lions added beyond the target's other shields, from the first Lion in the
+stat's own modifier list. Its type text is the native "Other" followed by the feature's name: `AddBonusSources` fixes that word for every
+bonus source.
+
+**Offline evidence**: inside and outside the boundary, a wall, two Lions, both pair sides, unconscious, dead, absent, hostile, retrained, and
+the native turn off and on. 432 calculations with the Mounted Shield service listening before or after the Lions: zero, one or two Lions; no,
+a weaker or a stronger shield; no, a weaker or a stronger Mounted Shield; melee or touch; flat-footed or not; with and without Brilliant
+Energy. Each has the expected armor class, and the base, rule terms, bonus sources and displayed modifiers add up to it.
 
 **Only the game can show**: real footprints and a real mounted pair, an actually equipped shield, the armor class in the combat log.
 
 ## Gates
-`Test-CavalierLion` 49/0, with 87/0 in its probe; seven deliberate product faults each failed a named check. `Test-CavalierBond`, `-Challenge`,
-`-Banner`, `-Tactician` and `Test-PairedActivationContracts` pass. On this branch's base (93ca4f01) `Test-CavalierChassis`,
-`Test-CavalierStrike` and two component tests already fail on Mighty Charge expectations that the 04 branch corrects; with those test
-changes applied on top of this work, Chassis is 247/0, Strike passes and the component runner is 1688/0. `Test-MountedShieldFocused` fails
-on the base in `Test-Chunk7ReplaySubscriberContract`, and identically here.
+Review r01 (Codex): four findings, each confirmed in the native code before the change. `Test-CavalierLion` 49/0, with 105/0 in its probe.
+Ten deliberate product faults, at least one per finding, each fail the gate (removing the read-once rule makes it run without end).
+`Test-CavalierChassis`, `-Bond`, `-Banner`, `-Sword`, `-Challenge`, `Test-MountedShieldNativeContract` and the component runner pass.
+`Test-MountedShieldFocused` fails only in `Test-Chunk7ReplaySubscriberContract`, as it does without this order.
 
 ## Left to the owner or lead
 - The native teamwork feats that say "adjacent" use a radius of 5 metres, not 5 feet: their integer `Radius` of 5 binds to the metre
