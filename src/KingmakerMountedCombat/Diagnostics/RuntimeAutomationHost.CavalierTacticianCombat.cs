@@ -38,8 +38,9 @@ namespace KingmakerMountedCombat.Diagnostics
     // cooldown runs, so contention there is a delay, not a refusal (not observed by this scenario).
     internal sealed partial class RuntimeAutomationHost
     {
-        // 1: the first combat record (each command's turn, native action state, pools, shares and act events).
-        private const int TacticianCombatVersion = 1;
+        // 1: each command's turn, native action state, pools, shares and act events (never run live). 2 (Pro review 2, F2): each command's
+        // planned lease step, its pending frames and its settlement, and the main character outside both casters' ranges.
+        private const int TacticianCombatVersion = 2;
 
         // The native action-economy state of one unit (UnitCombatState.Cooldown, the native predicates and the turn-based restrictions).
         private static JObject TacticianActions(UnitEntityData unit)
@@ -54,6 +55,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["moveRestricted"] = unit.IsMoveActionRestricted(), ["moveRunning"] = move != null && move.IsRunning, ["surprising"] = unit.IsSurprising(),
                 ["canAct"] = combat.CanActInCombat, ["inCombat"] = unit.IsInCombat, ["stateCanAct"] = unit.Descriptor.State.CanAct,
                 ["nauseated"] = unit.Descriptor.State.HasCondition(UnitCondition.Nauseated) };
+        }
+
+        // The control's native range facts for one caster; a control that could receive its share stops the run before any command.
+        private static JObject TacticianControlRange(UnitEntityData caster, UnitEntityData control)
+        {
+            var row = TacticianRange(caster, control);
+            if ((bool)row["inRange"] || (string)row["refusal"] != "OutOfRange") throw new InvalidOperationException("The main character is within share range of " + caster.UniqueId);
+            return new JObject { ["caster"] = caster.UniqueId, ["row"] = row };
         }
 
         // Both daily pools of one unit and its own live Challenge mark.
@@ -107,7 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // One command on the caster's own turn: the native state before, the dispatch, the act events, the native state after.
         private IEnumerator TacticianCombatCommand(Game game, CavalierClassGraph graph, UnitEntityData caster, AbilityData data, UnitEntityData target,
-            string kind, UnitEntityData[] observed, JObject into)
+            string kind, string step, UnitEntityData[] observed, JObject into)
         {
             // Challenge names the foe; the Tactician share is personal (the caster), as TacticianCast casts it.
             var wrapper = new TargetWrapper(kind == "challenge" ? target : caster);
@@ -129,36 +138,59 @@ namespace KingmakerMountedCombat.Diagnostics
             into["commandType"] = command.Type.ToString();
             into["runFault"] = JValue.CreateNull();
             into["interruptedUnfinished"] = false;
-            using (var act = new ChallengeActObservation(command))
+            // The hires are ordinary party members under the target service's AI lease, which refuses any pending command on every refresh.
+            // Only this step of the declared plan, and only this command instance, is admitted while it is pending.
+            var lease = fixtureTargets.NonPairPartyAiLease;
+            into["planned"] = step;
+            into["settled"] = false;
+            if (!lease.BeginPlannedMemberCommand(caster, step, command)) throw new InvalidOperationException("The lease refused the planned command " + step + ": " + lease.LastError);
+            var settled = false;
+            try
             {
-                into["acts"] = act.Acts;
-                into["dispatchFrame"] = Time.frameCount;
-                try { caster.Commands.Run(command); }
-                catch (Exception error) { into["runFault"] = error.GetType().Name + ": " + error.Message; }
-                // The other native turn-based refusals (UnitActionController.TickCommandTurnBased): a caster that cannot act or is nauseated, an
-                // ignored cooldown, or a command not close enough (the approach path). Read once the command is bound to its executor.
-                into["ignoreCooldown"] = command.IsIgnoreCooldown;
-                into["enoughClose"] = command.Executor != null && command.IsUnitEnoughClose;
-                into["foeDistance"] = Vector3.Distance(caster.Position, target.Position);
-                var started = elapsedSeconds;
-                while (!command.IsFinished && elapsedSeconds - started < 20)
+                using (var act = new ChallengeActObservation(command))
                 {
-                    fixtureStepStarted = elapsedSeconds;
-                    if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
-                        throw new InvalidOperationException("The combat memory lease changed: " + fixtureTargets.LastCombatMemoryLeaseFailure);
-                    yield return null;
+                    into["acts"] = act.Acts;
+                    into["dispatchFrame"] = Time.frameCount;
+                    try { caster.Commands.Run(command); }
+                    catch (Exception error) { into["runFault"] = error.GetType().Name + ": " + error.Message; }
+                    // The other native turn-based refusals (UnitActionController.TickCommandTurnBased): a caster that cannot act or is nauseated, an
+                    // ignored cooldown, or a command not close enough (the approach path). Read once the command is bound to its executor.
+                    into["ignoreCooldown"] = command.IsIgnoreCooldown;
+                    into["enoughClose"] = command.Executor != null && command.IsUnitEnoughClose;
+                    into["foeDistance"] = Vector3.Distance(caster.Position, target.Position);
+                    var started = elapsedSeconds;
+                    var pending = 0;
+                    // Until the command is finished and has left its native slot (a natively refused one does both unacted); not after a dispatch fault.
+                    while (into["runFault"].Type == JTokenType.Null && (!command.IsFinished || !caster.Commands.Empty) && elapsedSeconds - started < 20)
+                    {
+                        pending++;
+                        fixtureStepStarted = elapsedSeconds;
+                        if (!fixtureTargets.RefreshBidirectionalCombatMemoryLease())
+                            throw new InvalidOperationException("The combat memory lease changed: " + fixtureTargets.LastCombatMemoryLeaseFailure);
+                        yield return null;
+                    }
+                    into["pendingFrames"] = pending;
+                    into["acted"] = command.IsActed;
+                    into["finished"] = command.IsFinished;
+                    into["result"] = command.Result.ToString();
+                    into["commandSpell"] = command.Spell?.Blueprint?.AssetGuid;
+                    into["commandExecutor"] = command.Executor?.UniqueId;
+                    if (!command.IsFinished)
+                    {
+                        caster.Commands.InterruptAll();
+                        into["interruptedUnfinished"] = true;
+                    }
+                    into["finishFrame"] = Time.frameCount;
                 }
-                into["acted"] = command.IsActed;
-                into["finished"] = command.IsFinished;
-                into["result"] = command.Result.ToString();
-                into["commandSpell"] = command.Spell?.Blueprint?.AssetGuid;
-                into["commandExecutor"] = command.Executor?.UniqueId;
-                if (!command.IsFinished)
-                {
-                    caster.Commands.InterruptAll();
-                    into["interruptedUnfinished"] = true;
-                }
-                into["finishFrame"] = Time.frameCount;
+                settled = lease.EndPlannedMemberCommand(caster, step);
+                into["settled"] = settled;
+                if (!settled) throw new InvalidOperationException("The planned command " + step + " did not settle back into the lease: " + lease.LastError);
+            }
+            finally
+            {
+                // A fault mid-command: interrupt only this caster's own command and admit nothing more; the target service's cleanup then
+                // restores every AI flag and verifies it once the slots are empty.
+                if (!settled) { try { caster.Commands.InterruptAll(); } finally { lease.AbandonPlannedMemberCommands(); } }
             }
             into["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds;
             into["turnAfter"] = TacticianTurn(game);
@@ -193,7 +225,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var row = new JObject();
                 commands.Add(row);
                 var data = kind == "challenge" ? TacticianCombatChallenge(actor, graph) : TacticianCombatVariant(actor, graph, kind == "swift");
-                var step = TacticianCombatCommand(game, graph, actor, data, target, kind, observed, row);
+                var step = TacticianCombatCommand(game, graph, actor, data, target, kind, key + "." + kind, observed, row);
                 try { while (step.MoveNext()) yield return null; }
                 finally { (step as IDisposable)?.Dispose(); }
             }
@@ -234,7 +266,11 @@ namespace KingmakerMountedCombat.Diagnostics
             a.Position = place[0];
             owner.Position = place[1];
             b.Position = place[2];
+            // The main character is the unchanged ordinary control: beyond the 30-foot range of A and of B (at most 4.4 m from A), so neither
+            // share can reach it. Its native range facts for both casters are recorded here and again at every command.
+            main.Position = TacticianFarPoint(a.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters + main.View.Corpulence + 4.4f + 2f, place);
             var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
+            tactician["control"] = new JArray(TacticianControlRange(a, main), TacticianControlRange(b, main));
             tactician["beforeCombat"] = TacticianWorld(graph, all);
             var rewardsBefore = FixtureRewards(game, owner);
             tactician["rewardsBefore"] = rewardsBefore;
@@ -261,6 +297,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == owner.Group && unit.Group.IsPlayerParty,
                     unit => unit.Commands.Empty, unit => (bool)rawAi.GetValue(unit), unit => unit.IsAIEnabled, (unit, value) => unit.IsAIEnabled = value);
                 fixturePairAi.Acquire(fixturePair);
+                var leased = new[] { a, a.Descriptor.Pet, b, b.Descriptor.Pet, main };
+                var originalAi = leased.Select(unit => (bool)rawAi.GetValue(unit)).ToArray();
                 fixtureTargets = new DiagnosticCombatTargetService(logger, false);
                 var target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(owner, a));
                 tactician["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid, ["group"] = fixtureTargets.CreatedRuntimeGroupId,
@@ -273,6 +311,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (elapsedSeconds - waited > 20) throw new InvalidOperationException("The foe never became targetable");
                     yield return null;
                 }
+                // Every command the two hires will run: A's four, then B's one. The lease refuses any other.
+                if (!fixtureTargets.NonPairPartyAiLease.DeclareMemberCommandPlan(new[] { a, a, a, a, b },
+                    new[] { "shareFirst.swift", "shareFirst.challenge", "challengeFirst.challenge", "challengeFirst.swift", "standardForm.standard" }))
+                    throw new InvalidOperationException("The hires' command plan was refused: " + fixtureTargets.NonPairPartyAiLease.LastError);
                 if (!fixtureTargets.QueueBidirectionalCombatMemory(owner, target)) throw new InvalidOperationException("Owner/foe memory failed");
                 waited = elapsedSeconds;
                 while (!game.Player.IsInCombat || !a.IsInCombat || !b.IsInCombat || !target.IsInCombat || !CombatController.IsInTurnBasedCombat())
@@ -319,6 +361,17 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["marks"] = CavalierChallengeService.Current.Count, ["markOfA"] = CavalierChallengeService.LiveMarkOf(a, graph.ChallengeMark)?.UniqueId,
                     ["poolsA"] = TacticianPools(a, graph), ["poolsB"] = TacticianPools(b, graph) };
                 tactician["rewardsAfter"] = FixtureRewards(game, owner);
+                // The target service has returned every leased flag; the native end of turn-based combat (CombatController.HandleCombatEnd) then
+                // turns AI on for every controllable character, so any flag that was off is returned once more. Recorded per unit.
+                var flags = new JArray();
+                for (var i = 0; i < leased.Length; i++)
+                {
+                    var row = new JObject { ["id"] = leased[i].UniqueId, ["original"] = originalAi[i], ["afterCombat"] = (bool)rawAi.GetValue(leased[i]) };
+                    if ((bool)row["afterCombat"] != originalAi[i]) leased[i].IsAIEnabled = originalAi[i];
+                    row["final"] = (bool)rawAi.GetValue(leased[i]);
+                    flags.Add(row);
+                }
+                tactician["aiFlags"] = flags;
             }
             finally
             {

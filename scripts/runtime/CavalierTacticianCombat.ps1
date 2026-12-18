@@ -154,7 +154,7 @@ function Assert-KmcCavalierTacticianCombatEvidence($Request, $Cold, [switch]$Pas
         Get-Ids
         $ids = @($f.rider,$f.horse,$f.control,$a,$b,$foe)
         if (@($ids | Select-Object -Unique).Count -ne 6 -or @($ids | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Six distinct native identities required.' }
-        if (!(Test-KmcTacticianV2 $t) -or (Get-KmcTacticianInt $t.combatVersion 'combat version') -ne 1 -or (Get-KmcTacticianInt $f.stage 'stage') -ne 13) { throw 'Not a record version 2, combat version 1 receipt finished through step 13.' }
+        if (!(Test-KmcTacticianV2 $t) -or (Get-KmcTacticianInt $t.combatVersion 'combat version') -ne 2 -or (Get-KmcTacticianInt $f.stage 'stage') -ne 13) { throw 'Not a record version 2, combat version 2 receipt finished through step 13.' }
         if (@($f.levels).Count -ne 0) { throw 'The foundation owner was levelled.' }
     }
     Step 'control identity' {
@@ -232,7 +232,40 @@ function Assert-KmcCavalierTacticianCombatEvidence($Request, $Cold, [switch]$Pas
             (Get-KmcTacticianInt $t.standardForm.turn.round 'round') -lt (Get-KmcTacticianInt $t.challengeFirst.turn.round 'round')) { throw "A's two turns are not two rounds in order, or B's turn is earlier." }
         if ($t.endedTurns -isnot [array] -or @($t.endedTurns | Where-Object { [string]$_.unit -ceq $foe }).Count -ne 0) { throw 'The run ended a turn of the foe.' }
     }
-    Step 'share first: swift share' { Get-Ids; Assert-KmcTacticianCombatPaid (Get-KmcTurnCommand $t.shareFirst 0 2) 'swift' $a $foe $key }
+    Step 'lease plan' {
+        # The hires stay under the target service's AI lease: each command was its declared step, pending at least one frame, and settled.
+        foreach ($name in @('shareFirst','challengeFirst','standardForm')) {
+            foreach ($c in @($t.$name.commands)) {
+                if ([string]$c.planned -cne "$name.$($c.kind)" -or $c.settled -isnot [bool] -or !$c.settled -or (Get-KmcTacticianInt $c.pendingFrames 'pending frames') -lt 1) {
+                    throw "The $name $($c.kind) command is not its planned lease step, pending and then settled."
+                }
+            }
+        }
+    }
+    Step 'AI flags' {
+        Get-Ids
+        if ($t.aiFlags -isnot [array] -or $t.aiFlags.Count -ne 5 -or @($t.aiFlags | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne 5 -or
+            @($a,$b,[string]$f.control | Where-Object { @($t.aiFlags | ForEach-Object { [string]$_.id }) -cnotcontains $_ }).Count -ne 0) { throw 'Not one AI flag record for each hire, its Horse and the main character.' }
+        foreach ($row in $t.aiFlags) { if ($row.original -isnot [bool] -or $row.final -isnot [bool] -or $row.original -ne $row.final) { throw "The original AI flag of $($row.id) was not returned." } }
+    }
+    Step 'control out of range' {
+        Get-Ids
+        # The main character is the unchanged control: natively outside both casters' 30-foot range at placement and at every command.
+        if ($t.control -isnot [array] -or $t.control.Count -ne 2 -or [string]$t.control[0].caster -cne $a -or [string]$t.control[1].caster -cne $b) { throw 'The control range is not recorded for both casters.' }
+        $rows = @($t.control | ForEach-Object { $_.row })
+        foreach ($name in @('shareFirst','challengeFirst','standardForm')) {
+            foreach ($c in @($t.$name.commands)) { $rows += @(Get-KmcTacticianUnit $c.range ([string]$f.control)); $worlds = @($c.everyBefore) + @($c.everyAfter)
+                if (@($worlds | Where-Object { [string]$_.id -ceq [string]$f.control }).Count -ne 0) { throw 'The main character held a share.' } }
+        }
+        foreach ($row in $rows) {
+            if ([string]$row.id -cne [string]$f.control -or $row.inRange -isnot [bool] -or $row.inRange -or [string]$row.refusal -cne 'OutOfRange') { throw 'The main character was within a caster''s range.' }
+        }
+        if (@(@($t.everyAfterCommands) + @($t.everyFinal) | Where-Object { [string]$_.id -ceq [string]$f.control }).Count -ne 0) { throw 'The main character held a share after the commands.' }
+        $facts = @($t.beforeCombat,$t.afterCommands,$t.final | ForEach-Object { (@((Get-KmcTacticianUnit $_ ([string]$f.control)).featFacts) | Sort-Object) -join ',' } | Select-Object -Unique)
+        if ($facts.Count -ne 1) { throw 'The main character''s teamwork facts changed.' }
+    }
+    Step 'share first: swift share' {
+ Get-Ids; Assert-KmcTacticianCombatPaid (Get-KmcTurnCommand $t.shareFirst 0 2) 'swift' $a $foe $key }
     Step 'share first: Challenge refused' {
         Get-Ids
         $c = Get-KmcTurnCommand $t.shareFirst 1 2
