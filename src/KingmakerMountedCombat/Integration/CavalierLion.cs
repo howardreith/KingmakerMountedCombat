@@ -35,6 +35,7 @@ using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Mechanics.Actions;
 using Kingmaker.UnitLogic.Mechanics.Components;
 using Kingmaker.UnitLogic.Mechanics.Conditions;
+using Kingmaker.UnitLogic.Parts;
 using Kingmaker.Utility;
 using Kingmaker.Visual.Animation.Kingmaker.Actions;
 using KingmakerMountedCombat.Domain;
@@ -364,6 +365,9 @@ namespace KingmakerMountedCombat.Integration
             private static readonly FieldInfo randomChoices = typeof(ContextActionRandomize).GetField("m_Actions", BindingFlags.Instance | BindingFlags.NonPublic);
             private static readonly FieldInfo randomChoice = randomChoices?.FieldType.GetElementType()?.GetField("Action");
 
+            private static readonly FieldInfo suppressedKinds = Suppression("m_SpellDescriptors"), suppressedSchools = Suppression("m_SpellSchools"), suppressedBuffs = Suppression("m_Buffs");
+            private static FieldInfo Suppression(string list) => typeof(UnitPartBuffSuppress).GetField(list, BindingFlags.Instance | BindingFlags.NonPublic);
+
             private readonly MechanicsContext context;
             private readonly UnitEntityData recipient;
             // The easiest difficulty lets a fighting party member suffer each kind of negative effect once (RuleApplyBuff). These are the
@@ -443,10 +447,10 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (ReferenceEquals(buff, null) || depth >= MaximumDepth) return false;
                 kinds = kinds.Of(buff);
-                bool refused = false, instead = false;
+                bool refused = Suppressed(buff, kinds), instead = false;
                 foreach (var component in Worn())
                     if (component is BuffSubstitutionOnApply swap && ReferenceEquals(swap.GainedFact, buff)) { refused = true; instead |= Gains(swap.SubstituteBuff, default(Kinds), depth + 1); }
-                    else refused |= Refuses(component, buff, kinds.Descriptor) || Suppresses(component, buff, kinds);
+                    else refused |= Refuses(component, buff, kinds.Descriptor);
                 if (spared)
                 {
                     var negative = kinds.Descriptor.GetNegativeEffects();
@@ -471,9 +475,16 @@ namespace KingmakerMountedCombat.Integration
                 return (ReferenceEquals(immunity.IgnoreFeature, null) || !CasterHas(immunity.IgnoreFeature)) && (!immunity.CheckFact || CasterHas(immunity.FactToCheck));
             }
 
-            // Native SuppressBuffs, which Buff.Activate asks through UnitPartBuffSuppress.
-            private static bool Suppresses(GameLogicComponent component, BlueprintBuff buff, Kinds kinds) => component is SuppressBuffs suppresses &&
-                (((SpellDescriptor)suppresses.Descriptor & kinds.Descriptor) != 0 || suppresses.Schools?.Contains(kinds.School) == true || suppresses.Buffs?.Any(one => ReferenceEquals(one, buff)) == true);
+            // What native Buff.Activate will ask UnitPartBuffSuppress.IsSuppressed about the new buff, which cannot be asked without one. Its
+            // live lists decide, not the effects that filled them: they are not saved, and a loaded effect does not fill them again.
+            private bool Suppressed(BlueprintBuff buff, Kinds kinds)
+            {
+                var part = recipient.Descriptor.Get<UnitPartBuffSuppress>();
+                if (part == null) return false;
+                if (!(suppressedKinds?.GetValue(part) is MultiSet<SpellDescriptor> descriptors) || !(suppressedSchools?.GetValue(part) is MultiSet<SpellSchool> schools) ||
+                    !(suppressedBuffs?.GetValue(part) is MultiSet<BlueprintBuff> buffs)) return true;
+                return descriptors.Values.Any(one => (one & kinds.Descriptor) != 0) || schools.Contains(kinds.School) || buffs.Contains(buff);
+            }
 
             private IEnumerable<GameLogicComponent> Worn()
             {

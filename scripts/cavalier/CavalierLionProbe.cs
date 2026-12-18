@@ -474,6 +474,47 @@ public static class CavalierLionProbe
         public void OnEventAboutToTrigger(RuleSavingThrow evt) { }
         public void OnEventDidTrigger(RuleSavingThrow evt) { Was = evt.D20; Set(evt, "D20", RulebookEvent.Dice.D20); }
     }
+    // A new unit that holds the buffs and unit parts of the given one as the game saves and loads them: the chassis probe's copy of the game's
+    // save settings and its named seams (component names, component rebuild, blueprint lookup) around the native code.
+    static UnitEntityData Reloaded(UnitEntityData unit, BlueprintBuff worn, GameLogicComponent component, string id)
+    {
+        const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly;
+        Type chassis = typeof(CavalierChassisProbe); Func<string, HarmonyLib.HarmonyMethod> seam = name => new HarmonyLib.HarmonyMethod(chassis.GetMethod(name, F));
+        var componentNames = (Dictionary<object, string>)chassis.GetField("componentNames", F).GetValue(null);
+        foreach (GameLogicComponent one in On(unit, worn).SelectMany(buff => buff.Components).Concat(new[] { component })) componentNames[one] = objectNames[component];
+        chassis.GetField("persistLibrary", F).SetValue(null, new Dictionary<string, BlueprintScriptableObject> { { worn.AssetGuid, worn } });
+        if (!(bool)chassis.GetField("preSaveCopied", F).GetValue(null))
+        {
+            HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("PreSave", Own), seam("NativePreSave"), chassis.GetMethod("PreSaveNames", F));
+            HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("ActivateNewComponents"), seam("NativeActivateNewComponents"), chassis.GetMethod("PreSaveNames", F));
+            HarmonyLib.Harmony.ReversePatch(typeof(Fact).Assembly.GetType("Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter", true).GetMethod("WriteJson"), seam("NativeBlueprintWrite"), chassis.GetMethod("PreSaveNames", F));
+            chassis.GetField("preSaveCopied", F).SetValue(null, true);
+        }
+        var harmony = new HarmonyLib.Harmony("kmc.test.cavalier.lion.load");
+        try
+        {
+            harmony.Patch(typeof(Fact).GetMethod("PostLoad", Own), null, null, seam("PostLoadSeams"));
+            harmony.Patch(typeof(ResourcesLibrary).GetMethods(BindingFlags.Static | BindingFlags.Public).Single(m => m.Name == "TryGetBlueprint" && !m.IsGenericMethodDefinition), seam("BlueprintStandIn"));
+            harmony.Patch(typeof(FactCollection).GetMethod("TurnOn"), null, null, seam("TurnOnSeams")); harmony.Patch(typeof(Fact).GetMethod("TurnOn"), null, null, seam("TurnOnSeams"));
+            Func<UnitEntityData, JsonSerializer> serializer = owner =>
+            {
+                JsonSerializer made = JsonSerializer.Create((JsonSerializerSettings)Chassis("GameSaveSettings"));
+                made.ReferenceResolver = (Newtonsoft.Json.Serialization.IReferenceResolver)Activator.CreateInstance(chassis.GetNestedType("SliceReferences", BindingFlags.NonPublic), owner.Descriptor); return made;
+            };
+            foreach (Fact fact in unit.Descriptor.Buffs.RawFacts) Chassis("NativePreSave", fact);
+            var text = new System.IO.StringWriter(System.Globalization.CultureInfo.InvariantCulture); JsonSerializer writes = serializer(unit);
+            writes.Serialize(text, new CavalierChassisProbe.SavedShareUnit { Buffs = unit.Descriptor.Buffs }); text.Write("\n"); writes.Serialize(text, Get(unit.Descriptor, "m_Parts"));
+            string[] json = text.ToString().Split('\n');
+
+            UnitEntityData loaded = Person(id, 0, 0, unit.Position.x, false); JsonSerializer reads = serializer(loaded);
+            var buffs = reads.Deserialize<CavalierChassisProbe.SavedShareUnit>(new JsonTextReader(new System.IO.StringReader(json[0]))).Buffs;
+            var parts = reads.Deserialize<UnitPartsManager>(new JsonTextReader(new System.IO.StringReader(json[1])));
+            Set(loaded.Descriptor, "Buffs", buffs); Set(loaded.Descriptor, "m_Parts", parts);
+            parts.PostLoad(); buffs.PostLoad(loaded.Descriptor); buffs.TurnOn();
+            return loaded;
+        }
+        finally { harmony.UnpatchAll("kmc.test.cavalier.lion.load"); chassis.GetField("persistLibrary", F).SetValue(null, null); }
+    }
     static GameAction SavedList(GameAction[] failed, GameAction succeeded) { var a = (ContextActionConditionalSaved)Saved(null, succeeded); a.Failed = Do(failed); return a; }
 
     // C05B-1, reviews r01 and r02: the second die only when failing this very save could frighten this recipient now. Each effect below is
@@ -509,7 +550,7 @@ public static class CavalierLionProbe
         BlueprintAbility call = AbilityOf(Granted(2));
         UnitEntityData foe = Person("fright-foe", 0, 0, 501f, true), lion = Person("fright-lion", 5, 4, 500f, false), ally = Person("fright-ally", 0, 0, 501f, false);
         Cast(lion, call); Level(ally, 1);
-        int held = ally.Descriptor.Buffs.RawFacts.Count;
+        int held = ally.Descriptor.Buffs.RawFacts.Count; int own = held;
         // One failed save of this type: its typed bonus and its dice; two dice exactly when the native run then frightens the recipient.
         Func<BlueprintScriptableObject, ActionList, SavingThrowType, int, int, bool> played = (effect, list, type, bonus, count) =>
         {
@@ -578,6 +619,17 @@ public static class CavalierLionProbe
         bool schooled = under(SpellDescriptor.None, new[] { SpellSchool.Necromancy }, noBuff, () => gets(dread, will, 4, 1) && gets(fear, will, 4, 2)) && gets(dread, will, 4, 2);
         bool named = under(SpellDescriptor.None, none, new[] { frightened }, () => gets(eyebite, fortitude, 0, 1) && gets(moan, will, 4, 2)) && under(SpellDescriptor.Poison, new[] { SpellSchool.Evocation }, new[] { shaken }, () => gets(dread, will, 4, 2));
         Check(heartened && schooled && named, "C05B-1 under an effect that suppresses the fright (Unbreakable Heart), by its descriptor, its spell's school or the buff itself: one die, and no bonus without the fear descriptor; two once it ends or when it suppresses something else");
+
+        // Review r04: the game does not save what is suppressed, and a loaded effect does not suppress again. A recipient saved and loaded under
+        // Unbreakable Heart, through the game's own serialization, post-load and turn-on, can be frightened although the effect still runs.
+        still.Descriptor = SpellDescriptor.Fear | SpellDescriptor.Frightened; still.Schools = none; still.Buffs = noBuff; heart.AssetGuid = "6603b27034f694e44a407a9cdf77c67e";
+        UnitEntityData kept = Person("fright-kept", 0, 0, 501f, false); kept.Descriptor.AddBuff(heart, kept, null); UnitEntityData saved = ally;
+        ally = Reloaded(kept, heart, still, "fright-loaded"); Buff carried = On(ally, heart).Single(); bool running = carried.Active && carried.IsTurnedOn && carried.Components.Single() is SuppressBuffs && !ReferenceEquals(carried, On(kept, heart).Single());
+        Cast(lion, call); Level(ally, 1); held = ally.Descriptor.Buffs.RawFacts.Count; bool loaded = gets(moan, will, 4, 2) && gets(eyebite, fortitude, 4, 2) && gets(doom, will, 4, 1);
+        Buff fresh = ally.Descriptor.AddBuff(heart, ally, null); loaded &= gets(moan, will, 0, 1); fresh.Remove(); loaded &= gets(moan, will, 4, 2);
+        ally = kept; Level(ally, 1); held = ally.Descriptor.Buffs.RawFacts.Count; bool unsaved = gets(moan, will, 0, 1) && gets(eyebite, fortitude, 0, 1);
+        ally = saved; held = own;
+        Check(running && loaded && unsaved, "C05B-1 Unbreakable Heart after a save and load still runs and suppresses nothing: two dice and +4 against Frightful Moan and Eyebite, one die again under a fresh one, and one for the unloaded recipient");
 
         // Review r03: a die that replaces the save's result while the save completes is another effect's.
         var luck = new Replacement { Unit = ally }; EventBus.Subscribe(luck);
