@@ -19,7 +19,7 @@ Branch `codex/kmc-cav-04-mighty` from integrated main `607afd67`. Developer Clau
 ## Decisions
 
 - The maneuver is resolved before any level 20 critical effect (04B), so a stun from the same hit never improves its check.
-- **Reach is the strike's own.** The maneuver uses the mounted reach that admitted the strike (the mount's body and the struck weapon), not the rider's own footprint. The native threat test would also refuse an attacker who is still in the attack animation. If either side has moved out of that reach, nothing is attempted.
+- **Reach is the strike's own.** The maneuver uses the mounted reach that admitted the strike (the mount's body, the struck weapon and any reach the rider's equipment adds to it), not the rider's own footprint. The native threat test would also refuse an attacker who is still in the attack animation. If either side has moved out of that reach, nothing is attempted.
 - **Life is read ahead of the life tick.** A hit is complete before the engine updates anyone's life state, so rider, mount and target are checked with the native tick's own inputs, Ferocity and nonlethal damage included, without running it.
 - **An immune target is never attempted.** The native rule stops before its roll for an immune target, and its unset numbers then read as a success: Greater Trip would answer with attacks of opportunity.
 - Both toggles on cannot normally happen; if it does, neither maneuver is attempted.
