@@ -8,6 +8,7 @@ using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.UnitLogic.Parts;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -235,16 +236,26 @@ namespace KingmakerMountedCombat.Integration
             if (attack?.AttackRoll == null || !attack.AttackRoll.IsHit) return;
             try
             {
-                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, attack.Target);
+                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
                 if (Standing(attack.Target)) CavalierCapstoneCharge.ResolveCritical(rider, Qualifying(attack, rider), attack.Target);
             }
             catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
         }
 
-        // HPLeft: damage is applied in the attack, while the native life state follows at the next tick.
         private bool Standing(UnitEntityData target) =>
-            live() && rider.Descriptor.State.IsConscious && mount.Descriptor.State.IsConscious && target != null && target.IsInGame &&
-            !target.Destroyed && !target.ShouldBeDestroyed && target.Descriptor.State.IsConscious && !target.Descriptor.State.ForceKill &&
-            !target.Descriptor.State.MarkedForDeath && target.HPLeft > 0 && rider.IsEnemy(target);
+            live() && StaysConscious(rider) && StaysConscious(mount) && target != null && target.IsInGame && !target.Destroyed && !target.ShouldBeDestroyed &&
+            StaysConscious(target) && rider.IsEnemy(target);
+
+        // The inputs of the native UnitLifeController tick, read without starting Ferocity.
+        internal static bool StaysConscious(UnitEntityData unit)
+        {
+            var descriptor = unit.Descriptor;
+            var state = descriptor.State;
+            var drained = unit.Get<UnitPartNegativeLevels>()?.Count ?? 0;
+            return CavalierChargeRules.StaysConscious(state.IsConscious,
+                state.MarkedForDeath || state.ForceKill || state.HasCondition(UnitCondition.Petrified) || drained > 0 && drained >= descriptor.Progression.CharacterLevel,
+                state.IsRegenerate, (state.Features.Ferocity || state.Features.HalfOrcFerocity) && (unit.Get<UnitPartFerocity>()?.Active ?? true),
+                unit.Damage, unit.DamageNonLethal, unit.Stats.HitPoints.ModifiedValue, unit.Stats.Constitution.ModifiedValue);
+        }
     }
 }
