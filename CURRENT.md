@@ -1,5 +1,9 @@
 # Cavalier current status · 18 December 2026
 
+## Sprint 03 ready for Pro's final review · 18 December 2026
+
+03A draft #99 frozen at source H `c075b443` (records `1663bf4f` on the 03A branch); 03B draft #100 targets it (merge base == H) at source `a2a8b2ae`: Banner and Greater Banner, the Banner charge observation, Sprint 02 strike rows attributing the Banner term, the combined party and persistence pair (real-time and turn-based cold), two capacity reductions. Combined Candidate 28/28 (ledger row 37), DLL 10,464,256 bytes (21,504 below 10 MiB). Validation 178.62 of 420 minutes. Native: share-04 and swift-01 PASS (03A); everything corrected or added since is offline only because live runs remain paused at the owner's direction. Recommendation: do not integrate until the declared native runs qualify the corrected sources. [Consolidated report](docs/missions/cavalier/SPRINT-03-REPORT.md)
+
 ## Sprint 03 review corrections (03A) · 18 December 2026
 
 Pro reviewed #99 at `662f0763` and the Banner branch at `8a37f976`: **changes requested**, continued development supported. The owner withdrew any minimum session wait and kept the declined Banner package, WhatIf and live step paused; since then no package, WhatIf or game run has been made. All corrections below are offline (source, readers, model and compiled-probe tests) and were independently reviewed.
