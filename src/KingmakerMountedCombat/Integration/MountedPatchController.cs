@@ -213,6 +213,11 @@ namespace KingmakerMountedCombat.Integration
                 // The native companion sharing (Sacred Huntsmaster Tactics) never passes on a feat its owner has only from a share.
                 PatchExact(typeof(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion), "OnTurnOn", 0x060088DF, Type.EmptyTypes,
                     nameof(PatchMethods.TacticianCompanionSharePrefix), nameof(PatchMethods.TacticianCompanionSharePostfix));
+                // Cavalier Sprint 05C: which Shaken is a demoralization, and one answer per strike for a unit with Steal Glory.
+                PatchExact(typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", 0x060023DF, Type.EmptyTypes,
+                    null, nameof(PatchMethods.CavalierDemoralizePostfix));
+                PatchExact(typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
+                    nameof(PatchMethods.CavalierForcedOpportunityPrefix));
                 PatchExact(typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
@@ -1654,6 +1659,18 @@ namespace KingmakerMountedCombat.Integration
                 // This postfix also runs when the prefix above refused the command, which is an admission failure too.
                 try { if (cmd is UnitMoveContiniously) PatchBridge.Owner(cmd.Executor)?.ObserveContinuousDriveRun(cmd); }
                 catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: a command run was not settled", error); }
+            }
+
+            internal static void CavalierDemoralizePostfix(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize __instance)
+            {
+                try { CavalierBraggartBonus.DemoralizeRan(__instance); }
+                catch (Exception error) { CavalierChallengeService.Report("The demoralization record failed: " + error); }
+            }
+
+            internal static bool CavalierForcedOpportunityPrefix(UnitEntityData attacker, UnitEntityData target)
+            {
+                try { return CavalierStealGlory.Admits(attacker, target); }
+                catch (Exception error) { CavalierChallengeService.Report("The Steal Glory strike check failed: " + error); return true; }
             }
 
             // Cavalier Sprint 03A level-up isolation (CavalierTacticianService). An automatic level-up applies its plan to the real unit

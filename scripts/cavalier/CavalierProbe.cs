@@ -37,7 +37,7 @@ using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.EntitySystem.Persistence.JsonUtility;
 
-public static class CavalierChassisProbe
+public static partial class CavalierChassisProbe
 {
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     static int passed;
@@ -218,6 +218,31 @@ public static class CavalierChassisProbe
 
     const string VolleyFireVariantGuid = "53f4d8597163db24f8309462aadc4348", VolleyFireFeatureGuid = "c4b555225f565bb40a855c1bfeeff07e";
     const string TeamworkSelectionGuid = "90b882830b3988446ae681c6596460cc";
+    // Sprint 05C: Dazzling Display as 2.1.7b has it (the feat grants the full-round ability, whose one action demoralizes all enemies
+    // within 30 feet), the native Shaken buff, and the facts whose icons the Order of the Cockatrice borrows.
+    static void CockatriceNatives(Natives n)
+    {
+        Type order = K("KingmakerMountedCombat.Integration.CavalierCockatriceBlueprints");
+        Func<string, string> guid = name => (string)Get(order, name);
+        BlueprintBuff shaken = New<BlueprintBuff>("Shaken"); shaken.Stacking = StackingType.Summ;
+        AddCondition condition = New<AddCondition>("$Shaken"); condition.Condition = UnitCondition.Shaken;
+        shaken.ComponentsArray = new BlueprintComponent[] { condition };
+        BlueprintAbility display = New<BlueprintAbility>("DazzlingDisplayAction"); display.NeedEquipWeapons = true; display.ResourceAssetIds = new[] { "d80d51c0a08f35140b10dd1526e540c4" };
+        typeof(BlueprintAbility).GetField("m_IsFullRoundAction", F).SetValue(display, true);
+        Kingmaker.UnitLogic.Mechanics.Actions.Demoralize demoralize = New<Kingmaker.UnitLogic.Mechanics.Actions.Demoralize>("$Demoralize"); demoralize.Buff = shaken; demoralize.DazzlingDisplay = true;
+        AbilityEffectRunAction run = New<AbilityEffectRunAction>("$DisplayRun"); run.Actions = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { demoralize } };
+        display.ComponentsArray = new BlueprintComponent[] { New<Kingmaker.UnitLogic.Abilities.Components.Base.AbilitySpawnFx>("$DisplayFx"), run, New<AbilityTargetsAround>("$DisplayAround") };
+        BlueprintFeature feat = New<BlueprintFeature>("DazzlingDisplayFeature"); feat.Ranks = 1; feat.IsClassFeature = true; feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat };
+        AddFacts grant = New<AddFacts>("$DisplayFacts"); grant.Facts = new BlueprintUnitFact[] { display };
+        feat.ComponentsArray = new BlueprintComponent[] { grant };
+        n.Add(guid("ShakenGuid"), shaken); n.Add(guid("DazzlingDisplayActionGuid"), display); n.Add(guid("DazzlingDisplayGuid"), feat);
+        Action<BlueprintUnitFact> icon = fact => typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(fact, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+        icon(feat);
+        foreach (string donor in new[] { "ChallengeIconGuid", "DemoralizedIconGuid", "StealGloryIconGuid", "TriumphIconGuid" })
+        {
+            BlueprintFeature fact = New<BlueprintFeature>(donor); icon(fact); n.Add(guid(donor), fact);
+        }
+    }
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
@@ -300,6 +325,7 @@ public static class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
+        CockatriceNatives(n);
         return n;
     }
 
@@ -2957,7 +2983,8 @@ public static class CavalierChassisProbe
         foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
         {
             LevelEntry[] entries = pair.Value.LevelEntries;
-            Check(entries.Length == 1 && entries[0].Level == 1 && entries[0].Features.Single() == (pair.Key == "Paw" ? pawBond : bond) && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
+            // An implemented order adds its own features after the bond choice, which stays first and is the only one at any level.
+            Check(entries[0].Level == 1 && entries[0].Features[0] == (pair.Key == "Paw" ? pawBond : bond) && entries.SelectMany(e => e.Features).Count(f => f == bond || f == pawBond) == 1 && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
                 "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
         }
         string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
@@ -3126,7 +3153,7 @@ public static class CavalierChassisProbe
         // A complete path: an order the character may take (Paw only for halflings), whose own level 1 bond choice offers at least
         // one companion the character may legally take.
         Func<UnitDescriptor, bool> completePath = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u) &&
-            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single()).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single(), choice, u)));
+            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features[0]).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features[0], choice, u)));
         UnitDescriptor humanLinkedHorse = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureHorsePath", a.HorseUnit, true)); LinkPet(humanLinkedHorse, a.HorseUnit);
         UnitDescriptor halflingLinkedDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogPath", a.DogUnit, true)); LinkPet(halflingLinkedDog, a.DogUnit);
         UnitDescriptor humanLinkedWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolfPath", a.WolfUnit, false)); LinkPet(humanLinkedWolf, a.WolfUnit);
@@ -3771,7 +3798,7 @@ public static class CavalierChassisProbe
         second.Features.Add(a.LevelRank);
         bool caughtProgression = rankOf("CC") != 2 && rankOf("PPPPPCC") != 7;
         second.Features.RemoveAt(second.Features.Count - 1);
-        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features.Single();
+        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features[0];
         BlueprintComponent[] original = bondChoice.ComponentsArray;
         AddFeatureOnApply extra = New<AddFeatureOnApply>("$DuplicatedRank"); extra.Feature = a.LevelRank;
         bondChoice.ComponentsArray = original.Concat(new BlueprintComponent[] { extra }).ToArray();
