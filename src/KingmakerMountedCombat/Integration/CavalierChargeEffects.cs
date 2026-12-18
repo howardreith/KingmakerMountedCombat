@@ -192,7 +192,47 @@ namespace KingmakerMountedCombat.Integration
                 !ReferenceEquals(attack.Target, roll.Target)) return;
             var delta = strike.Take(roll.Initiator, roll.Target, command, attack, command.LastAttackRule,
                 roll.Weapon?.Blueprint?.IsMelee == true, attack.IsCharge, attack.IsAttackOfOpportunity);
-            if (delta != 0) bonus.AddBonus(delta, source);
+            if (delta == 0) return;
+            bonus.AddBonus(delta, source);
+            Qualify(attack);
         }
+
+        // Cavalier Sprint 04. The one attack rule that received the mounted rider's charge bonus is the strike Mighty Charge and the
+        // capstones act on: never a follow-up, an attack of opportunity, the mount's attack or another command. The weak key keeps no
+        // command or unit alive, and nothing is saved.
+        private static readonly ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData> qualifying = new ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData>();
+        private RuleAttackWithWeapon struck;
+
+        internal static bool IsQualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) =>
+            attack != null && attacker != null && qualifying.TryGetValue(attack, out var striker) && ReferenceEquals(striker, attacker);
+
+        private void Qualify(RuleAttackWithWeapon attack)
+        {
+            struck = attack;
+            qualifying.Add(attack, rider);
+            // Native RuleAttackRoll reads CriticalEdge after its attack bonus rule, so this reaches the current roll only. The native flag
+            // doubles the interval once however many sources (Keen, Improved Critical) also set it.
+            if (CavalierMightyCharge.Source(rider) != null) attack.WeaponStats.DoubleCriticalEdge = true;
+        }
+
+        // After the native action returned: its attack, damage and every reaction to them are complete and no delivery scope is open,
+        // so a maneuver or a critical effect here cannot recurse into the strike. Both re-read the pair and the target as they are now.
+        internal void Resolve()
+        {
+            var attack = struck;
+            struck = null;
+            if (attack?.AttackRoll == null || !attack.AttackRoll.IsHit) return;
+            try
+            {
+                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, attack.Target);
+            }
+            catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
+        }
+
+        // HPLeft: damage is applied in the attack, while the native life state follows at the next tick.
+        private bool Standing(UnitEntityData target) =>
+            live() && rider.Descriptor.State.IsConscious && mount.Descriptor.State.IsConscious && target != null && target.IsInGame &&
+            !target.Destroyed && !target.ShouldBeDestroyed && target.Descriptor.State.IsConscious && !target.Descriptor.State.ForceKill &&
+            !target.Descriptor.State.MarkedForDeath && target.HPLeft > 0 && rider.IsEnemy(target);
     }
 }

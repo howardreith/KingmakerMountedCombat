@@ -51,7 +51,12 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Challenge.Buff", "70ed298ac35cf7ea1aab9a0f9a3d4816", true),
             new CavalierBlueprintId("DemandingChallenge.Feature", "e2d5ffdead5440a4c336329a919c7b4a", true),
             new CavalierBlueprintId("Charge.Feature", "41015fdb0353c510c32210b0f3c52db9", true),
-            new CavalierBlueprintId("MightyCharge.Feature", "1a31d2964be543e72f1e1afc22b660d5", false),
+            new CavalierBlueprintId("MightyCharge.Feature", "1a31d2964be543e72f1e1afc22b660d5", true),
+            // Sprint 04A: the two mutually exclusive preference toggles and their buffs.
+            new CavalierBlueprintId("MightyCharge.TripToggle", "ec6d76d48e70963ed378f2716e4797ed", true),
+            new CavalierBlueprintId("MightyCharge.TripBuff", "5e958d9b877c2c404584f4ebfeffc6e1", true),
+            new CavalierBlueprintId("MightyCharge.BullRushToggle", "89ef64ef7634f5488f1e265b08ee635f", true),
+            new CavalierBlueprintId("MightyCharge.BullRushBuff", "2cbff84f23be92d9f60b91738011efd8", true),
             new CavalierBlueprintId("SupremeCharge.Feature", "b335539a1d8c907e2f693e48f661438f", false),
             new CavalierBlueprintId("TransfixingCharge.Feature", "0d0447d19513af2ca79f55ff10de47ad", false),
             new CavalierBlueprintId("Tactician.Feature", "7f5fd6c77bd7ac53d3446e43acb9f243", true),

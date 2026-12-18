@@ -60,6 +60,7 @@ namespace KingmakerMountedCombat.Integration
         private static object session;
 
         internal static string Id(UnitEntityData unit) => unit?.UniqueId;
+        internal static void Report(string text) => report?.Invoke(text);
 
         // The game's Player state is replaced by each load: a new one starts a new session and the mirror of the old one is dropped.
         internal static CavalierChallengeLedger Current

@@ -74,6 +74,9 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
         internal BlueprintFeature Charge;
+        // Sprint 04A Mighty Charge (CavalierMightyBlueprints): the level 11 feature and its two preference toggles.
+        internal BlueprintFeature MightyCharge;
+        internal Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility MightyTrip, MightyBullRush;
         internal BlueprintAbility ChallengeAbility;
         internal BlueprintAbilityResource ChallengeResource;
         internal BlueprintBuff ChallengeMark;
@@ -313,6 +316,7 @@ namespace KingmakerMountedCombat.Integration
             CavalierChallengeBlueprints.Build(graph, host);
             CavalierTacticianBlueprints.Build(graph, byId, host);
             CavalierBannerBlueprints.Build(graph, byId, host);
+            CavalierMightyBlueprints.Build(graph, byId, host);
 
             graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
             InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
@@ -444,6 +448,7 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.MasterTactician: return graph.MasterTactician;
                 case CavalierGrant.Banner: return graph.Banner;
                 case CavalierGrant.GreaterBanner: return graph.GreaterBanner;
+                case CavalierGrant.MightyCharge: return graph.MightyCharge;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
@@ -478,6 +483,24 @@ namespace KingmakerMountedCombat.Integration
             DisplayNameField.SetValue(fact, host.Text(textKey + ".Name"));
             DescriptionField.SetValue(fact, host.Text(textKey + ".Description"));
             IconField.SetValue(fact, icon);
+        }
+
+        // The icon of a native fact (no native class has one). A missing donor leaves the fact without an icon and is reported; never a
+        // registration refusal.
+        internal static UnityEngine.Sprite BorrowedIcon(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, string guid, string what)
+        {
+            byId.TryGetValue(guid, out var donor);
+            var icon = (donor as BlueprintUnitFact)?.Icon;
+            if (ReferenceEquals(icon, null)) graph.Warnings.Add("the native fact " + guid + " has no icon to borrow; " + what + " shows none");
+            return icon;
+        }
+
+        // Hides a buff the player already sees through its toggle or effect. False when the native flag is unavailable.
+        internal static bool Hide(BlueprintBuff buff)
+        {
+            var flags = typeof(BlueprintBuff).GetField("m_Flags", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (flags != null && flags.FieldType.IsEnum) flags.SetValue(buff, Enum.Parse(flags.FieldType, "HiddenInUi"));
+            return buff.IsHiddenInUI;
         }
 
         // A share buff or variant presented exactly as the native feat it carries (its own localized name, description and icon).
@@ -516,6 +539,7 @@ namespace KingmakerMountedCombat.Integration
                 Need(ChallengeShape(graph), "the Challenge feature, ability, resource and mark");
                 Need(CavalierTacticianBlueprints.Shape(graph), "the Tactician tiers, selection, pool, both forms, variants and share buffs");
                 Need(CavalierBannerBlueprints.Shape(graph), "the Banner feature, aura, 60-foot area and member effect, and Greater Banner");
+                Need(CavalierMightyBlueprints.Shape(graph), "Mighty Charge and its two exclusive preference toggles");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
                     var entry = graph.Progression.LevelEntries[level - 1];
