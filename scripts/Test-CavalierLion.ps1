@@ -26,6 +26,7 @@ Check ($R::Receives($true, $true, $true) -and -not $R::Receives($false, $true, $
 Check ($R::CallRangeFeet -eq 60 -and $R::CallAttackBonus -eq 1 -and $R::KingRangeFeet -eq 30 -and $R::KingRounds -eq 1 -and $R::KingUsesPerCombat -eq 1) 'C05B-2 60 and 30 feet, +1, one round, one use per combat'
 Check ($R::RenewsOnJoin($true, $false) -and -not $R::RenewsOnJoin($true, $true) -and -not $R::RenewsOnJoin($false, $false)) 'C05B-2 a join renews only for its owner, entering a combat the party is not in yet'
 Check ($R::LiegeBonus($true, $false, $true, $true) -eq 3 -and $R::LiegeBonus($false, $false, $true, $true) -eq 0 -and $R::LiegeBonus($true, $true, $true, $true) -eq 0 -and $R::LiegeBonus($true, $false, $false, $true) -eq 0 -and $R::LiegeBonus($true, $false, $true, $false) -eq 0) 'C05B-3 +3 from a conscious cavalier to an adjacent ally, never himself'
+Check ($R::LiegeAdds(3, 0) -eq 3 -and $R::LiegeAdds(3, 2) -eq 1 -and $R::LiegeAdds(3, 3) -eq 0 -and $R::LiegeAdds(3, 5) -eq 0 -and $R::LiegeAdds(3, -1) -eq 3 -and $R::LiegeAdds(0, 0) -eq 0) 'C05B-3 only what it adds beyond the best other shield'
 
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs
 Check ([CavalierLionProbe]::Run($kmc) -eq 0) 'the compiled product''s Order of the Lion probe passed'

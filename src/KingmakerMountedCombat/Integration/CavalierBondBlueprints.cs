@@ -26,6 +26,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature LevelRank;
         // The stock Ranger companion selection: its group, mode and the benefits it gives an owner and pet.
         internal BlueprintFeatureSelection StockSelection;
+        // The companion service's own mounted combat feats (the level 8 bonus feat); one that did not register is null.
+        internal BlueprintFeature MountedCombat, MountedArchery, MountedShield;
         internal UnityEngine.Sprite HorseIcon;
         internal UnityEngine.Sprite RidingDogIcon;
         // The KMC companion features' native level-up refresh (Feature.Reapply then AddPet.TryUpdatePet), kept on the bond's

@@ -353,45 +353,18 @@
       ]
     },
     {
-      "id": "cavalier-charges",
-      "title": "Cavalier Mighty Charge and the level 20 capstones (Sprint 04)",
-      "paths": [
-        "src/KingmakerMountedCombat/Domain/CavalierChargeRules.cs",
-        "src/KingmakerMountedCombat/Integration/CavalierMightyCharge.cs",
-        "scripts/Test-CavalierMighty.ps1",
-        "scripts/cavalier/CavalierChargeProbe.cs",
-        "scripts/cavalier/Load-CavalierProbe.ps1"
-      ],
-      "focusedTests": [
-        "Test-CavalierMighty.ps1",
-        "Test-CavalierStrike.ps1",
-        "Test-CavalierChassis.ps1",
-        "Test-ChargeOwnershipContracts.ps1",
-        "Test-PairedActivationContracts.ps1"
-      ],
-      "nativeRoutes": [
-        "a level 11 mounted charge with Off, Trip and Bull Rush against a legal and a prone-immune target (Sprint 04 milestone)"
-      ],
-      "neighbors": [
-        "the Sprint 02B qualifying strike (CavalierChargeEffects) and the paired attack command's OnAction",
-        "native RuleAttackRoll critical interval and RuleCombatManeuver"
-      ],
-      "safetyChecks": [
-        "only the one qualifying mounted rider strike is changed; a follow-up, an attack of opportunity and the mount never are",
-        "the maneuver spends and refunds nothing and moves neither the rider nor the mount"
-      ]
-    },
-    {
       "id": "cavalier-cockatrice",
       "title": "Cavalier Order of the Cockatrice (Sprint 05C)",
       "paths": [
         "src/KingmakerMountedCombat/Domain/CavalierCockatriceRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierCockatrice.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOpportunity.cs",
         "scripts/Test-CavalierCockatrice.ps1",
         "scripts/cavalier/CavalierCockatriceProbe.cs"
       ],
       "focusedTests": [
         "Test-CavalierCockatrice.ps1",
+        "Test-CavalierShroud.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-CavalierChallenge.ps1",
@@ -553,6 +526,7 @@
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-CavalierChallenge.ps1",
+        "Test-MountedShieldNativeContract.ps1",
         "Test-MountedShieldFocused.ps1",
         "Test-PairedActivationContracts.ps1"
       ],
@@ -566,6 +540,42 @@
       "safetyChecks": [
         "the engine owns both actions, the combat use and every duration: nothing is refunded; a load, a mode change or a rejoin renews no use",
         "a save never runs twice: the extra die belongs to the save's own native d20, at most one"
+      ]
+    },
+    {
+      "id": "cavalier-paw",
+      "title": "Cavalier Order of the Paw (Sprint 06B)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierPawRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierPaw.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOrderBonusFeat.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOrderBlueprints.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatDefenseService.cs",
+        "src/KingmakerMountedCombat/Domain/MountedCombatDefensePolicy.cs",
+        "scripts/Test-CavalierPaw.ps1",
+        "scripts/cavalier/CavalierPawProbe.cs"
+      ],
+      "focusedTests": [
+        "Test-CavalierPaw.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-MountedShieldNativeContract.ps1",
+        "Test-MountedShieldSelectionRollback.ps1",
+        "Test-PairedActivationContracts.ps1",
+        "Test-PersistenceContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "a halfling Gendarme with the Riding Dog: each ward, an off-turn reaction and its debt, save and load, the dog's dodge and trip, a size change (Sprint 06 milestone)"
+      ],
+      "neighbors": [
+        "the Mounted Combat feat's check, which shares the same Swift budget and debt (Sprint 6)",
+        "the Challenge mark (Sprint 02A), the qualifying charge strike and the level 20 capstones (Sprint 04)",
+        "the Cavalier mount bond and the Riding Dog companion"
+      ],
+      "safetyChecks": [
+        "one failed save gets at most one second die, in its own rule: no second saving throw event and no effect applied twice",
+        "a ward that does not answer spends nothing, and nothing is ever placed on the dog"
       ]
     },
     {

@@ -22,9 +22,13 @@ Check ((@(1, 4, 20) | ForEach-Object { $R::ChallengeAttackBonus($_, $true, $true
 Check ($R::ChallengeAttackBonus(0, $true, $true) -eq 0 -and $R::ChallengeAttackBonus(25, $true, $true) -eq 6) 'C05A-1 nothing without a cavalier level; never above the level 20 value'
 Check ($R::HonorBonus -eq 2 -and $R::HonorAlignments.Count -eq 9 -and @($R::HonorAlignments | Select-Object -Unique).Count -eq 9 -and ($R::HonorSaves -join ',') -ceq 'Fortitude,Reflex,Will') 'C05A-1 +2, nine alignments, three saves'
 Check ($R::MasteryDamage(5, $true) -eq 5 -and $R::MasteryDamage(-2, $true) -eq -2 -and $R::MasteryDamage(5, $false) -eq 0) 'C05A-2 the mount''s Strength modifier as it is, only on the qualifying strike'
-Check ($R::KnightsBonus(4, $true) -eq 4 -and $R::KnightsBonus(-2, $true) -eq 0 -and $R::KnightsBonus(4, $false) -eq 0 -and $R::KnightsConfirmationBonus -eq 4 -and $R::KnightsDailyUses -eq 1) 'C05A-3 +C never negative and only on a Knight''s mark; +4 to confirm; once per day'
+Check ($R::KnightsBonus(4) -eq 4 -and $R::KnightsBonus(-2) -eq 0 -and $R::KnightsConfirmationBonus -eq 4 -and $R::KnightsDailyUses -eq 1) 'C05A-3 +C never negative; +4 to confirm; once per day'
 
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs
+$patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
+foreach ($native in @([Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature].GetMethod('Check'), [Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState].GetMethod('CanSelectAnything'))) {
+    Check ($patches.Contains(('"{0}", 0x{1:X8},' -f $native.Name, $native.MetadataToken))) "C05A-2 the patch of $($native.DeclaringType.Name).$($native.Name) names the installed method"
+}
 Check ([CavalierChassisProbe]::RunSword($kmc) -eq 0) 'the compiled product''s Order of the Sword probe passed'
 Write-Output ("  Cavalier Order of the Sword: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration and component behaviour, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

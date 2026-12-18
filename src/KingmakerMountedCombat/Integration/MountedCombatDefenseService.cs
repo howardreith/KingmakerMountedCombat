@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
@@ -51,7 +52,7 @@ namespace KingmakerMountedCombat.Integration
     // Policy lives in MountedCombatDefensePolicy; this reads native facts and carries out what it decides. The transpiled
     // hook runs inside RuleAttackRoll.OnTrigger after the result and any native parry, before the sneak-attack mask and
     // the IAttackHandler event, so no damage, on-hit effect or log entry has seen the hit.
-    internal sealed class MountedCombatDefenseService : IUnitNewCombatRoundHandler, IUnitCombatHandler, IDisposable
+    internal sealed class MountedCombatDefenseService : IUnitNewCombatRoundHandler, IUnitCombatHandler, IUnitInitiativeHandler, IDisposable
     {
         private static readonly System.Reflection.MethodInfo CriticalConfirmed = NativeSetter("IsCriticalConfirmed", 0x0600713C);
         private static readonly System.Reflection.MethodInfo CriticalRoll = NativeSetter("IsCriticalRoll", 0x0600713A);
@@ -124,13 +125,41 @@ namespace KingmakerMountedCombat.Integration
             finally { resolving = false; }
         }
 
+        // The native current unit, or the mount during its own prepared share of the pair's turn.
+        private bool OwnTurn(UnitEntityData unit, bool turnBased)
+        {
+            var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
+            return turnBased && turn != null && (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing || turn.IsEnding) &&
+                (ReferenceEquals(turn.Unit, unit) || world.UnifiedTurn.IsPartnerTurn(unit, turn));
+        }
+
+        private static bool CanAct(UnitEntityData unit)
+        {
+            var state = unit.Descriptor.State;
+            return state.IsConscious && state.CanAct && !state.IsHelpless;
+        }
+
+        // A class reaction's immediate action, on the same native Swift budget and debt as the check below. False spends nothing. In combat a
+        // unit reacts only after its initiative. Outside combat (a trap) it can react too: the engine runs no Swift cooldown there, so the
+        // six-second window alone is the budget.
+        internal bool TrySpendImmediate(UnitEntityData unit)
+        {
+            if (!Ready || unit?.Descriptor == null || restorationPending()) return false;
+            ObserveRealTime(unit);
+            var fighting = unit.IsInCombat;
+            var turnBased = fighting && CombatController.IsInTurnBasedCombat();
+            var before = ReadState(unit);
+            MountedCombatDefenseCommitment commitment;
+            return MountedCombatDefensePolicy.EvaluateImmediate(CanAct(unit) && (!fighting || unit.CombatState.CanActInCombat), turnBased, OwnTurn(unit, turnBased),
+                !fighting || unit.HasSwiftAction(), before, out commitment) == MountedCombatDefenseRefusal.None &&
+                Apply(unit, before, MountedCombatDefensePolicy.CommitImmediate(before, commitment));
+        }
+
         private void Resolve(RuleAttackRoll rule, UnitEntityData rider, UnitEntityData mount)
         {
             ObserveRealTime(rider);
             var turnBased = CombatController.IsInTurnBasedCombat();
-            var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
-            var riderTurn = turnBased && turn?.Unit == rider &&
-                (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing || turn.IsEnding);
+            var riderTurn = OwnTurn(rider, turnBased);
             var attackResult = (int)rule.Roll + rule.AttackBonus;
             // AbilityExecutionContext.TriggerRule sets the rule's Reason to the casting context before the roll. Its one producer is
             // the cutscene command CommandUnitCastSpell; AbilityDeliverProjectile then overwrites the result with Hit after this rule.
@@ -142,11 +171,10 @@ namespace KingmakerMountedCombat.Integration
                 AttackResult = attackResult, TargetAc = rule.TargetAC, CriticalBefore = rule.IsCriticalConfirmed, RiderTurn = riderTurn,
                 AttackOfOpportunity = rule.RuleAttackWithWeapon?.IsAttackOfOpportunity == true, SwiftBefore = rider.CombatState.Cooldown.SwiftAction, MountSwiftBefore = mount.CombatState.Cooldown.SwiftAction,
                 Round = Game.Instance.TurnBasedCombatController?.RoundNumber ?? 0, Frame = Time.frameCount, StateBefore = before };
-            var state = rider.Descriptor.State;
             var facts = new MountedCombatDefenseFacts {
                 WouldHit = true, HasNumericAttackResult = !rule.AutoHit && (int)rule.Roll > 0, AttackForcedToHit = record.ForcedHitContext, OwnsFeat = rider.Descriptor.Progression.Features.HasFact(blueprints.MountedCombatFeature),
                 PreferenceOn = PreferenceOn(rider),
-                RiderCanAct = state.IsConscious && state.CanAct && !state.IsHelpless && rider.CombatState.CanActInCombat,
+                RiderCanAct = CanAct(rider) && rider.CombatState.CanActInCombat,
                 RiderFlatFooted = Rulebook.Trigger(new RuleCheckTargetFlatFooted(rule.Initiator, rider)).IsFlatFooted,
                 TurnBased = turnBased, RiderTurn = riderTurn, SwiftAvailable = rider.HasSwiftAction(), State = before };
             MountedCombatDefenseCommitment commitment;
@@ -263,13 +291,17 @@ namespace KingmakerMountedCombat.Integration
                 !SetBuff(rider, blueprints.MountedCombatOwedBuff, before.Owed, after.Owed, null) ||
                 !SetBuff(rider, blueprints.MountedCombatWindowBuff, before.Window, after.Window, TimeSpan.FromSeconds(SwiftRoundSeconds)))
                 return false;
-            if (transition.ChargeSwift)
-            {
-                // The unit's own native writer, as a Swift command's start would call it.
-                rider.UpdateCooldowns(new MountedCombatReactionCommand());
-                SwiftChargeCount++;
-            }
+            if (transition.ChargeSwift) ChargeSwift(rider);
             return true;
+        }
+
+        // The unit's own native writer, as a Swift command's start would call it. Only in combat: outside it the engine never counts the
+        // cooldown down, and it clears every cooldown when the next fight is prepared. The window carries the use across (below).
+        private void ChargeSwift(UnitEntityData unit)
+        {
+            if (!unit.IsInCombat) return;
+            unit.UpdateCooldowns(new MountedCombatReactionCommand());
+            SwiftChargeCount++;
         }
 
         private bool SetBuff(UnitEntityData rider, BlueprintBuff blueprint, bool present, bool wanted, TimeSpan? duration)
@@ -302,13 +334,24 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!Ready || Time.frameCount < nextObservationFrame) return;
             nextObservationFrame = Time.frameCount + RealTimeObservationFrames;
-            var party = Game.Instance?.Player?.PartyCharacters;
-            if (party == null || !RealTimeObservable) return;
-            foreach (var reference in party)
+            if (Game.Instance?.Player != null && RealTimeObservable) ObserveUnits();
+        }
+
+        // Every unit that holds such state: a class reaction can belong to a pet, an ally or a summoned creature as well.
+        private void ObserveUnits()
+        {
+            List<UnitEntityData> unsettled = null;
+            foreach (var unit in Game.Instance.State.Units)
             {
-                var rider = reference.Value;
-                if (rider?.Descriptor != null && rider.IsInGame) ObserveRealTime(rider);
+                if (unit?.Descriptor?.Buffs == null || !unit.IsInGame) continue;
+                foreach (var fact in unit.Descriptor.Buffs.RawFacts)
+                {
+                    if (!ReferenceEquals(fact.Blueprint, blueprints.MountedCombatSpentBuff) && !ReferenceEquals(fact.Blueprint, blueprints.MountedCombatOwedBuff)) continue;
+                    (unsettled ?? (unsettled = new List<UnitEntityData>())).Add(unit);
+                    break;
+                }
             }
+            if (unsettled != null) foreach (var unit in unsettled) ObserveRealTime(unit);
         }
 
         public void HandleNewCombatRound(UnitEntityData unit)
@@ -322,8 +365,17 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandleUnitJoinCombat(UnitEntityData unit) { }
 
-        // Leaving combat is no renewal: a rejoin or the next encounter can start within the same six seconds. What is owed is
-        // charged, and the use runs its native window. A world being replaced is the archive's, not this rider's.
+        // A real-time fight was just prepared, which cleared every cooldown: a use whose window still runs takes this fight's Swift action,
+        // as it takes the first prepared turn's in turn-based combat.
+        public void HandleUnitRollsInitiative(RuleInitiativeRoll rule)
+        {
+            var unit = rule?.Initiator;
+            if (!Ready || unit?.Descriptor == null || CombatController.IsInTurnBasedCombat() || restorationPending()) return;
+            if (ReadState(unit).Window && unit.HasSwiftAction()) ChargeSwift(unit);
+        }
+
+        // Leaving combat is no renewal: a rejoin or the next encounter can start within the same six seconds. What is owed becomes
+        // a use that runs its native window. A world being replaced is the archive's, not this rider's.
         public void HandleUnitLeaveCombat(UnitEntityData unit)
         {
             if (!Ready || unit?.Descriptor == null || restorationPending() || LoadingProcess.Instance?.IsLoadingInProcess == true) return;

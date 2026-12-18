@@ -337,7 +337,8 @@ namespace KingmakerMountedCombat.Tests
         private static readonly string[] CockatriceKeys = { "Order.Cockatrice.Ability2", "Order.Cockatrice.Ability8", "Order.Cockatrice.Ability15", "Order.Cockatrice.Challenge", "Order.Cockatrice.DisplayAbility", "Order.Cockatrice.DemoralizedBuff", "Order.Cockatrice.TriumphAbility", "Order.Cockatrice.TriumphResource", "Order.Cockatrice.TriumphBuff" };
         private static readonly string[] ShroudKeys = { "Order.Shroud.Challenge", "Order.Shroud.Ability2", "Order.Shroud.Ability8", "Order.Shroud.Ability15" };
         private static readonly string[] FlameKeys = { "Order.Flame.Challenge", "Order.Flame.ContinueAbility", "Order.Flame.OfferBuff", "Order.Flame.GloriousBuff" };
-        private static readonly string[][] OrderKeys = { SwordKeys, LionKeys, CockatriceKeys, ShroudKeys, FlameKeys };
+        private static readonly string[] PawKeys = { "Order.Paw.Ability2", "Order.Paw.Ability8", "Order.Paw.Ability15", "Order.Paw.Challenge", "Order.Paw.Ward.Ability", "Order.Paw.Ward.Fortitude.Ability", "Order.Paw.Ward.Fortitude.Resource", "Order.Paw.Ward.Fortitude.Buff", "Order.Paw.Ward.Reflex.Ability", "Order.Paw.Ward.Reflex.Resource", "Order.Paw.Ward.Reflex.Buff", "Order.Paw.Ward.Will.Ability", "Order.Paw.Ward.Will.Resource", "Order.Paw.Ward.Will.Buff", "Order.Paw.Ward.Toggle", "Order.Paw.Ward.ToggleBuff" };
+        private static readonly string[][] OrderKeys = { SwordKeys, LionKeys, CockatriceKeys, ShroudKeys, FlameKeys, PawKeys };
         private static int Position(string key) => Array.FindIndex(CavalierBlueprintIds.All, identity => identity.Key == key);
 
         private static void IdentitiesAreDerivedAndUnique()
