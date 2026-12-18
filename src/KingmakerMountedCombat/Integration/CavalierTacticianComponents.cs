@@ -182,8 +182,8 @@ namespace KingmakerMountedCombat.Integration
         internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat) =>
             CavalierTacticianReconciliation.Reconcile(new ReconcilePort(recipient, feat));
 
-        // Offline probe seam only: replaces the game-state membership test when set; never set in production.
-        internal static Func<UnitEntityData, bool> StatePresence = null;
+        // Offline probe seam only: replaces the game-state membership test when set; private, so only the probe (by reflection) sets it.
+        private static Func<UnitEntityData, bool> StatePresence = null;
 
         internal static bool Present(UnitDescriptor recipient)
         {
@@ -260,11 +260,16 @@ namespace KingmakerMountedCombat.Integration
         [ThreadStatic] internal static bool Mutating;
 
         internal static bool IsSuspended(UnitDescriptor unit) =>
-            unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == UnityEngine.Time.frameCount;
+            unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == Frame();
+
+        // Kept out of line, like ReadName: the engine frame counter is bound only where a suspension is recorded, so the holder code
+        // that asks about a unit with none never binds it (the offline persistence probe compiles that code on the desktop runtime).
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Frame() => UnityEngine.Time.frameCount;
 
         internal static void Repair(UnitDescriptor unit)
         {
-            if (unit == null || !suspended.TryGetValue(unit, out var depth) || depth.Value == 0 || depth.Frame == UnityEngine.Time.frameCount) return;
+            if (unit == null || !suspended.TryGetValue(unit, out var depth) || depth.Value == 0 || depth.Frame == Frame()) return;
             depth.Value = 0;
             Report("repaired a stale level-up suspension on " + unit.Unit?.UniqueId);
             foreach (var holder in Holders(unit, null)) if (holder.IsSuspended) holder.ResumeHolder();
@@ -275,7 +280,7 @@ namespace KingmakerMountedCombat.Integration
             if (unit == null) return;
             Repair(unit);
             var depth = suspended.GetOrCreateValue(unit);
-            depth.Frame = UnityEngine.Time.frameCount;
+            depth.Frame = Frame();
             if (depth.Value++ > 0) return;
             foreach (var holder in Holders(unit, null)) holder.SuspendCarrier();
         }
@@ -287,11 +292,34 @@ namespace KingmakerMountedCombat.Integration
             foreach (var holder in Holders(unit, null)) holder.ResumeHolder();
         }
 
-        // A preview copy is discarded after the level-up; its temporary facts are removed outright.
-        internal static void StripPreview(UnitDescriptor preview)
+        // Level-up copies, discarded after the level-up: the preview (native LevelUpController.RequestPreview 0x0600283C) and the plan
+        // unit (LevelUpPlanUnitHolder.RequestPlan 0x06001FFD) both deserialize UnitSerialization.Serialize of the real unit, during
+        // which UnitStripConverter writes the buff collection as {}: the copy holds the share's fact but no share. The real unit's
+        // carriers decide which facts leave the copy (CavalierTacticianHolders.StripCopy); a holder the copy itself has (a copy made
+        // some other way) is stripped first. Each copy is stripped once (the plan unit is returned again by later requests).
+        private static readonly ConditionalWeakTable<UnitDescriptor, object> strippedCopies = new ConditionalWeakTable<UnitDescriptor, object>();
+
+        internal static void StripPreview(UnitDescriptor unit, UnitDescriptor copy)
         {
-            if (preview == null) return;
-            foreach (var holder in Holders(preview, null)) holder.Strip();
+            if (unit == null || copy?.Progression?.Features == null || ReferenceEquals(unit, copy) || strippedCopies.TryGetValue(copy, out _)) return;
+            // Marked first so a re-entrant request skips the copy; a strip that throws clears the mark so a later request of the same
+            // (cached plan) copy retries it.
+            strippedCopies.Add(copy, new object());
+            int removed;
+            try
+            {
+                foreach (var holder in Holders(copy, null)) holder.Strip();
+                var features = copy.Progression.Features;
+                removed = CavalierTacticianHolders.StripCopy<Fact>(Holders(unit, null),
+                    carried => features.RawFacts.FirstOrDefault(fact => ReferenceEquals(fact.Blueprint, carried.Blueprint)),
+                    fact => { Mutating = true; try { features.RemoveFact(fact); } finally { Mutating = false; } });
+            }
+            catch
+            {
+                strippedCopies.Remove(copy);
+                throw;
+            }
+            if (removed > 0) Report("removed " + removed + " temporary fact(s) from a level-up copy of " + unit.Unit?.UniqueId);
         }
 
         // The native collection returned an existing teamwork fact to some other grant: that grant owns it from now on.
@@ -381,16 +409,27 @@ namespace KingmakerMountedCombat.Integration
 
         public override void OnFactDeactivate() => CavalierTacticianHolders.Release<Fact>(this, this, Peers);
 
+        // Not saved: set by PostLoad, cleared by the first TurnOn after the load.
+        private bool loaded;
+
         // Backstop: a level-up that threw before its resume (Harmony12 has no finalizer) leaves this holder suspended until the native
-        // Commit turns the unit back on.
+        // Commit turns the unit back on. The first TurnOn after a load applies the lost-fact rule (Resume): a live share that carries
+        // nothing while no other holder carries one and no source holds the feat recreates it. That covers a carried fact dropped by
+        // PostLoad and any save written with the debt already in it (before this rule, or between a load and its TurnOn); a share
+        // that carries its fact, or whose feat another holder or source supplies, is unchanged.
         public override void OnTurnOn()
         {
-            if (m_Suspended && !ReferenceEquals(Feat, null) && !CavalierTacticianService.IsSuspended(Owner)) ResumeHolder();
+            if ((m_Suspended || loaded) && !ReferenceEquals(Feat, null) && !CavalierTacticianService.IsSuspended(Owner))
+            {
+                loaded = false;
+                ResumeHolder();
+            }
         }
 
         public override void PostLoad()
         {
             base.PostLoad();
+            loaded = true;
             if (m_Created != null && !Owner.Progression.Features.HasFact(m_Created)) m_Created = null;
         }
 
