@@ -1271,6 +1271,8 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     Step 'life death native' {
         $null = Get-Ids
         $u = Get-KmcTacticianUnit $t.death.after $aHorse
+        # Final (UnitState.ForceKill): a Death's Door death is undone by the native revival in the same tick.
+        if ([string]$t.death.path -cne 'UnitState.ForceKill (GameHelper.KillUnit)' -or $t.death.finallyDead -isnot [bool] -or !$t.death.finallyDead) { throw "A's Horse did not die finally." }
         if ($u.dead -isnot [bool] -or !$u.dead -or [string]$u.lifeState -cne 'Dead' -or (Get-KmcTacticianInt $t.death.deadAtFrame 'death frame') -lt 1) { throw "A's Horse did not die natively." }
     }
     Step 'life death buff rule' {

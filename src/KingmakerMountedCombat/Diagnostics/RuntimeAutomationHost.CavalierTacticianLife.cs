@@ -451,11 +451,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
                 phases.Add(TacticianLifePhase(game, "share", targets, initiators, feat, partner));
 
-                // Death of a recipient while the share lasts: the native kill flag (as ContextActionKillTarget sets it); the native
+                // Death of a recipient while the share lasts: the native final kill (UnitState.ForceKill, as GameHelper.KillUnit sets it).
+                // MarkedForDeath alone is not final for a pet of the player's faction: under Death's Door the native
+                // UnitReturnToConsciousController revives it in the same tick, out of combat, so no frame ever shows it dead. The native
                 // UnitLifeController then applies lethal damage and the Dead life state, and BuffCollection.Tick removes every buff whose
                 // blueprint is not StayOnDeath. The dying unit leaves the AI lease first (restored and verified), so its native life
                 // change cannot fail the restoration of the others.
-                var death = new JObject { ["unit"] = aHorse.UniqueId, ["path"] = "UnitState.MarkedForDeath (ContextActionKillTarget)" };
+                var death = new JObject { ["unit"] = aHorse.UniqueId, ["path"] = "UnitState.ForceKill (GameHelper.KillUnit)" };
                 tactician["death"] = death;
                 death["before"] = TacticianLifeWorld(graph, feat, all);
                 death["everyBefore"] = TacticianEveryShare();
@@ -465,7 +467,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 restored.Add(lease.LastRestoreVerified);
                 leased = all.Where(u => !ReferenceEquals(u, aHorse)).ToArray();
                 lease = TacticianLease(leased);
-                aHorse.Descriptor.State.MarkedForDeath = true;
+                aHorse.Descriptor.State.ForceKill = true;
                 var started = elapsedSeconds;
                 var deadAt = -1;
                 var goneAt = -1;
@@ -483,6 +485,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 death["frames"] = frames;
                 death["deadAtFrame"] = deadAt;
+                death["finallyDead"] = aHorse.Descriptor.State.IsFinallyDead;
                 death["shareGoneFrame"] = goneAt;
                 death["gameSecondsGone"] = goneSeconds;
                 death["after"] = TacticianLifeWorld(graph, feat, all);
