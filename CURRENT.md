@@ -1,5 +1,16 @@
 # Cavalier current status · 18 December 2026
 
+## Sprint 03A re-frozen after Pro's second review · 18 December 2026
+
+**Frozen 03A source H = `c9a78484a26585ffabcc59a6a8d497208aae2fff`** (this records commit follows it); it supersedes `c075b443` below. Windows Candidate on H: **26/26** in 8.5 minutes (ledger `cavalier-sprint03-20261217` row 38; adds the combat lease probe), log SHA-256 `d88f3870d8c5c698b17b7b20795fa89339b796161c48c51ba93e4fbac2fcf73d`, Release DLL `9a419fe9d6f2dcf620a5ebb6a018c9b4bd38dd262d81b1efac0373e2beff1a4f`, 10,415,104 bytes (70,656 below 10 MiB). Validation spent 187.12 of 420 minutes.
+
+- **F1** a feat held only through a share never passes to a pet: the entitlement check, the native `ShareFeaturesWithCompanion.OnTurnOn` (load, area change) and the level-up preview copy.
+- **F2** the combat scenario declares its own commands to the party lease, judges a refused command as the engine marks it, and keeps the main character outside both casters' range.
+- **F3** a hire's level-1 Tactician pick is consumed once.
+- Two audits asked whether genuine lifecycle and combat runs could pass; their findings are corrected (native final death, native base CMD total, layout record). A replay on the hub's shipped navigation graphs fits both layouts from 82 of 82 starts (`analysis-cache/cavalier-sprint03-20261217/navmesh/`).
+
+Offline only: no package, WhatIf or game run; live work stays paused at the owner's direction. [Sprint 03A record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
+
 ## Sprint 03 ready for Pro's final review · 18 December 2026
 
 03A draft #99 frozen at source H `c075b443` (records `1663bf4f` on the 03A branch); 03B draft #100 targets it (merge base == H) at source `a2a8b2ae`: Banner and Greater Banner, the Banner charge observation, Sprint 02 strike rows attributing the Banner term, the combined party and persistence pair (real-time and turn-based cold), two capacity reductions. Combined Candidate 28/28 (ledger row 37), DLL 10,464,256 bytes (21,504 below 10 MiB). Validation 178.62 of 420 minutes. Native: share-04 and swift-01 PASS (03A); everything corrected or added since is offline only because live runs remain paused at the owner's direction. Recommendation: do not integrate until the declared native runs qualify the corrected sources. [Consolidated report](docs/missions/cavalier/SPRINT-03-REPORT.md)

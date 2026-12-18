@@ -281,6 +281,9 @@
         "scripts/Test-CavalierTacticianReader.ps1",
         "scripts/Test-CavalierTacticianLifeReader.ps1",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianLife.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs",
+        "src/KingmakerMountedCombat/Diagnostics/DeclaredMemberCommandPolicy.cs",
+        "src/KingmakerMountedCombat/Diagnostics/DiagnosticNonPairPartyAiLease.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianCombat.cs",
         "scripts/runtime/CavalierTacticianCombat.ps1",
         "scripts/Test-CavalierTacticianCombatReader.ps1",
@@ -321,11 +324,14 @@
         "scripts/Test-CavalierBanner.ps1",
         "scripts/runtime/CavalierBanner.ps1",
         "scripts/Test-CavalierBannerReader.ps1",
-        "scripts/cavalier/fixtures/CavalierBanner-8a37f976.ps1.txt"
+        "scripts/cavalier/fixtures/CavalierBanner-8a37f976.ps1.txt",
+        "scripts/cavalier/fixtures/CavalierBanner-bbf0303d.ps1.txt"
       ],
       "focusedTests": [
         "Test-CavalierBanner.ps1",
         "Test-CavalierBannerReader.ps1",
+        "Test-CavalierTacticianLifeReader.ps1",
+        "Test-CavalierPartyReader.ps1",
         "Test-CavalierChallengeFixture.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierStrike.ps1"
@@ -349,6 +355,7 @@
       "title": "Cavalier combined party and persistence (Sprint 03)",
       "paths": [
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs",
         "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "scripts/runtime/CavalierParty.ps1",
