@@ -196,6 +196,9 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.TacticianLevelUpStartPrefix), nameof(PatchMethods.TacticianLevelUpStartPostfix));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "RequestPreview", 0x0600283C, Type.EmptyTypes,
                     null, nameof(PatchMethods.TacticianPreviewPostfix));
+                // The plan unit a recommended build is planned on is the same kind of copy (LevelUpPlanUnitHolder.RequestPlan).
+                PatchExact(typeof(Kingmaker.UnitLogic.Parts.LevelUpPlanUnitHolder), "RequestPlan", 0x06001FFD, Type.EmptyTypes,
+                    null, nameof(PatchMethods.TacticianPlanPostfix));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "ApplyLevelup", 0x0600283A, new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) },
                     nameof(PatchMethods.TacticianApplyPrefix), nameof(PatchMethods.TacticianApplyPostfix));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", 0x0600285D, Type.EmptyTypes,
@@ -1666,7 +1669,11 @@ namespace KingmakerMountedCombat.Integration
                 Guard(CavalierTacticianService.RevokeUnearned);
             }
 
-            internal static void TacticianPreviewPostfix(Kingmaker.UnitLogic.UnitDescriptor __result) => Guard(() => CavalierTacticianService.StripPreview(__result));
+            internal static void TacticianPreviewPostfix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance, Kingmaker.UnitLogic.UnitDescriptor __result) =>
+                Guard(() => CavalierTacticianService.StripPreview(__instance?.Unit, __result));
+
+            internal static void TacticianPlanPostfix(Kingmaker.UnitLogic.Parts.LevelUpPlanUnitHolder __instance, Kingmaker.UnitLogic.UnitDescriptor __result) =>
+                Guard(() => CavalierTacticianService.StripPreview(__instance?.Owner, __result));
 
             internal static void TacticianApplyPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController __instance, Kingmaker.UnitLogic.UnitDescriptor unitDescriptor, out bool __state)
             {

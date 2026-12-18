@@ -1117,10 +1117,12 @@ public static class CavalierChassisProbe
     // feature into the collection the production code called and returns it, as the native add does (the native OwnedFactCollection
     // override and its gain event still run).
     static BlueprintFeature standInFeat;
+    static Feature Ranked(Feature feature) { typeof(Feature).GetProperty("Rank", F).GetSetMethod(true).Invoke(feature, new object[] { 1 }); return feature; }
     static bool AddFactStandIn(FactCollection __instance, BlueprintFact blueprint, ref Fact __result)
     {
         if (blueprint == null || !ReferenceEquals(blueprint, standInFeat)) return true;
-        Feature made = SourceFact<Feature>(blueprint, (UnitDescriptor)typeof(OwnedFactCollection<UnitDescriptor>).GetProperty("Owner", F).GetValue(__instance, null));
+        // Rank 1, as the native Feature constructor sets it.
+        Feature made = Ranked(SourceFact<Feature>(blueprint, (UnitDescriptor)typeof(OwnedFactCollection<UnitDescriptor>).GetProperty("Owner", F).GetValue(__instance, null)));
         __instance.RawFacts.Add(made);
         __result = made;
         return false;
@@ -1524,12 +1526,12 @@ public static class CavalierChassisProbe
                 nameReads = 0;
                 HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("PreSave", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly),
                     new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativePreSave", F)), typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
+                Check(nameReads == 1, "C03A-3 persistence: the native Fact.PreSave copy differs from the game's only in its one component-name read (" + nameReads + ")");
                 nameReads = 0;
                 HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("ActivateNewComponents"), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativeActivateNewComponents", F)),
                     typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
                 Check(nameReads == 1, "C03A-3 persistence: the native Fact.ActivateNewComponents copy differs from the game's only in its warning's component-name read (" + nameReads + ")");
                 preSaveCopied = true;
-                Check(nameReads == 1, "C03A-3 persistence: the native Fact.PreSave copy differs from the game's only in its one component-name read (" + nameReads + ")");
                 nameReads = 0;
                 HarmonyLib.Harmony.ReversePatch(typeof(Fact).Assembly.GetType("Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter", true).GetMethod("WriteJson"),
                     new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativeBlueprintWrite", F)), typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
@@ -1648,6 +1650,22 @@ public static class CavalierChassisProbe
             Check(!SuspendedOf(loadedHolderD) && CreatedOf(loadedHolderD) != null && FeatCount(loadedD, outflank) == 1,
                 "C03A-3 cold load: TurnOn resumes a saved stale suspension and recreates the fact the share still owes");
 
+            // A save that already holds the debt (written before the load rule, or between a load and its TurnOn): a live share that
+            // carries nothing while no other holder carries and the feat is absent. The first TurnOn after the load repays it.
+            UnitDescriptor h = PersistUnit("tactician-persist-h");
+            object holderH = PersistShare(h, caster);
+            h.Progression.Features.RawFacts.Remove(CreatedOf(holderH));
+            holderH.GetType().GetField("m_Created", F).SetValue(holderH, null);
+            string jsonH = SaveUnit(h, false);
+            UnitDescriptor loadedH = LoadUnit(jsonH, "tactician-persist-h", false);
+            PostLoadUnit(loadedH);
+            object loadedHolderH = HoldersOn(loadedH).Single();
+            Check(JObject.Parse(jsonH)["Buffs"]["m_Facts"][0]["m_ComponentsData"][0]["m_Created"].Type == JTokenType.Null && CreatedOf(loadedHolderH) == null && FeatCount(loadedH, outflank) == 0,
+                "C03A-3 persistence: a save holding a live share that carries nothing beside an absent feat loads with that debt");
+            TurnOnUnit(loadedH);
+            Check(CreatedOf(loadedHolderH) != null && loadedH.Progression.Features.RawFacts.Contains(CreatedOf(loadedHolderH)) && FeatCount(loadedH, outflank) == 1,
+                "C03A-3 cold load: the first TurnOn after the load repays a saved debt (no reference was dropped at this load)");
+
             // An independent owner: the share carries nothing, and nothing is adopted through the save.
             UnitDescriptor e = PersistUnit("tactician-persist-e");
             Feature own = SourceFact<Feature>(outflank, e);
@@ -1681,6 +1699,53 @@ public static class CavalierChassisProbe
             EndShare(holderG);
             UnitDescriptor loadedG = RoundTrip(g, "tactician-persist-g", false);
             Check(loadedG.Buffs.RawFacts.Count == 0 && FeatCount(loadedG, outflank) == 0, "C03A-3 persistence: a share that ended before the save leaves no buff and no feat to restore");
+
+            // Level-up copies (native): LevelUpController.RequestPreview and LevelUpPlanUnitHolder.RequestPlan deserialize
+            // UnitSerialization.Serialize(real unit), during which UnitStripConverter (UnitSerialization.Active) writes the buff
+            // collection as {}; the copy then gets Buffs.SetupPreview, PostLoad and TurnOn. The slice is written with UnitSerialization
+            // active and the game's converters, read back, set up and turned on the same way.
+            BlueprintFeature otherFeat = n.Teamwork[1];
+            UnitDescriptor real = PersistUnit("tactician-copy-real");
+            Feature otherOwn = Ranked(SourceFact<Feature>(otherFeat, real));
+            real.Progression.Features.RawFacts.Add(otherOwn);
+            object carrierReal = PersistShare(real, caster);
+            FieldInfo serializing = typeof(UnitSerialization).GetField("s_Count", F);
+            string copyJson;
+            serializing.SetValue(null, 1);
+            try { copyJson = SaveUnit(real, false); }
+            finally { serializing.SetValue(null, 0); }
+            UnitDescriptor copy = LoadUnit(copyJson, "tactician-copy", false);
+            copy.Buffs.SetupPreview(copy);
+            PostLoadUnit(copy);
+            TurnOnUnit(copy);
+            PrerequisiteFeature needsOutflank = New<PrerequisiteFeature>("probe-copy-prerequisite");
+            needsOutflank.Feature = outflank;
+            Check(((JObject)JObject.Parse(copyJson)["Buffs"]).Count == 0 && copy.Buffs.RawFacts.Count == 0 && HoldersOn(copy).Length == 0 && FeatCount(copy, outflank) == 1 &&
+                copy.Progression.Features.GetRank(outflank) >= outflank.Ranks && needsOutflank.Check(null, copy, null),
+                "C03A-1 level-up copy (native shape): UnitStripConverter writes the buffs as {}, so the copy has no share but holds the temporary feat; natively its rank refuses a permanent pick and it satisfies a prerequisite");
+            Invoke(service, "StripPreview", real, copy);
+            Check(FeatCount(copy, outflank) == 0 && copy.Progression.Features.GetRank(outflank) < outflank.Ranks && !needsOutflank.Check(null, copy, null),
+                "C03A-1 level-up copy: the real unit's carrier removes the temporary feat from the copy; a permanent pick of it is allowed and a prerequisite it alone met is not met");
+            Check(FeatCount(copy, otherFeat) == 1 && ReferenceEquals(CreatedOf(carrierReal), real.Progression.Features.RawFacts.Single(fact => ReferenceEquals(fact.Blueprint, outflank))) && real.Progression.Features.RawFacts.Contains(otherOwn),
+                "C03A-1 level-up copy: an independently owned feat stays in the copy and the real unit keeps its share's fact");
+            Feature pickedInCopy = Ranked(SourceFact<Feature>(outflank, copy));
+            copy.Progression.Features.RawFacts.Add(pickedInCopy);
+            Invoke(service, "StripPreview", real, copy);
+            Check(copy.Progression.Features.RawFacts.Contains(pickedInCopy) && FeatCount(copy, outflank) == 1,
+                "C03A-1 level-up copy: the same copy requested again (the plan unit) is not stripped twice, so a pick applied to it stays");
+            UnitDescriptor trained = PersistUnit("tactician-copy-trained");
+            trained.Progression.Features.RawFacts.Add(Ranked(SourceFact<Feature>(outflank, trained)));
+            object nonCarrier = PersistShare(trained, caster);
+            serializing.SetValue(null, 1);
+            try { copyJson = SaveUnit(trained, false); }
+            finally { serializing.SetValue(null, 0); }
+            UnitDescriptor trainedCopy = LoadUnit(copyJson, "tactician-copy-trained-copy", false);
+            trainedCopy.Buffs.SetupPreview(trainedCopy);
+            PostLoadUnit(trainedCopy);
+            TurnOnUnit(trainedCopy);
+            Invoke(service, "StripPreview", trained, trainedCopy);
+            Check(CreatedOf(nonCarrier) == null && FeatCount(trainedCopy, outflank) == 1 && needsOutflank.Check(null, trainedCopy, null),
+                "C03A-1 level-up copy: a feat the recipient owns independently (its share carries nothing) stays in the copy");
         }
         finally
         {

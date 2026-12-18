@@ -158,6 +158,25 @@ namespace KingmakerMountedCombat.Domain
             if (fact != null && ReferenceEquals(self.Created, fact)) self.Created = null;
         }
 
+        // A level-up copy of the real unit (the native preview and plan units deserialize a JSON copy written while UnitStripConverter
+        // writes the buff collection as {}) holds every carried fact but no share, so no holder of its own. For each holder of the real
+        // unit that carries a fact, the copy's own copy of that fact (copyOf; a carrier's fact is the only fact of its feat on the unit)
+        // is removed. A fact no holder carries (an independent owner) stays. Returns the number removed.
+        internal static int StripCopy<T>(IEnumerable<ITacticianHolder<T>> realHolders, Func<T, T> copyOf, Action<T> removeFromCopy) where T : class
+        {
+            var removed = 0;
+            foreach (var holder in realHolders)
+            {
+                var carried = holder.Created;
+                if (carried == null) continue;
+                var copy = copyOf(carried);
+                if (copy == null) continue;
+                removeFromCopy(copy);
+                removed++;
+            }
+            return removed;
+        }
+
         // A fact of this feat left the recipient while the share lasts (an independent grant that had adopted it ended, or an
         // independent owner was removed). Recreate it unless a level-up is in progress or another holder carries one.
         internal static void Lost<T>(ITacticianHolder<T> self, ITacticianFacts<T> facts, IEnumerable<ITacticianHolder<T>> peers, T lost, bool levelUpSuspended) where T : class

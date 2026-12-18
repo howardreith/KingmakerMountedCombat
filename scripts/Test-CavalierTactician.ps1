@@ -55,6 +55,15 @@ namespace TacticianModel
         // A grant from another source: the native add, then the production AddFact postfix tells each holder of this unit.
         public FactObject ForeignAdd(string feat, string source) { var fact = NativeAdd(feat, source); foreach (var h in Holders.ToArray()) CavalierTacticianHolders.Adopted(h, fact); return fact; }
         public Holder Share(string feat, string source) { var h = new Holder(this, feat, source); Holders.Add(h); h.Activate(); return h; }
+        // A level-up copy as native UnitSerialization.Serialize writes it for LevelUpController.RequestPreview and
+        // LevelUpPlanUnitHolder.RequestPlan: every fact copied, no share (UnitStripConverter writes the buff collection as {}).
+        public Unit CopyForLevelUp() { var copy = new Unit(Name + "-copy"); foreach (var f in Facts) { var c = new FactObject(f.Feat, f.Source); c.Collection = f.Collection; copy.Facts.Add(c); } return copy; }
+        // The production strip of a copy (CavalierTacticianHolders.StripCopy) driven by this real unit's holders.
+        public int StripCopy(Unit copy) { return CavalierTacticianHolders.StripCopy<FactObject>(Holders.Cast<ITacticianHolder<FactObject>>().ToArray(), carried => copy.Facts.FirstOrDefault(f => f.Feat == carried.Feat && f.Collection == "features"), f => copy.NativeRemove(f)); }
+        // Native BlueprintFeatureSelection.CanSelect refuses a feat whose rank is at its Ranks (1 for teamwork); native
+        // PrerequisiteFeature.Check is Progression.Features.HasFact.
+        public bool CanPickPermanently(string feat) { return !HasInFeatures(feat); }
+        public bool MeetsPrerequisiteFeat(string feat) { return HasInFeatures(feat); }
         // Every fact (with identity) and every share (caster, feat, deadline, carried fact): equal strings mean an identical state.
         public string State()
         {
@@ -308,6 +317,23 @@ $h.End()
 $u = New-Object TacticianModel.Unit
 $h = $u.Share('Outflank', 'A'); $h.Strip()
 Check (-not $u.Has('Outflank') -and $h.Suspended) 'level-up preview: the temporary fact is removed from the preview copy'
+
+# Level-up copies in the native shape: the copy holds the carried fact but no share. Stripping the copy's own holders (above) finds
+# none; the real unit's carriers decide (CavalierTacticianHolders.StripCopy).
+$u = New-Object TacticianModel.Unit
+$own = $u.NativeAdd('ShieldWall', 'level-up')
+$h = $u.Share('Outflank', 'A')
+$copy = $u.CopyForLevelUp()
+Check ($copy.Holders.Count -eq 0 -and $copy.Has('Outflank') -and -not $copy.CanPickPermanently('Outflank') -and $copy.MeetsPrerequisiteFeat('Outflank')) 'level-up copy (native shape): no share, the temporary feat present; before the strip it blocks a permanent pick and meets a prerequisite'
+$removed = $u.StripCopy($copy)
+Check ($removed -eq 1 -and $copy.CanPickPermanently('Outflank') -and -not $copy.MeetsPrerequisiteFeat('Outflank')) 'level-up copy: after the strip a permanent pick of the shared feat is allowed and a prerequisite only it met is not met'
+Check ($copy.Has('ShieldWall') -and $u.Has('Outflank') -and $h.Created -ne $null) 'level-up copy: an independently owned feat stays in the copy; the real unit keeps its share''s fact'
+$u = New-Object TacticianModel.Unit
+$own = $u.NativeAdd('Outflank', 'level-up')
+$h = $u.Share('Outflank', 'A'); $h2 = $u.Share('PreciseStrike', 'A')
+$copy = $u.CopyForLevelUp()
+$removed = $u.StripCopy($copy)
+Check ($removed -eq 1 -and $h.Created -eq $null -and $copy.Has('Outflank') -and -not $copy.Has('PreciseStrike')) 'level-up copy: a feat the recipient owns independently stays (its share carries nothing); only the carried feat leaves'
 
 # R3: one paid cast replaces the caster's previous share as a transaction (CavalierTacticianDelivery, the production algorithm) over
 # the model above. R1 is untrained, R2 holds its own permanent Outflank, R3 is untrained.
