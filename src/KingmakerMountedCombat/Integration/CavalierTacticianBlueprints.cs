@@ -68,7 +68,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
-            var icon = graph.Fighter.m_Icon;
+            var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, VanguardBaseGuid, "Tactician");
             var feats = Derive(byId, graph.TacticianProblems);
             for (var i = 0; i < feats.Length; i++)
                 if (!ReferenceEquals(feats[i], null)) graph.NativeInputs.Add("teamwork " + CavalierTacticianFeats.Keys[i] + "=" + feats[i].AssetGuid + "/" + host.NameOf(feats[i]));

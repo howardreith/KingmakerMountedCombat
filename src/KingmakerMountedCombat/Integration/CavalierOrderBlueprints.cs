@@ -69,6 +69,7 @@ namespace KingmakerMountedCombat.Integration
                 var content = module.Build(graph, byId, host);
                 graph.OrderContents.Add(module.Order, content);
                 var progression = graph.Orders[module.Order];
+                CavalierClassBlueprints.SetIcon(progression, content.Challenge.Icon);
                 progression.LevelEntries[0].Features.AddRange(content.At(CavalierProgressionTable.OrderSelectionLevel));
                 progression.LevelEntries = progression.LevelEntries.Concat(CavalierProgressionTable.OrderAbilityLevels.Select(level =>
                     new LevelEntry { Level = level, Features = content.At(level).ToList() })).ToArray();

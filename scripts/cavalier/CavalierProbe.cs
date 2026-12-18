@@ -141,7 +141,7 @@ public static partial class CavalierChassisProbe
         // The native TeamworkFeat selection lists exactly the eleven.
         public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff IconDonor;
         public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
-        public BlueprintFeature[] MountedFeats; public BlueprintFeature ShieldFocus;
+        public BlueprintFeature[] MountedFeats; public BlueprintFeature ShieldFocus; public UnityEngine.Sprite HorseIcon = NewIcon(), DogIcon = NewIcon();
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -246,6 +246,8 @@ public static partial class CavalierChassisProbe
             BlueprintFeature fact = New<BlueprintFeature>(donor); icon(fact); n.Add(guid(donor), fact);
         }
     }
+    static UnityEngine.Sprite NewIcon() { return (UnityEngine.Sprite)FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)); }
+    static void SetIcon(BlueprintUnitFact fact) { typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(fact, NewIcon()); }
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
@@ -261,12 +263,17 @@ public static partial class CavalierChassisProbe
             typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconAbility, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierMightyBlueprints"), donor), iconAbility);
         }
+        // Sprint 08A: Smite Evil (Challenge) and Burst of Glory (the order choice).
+        foreach (string donor in new[] { (string)Get(K("KingmakerMountedCombat.Integration.CavalierChallengeBlueprints"), "IconGuid"), (string)Get(K("KingmakerMountedCombat.Integration.CavalierClassBlueprints"), "OrderIconGuid") })
+        {
+            BlueprintAbility iconAbility = New<BlueprintAbility>(donor); iconAbility.ComponentsArray = new BlueprintComponent[0]; SetIcon(iconAbility); n.Add(donor, iconAbility);
+        }
         foreach (string condition in new[] { "StunnedGuid", "StaggeredGuid" })
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierCapstoneBlueprints"), condition), New<BlueprintBuff>(condition));
         // Sprint 05A: the Sword's icon donors, and the three Mounted Combat feats with their own prerequisites, as the companion service registers them.
         Type swordOrder = K("KingmakerMountedCombat.Integration.CavalierSwordBlueprints");
         foreach (string donor in new[] { "ChallengeIconGuid", "HonorIconGuid", "MasteryIconGuid", "KnightsIconGuid" }.Select(x => (string)Get(swordOrder, x)).Concat((string[])Get(swordOrder, "SaveIconGuids"))
-            .Concat(new[] { (string)Get(K("KingmakerMountedCombat.Integration.CavalierOrderBonusFeat"), "IconGuid") }))
+            .Concat(new[] { (string)Get(K("KingmakerMountedCombat.Integration.CavalierCombatSelection"), "IconGuid") }))
         {
             BlueprintFeature iconFeature = New<BlueprintFeature>("IconDonor" + donor);
             typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFeature, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
@@ -292,7 +299,7 @@ public static partial class CavalierChassisProbe
         n.Bab = Table("BABFull", l => l); n.Good = Table("SavesHigh", l => 2 + l / 2); n.Poor = Table("SavesLow", l => l / 3);
         n.Fighter.BaseAttackBonus = n.Bab; n.Fighter.FortitudeSave = n.Good; n.Fighter.ReflexSave = n.Poor; n.Fighter.WillSave = n.Poor;
         n.Simple = Proficiency("SimpleWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Dagger, WeaponCategory.Club, WeaponCategory.Quarterstaff, WeaponCategory.Spear, WeaponCategory.LightCrossbow, WeaponCategory.HeavyCrossbow, WeaponCategory.LightMace });
-        n.Martial = Proficiency("MartialWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Longsword, WeaponCategory.Greatsword, WeaponCategory.Scimitar, WeaponCategory.Longbow, WeaponCategory.Shortbow, WeaponCategory.Greataxe });
+        n.Martial = Proficiency("MartialWeaponProficiency", new ArmorProficiencyGroup[0], new[] { WeaponCategory.Longsword, WeaponCategory.Greatsword, WeaponCategory.Scimitar, WeaponCategory.Longbow, WeaponCategory.Shortbow, WeaponCategory.Greataxe }); SetIcon(n.Martial);
         n.Light = Proficiency("LightArmorProficiency", new[] { ArmorProficiencyGroup.Light }, new WeaponCategory[0]);
         n.Medium = Proficiency("MediumArmorProficiency", new[] { ArmorProficiencyGroup.Medium }, new WeaponCategory[0]);
         n.Heavy = Proficiency("HeavyArmorProficiency", new[] { ArmorProficiencyGroup.Heavy }, new WeaponCategory[0]);
@@ -324,11 +331,11 @@ public static partial class CavalierChassisProbe
         n.Add("0000000000000000000000000000a004", n.CombatPick.AllFeatures[0]);
         Type tactician = K("KingmakerMountedCombat.Integration.CavalierTacticianBlueprints");
         KeyValuePair<string, string>[] vanguardMap = (KeyValuePair<string, string>[])Get(tactician, "VanguardVariants");
-        n.Vanguard = New<BlueprintAbility>("VanguardTacticianBaseAbility");
+        n.Vanguard = New<BlueprintAbility>("VanguardTacticianBaseAbility"); SetIcon(n.Vanguard);
         n.VanguardVariants = new BlueprintAbility[vanguardMap.Length + 1]; n.Teamwork = new BlueprintFeature[vanguardMap.Length];
         for (int i = 0; i < vanguardMap.Length; i++)
         {
-            BlueprintFeature feat = New<BlueprintFeature>(vanguardMap[i].Value); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat, FeatureGroup.TeamworkFeat }; feat.Ranks = 1;
+            BlueprintFeature feat = New<BlueprintFeature>(vanguardMap[i].Value); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat, FeatureGroup.TeamworkFeat }; feat.Ranks = 1; SetIcon(feat);
             feat.ComponentsArray = new BlueprintComponent[0];
             BlueprintAbility variant = New<BlueprintAbility>("VanguardTactician" + vanguardMap[i].Value + "Ability");
             AbilityShowIfCasterHasFact show = New<AbilityShowIfCasterHasFact>("$VanguardShow" + i); show.UnitFact = feat;
@@ -443,6 +450,7 @@ public static partial class CavalierChassisProbe
         string[] mounted = { "MountedCombat", "MountedArchery", "MountedShield" };
         for (int i = 0; i < mounted.Length; i++) SetMember(inputs, mounted[i], n.MountedFeats[i]);
         SetMember(inputs, "HorseReapplyOnLevelUp", true); SetMember(inputs, "RidingDogReapplyOnLevelUp", false);
+        SetMember(inputs, "HorseIcon", n.HorseIcon); SetMember(inputs, "RidingDogIcon", n.DogIcon);
         return inputs;
     }
     static bool loggerThrew;
@@ -2430,7 +2438,7 @@ public static partial class CavalierChassisProbe
         applied.AddArchetype(archetype);
         Func<string, int[]> levels = key => Enumerable.Range(1, 20).SelectMany(level => applied.GetLevelEntry(level).Features.Where(f => names.ContainsKey(f) && names[f] == key).Select(f => level)).ToArray();
         Func<string, int[]> before = key => plain.SelectMany(entry => entry.Features.Where(f => names.ContainsKey(f) && names[f] == key).Select(f => entry.Level)).ToArray();
-        Check(levels("FighterFeatSelection").SequenceEqual(new[] { 1, 3, 6, 9, 12, 15, 18, 20 }) && before("FighterFeatSelection").SequenceEqual(new[] { 6, 12, 18 }), "C04C-1 exactly eight combat picks at 1, 3, 6, 9, 12, 15, 18 and 20, one each (the base path keeps 6, 12 and 18)");
+        Check(levels("CavalierCombatFeatSelection").SequenceEqual(new[] { 1, 3, 6, 9, 12, 15, 18, 20 }) && before("CavalierCombatFeatSelection").SequenceEqual(new[] { 6, 12, 18 }), "C04C-1 exactly eight combat picks at 1, 3, 6, 9, 12, 15, 18 and 20, one each (the base path keeps 6, 12 and 18)");
         foreach (string gone in new[] { "CavalierTacticianFeature", "CavalierGreaterTacticianFeature", "CavalierMasterTacticianFeature", "CavalierTacticianSelection", "CavalierSupremeChargeFeature" })
             Check(before(gone).Length > 0 && levels(gone).Length == 0, "C04C-1 the gendarme never gains " + gone + " (its resource, commands and choices come only with it)");
         Check(levels("CavalierTransfixingChargeFeature").SequenceEqual(new[] { 20 }) && before("CavalierTransfixingChargeFeature").Length == 0, "C04C-3 Transfixing Charge at 20, on the gendarme path only");
@@ -2557,9 +2565,9 @@ public static partial class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
-            layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
-            layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:CavalierCombatFeatSelection" &&
+            layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+CavalierCombatFeatSelection" &&
+            layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:CavalierCombatFeatSelection" &&
             layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" && layout[10] == "11:CavalierMightyChargeFeature" && layout[19] == "20:CavalierSupremeChargeFeature" &&
             layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17 && i != 19).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);

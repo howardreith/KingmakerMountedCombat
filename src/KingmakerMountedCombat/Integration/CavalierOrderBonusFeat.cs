@@ -19,9 +19,6 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.BonusMountedFeat.Description", "The cavalier gains a mounted combat feat as a bonus feat. He must meet its prerequisites. If there is no mounted combat feat that he can take now, because he already has them all or does not meet their prerequisites, he chooses any combat feat he qualifies for instead. While he can take a mounted combat feat, no other feat can be chosen here." },
         };
 
-        // Native Basic Feat selection.
-        internal const string IconGuid = "247a4068296e8be42890143f451b4b45";
-
         // The bond inputs carry the companion service's own feat objects: another mod's feature under the same identity is never one of them.
         // A feat that did not register is reported and not offered; without any, the selection is the ordinary combat pick.
         internal static CavalierMountedFeatSelection Ensure(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
@@ -31,21 +28,9 @@ namespace KingmakerMountedCombat.Integration
             var names = new[] { "Mounted Combat", "Mounted Archery", "Mounted Shield" };
             for (var i = 0; i < mounted.Length; i++)
                 if (ReferenceEquals(mounted[i], null)) graph.Warnings.Add(names[i] + " is not registered; the level 8 bonus feat does not offer it");
-            var selection = host.Create<CavalierMountedFeatSelection>("CavalierBonusMountedFeatSelection");
-            CavalierClassBlueprints.InitializeFeature(selection, "Order.BonusMountedFeatSelection", "KMC.Cavalier.BonusMountedFeat",
-                CavalierClassBlueprints.BorrowedIcon(graph, byId, IconGuid, "the bonus mounted feat"), host);
-            selection.IgnorePrerequisites = false;
-            selection.Obligatory = false;
-            selection.Mode = SelectionMode.Default;
-            selection.Group = FeatureGroup.CombatFeat;
-            selection.Group2 = FeatureGroup.None;
-            selection.Features = new BlueprintFeature[0];
-            selection.CombatPick = graph.CombatPick;
+            var selection = CavalierCombatSelection.Create<CavalierMountedFeatSelection>(graph, byId, host, "CavalierBonusMountedFeatSelection", "Order.BonusMountedFeatSelection", "KMC.Cavalier.BonusMountedFeat");
             selection.Mounted = mounted.Where(feat => !ReferenceEquals(feat, null)).ToArray();
-            selection.AllFeatures = graph.CombatPick.AllFeatures;
-            selection.ComponentsArray = new BlueprintComponent[0];
             graph.BonusMountedFeat = selection;
-            graph.Registered.Add(selection);
             return selection;
         }
 
@@ -53,8 +38,7 @@ namespace KingmakerMountedCombat.Integration
         internal static bool Shape(CavalierClassGraph graph)
         {
             var selection = graph.BonusMountedFeat;
-            return !ReferenceEquals(selection, null) && ReferenceEquals(selection.CombatPick, graph.CombatPick) && !selection.IgnorePrerequisites && !selection.Obligatory &&
-                selection.Mode == SelectionMode.Default && selection.ComponentsArray.Length == 0 && selection.Mounted.All(feat => !ReferenceEquals(feat, null));
+            return CavalierCombatSelection.Follows(selection, graph) && selection.Mounted.All(feat => !ReferenceEquals(feat, null));
         }
     }
 
@@ -62,19 +46,12 @@ namespace KingmakerMountedCombat.Integration
     // feats are offered in this slot itself, not through the native selection nested in it, for two reasons. The feat is then chosen in one
     // step, judged with everything chosen before it and again whenever the preview is rebuilt. And the level-up window shows two nested
     // lists at most, so a nested combat pick would leave no list for the weapon of a Weapon Focus.
-    // The engine asks every selection through IFeatureSelection.
-    internal sealed class CavalierMountedFeatSelection : BlueprintFeatureSelection, IFeatureSelection
+    internal sealed class CavalierMountedFeatSelection : CavalierCombatSelection
     {
-        public BlueprintFeatureSelection CombatPick;
         public BlueprintFeature[] Mounted;
 
-        IEnumerable<IFeatureSelectionItem> IFeatureSelection.Items => CombatPick.Items;
-
-        IEnumerable<IFeatureSelectionItem> IFeatureSelection.ExtractSelectionItems(UnitDescriptor beforeLevelUpUnit, UnitDescriptor previewUnit) =>
-            CombatPick.ExtractSelectionItems(beforeLevelUpUnit, previewUnit);
-
-        bool IFeatureSelection.CanSelect(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item) =>
-            CombatPick.CanSelect(unit, state, selectionState, item) && (Mounted.Any(feat => ReferenceEquals(feat, item.Feature)) || !CanTakeMounted(unit, state, selectionState)) &&
+        protected override bool Admits(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item) =>
+            base.Admits(unit, state, selectionState, item) && (Mounted.Any(feat => ReferenceEquals(feat, item.Feature)) || !CanTakeMounted(unit, state, selectionState)) &&
             CanFinish(unit, state, selectionState, item);
 
         private bool CanTakeMounted(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState) =>

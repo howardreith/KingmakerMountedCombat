@@ -276,7 +276,7 @@ public static class CavalierLionProbe
             Type debug = gameType.Assembly.GetReferencedAssemblies().Select(name => Assembly.Load(name).GetType("UberDebug", false)).First(t => t != null);
             foreach (MethodInfo log in debug.GetMethods(F).Where(m => (m.Name == "LogError" || m.Name == "LogException") && !m.IsGenericMethodDefinition)) stub(log, "Log");
 
-            string[] names = { "Lion's Challenge", "Lion's Call", "For the King", "Shield of the Liege" };
+            string[] names = { "Challenge: Order of the Lion", "Lion's Call", "For the King", "Shield of the Liege" };
             Func<object, int> iconless = made => ((List<string>)Get(made, "Warnings")).Count(w => names.Any(name => w.Contains("no icon to borrow; " + name)));
             var bare = Chassis("NativeLibrary");
             foreach (string name in new[] { "ChallengeIconGuid", "CallIconGuid", "KingIconGuid", "LiegeIconGuid" })

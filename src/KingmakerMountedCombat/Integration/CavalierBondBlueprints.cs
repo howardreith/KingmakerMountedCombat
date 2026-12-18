@@ -138,6 +138,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     new LevelEntry { Level = CavalierProgressionTable.OrderSelectionLevel, Features = new List<BlueprintFeatureBase> { order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection } }
                 };
+                orderProgression.UIDeterminatorsGroup = orderProgression.LevelEntries[0].Features.ToArray();
                 if (order != CavalierOrder.Paw)
                 {
                     // An order whose bond could only fail (a companion Cavalier ranks cannot advance) is refused before commit.

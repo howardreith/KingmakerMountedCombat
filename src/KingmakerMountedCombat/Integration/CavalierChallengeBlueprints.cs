@@ -35,9 +35,12 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.DemandingChallenge.Description", "At 12th level, while a cavalier threatens the target of his challenge, that target takes a -2 penalty to Armor Class against attacks by anyone else. If several cavaliers threaten the same target, this penalty applies only once to each attack." },
         };
 
-        internal static void Build(CavalierClassGraph graph, CavalierBlueprintHost host)
+        // Native Smite Evil.
+        internal const string IconGuid = "7bb9eb2042e67bf489ccd1374423cdec";
+
+        internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
-            var icon = graph.Fighter.m_Icon;
+            var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, IconGuid, "Challenge");
 
             var resource = DailyResource(host, "CavalierChallengeResource", "Challenge.Resource", CavalierChallengeRules.ResourceBaseValue, graph.Class,
                 CavalierChallengeRules.ResourceStartingLevel, CavalierChallengeRules.ResourceStartingIncrease, CavalierChallengeRules.ResourceLevelStep, CavalierChallengeRules.ResourcePerStepIncrease);
@@ -51,7 +54,7 @@ namespace KingmakerMountedCombat.Integration
             mark.FxOnRemove = new PrefabLink();
             mark.ResourceAssetIds = new string[0];
             graph.Charge = host.Create<BlueprintFeature>("CavalierChargeFeature");
-            CavalierClassBlueprints.InitializeFeature(graph.Charge, "Charge.Feature", "KMC.Cavalier.Charge", icon, host);
+            CavalierClassBlueprints.InitializeFeature(graph.Charge, "Charge.Feature", "KMC.Cavalier.Charge", CavalierClassBlueprints.BorrowedIcon(graph, byId, CavalierMightyBlueprints.ChargeIconGuid, "Cavalier's Charge"), host);
             graph.Charge.ComponentsArray = new BlueprintComponent[0];
             graph.Registered.Add(graph.Charge);
             var demanding = host.Create<BlueprintFeature>("CavalierDemandingChallengeFeature");
