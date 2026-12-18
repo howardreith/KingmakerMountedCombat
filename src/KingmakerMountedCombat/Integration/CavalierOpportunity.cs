@@ -20,9 +20,10 @@ namespace KingmakerMountedCombat.Integration
     // starting) leaves the allowance spent. So a request waits here, and nothing is spent, until all of this holds:
     //   - the attack it answers is over: its projectile has landed, and its damage, effects, saves and the native life tick have run,
     //     which they have by the end of the engagement tick of a later frame;
-    //   - the actor has no Free command, no queued order, nothing that cannot be interrupted and free hands, so the command it gets
-    //     replaces and erases nothing and acts in the action tick that follows in the same frame;
-    //   - this mod's own command admission would not refuse it.
+    //   - the actor has no Free command, no queued order and free hands, so the command it gets replaces and erases nothing and acts in
+    //     the action tick that follows in the same frame. While a command of its own cannot be interrupted (a full attack, whose swings
+    //     native spreads over six seconds) native queues the command instead and starts it at the end of that same action tick;
+    //   - this mod's own command admission would not refuse it, nor hold it back in that queue.
     // Then threat and the source's own conditions are read once more and native decides eligibility, spends and runs the attack. One
     // request per actor is therefore in flight at a time. A request native refuses is dropped; one that finds no such moment within
     // ExpirySeconds of game time, or whose fight, turn mode, actor or target ends, is dropped unspent. Nothing is saved.
@@ -92,7 +93,7 @@ namespace KingmakerMountedCombat.Integration
             !Game.Instance.ProjectileController.Projectiles.Any(projectile => ReferenceEquals(projectile.AttackRoll, cause) && !projectile.IsHit && !projectile.Cleared);
 
         private static bool Ready(UnitEntityData actor) =>
-            actor.Commands.Free?.IsFinished != false && actor.Commands.Queue.Count == 0 && actor.Commands.GroupCommand == null && !actor.Commands.HasUniterrapitble() &&
+            actor.Commands.Free?.IsFinished != false && actor.Commands.Queue.Count == 0 && actor.Commands.GroupCommand == null &&
             !actor.AreHandsBusyWithAnimation && Game.Instance.HandsEquipmentController?.IsUpdateScheduledFor(actor) != true && MountedPatchController.AdmitsReaction(actor);
 
         private static void Ask(Request request)
@@ -101,7 +102,7 @@ namespace KingmakerMountedCombat.Integration
             if (!actor.CombatState.IsEngage(request.Target) || !actor.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
             var before = actor.Commands.Free;
             if (!actor.CombatState.AttackOfOpportunity(request.Target)) return;
-            var command = actor.Commands.Free as UnitAttackOfOpportunity;
+            var command = (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) as UnitAttackOfOpportunity;
             if (command != null && !ReferenceEquals(command, before) && ReferenceEquals(command.Target, request.Target)) given.Add(command, request.Source);
         }
     }
