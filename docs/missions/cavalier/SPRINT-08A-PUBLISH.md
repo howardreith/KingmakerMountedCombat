@@ -1,7 +1,6 @@
 # Sprint 08A · Publish the Cavalier
 
-Draft branch `codex/kmc-cav-draft-publish`, on the Sprint 05, 06A and 06B stack (`a70ed57c`). Offline work only: nothing here has run in the game.
-Order of the Flame is not on this branch. It arrives by a merge; nothing here names its contents, and the class cannot be offered without it.
+Draft branch `codex/kmc-cav-draft-publish`, with all six orders (`acc344c6` merged). Offline work only: nothing here has run in the game.
 
 ## How the game reads its classes
 
@@ -16,12 +15,25 @@ So the narrow way in is the exact append-only lease the lab runs have used since
 ## The public offer
 
 - `CavalierClassService.OfferedInOrdinaryPlay` is the one switch. It is off in every commit of this branch except the last.
-- `CavalierClassService.Offer` runs every frame while the services are on. It costs one lookup once the class is offered. It offers the class when every order has its abilities,
-  the graph and its identities validate, and the borrowed native blueprints fit. It asks again after a reload or when another mod rewrote the
-  list, at most every 30 seconds. A refusal leaves the array itself in place and is logged once per reason.
+- `CavalierClassService.Offer` runs every frame while the services are on; once the class is offered that is one lookup. It offers the class when
+  every order has its abilities, the graph and its identities validate, the borrowed native blueprints fit, and every patch the class needs is
+  in place. It asks again after a reload or when another mod rewrote the list, at most every 30 seconds. A refusal leaves the array itself in
+  place and is logged once per reason.
 - Switching the mod off, a session stop and an unload withdraw the class. If that fails, the switch-off or unload is refused, as before.
 - A guarded automation run never uses the public offer. It keeps its own private lease, because every earlier scenario checks that the list
   starts without the class. A manual review session does use it. **08B needs a scenario for the public route.**
+
+## Patches only the Cavalier needs
+
+`CavalierPatchPolicy` is the one rule for them. Eighteen registrations (Challenge, Tactician, charge, bonus feat, Lion, Cockatrice, Paw) go through
+`PatchCavalier`, and the transpilers go through `CavalierPatchPolicy.Change`. Where another mod changed the method, it stays as it is. One log line
+names the method, the cause and the patches already on it. The class is then not offered, or is withdrawn if it was, with the method as the
+reason. Saved Cavaliers load with what remains. When the method fits again, the class returns.
+
+- Harmony runs a transpiler again for every later patch of the same method. A misfit therefore never fails the other mod's patch either.
+- The attack roll carries two patches in one method. The charge bonus is the Cavalier's and may be left out; the Mounted Combat defense is not.
+- Every other patch keeps the old rule: if it does not fit, Mounted Combat does not start.
+- The gate refuses a `PatchExact` line that names a Cavalier or Tactician hook, so a later order cannot forget the policy.
 
 ## What a player sees
 
@@ -41,7 +53,7 @@ So the narrow way in is the exact append-only lease the lab runs have used since
 
 The live check read features and class levels only. A mark on a foe, a ward or shared feat on an ally, a toggle lent by a ward, a pool, or a
 native condition that a Cavalier ability caused was found only in the written cleanup save, after the pair had been dismounted. The check now
-names all of them first, with the first eight in the message and the whole list in the mod log.
+names all of them first: one line for each creature in the message, and the whole list in the mod log.
 
 A second gap was in no live state at all. The native action bar saves the name of every ability it ever placed by itself
 (`UnitUISettings.m_AlreadyAutomaniclyAdded` and its toggle twin). `Player.RespecCompanion` keeps those settings, and the Danger Ward toggle is
@@ -50,30 +62,40 @@ the cleanup save, the mod's abilities that a unit no longer has.
 
 ## Contract map
 
-| ID | Offline evidence (`Test-CavalierCatalog.ps1`, about 6 seconds) | Needs the game |
+| ID | Offline evidence (`Test-CavalierCatalog.ps1`, about 10 seconds) | Needs the game |
 | --- | --- | --- |
 | C08A-1 | The genuine `LevelUpController` takes all twelve class and order paths from 1 to 20. Every level is compared with a table transcribed from the charter: choices, features by displayed name, base attack bonus, saves, class skills, the one class entry and archetype, the mount and its rank, and each pool with its daily or combat uses. Every registered blueprint is reachable from the class; every feature, ability, toggle, effect, choice and pool has a name, description and icon; every text is shown somewhere; every icon donor has an icon in the native dump. The class tabs and rows come from the genuine `UIProgressionLayout` and `UIUtilityUnit`. | The screens themselves: class list, tabs, tooltips, icons, clothes, starting kit, action bar. |
-| C08A-2 | Each needed native blueprint missing in turn; each active identity taken in turn; a repeated load; all 184 identities of main `607afd67` unchanged; no reference to another mod. The offer: refused with one log line for an unfinished order, a changed graph, a taken identity and a changed native table; kept through a rewritten list and a reload; withdrawn exactly. On a genuine level-up preview: order reversed and restored, Gendarme on and off, another class and back, fighter/cavalier both ways, commit equal to preview. New character, level-up and retraining list the class once; an animal companion cannot take it. | The installed mods beside it (Q12), in their real load orders. |
-| C08A-3 | All facts, choices and spent pools of each level 20 path written and read back by the game's serializer settings while the class is not offered. The removal check names each of them, and each registered blueprint alone on a stranger. The action bar forgets only what a retrained character lost. | A real save, a real retraining, a refused and an accepted removal preparation. An area effect still in the world is found only by the scan of the cleanup save. |
+| C08A-2 | Each needed native blueprint missing in turn; each active identity taken in turn; a repeated load; all 184 identities of main `607afd67` unchanged; no reference to another mod. The offer: refused with one log line for an unfinished order, a changed graph, a taken identity and a changed native table; kept through a rewritten list and a reload; withdrawn exactly; left out, withdrawn and restored beside a mod that changes a patched method before or after us, through the product's own registration. On a genuine level-up preview: order reversed and restored, Gendarme on and off, another class and back, fighter/cavalier both ways, commit equal to preview. New character, level-up and retraining list the class once; an animal companion cannot take it. | The installed mods beside it (Q12), in their real load orders. |
+| C08A-3 | All facts, choices and spent pools of each level 20 path written and read back by the game's serializer settings while the class is not offered. The removal check names each of them, and each registered blueprint alone on a stranger; the whole live check refuses a benched cavalier and an ally under his ward. The action bar forgets only what a retrained character lost. | A real save, a real retraining, a refused and an accepted removal preparation. An area effect still in the world is found only by the scan of the cleanup save. |
 
 The level records use real facts, statistics, pools and selections. Only the native components that grant something are activated, and the
 Braggart's feat; the mount's unit is recorded, not created. What an ability does in play has its own gates.
 
-**Order of the Flame.** Its expected level 1, 2, 8 and 15 entries are already in the gate's table. Without its module the gate reports
-`INCOMPLETE=1`, establishes 200 of the 240 records and exits with 3. A trial merge of `codex/kmc-cav-07-blaze` (`b37163bb`, not kept) gave 240
-records, `INCOMPLETE=0` and exit 0 with no change to the gate.
+**An unfinished order.** The table holds all six orders and the gate reads which of them the product has. Before the merge it reported Order of
+the Flame as `INCOMPLETE=1`, established 200 of the 240 records and exited with 3. With Flame merged it establishes all 240, without a change
+to the gate. The product itself refuses the offer while an order has no module.
 
 ## Decisions
 
 - **The class is last in the list**, after the native classes. The exact lease only appends; sorting would mean rewriting the array.
 - **The mod's horse as class icon.** No native class or archetype has an icon, and no native screen asks for one.
 - **Lion and Cockatrice** now name their level 1 entry as Sword, Shroud and Paw do: "Challenge: Order of the ...".
+- **One selection for both paths.** The reserved identity says Gendarme; its comment now says that the base path uses it too.
+- **No class because of one lost patch.** A Cavalier without, say, Danger Ward's reroll could be played, but not honestly offered.
 - **The 30 second wait** applies also when another mod drops the class from the list, so two mods never fight over it every frame.
 
 ## Deliberate breaks
 
-BREAKS
+Each rebuilt, each failed the named check, each restored: a blank name; a placeholder sentence; a missing icon; an icon donor without an icon; Cavalier's
+Charge at 4; the second order ability at 9; the Challenge pool one level late; a wrong order skill; the base picks filed under the fighter; a
+changed old identity; the offer ignoring an unfinished order; the offer ignoring a lost patch; the patch policy removed; the removal check
+without buffs and toggles; the action bar's memory kept. A duplicated identity, Greater Banner at 15 and an exchanged order ability never reach
+the table: the registration itself refuses them, and the gate fails with that message.
 
 ## Not done here
 
 No version bump, package, release or tag. No run in the game. The scenarios and readers are 08B.
+
+`Test-MarkerOwnershipContracts.ps1` fails one check on this branch as it does on main: its reviewed inventory of move commands does not know the
+two sites in `MountedPairAttackCommand.NewApproachMove`.
+`Test-Harness.ps1` fails one source pin of Sprint 04 (line 6534 expects `return base.OnAction();`, which 04A turned into a result it reads first).
