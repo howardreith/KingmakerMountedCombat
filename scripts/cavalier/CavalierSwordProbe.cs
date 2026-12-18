@@ -310,7 +310,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("StubCalls", F)));
             // The level 20 multiplier and the second step of a bonus feat, as the product installs them.
             Type hooks = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F), log = K("KingmakerMountedCombat.Integration.CavalierCombatLog");
-            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculating", F)), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculated", F)), null);
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculationTranspiler", F)));
             harmony.Patch(typeof(SelectFeature).GetMethod("Check", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatCheck", F)), null);
             harmony.Patch(typeof(FeatureSelectionState).GetMethod("CanSelectAnything", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatUnfinished", F)), null);
             log.GetField("Write", F).SetValue(null, (Action<string>)(line => swordLog.Add(line)));
