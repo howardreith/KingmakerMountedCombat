@@ -102,11 +102,14 @@ namespace KingmakerMountedCombat.Integration
 
         // The adjacency Mounted Combat uses everywhere: the native distance within both footprints plus 5 feet, inclusive. A mounted
         // rider also occupies his mount's space, so what is adjacent to the mount, and the mount itself, is adjacent to him.
-        internal static bool Adjacent(UnitEntityData rider, UnitEntityData other)
+        internal static bool Adjacent(UnitEntityData rider, UnitEntityData other) =>
+            FromSpaceOf(rider, body => ReferenceEquals(other, body) || CombatMountDismountPolicy.IsAdjacent(body.DistanceTo(other), body.Corpulence, other.Corpulence));
+
+        // Whether a distance test holds from the unit itself or, while it rides, from its mount.
+        internal static bool FromSpaceOf(UnitEntityData rider, Func<UnitEntityData, bool> near)
         {
-            bool Near(UnitEntityData unit) => CombatMountDismountPolicy.IsAdjacent(unit.DistanceTo(other), unit.Corpulence, other.Corpulence);
             var mount = MountedPatchController.MountOf(rider);
-            return ReferenceEquals(other, mount) || Near(rider) || mount != null && Near(mount);
+            return near(rider) || mount != null && near(mount);
         }
     }
 
