@@ -2113,18 +2113,24 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
 
-            // Two exact places of the native rule: its one die, and the statistic it sets last.
+            // Two exact places of the native rule: its one die, and the statistic it sets after it. A body another mod changed so that they do
+            // not stand there once and in this order stays as it is; Danger Ward then never answers.
             internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions)
             {
                 var body = instructions.ToList();
                 int At(MethodInfo native)
                 {
-                    var found = Enumerable.Range(0, body.Count).Where(index => Equals(body[index].operand, native)).ToList();
-                    return found.Count == 1 ? found[0] : throw new InvalidOperationException("RuleSavingThrow.OnTrigger no longer calls " + native?.Name + " once (found " + found.Count + ").");
+                    var at = body.FindIndex(instruction => Equals(instruction.operand, native));
+                    return body.FindLastIndex(instruction => Equals(instruction.operand, native)) == at ? at : -1;
                 }
                 var settled = At(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true));
-                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
                 var die = At(typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod());
+                if (die < 0 || settled < die)
+                {
+                    PatchBridge.Logger?.Warning("The native saving throw is not in its known form; Danger Ward rerolls no save.");
+                    return body;
+                }
+                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
                 body.Insert(die, new CodeInstruction(OpCodes.Ldarg_0) { labels = body[die].labels });
                 body[die + 1].labels = new List<Label>();
                 body[die + 1].operand = typeof(CavalierSaveReroll).GetMethod("Roll", BindingFlags.Static | BindingFlags.NonPublic);

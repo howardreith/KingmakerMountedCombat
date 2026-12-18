@@ -66,7 +66,7 @@ The once-per-round use and the Swift opportunity are separate.
 | TB, rider's next native preparation (`IUnitNewCombatRoundHandler`, after `Cooldowns.Clear`) | The borrowed Swift is charged once, and the use renews |
 | TB, the turn paying a debt | No reaction: refused `SwiftUnavailable` |
 | RT | Needs the native Swift cooldown free. Spends it (6 s) and holds the use for a native 6 s buff duration |
-| Mode change, or leaving combat | Nothing is refunded. Owed Swift is charged and the use runs a whole native window. A window carried into TB spends the first turn's Swift. Outside combat nothing is charged, because the engine neither counts that cooldown down nor keeps it into the next fight; a real-time fight that begins inside the window is charged instead (corrected in Cavalier Sprint 06B) |
+| Mode change, or leaving combat | Nothing is refunded. Owed Swift is charged and the use runs a whole native window. A window carried into TB spends the first turn's Swift. Outside combat the engine neither counts that cooldown down nor keeps it into the next fight, so an owed Swift stays owed beside the window and ends with it; a real-time fight that begins first charges it once. A use already paid is not charged again there (corrected in Cavalier Sprint 06B) |
 
 The native command itself cannot run off-turn (6E). The Swift charge therefore goes through a never-run Swift-typed command object passed to the native writer, so KMC never writes the cooldown field. The mount pays nothing.
 
