@@ -314,6 +314,35 @@
       ]
     },
     {
+      "id": "cavalier-charges",
+      "title": "Cavalier Mighty Charge and the level 20 capstones (Sprint 04)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierChargeRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierMightyCharge.cs",
+        "scripts/Test-CavalierMighty.ps1",
+        "scripts/cavalier/CavalierChargeProbe.cs",
+        "scripts/cavalier/Load-CavalierProbe.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierMighty.ps1",
+        "Test-CavalierStrike.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-ChargeOwnershipContracts.ps1",
+        "Test-PairedActivationContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "a level 11 mounted charge with Off, Trip and Bull Rush against a legal and a prone-immune target (Sprint 04 milestone)"
+      ],
+      "neighbors": [
+        "the Sprint 02B qualifying strike (CavalierChargeEffects) and the paired attack command's OnAction",
+        "native RuleAttackRoll critical interval and RuleCombatManeuver"
+      ],
+      "safetyChecks": [
+        "only the one qualifying mounted rider strike is changed; a follow-up, an attack of opportunity and the mount never are",
+        "the maneuver spends and refunds nothing and moves neither the rider nor the mount"
+      ]
+    },
+    {
       "id": "cavalier-banner",
       "title": "Cavalier Banner and Greater Banner (Sprint 03B)",
       "paths": [
