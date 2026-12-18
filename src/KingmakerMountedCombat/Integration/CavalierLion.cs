@@ -35,6 +35,7 @@ using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Mechanics.Actions;
 using Kingmaker.UnitLogic.Mechanics.Components;
 using Kingmaker.UnitLogic.Mechanics.Conditions;
+using Kingmaker.UnitLogic.Parts;
 using Kingmaker.Utility;
 using Kingmaker.Visual.Animation.Kingmaker.Actions;
 using KingmakerMountedCombat.Domain;
@@ -320,8 +321,10 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventAboutToTrigger(RuleRollD20 evt)
         {
+            // Only the save's own die. The native rule stores it as soon as it is rolled, so a save that already shows one is asking for a
+            // replacement (Slinger's Luck, Persistent Spell): that die is another effect's, and stays a single one.
             var save = Rulebook.CurrentContext.PreviousEvent as RuleSavingThrow;
-            if (save != null && CavalierLionRules.RollsTwice(CavalierFright.Threatens(save), evt.RerollsAmount)) evt.SetReroll(1, true, Fact.Name);
+            if (save != null && CavalierLionRules.MayRollTwice((int)save.D20 == 0, evt.RerollsAmount) && CavalierFright.Threatens(save)) evt.SetReroll(1, true, Fact.Name);
         }
 
         public void OnEventDidTrigger(RuleRollD20 evt) { }
@@ -362,6 +365,9 @@ namespace KingmakerMountedCombat.Integration
             private static readonly FieldInfo randomChoices = typeof(ContextActionRandomize).GetField("m_Actions", BindingFlags.Instance | BindingFlags.NonPublic);
             private static readonly FieldInfo randomChoice = randomChoices?.FieldType.GetElementType()?.GetField("Action");
 
+            private static readonly FieldInfo suppressedKinds = Suppression("m_SpellDescriptors"), suppressedSchools = Suppression("m_SpellSchools"), suppressedBuffs = Suppression("m_Buffs");
+            private static FieldInfo Suppression(string list) => typeof(UnitPartBuffSuppress).GetField(list, BindingFlags.Instance | BindingFlags.NonPublic);
+
             private readonly MechanicsContext context;
             private readonly UnitEntityData recipient;
             // The easiest difficulty lets a fighting party member suffer each kind of negative effect once (RuleApplyBuff). These are the
@@ -378,9 +384,9 @@ namespace KingmakerMountedCombat.Integration
                 suffered = spared ? recipient.CombatState.StoryModeBuffImmunity : SpellDescriptor.None;
             }
 
-            internal bool Frightens(ActionList failed) => Any(failed, context.SpellDescriptor, 0);
+            internal bool Frightens(ActionList failed) => Any(failed, new Kinds { Descriptor = context.SpellDescriptor, School = context.SpellSchool }, 0);
 
-            private bool Any(ActionList list, SpellDescriptor kinds, int depth)
+            private bool Any(ActionList list, Kinds kinds, int depth)
             {
                 if (list?.Actions == null || depth >= MaximumDepth) return false;
                 foreach (var action in list.Actions) if (Reads(action, kinds, depth + 1)) return true;
@@ -388,7 +394,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             // One of several outcomes: what it applies is not suffered before the others, but may be before what follows them all.
-            private bool Option(ActionList list, SpellDescriptor kinds, int depth, ref SpellDescriptor after)
+            private bool Option(ActionList list, Kinds kinds, int depth, ref SpellDescriptor after)
             {
                 var entry = suffered;
                 var frightens = Any(list, kinds, depth);
@@ -396,7 +402,7 @@ namespace KingmakerMountedCombat.Integration
                 return frightens;
             }
 
-            private bool Reads(GameAction action, SpellDescriptor kinds, int depth)
+            private bool Reads(GameAction action, Kinds kinds, int depth)
             {
                 if (ReferenceEquals(action, null)) return false;
                 if (known.TryGetValue(action, out var answer)) return answer;
@@ -405,7 +411,7 @@ namespace KingmakerMountedCombat.Integration
                 return known[action] = Read(action, kinds, depth);
             }
 
-            private bool Read(GameAction action, SpellDescriptor kinds, int depth)
+            private bool Read(GameAction action, Kinds kinds, int depth)
             {
                 var after = suffered;
                 var found = false;
@@ -435,18 +441,19 @@ namespace KingmakerMountedCombat.Integration
             }
 
             // Whether applying this buff would leave the recipient frightened: by its own condition, or by a buff it applies at once
-            // (Frightening Tune), through what native RuleApplyBuff and its handlers do: substitution, immunity and the easiest difficulty.
-            private bool Gains(BlueprintBuff buff, SpellDescriptor kinds, int depth)
+            // (Frightening Tune), through what the game does to it: substitution, immunity, the easiest difficulty and suppression
+            // (a suppressed buff stays on the unit and does nothing).
+            private bool Gains(BlueprintBuff buff, Kinds kinds, int depth)
             {
                 if (ReferenceEquals(buff, null) || depth >= MaximumDepth) return false;
-                foreach (var component in buff.ComponentsArray) if (component is SpellDescriptorComponent described) kinds |= described.Descriptor;
-                bool refused = false, instead = false;
+                kinds = kinds.Of(buff);
+                bool refused = Suppressed(buff, kinds), instead = false;
                 foreach (var component in Worn())
-                    if (component is BuffSubstitutionOnApply swap && ReferenceEquals(swap.GainedFact, buff)) { refused = true; instead |= Gains(swap.SubstituteBuff, SpellDescriptor.None, depth + 1); }
-                    else refused |= Refuses(component, buff, kinds);
+                    if (component is BuffSubstitutionOnApply swap && ReferenceEquals(swap.GainedFact, buff)) { refused = true; instead |= Gains(swap.SubstituteBuff, default(Kinds), depth + 1); }
+                    else refused |= Refuses(component, buff, kinds.Descriptor);
                 if (spared)
                 {
-                    var negative = kinds.GetNegativeEffects();
+                    var negative = kinds.Descriptor.GetNegativeEffects();
                     refused |= (negative & suffered) != 0;
                     suffered |= negative;
                 }
@@ -466,6 +473,17 @@ namespace KingmakerMountedCombat.Integration
                 var caster = context.MaybeCaster?.Descriptor;
                 bool CasterHas(BlueprintUnitFact fact) => caster != null && caster.HasFact(fact);
                 return (ReferenceEquals(immunity.IgnoreFeature, null) || !CasterHas(immunity.IgnoreFeature)) && (!immunity.CheckFact || CasterHas(immunity.FactToCheck));
+            }
+
+            // What native Buff.Activate will ask UnitPartBuffSuppress.IsSuppressed about the new buff, which cannot be asked without one. Its
+            // live lists decide, not the effects that filled them: they are not saved, and a loaded effect does not fill them again.
+            private bool Suppressed(BlueprintBuff buff, Kinds kinds)
+            {
+                var part = recipient.Descriptor.Get<UnitPartBuffSuppress>();
+                if (part == null) return false;
+                if (!(suppressedKinds?.GetValue(part) is MultiSet<SpellDescriptor> descriptors) || !(suppressedSchools?.GetValue(part) is MultiSet<SpellSchool> schools) ||
+                    !(suppressedBuffs?.GetValue(part) is MultiSet<BlueprintBuff> buffs)) return true;
+                return descriptors.Values.Any(one => (one & kinds.Descriptor) != 0) || schools.Contains(kinds.School) || buffs.Contains(buff);
             }
 
             private IEnumerable<GameLogicComponent> Worn()
@@ -504,6 +522,24 @@ namespace KingmakerMountedCombat.Integration
             }
 
             private static bool Custom(ContextValue value) => value != null && value.IsValueCustomProperty;
+
+            // The descriptors and school of an effect, and of a buff it applies, as a native MechanicsContext takes them from its parent.
+            private struct Kinds
+            {
+                internal SpellDescriptor Descriptor;
+                internal SpellSchool School;
+
+                internal Kinds Of(BlueprintBuff buff)
+                {
+                    var own = this;
+                    foreach (var component in buff.ComponentsArray)
+                        if (component is SpellDescriptorComponent described) own.Descriptor |= described.Descriptor;
+                        else if (component is SpellComponent spell) own.School = spell.School;
+                    if (own.School == SpellSchool.None)
+                        foreach (var component in buff.ComponentsArray) if (component is AddSpellSchool added) { own.School = added.School; break; }
+                    return own;
+                }
+            }
 
             private sealed class ByReference : IEqualityComparer<object>
             {

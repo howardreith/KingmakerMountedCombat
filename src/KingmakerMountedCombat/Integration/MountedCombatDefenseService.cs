@@ -286,22 +286,23 @@ namespace KingmakerMountedCombat.Integration
 
         private bool Apply(UnitEntityData rider, MountedCombatDefenseState before, MountedCombatDefenseTransition transition)
         {
+            // Outside combat the engine never counts a cooldown down, and it clears them all when the next fight is prepared. So what is due
+            // there stays owed beside its window, with the same end.
+            var held = transition.ChargeSwift && !rider.IsInCombat;
+            if (held) transition = MountedCombatDefensePolicy.HoldDebt(transition.State);
             var after = transition.State;
+            if (held && before.Owed) { rider.Descriptor.Buffs.RemoveFact(blueprints.MountedCombatOwedBuff); before.Owed = false; }
             if (!SetBuff(rider, blueprints.MountedCombatSpentBuff, before.Spent, after.Spent, null) ||
-                !SetBuff(rider, blueprints.MountedCombatOwedBuff, before.Owed, after.Owed, null) ||
+                !SetBuff(rider, blueprints.MountedCombatOwedBuff, before.Owed, after.Owed, held ? TimeSpan.FromSeconds(SwiftRoundSeconds) : (TimeSpan?)null) ||
                 !SetBuff(rider, blueprints.MountedCombatWindowBuff, before.Window, after.Window, TimeSpan.FromSeconds(SwiftRoundSeconds)))
                 return false;
-            if (transition.ChargeSwift) ChargeSwift(rider);
+            if (transition.ChargeSwift)
+            {
+                // The unit's own native writer, as a Swift command's start would call it.
+                rider.UpdateCooldowns(new MountedCombatReactionCommand());
+                SwiftChargeCount++;
+            }
             return true;
-        }
-
-        // The unit's own native writer, as a Swift command's start would call it. Only in combat: outside it the engine never counts the
-        // cooldown down, and it clears every cooldown when the next fight is prepared. The window carries the use across (below).
-        private void ChargeSwift(UnitEntityData unit)
-        {
-            if (!unit.IsInCombat) return;
-            unit.UpdateCooldowns(new MountedCombatReactionCommand());
-            SwiftChargeCount++;
         }
 
         private bool SetBuff(UnitEntityData rider, BlueprintBuff blueprint, bool present, bool wanted, TimeSpan? duration)
@@ -365,17 +366,18 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandleUnitJoinCombat(UnitEntityData unit) { }
 
-        // A real-time fight was just prepared, which cleared every cooldown: a use whose window still runs takes this fight's Swift action,
-        // as it takes the first prepared turn's in turn-based combat.
+        // A real-time fight was just prepared. In turn-based combat the first prepared turn settles it instead.
         public void HandleUnitRollsInitiative(RuleInitiativeRoll rule)
         {
             var unit = rule?.Initiator;
             if (!Ready || unit?.Descriptor == null || CombatController.IsInTurnBasedCombat() || restorationPending()) return;
-            if (ReadState(unit).Window && unit.HasSwiftAction()) ChargeSwift(unit);
+            var state = ReadState(unit);
+            var transition = MountedCombatDefensePolicy.FightBegan(state);
+            if (transition.ChargeSwift) Apply(unit, state, transition);
         }
 
-        // Leaving combat is no renewal: a rejoin or the next encounter can start within the same six seconds. What is owed becomes
-        // a use that runs its native window. A world being replaced is the archive's, not this rider's.
+        // Leaving combat is no renewal: a rejoin or the next encounter can start within the same six seconds. What is owed stays
+        // owed beside a native window. A world being replaced is the archive's, not this rider's.
         public void HandleUnitLeaveCombat(UnitEntityData unit)
         {
             if (!Ready || unit?.Descriptor == null || restorationPending() || LoadingProcess.Instance?.IsLoadingInProcess == true) return;

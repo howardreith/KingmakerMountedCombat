@@ -172,7 +172,7 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.MoveActionHoldPostfix));
                 PatchExact(typeof(UnitCommands), "AddToQueueOrRun", 0x060026B9,
                     new[] { typeof(UnitCommand), typeof(bool) }, nameof(PatchMethods.ChargeEnqueueOrRunPrefix));
-                PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.SaveCommandStartPrefix));
+                PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.CommandStartPrefix));
                 PatchExact(typeof(UnitCommand), "Tick", 0x060027A7, Type.EmptyTypes, nameof(PatchMethods.ChargeExecutionPrefix));
                 // Horse speed repair: the native accelerated group move is offered to selected units only.
                 PatchExact(typeof(UnitCommand), "AccelerateIfPathIsLong", 0x060027B4, null,
@@ -1391,6 +1391,9 @@ namespace KingmakerMountedCombat.Integration
             internal static bool ResetToMainMenuPrefix(string message, Kingmaker.Blueprints.Area.BlueprintAreaPreset preset) =>
                 PatchBridge.Persistence == null || !PatchBridge.Persistence.DeferResetToMainMenu(message, preset);
 
+            internal static bool CommandStartPrefix(UnitCommand __instance) =>
+                SaveCommandStartPrefix(__instance) && CavalierOpportunity.MayStart(__instance);
+
             // While a deferred save waits, new actions are held; the registered Mount/Dismount shell the save itself waits for
             // (SaveEffectsReady: OwnsUnsettledRelationshipShell) must still start, or the hold and the readiness term deadlock
             // until the bounded wait refuses the save (preview.208 combat-mount-unsettled-save).
@@ -2113,18 +2116,24 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
 
-            // Two exact places of the native rule: its one die, and the statistic it sets last.
+            // Two exact places of the native rule: its one die, and the statistic it sets after it. A body another mod changed so that they do
+            // not stand there once and in this order stays as it is; Danger Ward then never answers.
             internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions)
             {
                 var body = instructions.ToList();
                 int At(MethodInfo native)
                 {
-                    var found = Enumerable.Range(0, body.Count).Where(index => Equals(body[index].operand, native)).ToList();
-                    return found.Count == 1 ? found[0] : throw new InvalidOperationException("RuleSavingThrow.OnTrigger no longer calls " + native?.Name + " once (found " + found.Count + ").");
+                    var at = body.FindIndex(instruction => Equals(instruction.operand, native));
+                    return body.FindLastIndex(instruction => Equals(instruction.operand, native)) == at ? at : -1;
                 }
                 var settled = At(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true));
-                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
                 var die = At(typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod());
+                if (die < 0 || settled < die)
+                {
+                    PatchBridge.Logger?.Warning("The native saving throw is not in its known form; Danger Ward rerolls no save.");
+                    return body;
+                }
+                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
                 body.Insert(die, new CodeInstruction(OpCodes.Ldarg_0) { labels = body[die].labels });
                 body[die + 1].labels = new List<Label>();
                 body[die + 1].operand = typeof(CavalierSaveReroll).GetMethod("Roll", BindingFlags.Static | BindingFlags.NonPublic);

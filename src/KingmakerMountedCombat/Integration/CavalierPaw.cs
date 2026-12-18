@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
@@ -367,6 +368,9 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        private IEnumerable<CavalierDangerWard> Others =>
+            Owner.Buffs.Enumerable.Where(other => !ReferenceEquals(other, Fact)).SelectMany(other => other.SelectComponents<CavalierDangerWard>());
+
         private ActivatableAbility Reaction => Owner.ActivatableAbilities.Enumerable.FirstOrDefault(ability => ReferenceEquals(ability.Blueprint, Toggle));
 
         // A character of the player's, whether or not he can command it at this moment (native IsDirectlyControllable also asks for panic,
@@ -374,12 +378,16 @@ namespace KingmakerMountedCombat.Integration
         private static bool PlayersOwn(UnitEntityData unit) =>
             unit.Descriptor.Faction.IsDirectlyControllable && (unit.Get<UnitPartSummonedMonster>()?.IsDirectlyControllable ?? true);
 
-        // The recipient holds one toggle while any ward protects it; the choice it makes there returns to this ward's source.
+        // The recipient holds one toggle while any ward protects it, and the wards of valid grants share its choice. A void ward gives and
+        // keeps none: the next valid ward beside it starts with what its own cavalier remembers.
         public override void OnFactActivate()
         {
             base.OnFactActivate();
-            if (IsReapplying || !PlayersOwn(Owner.Unit) || Reaction != null) return;
-            if (Owner.AddFact(Toggle) is ActivatableAbility added && CavalierDangerWardSource.Of(Buff.MaybeContext?.MaybeCaster)?.OptedIn(Owner.Unit) == true) added.IsOn = true;
+            if (IsReapplying || !PlayersOwn(Owner.Unit)) return;
+            var reaction = Reaction;
+            if (reaction != null && Others.Any(ward => ward.SourceStands)) return;
+            reaction = reaction ?? Owner.AddFact(Toggle) as ActivatableAbility;
+            if (reaction != null) reaction.IsOn = CavalierDangerWardSource.Of(Buff.MaybeContext?.MaybeCaster)?.OptedIn(Owner.Unit) == true;
         }
 
         public override void OnFactDeactivate()
@@ -387,19 +395,21 @@ namespace KingmakerMountedCombat.Integration
             base.OnFactDeactivate();
             var reaction = IsReapplying ? null : Reaction;
             if (reaction == null) return;
-            CavalierDangerWardSource.Of(Buff.MaybeContext?.MaybeCaster)?.Remember(Owner.Unit, reaction.IsOn);
-            if (!Owner.Buffs.Enumerable.Any(other => !ReferenceEquals(other, Fact) && other.SelectComponents<CavalierDangerWard>().Any())) Owner.RemoveFact(reaction);
+            if (SourceStands) CavalierDangerWardSource.Of(Buff.MaybeContext?.MaybeCaster).Remember(Owner.Unit, reaction.IsOn);
+            if (!Others.Any()) Owner.RemoveFact(reaction);
         }
 
-        // False spends nothing.
+        // False spends nothing. Everything that could fail is read before the payment; should the engine still fail after it, the action and
+        // the ward are spent together, the save keeps its first result and the fault is reported.
         private bool Answer(RuleSavingThrow save)
         {
             var unit = Owner.Unit;
             var reaction = Reaction;
-            if (save.Type != Save || !SourceStands || !CavalierPawRules.Reacts(reaction != null, reaction != null && reaction.IsOn, PlayersOwn(unit)) ||
-                MountedCombatDefenseService.Current?.TrySpendImmediate(unit) != true) return false;
-            CavalierSaveReroll.Reroll(save, CavalierPawRules.WardBonus, this);
-            Buff.Remove();
+            if (save.Type != Save || !SourceStands || !CavalierPawRules.Reacts(reaction != null, reaction != null && reaction.IsOn, PlayersOwn(unit))) return false;
+            var statistic = CavalierSaveReroll.Statistic(save, CavalierPawRules.WardBonus, this);
+            if (MountedCombatDefenseService.Current?.TrySpendImmediate(unit) != true) return false;
+            try { CavalierSaveReroll.Reroll(save, statistic, Fact.Name); }
+            finally { Buff.Remove(); }
             CavalierCombatLog.Post(save.IsPassed ? Passed : Failed, unit.CharacterName, save.RollResult, save.DifficultyClass);
             return true;
         }
@@ -430,8 +440,8 @@ namespace KingmakerMountedCombat.Integration
             return setter != null && setter.MetadataToken == token ? setter : null;
         }
 
-        private static RuleSavingThrow rolling;
-        private static RuleRollD20 rolled;
+        // Keyed weakly by the save, so one that never settles (the engine contains an exception in between) leaves nothing to clear.
+        private static readonly ConditionalWeakTable<RuleSavingThrow, RuleRollD20> dice = new ConditionalWeakTable<RuleSavingThrow, RuleRollD20>();
 
         // In place of the rule's one read of Dice.D20: the same read, and the die event it raised, which is the next one on the stack.
         internal static RulebookEvent.RollEntry Roll(RuleSavingThrow save)
@@ -439,18 +449,14 @@ namespace KingmakerMountedCombat.Integration
             var events = Rulebook.CurrentContext.AllEvents;
             var before = events.Count();
             var entry = RulebookEvent.Dice.D20;
-            rolling = save;
-            rolled = events.ElementAtOrDefault(before) as RuleRollD20;
+            if (events.ElementAtOrDefault(before) is RuleRollD20 die) dice.Add(save, die);
             return entry;
         }
 
         // Right after the rule set its statistic.
         internal static void Settled(RuleSavingThrow save)
         {
-            var die = ReferenceEquals(rolling, save) ? rolled : null;
-            rolling = null;
-            rolled = null;
-            try { if (die != null) CavalierDangerWard.Answer(save, die); }
+            try { if (dice.TryGetValue(save, out var die)) CavalierDangerWard.Answer(save, die); }
             catch (Exception error) { CavalierChallengeService.Report("Danger Ward failed on " + save.Initiator?.UniqueId + ": " + error); }
         }
 
@@ -461,17 +467,21 @@ namespace KingmakerMountedCombat.Integration
             return history != null && history.Count == 1 && Imposed.GetValue(die) == null && ReferenceEquals(save.D20.RollHistory, history);
         }
 
-        // The bonus stands on the recipient only while this save's own statistic is read. The die raises no event, so nothing can reroll it.
-        internal static void Reroll(RuleSavingThrow save, int competence, GameLogicComponent source)
+        // The save's own statistic with the bonus, which stands on the recipient only while it is read.
+        internal static int Statistic(RuleSavingThrow save, int competence, GameLogicComponent source)
         {
             var stat = save.Initiator.Stats.GetStat(save.StatType);
             var bonus = stat.AddModifier(competence, source, ModifierDescriptor.Competence);
-            int value;
-            try { value = stat.ModifiedValueWithDisabledBonuses(); }
+            try { return stat.ModifiedValueWithDisabledBonuses(); }
             finally { bonus.Remove(); }
+        }
+
+        // The die raises no event, so nothing can reroll it.
+        internal static void Reroll(RuleSavingThrow save, int statistic, string source)
+        {
             var die = RulebookEvent.Dice.D(new DiceFormula(1, DiceType.D20));
-            D20.Invoke(save, new object[] { new RulebookEvent.RollEntry { Value = die, RollHistory = new List<int> { save.D20, die }, RerollSource = source.Fact.Name } });
-            StatValue.Invoke(save, new object[] { value });
+            D20.Invoke(save, new object[] { new RulebookEvent.RollEntry { Value = die, RollHistory = new List<int> { save.D20, die }, RerollSource = source } });
+            StatValue.Invoke(save, new object[] { statistic });
         }
     }
 }

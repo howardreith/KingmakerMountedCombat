@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted combat debt is charged once at the next preparation and then renews", DebtAndRenewal);
             runner.Run("mounted combat real time spends one window", RealTime);
             runner.Run("mounted combat mode changes refund nothing", ModeChanges);
+            runner.Run("a real-time fight charges only an unpaid window, once", FightInsideWindow);
             runner.Run("a class reaction shares the Swift budget and debt, not the feat's use", ClassReaction);
         }
 
@@ -111,6 +112,19 @@ namespace KingmakerMountedCombat.Tests
             var after = MountedCombatDefensePolicy.Commit(default(MountedCombatDefenseState), commitment);
             TestRunner.True(after.ChargeSwift && after.State.Window && after.State.UsageSpent, "It charges the native cooldown and holds the use.");
             TestRunner.True(MountedCombatDefensePolicy.Evaluate(Eligible(false, false, false), out commitment) == MountedCombatDefenseRefusal.SwiftUnavailable, "A running Swift cooldown refuses.");
+        }
+
+        private static void FightInsideWindow()
+        {
+            var paid = new MountedCombatDefenseState { Window = true };
+            TestRunner.True(!MountedCombatDefensePolicy.FightBegan(paid).ChargeSwift && MountedCombatDefensePolicy.FightBegan(paid).State.Window, "A paid window, and one of an older save, costs the next fight nothing and runs on.");
+            var owed = MountedCombatDefensePolicy.HoldDebt(paid).State;
+            TestRunner.True(owed.Owed && owed.Window && !MountedCombatDefensePolicy.RealTimeObserved(owed).ChargeSwift && MountedCombatDefensePolicy.RealTimeObserved(owed).State.Owed, "An unpaid one keeps its debt and is not opened again.");
+            var began = MountedCombatDefensePolicy.FightBegan(owed);
+            TestRunner.True(began.ChargeSwift && began.State.Window && !began.State.Owed && !MountedCombatDefensePolicy.FightBegan(began.State).ChargeSwift, "A fight charges it once.");
+            var prepared = MountedCombatDefensePolicy.RiderTurnPrepared(owed);
+            TestRunner.True(prepared.ChargeSwift && !prepared.State.Any, "A prepared turn settles it as before.");
+            TestRunner.True(!MountedCombatDefensePolicy.FightBegan(new MountedCombatDefenseState { Owed = true }).ChargeSwift, "A debt without a window is the next preparation's.");
         }
 
         private static void ClassReaction()
