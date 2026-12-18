@@ -333,7 +333,8 @@ namespace KingmakerMountedCombat.Tests
             "Order.Sword.HonorAlignmentSelection", "Order.Sword.HonorSaveSelection", "Order.Sword.KnightsAbility", "Order.Sword.KnightsResource" }
             .Concat(new[] { "LawfulGood", "NeutralGood", "ChaoticGood", "LawfulNeutral", "TrueNeutral", "ChaoticNeutral", "LawfulEvil", "NeutralEvil", "ChaoticEvil", "Fortitude", "Reflex", "Will" }
                 .Select(choice => "Order.Sword.Honor." + choice)).ToArray();
-        private static readonly string[][] OrderKeys = { SwordKeys };
+        private static readonly string[] LionKeys = { "Order.Lion.Challenge", "Order.Lion.Ability2", "Order.Lion.Call.Ability", "Order.Lion.Call.Buff", "Order.Lion.Ability8", "Order.Lion.King.Ability", "Order.Lion.King.Buff", "Order.Lion.King.Resource", "Order.Lion.Ability15" };
+        private static readonly string[][] OrderKeys = { SwordKeys, LionKeys };
         private static int Position(string key) => Array.FindIndex(CavalierBlueprintIds.All, identity => identity.Key == key);
 
         private static void IdentitiesAreDerivedAndUnique()

@@ -1,0 +1,33 @@
+[CmdletBinding()]
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+# Cavalier Sprint 05B focused gate (charter C05B-1 to C05B-3). Offline only; not native evidence.
+#  1. The exact production rules (src/KingmakerMountedCombat/Domain/CavalierLionRules.cs) compiled from source, every level.
+#  2. The compiled product's registration and its own contract, and its components on the genuine native rulebook, event bus, buffs,
+#     stats, resources and d20 (scripts/cavalier/CavalierLionProbe.cs; its world stubs are named there).
+# The real cast, party, geometry, combat start and end, save file and mounted pair are native scenarios with their own runs.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$script:pass = 0; $script:fail = 0
+function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$rules = ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\CavalierLionRules.cs'))).Replace('internal static class', 'public static class').Replace('internal ', 'public ')
+Add-Type -TypeDefinition $rules -Language CSharp
+$R = [KingmakerMountedCombat.Domain.CavalierLionRules]
+foreach ($level in 1..20) {
+    $b = 1 + [Math]::Floor($level / 4)
+    Check ($R::ChallengeDodge($level, $true) -eq $b -and $R::ChallengeDodge($level, $false) -eq 0) "C05B-1 level $level +$b dodge against the mark, 0 against anyone else"
+    Check ($R::CallRounds($level) -eq $level) "C05B-1 level $level Lion's Call lasts $level rounds"
+}
+Check ($R::ChallengeDodge(0, $true) -eq 0 -and $R::ChallengeDodge(40, $true) -eq 6 -and $R::CallRounds(-1) -eq 0 -and $R::CallRounds(40) -eq 20) 'C05B-1 no level, no bonus; capped at 20'
+Check ($R::Charisma(-3) -eq 0 -and $R::Charisma(0) -eq 0 -and $R::Charisma(4) -eq 4) 'C05B-1 Charisma never counts below 0'
+Check ($R::FearSaveBonus(4, $true, $false) -eq 4 -and $R::FearSaveBonus(4, $false, $true) -eq 4 -and $R::FearSaveBonus(4, $false, $false) -eq 0 -and $R::FearSaveBonus(-1, $true, $true) -eq 0) 'C05B-1 the save bonus: fear or a frightening effect only'
+Check ($R::RollsTwice($true, 0) -and -not $R::RollsTwice($false, 0) -and -not $R::RollsTwice($true, 1)) 'C05B-1 one extra roll at most'
+Check ($R::Receives($true, $true, $true) -and -not $R::Receives($false, $true, $true) -and -not $R::Receives($true, $false, $true) -and -not $R::Receives($true, $true, $false)) 'C05B-1 a conscious ally in range'
+Check ($R::CallRangeFeet -eq 60 -and $R::CallAttackBonus -eq 1 -and $R::KingRangeFeet -eq 30 -and $R::KingRounds -eq 1 -and $R::KingUsesPerCombat -eq 1) 'C05B-2 60 and 30 feet, +1, one round, one use per combat'
+Check ($R::RenewsOnJoin($true, $false) -and -not $R::RenewsOnJoin($true, $true) -and -not $R::RenewsOnJoin($false, $false)) 'C05B-2 a join renews only for its owner, entering a combat the party is not in yet'
+Check ($R::LiegeBonus($true, $false, $true, $true) -eq 3 -and $R::LiegeBonus($false, $false, $true, $true) -eq 0 -and $R::LiegeBonus($true, $true, $true, $true) -eq 0 -and $R::LiegeBonus($true, $false, $false, $true) -eq 0 -and $R::LiegeBonus($true, $false, $true, $false) -eq 0) 'C05B-3 +3 from a conscious cavalier to an adjacent ally, never himself'
+
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs
+Check ([CavalierLionProbe]::Run($kmc) -eq 0) 'the compiled product''s Order of the Lion probe passed'
+Write-Output ("  Cavalier Order of the Lion: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration and component behaviour, not native gameplay")
+if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

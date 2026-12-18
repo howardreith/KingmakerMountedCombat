@@ -1,0 +1,39 @@
+namespace KingmakerMountedCombat.Domain
+{
+    // Cavalier Sprint 05B (charter C05B-1 to C05B-3): the pure Order of the Lion rules, free of game types. L is the source's Cavalier
+    // class level, C its Charisma modifier at the cast, never below 0. Stacking is native (dodge stacks; the highest competence and
+    // the highest shield bonus apply).
+    internal static class CavalierLionRules
+    {
+        internal const int MaximumLevel = 20;
+        internal const int CallRangeFeet = 60;
+        internal const int CallAttackBonus = 1;
+        internal const int KingRangeFeet = 30;
+        internal const int KingRounds = 1;
+        internal const int KingUsesPerCombat = 1;
+        internal const int LiegeShieldBonus = 3;
+
+        internal static int Clamp(int level) { return level < 0 ? 0 : (level > MaximumLevel ? MaximumLevel : level); }
+
+        // B = 1 + floor(L / 4), only against the live mark's own attacks.
+        internal static int ChallengeDodge(int level, bool attackerIsMark) { return attackerIsMark && Clamp(level) > 0 ? 1 + Clamp(level) / 4 : 0; }
+
+        internal static int CallRounds(int level) { return Clamp(level); }
+
+        internal static int Charisma(int modifier) { return modifier > 0 ? modifier : 0; }
+
+        // A recipient at the cast: the source or its ally, conscious, in range and line of sight (both native).
+        internal static bool Receives(bool ally, bool conscious, bool inRange) { return ally && conscious && inRange; }
+
+        // Every effect that frightens is a fear effect, whether or not its native blueprint carries the fear descriptor.
+        internal static int FearSaveBonus(int charisma, bool fear, bool frightens) { return fear || frightens ? Charisma(charisma) : 0; }
+
+        // One extra roll at most: a roll another effect already rerolls is left as it is.
+        internal static bool RollsTwice(bool frightens, int rerolls) { return frightens && rerolls == 0; }
+
+        // For the King's use returns when the party's combat ends, and when its owner joins a combat the party was not yet in.
+        internal static bool RenewsOnJoin(bool ownerJoined, bool partyAlreadyInCombat) { return ownerJoined && !partyAlreadyInCombat; }
+
+        internal static int LiegeBonus(bool sourceConscious, bool self, bool ally, bool adjacent) { return sourceConscious && !self && ally && adjacent ? LiegeShieldBonus : 0; }
+    }
+}
