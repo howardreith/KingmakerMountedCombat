@@ -89,16 +89,16 @@ namespace KingmakerMountedCombat.Integration
             return null;
         }
 
-        // The start of RuleCalculateDamage.OnTrigger itself, after its about-to-trigger handlers and every patch that runs before it.
-        internal static void Calculating(RuleCalculateDamage rule)
+        // Immediately before the native rule computes its values. Returns the strike whose multiplier now stands, if any.
+        internal static CavalierQualifyingStrike Calculating(RuleCalculateDamage rule)
         {
             var deal = rule.ParentRule;
             var attack = deal.AttackRoll?.RuleAttackWithWeapon;
             var strike = CavalierChargeEffects.Qualifying(attack, rule.Initiator);
             var weapon = deal.DamageBundle.WeaponDamage;
-            if (strike == null || strike.Calculation != null || weapon == null || !ReferenceEquals(attack.MeleeDamage, deal) || !ReferenceEquals(rule.Target, attack.Target)) return;
+            if (strike == null || strike.Calculation != null || weapon == null || !ReferenceEquals(attack.MeleeDamage, deal) || !ReferenceEquals(rule.Target, attack.Target)) return null;
             var capstone = Of(rule.Initiator);
-            if (ReferenceEquals(capstone, null)) return;
+            if (ReferenceEquals(capstone, null)) return null;
             strike.Calculation = rule;
             // K is the native one: the weapon's own multiplier on a confirmed critical. A target whose immunity cancels it leaves the weapon
             // without a multiplier; its immunity is also read directly, since another effect may have written one of its own since.
@@ -108,22 +108,27 @@ namespace KingmakerMountedCombat.Integration
             {
                 // Another effect multiplies this weapon damage itself. Its result stands; the two are never folded together.
                 CavalierChallengeService.Report("The charge multiplier was not applied: another effect set this strike's weapon damage to x" + written.Value + " (native x" + strike.Critical + ").");
-                return;
+                return null;
             }
             strike.Multiplier = CavalierChargeRules.CombinedMultiplier(
                 CavalierChargeRules.ChargeMultiplier(false, attack.Weapon.Blueprint.Category == WeaponCategory.Longspear), strike.Critical);
             weapon.CriticalModifier = strike.Multiplier;
+            return strike;
         }
 
-        // The end of the same method, before any later patch and its did-trigger handlers. The game announces any hit that carries a critical modifier as a
-        // critical hit, so an ordinary hit gives back the one applied here.
-        internal static void Calculated(RuleCalculateDamage rule)
+        // Immediately after it, also when it failed. The game announces any hit that carries a critical modifier as a critical hit, so an
+        // ordinary hit gives back the one applied here; a critical keeps it, since the game's log prints it beside the total.
+        internal static void Calculated(RuleCalculateDamage rule, CavalierQualifyingStrike strike, bool done)
         {
-            var strike = CavalierChargeEffects.Qualifying(rule.ParentRule.AttackRoll?.RuleAttackWithWeapon, rule.Initiator);
-            if (strike == null || !ReferenceEquals(strike.Calculation, rule) || strike.Multiplier == 0) return;
             var weapon = rule.DamageBundle.WeaponDamage;
+            if (weapon.CriticalModifier != strike.Multiplier)
+            {
+                CavalierChallengeService.Report("The charge multiplier x" + strike.Multiplier + " was replaced by x" + (weapon.CriticalModifier ?? 1) + " of another effect.");
+                return;
+            }
             if (strike.Critical == 1) weapon.CriticalModifier = null;
-            CavalierCombatLog.Post(Of(rule.Initiator).Log, strike.Multiplier);
+            else if (!done) weapon.CriticalModifier = strike.Critical;
+            if (done) CavalierCombatLog.Post(Of(rule.Initiator).Log, strike.Multiplier);
         }
 
         private static bool Cancels(UnitEntityData target, BaseDamage weapon) =>

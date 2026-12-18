@@ -120,6 +120,28 @@ public static class CavalierChargeProbe
     public static void Postfix_after(RuleCalculateDamage __instance) { Compete("postfix after", __instance); }
     public static void Prefix_last(RuleCalculateDamage __instance) { Compete("prefix last", __instance); }
     public static void Postfix_last(RuleCalculateDamage __instance) { }
+    // Two other mods' transpilers of the same method, one before the product's and one after, both writing at its entry.
+    public static void Entry_before(RuleCalculateDamage rule) { Compete("transpiler before", rule); }
+    public static void Entry_after(RuleCalculateDamage rule) { Compete("transpiler after", rule); }
+    static IEnumerable<Harmony12.CodeInstruction> AtEntry(IEnumerable<Harmony12.CodeInstruction> instructions, string name)
+    {
+        return new[] { new Harmony12.CodeInstruction(System.Reflection.Emit.OpCodes.Ldarg_0), new Harmony12.CodeInstruction(System.Reflection.Emit.OpCodes.Call, typeof(CavalierChargeProbe).GetMethod(name, F)) }.Concat(instructions);
+    }
+    public static IEnumerable<Harmony12.CodeInstruction> Transpiler_before(IEnumerable<Harmony12.CodeInstruction> instructions) { return AtEntry(instructions, "Entry_before"); }
+    public static IEnumerable<Harmony12.CodeInstruction> Transpiler_after(IEnumerable<Harmony12.CodeInstruction> instructions) { return AtEntry(instructions, "Entry_after"); }
+    // Inside the native computation, at the strike's second chunk: the weapon damage has its value, the rest does not.
+    public static void Counting(RuleCalculateDamage __instance, BaseDamage damage)
+    {
+        if (!damage.Precision) return; Compete("the computation", __instance);
+        if (competing == "fault") throw new InvalidOperationException("deliberate fault while the damage is computed");
+    }
+    // What a did-trigger handler of the same rule sees.
+    sealed class Afterwards : IGlobalRulebookHandler<RuleCalculateDamage>
+    {
+        public int? Modifier; public int Events;
+        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { }
+        public void OnEventDidTrigger(RuleCalculateDamage evt) { Events++; Modifier = evt.DamageBundle.WeaponDamage.CriticalModifier; }
+    }
     public static bool Skip() { return false; }
     public static bool NativeFault(Exception ex) { reported.Add("native: " + ex); return false; }
     public static bool ChargeFact(ref Fact __result) { __result = chargeFeature; return false; }
@@ -270,10 +292,11 @@ public static class CavalierChargeProbe
             // patches of the same method.
             Func<string, Harmony12.HarmonyMethod> production = name => (Harmony12.HarmonyMethod)K("Integration.MountedPatchController").GetMethod("Registration", F).Invoke(null, new object[] { hooks.GetMethod(name, F) });
             Action<string, int> competitor = (id, priority) => Harmony12.HarmonyInstance.Create("kmc.test.other." + id).Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F),
-                new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Prefix_" + id, F)) { prioritiy = priority }, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Postfix_" + id, F)), null);
+                new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Prefix_" + id, F)) { prioritiy = priority }, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Postfix_" + id, F)), id == "last" ? null : new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Transpiler_" + id, F)));
             competitor("before", -1);
             harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, production("CavalierCalculationTranspiler"));
             competitor("after", -1); competitor("last", Harmony12.Priority.Last);
+            stub(typeof(RuleCalculateDamage).GetMethod("CountDamageValue", F), "Counting");
             stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits");
             stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
             stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
@@ -512,7 +535,7 @@ public static class CavalierChargeProbe
                 else Check(foreign.Weapon == 70 && foreign.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && foreign.Chunks.Count == 3 + ExtraChunks(kind.confirmed && kind.defenses == null), seen + " stands alone, unfolded and reported: " + foreign.Text);
                 Check(saves.Count == (kind.confirmed && kind.defenses == null && capstoneKey == "SupremeCharge" ? 1 : 0), seen + (kind.confirmed && kind.defenses == null ? " does not change" : " never invents") + " a critical effect");
             }
-        foreach (string place in new[] { "prefix before", "prefix after", "prefix last" })
+        foreach (string place in new[] { "prefix before", "prefix after", "prefix last", "transpiler before", "transpiler after" })
             foreach (var written in new[] { new { writes = 7, confirmed = false, result = 7 }, new { writes = 7, confirmed = true, result = 7 }, new { writes = 2, confirmed = false, result = 2 }, new { writes = 0, confirmed = false, result = 2 }, new { writes = 0, confirmed = true, result = 4 } })
             {
                 bool confirmed = written.confirmed;
@@ -526,6 +549,16 @@ public static class CavalierChargeProbe
             Check(other.Weapon == 10 * charge && other.Modifier == 7 && log.SequenceEqual(new[] { capstoneKey + " x" + charge }), id + " another mod's x7 written by a Harmony " + place + " survives, and the charge is credited with its own x" + charge);
             competing = place; competitorWrites = 0; other = Land(new Hit()); competing = null;
             Check(other.Weapon == 10 * charge && other.Modifier == 2, id + " a Harmony " + place + " that doubles what it finds finds no modifier of the charge on an ordinary hit");
+        }
+        expectedReports++; competing = "the computation"; competitorWrites = 7; var during = Land(new Hit()); competing = null;
+        Check(during.Modifier == 7 && log.Count == 0, id + " a modifier another effect writes while the damage is computed stays its own, and nothing is credited: " + during.Text);
+        foreach (bool confirmed in new[] { false, true })
+        {
+            var seen = new Afterwards(); RulebookEventBus.GlobalRulebookSubscribers.Subscribe(seen); expectedReports++; competing = "fault";
+            Trace failed; try { failed = Land(new Hit { Confirmed = confirmed }); } finally { competing = null; RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(seen); }
+            int? own = confirmed ? 2 : (int?)null;
+            Check(failed.Chunks.Count == 1 && seen.Events == 1 && seen.Modifier == own && failed.Modifier == own && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && reported.Last().Contains("deliberate fault"),
+                id + " a fault while the damage of a " + (confirmed ? "confirmed critical" : "hit") + " is computed leaves the native modifier (" + (own.HasValue ? "x" + own : "none") + ") to every later handler, and no log line");
         }
         var late = Land(new Hit { Foreign = 7, ForeignPlace = "late" });
         Check(late.Modifier == 7 && late.Weapon == 10 * charge && log.SequenceEqual(new[] { capstoneKey + " x" + charge }) && saves.Count == 0, id + " a modifier another effect writes after the calculation stays its own, and the log names only the charge's x" + charge);
